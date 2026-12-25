@@ -21,9 +21,11 @@ use geyserite_protocol_java::data::DataComponentType;
 use super::custom_item::CustomItemRegistry;
 use super::custom_item_context::CustomItemContext;
 use super::{get_bedrock_item_definitions, BlockRegistryPopulator, CustomBlockRegistryPopulator};
+use crate::item::component_converters::resolvable_components;
 use crate::item::{CustomItems, GeyserCustomMappingData, BEDROCK_MAX_STACK_SIZE};
 use crate::item::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
-use crate::registry::{BlockRegistries, ItemRegistries};
+use crate::registry::r#type::NonVanillaItem;
+use crate::registry::{BlockRegistries, ItemMapping, ItemRegistries};
 use crate::translator::item::ItemMappings;
 
 const PLAYER_HEAD: &str = "minecraft:player_head";
@@ -56,6 +58,7 @@ pub fn populate(custom_items: &CustomItemRegistry, protocol: i32, is_first: bool
     };
 
     add_items(protocol, &mut next_id, custom_items, &mut mappings, &mut creative, is_first);
+    add_non_vanilla_items(protocol, &mut next_id, custom_items, &mut mappings, &mut creative, is_first);
     let blocks = CustomBlockRegistryPopulator::registered_blocks();
     let overrides = CustomBlockRegistryPopulator::item_overrides();
     let block_items =
@@ -103,24 +106,84 @@ fn add_items(
                         continue;
                     }
                 };
-            let stack_size = context.number(DataComponentType::MaxStackSize).unwrap_or(0);
-            if is_first && stack_size > BEDROCK_MAX_STACK_SIZE {
-                tracing::warn!(
-                    "Bedrock doesn't support stack sizes above {BEDROCK_MAX_STACK_SIZE}! Custom \
-                     item {identifier} with stack size {stack_size} will be clamped to \
-                     {BEDROCK_MAX_STACK_SIZE}!"
-                );
+            if is_first {
+                warn_about_stack_size(&context);
             }
-            let options = definition.bedrock_options();
-            if options.creative_category() != CreativeCategory::None {
-                let category = creative_category(Some(options.creative_category()));
-                creative.add(runtime_id, 0, category, options.creative_group());
-            }
+            creative.add_custom_item(&context);
             items.insert(GeyserCustomMappingData { definition, runtime_id });
         }
         added.insert(mapping.java_id, items);
     }
     mappings.set_custom_items(added);
+}
+
+/// Items that vanilla Java doesn't have. They aren't shown for another item, so they have a mapping
+/// of their own.
+///
+/// Ported from: `CustomItemRegistryPopulator.registerCustomItem` and the non-vanilla items of
+/// `ItemRegistryPopulator.populate`
+fn add_non_vanilla_items(
+    protocol: i32,
+    next_id: &mut i32,
+    custom_items: &CustomItemRegistry,
+    mappings: &mut ItemMappings,
+    creative: &mut CreativeMenu,
+    is_first: bool,
+) {
+    let mut definitions: Vec<_> =
+        custom_items.non_vanilla_definitions().into_values().flatten().collect();
+    // This is also the order of the creative inventory
+    definitions.sort_unstable_by_key(|definition| definition.java_id());
+
+    for definition in definitions {
+        let runtime_id = *next_id;
+        *next_id += 1;
+        let (identifier, java_id) = (definition.identifier().to_string(), definition.java_id());
+        let context = match CustomItemContext::non_vanilla(definition.clone(), runtime_id, protocol) {
+            Ok(context) => context,
+            Err(error) => {
+                if is_first {
+                    tracing::error!(
+                        "Not registering non-vanilla custom item (identifier={identifier})! {error}"
+                    );
+                }
+                continue;
+            }
+        };
+        if is_first {
+            warn_about_stack_size(&context);
+        }
+        creative.add_custom_item(&context);
+
+        let mapping = ItemMapping {
+            java_id,
+            bedrock_runtime_id: runtime_id,
+            bedrock_identifier: definition.bedrock_identifier().to_string(),
+            java_identifier: identifier.clone(),
+            java_only: false,
+            is_block: false,
+            is_entity_placer: false,
+            bedrock_block_runtime_id: None,
+            default_block_state_id: 0,
+            bedrock_data: 0,
+            translation_string: definition.translation_string().map(str::to_string),
+        };
+        let resolvable_components = resolvable_components(definition.components());
+        NonVanillaItem { identifier, java_id, components: context.components, resolvable_components }
+            .register();
+        mappings.add_non_vanilla_item(definition, mapping);
+    }
+}
+
+fn warn_about_stack_size(context: &CustomItemContext) {
+    let stack_size = context.number(DataComponentType::MaxStackSize).unwrap_or(0);
+    if stack_size > BEDROCK_MAX_STACK_SIZE {
+        let identifier = context.definition.bedrock_identifier();
+        tracing::warn!(
+            "Bedrock doesn't support stack sizes above {BEDROCK_MAX_STACK_SIZE}! Custom item \
+             {identifier} with stack size {stack_size} will be clamped to {BEDROCK_MAX_STACK_SIZE}!"
+        );
+    }
 }
 
 fn add_blocks(
@@ -180,7 +243,8 @@ fn add_blocks(
     let skulls = BlockRegistries::sorted_custom_skulls();
     for block in blocks {
         let identifier = block.identifier();
-        if block_items.items.contains_key(identifier) {
+        // The item of a block that vanilla doesn't have is one of the non-vanilla items
+        if block_items.items.contains_key(identifier) || block.as_non_vanilla().is_some() {
             continue;
         }
         // Bedrock only renders the icon of a block item once it has loaded that block. Heads would
@@ -244,6 +308,14 @@ struct CreativeMenu {
 }
 
 impl CreativeMenu {
+    fn add_custom_item(&mut self, context: &CustomItemContext) {
+        let options = context.definition.bedrock_options();
+        if options.creative_category() != CreativeCategory::None {
+            let category = creative_category(Some(options.creative_category()));
+            self.add(context.runtime_id, 0, category, options.creative_group());
+        }
+    }
+
     fn add(&mut self, item: i32, block: i32, category: CreativeItemCategory, group: Option<&str>) {
         let net_id = self.items.last().map_or(0, |last| last.net_id) + 1;
         let group = self.group(category, group);
@@ -307,7 +379,11 @@ pub(crate) fn mappings_with(files: &[serde_json::Value], protocol: i32) -> ItemM
     }
     let registry = Arc::new(CustomItemRegistry::default());
     registry.load(directory.path(), &crate::event::GeyserEventBus::new());
+    mappings_with_items_of(&registry, protocol)
+}
 
+#[cfg(test)]
+pub(crate) fn mappings_with_items_of(registry: &CustomItemRegistry, protocol: i32) -> ItemMappings {
     crate::registry::Registries::load();
     let mappings = ItemRegistries::get_mappings(crate::registry::DEFAULT_BEDROCK_PROTOCOL);
     let mut mappings = Arc::unwrap_or_clone(mappings.unwrap());
@@ -315,20 +391,31 @@ pub(crate) fn mappings_with(files: &[serde_json::Value], protocol: i32) -> ItemM
         groups: mappings.creative_item_groups().to_vec(),
         items: mappings.creative_items().to_vec(),
     };
-    add_items(protocol, &mut 20_000, &registry, &mut mappings, &mut creative, true);
+    let mut next_id = 20_000;
+    add_items(protocol, &mut next_id, registry, &mut mappings, &mut creative, true);
+    add_non_vanilla_items(protocol, &mut next_id, registry, &mut mappings, &mut creative, true);
     mappings.set_creative_content(creative.groups, creative.items);
     mappings
 }
 
 #[cfg(test)]
 mod tests {
+    use geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar;
+    use geyserite_api::item::custom::v2::add_component;
+    use geyserite_api::item::custom::v2::component::java;
+    use geyserite_api::util::Holders;
+    use geyserite_api::{
+        CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier,
+        NonVanillaCustomItemDefinitionBuilder,
+    };
     use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
-    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
+    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents, HolderSet};
 
     use super::*;
     use crate::inventory::GeyserItemStack;
     use crate::level::block::geyser_custom_block_data::CreativeCategory as BlockCategory;
-    use crate::level::block::GeyserCustomBlockData;
+    use crate::item::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
+    use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockDataBuilder};
     use crate::registry::custom_types::CustomSkull;
     use crate::registry::{BlockMappings, DEFAULT_BEDROCK_PROTOCOL};
     use crate::session::GeyserSession;
@@ -403,6 +490,174 @@ mod tests {
         let mut ids = ["sword", "hidden", "everywhere"].map(|name| id(name).unwrap());
         ids.sort_unstable();
         assert_eq!((ids[0], ids[2]), (20_000, 20_003));
+    }
+
+    #[tokio::test]
+    async fn items_of_mods_are_shown_and_known_to_the_java_server() {
+        use crate::level::block::java_block::{register_mod_blocks, MOD_CRATE_ID};
+
+        const PICKAXE: i32 = 7000;
+        const COIN: i32 = 7003;
+        let first_state = register_mod_blocks();
+        let registry = CustomItemRegistry::default();
+        let id = |identifier: &str| Identifier::parse(identifier).unwrap();
+        let options = |category, group: &str| {
+            let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
+            options.creative_category(category).creative_group(Some(group.to_string()));
+            Box::new(options)
+        };
+
+        let new = |java: &str, bedrock: &str, java_id| {
+            GeyserNonVanillaCustomItemDefinitionBuilder::new(id(java), id(bedrock), java_id)
+        };
+        // Added first, but the items are in the order of their Java IDs
+        let mut coin = new("mymod:coin", "mypack:coin", COIN);
+        coin.translation_string(Some("item.mymod.coin".to_string()));
+        coin.bedrock_options(options(CreativeCategory::Items, "nothing"));
+        add_component(&mut coin, &java::max_stack_size(), 16).unwrap();
+        registry.register_non_vanilla(Box::new(coin).build_non_vanilla().unwrap()).unwrap();
+
+        let mut broken = new("mymod:broken", "mymod:broken", COIN + 1);
+        add_component(&mut broken, &java::max_stack_size(), 2).unwrap();
+        add_component(&mut broken, &java::max_damage(), 5).unwrap();
+        registry.register_non_vanilla(Box::new(broken).build_non_vanilla().unwrap()).unwrap();
+
+        let mut pickaxe = new("mymod:pickaxe", "mymod:pickaxe", PICKAXE);
+        pickaxe.bedrock_options(options(CreativeCategory::Equipment, "itemGroup.name.pickaxe"));
+        add_component(&mut pickaxe, &java::max_damage(), 100).unwrap();
+        let cooldown = java::JavaUseCooldown::new(2.0, None).unwrap();
+        add_component(&mut pickaxe, &java::use_cooldown(), cooldown).unwrap();
+        let ingots = Holders::of_many([id("mymod:coin"), id("minecraft:stone")]).unwrap();
+        add_component(&mut pickaxe, &java::repairable(), java::JavaRepairable { items: ingots }).unwrap();
+        let rule = |blocks, speed| java::JavaToolRule { blocks, speed };
+        let tool = java::JavaTool {
+            rules: vec![
+                rule(Holders::of(id("mymod:crate")), 7.0),
+                rule(Holders::of_tag(id("minecraft:mineable/pickaxe")), 5.0),
+            ],
+            default_mining_speed: 1.5,
+            can_destroy_blocks_in_creative: false,
+        };
+        add_component(&mut pickaxe, &java::tool(), tool).unwrap();
+        registry.register_non_vanilla(Box::new(pickaxe).build_non_vanilla().unwrap()).unwrap();
+
+        let mappings = mappings_with_items_of(&registry, DEFAULT_BEDROCK_PROTOCOL);
+        assert!(mappings.is_non_vanilla(PICKAXE) && !mappings.is_non_vanilla(1));
+        assert!(mappings.get_mapping(COIN + 1).is_none());
+
+        // In the creative menu
+        let groups = mappings.creative_item_groups();
+        let shown = mappings.creative_items().iter().filter(|it| it.item.runtime_id >= 20_000);
+        let shown = shown.map(|it| {
+            let group = &groups[it.group_id as usize];
+            (it.item.runtime_id, it.item.count, group.category, group.name.as_str())
+        });
+        assert_eq!(
+            shown.collect::<Vec<_>>(),
+            [
+                (20_000, 1, CreativeItemCategory::Equipment, "itemGroup.name.pickaxe"),
+                (20_001, 1, CreativeItemCategory::Items, ""),
+            ]
+        );
+
+        // What the client is told while joining
+        let mut definitions: Vec<_> =
+            mappings.custom_item_definitions(DEFAULT_BEDROCK_PROTOCOL).collect();
+        definitions.sort_unstable_by_key(|item| item.runtime_id);
+        let names = definitions.iter().map(|it| (it.identifier.as_str(), it.runtime_id));
+        assert_eq!(names.collect::<Vec<_>>(), [("mymod:pickaxe", 20_000), ("mypack:coin", 20_001)]);
+        assert!(definitions.iter().all(|it| it.component_based));
+        let has = |index: usize, text: &str| {
+            let data = &definitions[index].component_data;
+            data.windows(text.len()).any(|part| part == text.as_bytes())
+        };
+        // Without a group the cooldown is the one of the Java item
+        assert!(has(0, "minecraft:cooldown") && has(0, "mymod:pickaxe"));
+        assert!(has(0, "minecraft:durability") && !has(1, "minecraft:durability"));
+        assert!(has(1, "minecraft:max_stack_size") && !has(1, "mymod:coin"));
+
+        let mut session = GeyserSession::for_test().await;
+        session.set_item_mappings(mappings);
+        let registries = crate::session::cache::RegistryCache::new();
+        session.component_cache().write().resolve_components(&registries);
+
+        // To the client and back
+        let translate = |item: &GeyserItemStack| ItemTranslator::translate_to_bedrock(&session, item);
+        let coins = translate(&GeyserItemStack::new(COIN, 5));
+        assert_eq!((coins.identifier.as_str(), coins.runtime_id, coins.count), ("mypack:coin", 20_001, 5));
+        let nbt = coins.nbt.expect("the name Java gives it");
+        let contains = |nbt: &[u8], text: &str| String::from_utf8_lossy(nbt).contains(text);
+        assert!(contains(&nbt, "item.mymod.coin") && !contains(&nbt, "GeyserHash"));
+        // The name of this one is in the definition. As in Java, items with components that depend
+        // on the server always have a hash.
+        let pickaxe = GeyserItemStack::new(PICKAXE, 1);
+        let nbt = translate(&pickaxe).nbt.unwrap();
+        assert!(contains(&nbt, "GeyserHash") && !contains(&nbt, "Name"));
+        let clicked = ItemData::new(20_001, 3, 0);
+        let clicked = ItemTranslator::item_data_to_java(&session, &clicked);
+        assert_eq!((clicked.java_id(), clicked.amount()), (COIN, 3));
+
+        // The parts that depend on the registries of the server
+        let cache = session.component_cache().read();
+        let components = pickaxe.gather_components("mymod:pickaxe", &cache);
+        assert_eq!(
+            components.get(DataComponentType::MaxDamage),
+            Some(&DataComponentValue::Int(100))
+        );
+        assert_eq!(
+            components.get(DataComponentType::Repairable),
+            Some(&DataComponentValue::HolderSet(HolderSet::Direct(vec![COIN, 1])))
+        );
+        let Some(DataComponentValue::Tool(tool)) = components.get(DataComponentType::Tool) else {
+            panic!("no tool")
+        };
+        let rules: Vec<_> = tool.rules.iter().map(|rule| (rule.blocks.clone(), rule.speed)).collect();
+        let tag = "minecraft:mineable/pickaxe".to_string();
+        assert_eq!(
+            rules,
+            [
+                (HolderSet::Direct(vec![MOD_CRATE_ID]), Some(7.0)),
+                (HolderSet::Tag(tag), Some(5.0)),
+            ]
+        );
+        assert_eq!((tool.default_mining_speed, tool.damage_per_block), (1.5, 0));
+        drop(cache);
+
+        // It mines the block of its rule faster than others
+        let speed = |state: i32| {
+            let block = crate::util::block_utils::resolve_block(state).unwrap();
+            let air = crate::util::block_utils::calculate_block_mining_progress_per_tick;
+            air(&session, &block, &pickaxe) / air(&session, &block, &GeyserItemStack::new(COIN, 1))
+        };
+        assert!((speed(first_state + 1) - 7.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn blocks_of_mods_have_no_item_of_their_own() {
+        crate::registry::Registries::load();
+        let block = |builder: GeyserCustomBlockDataBuilder| -> Arc<dyn CustomBlockData> {
+            builder.name("crate".to_string()).build().unwrap()
+        };
+        let blocks = [
+            block(GeyserCustomBlockData::non_vanilla_builder("mymod")),
+            block(GeyserCustomBlockData::builder()),
+        ];
+        const PROTOCOL: i32 = 912_346;
+        let custom_states = HashMap::from([
+            (("mymod:crate".to_string(), String::new()), 700),
+            (("geyser_custom:crate".to_string(), String::new()), 701),
+        ]);
+        BlockRegistries::blocks()
+            .register(PROTOCOL, Arc::new(BlockMappings { custom_states, ..Default::default() }));
+        let mappings = ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        let mut mappings = Arc::unwrap_or_clone(mappings);
+        let mut creative = CreativeMenu {
+            groups: mappings.creative_item_groups().to_vec(),
+            items: mappings.creative_items().to_vec(),
+        };
+        let items =
+            add_blocks(PROTOCOL, 20_000, &blocks, BTreeMap::new(), &mut mappings, &mut creative);
+        assert_eq!(items.items.keys().collect::<Vec<_>>(), ["geyser_custom:crate"]);
     }
 
     #[tokio::test]

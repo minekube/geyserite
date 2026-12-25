@@ -5,11 +5,19 @@
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableHolderComponent.java
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableHolderReferenceComponent.java
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableHolderSetComponent.java
+//! - org/geysermc/geyser/item/components/resolvable/ResolvableRepairable.java
+//! - org/geysermc/geyser/item/components/resolvable/ResolvableToolProperties.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/components/resolvable
 //!
 //! They refer to an entry of a registry that the server sends while a player joins, e.g. redstone
-//! dust to the trim material of the same name.
+//! dust to the trim material of the same name. Custom items that vanilla doesn't have use them, too.
 
+use geyserite_api::item::custom::v2::component::java::JavaTool;
+use geyserite_api::util::Holders;
+use geyserite_protocol_java::data::component::{ToolData, ToolRule};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, HolderSet};
+
+use crate::session::cache::registry::JavaRegistries;
 use crate::session::cache::RegistryCache;
 
 /// A single default item data component whose value is a reference into another Java registry,
@@ -46,12 +54,16 @@ pub enum ResolvableComponent {
         registry: Option<String>,
         references: Vec<String>,
     },
+    /// With what an item of a mod can be repaired
+    Repairable(Holders),
+    /// The blocks that an item of a mod mines faster
+    Tool(JavaTool),
 }
 
 /// The resolved output of a [`ResolvableComponent`] - Java's `Holder<T>` / `Integer` /
 /// `HolderSet` return types, generalized into one enum since this port doesn't have a generic
 /// `Holder<T>` abstraction (see the module doc comment).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ResolvedComponentValue {
     /// `Holder.ofId(numericId)` - the resolved registry network ID.
     Holder(i32),
@@ -61,6 +73,21 @@ pub enum ResolvedComponentValue {
     /// The resolved registry network IDs (individual entries may be `-1` if unresolved - Java's
     /// `HolderSet` does not filter these out), or empty if no registry was specified at all.
     HolderSet(Vec<i32>),
+    /// Any other value
+    Data(DataComponentValue),
+}
+
+/// Ported from: `HoldersImpl.toHolderSet`
+fn holder_set(holders: &Holders, registries: &RegistryCache, registry: &str) -> HolderSet {
+    match holders {
+        Holders::Entries(entries) => HolderSet::Direct(
+            entries
+                .iter()
+                .map(|entry| registries.network_id(registry, &entry.to_string()).unwrap_or(-1))
+                .collect(),
+        ),
+        Holders::Tag(tag) => HolderSet::Tag(tag.to_string()),
+    }
 }
 
 impl ResolvableComponent {
@@ -71,6 +98,8 @@ impl ResolvableComponent {
             Self::Holder { component, .. }
             | Self::HolderReference { component, .. }
             | Self::HolderSet { component, .. } => component,
+            Self::Repairable(_) => DataComponentType::Repairable.key(),
+            Self::Tool(_) => DataComponentType::Tool.key(),
         }
     }
 
@@ -111,6 +140,25 @@ impl ResolvableComponent {
                     None => Vec::new(),
                 };
                 Some((component, ResolvedComponentValue::HolderSet(ids)))
+            }
+            Self::Repairable(items) => {
+                let items = holder_set(items, registries, JavaRegistries::ITEM);
+                let value = ResolvedComponentValue::Data(DataComponentValue::HolderSet(items));
+                Some((self.component_key(), value))
+            }
+            Self::Tool(tool) => {
+                let rules = tool.rules.iter().map(|rule| ToolRule {
+                    blocks: holder_set(&rule.blocks, registries, JavaRegistries::BLOCK),
+                    speed: Some(rule.speed),
+                    correct_for_drops: None,
+                });
+                let value = DataComponentValue::Tool(ToolData {
+                    rules: rules.collect(),
+                    default_mining_speed: tool.default_mining_speed,
+                    damage_per_block: 0,
+                    can_destroy_blocks_in_creative: tool.can_destroy_blocks_in_creative,
+                });
+                Some((self.component_key(), ResolvedComponentValue::Data(value)))
             }
         }
     }

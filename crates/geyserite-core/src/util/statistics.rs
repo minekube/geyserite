@@ -9,7 +9,7 @@ use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 
 use crate::entity::definitions::JavaEntityType;
 use crate::level::block::java_block::JavaBlock;
-use crate::registry::ItemRegistries;
+use crate::registry::r#type::java_item_identifier;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
@@ -193,11 +193,11 @@ fn name_and_value(
             return Some((name, value.to_string()));
         }
         BreakBlock => {
-            let block = JavaBlock::all().get(index)?.identifier();
+            let block = JavaBlock::by_registry_id(id)?.identifier();
             format!("block.{}", block.replace(':', "."))
         }
         BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
-            item_translation_key(&ItemRegistries::java_items().get(index)?.java_identifier)
+            item_translation_key(java_item_identifier(id)?)
         }
     };
     // Only the general statistics have a format in Java
@@ -333,7 +333,8 @@ mod tests {
         };
 
         // Without the player asking for them they are only stored
-        let statistics = [(Custom, 23, 3), (Custom, 1, 1200), (Custom, 0, 7), (BreakBlock, 9, 1000), (KillEntity, 32, 2)];
+        let stick = crate::registry::r#type::java_item_id("minecraft:stick").unwrap();
+        let statistics = [(Custom, 23, 3), (Custom, 1, 1200), (Custom, 0, 7), (BreakBlock, 9, 1000), (PickedUpItem, stick, 6), (KillEntity, 32, 2)];
         let statistics: HashMap<_, _> = statistics
             .map(|(category, stat_id, value)| (Statistic { category, stat_id }, value))
             .into();
@@ -366,6 +367,11 @@ mod tests {
         assert_eq!(blocks["content"], "block.minecraft.dirt: 1000§7\n");
         click(id, 0);
         let (id, _) = form();
+        click(id, 5);
+        let (id, items) = form();
+        assert_eq!(items["content"], "item.minecraft.stick: 6§7\n");
+        click(id, 0);
+        let (id, _) = form();
         click(id, 7);
         assert_eq!(form().1["content"], "entity.minecraft.creeper: 2§7\n");
         session.close_form();
@@ -386,7 +392,7 @@ mod tests {
         assert_eq!(session.wait_for_sent::<NetworkStackLatencyPacket>().await.timestamp, -1234567890);
         session.take_sent::<UpdateAttributesPacket>();
 
-        session.poll_latency_ping().unwrap()();
+        session.poll_latency_ping().unwrap()(&session);
         let sent = session.wait_for_sent::<UpdateAttributesPacket>().await;
         assert_eq!(sent.attributes[0].name, "minecraft:player.level");
     }

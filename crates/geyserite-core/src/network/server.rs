@@ -8,15 +8,18 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::network::nethernet::NetherNetListener;
+use anyhow::Context;
+use bedrock_protocol_rs::network::nethernet::{NetherNetListener, WebRtcPort};
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
 use super::connection_handler::init_session;
-use super::nethernet_server::{self, NetherNetInfo};
-use super::{connection_requests, raknet_server};
+use super::external_signaling::{self, ExternalSignaling};
+use super::game_outcome_reporter::GameOutcomeReporter;
+use super::nethernet_server::{self, NetherNetInfo, Plan};
+use super::{bedrock_ping_handler, connection_requests, raknet_server};
 use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
 use crate::text::GeyserLocale;
@@ -31,7 +34,7 @@ const LAST_PACKETS: Duration = Duration::from_millis(200);
 /// Everything that listens for players. NetherNet always does, RakNet only with the "both" transport.
 pub(crate) struct RunningServer {
     connection_attempts: Arc<AtomicU32>,
-    nethernet: Option<NetherNetInfo>,
+    nethernet: NetherNetInfo,
     /// Tells the tasks to stop.
     stop: watch::Sender<bool>,
     tasks: Vec<JoinHandle<()>>,
@@ -42,11 +45,13 @@ pub(crate) struct RunningServer {
 impl RunningServer {
     /// Starts to listen. Fails if nothing could.
     pub async fn start(geyser: &'static Geyser, config: &GeyserConfig) -> anyhow::Result<Self> {
-        nethernet_server::refuse_unsupported(config)?;
         let address = config.bedrock.socket_address()?;
         let mut server = Self {
             connection_attempts: Arc::default(),
-            nethernet: None,
+            nethernet: NetherNetInfo {
+                builtin: None,
+                external: Arc::new(ExternalSignaling::new(geyser.config_folder().join("nethernet"))),
+            },
             stop: watch::Sender::new(false),
             tasks: Vec::new(),
             ports: Vec::new(),
@@ -70,28 +75,87 @@ impl RunningServer {
             }
         }
 
-        match nethernet_server::bind(geyser, config, address, raknet.port()).await {
-            Ok((mut listener, info)) => {
-                server.ports.push(SocketAddr::new(address.ip(), listener.webrtc_port()));
-                server.nethernet = Some(info);
-                let accepting = server.accepting(geyser);
-                server.tasks.push(tokio::spawn(async move {
-                    accepting.run(&mut listener).await;
-                    listener.stop();
-                }));
-            }
-            Err(error) if server.tasks.is_empty() => return Err(error),
-            Err(error) => error!("{error:#}"),
+        let mut failures = server.start_nethernet(geyser, config, address, raknet.port()).await;
+        let nothing_runs = if server.tasks.is_empty() { failures.pop() } else { None };
+        for failure in failures {
+            error!("{failure:#}");
         }
-        Ok(server)
+        nothing_runs.map_or(Ok(server), Err)
+    }
+
+    /// Starts each way for players to find this server, no matter how the other one goes. Returns what failed.
+    async fn start_nethernet(
+        &mut self,
+        geyser: &'static Geyser,
+        config: &GeyserConfig,
+        address: SocketAddr,
+        raknet_port: u16,
+    ) -> Vec<anyhow::Error> {
+        let plan = match nethernet_server::plan(config, address, raknet_port) {
+            Ok(plan) => plan,
+            Err(error) => return vec![error],
+        };
+        let mut port = None;
+        let mut failures = Vec::new();
+        if plan.builtin {
+            match nethernet_server::bind(geyser, config, address, &plan).await {
+                Ok((mut listener, info)) => {
+                    port = listener.port();
+                    self.ports.push(SocketAddr::new(address.ip(), listener.webrtc_port()));
+                    self.nethernet.builtin = Some(info);
+                    let accepting = self.accepting(geyser);
+                    self.tasks.push(tokio::spawn(async move {
+                        accepting.run(&mut listener).await;
+                        listener.stop();
+                    }));
+                }
+                Err(error) => failures.push(error),
+            }
+        }
+        if plan.external {
+            let started = self.start_external(geyser, config, plan, port).await;
+            failures.extend(started.context("Could not start the external signaling service").err());
+        }
+        failures
+    }
+
+    /// Players the service sends arrive on `port`, or on their own one if nothing has it yet.
+    async fn start_external(
+        &mut self,
+        geyser: &'static Geyser,
+        config: &GeyserConfig,
+        plan: Plan,
+        port: Option<Arc<WebRtcPort>>,
+    ) -> anyhow::Result<()> {
+        let capacity = bedrock_ping_handler::on_query(geyser, SocketAddr::from(([127, 0, 0, 1], 0))).max_players;
+        let port = match port {
+            Some(port) => port,
+            None => {
+                self.ports.push(plan.webrtc);
+                nethernet_server::bind_webrtc(config, &plan).await?
+            }
+        };
+        let settings =
+            external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses, capacity)?;
+        let external = self.nethernet.external.clone();
+        let accepting = self.accepting(geyser);
+        let mut stop = self.stop.subscribe();
+        self.tasks.push(tokio::spawn(async move {
+            let accept = |player| accepting.accept_nethernet(player);
+            let stopped = async {
+                let _ = stop.wait_for(|stopped| *stopped).await;
+            };
+            external.run(port, settings, || external_signaling::observe(geyser), accept, stopped).await;
+        }));
+        Ok(())
     }
 
     pub fn connection_attempts(&self) -> u32 {
         self.connection_attempts.load(Ordering::Relaxed)
     }
 
-    pub fn nethernet(&self) -> Option<&NetherNetInfo> {
-        self.nethernet.as_ref()
+    pub fn nethernet(&self) -> &NetherNetInfo {
+        &self.nethernet
     }
 
     /// Stops listening and waits until the ports are free, as a reload needs them again.
@@ -113,7 +177,12 @@ impl RunningServer {
     }
 
     fn accepting(&self, geyser: &'static Geyser) -> Accepting {
-        Accepting { geyser, attempts: self.connection_attempts.clone(), stopped: self.stop.subscribe() }
+        Accepting {
+            geyser,
+            attempts: self.connection_attempts.clone(),
+            outcomes: self.nethernet.external.outcomes().clone(),
+            stopped: self.stop.subscribe(),
+        }
     }
 }
 
@@ -135,6 +204,7 @@ pub(super) fn own_port(bedrock: SocketAddr, name: &str, property: impl Fn(&str) 
 struct Accepting {
     geyser: &'static Geyser,
     attempts: Arc<AtomicU32>,
+    outcomes: Arc<GameOutcomeReporter>,
     stopped: watch::Receiver<bool>,
 }
 
@@ -162,24 +232,39 @@ impl Accept for NetherNetListener {
         NetherNetListener::accept(self)
     }
 
-    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
     fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool {
-        attempts.fetch_add(1, Ordering::Relaxed);
-        let Some((signaled, reported)) = connection.nethernet_addresses() else {
-            return false; // Not a NetherNet connection
-        };
-        if signaled.address != reported.address {
-            let privacy_policy = geyser.privacy_policy();
-            let address = privacy_policy.address(signaled.address);
-            let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
-            debug!("NetherNet signaling met {address} ({}{via})", signaled.source);
-        }
-        let source = reported.source.to_string();
-        connection_requests::accept(geyser, reported.address, reported.via, Some(&source))
+        admits_nethernet(geyser, attempts, connection)
     }
 }
 
+/// Lets extensions refuse a NetherNet client, however it found this server.
+///
+/// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
+fn admits_nethernet(geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool {
+    attempts.fetch_add(1, Ordering::Relaxed);
+    let Some((signaled, reported)) = connection.nethernet_addresses() else {
+        return false; // Not a NetherNet connection
+    };
+    if signaled.address != reported.address {
+        let privacy_policy = geyser.privacy_policy();
+        let address = privacy_policy.address(signaled.address);
+        let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
+        debug!("NetherNet signaling met {address} ({}{via})", signaled.source);
+    }
+    let source = reported.source.to_string();
+    connection_requests::accept(geyser, reported.address, reported.via, Some(&source))
+}
+
 impl Accepting {
+    /// A player the external signaling service sent.
+    fn accept_nethernet(&self, connection: Connection) {
+        if admits_nethernet(self.geyser, &self.attempts, &connection) {
+            init_session(self.geyser, connection, &self.outcomes);
+        } else {
+            tokio::spawn(async move { connection.close().await });
+        }
+    }
+
     async fn run(mut self, listener: &mut impl Accept) {
         loop {
             let accepted = tokio::select! {
@@ -189,7 +274,7 @@ impl Accepting {
             match accepted {
                 Ok(connection) => {
                     if listener.admits(self.geyser, &self.attempts, &connection) {
-                        init_session(self.geyser, connection);
+                        init_session(self.geyser, connection, &self.outcomes);
                     } else {
                         connection.close().await;
                     }
@@ -227,7 +312,86 @@ fn log_failed(address: &str, port: u16, reason: &ConnectionError) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    use bedrock_protocol_rs::network::external_signaling::fake_provider::{FakeProvider, INSTANCE};
+    use tempfile::TempDir;
+
     use super::*;
+    use crate::bootstrap::GeyserBootstrap;
+
+    struct Folder(PathBuf);
+    impl GeyserBootstrap for Folder {
+        fn config_folder(&self) -> PathBuf {
+            self.0.clone()
+        }
+    }
+
+    /// Listens on a free port of this machine, with a service that is there for the modes that want it.
+    async fn start(mode: &str, port: u16, service: &FakeProvider, folder: &TempDir) -> anyhow::Result<RunningServer> {
+        let config: GeyserConfig = serde_yaml::from_str(&format!(
+            "bedrock: {{ address: 127.0.0.1, port: {port}, signaling: {{ mode: {mode}, stun-discovery: false, \
+             nxs: {{ endpoint: '{}' }} }} }}\n\
+             advanced: {{ nxs: {{ connection-checks: false }} }}",
+            service.origin
+        ))
+        .unwrap();
+        let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+        RunningServer::start(geyser, &config).await
+    }
+
+    async fn is_registered(server: &RunningServer) -> bool {
+        for _ in 0..1000 {
+            let published = server.nethernet().external.published();
+            if published.is_some_and(|published| published.instance_id.as_deref() == Some(INSTANCE)) {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        false
+    }
+
+    #[tokio::test]
+    async fn only_uses_the_external_service_in_the_modes_that_name_it() {
+        for (mode, builtin) in [("nxs", false), ("hybrid", true)] {
+            let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+            let server = start(mode, 0, &service, &folder).await.unwrap();
+            assert!(is_registered(&server).await, "{mode}");
+            assert_eq!(server.nethernet().builtin.is_some(), builtin, "{mode}");
+            server.shutdown().await;
+            assert_eq!(service.state().last_heartbeat()["acceptingPlayers"], false, "{mode}");
+
+            // It holds nothing anymore that a reload needs
+            let server = start(mode, 0, &service, &folder).await.unwrap();
+            assert!(is_registered(&server).await, "{mode}");
+            assert_eq!(service.state().registrations, 1, "it is still the same server");
+            server.shutdown().await;
+        }
+
+        let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+        let server = start("builtin", 0, &service, &folder).await.unwrap();
+        // The others were registered by now
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(server.nethernet().builtin.is_some() && server.nethernet().external.client().is_none());
+        server.shutdown().await;
+
+        // Nor when nobody could join otherwise
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let refused = start("builtin", taken.local_addr().unwrap().port(), &service, &folder).await.err().unwrap();
+        assert!(refused.to_string().contains("set \"mode\" under \"bedrock.signaling\" to \"nxs\""), "{refused}");
+        assert_eq!(service.state().connections, 0);
+        assert!(!folder.path().join("nethernet/provider-state").exists());
+    }
+
+    #[tokio::test]
+    async fn the_service_makes_up_for_built_in_signaling_that_cannot_start() {
+        let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = start("hybrid", taken.local_addr().unwrap().port(), &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        assert!(server.nethernet().builtin.is_none());
+        server.shutdown().await;
+    }
 
     #[test]
     fn hosts_can_route_a_service_on_its_own() {

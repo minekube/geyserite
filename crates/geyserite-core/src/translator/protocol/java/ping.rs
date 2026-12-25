@@ -32,14 +32,7 @@ impl PacketTranslator<ClientboundPingPacket> for JavaPingTranslator {
 
         tracing::debug!("Forwarding ping to Bedrock (id: {})", id);
 
-        // Clone session for the callback
-        let session_for_callback = session.get_arc();
-
         // ClientboundPingPackets are sent in sync, hence we ensure they're sent in the event loop
-        session.send_network_latency_stack_packet(id as i64, true, move || {
-            if let Some(sess) = session_for_callback {
-                sess.send_pong(id);
-            }
-        });
+        session.send_network_latency_stack_packet(id as i64, true, move |session| session.send_pong(id));
     }
 }

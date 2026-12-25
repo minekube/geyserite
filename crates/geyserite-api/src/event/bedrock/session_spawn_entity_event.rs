@@ -5,81 +5,124 @@
 
 use std::sync::Arc;
 
-use crate::{GeyserEntity, GeyserEntityDefinition};
+use crate::{GeyserConnection, GeyserEntity, GeyserEntityDefinition};
 
-/// Mutable spawn selection shared by Java-server entity events.
+type PreSpawnConsumer = Box<dyn Fn(&Arc<dyn GeyserEntity>) + Send + Sync>;
+
+/// What the events that spawn an entity have in common
 pub struct SessionSpawnEntityEvent {
+    connection: Box<dyn GeyserConnection>,
     definition: Option<Arc<dyn GeyserEntityDefinition>>,
-    pre_spawn_consumers: Vec<Arc<dyn Fn(&dyn GeyserEntity) + Send + Sync>>,
+    cancelled: bool,
+    pre_spawn_consumers: Vec<PreSpawnConsumer>,
 }
 
 impl SessionSpawnEntityEvent {
-    pub fn new(definition: Arc<dyn GeyserEntityDefinition>) -> Self {
-        Self { definition: Some(definition), pre_spawn_consumers: Vec::new() }
+    pub fn new(connection: Box<dyn GeyserConnection>, definition: Arc<dyn GeyserEntityDefinition>) -> Self {
+        Self { connection, definition: Some(definition), cancelled: false, pre_spawn_consumers: Vec::new() }
     }
 
+    /// The player who will see the entity
+    pub fn connection(&self) -> &dyn GeyserConnection {
+        &*self.connection
+    }
+
+    /// The entity of Bedrock that the client gets
     pub fn definition(&self) -> Option<&Arc<dyn GeyserEntityDefinition>> {
         self.definition.as_ref()
     }
 
-    /// Replaces the representation. An unregistered definition cannot be sent
-    /// to Bedrock; `None` suppresses this spawn.
+    /// Shows the player another entity, or none at all.
+    ///
+    /// # Panics
+    /// If the definition wasn't registered in the
+    /// [`GeyserDefineEntitiesEvent`](crate::GeyserDefineEntitiesEvent), as the client doesn't know it.
     pub fn set_definition(&mut self, definition: Option<Arc<dyn GeyserEntityDefinition>>) {
         if let Some(definition) = &definition {
-            assert!(definition.registered(), "entity spawn selected an unregistered definition: {}", definition.identifier());
+            assert!(definition.registered(), "{} is not registered!", definition.identifier());
         }
         self.definition = definition;
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.definition.is_none()
+        self.cancelled || self.definition.is_none()
     }
 
-    /// Schedules a callback after the core creates the entity and before it is
-    /// cached or its Bedrock spawn packet is emitted.
-    pub fn pre_spawn_consumer<F>(&mut self, consumer: F)
-    where
-        F: Fn(&dyn GeyserEntity) + Send + Sync + 'static,
-    {
-        self.pre_spawn_consumers.push(Arc::new(consumer));
+    pub fn set_cancelled(&mut self, cancelled: bool) {
+        self.cancelled = cancelled;
     }
 
-    pub fn invoke_pre_spawn_consumers(&self, entity: &dyn GeyserEntity) {
+    /// Gets the entity right before it is spawned, to set the values it is spawned with.
+    /// [`EntityData`](crate::EntityData) doesn't find it yet. It isn't called for a cancelled event.
+    pub fn pre_spawn_consumer(&mut self, consumer: impl Fn(&Arc<dyn GeyserEntity>) + Send + Sync + 'static) {
+        self.pre_spawn_consumers.push(Box::new(consumer));
+    }
+
+    /// For Geyser, which has made the entity
+    pub fn invoke_pre_spawn_consumers(&self, entity: &Arc<dyn GeyserEntity>) {
         for consumer in &self.pre_spawn_consumers {
             consumer(entity);
         }
     }
 }
 
+/// An event of its own has everything of [`SessionSpawnEntityEvent`], like a subclass in Java.
+macro_rules! spawn_event {
+    ($name:ident) => {
+        impl std::ops::Deref for $name {
+            type Target = $crate::SessionSpawnEntityEvent;
+
+            fn deref(&self) -> &Self::Target {
+                &self.spawn
+            }
+        }
+
+        impl std::ops::DerefMut for $name {
+            fn deref_mut(&mut self) -> &mut Self::Target {
+                &mut self.spawn
+            }
+        }
+
+        impl $crate::Event for $name {
+            fn is_cancelled(&self) -> bool {
+                self.spawn.is_cancelled()
+            }
+        }
+    };
+}
+pub(crate) use spawn_event;
+
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use parking_lot::Mutex;
 
     use super::*;
-    use crate::test_support::MockEntity;
-    use crate::Identifier;
+    use crate::test_support::{MockConnection, MockDefinition, MockEntity};
 
-    struct Definition(Identifier);
+    #[test]
+    fn consumers_can_keep_the_entity() {
+        let definition = MockDefinition::shared("test:spawn");
+        let mut event = SessionSpawnEntityEvent::new(Box::new(MockConnection), definition.clone());
+        let kept = Arc::new(Mutex::new(None));
+        let keep = kept.clone();
+        event.pre_spawn_consumer(move |entity| *keep.lock() = Some(entity.clone()));
 
-    impl GeyserEntityDefinition for Definition {
-        fn identifier(&self) -> &Identifier { &self.0 }
-        fn properties(&self) -> Vec<crate::EntityPropertyDescriptor> { Vec::new() }
-        fn vanilla(&self) -> bool { false }
-        fn registered(&self) -> bool { true }
+        let entity: Arc<dyn GeyserEntity> =
+            Arc::new(MockEntity { definition: Some(definition), ..Default::default() });
+        event.invoke_pre_spawn_consumers(&entity);
+        let kept = kept.lock().take().expect("the consumer wasn't called");
+        assert_eq!(kept.definition().identifier().to_string(), "test:spawn");
     }
 
     #[test]
-    fn callbacks_run_before_the_core_emits_the_spawn() {
-        let definition: Arc<dyn GeyserEntityDefinition> =
-            Arc::new(Definition(Identifier::parse("test:spawn").unwrap()));
-        let mut event = SessionSpawnEntityEvent::new(definition.clone());
-        let invoked = Arc::new(AtomicBool::new(false));
-        let observed = invoked.clone();
-        event.pre_spawn_consumer(move |entity| {
-            assert_eq!(entity.definition().identifier().as_string(), "test:spawn");
-            observed.store(true, Ordering::Release);
-        });
-        event.invoke_pre_spawn_consumers(&MockEntity { definition: Some(definition), ..Default::default() });
-        assert!(invoked.load(Ordering::Acquire));
+    fn without_a_definition_nothing_is_spawned() {
+        let definition = MockDefinition::shared("test:spawn");
+        let mut event = SessionSpawnEntityEvent::new(Box::new(MockConnection), definition.clone());
+        event.set_definition(None);
+        assert!(event.is_cancelled());
+        event.set_definition(Some(definition));
+        assert!(!event.is_cancelled());
+        event.set_cancelled(true);
+        assert!(event.is_cancelled());
     }
 }

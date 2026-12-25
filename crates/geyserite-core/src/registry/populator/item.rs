@@ -633,13 +633,19 @@ impl ItemMappingsBuilder {
                 creative_items[index].item.block_runtime_id = block;
             }
 
+            let java_only = java_only.contains(&java_identifier.as_str())
+                || remaps.iter().any(|(source, _)| source == java_identifier);
             let mapping = ItemMapping {
                 java_id,
                 bedrock_block_runtime_id: block,
                 bedrock_runtime_id: bedrock_id,
                 bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
                 java_identifier: java_identifier.clone(),
-                java_only: java_only.contains(&java_identifier.as_str()),
+                java_only,
+                translation_string: java_only.then(|| {
+                    let kind = if entry.is_block { "block" } else { "item" };
+                    format!("{kind}.{}", java_identifier.replace(':', "."))
+                }),
                 is_block: entry.is_block,
                 is_entity_placer: entry.is_entity_placer,
                 default_block_state_id: entry.first_block_runtime_id,
@@ -1101,6 +1107,10 @@ mod tests {
             assert_eq!(sulfur.bedrock_identifier, "minecraft:yellow_concrete");
             assert_eq!(cinnabar.bedrock_identifier, "minecraft:red_concrete");
             assert_ne!(sulfur.bedrock_runtime_id, 0, "sulfur must not become air");
+            // The client would show the name of the concrete
+            assert_eq!(sulfur.translation_string.as_deref(), Some("block.minecraft.sulfur"));
+            // Yellow concrete from the creative menu stays yellow concrete
+            assert!(sulfur.java_only);
             assert_ne!(
                 cinnabar.bedrock_runtime_id, 0,
                 "cinnabar must not become air"

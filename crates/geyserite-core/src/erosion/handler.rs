@@ -17,7 +17,7 @@ use nbtx::Value;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::event_loop::{cancel, execute, off_workers};
+use super::cancellation::{cancel, off_workers};
 use super::packet::{
     BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE,
 };
@@ -201,13 +201,13 @@ impl ActiveHandler {
                 }
             }
             GeyserboundPacket::BlockEntity(nbt) => {
-                execute(session, move |session| show_block_entity(session, &nbt));
+                session.execute_in_event_loop(move |session| show_block_entity(session, &nbt));
             }
             GeyserboundPacket::BlockPlace { position, block_id } => {
-                execute(session, move |session| play_place_sound(session, position, block_id));
+                session.execute_in_event_loop(move |session| play_place_sound(session, position, block_id));
             }
             GeyserboundPacket::PistonEvent(event) => {
-                execute(session, move |session| move_piston(session, event));
+                session.execute_in_event_loop(move |session| move_piston(session, event));
             }
         }
     }
@@ -231,7 +231,7 @@ impl ActiveHandler {
         }
         let Some(then) = pending.async_lookups.remove(&transaction_id) else { return false };
         drop(pending);
-        execute(session, move |session| then(session, block_id));
+        session.execute_in_event_loop(move |session| then(session, block_id));
         true
     }
 }

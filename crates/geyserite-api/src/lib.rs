@@ -47,7 +47,6 @@ pub use block::custom::component::{
 };
 pub use block::custom::nonvanilla::{
     JavaBlockState, JavaBlockStateBuilder, JavaBoundingBox, NonVanillaCustomBlockData,
-    NonVanillaCustomBlockDataBuilder,
 };
 pub use block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 pub use block::custom::{

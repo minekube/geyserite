@@ -14,13 +14,14 @@ use std::net::{SocketAddr, UdpSocket};
 
 use chrono::{Local, SecondsFormat};
 use geyserite_api::PlatformType;
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
+use crate::network::Published;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
 use crate::registry::Registries;
@@ -116,9 +117,17 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
             "customItems": geyser.custom_item_registry().count(),
             "customEntities": geyser.entity_definitions().custom_definitions().len(),
         },
-        "netherNetInfo": geyser.nethernet().map_or_else(|| json!({}), |nethernet| {
-            json!({ "builtin": builtin_signaling(&nethernet.advertised, nethernet.stun, &nethernet.discovered(), full) })
-        }),
+        "netherNetInfo": geyser.nethernet().map(|nethernet| {
+            let mut info = Map::new();
+            if let Some(builtin) = &nethernet.builtin {
+                let builtin = builtin_signaling(&builtin.advertised, builtin.stun, &builtin.discovered(), full);
+                info.insert("builtin".to_owned(), builtin);
+            }
+            if let Some(published) = nethernet.external.published() {
+                info.insert("nxs".to_owned(), external_signaling(&published, full));
+            }
+            info
+        }).unwrap_or_default(),
     });
     if let Some(link) = logs {
         dump["logsInfo"] = json!({ "link": link });
@@ -126,12 +135,43 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
     dump
 }
 
-/// What built-in signaling tells players, without `advertised` addresses the ones of this machine and what STUN
-/// `discovered`.
+/// What built-in signaling sends to joining players.
+///
+/// Ported from: `DumpInfo.NetherNetInfo.Builtin`
 fn builtin_signaling(advertised: &[SocketAddr], stun: bool, discovered: &[SocketAddr], full: bool) -> Value {
+    json!({
+        "advertised": shown(advertised, full),
+        "stunDiscovery": stun,
+        "discovered": shown(discovered, full),
+    })
+}
+
+/// What the external signaling service sends to joining players. The id is not secret.
+///
+/// Ported from: `DumpInfo.NetherNetInfo.Nxs`
+fn external_signaling(published: &Published, full: bool) -> Value {
+    let (addresses, families) = match &published.endpoints {
+        Some(confirmed) => (&*confirmed.endpoints, &*confirmed.assisted_families),
+        None => (&[][..], &[][..]),
+    };
+    let mut families: Vec<u8> = families.iter().map(|family| family.number()).collect();
+    families.sort_unstable();
+    let mut info = json!({
+        "confirmed": published.endpoints.is_some(),
+        "clockOffsetMillis": published.clock_offset_millis,
+        "addresses": shown(addresses, full),
+        "assistedFamilies": families,
+    });
+    if let Some(id) = &published.instance_id {
+        info["instanceId"] = id.as_str().into();
+    }
+    info
+}
+
+/// Public addresses are only shown in a full dump.
+fn shown(addresses: &[SocketAddr], full: bool) -> Vec<String> {
     let shown = |address: &SocketAddr| if full { address.to_string() } else { censor_endpoint(*address) };
-    let shown = |addresses: &[SocketAddr]| addresses.iter().map(shown).collect::<Vec<_>>();
-    json!({ "advertised": shown(advertised), "stunDiscovery": stun, "discovered": shown(discovered) })
+    addresses.iter().map(shown).collect()
 }
 
 /// The config as it is used. Passwords and tokens are never in it.
@@ -195,9 +235,51 @@ fn in_docker() -> bool {
 /// Ported from: org/geysermc/geyser/dump/DumpSecretsTest.java
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::network::external_signaling::{Family, PublishedEndpoints};
+
     use super::*;
 
     const ADDRESSES: [&str; 5] = ["198.51.100.1", "192.168.1.5", "::", "198.51.100.2:19133", "test.geysermc.org"];
+
+    /// What the service sends: a public IPv4, a public IPv6 and a LAN address.
+    fn published() -> Published {
+        let endpoints = ["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"];
+        Published {
+            endpoints: Some(PublishedEndpoints {
+                endpoints: endpoints.iter().map(|endpoint| endpoint.parse().unwrap()).collect(),
+                assisted_families: vec![Family::V6, Family::V4],
+            }),
+            instance_id: Some("srv_01HZX".to_owned()),
+            clock_offset_millis: -125_000,
+        }
+    }
+
+    #[test]
+    fn hides_where_the_service_sends_players_unless_the_dump_is_full() {
+        assert_eq!(
+            external_signaling(&published(), false),
+            json!({
+                "confirmed": true,
+                "instanceId": "srv_01HZX",
+                "clockOffsetMillis": -125_000,
+                "addresses": ["***:19132", "[***]:19133", "192.168.1.5:19132"],
+                "assistedFamilies": [4, 6],
+            })
+        );
+        assert_eq!(
+            external_signaling(&published(), true)["addresses"],
+            json!(["198.51.100.1:19132", "[2001:db8::1]:19133", "192.168.1.5:19132"])
+        );
+    }
+
+    #[test]
+    fn a_service_that_confirmed_nothing_is_still_in_the_dump() {
+        let unknown = Published { endpoints: None, instance_id: None, clock_offset_millis: 0 };
+        assert_eq!(
+            external_signaling(&unknown, false),
+            json!({ "confirmed": false, "clockOffsetMillis": 0, "addresses": [], "assistedFamilies": [] })
+        );
+    }
 
     fn config() -> GeyserConfig {
         let mut config = GeyserConfig::default();

@@ -156,6 +156,14 @@ impl WorldCache {
         }
     }
 
+    /// Forgets the cooldowns that are over.
+    ///
+    /// Java never calls its version of this. There a cooldown lasts forever if the server doesn't
+    /// say that it is over, for example because the player is on another server by then.
+    pub fn tick(&self, current_tick: u64) {
+        self.active_cooldowns.write().retain(|_, end| *end > current_tick);
+    }
+
     /// Whether this stack's Java cooldown group is currently active.
     pub fn has_cooldown(
         &self,
@@ -634,6 +642,20 @@ mod tests {
         cache.set_cooldown("example:shared".to_string(), 20, 3);
         cache.set_cooldown("example:shared".to_string(), 0, 4);
         assert!(!cache.active_cooldowns.read().contains_key("example:shared"));
+    }
+
+    #[tokio::test]
+    async fn a_cooldown_ends_even_if_the_server_does_not_say_so() {
+        let session = GeyserSession::for_test().await;
+        let id = session.item_mappings().get_by_identifier("minecraft:shield").unwrap().java_id;
+        let shield = crate::inventory::GeyserItemStack::new(id, 1);
+        let cache = session.world_cache();
+        cache.set_cooldown("minecraft:shield".to_string(), 100, 7);
+
+        cache.tick(106);
+        assert!(cache.has_cooldown(&session, &shield));
+        cache.tick(107);
+        assert!(!cache.has_cooldown(&session, &shield));
     }
 
     #[test]

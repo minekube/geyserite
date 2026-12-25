@@ -13,7 +13,6 @@ pub struct BedrockItemStackRequestTranslator;
 
 impl PacketTranslator<ItemStackRequestPacket> for BedrockItemStackRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ItemStackRequestPacket) {
-        let _turn = session.inventory_turn();
         // The client may still send requests for a window that is closed already
         if let Some(holder) = session.current_inventory() {
             session.translate_requests(&holder, &packet.requests);

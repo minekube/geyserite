@@ -12,7 +12,7 @@ pub mod util_mappings;
 
 pub use geyser_bedrock_block::GeyserBedrockBlock;
 pub use geyser_mapping_item::GeyserMappingItem;
-pub use non_vanilla_item_registration::NonVanillaItemRegistration;
+pub use non_vanilla_item_registration::{java_item_id, java_item_identifier, NonVanillaItem};
 pub use palette_item::PaletteItem;
 pub use sound_mapping::SoundMapping;
 pub use util_mappings::{UtilMappings, UtilMappingsLoader};

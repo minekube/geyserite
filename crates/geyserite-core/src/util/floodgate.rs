@@ -16,11 +16,6 @@ use std::net::IpAddr;
 /// `FloodgateCipher.HEADER`: identifier + (version 0 + magic 0x3e).
 const HEADER: &str = "^Floodgate^>";
 
-/// Maximum byte length accepted by the Java handshake hostname field.
-pub const MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES: usize = 255;
-const MAX_FLOODGATE_FIELD_BYTES: usize = 64;
-const MAX_FLOODGATE_PLAINTEXT_BYTES: usize = 512;
-
 /// Gate accepts the same AES key sizes as the JCE `SecretKeySpec` used by Floodgate.
 #[derive(Clone)]
 enum FloodgateKey {
@@ -37,10 +32,6 @@ pub enum FloodgateError {
     NulInjection,
     #[error("Floodgate hostname or field contains a control character")]
     ControlCharacter,
-    #[error("Floodgate data is missing required identity fields")]
-    MissingFields,
-    #[error("Floodgate handshake data exceeds its size limit")]
-    PayloadTooLarge,
     #[error("Floodgate encryption failed")]
     Encryption,
 }
@@ -63,9 +54,6 @@ impl FloodgateCipher {
     }
 
     pub fn encrypt(&self, plaintext: &[u8]) -> Result<String, FloodgateError> {
-        if plaintext.len() > MAX_FLOODGATE_PLAINTEXT_BYTES {
-            return Err(FloodgateError::PayloadTooLarge);
-        }
         let mut nonce = [0u8; 12];
         OsRng.fill_bytes(&mut nonce);
         self.encrypt_with_nonce(plaintext, nonce)
@@ -76,9 +64,6 @@ impl FloodgateCipher {
         plaintext: &[u8],
         nonce: [u8; 12],
     ) -> Result<String, FloodgateError> {
-        if plaintext.len() > MAX_FLOODGATE_PLAINTEXT_BYTES {
-            return Err(FloodgateError::PayloadTooLarge);
-        }
         let ciphertext = match &self.key {
             FloodgateKey::Aes128(key) => Aes128Gcm::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
@@ -159,81 +144,28 @@ impl FloodgateCipher {
         {
             return Err(FloodgateError::ControlCharacter);
         }
-        if supplied_fields.iter().any(|field| field.is_empty()) || xuid.parse::<i64>().is_err() {
-            return Err(FloodgateError::MissingFields);
-        }
-        if hostname.len() > MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES
-            || supplied_fields[1..]
-                .iter()
-                .any(|field| field.len() > MAX_FLOODGATE_FIELD_BYTES)
-        {
-            return Err(FloodgateError::PayloadTooLarge);
-        }
 
         let (subscribe_id, verify_code) = subscriber.unwrap_or((-1, "null"));
-        let fixed_fields = [
-            device_os.to_string(),
-            input_mode.to_string(),
-            ui_profile.to_string(),
-            ip.to_string(),
-            "null".to_owned(),
-            "0".to_owned(),
-            subscribe_id.to_string(),
-            verify_code.to_owned(),
-        ];
-        let plaintext_len = [game_version, username, xuid, language]
-            .into_iter()
-            .chain(fixed_fields.iter().map(String::as_str))
-            .try_fold(11usize, |total, field| total.checked_add(field.len()))
-            .ok_or(FloodgateError::PayloadTooLarge)?;
-        if plaintext_len > MAX_FLOODGATE_PLAINTEXT_BYTES {
-            return Err(FloodgateError::PayloadTooLarge);
-        }
-        // Bound the final Java hostname before creating plaintext or ciphertext buffers.
-        let ciphertext_len = plaintext_len
-            .checked_add(16)
-            .ok_or(FloodgateError::PayloadTooLarge)?;
-        let encoded_ciphertext_len = base64_len(ciphertext_len)?;
-        let encrypted_len = HEADER
-            .len()
-            .checked_add(base64_len(12)?)
-            .and_then(|len| len.checked_add(1))
-            .and_then(|len| len.checked_add(encoded_ciphertext_len))
-            .ok_or(FloodgateError::PayloadTooLarge)?;
-        let hostname_len = hostname
-            .len()
-            .checked_add(1)
-            .and_then(|len| len.checked_add(encrypted_len))
-            .ok_or(FloodgateError::PayloadTooLarge)?;
-        if hostname_len > MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES {
-            return Err(FloodgateError::PayloadTooLarge);
-        }
-        let fields = [
+        let plaintext = [
             game_version,
             username,
             xuid,
-            &fixed_fields[0],
+            &device_os.to_string(),
             language,
-            &fixed_fields[1],
-            &fixed_fields[2],
-            &fixed_fields[3],
-            &fixed_fields[4],
-            &fixed_fields[5],
-            &fixed_fields[6],
-            &fixed_fields[7],
-        ];
-        let mut plaintext = String::with_capacity(plaintext_len);
-        for (index, field) in fields.iter().enumerate() {
-            if index != 0 {
-                plaintext.push('\0');
-            }
-            plaintext.push_str(field);
-        }
+            &input_mode.to_string(),
+            &ui_profile.to_string(),
+            &ip.to_string(),
+            "null",
+            "0",
+            &subscribe_id.to_string(),
+            verify_code,
+        ]
+        .join("\0");
         Ok(format!("{hostname}\0{}", self.encrypt(plaintext.as_bytes())?))
     }
 }
 
-/// Validate a forwarded hostname before writing Java's signed string length field.
+/// Makes sure that a forwarded hostname has nothing in it that means something to the server
 pub fn validate_java_handshake_hostname(hostname: &str) -> Result<(), FloodgateError> {
     if hostname.contains('\0') {
         return Err(FloodgateError::NulInjection);
@@ -241,55 +173,12 @@ pub fn validate_java_handshake_hostname(hostname: &str) -> Result<(), FloodgateE
     if hostname.chars().any(char::is_control) {
         return Err(FloodgateError::ControlCharacter);
     }
-    if hostname.len() > MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES
-        || i32::try_from(hostname.len()).is_err()
-    {
-        return Err(FloodgateError::PayloadTooLarge);
-    }
     Ok(())
-}
-
-/// Validate the complete Floodgate Java handshake hostname. Floodgate's wire
-/// format deliberately contains one separator between the ordinary forwarded
-/// hostname and an encrypted suffix; generic Java hostnames must never contain
-/// that separator.
-pub fn validate_floodgate_java_handshake_hostname(hostname: &str) -> Result<(), FloodgateError> {
-    let (forwarded, encrypted) = hostname.split_once('\0').ok_or(FloodgateError::NulInjection)?;
-    if forwarded.is_empty() || encrypted.is_empty() || encrypted.contains('\0') {
-        return Err(FloodgateError::NulInjection);
-    }
-    if forwarded.chars().any(char::is_control) || encrypted.chars().any(char::is_control) {
-        return Err(FloodgateError::ControlCharacter);
-    }
-    if hostname.len() > MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES
-        || i32::try_from(hostname.len()).is_err()
-    {
-        return Err(FloodgateError::PayloadTooLarge);
-    }
-    Ok(())
-}
-
-/// Match GeyserSession#authenticate: Java usernames cannot contain spaces, but
-/// the Floodgate BedrockData payload must keep the original gamertag.
-pub fn java_login_username(gamertag: &str) -> String {
-    gamertag.replace(' ', "_")
-}
-
-fn base64_len(input_len: usize) -> Result<usize, FloodgateError> {
-    input_len
-        .checked_add(2)
-        .and_then(|len| len.checked_div(3))
-        .and_then(|groups| groups.checked_mul(4))
-        .ok_or(FloodgateError::PayloadTooLarge)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bytes::{Bytes, BytesMut};
-    use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
-    use geyserite_protocol_java::registry::MinecraftPacket;
-    use uuid::Uuid;
 
     // Golden emitted by the pinned Java BedrockData.of(...).toString() path:
     // its constructor swaps UI profile and input mode before toString() serializes fields.
@@ -342,82 +231,19 @@ mod tests {
     }
 
     #[test]
-    fn floodgate_login_hello_sanitizes_spaces_without_changing_encrypted_gamertag() {
-        // GeyserSession#authenticate replaces spaces only for MinecraftProtocol's
-        // Java LoginHello; GeyserSessionAdapter supplies the original gamertag to
-        // BedrockData.of before Floodgate encrypts it.
-        let gamertag = "Flood gate";
+    fn a_long_name_or_a_missing_xuid_is_no_reason_to_refuse_a_player() {
         let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
+        let host = "h".repeat(300);
+        let ip = "198.51.100.9".parse().unwrap();
         let hostname = cipher
-            .hostname_suffix(
-                "gate.loopback",
-                "1.21.10",
-                gamertag,
-                "42",
-                1,
-                "en_US",
-                1,
-                2,
-                "198.51.100.9".parse().unwrap(),
-                None,
-            )
+            .hostname_suffix(&host, "1.21.10", "Flood gate", "", 1, "en_US", 1, 2, ip, Some((7, "code")))
             .unwrap();
-        let (_, encrypted) = hostname.split_once('\0').unwrap();
+        let (original, encrypted) = hostname.split_once('\0').unwrap();
+        assert_eq!(original, host);
         assert_eq!(
             String::from_utf8(cipher.decrypt(encrypted).unwrap()).unwrap(),
-            "1.21.10\0Flood gate\042\01\0en_US\02\01\0198.51.100.9\0null\00\0-1\0null",
+            "1.21.10\0Flood gate\0\01\0en_US\02\01\0198.51.100.9\0null\00\07\0code",
         );
-
-        let mut encoded = BytesMut::new();
-        ServerboundLoginHelloPacket::new(java_login_username(gamertag), Uuid::nil())
-            .encode(&mut encoded);
-        let mut encoded = Bytes::from(encoded.freeze());
-        assert_eq!(
-            ServerboundLoginHelloPacket::deserialize(&mut encoded)
-                .unwrap()
-                .username,
-            "Flood_gate",
-        );
-    }
-
-    #[test]
-    fn completed_floodgate_hostname_uses_only_the_floodgate_validation_path() {
-        let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
-        let hostname = cipher
-            .hostname_suffix(
-                "gate.loopback",
-                "1.21.10",
-                "Bedrock",
-                "42",
-                1,
-                "en_US",
-                1,
-                2,
-                "198.51.100.9".parse().unwrap(),
-                None,
-            )
-            .unwrap();
-
-        // This is the exact completed value passed to ClientIntentionPacket:
-        // generic forwarding rejects its required separator, but Floodgate mode
-        // accepts exactly that one separator and the final bounded payload.
-        assert!(matches!(
-            validate_java_handshake_hostname(&hostname),
-            Err(FloodgateError::NulInjection)
-        ));
-        assert!(validate_floodgate_java_handshake_hostname(&hostname).is_ok());
-
-        let (forwarded, encrypted) = hostname.split_once('\0').unwrap();
-        assert!(matches!(
-            validate_floodgate_java_handshake_hostname(&format!(
-                "{forwarded}\0{encrypted}\0injected"
-            )),
-            Err(FloodgateError::NulInjection)
-        ));
-        assert!(matches!(
-            validate_floodgate_java_handshake_hostname(&format!("bad\nhost\0{encrypted}")),
-            Err(FloodgateError::ControlCharacter)
-        ));
     }
 
     #[test]
@@ -447,77 +273,16 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, FloodgateError::NulInjection));
         assert!(!error.to_string().contains("not-for-logs"));
-        for (hostname, version, username, xuid, language) in [
-            ("", "v", "u", "42", "en"),
-            ("gate", "", "u", "42", "en"),
-            ("gate", "v", "", "42", "en"),
-            ("gate", "v", "u", "", "en"),
-            ("gate", "v", "u", "not-a-number", "en"),
-            ("gate", "v", "u", "42", ""),
-        ] {
-            assert!(matches!(
-                cipher.hostname_suffix(
-                    hostname,
-                    version,
-                    username,
-                    xuid,
-                    1,
-                    language,
-                    1,
-                    1,
-                    "127.0.0.1".parse().unwrap(),
-                    None,
-                ),
-                Err(FloodgateError::MissingFields)
-            ));
-        }
         for bad_len in [0, 15, 17, 23, 25, 31, 33] {
             assert!(FloodgateCipher::new(&vec![0; bad_len]).is_err());
         }
     }
 
     #[test]
-    fn rejects_oversized_fields_plaintext_and_java_hostname_without_echoing_them() {
-        let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
-        let oversized = "x".repeat(MAX_FLOODGATE_FIELD_BYTES + 1);
-        let error = cipher
-            .hostname_suffix(
-                "gate.loopback",
-                &oversized,
-                "Bedrock",
-                "42",
-                1,
-                "en_US",
-                1,
-                2,
-                "198.51.100.9".parse().unwrap(),
-                None,
-            )
-            .unwrap_err();
-        assert!(matches!(error, FloodgateError::PayloadTooLarge));
-        assert!(!error.to_string().contains(&oversized));
-        assert!(matches!(
-            validate_java_handshake_hostname(&"x".repeat(MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES + 1)),
-            Err(FloodgateError::PayloadTooLarge)
-        ));
-        assert!(matches!(
-            cipher.hostname_suffix(
-                &"h".repeat(MAX_JAVA_HANDSHAKE_HOSTNAME_BYTES),
-                "1.21.10",
-                "Bedrock",
-                "42",
-                1,
-                "en_US",
-                1,
-                2,
-                "198.51.100.9".parse().unwrap(),
-                None,
-            ),
-            Err(FloodgateError::PayloadTooLarge)
-        ));
-        assert!(matches!(
-            cipher.encrypt(&vec![0; MAX_FLOODGATE_PLAINTEXT_BYTES + 1]),
-            Err(FloodgateError::PayloadTooLarge)
-        ));
+    fn a_hostname_can_not_carry_somebody_elses_identity() {
+        let check = validate_java_handshake_hostname;
+        assert!(matches!(check("host\0^Floodgate^"), Err(FloodgateError::NulInjection)));
+        assert!(matches!(check("bad\nhost"), Err(FloodgateError::ControlCharacter)));
+        assert!(check(&"x".repeat(300)).is_ok());
     }
 }

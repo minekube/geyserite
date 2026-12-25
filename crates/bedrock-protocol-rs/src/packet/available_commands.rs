@@ -396,7 +396,7 @@ impl VersionedPacket for AvailableCommandsPacket {
         }
 
         // Read enums
-        let enums = read_enums(buf, &enum_values, version)?;
+        let mut enums = read_enums(buf, &enum_values, version)?;
 
         // v594+: Read chained subcommands
         let mut subcommands_list: Vec<ChainedSubCommandData> = Vec::new();
@@ -410,10 +410,11 @@ impl VersionedPacket for AvailableCommandsPacket {
         // Read commands
         let commands_count = buf.read_unsigned_var_int()? as usize;
         let mut commands = Vec::new();
+        let mut enum_uses = Vec::new();
         for _ in 0..commands_count {
             commands.push(read_command(
                 buf,
-                &enums,
+                &mut enum_uses,
                 &postfixes,
                 &subcommands_list,
                 version,
@@ -422,33 +423,60 @@ impl VersionedPacket for AvailableCommandsPacket {
 
         // Read soft enums
         let soft_enums_count = buf.read_unsigned_var_int()? as usize;
-        let mut _soft_enums = Vec::new();
+        let mut soft_enums = Vec::new();
         for _ in 0..soft_enums_count {
-            let name = buf.read_string()?;
-            let values_count = buf.read_unsigned_var_int()? as usize;
-            let mut values = Vec::new();
-            for _ in 0..values_count {
-                values.push(buf.read_string()?);
-            }
-            _soft_enums.push(CommandEnumData::soft_enum(name, values));
+            soft_enums.push(CommandEnumData::deserialize_soft(buf)?);
         }
 
         // v388+: Read enum constraints
         if version >= 388 {
             let constraints_count = buf.read_unsigned_var_int()? as usize;
             for _ in 0..constraints_count {
-                // Skip constraint data: enum_value_index, enum_index, constraints_count, constraints
-                let _enum_value_index = buf.read_i32_le()?;
-                let _enum_index = buf.read_i32_le()?;
-                let constraint_indices_count = buf.read_unsigned_var_int()? as usize;
-                for _ in 0..constraint_indices_count {
-                    let _constraint_index = buf.read_u8()?;
+                let value_index = buf.read_i32_le()? as u32 as usize;
+                let enum_index = buf.read_i32_le()? as u32 as usize;
+                let constraints = enum_values
+                    .get(value_index)
+                    .and_then(|value| enums.get_mut(enum_index)?.values.get_mut(value))
+                    .ok_or_else(|| {
+                        ProtocolError::DeserializeError(format!("Value {value_index} is not in the enum {enum_index}"))
+                    })?;
+                let ids_count = buf.read_unsigned_var_int()? as usize;
+                for _ in 0..ids_count {
+                    let id = buf.read_u8()?;
+                    constraints.insert(CommandEnumConstraint::from_id(id).ok_or_else(|| {
+                        ProtocolError::DeserializeError(format!("Unknown command enum constraint: {id}"))
+                    })?);
                 }
             }
         }
 
+        // The enums are only complete now
+        let places = commands.iter_mut().flat_map(|command| {
+            let parameters = command.overloads.iter_mut().flat_map(|overload| &mut overload.parameters);
+            std::iter::once(&mut command.aliases).chain(parameters.map(|parameter| &mut parameter.enum_data))
+        });
+        for (place, enum_use) in places.zip(enum_uses) {
+            let (known, index) = match enum_use {
+                EnumUse::None => continue,
+                EnumUse::Hard(index) => (&enums, index),
+                EnumUse::Soft(index) => (&soft_enums, index),
+            };
+            let used = known.get(index).ok_or_else(|| {
+                ProtocolError::DeserializeError(format!("A command uses the enum {enum_use:?} of {}", known.len()))
+            })?;
+            *place = Some(used.clone());
+        }
+
         Ok(Self { commands })
     }
+}
+
+/// The enum that the aliases of a command or a parameter refer to
+#[derive(Debug, Clone, Copy)]
+enum EnumUse {
+    None,
+    Hard(usize),
+    Soft(usize),
 }
 
 /// Write enums with version-specific index sizes.
@@ -694,9 +722,10 @@ fn write_parameter(
     Ok(())
 }
 
+/// Reads a command without its enums. `enum_uses` gets those of the aliases and of each parameter.
 fn read_command(
     buf: &mut Bytes,
-    enums: &[CommandEnumData],
+    enum_uses: &mut Vec<EnumUse>,
     postfixes: &[String],
     subcommands_list: &[ChainedSubCommandData],
     version: i32,
@@ -742,11 +771,7 @@ fn read_command(
 
     // Read alias index
     let alias_index = buf.read_i32_le()?;
-    let aliases = if alias_index >= 0 && (alias_index as usize) < enums.len() {
-        Some(enums[alias_index as usize].clone())
-    } else {
-        None
-    };
+    enum_uses.push(if alias_index == -1 { EnumUse::None } else { EnumUse::Hard(alias_index as u32 as usize) });
 
     // Read chained subcommands
     let mut subcommands: Vec<ChainedSubCommandData> = Vec::new();
@@ -790,7 +815,7 @@ fn read_command(
         let params_count = buf.read_unsigned_var_int()? as usize;
         let mut parameters = Vec::new();
         for _ in 0..params_count {
-            parameters.push(read_parameter(buf, enums, postfixes, version)?);
+            parameters.push(read_parameter(buf, enum_uses, postfixes, version)?);
         }
         overloads.push(CommandOverloadData {
             chaining,
@@ -803,7 +828,7 @@ fn read_command(
         description,
         flags,
         permission,
-        aliases,
+        aliases: None,
         subcommands,
         overloads,
     })
@@ -811,7 +836,7 @@ fn read_command(
 
 fn read_parameter(
     buf: &mut Bytes,
-    enums: &[CommandEnumData],
+    enum_uses: &mut Vec<EnumUse>,
     postfixes: &[String],
     version: i32,
 ) -> Result<CommandParamData, ProtocolError> {
@@ -823,39 +848,29 @@ fn read_parameter(
     let options = if version >= 594 { buf.read_u8()? } else { 0 };
 
     // Decode symbol
-    let (param_type, enum_data, postfix) = if (symbol & ARG_FLAG_POSTFIX) != 0 {
+    let mut enum_use = EnumUse::None;
+    let mut param_type = 0;
+    let mut postfix = None;
+    if symbol & ARG_FLAG_POSTFIX != 0 {
         let index = (symbol & !ARG_FLAG_POSTFIX) as usize;
-        let postfix = if index < postfixes.len() {
-            Some(postfixes[index].clone())
-        } else {
-            None
-        };
-        (0, None, postfix)
-    } else if (symbol & ARG_FLAG_VALID) != 0 {
-        if (symbol & ARG_FLAG_SOFT_ENUM) != 0 {
-            let _index = (symbol & !(ARG_FLAG_SOFT_ENUM | ARG_FLAG_VALID)) as usize;
-            // Soft enums are resolved later
-            (0, None, None)
-        } else if (symbol & ARG_FLAG_ENUM) != 0 {
-            let index = (symbol & !(ARG_FLAG_ENUM | ARG_FLAG_VALID)) as usize;
-            let enum_data = if index < enums.len() {
-                Some(enums[index].clone())
-            } else {
-                None
-            };
-            (0, enum_data, None)
-        } else {
-            let param_type = symbol & !ARG_FLAG_VALID;
-            (param_type, None, None)
-        }
+        postfix = Some(postfixes.get(index).cloned().ok_or_else(|| {
+            ProtocolError::DeserializeError(format!("The parameter {name} uses the postfix {index} of {}", postfixes.len()))
+        })?);
+    } else if symbol & ARG_FLAG_VALID == 0 {
+        return Err(ProtocolError::DeserializeError(format!("No type for the parameter {name}")));
+    } else if symbol & ARG_FLAG_SOFT_ENUM != 0 {
+        enum_use = EnumUse::Soft((symbol & !(ARG_FLAG_SOFT_ENUM | ARG_FLAG_VALID)) as usize);
+    } else if symbol & ARG_FLAG_ENUM != 0 {
+        enum_use = EnumUse::Hard((symbol & !(ARG_FLAG_ENUM | ARG_FLAG_VALID)) as usize);
     } else {
-        (0, None, None)
-    };
+        param_type = symbol & !ARG_FLAG_VALID;
+    }
+    enum_uses.push(enum_use);
 
     Ok(CommandParamData {
         name,
         optional,
-        enum_data,
+        enum_data: None,
         param_type,
         postfix,
         options,
@@ -1000,6 +1015,43 @@ mod tests {
         assert_eq!(decoded.commands.len(), 1);
         assert_eq!(decoded.commands[0].name, "gamemode");
         assert_eq!(decoded.commands[0].permission, CommandPermissionLevel::Admin);
+    }
+
+    #[test]
+    fn soft_enums_and_constraints_are_read_again() {
+        let mut aliases = CommandEnumData::hard_enum("GiveAliases", vec!["give".to_owned(), "g".to_owned()]);
+        aliases.values["give"].insert(CommandEnumConstraint::AllowAliases);
+        let mut modes = CommandEnumData::hard_enum("Mode", vec!["creative".to_owned(), "g".to_owned()]);
+        modes.values["creative"].extend([CommandEnumConstraint::Cheats, CommandEnumConstraint::Host]);
+        let players = CommandEnumData::soft_enum("Players", vec!["Steve".to_owned(), "Alex".to_owned()]);
+        let teams = CommandEnumData::soft_enum("Teams", vec!["red".to_owned()]);
+        let parameter = |name: &str, enum_data: &CommandEnumData| CommandParamData {
+            name: name.to_owned(),
+            enum_data: Some(enum_data.clone()),
+            ..Default::default()
+        };
+        let packet = AvailableCommandsPacket::with_commands(vec![CommandData {
+            name: "give".to_owned(),
+            aliases: Some(aliases.clone()),
+            overloads: vec![CommandOverloadData {
+                chaining: false,
+                parameters: vec![parameter("mode", &modes), parameter("player", &players), parameter("team", &teams)],
+            }],
+            ..Default::default()
+        }]);
+
+        for version in [388, 594, 898, 2169] {
+            let mut buf = BytesMut::new();
+            packet.serialize(&mut buf, version).unwrap();
+            let bytes = buf.freeze();
+            let decoded = AvailableCommandsPacket::deserialize(&mut bytes.clone(), version).unwrap();
+            // Only the constraints of parameters are sent
+            assert!(decoded.commands[0].aliases.as_ref().unwrap().values["give"].is_empty(), "{version}");
+            assert_eq!(decoded.commands[0].overloads, packet.commands[0].overloads, "{version}");
+            let mut again = BytesMut::new();
+            decoded.serialize(&mut again, version).unwrap();
+            assert_eq!(again, bytes, "{version}");
+        }
     }
 
     #[test]
