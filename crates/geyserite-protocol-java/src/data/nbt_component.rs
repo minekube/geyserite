@@ -237,7 +237,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
         } else if let Some(storage) = get_string(map, "storage") {
             put("storage", key(storage)?.into());
         } else {
-            return Err(error(format!("Don't know how to parse NBT component: {map:?}")));
+            return Err(error("Don't know how to parse an NBT component without a source".into()));
         }
     } else if let Some(sprite) = get_string(map, "sprite") {
         put("sprite", key(sprite)?.into());
@@ -256,7 +256,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
             put("fallback", deserialize(fallback)?);
         }
     } else {
-        return Err(error(format!("Don't know how to parse component: {map:?}")));
+        return Err(error(format!("Don't know how to parse a component of {} other fields", map.len())));
     }
     Ok(content)
 }
@@ -367,7 +367,8 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
         ("show_dialog", Some(Nbt::String(reference))) => key(reference)?.into(),
         ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline),
         ("show_dialog", dialog) => {
-            return Err(error(format!("Expected a string reference or compound tag, got {dialog:?}")))
+            let found = dialog.map_or("nothing", nbt_type_name);
+            return Err(error(format!("Expected a string reference or compound tag, got {found}")))
         }
         // Java does not decode the payload either
         ("custom", _) => key(get_string(map, field).unwrap_or_default())?.into(),
@@ -409,7 +410,10 @@ fn deserialize_hover_event(map: &Compound) -> Result<Json> {
                 Some(Nbt::String(id)) => {
                     Uuid::parse_str(id).map_err(|e| error(format!("Invalid UUID {id}: {e}")))?
                 }
-                id => return Err(error(format!("Don't know how to leniently parse UUID: {id:?}"))),
+                id => {
+                    let found = id.map_or("nothing", nbt_type_name);
+                    return Err(error(format!("Don't know how to leniently parse UUID: {found}")))
+                }
             };
             put("uuid", uuid.to_string().into());
             if let Some(name) = map.get("name") {
@@ -500,7 +504,7 @@ pub(crate) fn key(key: &str) -> Result<String> {
 
 fn deserialize_uuid(array: &[i32]) -> Result<Uuid> {
     let [a, b, c, d] = array else {
-        return Err(error(format!("UUID int array must have exactly 4 ints, got: {array:?}")));
+        return Err(error(format!("UUID int array must have exactly 4 ints, got {}", array.len())));
     };
     let join = |high: &i32, low: &i32| u64::from(*high as u32) << 32 | u64::from(*low as u32);
     Ok(Uuid::from_u64_pair(join(a, b), join(c, d)))
