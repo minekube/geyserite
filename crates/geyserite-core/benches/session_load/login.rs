@@ -19,7 +19,8 @@ use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
 use uuid::Uuid;
 
-use super::traffic::{packet, spawn_as};
+use super::peer::START;
+use super::traffic::{packet, spawn_as, Place};
 
 /// The recipes that every player gets for the stonecutter
 const STONECUTTER_RECIPES: i32 = 382;
@@ -140,7 +141,7 @@ pub async fn log_in(session: &Arc<GeyserSession>, downstream: DownstreamSession,
 }
 
 /// What the server sends right after the configuration, before the world
-pub fn game(recipes: i32) -> Vec<RawPacket> {
+pub fn game(place: Place, recipes: i32) -> Vec<RawPacket> {
     let (_, dimensions) = REGISTRIES.iter().find(|(name, _)| *name == "minecraft:dimension_type").expect("a registry");
     let overworld = dimensions.iter().position(|name| name == "minecraft:overworld").expect("a dimension") as i32;
     let worlds = ["overworld", "the_nether", "the_end"].map(|name| format!("minecraft:{name}"));
@@ -169,8 +170,17 @@ pub fn game(recipes: i32) -> Vec<RawPacket> {
     };
     let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes)), packet(player_list()), packet(advancements())];
     packets.push(packet(inventory()));
+    // Spawns the player
+    packets.push(packet(ClientboundPlayerPositionPacket {
+        id: 1,
+        position: Vec3d { x: place.position(START.0), y: START.1, z: START.2 },
+        delta_movement: Vec3d { x: 0.0, y: 0.0, z: 0.0 },
+        y_rot: 0.0,
+        x_rot: 0.0,
+        relatives: PositionFlags::new(0),
+    }));
     packets.extend((1..GROUP as i32).map(|player| {
-        spawn_as(FIRST_PLAYER + player, EntityType::Player, (f64::from(player), 65.0, 3.0), other_player(player))
+        spawn_as(FIRST_PLAYER + player, EntityType::Player, (place.position(f64::from(player)), 65.0, 3.0), other_player(player))
     }));
     packets
 }
