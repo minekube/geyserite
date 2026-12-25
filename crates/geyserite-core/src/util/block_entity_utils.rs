@@ -11,7 +11,8 @@ use crate::session::GeyserSession;
 ///
 /// This sends a BlockEntityDataPacket with the given NBT data at the specified position.
 pub fn update_block_entity(session: &GeyserSession, block_entity: &nbtx::Value, position: (i32, i32, i32)) {
-    use bedrock_protocol_rs::packet::{BlockEntityDataPacket, BlockPosition};
+    use bedrock_protocol_rs::packet::BlockEntityDataPacket;
+    use bedrock_protocol_rs::types::Vector3i;
 
     // Serialize the NBT value to network bytes
     let nbt_bytes = match nbtx::to_net_bytes(block_entity) {
@@ -23,7 +24,7 @@ pub fn update_block_entity(session: &GeyserSession, block_entity: &nbtx::Value, 
     };
 
     let packet = BlockEntityDataPacket::with_data(
-        BlockPosition::new(position.0, position.1 as u32, position.2),
+        Vector3i::new(position.0, position.1, position.2),
         nbt_bytes,
     );
     session.send_packet(&packet);

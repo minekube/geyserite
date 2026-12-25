@@ -12,7 +12,6 @@ use bedrock_protocol_rs::packet::{
     ContainerClosePacket, ContainerOpenPacket, ContainerType, UpdateBlockPacket,
 };
 
-use crate::entity::base::Entity;
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
@@ -85,7 +84,7 @@ fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) 
 
 /// The position of the player's head, as blocks are counted
 pub fn player_block_position(session: &GeyserSession) -> BlockPos {
-    let position = Entity::bedrock_position(&*session.player_entity());
+    let position = session.player_entity().bedrock_position(session);
     (position.x.floor() as i32, position.y.floor() as i32, position.z.floor() as i32)
 }
 

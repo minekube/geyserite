@@ -1,20 +1,9 @@
-//! Collision translation for blocks
+//! What a player can stand on and bump into
 //!
-//! Ported from: org/geysermc/geyser/translator/collision/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/collision
-//!
-//! Handles player collision with blocks, including position correction
-//! to fix anticheat issues with Passable checks.
+//! Some blocks are a bit taller or thinner on one of the two editions. The files in [`fixes`]
+//! correct where a player next to such a block is, so that Java doesn't think they are stuck in it.
 
 pub mod block_collision;
 pub mod fixes;
-pub mod solid_collision;
 
-pub use block_collision::{
-    BlockCollision, CollisionRemapperConfig, OtherCollision, COLLISION_TOLERANCE,
-    PLAYER_COLLISION_SIZE,
-};
-pub use solid_collision::SolidCollision;
-
-// Re-export ScaffoldingCollision from fixes for convenience
-pub use fixes::ScaffoldingCollision;
+pub use block_collision::BlockCollision;

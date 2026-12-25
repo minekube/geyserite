@@ -124,8 +124,6 @@ pub struct ServerboundInventoryTransactionPacket {
     pub legacy_request_id: i32,
     /// Transaction type
     pub transaction_type: TransactionType,
-    /// Has network IDs (v407+)
-    pub has_network_ids: bool,
     /// Selected hotbar slot reported with the transaction.
     pub hotbar_slot: i32,
     /// Transaction actions
@@ -717,7 +715,6 @@ mod tests {
         ServerboundInventoryTransactionPacket {
             legacy_request_id: 0,
             transaction_type: TransactionType::Normal,
-            has_network_ids: true,
             hotbar_slot: 0,
             actions: vec![
                 TransactionAction {
@@ -819,7 +816,6 @@ mod tests {
         let packet = ServerboundInventoryTransactionPacket {
             legacy_request_id: 0,
             transaction_type: TransactionType::Mismatch,
-            has_network_ids: true,
             hotbar_slot: 6,
             actions: vec![],
             item_use_data: None,

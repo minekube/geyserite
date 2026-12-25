@@ -10,6 +10,7 @@ use bedrock_protocol_rs::packet::{MobEffectEvent, MobEffectPacket};
 use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPacket;
 
+use crate::entity::vehicle::VehicleTrait;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -47,7 +48,9 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
 
         if !is_player {
             if let Some(effect) = crate::entity::vehicle::effect_from_java(packet.effect) {
-                session.set_vehicle_effect(geyser_id, effect, packet.amplifier);
+                if let Some(vehicle) = session.get_entity_by_java_id(packet.entity_id) {
+                    session.change_vehicle_trait(vehicle.as_entity(), VehicleTrait::Effect(effect, Some(packet.amplifier)));
+                }
             }
         }
 

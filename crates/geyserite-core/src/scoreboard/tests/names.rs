@@ -87,6 +87,7 @@ async fn any_passengers_hide_player_name() {
     t.spawn_armor_stand(3);
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
     t.expect(data(2, &[(NAME, string(""))]));
 }
 
@@ -99,6 +100,7 @@ async fn any_passengers_hide_armor_stand_name() {
     t.expect(data(2, &[(NAME, string("apples are gud"))]));
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
     t.expect(data(2, &[(NAME, string(""))]));
 }
 
@@ -109,6 +111,7 @@ async fn no_passengers_shows_armor_stand_name() {
     t.spawn_armor_stand(3);
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
     // Since the vehicle has no custom name, no new name should be sent
     t.expect_none();
     // Since it's a vehicle, the custom name should not be sent
@@ -117,6 +120,7 @@ async fn no_passengers_shows_armor_stand_name() {
     // No longer a vehicle, now the name is sent
     t.passengers(2, &[]);
     t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
     t.expect(data(2, &[(NAME, string("apples are gud"))]));
 }
 

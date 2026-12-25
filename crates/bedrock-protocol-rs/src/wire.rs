@@ -65,14 +65,22 @@ macro_rules! wire_enum {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
         pub enum $name { #[default] $first = $first_id, $($(#[$vmeta])* $variant = $id,)* }
 
+        impl $name {
+            pub const ALL: &[Self] = &[Self::$first, $(Self::$variant),*];
+
+            pub fn from_id(id: i64) -> Option<Self> {
+                match id {
+                    $first_id => Some(Self::$first),
+                    $($id => Some(Self::$variant),)*
+                    _ => None,
+                }
+            }
+        }
+
         impl $crate::wire::WireInt for $name {
             fn to_wire(self) -> i64 { self as i64 }
             fn from_wire(value: i64) -> $crate::types::ProtocolResult<Self> {
-                match value {
-                    $first_id => Ok(Self::$first),
-                    $($id => Ok(Self::$variant),)*
-                    _ => Err($crate::types::ProtocolError::InvalidEnumValue(value as i32)),
-                }
+                Self::from_id(value).ok_or($crate::types::ProtocolError::InvalidEnumValue(value as i32))
             }
         }
     };

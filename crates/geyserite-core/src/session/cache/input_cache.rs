@@ -1,260 +1,306 @@
-//! Input cache for tracking player input state
+//! What the player presses
 //!
 //! Ported from: org/geysermc/geyser/session/cache/InputCache.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/InputCache.java
-//!
-//! Tracks player input (movement, jumping, sneaking, etc.) and translates
-//! between Bedrock input formats and Java input packets.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
-use std::sync::RwLock;
+use std::collections::BTreeSet;
 
-/// Input mode used by the Bedrock client
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum InputMode {
-    /// Mouse and keyboard (PC)
-    Mouse,
-    /// Touch controls (mobile)
-    Touch,
-    /// Game controller (gamepad with joysticks)
-    Gamepad,
-    /// Motion controller (VR)
-    MotionController,
+use bedrock_protocol_rs::packet::{
+    InputInteractionModel, InputMode, PlayerAuthInputData, PlayerAuthInputPacket,
+};
+use geyserite_protocol_java::packets::serverbound::ServerboundPlayerInputPacket;
+use parking_lot::Mutex;
+
+use crate::entity::spectate::EntitySpectateHelper;
+use crate::entity::EntityFlag;
+use crate::session::GeyserSession;
+
+/// Java clients send their position at least this often, even if they don't move
+const POSITION_REMINDER_TICKS: u32 = 20;
+
+/// The keys of a Java player
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Keys {
+    pub forward: bool,
+    pub backward: bool,
+    pub left: bool,
+    pub right: bool,
+    pub jump: bool,
+    pub shift: bool,
+    pub sprint: bool,
 }
 
-impl InputMode {
-    /// Parse from Bedrock protocol ID
-    pub fn from_bedrock_id(id: i32) -> Option<Self> {
-        match id {
-            1 => Some(InputMode::Mouse),
-            2 => Some(InputMode::Touch),
-            3 => Some(InputMode::Gamepad),
-            4 => Some(InputMode::MotionController),
-            _ => None,
-        }
-    }
+#[derive(Default)]
+pub struct InputCache(Mutex<State>);
+
+#[derive(Default)]
+struct State {
+    keys: Keys,
+    input_mode: InputMode,
+    last_horizontal_collision: bool,
+    ticks_since_last_move_packet: u32,
+    jump_charge: JumpCharge,
 }
 
-/// Interaction model for touch input
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum InputInteractionModel {
-    /// Classic touch with WASD buttons
-    Classic,
-    /// Crosshair touch mode
-    Crosshair,
-    /// Touch joystick mode
-    Touch,
-}
-
-impl InputInteractionModel {
-    /// Parse from Bedrock protocol ID
-    pub fn from_bedrock_id(id: i32) -> Option<Self> {
-        match id {
-            0 => Some(InputInteractionModel::Touch),
-            1 => Some(InputInteractionModel::Crosshair),
-            2 => Some(InputInteractionModel::Classic),
-            _ => None,
-        }
-    }
-}
-
-/// Cached player input state
-///
-/// Tracks movement inputs, jumping, sneaking, sprinting and converts
-/// between Bedrock and Java input formats.
-pub struct InputCache {
-    /// Forward movement input
-    forward: AtomicBool,
-    /// Backward movement input
-    backward: AtomicBool,
-    /// Left movement input
-    left: AtomicBool,
-    /// Right movement input
-    right: AtomicBool,
-    /// Jump input
-    jump: AtomicBool,
-    /// Shift (sneak) input
-    shift: AtomicBool,
-    /// Sprint input
-    sprint: AtomicBool,
-    /// Whether there was a horizontal collision last tick
-    last_horizontal_collision: AtomicBool,
-    /// Ticks since last move packet was sent
-    ticks_since_last_move_packet: AtomicI32,
-    /// Jumping ticks for vehicle jump charging
-    jumping_ticks: AtomicI32,
-    /// Jump scale for horse jumping
-    jump_scale: RwLock<f32>,
-    /// Current input mode
-    input_mode: RwLock<Option<InputMode>>,
+/// How long the player already holds the jump key on a horse
+#[derive(Default)]
+struct JumpCharge {
+    /// Negative while the vehicle rests after a jump
+    ticks: i32,
+    scale: f32,
 }
 
 impl InputCache {
-    /// Create a new input cache
-    pub fn new() -> Self {
-        Self {
-            forward: AtomicBool::new(false),
-            backward: AtomicBool::new(false),
-            left: AtomicBool::new(false),
-            right: AtomicBool::new(false),
-            jump: AtomicBool::new(false),
-            shift: AtomicBool::new(false),
-            sprint: AtomicBool::new(false),
-            last_horizontal_collision: AtomicBool::new(false),
-            ticks_since_last_move_packet: AtomicI32::new(0),
-            jumping_ticks: AtomicI32::new(0),
-            jump_scale: RwLock::new(0.0),
-            input_mode: RwLock::new(None),
+    /// Tells the Java server what the player presses, if that changed. That's before the position,
+    /// as of Java 1.21.2.
+    pub fn process_inputs(&self, session: &GeyserSession, packet: &PlayerAuthInputPacket) {
+        let has = |input| packet.input_data.contains(&input);
+        if EntitySpectateHelper::is_spectating(session) && has(PlayerAuthInputData::JumpPressedRaw) {
+            EntitySpectateHelper::cycle_mode(session);
         }
+        self.0.lock().input_mode = packet.input_mode;
+
+        let sneaking = is_sneaking(
+            &packet.input_data,
+            packet.input_mode,
+            session.sneaking(),
+            session.flying(),
+            session.player_entity().is_inside_scaffolding(),
+        );
+        let (forward, backward, left, right) = directions(packet);
+        let keys = Keys {
+            forward,
+            backward,
+            left,
+            right,
+            // The raw values also come with locked input. But not always, like with a shield on
+            // mobile, and in water the client may jump on its own.
+            jump: has(PlayerAuthInputData::JumpCurrentRaw)
+                || has(PlayerAuthInputData::JumpDown)
+                || has(PlayerAuthInputData::AutoJumpingInWater),
+            shift: session.should_send_sneak() || sneaking,
+            sprint: has(PlayerAuthInputData::SprintDown),
+        };
+
+        if session.sneaking() != sneaking {
+            if sneaking {
+                session.start_sneaking(true);
+            } else {
+                session.stop_sneaking(true);
+            }
+        } else if sneaking {
+            // The shield goes up again after its cooldown, without sneaking again
+            let player = session.player_entity();
+            let is_busy = player.base().get_flag(EntityFlag::Blocking)
+                || player.base().get_flag(EntityFlag::UsingItem);
+            if !is_busy && session.attempt_to_block() {
+                player.update_bedrock_metadata(session);
+            }
+        }
+
+        let old_keys = std::mem::replace(&mut self.0.lock().keys, keys);
+        if old_keys != keys {
+            session.send_java(ServerboundPlayerInputPacket::PACKET_ID, |buf| {
+                ServerboundPlayerInputPacket::new(
+                    keys.forward, keys.backward, keys.left, keys.right, keys.jump, keys.shift,
+                    keys.sprint,
+                )
+                .encode(buf);
+            });
+        }
+        session.set_should_send_sneak(false);
     }
 
-    /// Update movement inputs
-    pub fn set_movement(&self, forward: bool, backward: bool, left: bool, right: bool) {
-        self.forward.store(forward, Ordering::Relaxed);
-        self.backward.store(backward, Ordering::Relaxed);
-        self.left.store(left, Ordering::Relaxed);
-        self.right.store(right, Ordering::Relaxed);
-    }
-
-    /// Update action inputs
-    pub fn set_actions(&self, jump: bool, shift: bool, sprint: bool) {
-        self.jump.store(jump, Ordering::Relaxed);
-        self.shift.store(shift, Ordering::Relaxed);
-        self.sprint.store(sprint, Ordering::Relaxed);
-    }
-
-    /// Check if was jumping this tick
     pub fn was_jumping(&self) -> bool {
-        self.jump.load(Ordering::Relaxed)
+        self.0.lock().keys.jump
     }
 
-    /// Check if forward is pressed
-    pub fn is_forward(&self) -> bool {
-        self.forward.load(Ordering::Relaxed)
+    pub fn input_mode(&self) -> InputMode {
+        self.0.lock().input_mode
     }
 
-    /// Check if backward is pressed
-    pub fn is_backward(&self) -> bool {
-        self.backward.load(Ordering::Relaxed)
+    pub fn set_input_mode(&self, input_mode: InputMode) {
+        self.0.lock().input_mode = input_mode;
     }
 
-    /// Check if left is pressed
-    pub fn is_left(&self) -> bool {
-        self.left.load(Ordering::Relaxed)
-    }
-
-    /// Check if right is pressed
-    pub fn is_right(&self) -> bool {
-        self.right.load(Ordering::Relaxed)
-    }
-
-    /// Check if shifting (sneaking)
-    pub fn is_shifting(&self) -> bool {
-        self.shift.load(Ordering::Relaxed)
-    }
-
-    /// Check if sprinting
-    pub fn is_sprinting(&self) -> bool {
-        self.sprint.load(Ordering::Relaxed)
-    }
-
-    /// Mark that a position packet was sent
-    pub fn mark_position_packet_sent(&self) {
-        self.ticks_since_last_move_packet.store(0, Ordering::Relaxed);
-    }
-
-    /// Check if we should send a position reminder (every 20 ticks)
-    pub fn should_send_position_reminder(&self) -> bool {
-        self.ticks_since_last_move_packet.fetch_add(1, Ordering::Relaxed) >= 19
-    }
-
-    /// Set horizontal collision state
-    pub fn set_last_horizontal_collision(&self, collision: bool) {
-        self.last_horizontal_collision.store(collision, Ordering::Relaxed);
-    }
-
-    /// Get last horizontal collision state
     pub fn last_horizontal_collision(&self) -> bool {
-        self.last_horizontal_collision.load(Ordering::Relaxed)
+        self.0.lock().last_horizontal_collision
     }
 
-    /// Set jumping ticks
-    pub fn set_jumping_ticks(&self, ticks: i32) {
-        self.jumping_ticks.store(ticks, Ordering::Relaxed);
+    pub fn set_last_horizontal_collision(&self, collision: bool) {
+        self.0.lock().last_horizontal_collision = collision;
     }
 
-    /// Get jumping ticks
-    pub fn jumping_ticks(&self) -> i32 {
-        self.jumping_ticks.load(Ordering::Relaxed)
+    pub fn mark_position_packet_sent(&self) {
+        self.0.lock().ticks_since_last_move_packet = 0;
     }
 
-    /// Set jump scale
-    pub fn set_jump_scale(&self, scale: f32) {
-        *self.jump_scale.write().unwrap() = scale;
+    /// Counts a tick. Returns whether to send the position although the player did not move.
+    pub fn should_send_position_reminder(&self) -> bool {
+        let mut state = self.0.lock();
+        state.ticks_since_last_move_packet += 1;
+        state.ticks_since_last_move_packet >= POSITION_REMINDER_TICKS
     }
 
-    /// Get jump scale
-    pub fn jump_scale(&self) -> f32 {
-        *self.jump_scale.read().unwrap()
+    /// Charges the jump of a vehicle while the player holds the key. Returns its strength from 0
+    /// to 100 once they let go.
+    pub fn charge_vehicle_jump(&self, was_jumping: bool, holds_jump: bool) -> Option<i32> {
+        let charge = &mut self.0.lock().jump_charge;
+        if charge.ticks < 0 {
+            charge.ticks += 1;
+            if charge.ticks == 0 {
+                charge.scale = 0.0;
+            }
+        }
+        match (was_jumping, holds_jump) {
+            (true, false) => {
+                charge.ticks = -10;
+                return Some((charge.scale * 100.0).floor() as i32);
+            }
+            (false, true) => *charge = JumpCharge::default(),
+            (true, true) => {
+                charge.ticks += 1;
+                charge.scale = if charge.ticks < 10 {
+                    charge.ticks as f32 * 0.1
+                } else {
+                    0.8 + 2.0 / (charge.ticks - 9) as f32 * 0.1
+                };
+            }
+            (false, false) => {}
+        }
+        None
     }
 
-    /// Set input mode
-    pub fn set_input_mode(&self, mode: InputMode) {
-        *self.input_mode.write().unwrap() = Some(mode);
-    }
-
-    /// Get input mode
-    pub fn input_mode(&self) -> Option<InputMode> {
-        *self.input_mode.read().unwrap()
-    }
-
-    /// Check if any movement input is active
-    pub fn has_movement_input(&self) -> bool {
-        self.is_forward() || self.is_backward() || self.is_left() || self.is_right()
+    pub fn reset_vehicle_jump(&self) {
+        self.0.lock().jump_charge.scale = 0.0;
     }
 }
 
-impl Default for InputCache {
-    fn default() -> Self {
-        Self::new()
+/// Whether the player goes forward, backward, left and right. A touch player with the classic
+/// controls has buttons for it, also in the corners. Everything with a joystick sends a vector.
+fn directions(packet: &PlayerAuthInputPacket) -> (bool, bool, bool, bool) {
+    use PlayerAuthInputData as D;
+    let is_classic_touch = has_classic_touch_controls(packet);
+    if packet.input_mode != InputMode::Mouse && !is_classic_touch {
+        let (x, y) = packet.analog_move_vector;
+        return (y > 0.0, y < 0.0, x > 0.0, x < 0.0);
+    }
+    let has = |input, corners: [D; 2]| {
+        packet.input_data.contains(&input)
+            || (is_classic_touch && corners.iter().any(|it| packet.input_data.contains(it)))
+    };
+    (
+        has(D::Up, [D::UpLeft, D::UpRight]),
+        has(D::Down, [D::DownLeft, D::DownRight]),
+        has(D::Left, [D::UpLeft, D::DownLeft]),
+        has(D::Right, [D::UpRight, D::DownRight]),
+    )
+}
+
+pub fn has_classic_touch_controls(packet: &PlayerAuthInputPacket) -> bool {
+    packet.input_mode == InputMode::Touch
+        && packet.input_interaction_model == InputInteractionModel::Classic
+}
+
+/// The `Sneaking` input can't be used, it stays on if a player opens a chest while they sneak
+fn is_sneaking(
+    input: &BTreeSet<PlayerAuthInputData>,
+    input_mode: InputMode,
+    was_sneaking: bool,
+    flying: bool,
+    inside_scaffolding: bool,
+) -> bool {
+    use PlayerAuthInputData as D;
+    if flying {
+        // There is no start and stop then. Mobile sends the first one, Windows the second one.
+        return input.contains(&D::Descend) || input.contains(&D::SneakDown);
+    }
+    // Mobile players go down in scaffolding block by block, without this they would start and stop
+    // to sneak on each one. The others keep the input too, but don't descend like that.
+    if input.contains(&D::PersistSneak) && input_mode == InputMode::Touch && inside_scaffolding {
+        return input.contains(&D::DescendBlock) && input.contains(&D::SneakCurrentRaw);
+    }
+    // Both can come at once, then the last one counts
+    if input.contains(&D::StopSneaking) {
+        false
+    } else {
+        was_sneaking || input.contains(&D::StartSneaking)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use PlayerAuthInputData as D;
 
-    #[test]
-    fn test_input_cache() {
-        let cache = InputCache::new();
-        assert!(!cache.was_jumping());
-        
-        cache.set_actions(true, false, true);
-        assert!(cache.was_jumping());
-        assert!(!cache.is_shifting());
-        assert!(cache.is_sprinting());
+    fn sneaks(input: &[D], mode: InputMode, was_sneaking: bool, flying: bool, scaffolding: bool) -> bool {
+        is_sneaking(&input.iter().copied().collect(), mode, was_sneaking, flying, scaffolding)
     }
 
     #[test]
-    fn test_movement() {
-        let cache = InputCache::new();
-        assert!(!cache.has_movement_input());
-        
-        cache.set_movement(true, false, false, false);
-        assert!(cache.has_movement_input());
-        assert!(cache.is_forward());
+    fn the_last_sneak_input_counts() {
+        assert!(!sneaks(&[D::StartSneaking, D::StopSneaking], InputMode::Mouse, true, false, false));
+        assert!(sneaks(&[D::StartSneaking], InputMode::Mouse, false, false, false));
+        assert!(sneaks(&[], InputMode::Mouse, true, false, false));
     }
 
     #[test]
-    fn test_position_reminder() {
-        let cache = InputCache::new();
-        cache.mark_position_packet_sent();
-        
-        // Should not need reminder yet
-        for _ in 0..19 {
-            assert!(!cache.should_send_position_reminder());
+    fn a_flying_player_descends_to_sneak() {
+        assert!(sneaks(&[D::Descend], InputMode::Gamepad, false, true, false));
+        assert!(sneaks(&[D::SneakDown], InputMode::Mouse, false, true, false));
+        assert!(!sneaks(&[D::StartSneaking], InputMode::Mouse, true, true, false));
+    }
+
+    #[test]
+    fn a_touch_player_descends_in_scaffolding() {
+        let descend = [D::PersistSneak, D::DescendBlock, D::SneakCurrentRaw];
+        assert!(sneaks(&descend, InputMode::Touch, false, false, true));
+        assert!(!sneaks(&descend[..2], InputMode::Touch, true, false, true));
+        assert!(sneaks(&descend[..2], InputMode::Touch, true, false, false));
+        assert!(sneaks(&descend[..2], InputMode::Gamepad, true, false, true));
+    }
+
+    #[test]
+    fn classic_touch_controls_have_corners() {
+        let mut packet = PlayerAuthInputPacket::new();
+        packet.input_mode = InputMode::Touch;
+        packet.input_interaction_model = InputInteractionModel::Classic;
+        packet.set_flag(D::UpLeft);
+        assert_eq!(directions(&packet), (true, false, true, false));
+
+        // With a joystick only the vector counts
+        packet.input_interaction_model = InputInteractionModel::Crosshair;
+        packet.analog_move_vector = (-0.5, -0.1);
+        assert_eq!(directions(&packet), (false, true, false, true));
+    }
+
+    #[test]
+    fn a_vehicle_jumps_with_the_charge_of_a_java_client() {
+        let input = InputCache::default();
+        assert_eq!(input.charge_vehicle_jump(false, true), None);
+        for _ in 0..5 {
+            assert_eq!(input.charge_vehicle_jump(true, true), None);
         }
-        // 20th tick should trigger reminder
-        assert!(cache.should_send_position_reminder());
+        assert_eq!(input.charge_vehicle_jump(true, false), Some(50));
+
+        // It's the strongest in the middle, then it goes down to 80
+        input.charge_vehicle_jump(false, true);
+        for _ in 0..10 {
+            input.charge_vehicle_jump(true, true);
+        }
+        assert_eq!(input.charge_vehicle_jump(true, false), Some(100));
+        input.charge_vehicle_jump(false, true);
+        for _ in 0..100 {
+            input.charge_vehicle_jump(true, true);
+        }
+        assert_eq!(input.charge_vehicle_jump(true, false), Some(80));
+    }
+
+    #[test]
+    fn a_position_is_due_after_a_second() {
+        let input = InputCache::default();
+        assert!((1..20).all(|_| !input.should_send_position_reminder()));
+        assert!(input.should_send_position_reminder());
+        input.mark_position_packet_sent();
+        assert!(!input.should_send_position_reminder());
     }
 }

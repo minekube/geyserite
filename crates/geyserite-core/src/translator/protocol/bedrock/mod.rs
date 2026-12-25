@@ -30,10 +30,11 @@ pub mod lectern_update;
 pub mod level_sound_event;
 pub mod mob_equipment;
 pub mod modal_form_response;
-pub mod move_player;
+mod move_player;
 pub mod network_stack_latency;
 pub mod packet_violation_warning;
 pub mod player_action;
+pub mod player_auth_input;
 pub mod position_tracking_db_client_request;
 pub mod request_chunk_radius;
 pub mod request_permissions;
@@ -59,15 +60,9 @@ pub use respawn::BedrockRespawnTranslator;
 pub use show_credits::BedrockShowCreditsTranslator;
 pub use text::BedrockTextTranslator;
 
-// Movement translators
-pub use move_player::{
-    BedrockMovePlayerTranslator, MoveMode, ServerboundMovePlayerPacket, TeleportCause,
-};
-
 // Action translators
-pub use player_action::{
-    BedrockPlayerActionTranslator, BlockFace, ServerboundPlayerActionPacket,
-};
+pub use player_action::BedrockPlayerActionTranslator;
+pub use player_auth_input::BedrockPlayerAuthInputTranslator;
 // Re-export PlayerActionType from bedrock-protocol-rs for convenience
 pub use bedrock_protocol_rs::packet::PlayerActionType;
 pub use interact::{BedrockInteractTranslator, InteractAction, ServerboundInteractPacket};

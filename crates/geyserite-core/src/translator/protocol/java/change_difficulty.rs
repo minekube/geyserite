@@ -6,10 +6,11 @@
 //! Handles difficulty changes from the Java server by sending a
 //! SetDifficultyPacket to the Bedrock client.
 
-use bedrock_protocol_rs::packet::{SetDifficultyPacket, Difficulty};
+use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundChangeDifficultyPacket;
 
+use crate::session::cache::Difficulty;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -21,36 +22,11 @@ pub struct JavaChangeDifficultyTranslator;
 
 impl PacketTranslator<ClientboundChangeDifficultyPacket> for JavaChangeDifficultyTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundChangeDifficultyPacket) {
-        // Store difficulty in world cache
-        use crate::session::cache::world_cache::Difficulty as CacheDifficulty;
-        session.world_cache().set_difficulty(CacheDifficulty::from_id(packet.difficulty as i32));
+        let difficulty = Difficulty::from_id(packet.difficulty as i32);
+        session.world_cache().set_difficulty(difficulty);
 
-        // Convert Java difficulty to Bedrock difficulty
-        // Java: 0=peaceful, 1=easy, 2=normal, 3=hard
-        // Bedrock: same mapping
-        //
-        // Note: In Java Geyser, peaceful difficulty is converted to easy
-        // to allow eating food (Bedrock peaceful doesn't have hunger)
-        let bedrock_difficulty = if packet.difficulty == 0 {
-            Difficulty::Easy // Convert peaceful to easy
-        } else {
-            match packet.difficulty {
-                1 => Difficulty::Easy,
-                2 => Difficulty::Normal,
-                3 => Difficulty::Hard,
-                _ => Difficulty::Normal,
-            }
-        };
-
-        tracing::debug!(
-            "Sending difficulty change to Bedrock: {:?} (Java: {})",
-            bedrock_difficulty,
-            packet.difficulty
-        );
-
-        let set_difficulty = SetDifficultyPacket::new(bedrock_difficulty);
-
-        // Send the packet to the Bedrock client
-        session.send_packet(&set_difficulty);
+        // Peaceful difficulty allows always eating food, so the client doesn't get to know it
+        let shown = if difficulty == Difficulty::Peaceful { Difficulty::Easy } else { difficulty };
+        session.send_packet(&SetDifficultyPacket { difficulty: shown.to_id() });
     }
 }

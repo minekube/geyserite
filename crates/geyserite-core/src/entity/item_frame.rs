@@ -275,7 +275,7 @@ impl ItemFrameEntity {
     /// Update the block (send block update + block entity data)
     pub fn update_block(&self, session: &GeyserSession, force: bool) {
         use bedrock_protocol_rs::packet::{
-            BlockEntityDataPacket, BlockPosition, UpdateBlockFlag, UpdateBlockPacket,
+            BlockEntityDataPacket, UpdateBlockFlag, UpdateBlockPacket,
         };
         use std::collections::HashSet;
 
@@ -313,9 +313,9 @@ impl ItemFrameEntity {
         let nbt_bytes = Self::serialize_nbt(&tag);
 
         let entity_packet = BlockEntityDataPacket {
-            block_position: BlockPosition::new(
+            block_position: bedrock_protocol_rs::types::Vector3i::new(
                 self.bedrock_position.x,
-                self.bedrock_position.y as u32,
+                self.bedrock_position.y,
                 self.bedrock_position.z,
             ),
             data: nbt_bytes,

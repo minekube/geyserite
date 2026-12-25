@@ -5,7 +5,8 @@
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
-use crate::entity::{EntityFlag, Vec3f};
+use crate::inventory::GeyserItemStack;
+use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, EquipmentSlot, Vec3f};
 use crate::level::block::{get_lava_height, get_slipperiness, get_water_height};
 use crate::level::physics::{BoundingBox, CollisionManager};
 use crate::registry::{BedrockBlockStateValue, BlockRegistries};
@@ -36,6 +37,24 @@ pub enum VehicleAttribute {
     Scale,
     WaterMovementEfficiency,
     MovementEfficiency,
+}
+
+/// Something the server changes about a vehicle
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VehicleTrait {
+    Attribute(VehicleAttribute, f64),
+    /// With the amplifier, or without if it ended
+    Effect(VehicleEffect, Option<i32>),
+}
+
+impl VehicleTrait {
+    pub fn is_same_kind(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Attribute(a, _), Self::Attribute(b, _)) => a == b,
+            (Self::Effect(a, _), Self::Effect(b, _)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 /// State shared by all Java `VehicleComponent<T>` specializations.
@@ -256,12 +275,8 @@ pub struct VehicleController {
     kind: VehicleKind,
     vehicle_geyser_id: u64,
     component: VehicleComponent,
-    input: (f32, f32),
+    pub(crate) input: (f32, f32),
     jump_strength: f32,
-    was_jumping: bool,
-    jumping_ticks: i32,
-    jump_scale: f32,
-    client_predicted: bool,
     boat: BoatVehicleComponent,
     boostable: BoostableVehicleComponent,
     camel: CamelVehicleComponent,
@@ -278,10 +293,28 @@ impl VehicleController {
         if kind == VehicleKind::HappyGhast { component.move_speed = 0.05; }
         Self {
             kind, vehicle_geyser_id, component, input: (0.0, 0.0), jump_strength: 0.0,
-            was_jumping: false, jumping_ticks: -10, jump_scale: 0.0, client_predicted: false, boat: BoatVehicleComponent::default(),
+            boat: BoatVehicleComponent::default(),
             boostable: BoostableVehicleComponent::default(), camel: CamelVehicleComponent::default(),
             horse: HorseVehicleComponent::default(), nautilus: NautilusVehicleComponent::new(0.1),
             happy_ghast: HappyGhastVehicleComponent::default(),
+        }
+    }
+
+    pub fn for_entity(kind: VehicleKind, vehicle: &dyn Entity) -> Self {
+        let base = vehicle.base();
+        let (width, height) = (base.bounding_box_width(), base.bounding_box_height());
+        let mut controller = Self::new(kind, vehicle.geyser_id(), base.position(), width, height);
+        for change in base.vehicle_traits() {
+            controller.apply(change);
+        }
+        controller
+    }
+
+    pub fn apply(&mut self, change: VehicleTrait) {
+        match change {
+            VehicleTrait::Attribute(attribute, value) => self.set_attribute(attribute, value),
+            VehicleTrait::Effect(effect, Some(amplifier)) => self.set_effect(effect, amplifier),
+            VehicleTrait::Effect(effect, None) => self.remove_effect(effect),
         }
     }
 
@@ -289,43 +322,16 @@ impl VehicleController {
     pub fn vehicle_geyser_id(&self) -> u64 { self.vehicle_geyser_id }
     pub fn component(&self) -> &VehicleComponent { &self.component }
     pub fn component_mut(&mut self) -> &mut VehicleComponent { &mut self.component }
-    pub fn set_client_predicted(&mut self, value: bool) { self.client_predicted = value; }
-    pub fn set_input(&mut self, input: (f32, f32)) { self.input = input; }
-    pub fn set_jump_strength(&mut self, strength: f32) { self.jump_strength = strength; }
-
-    /// Java `BedrockPlayerAuthInputTranslator.processVehicleInput` horse/nautilus
-    /// jump-charge state. Returns the final Java packet payload when the key is released.
-    pub fn update_jump_input(&mut self, holding_jump: bool) -> Option<i32> {
-        if !self.kind.is_horse_family() || self.nautilus.dash_cooldown > 0 { return None; }
-        if self.jumping_ticks < 0 {
-            self.jumping_ticks += 1;
-            if self.jumping_ticks == 0 { self.jump_scale = 0.0; }
-        }
-        let released = self.was_jumping && !holding_jump;
-        if released {
-            let strength = (self.jump_scale * 100.0).floor() as i32;
-            self.jumping_ticks = -10;
-            self.jump_strength = strength as f32;
-            if self.kind == VehicleKind::Horse { self.horse.allow_stand_sliding = true; }
-            self.was_jumping = false;
-            return Some(strength);
-        }
-        if !self.was_jumping && holding_jump {
-            self.jumping_ticks = 0;
-            self.jump_scale = 0.0;
-        } else if holding_jump {
-            self.jumping_ticks += 1;
-            self.jump_scale = if self.jumping_ticks < 10 {
-                self.jumping_ticks as f32 * 0.1
-            } else {
-                0.8 + 2.0 / (self.jumping_ticks - 9) as f32 * 0.1
-            };
-        } else {
-            self.jump_scale = 0.0;
-        }
-        self.was_jumping = holding_jump;
-        None
+    pub fn set_input(&mut self, (x, y): (f32, f32)) {
+        self.input = (x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0));
     }
+
+    /// The player let go of the jump key, which was charged from 0 to 100
+    pub fn jump(&mut self, strength: i32) {
+        self.jump_strength = strength.clamp(0, 100) as f32;
+        self.horse.allow_stand_sliding = true;
+    }
+
     pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
 
     pub fn set_attribute(&mut self, attribute: VehicleAttribute, value: f64) {
@@ -368,11 +374,13 @@ impl VehicleController {
     /// Entity state is read at the beginning of the tick and written only after
     /// collision correction, so Java server corrections can safely replace it.
     pub fn tick(&mut self, session: &GeyserSession) {
-        if !self.should_simulate_movement() {
-            return;
-        }
         let Some(entity) = session.entity_cache().read().get_entity_by_geyser_id(self.vehicle_geyser_id) else { return; };
         let base = entity.base();
+        self.update_dash(session, base);
+        send_dirty_entity_data(session, entity.as_ref());
+        if !should_simulate(session, entity.as_ref()) {
+            return;
+        }
         let position = base.position();
         self.component.move_absolute(position);
         let mut motion = base.motion();
@@ -383,6 +391,31 @@ impl VehicleController {
             self.tick_boat(session, base, &mut motion, &mut yaw, &mut pitch);
         } else {
             self.tick_living(session, base, &mut motion, &mut yaw, &mut pitch);
+        }
+    }
+
+    /// Bedrock shows the dash meter and its cooldown because of flags, Java players don't see them
+    fn update_dash(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase) {
+        match self.kind {
+            VehicleKind::Horse if !base.get_flag(EntityFlag::Standing) => {
+                self.horse.allow_stand_sliding = false;
+            }
+            VehicleKind::Camel => {
+                if self.camel.dash_tick != 0 {
+                    let has_cooldown = session.ticks() <= self.camel.dash_tick;
+                    base.set_flag(EntityFlag::HasDashCooldown, has_cooldown);
+                    if !has_cooldown {
+                        self.camel.dash_tick = 0;
+                    }
+                }
+                let can_dash = base.get_flag(EntityFlag::Saddled)
+                    && !self.camel.is_stationary(session.ticks());
+                base.set_flag(EntityFlag::CanDash, can_dash);
+            }
+            VehicleKind::Nautilus => {
+                base.set_flag(EntityFlag::HasDashCooldown, self.nautilus.dash_cooldown > 0);
+            }
+            _ => {}
         }
     }
 
@@ -420,16 +453,33 @@ impl VehicleController {
             _ => { *yaw = ridden_yaw; *pitch = ridden_pitch; }
         }
 
-        let mut ridden_input = match self.kind {
-            VehicleKind::Horse | VehicleKind::Camel => (self.input.0 * 0.5, 0.0, self.input.1 * if self.input.1 < 0.0 { 0.25 } else { 1.0 }),
-            VehicleKind::HappyGhast | VehicleKind::Nautilus => (self.input.0, 0.0, self.input.1),
-            VehicleKind::Pig | VehicleKind::Strider => (self.input.0, 0.0, self.input.1),
+        let (x, y) = (self.input.0 * 0.98, self.input.1 * 0.98);
+        let ridden_input = match self.kind {
+            VehicleKind::Horse | VehicleKind::Camel => {
+                (x * 0.5, 0.0, y * if y < 0.0 { 0.25 } else { 1.0 })
+            }
+            VehicleKind::Pig | VehicleKind::Strider => (0.0, 0.0, 1.0),
+            VehicleKind::Nautilus => flying_input((x, y), player.base().pitch()),
+            VehicleKind::HappyGhast => {
+                let (x, mut up, z) = flying_input((x, y), player.base().pitch());
+                if session.input_cache().was_jumping() {
+                    up += 0.5;
+                }
+                let speed = 3.9 * self.happy_ghast.flying_speed;
+                (x * speed, up * speed, z * speed)
+            }
             VehicleKind::Boat => unreachable!(),
         };
-        let mut speed = self.vehicle_speed();
-        if matches!(self.kind, VehicleKind::Pig | VehicleKind::Strider) { speed *= self.boostable.boost_multiplier(); self.boostable.tick_boost(); }
-        if self.kind == VehicleKind::HappyGhast { ridden_input.1 = self.input.1; speed = self.happy_ghast.flying_speed * 5.0 / 3.0; }
+        let mut speed = self.vehicle_speed(session, base);
+        if matches!(self.kind, VehicleKind::Pig | VehicleKind::Strider) { self.boostable.tick_boost(); }
+        if self.kind == VehicleKind::HappyGhast { speed = self.happy_ghast.flying_speed * 5.0 / 3.0; }
         let mut input_velocity = VehicleComponent::input_vector(ridden_input, speed, *yaw);
+        let stands_still = self.kind == VehicleKind::Horse
+            && base.is_on_ground()
+            && self.jump_strength == 0.0
+            && base.get_flag(EntityFlag::Standing)
+            && !self.horse.allow_stand_sliding;
+        let ridden_input = if stands_still { (0.0, 0.0, 0.0) } else { ridden_input };
         let ordinary_input = input_velocity;
 
         if self.kind == VehicleKind::Horse && self.jump_strength > 0.0 && base.is_on_ground() {
@@ -439,7 +489,6 @@ impl VehicleController {
                 input_velocity.x += -0.4 * radians.sin() * HorseVehicleComponent::jump_scale(self.jump_strength);
                 input_velocity.z += 0.4 * radians.cos() * HorseVehicleComponent::jump_scale(self.jump_strength);
             }
-            self.jump_strength = 0.0;
         }
         if self.kind == VehicleKind::Camel && !self.camel.is_stationary(session.ticks()) && self.jump_strength > 0.0 && base.is_on_ground() {
             let strength = CamelVehicleComponent::jump_scale(self.jump_strength);
@@ -447,7 +496,6 @@ impl VehicleController {
             input_velocity.x += radians.sin() * 22.2222 * strength * self.component.move_speed;
             input_velocity.z += radians.cos() * 22.2222 * strength * self.component.move_speed;
             input_velocity.y += 1.4285 * strength * (self.camel.horse_jump_strength + self.camel.effect_jump_boost as f32 * 0.1);
-            self.jump_strength = 0.0;
         }
         if self.kind == VehicleKind::Nautilus && self.jump_strength > 0.0 {
             let (sin_pitch, cos_pitch) = player.base().pitch().to_radians().sin_cos();
@@ -457,6 +505,10 @@ impl VehicleController {
             input_velocity.y += -sin_pitch * strength;
             input_velocity.z += yaw_radians.cos() * cos_pitch * strength;
             self.nautilus.set_dash_cooldown(40);
+        }
+        let ignores_input = stands_still
+            || (self.kind == VehicleKind::Camel && self.camel.is_stationary(session.ticks()));
+        if !ignores_input {
             self.jump_strength = 0.0;
         }
 
@@ -522,9 +574,9 @@ impl VehicleController {
             let velocity_block = self.velocity_block(session, base.is_on_ground());
             let slipperiness = get_slipperiness(velocity_block);
             let speed = if base.is_on_ground() && slipperiness > 0.0 {
-                self.vehicle_speed() * BASE_SLIPPERINESS_CUBED / slipperiness.powi(3)
+                self.vehicle_speed(session, base) * BASE_SLIPPERINESS_CUBED / slipperiness.powi(3)
             } else {
-                self.vehicle_speed() * 0.1
+                self.vehicle_speed(session, base) * 0.1
             };
             let input = VehicleComponent::input_vector(ridden_input, speed, *yaw).add(jump_input);
             let horizontal = self.travel(session, base, motion, *yaw, *pitch, input);
@@ -547,14 +599,24 @@ impl VehicleController {
         base.set_motion(*motion);
     }
 
-    fn vehicle_speed(&self) -> f32 {
+    fn vehicle_speed(&self, session: &GeyserSession, base: &crate::entity::EntityBase) -> f32 {
+        let move_speed = self.component.move_speed;
         match self.kind {
-            VehicleKind::Boat => 0.0,
-            VehicleKind::Horse => self.component.move_speed,
-            VehicleKind::Camel => self.component.move_speed + if self.client_predicted { 0.1 } else { 0.0 },
-            VehicleKind::Nautilus => if self.component.in_water { 0.0325 * self.nautilus.move_speed } else { 0.02 * self.nautilus.move_speed },
-            VehicleKind::HappyGhast => 0.0,
-            VehicleKind::Pig | VehicleKind::Strider => self.component.move_speed,
+            VehicleKind::Boat | VehicleKind::HappyGhast => 0.0,
+            VehicleKind::Horse => move_speed,
+            VehicleKind::Camel => {
+                let sprints = !base.get_flag(EntityFlag::HasDashCooldown)
+                    && session.player_entity().base().get_flag(EntityFlag::Sprinting);
+                move_speed + if sprints { 0.1 } else { 0.0 }
+            }
+            VehicleKind::Nautilus if self.component.in_water => 0.0325 * self.nautilus.move_speed,
+            VehicleKind::Nautilus => 0.02 * self.nautilus.move_speed,
+            VehicleKind::Pig => move_speed * 0.225 * self.boostable.boost_multiplier(),
+            VehicleKind::Strider => {
+                // They shiver when it's too cold for them
+                let is_cold = base.get_flag(EntityFlag::Shaking);
+                move_speed * if is_cold { 0.35 } else { 0.55 } * self.boostable.boost_multiplier()
+            }
         }
     }
 
@@ -733,7 +795,9 @@ impl VehicleController {
     /// and velocity multiplier are one ordered operation, not independent
     /// post-processing steps.
     fn travel(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: f32, pitch: f32, input: Vec3f) -> bool {
-        *motion = motion.add(input);
+        let without_noise = |it: f32| if it.abs() < MIN_VELOCITY { 0.0 } else { it };
+        *motion = Vec3f::new(without_noise(motion.x), without_noise(motion.y), without_noise(motion.z))
+            .add(input);
         let multiplier = self.block_movement_multiplier(session);
         if let Some(value) = multiplier {
             *motion = Vec3f::new(motion.x * value.x, motion.y * value.y, motion.z * value.z);
@@ -750,14 +814,18 @@ impl VehicleController {
     }
 
     fn move_with_collision(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: f32, pitch: f32, boat: bool) -> bool {
-        motion.x = if motion.x.abs() < MIN_VELOCITY { 0.0 } else { motion.x };
-        motion.y = if motion.y.abs() < MIN_VELOCITY { 0.0 } else { motion.y };
-        motion.z = if motion.z.abs() < MIN_VELOCITY { 0.0 } else { motion.z };
-        let corrected = CollisionManager::correct_movement_for_collisions(
-            session, (motion.x as f64, motion.y as f64, motion.z as f64), &self.component.bounding_box, true, self.kind == VehicleKind::Strider,
+        let wanted = (motion.x as f64, motion.y as f64, motion.z as f64);
+        let corrected = CollisionManager::correct_movement(
+            session,
+            session.world_border().correct_movement(&self.component.bounding_box, wanted),
+            &self.component.bounding_box,
+            base.is_on_ground(),
+            self.component.step_height as f64,
+            true,
+            self.can_walk_on_lava(),
         );
-        let horizontal_collision = (corrected.0 - motion.x as f64).abs() > f64::EPSILON || (corrected.2 - motion.z as f64).abs() > f64::EPSILON;
-        let on_ground = (corrected.1 - motion.y as f64).abs() > f64::EPSILON && motion.y < 0.0;
+        let horizontal_collision = corrected.0 != wanted.0 || corrected.2 != wanted.2;
+        let on_ground = corrected.1 != wanted.1 && motion.y < 0.0;
         self.component.bounding_box.translate(corrected.0, corrected.1, corrected.2);
         let (x, y, z) = self.component.bounding_box.bottom_center();
         let next = Vec3f::new(x as f32, y as f32, z as f32);
@@ -779,8 +847,9 @@ impl VehicleController {
             }
             _ => {}
         }
-        if horizontal_collision { motion.x = 0.0; motion.z = 0.0; }
-        if on_ground && !bounced { motion.y = 0.0; }
+        if corrected.0 != wanted.0 { motion.x = 0.0; }
+        if corrected.2 != wanted.2 { motion.z = 0.0; }
+        if corrected.1 != wanted.1 && !bounced { motion.y = 0.0; }
         // Java's `moveVehicle`: mutate first, then send only changed delta fields.
         let old = base.position();
         base.set_position(next);
@@ -804,8 +873,48 @@ impl VehicleController {
 
 impl ClientVehicle for VehicleController {
     fn vehicle_kind(&self) -> VehicleKind { self.kind }
-    fn vehicle_speed(&self) -> f32 { self.vehicle_speed() }
-    fn should_simulate_movement(&self) -> bool { !self.client_predicted || !self.kind.is_client_predicted() }
+}
+
+/// Whether we move a vehicle, because the client does not do that itself
+///
+/// Ported from: `ClientVehicle.shouldSimulateMovement`
+pub fn should_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
+    let Some(kind) = vehicle.java_entity_type().and_then(VehicleKind::from_java_type) else {
+        return false;
+    };
+    let base = vehicle.base();
+    let player = session.player_entity();
+    // The others are only passengers
+    if base.passengers().first() != Some(&player.geyser_id()) {
+        return false;
+    }
+    let is_saddled = base.get_flag(EntityFlag::Saddled);
+    let holds = |item: &str| {
+        let inventory = session.player_inventory().read();
+        let is_item = |stack: &GeyserItemStack| {
+            let mapping = session.item_mappings().get_mapping(stack.java_id());
+            mapping.is_some_and(|mapping| mapping.java_identifier == item)
+        };
+        is_item(inventory.item_in_hand()) || is_item(inventory.offhand())
+    };
+    match kind {
+        VehicleKind::Boat => !session.in_client_predicted_vehicle(),
+        VehicleKind::Horse => is_saddled && !session.in_client_predicted_vehicle(),
+        VehicleKind::Camel | VehicleKind::Nautilus => is_saddled,
+        VehicleKind::Pig => is_saddled && holds("minecraft:carrot_on_a_stick"),
+        VehicleKind::Strider => is_saddled && holds("minecraft:warped_fungus_on_a_stick"),
+        VehicleKind::HappyGhast => !vehicle.equipment_item(EquipmentSlot::Body).is_empty(),
+    }
+}
+
+/// Swimming and flying vehicles go where the player looks
+fn flying_input((x, forward): (f32, f32), pitch: f32) -> (f32, f32, f32) {
+    if forward == 0.0 {
+        return (x, 0.0, 0.0);
+    }
+    let (sin, cos) = pitch.to_radians().sin_cos();
+    let speed = if forward < 0.0 { -0.5 } else { 1.0 };
+    (x, -sin * speed, cos * speed)
 }
 
 /// Maps protocol effects without exposing protocol details to callers.

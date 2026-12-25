@@ -14,7 +14,7 @@ mod piston_behavior;
 pub use axis::Axis;
 pub use block_position_iterator::BlockPositionIterator;
 pub use bounding_box::BoundingBox;
-pub use collision_manager::CollisionManager;
+pub use collision_manager::{CollisionManager, COLLISION_TOLERANCE};
 pub use collision_result::CollisionResult;
 pub use direction::Direction;
 pub use piston_behavior::PistonBehavior;
