@@ -613,7 +613,11 @@ mod tests {
             drop(listener.accept().await);
         });
         assert!(matches!(error, Err(PostError::AfterConnect(_))), "{error:?}");
-        drop(listener);
+
+        // Taken but not listening, so no other test can get this port and answer
+        let taken = tokio::net::TcpSocket::new_v4().unwrap();
+        taken.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let url = format!("http://{}/", taken.local_addr().unwrap());
         let error = WebUtils::post_json(&url, String::new()).await.unwrap_err();
         assert!(matches!(error, PostError::Connect(ConnectError::Unreachable(_))), "{error:?}");
     }
