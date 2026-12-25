@@ -23,7 +23,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::packet::sub_chunk_request::SubChunkOffset;
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Height map data length (16x16 = 256)
@@ -157,20 +157,6 @@ impl SubChunkPacket {
             center_position: BlockPos::default(),
             sub_chunks,
         }
-    }
-}
-
-impl BedrockPacket for SubChunkPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // SubChunk not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

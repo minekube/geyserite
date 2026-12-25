@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/util/SettingsUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/SettingsUtils.java
 
-use bedrock_protocol_rs::packet::{Difficulty as BedrockDifficulty, SetDifficultyPacket};
+use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
 use crate::geyser::Geyser;
 use crate::session::cache::{CooldownType, Difficulty};
@@ -71,7 +71,7 @@ pub fn build_form(session: &GeyserSession) -> Form {
 /// about it while the settings are open.
 fn apply_difficulty_fix(session: &GeyserSession) {
     if session.world_cache().difficulty() == Difficulty::Peaceful {
-        session.send_packet(&SetDifficultyPacket::new(BedrockDifficulty::Easy));
+        session.send_packet(&SetDifficultyPacket { difficulty: Difficulty::Easy.to_id() });
     }
 }
 
@@ -109,7 +109,7 @@ mod tests {
         drop(preferences);
         assert_eq!(session.take_sent::<GameRulesChangedPacket>().len(), 1);
         let difficulty = session.take_sent::<SetDifficultyPacket>();
-        assert_eq!(difficulty[0].difficulty, BedrockDifficulty::Easy);
+        assert_eq!(difficulty[0].difficulty, Difficulty::Easy.to_id());
 
         // The form always shows what is set at the moment
         let form: serde_json::Value = serde_json::from_str(&build_form(&session).json()).unwrap();

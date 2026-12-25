@@ -12,7 +12,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::ProtocolError;
 
 /// Wrapper for unknown packet types
@@ -65,20 +65,6 @@ impl std::fmt::Display for UnknownPacket {
             self.packet_id,
             self.payload_hex()
         )
-    }
-}
-
-impl BedrockPacket for UnknownPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

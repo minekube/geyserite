@@ -8,9 +8,8 @@
 //! Packet ID: 306 (since v630)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::types::ProtocolError;
 
@@ -31,20 +30,6 @@ pub struct ToggleCrafterSlotRequestPacket {
 
     /// Whether the slot should be disabled
     pub disabled: bool,
-}
-
-impl BedrockPacket for ToggleCrafterSlotRequestPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ToggleCrafterSlotRequestPacket {

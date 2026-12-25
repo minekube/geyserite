@@ -1,178 +1,62 @@
-//! Resource pack client response packet
+//! What the client says about the resource packs it was offered
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackClientResponsePacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ResourcePackClientResponsePacket.java
-//!
-//! Packet ID: 8
-//!
-//! Sent by the client to respond to resource pack requests.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
+use bytes::{Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
-use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use super::VersionedPacket;
+use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
+use crate::wire::{check_len, limits, read_entries, Codec, Wire, WireInt, U8};
 
-/// Resource pack response status
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackClientResponsePacket.Status
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-#[repr(u8)]
-pub enum ResourcePackResponse {
-    /// No response
-    #[default]
-    None = 0,
-    /// Client refused resource packs
-    Refused = 1,
-    /// Client is requesting specific packs to download
-    SendPacks = 2,
-    /// Client has all packs and is ready for the stack packet
-    HaveAllPacks = 3,
-    /// Client has finished applying the resource pack stack
-    Completed = 4,
-}
-
-impl From<u8> for ResourcePackResponse {
-    fn from(value: u8) -> Self {
-        match value {
-            0 => ResourcePackResponse::None,
-            1 => ResourcePackResponse::Refused,
-            2 => ResourcePackResponse::SendPacks,
-            3 => ResourcePackResponse::HaveAllPacks,
-            4 => ResourcePackResponse::Completed,
-            _ => ResourcePackResponse::None,
-        }
+crate::wire::wire_enum! {
+    pub enum ResourcePackResponse {
+        None = 0,
+        Refused = 1,
+        /// The client asks for the packs with these ids
+        SendPacks = 2,
+        HaveAllPacks = 3,
+        Completed = 4,
     }
 }
 
-/// Packet ID: 8
-///
-/// Sent by the client to respond to resource pack requests.
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackClientResponsePacket.java
-#[derive(Debug, Clone, Default)]
+/// The names of the responses since 2168, without the first one
+const RESPONSE_NAMES: [&str; 4] = ["cancel", "downloading", "downloadingfinished", "resourcepackstackfinished"];
+
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResourcePackClientResponsePacket {
-    /// The response status
     pub response: ResourcePackResponse,
-    /// Pack IDs the client is requesting or has downloaded
     pub pack_ids: Vec<String>,
 }
-
-impl BedrockPacket for ResourcePackClientResponsePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackClientResponse
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
-/// Wire names v2168 (`ResourcePackClientResponseSerializer_v2168.RESPONSE_STATUS`) writes
-/// alongside the ordinal, indexed by `status.ordinal() - 1` (the `None` status is dropped
-/// entirely, shifting every other ordinal down by one). Read back and discarded by the real
-/// deserializer; kept only for exact byte parity.
-const RESOURCE_PACK_CLIENT_RESPONSE_V2168_NAMES: [&str; 4] =
-    ["cancel", "downloading", "downloadingfinished", "resourcepackstackfinished"];
 
 impl VersionedPacket for ResourcePackClientResponsePacket {
     fn packet_id() -> u32 {
         8
     }
 
-    fn serialize(&self, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
-        if version >= 2168 {
-            return self.serialize_v2168(buf);
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        if version < 2168 {
+            U8::write(&self.response, buf, version)?;
+            (self.pack_ids.len() as u16).write(buf, version)?;
+            return self.pack_ids.iter().try_for_each(|id| id.write(buf, version));
         }
-
-        buf.put_u8(self.response as u8);
-
-        // Pack IDs as short array (u16 length)
-        buf.put_u16_le(self.pack_ids.len() as u16);
-        for pack_id in &self.pack_ids {
-            buf.write_string(pack_id);
-        }
-
-        Ok(())
+        let id = (self.response as u32).checked_sub(1);
+        let id = id.ok_or_else(|| ProtocolError::SerializeError("no response can't be sent since 2168".into()))?;
+        buf.write_unsigned_var_int(id);
+        buf.write_string(RESPONSE_NAMES[id as usize]);
+        if self.response == ResourcePackResponse::SendPacks { self.pack_ids.write(buf, version) } else { Ok(()) }
     }
 
-    fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        if version >= 2168 {
-            return Self::deserialize_v2168(buf);
+    fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        if version < 2168 {
+            let response = U8::read(buf, version)?;
+            let len = check_len(u16::read(buf, version)?.into(), limits::LIST)?;
+            return Ok(Self { response, pack_ids: read_entries(buf, len, |buf| Wire::read(buf, version))? });
         }
-
-        if buf.remaining() < 1 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let response = ResourcePackResponse::from(buf.get_u8());
-
-        if buf.remaining() < 2 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let pack_count = buf.get_u16_le() as usize;
-
-        let mut pack_ids = Vec::with_capacity(pack_count);
-        for _ in 0..pack_count {
-            pack_ids.push(buf.read_string()?);
-        }
-
-        Ok(Self { response, pack_ids })
-    }
-}
-
-impl ResourcePackClientResponsePacket {
-    /// v2168 (`ResourcePackClientResponseSerializer_v2168`) drops the `None` status entirely
-    /// (shifting every other ordinal down by one), writes the ordinal as an unsigned VarInt
-    /// with a redundant status-name string alongside it, and sends the pack-ID array (now
-    /// VarInt-count-prefixed instead of `u16` LE) only for `SendPacks` - the same rule Java
-    /// enforces via its early `return`. Real Bedrock clients never send `None` at this
-    /// version; matching Java, this crate does not define behavior for that case.
-    fn serialize_v2168(&self, buf: &mut BytesMut) -> Result<(), ProtocolError> {
-        if self.response == ResourcePackResponse::None {
-            return Err(ProtocolError::SerializeError(
-                "ResourcePackClientResponsePacket: v2168 has no wire representation for ResourcePackResponse::None".into(),
-            ));
-        }
-
-        let ordinal = self.response as u8 - 1;
-        buf.write_unsigned_var_int(ordinal as u32);
-        buf.write_string(RESOURCE_PACK_CLIENT_RESPONSE_V2168_NAMES[ordinal as usize]);
-
-        if self.response != ResourcePackResponse::SendPacks {
-            return Ok(());
-        }
-
-        buf.write_unsigned_var_int(self.pack_ids.len() as u32);
-        for pack_id in &self.pack_ids {
-            buf.write_string(pack_id);
-        }
-
-        Ok(())
-    }
-
-    fn deserialize_v2168(buf: &mut Bytes) -> Result<Self, ProtocolError> {
-        let ordinal = buf.read_unsigned_var_int()?;
-        let response = ResourcePackResponse::from(ordinal as u8 + 1);
-        let _status_name = buf.read_string()?;
-
-        if response != ResourcePackResponse::SendPacks {
-            return Ok(Self {
-                response,
-                pack_ids: Vec::new(),
-            });
-        }
-
-        let count = buf.read_unsigned_var_int()? as usize;
-        let mut pack_ids = Vec::with_capacity(count.min(4096));
-        for _ in 0..count {
-            pack_ids.push(buf.read_string()?);
-        }
-
-        Ok(Self { response, pack_ids })
+        let response = WireInt::from_wire(i64::from(buf.read_unsigned_var_int()?) + 1)?;
+        buf.read_string()?;
+        let has_ids = response == ResourcePackResponse::SendPacks;
+        Ok(Self { response, pack_ids: if has_ids { Wire::read(buf, version)? } else { Vec::new() } })
     }
 }
 
@@ -180,83 +64,30 @@ impl ResourcePackClientResponsePacket {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_roundtrip() {
-        let original = ResourcePackClientResponsePacket {
-            response: ResourcePackResponse::HaveAllPacks,
-            pack_ids: vec!["pack1".to_string(), "pack2".to_string()],
-        };
-
+    fn bytes(response: ResourcePackResponse, pack_ids: &[&str], version: i32) -> Vec<u8> {
+        let packet = ResourcePackClientResponsePacket { response, pack_ids: pack_ids.iter().map(|id| id.to_string()).collect() };
         let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 291).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = ResourcePackClientResponsePacket::deserialize(&mut read_buf, 291).unwrap();
-
-        assert_eq!(decoded.response, ResourcePackResponse::HaveAllPacks);
-        assert_eq!(decoded.pack_ids.len(), 2);
+        packet.serialize(&mut buf, version).unwrap();
+        assert_eq!(ResourcePackClientResponsePacket::deserialize(&mut buf.clone().freeze(), version).unwrap(), packet);
+        buf.to_vec()
     }
 
     #[test]
-    fn test_roundtrip_v2168_send_packs_carries_pack_ids() {
-        let original = ResourcePackClientResponsePacket {
-            response: ResourcePackResponse::SendPacks,
-            pack_ids: vec!["pack1".to_string(), "pack2".to_string()],
-        };
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 2168).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = ResourcePackClientResponsePacket::deserialize(&mut read_buf, 2168).unwrap();
-        assert!(read_buf.is_empty());
-
-        assert_eq!(decoded.response, ResourcePackResponse::SendPacks);
-        assert_eq!(decoded.pack_ids, vec!["pack1".to_string(), "pack2".to_string()]);
+    fn has_the_bytes_of_cloudburst() {
+        assert_eq!(bytes(ResourcePackResponse::SendPacks, &["a"], 1001), [2, 1, 0, 1, b'a']);
+        assert_eq!(bytes(ResourcePackResponse::Completed, &[], 1001), [4, 0, 0]);
+        assert_eq!(bytes(ResourcePackResponse::SendPacks, &["a"], 2168), [&[1, 11][..], b"downloading", &[1, 1, b'a']].concat());
+        assert_eq!(bytes(ResourcePackResponse::Refused, &[], 2168), [&[0, 6][..], b"cancel"].concat());
     }
 
     #[test]
-    fn test_roundtrip_v2168_have_all_packs_has_no_pack_id_array() {
-        let original = ResourcePackClientResponsePacket {
-            response: ResourcePackResponse::HaveAllPacks,
-            pack_ids: Vec::new(),
-        };
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 2168).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = ResourcePackClientResponsePacket::deserialize(&mut read_buf, 2168).unwrap();
-        assert!(read_buf.is_empty());
-
-        assert_eq!(decoded.response, ResourcePackResponse::HaveAllPacks);
-        assert!(decoded.pack_ids.is_empty());
-    }
-
-    #[test]
-    fn test_roundtrip_v2168_completed_and_refused() {
-        for response in [ResourcePackResponse::Completed, ResourcePackResponse::Refused] {
-            let original = ResourcePackClientResponsePacket {
-                response,
-                pack_ids: Vec::new(),
-            };
-            let mut buf = BytesMut::new();
-            original.serialize(&mut buf, 2168).unwrap();
-            let mut read_buf = buf.freeze();
-            let decoded = ResourcePackClientResponsePacket::deserialize(&mut read_buf, 2168).unwrap();
-            assert!(read_buf.is_empty());
-            assert_eq!(decoded.response, response);
-        }
-    }
-
-    #[test]
-    fn test_v2168_none_status_is_rejected() {
-        let original = ResourcePackClientResponsePacket {
-            response: ResourcePackResponse::None,
-            pack_ids: Vec::new(),
-        };
-        let mut buf = BytesMut::new();
-        let result = original.serialize(&mut buf, 2168);
-        assert!(matches!(result, Err(ProtocolError::SerializeError(_))));
+    fn unknown_responses_are_errors() {
+        let read = |bytes: &'static [u8], version| ResourcePackClientResponsePacket::deserialize(&mut Bytes::from_static(bytes), version);
+        assert!(read(&[0xff, 0xff, 0xff, 0xff, 0xf, 0], 2168).is_err());
+        assert!(read(&[0xff, 1, 0], 2168).is_err());
+        assert!(read(&[4, 0], 2168).is_err());
+        assert!(read(&[5, 0, 0], 1001).is_err());
+        // More ids than there are bytes
+        assert!(read(&[2, 0xff, 0xff], 1001).is_err());
     }
 }

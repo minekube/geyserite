@@ -5,12 +5,11 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/SetPlayerInventoryOptionsPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/SetPlayerInventoryOptionsPacket.java
 //!
-//! Packet ID: 227 (since v630)
+//! Packet ID: 307 (since v630)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Left inventory tab type
@@ -94,7 +93,7 @@ impl TryFrom<i32> for InventoryLayout {
     }
 }
 
-/// Packet ID: 227
+/// Packet ID: 307
 ///
 /// Controls the player's inventory UI layout and active tabs.
 ///
@@ -119,23 +118,9 @@ pub struct SetPlayerInventoryOptionsPacket {
     pub crafting_layout: InventoryLayout,
 }
 
-impl BedrockPacket for SetPlayerInventoryOptionsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for SetPlayerInventoryOptionsPacket {
     fn packet_id() -> u32 {
-        227
+        307
     }
 
     // Version parameter unused: packet format is consistent across all protocol versions

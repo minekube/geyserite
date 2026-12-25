@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
-    Difficulty as BedrockDifficulty, ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
+    ServerSettingsRequestPacket, ServerSettingsResponsePacket, SetDifficultyPacket,
 };
 
 use crate::session::cache::Difficulty;
@@ -27,7 +27,7 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // A Bedrock client normally doesn't know about peaceful difficulty, because players couldn't
         // eat then. The settings should show it, though.
         if session.world_cache().difficulty() == Difficulty::Peaceful {
-            session.send_packet(&SetDifficultyPacket::new(BedrockDifficulty::Peaceful));
+            session.send_packet(&SetDifficultyPacket { difficulty: Difficulty::Peaceful.to_id() });
         }
 
         session.close_form();
@@ -55,7 +55,7 @@ mod tests {
         session.set_logged_in(true);
         BedrockServerSettingsRequestTranslator.translate(&session, ServerSettingsRequestPacket);
         assert!(session.has_form_open());
-        assert_eq!(session.take_sent::<SetDifficultyPacket>()[0].difficulty, BedrockDifficulty::Peaceful);
+        assert_eq!(session.take_sent::<SetDifficultyPacket>()[0].difficulty, Difficulty::Peaceful.to_id());
         assert!(session.take_sent::<ServerSettingsResponsePacket>().is_empty());
         tokio::time::sleep(Duration::from_millis(1100)).await;
         assert_eq!(session.take_sent::<ServerSettingsResponsePacket>().len(), 1);

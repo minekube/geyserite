@@ -1056,7 +1056,7 @@ impl GeyserSession {
 
     /// Set client data from login
     pub fn set_client_data(&self, data: crate::auth::ClientData) {
-        self.input_cache().set_input_mode(InputMode::from_u32(data.current_input_mode as u32));
+        self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
@@ -2117,7 +2117,7 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
+            AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
             VoxelShapesPacket,
@@ -2198,7 +2198,6 @@ impl GeyserSession {
             experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: true,
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2221,15 +2220,10 @@ impl GeyserSession {
             level_name: gameplay.server_name,
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
-            authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
             current_tick: -1,
             enchantment_seed: 0,
-            block_palette_nbt: self
-                .block_mappings()
-                .map(|m| m.block_palette_nbt.clone())
-                .unwrap_or_default(),
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
@@ -2250,7 +2244,7 @@ impl GeyserSession {
             server_engine: String::new(),
             block_registry_checksum: 0,
             player_property_data,
-            world_template_id: Uuid::new_v4().into_bytes(),
+            world_template_id: Uuid::new_v4(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -2403,7 +2397,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
             CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemRegistryPacket, ItemVersion,
+            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
@@ -2424,7 +2418,7 @@ impl GeyserSession {
                 identifier: state.name.clone(),
                 runtime_id: state.id as i16,
                 component_based: state.component_based,
-                version: ItemVersion::from_ordinal(state.version),
+                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
                 component_data: state.components.clone(),
             })
             .collect();
@@ -2439,13 +2433,7 @@ impl GeyserSession {
         }
         let block_items = self.item_mappings().custom_block_items().items.values();
         item_definitions.extend(block_items.map(|item| item.definition.clone()));
-        // v2168's current client calls the ID-162 item-definition payload
-        // ItemRegistry and holds login state until it consumes it after StartGame.
-        if self.protocol_version() >= 2168 {
-            self.send_packet(&ItemRegistryPacket::with_items(item_definitions));
-        } else {
-            self.send_packet(&ItemComponentPacket::with_items(item_definitions));
-        }
+        self.send_packet(&ItemComponentPacket { items: item_definitions });
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -3191,13 +3179,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::Tip,
-            needs_translation: false,
-            source_name: String::new(),
             message: format!("geyseropt:{key}:{value}"),
-            parameters: vec![],
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -3324,22 +3307,31 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with UPDATE action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
         // Convert Java dimension to Bedrock dimension ID
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
         // Build the NBT tag with position data
-        let tag = PositionTrackingDBServerBroadcastPacket::build_position_tag(
+        let tag = nbtx::Value::Compound(std::collections::HashMap::from([
+            ("dim".to_string(), nbtx::Value::Int(bedrock_dim)),
+            ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
+            ("version".to_string(), nbtx::Value::Byte(1)),
+            ("status".to_string(), nbtx::Value::Byte(0)),
+            ("pos".to_string(), nbtx::Value::List([pos.x, pos.y, pos.z].map(nbtx::Value::Int).to_vec())),
+        ]));
+        let tag = match nbtx::to_net_bytes(&tag) {
+            Ok(tag) => tag,
+            Err(error) => {
+                tracing::error!("Failed to write the position of a lodestone: {error}");
+                return;
+            }
+        };
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::Update,
             tracking_id,
-            bedrock_dim,
-            pos.x,
-            pos.y,
-            pos.z,
-        );
-
-        let packet = PositionTrackingDBServerBroadcastPacket::new_update(tracking_id, tag);
-        self.send_packet(&packet);
+            tag,
+        });
 
         tracing::debug!(
             "Sent lodestone update: id={}, pos=({}, {}, {}) in {} (bedrock_dim={})",
@@ -3357,10 +3349,13 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with NOT_FOUND action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_not_found(&self, tracking_id: i32) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
-        let packet = PositionTrackingDBServerBroadcastPacket::new_not_found(tracking_id);
-        self.send_packet(&packet);
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::NotFound,
+            tracking_id,
+            tag: Vec::new(),
+        });
 
         tracing::debug!("Sent lodestone not found: id={}", tracking_id);
     }
@@ -3389,13 +3384,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::Chat,
-            needs_translation: false,
-            source_name: String::new(),
             message: message.to_string(),
-            parameters: Vec::new(),
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -3840,7 +3830,7 @@ impl GeyserSession {
             return false;
         }
         let data_len = buf.len();
-        let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         tracing::debug!(
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id,
@@ -3863,7 +3853,7 @@ impl GeyserSession {
                 );
             }
             if let Some(recorder) = self.packet_recorder() {
-                let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
                 recorder.record_bedrock_egress(
                     packet_id,
                     packet_name,
@@ -4481,12 +4471,13 @@ impl GeyserSession {
     }
 
     /// Ported from: `FireworkEntity.sendElytraBoost(int)`.
-    fn send_firework_elytra_boost(&self, duration: u32) {
-        let packet = bedrock_protocol_rs::packet::MovementEffectPacket::glide_boost(
-            self.player_entity().geyser_id(),
+    fn send_firework_elytra_boost(&self, duration: i32) {
+        let packet = bedrock_protocol_rs::packet::MovementEffectPacket {
+            entity_runtime_id: self.player_entity().geyser_id(),
+            effect_type: bedrock_protocol_rs::packet::MovementEffectType::GlideBoost,
             duration,
-            self.client_ticks(),
-        );
+            tick: self.client_ticks(),
+        };
         self.send_packet(&packet);
     }
 
@@ -5069,7 +5060,7 @@ mod connect_tests {
         assert_eq!(start.level_id, gameplay.server_name);
         assert_eq!(start.achievements_disabled, !gameplay.xbox_achievements_enabled);
         assert_eq!(start.commands_enabled, !gameplay.xbox_achievements_enabled);
-        assert_ne!(start.world_template_id, [0; 16]);
+        assert!(!start.world_template_id.is_nil());
         let commands = session.take_sent::<SetCommandsEnabledPacket>();
         assert_eq!(commands[0].commands_enabled, start.commands_enabled);
 

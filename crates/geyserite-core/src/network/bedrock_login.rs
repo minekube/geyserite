@@ -63,6 +63,7 @@ impl PacketHandler {
             client_throttle_enabled: false,
             client_throttle_threshold: 0,
             client_throttle_scalar: 0.0,
+            sctp_recovery_profile: Default::default(),
         };
         let level = u32::try_from(level).unwrap_or(DEFAULT_COMPRESSION_LEVEL);
         if let Err(error) = self.session.send_settings_and_enable_compression(&settings, level).await {

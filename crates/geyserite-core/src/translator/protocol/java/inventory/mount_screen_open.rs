@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::UpdateEquipPacket;
+use bedrock_protocol_rs::packet::{ContainerType, UpdateEquipPacket};
 use bedrock_protocol_rs::types::EntityDataValue;
 
 use crate::entity::{Entity, EntityFlag, JavaEntityType};
@@ -188,7 +188,7 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
         // Send UpdateEquipPacket
         let update_equip = UpdateEquipPacket {
             window_id: packet.container_id as u8,
-            window_type: 12, // ContainerType::HORSE
+            window_type: ContainerType::Horse.id() as u8,
             size: slot_count,
             unique_entity_id: geyser_id as i64,
             tag: tag_bytes,

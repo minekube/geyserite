@@ -23,6 +23,7 @@ pub(crate) struct BedrockEncryption {
     encryptor: BedrockCtr,
     decryptor: BedrockCtr,
     outgoing_counter: u64,
+    incoming_counter: u64,
 }
 
 impl BedrockEncryption {
@@ -36,27 +37,21 @@ impl BedrockEncryption {
             encryptor: BedrockCtr::new((&key).into(), (&iv).into()),
             decryptor: BedrockCtr::new((&key).into(), (&iv).into()),
             outgoing_counter: 0,
+            incoming_counter: 0,
         }
     }
 
     /// Encrypt a compressed batch and append Cloudburst's encrypted 8-byte checksum.
     pub(crate) fn encrypt(&mut self, batch: Bytes) -> Bytes {
-        let mut checksum = Sha256::new();
-        checksum.update(self.outgoing_counter.to_le_bytes());
-        checksum.update(&batch);
-        checksum.update(self.key);
-        self.outgoing_counter = self.outgoing_counter.wrapping_add(1);
-
-        let digest = checksum.finalize();
+        let trailer = generate_trailer(&batch, &self.key, &mut self.outgoing_counter);
         let mut encrypted = BytesMut::with_capacity(batch.len() + 8);
         encrypted.extend_from_slice(&batch);
-        encrypted.extend_from_slice(&digest[..8]);
+        encrypted.extend_from_slice(&trailer);
         self.encryptor.apply_keystream(&mut encrypted);
         encrypted.freeze()
     }
 
-    /// Decrypt one incoming batch. Cloudburst's checksum validation is opt-in and disabled by
-    /// default, so this faithfully strips but does not reject the encrypted checksum trailer.
+    /// Decrypt one incoming batch and check its trailer.
     pub(crate) fn decrypt(&mut self, ciphertext: Bytes) -> Result<Bytes, ConnectionError> {
         if ciphertext.len() < 8 {
             return Err(ConnectionError::EncryptionError(
@@ -65,9 +60,21 @@ impl BedrockEncryption {
         }
         let mut plaintext = ciphertext.to_vec();
         self.decryptor.apply_keystream(&mut plaintext);
-        plaintext.truncate(plaintext.len() - 8);
+        let trailer = plaintext.split_off(plaintext.len() - 8);
+        if trailer != generate_trailer(&plaintext, &self.key, &mut self.incoming_counter) {
+            return Err(ConnectionError::EncryptionError("invalid encryption trailer".to_owned()));
+        }
         Ok(Bytes::from(plaintext))
     }
+}
+
+fn generate_trailer(batch: &[u8], key: &[u8; 32], counter: &mut u64) -> [u8; 8] {
+    let mut checksum = Sha256::new();
+    checksum.update(counter.to_le_bytes());
+    checksum.update(batch);
+    checksum.update(key);
+    *counter = counter.wrapping_add(1);
+    checksum.finalize()[..8].try_into().expect("a SHA-256 digest has 32 bytes")
 }
 
 #[cfg(test)]
@@ -158,6 +165,19 @@ mod tests {
                 .unwrap(),
             Bytes::from_static(b"cloudburst-two")
         );
+    }
+
+    #[test]
+    fn a_changed_or_repeated_batch_is_refused() {
+        let key = [3u8; 32];
+        let batch = BedrockEncryption::new(key).encrypt(Bytes::from_static(b"batch"));
+        let mut changed = batch.to_vec();
+        changed[0] ^= 1;
+        assert!(BedrockEncryption::new(key).decrypt(changed.into()).is_err());
+
+        let mut receiver = BedrockEncryption::new(key);
+        receiver.decrypt(batch.clone()).unwrap();
+        assert!(receiver.decrypt(batch).is_err());
     }
 
     #[test]

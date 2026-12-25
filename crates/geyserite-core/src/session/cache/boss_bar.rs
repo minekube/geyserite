@@ -78,7 +78,6 @@ impl BossBar {
         let position = session.player_entity().base().position();
         let mut packet = AddEntityPacket::new(self.entity_id as i64, self.entity_id, "minecraft:creeper")
             .with_position(position.x, position.y - 10.0, position.z);
-        packet.entity_type = 33;
         for size in [entity_data_id::SCALE, entity_data_id::WIDTH, entity_data_id::HEIGHT] {
             packet.metadata.set(size, EntityDataValue::Float(0.0));
         }

@@ -829,7 +829,6 @@ impl WorldBorder {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             identifier: COLLISION_ENTITY_IDENTIFIER.to_string(),
-            entity_type: 0,
             position: (initial_position.x, initial_position.y, initial_position.z),
             motion: (0.0, 0.0, 0.0),
             rotation: (0.0, 0.0),
@@ -839,6 +838,7 @@ impl WorldBorder {
             metadata,
             properties: EntityProperties::default(),
             entity_links: Vec::new(),
+            passenger_of_block_arguments: None,
         };
 
         entity.base().set_valid(true);

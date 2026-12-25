@@ -162,7 +162,7 @@ async fn handle_packet(
             "{} {}",
             GeyserLocale::get_locale_string_log_args(
                 "geyser.network.translator.packet.failed",
-                &[super::handler::packet_ids::packet_name(id)]
+                &[bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown")]
             ),
             privacy_policy.detail(panic_message(&*panic))
         ),
