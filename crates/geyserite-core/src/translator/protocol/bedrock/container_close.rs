@@ -18,7 +18,6 @@ pub struct BedrockContainerCloseTranslator;
 impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator {
     fn translate(&self, session: &GeyserSession, packet: ContainerClosePacket) {
         tracing::debug!("{packet:?}");
-        let _turn = session.inventory_turn();
         let mut bedrock_id = i32::from(packet.id);
 
         // Client wants close confirmation

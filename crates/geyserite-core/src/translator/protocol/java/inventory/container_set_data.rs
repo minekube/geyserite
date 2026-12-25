@@ -13,7 +13,6 @@ pub struct JavaContainerSetDataTranslator;
 
 impl PacketTranslator<ClientboundContainerSetDataPacket> for JavaContainerSetDataTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetDataPacket) {
-        let _turn = session.inventory_turn();
         let holder = session.get_inventory(packet.container_id);
         if let Some(container) = holder.as_ref().and_then(|holder| holder.container()) {
             container.update_property(session, packet.property, packet.value);

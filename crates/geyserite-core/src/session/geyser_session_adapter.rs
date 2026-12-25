@@ -7,22 +7,26 @@
 use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
 use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
+    ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
+    ClientboundStartConfigurationPacket, ClientboundTransferPacket,
+};
 use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
 use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
-use geyserite_protocol_java::ProtocolState;
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
 
-use super::GeyserSession;
+use super::{event_loop, GeyserSession};
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
 };
-use crate::erosion::{self, ErosionCancellation};
+use crate::erosion::packet::PLUGIN_MESSAGE;
 use crate::geyser::Geyser;
 use crate::network::downstream::{proxy_protocol_header, DownstreamReader, DownstreamSession, ReadError};
 use crate::network::java_config_handler::JavaConfigHandler;
@@ -105,7 +109,7 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
     record(Lifecycle::DownstreamClosed);
 }
 
-fn send<P: geyserite_protocol_java::registry::MinecraftPacket + 'static>(
+fn send<P: MinecraftPacket + 'static>(
     downstream: &DownstreamSession,
     packet: &P,
     queued: Lifecycle,
@@ -273,7 +277,7 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
 /// Handles the packets of the server until the connection ends
 async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, mut reader: DownstreamReader) {
     let login = JavaLoginHandler::new(session.clone(), downstream.clone());
-    let configuration = JavaConfigHandler::new(session.clone());
+    let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
         let packet = match reader.read().await {
@@ -289,54 +293,103 @@ async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, m
                     ReadError::Failed(error) => (generic_reason(&error), Some(DisconnectCause::Other(error))),
                     ReadError::Closed | ReadError::EndOfStream => (json!({"translate": "disconnect.endOfStream"}), None),
                 };
-                leave(session, downstream, &reason, cause);
+                // What the server said last may still be waiting, like why the player has to leave
+                session.erosion().reset();
+                let downstream = downstream.clone();
+                session.execute_in_event_loop(move |session| leave(session, &downstream, &reason, cause));
+                session.wait_for_event_loop().await;
                 return;
             }
         };
         match downstream.state_sync() {
             ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
             state @ ProtocolState::Configuration => {
-                translate(state, &packet, || configuration.handle_packet(packet.id, packet.data.clone()));
+                let configuration = configuration.clone();
+                translate(session, state, packet, move |packet| configuration.handle_packet(packet.id, packet.data));
+                // The last one changes how the next packet has to be read
+                session.wait_for_event_loop().await;
             }
             _ => handle_game_packet(session, &game, packet).await,
         }
-        tokio::task::yield_now().await;
     }
 }
 
-/// Handles a packet of the game. With Erosion it may have to wait for others.
+/// Handles a packet of the game after what came before it. Only what the connection needs is
+/// handled at once: it has to go on while the session waits for an answer of Erosion.
 pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
+    if runs_on_network_thread(&packet) {
+        event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(&packet));
+        return;
+    }
+    let is_last = LAST_OF_GAME.contains(&Some(packet.id));
+    if is_last {
+        // The server doesn't answer anymore, so nothing may keep the others waiting
+        session.erosion().reset();
+    }
     let game = game.clone();
-    erosion::queue_game_packet(session, packet, move |packet| {
-        translate(ProtocolState::Game, packet, || game.handle_packet(packet));
-    })
-    .await;
+    translate(session, ProtocolState::Game, packet, move |packet| game.handle_packet(&packet));
+    if is_last {
+        // The next packet may have to be read in another state
+        session.wait_for_event_loop().await;
+    } else {
+        session.wait_for_room().await;
+    }
 }
 
-/// A packet that can't be translated is lost, but the game goes on.
+fn game_id<P: 'static>() -> Option<i32> {
+    MINECRAFT_CODEC.get_registry(ProtocolState::Game)?.get_clientbound_id::<P>()
+}
+
+/// The packets after which the server is done with the game
+static LAST_OF_GAME: LazyLock<[Option<i32>; 3]> = LazyLock::new(|| {
+    [
+        game_id::<ClientboundStartConfigurationPacket>(),
+        game_id::<ClientboundDisconnectPacket>(),
+        game_id::<ClientboundTransferPacket>(),
+    ]
+});
+
+static OF_THE_CONNECTION: LazyLock<[Option<i32>; 4]> = LazyLock::new(|| {
+    [
+        game_id::<ClientboundKeepAlivePacket>(),
+        game_id::<ClientboundChunkBatchStartPacket>(),
+        game_id::<ClientboundChunkBatchFinishedPacket>(),
+        game_id::<ClientboundLowDiskSpaceWarningPacket>(),
+    ]
+});
+
+static CUSTOM_PAYLOAD: LazyLock<Option<i32>> = LazyLock::new(game_id::<ClientboundCustomPayloadPacket>);
+
+/// Java also handles at once that the player is sent away or to another server. Here that waits, or
+/// they would lose what the server sent before, like the cookies for the other server.
 ///
-/// Ported from: `PacketTranslatorRegistry.translate0`
-fn translate(state: ProtocolState, packet: &RawPacket, translator: impl FnOnce()) {
-    if let Err(panic) = catch_unwind(AssertUnwindSafe(translator)) {
-        if panic.is::<ErosionCancellation>() {
-            tracing::debug!("Caught ErosionCancellation");
-            return;
-        }
-        let name = MINECRAFT_CODEC
-            .get_registry(state)
-            .and_then(|registry| registry.get_clientbound_definition(packet.id))
-            .map_or("of an unknown type", |definition| definition.name());
-        let error = panic
-            .downcast_ref::<String>()
-            .map(String::as_str)
-            .or_else(|| panic.downcast_ref::<&str>().copied())
-            .unwrap_or_default();
-        tracing::error!(
-            "{} {}",
-            GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[name]),
-            runtime_detail(error)
-        );
+/// Ported from: `MinecraftPacket.shouldRunOnGameThread` of MCProtocolLib
+fn runs_on_network_thread(packet: &RawPacket) -> bool {
+    if *CUSTOM_PAYLOAD == Some(packet.id) {
+        // Java puts the other channels into the event loop later
+        let mut data = packet.data.clone();
+        return ClientboundCustomPayloadPacket::deserialize(&mut data)
+            .is_ok_and(|payload| payload.channel == PLUGIN_MESSAGE);
     }
+    OF_THE_CONNECTION.contains(&Some(packet.id))
+}
+
+fn translate(
+    session: &GeyserSession,
+    state: ProtocolState,
+    packet: RawPacket,
+    translator: impl FnOnce(RawPacket) + Send + 'static,
+) {
+    session.execute_in_event_loop(move |session| {
+        event_loop::translate(session, packet_name(state, packet.id), || translator(packet));
+    });
+}
+
+fn packet_name(state: ProtocolState, id: i32) -> &'static str {
+    MINECRAFT_CODEC
+        .get_registry(state)
+        .and_then(|registry| registry.get_clientbound_definition(id))
+        .map_or("of an unknown type", |definition| definition.name())
 }
 
 #[cfg(test)]
@@ -346,10 +399,8 @@ mod tests {
     use bedrock_protocol_rs::packet::DisconnectPacket;
     use bytes::BytesMut;
     use geyserite_protocol_java::codec::PacketCodec;
-    use geyserite_protocol_java::packets::clientbound::ClientboundDisconnectPacket;
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
-    use geyserite_protocol_java::registry::MinecraftPacket;
     use rsa::pkcs8::EncodePublicKey;
     use rsa::{Pkcs1v15Encrypt, RsaPrivateKey};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};

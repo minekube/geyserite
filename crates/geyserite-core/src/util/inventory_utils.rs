@@ -52,7 +52,6 @@ pub fn open_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
 
 /// Opens the player's own inventory, which the client asks for and waits until it is told to.
 pub fn open_player_inventory(session: &GeyserSession) {
-    let _turn = session.inventory_turn();
     if session.current_inventory().is_none() {
         open_inventory(session, &InventoryHolderRef::Player);
     }
@@ -66,7 +65,6 @@ pub fn open_player_inventory(session: &GeyserSession) {
 ///
 /// Ported from: `InventoryUtils.openPendingInventory`
 pub fn open_pending_inventory(session: &GeyserSession) {
-    let _turn = session.inventory_turn();
     let Some(holder) = session.current_inventory() else {
         session.set_pending_or_current_bedrock_inventory_id(-1);
         return;
@@ -119,14 +117,9 @@ fn display_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
 ///
 /// Ported from: `InventoryUtils.scheduleInventoryOpen`
 pub fn schedule_inventory_open(session: &GeyserSession) {
-    let Some(weak) = session.get_arc().map(|session| std::sync::Arc::downgrade(&session)) else {
-        return;
-    };
-    session.send_network_latency_stack_packet(MAGIC_VIRTUAL_INVENTORY_HACK, true, move || {
-        if let Some(session) = weak.upgrade() {
-            if session.pending_or_current_bedrock_inventory_id() != -1 {
-                open_pending_inventory(&session);
-            }
+    session.send_network_latency_stack_packet(MAGIC_VIRTUAL_INVENTORY_HACK, true, |session| {
+        if session.pending_or_current_bedrock_inventory_id() != -1 {
+            open_pending_inventory(session);
         }
     });
 }

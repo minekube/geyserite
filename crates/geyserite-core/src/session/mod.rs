@@ -7,6 +7,7 @@ pub mod auth;
 pub mod cache;
 pub(crate) mod camera;
 pub mod dialog;
+pub(crate) mod event_loop;
 pub mod form;
 pub mod geyser_session_adapter;
 mod inventory;

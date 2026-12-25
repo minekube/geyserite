@@ -67,7 +67,7 @@ use bedrock_protocol_rs::types::ProtocolResult;
 use super::codec_processor::{self, read_held_slot, ClientPacket};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use super::resource_packs::PackTransfer;
-use crate::session::GeyserSession;
+use crate::session::{event_loop, GeyserSession};
 use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockBlockPickRequestTranslator,
@@ -279,7 +279,7 @@ impl PacketHandler {
             let text = GeyserLocale::get_player_locale_string("geyser.auth.login.wait", &session.locale(), &[]);
             session.send_packet(&SetTitlePacket { title_type: TitleType::Actionbar, text, ..Default::default() });
         }
-        BedrockPlayerAuthInputTranslator.translate(session, packet);
+        self.translate(BedrockPlayerAuthInputTranslator, packet);
         PacketResult::Handled
     }
 
@@ -304,8 +304,18 @@ impl PacketHandler {
         let serverbound = ServerboundSetLocalPlayerAsInitializedPacket {
             runtime_entity_id: packet.runtime_entity_id,
         };
-        BedrockSetLocalPlayerAsInitializedTranslator.translate(&self.session, serverbound);
+        self.translate(BedrockSetLocalPlayerAsInitializedTranslator, serverbound);
         PacketResult::Handled
+    }
+
+    /// Translates a packet after everything that happened to the player before
+    ///
+    /// Ported from: `PacketTranslatorRegistry.translate`
+    fn translate<P: Send + 'static>(&self, translator: impl PacketTranslator<P> + 'static, packet: P) {
+        self.session.execute_in_event_loop(move |session| {
+            let name = std::any::type_name::<P>().rsplit("::").next().unwrap_or_default();
+            event_loop::translate(session, name, || translator.translate(session, packet));
+        });
     }
 
     /// Ported from: `UpstreamPacketHandler.translateAndDefault`
@@ -313,11 +323,11 @@ impl PacketHandler {
         match packet_id {
             packet_ids::REQUEST_CHUNK_RADIUS => {
                 let pkt = RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
+                self.translate(BedrockRequestChunkRadiusTranslator, pkt);
             }
             packet_ids::TEXT => {
                 let pkt = TextPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockTextTranslator.translate(&self.session, pkt);
+                self.translate(BedrockTextTranslator, pkt);
             }
             packet_ids::COMMAND_REQUEST => {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
@@ -327,141 +337,139 @@ impl PacketHandler {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
                     crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::BedrockCommandRequestDecoded,
                 );
-                BedrockCommandRequestTranslator.translate(&self.session, pkt);
+                self.translate(BedrockCommandRequestTranslator, pkt);
             }
             packet_ids::PACKET_VIOLATION_WARNING => {
                 let pkt = PacketViolationWarningPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockPacketViolationWarningTranslator.translate(&self.session, pkt);
+                self.translate(BedrockPacketViolationWarningTranslator, pkt);
             }
             packet_ids::RESPAWN => {
                 let pkt = RespawnPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockRespawnTranslator.translate(&self.session, pkt);
+                self.translate(BedrockRespawnTranslator, pkt);
             }
             packet_ids::SHOW_CREDITS => {
                 let pkt = ShowCreditsPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockShowCreditsTranslator.translate(&self.session, pkt);
+                self.translate(BedrockShowCreditsTranslator, pkt);
             }
             packet_ids::ANIMATE => {
                 let pkt = AnimatePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockAnimateTranslator.translate(&self.session, pkt);
+                self.translate(BedrockAnimateTranslator, pkt);
             }
             packet_ids::POSITION_TRACKING_DB_CLIENT_REQUEST => {
                 let pkt = PositionTrackingDBClientRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockPositionTrackingDbClientRequestTranslator.translate(&self.session, pkt);
+                self.translate(BedrockPositionTrackingDbClientRequestTranslator, pkt);
             }
             packet_ids::PLAYER_ACTION => {
                 let pkt = PlayerActionPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockPlayerActionTranslator.translate(&self.session, pkt);
+                self.translate(BedrockPlayerActionTranslator, pkt);
             }
             packet_ids::INVENTORY_TRANSACTION => {
                 let pkt = InventoryTransactionPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockInventoryTransactionTranslator.translate(&self.session, pkt);
+                self.translate(BedrockInventoryTransactionTranslator, pkt);
             }
             packet_ids::MOB_EQUIPMENT => {
                 let (hotbar_slot, container_id) = read_held_slot(&mut data, self.protocol_version)?;
-                BedrockMobEquipmentTranslator.translate(&self.session, HeldSlot { hotbar_slot, container_id });
+                self.translate(BedrockMobEquipmentTranslator, HeldSlot { hotbar_slot, container_id });
             }
             packet_ids::ITEM_STACK_REQUEST => {
                 let pkt = ItemStackRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockItemStackRequestTranslator.translate(&self.session, pkt);
+                self.translate(BedrockItemStackRequestTranslator, pkt);
             }
             packet_ids::MODAL_FORM_RESPONSE => {
                 let pkt = ModalFormResponsePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockModalFormResponseTranslator.translate(&self.session, pkt);
+                self.translate(BedrockModalFormResponseTranslator, pkt);
             }
             packet_ids::SET_PLAYER_GAME_TYPE => {
                 let pkt = SetPlayerGameTypePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockSetPlayerGameTypeTranslator.translate(&self.session, pkt);
+                self.translate(BedrockSetPlayerGameTypeTranslator, pkt);
             }
             packet_ids::INTERACT => {
                 let pkt = InteractPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockInteractTranslator
-                    .translate(&self.session, convert_interact_packet(pkt));
+                self.translate(BedrockInteractTranslator, convert_interact_packet(pkt));
             }
             packet_ids::CONTAINER_CLOSE => {
                 let pkt = ContainerClosePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockContainerCloseTranslator.translate(&self.session, pkt);
+                self.translate(BedrockContainerCloseTranslator, pkt);
             }
             packet_ids::BLOCK_ENTITY_DATA => {
                 let pkt = BlockEntityDataPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockBlockEntityDataTranslator.translate(&self.session, pkt);
+                self.translate(BedrockBlockEntityDataTranslator, pkt);
             }
             packet_ids::ENTITY_EVENT => {
                 let pkt = EntityEventPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockEntityEventTranslator.translate(&self.session, pkt);
+                self.translate(BedrockEntityEventTranslator, pkt);
             }
             packet_ids::FILTER_TEXT => {
                 let pkt = FilterTextPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockFilterTextTranslator
-                    .translate(&self.session, convert_filter_text_packet(pkt));
+                self.translate(BedrockFilterTextTranslator, convert_filter_text_packet(pkt));
             }
             packet_ids::SERVER_SETTINGS_REQUEST => {
                 let pkt = ServerSettingsRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockServerSettingsRequestTranslator.translate(&self.session, pkt);
+                self.translate(BedrockServerSettingsRequestTranslator, pkt);
             }
             packet_ids::SET_DEFAULT_GAME_TYPE => {
                 let pkt = SetDefaultGameTypePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockSetDefaultGameTypeTranslator.translate(&self.session, pkt);
+                self.translate(BedrockSetDefaultGameTypeTranslator, pkt);
             }
             packet_ids::SET_DIFFICULTY => {
                 let pkt = SetDifficultyPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockSetDifficultyTranslator.translate(&self.session, pkt);
+                self.translate(BedrockSetDifficultyTranslator, pkt);
             }
             packet_ids::SET_PLAYER_INVENTORY_OPTIONS => {
                 let pkt = SetPlayerInventoryOptionsPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockSetPlayerInventoryOptionsTranslator.translate(&self.session, pkt);
+                self.translate(BedrockSetPlayerInventoryOptionsTranslator, pkt);
             }
             packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST => {
                 let pkt = ToggleCrafterSlotRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockToggleCrafterSlotRequestTranslator.translate(
-                    &self.session,
+                self.translate(
+                    BedrockToggleCrafterSlotRequestTranslator,
                     convert_toggle_crafter_slot_request_packet(pkt),
                 );
             }
             packet_ids::EMOTE => {
                 let pkt = EmotePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockEmoteTranslator.translate(&self.session, pkt);
+                self.translate(BedrockEmoteTranslator, pkt);
             }
             packet_ids::LECTERN_UPDATE => {
                 let pkt = LecternUpdatePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockLecternUpdateTranslator
-                    .translate(&self.session, convert_lectern_update_packet(pkt));
+                self.translate(BedrockLecternUpdateTranslator, convert_lectern_update_packet(pkt));
             }
             packet_ids::LEVEL_SOUND_EVENT => {
                 let pkt = LevelSoundEventPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockLevelSoundEventTranslator.translate(&self.session, pkt);
+                self.translate(BedrockLevelSoundEventTranslator, pkt);
             }
             packet_ids::NETWORK_STACK_LATENCY => {
                 let pkt = NetworkStackLatencyPacket::deserialize(&mut data, self.protocol_version)?;
+                // At once, or the ping would seem longer than it is
                 BedrockNetworkStackLatencyTranslator.translate(&self.session, pkt);
             }
             packet_ids::BLOCK_PICK_REQUEST => {
                 let packet = BlockPickRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockBlockPickRequestTranslator.translate(&self.session, convert_block_pick_request_packet(packet));
+                self.translate(BedrockBlockPickRequestTranslator, convert_block_pick_request_packet(packet));
             }
             packet_ids::ENTITY_PICK_REQUEST => {
                 let packet = EntityPickRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockEntityPickRequestTranslator.translate(&self.session, convert_entity_pick_request_packet(packet));
+                self.translate(BedrockEntityPickRequestTranslator, convert_entity_pick_request_packet(packet));
             }
             packet_ids::BOOK_EDIT => {
                 let packet = BookEditPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockBookEditTranslator.translate(&self.session, packet);
+                self.translate(BedrockBookEditTranslator, packet);
             }
             packet_ids::COMMAND_BLOCK_UPDATE => {
                 let packet = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet));
+                self.translate(BedrockCommandBlockUpdateTranslator, convert_command_block_update_packet(packet));
             }
             packet_ids::STRUCTURE_BLOCK_UPDATE => {
                 let packet = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockStructureBlockUpdateTranslator.translate(&self.session, packet);
+                self.translate(BedrockStructureBlockUpdateTranslator, packet);
             }
             packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => {
                 let packet = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet);
+                self.translate(BedrockStructureTemplateDataRequestTranslator, packet);
             }
             packet_ids::REQUEST_PERMISSIONS => {
                 let packet = RequestPermissionsPacket::deserialize(&mut data, self.protocol_version)?;
-                BedrockRequestPermissionsTranslator.translate(&self.session, packet);
+                self.translate(BedrockRequestPermissionsTranslator, packet);
             }
             _ => {
                 // Unhandled packet type
@@ -475,12 +483,6 @@ impl PacketHandler {
     pub fn state(&self) -> LoginState {
         self.state
     }
-
-    /// Check if fully logged in and playing
-    pub fn is_playing(&self) -> bool {
-        self.state == LoginState::Playing
-    }
-
 }
 
 /// The bytes and the error of the decoder can contain who the client is, so they are never logged

@@ -386,7 +386,7 @@ mod tests {
         assert_eq!(session.wait_for_sent::<NetworkStackLatencyPacket>().await.timestamp, -1234567890);
         session.take_sent::<UpdateAttributesPacket>();
 
-        session.poll_latency_ping().unwrap()();
+        session.poll_latency_ping().unwrap()(&session);
         let sent = session.wait_for_sent::<UpdateAttributesPacket>().await;
         assert_eq!(sent.attributes[0].name, "minecraft:player.level");
     }

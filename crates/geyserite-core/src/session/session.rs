@@ -124,6 +124,9 @@ fn no_jigsaw_structures() -> Vec<u8> {
     crate::registry::BlockRegistryPopulator::serialize_network_compound(&tag)
 }
 
+/// What to do when the client answers a [`GeyserSession::send_network_latency_stack_packet`]
+type LatencyPing = Box<dyn FnOnce(&GeyserSession) + Send + Sync>;
+
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -371,8 +374,6 @@ pub struct GeyserSession {
     ///
     /// Ported from: `GeyserSession.inventoryHolder`
     pub(super) current_inventory: RwLock<Option<InventoryHolderRef>>,
-    /// Held by whoever works with the inventories, see [`Self::inventory_turn`]
-    pub(super) inventory_turn: parking_lot::ReentrantMutex<()>,
     /// Whether clicks of the client are answered by the server with a state id.
     ///
     /// Ported from: `GeyserSession.emulatePost1_16Logic`
@@ -453,7 +454,7 @@ pub struct GeyserSession {
     /// Based on Java's `private final Queue<Runnable> latencyPingCache = new ConcurrentLinkedQueue<>();`
     /// (Changed from Queue<Long> to Queue<Runnable> in upstream commit 531221321)
     /// Only used if forward_player_ping config is enabled.
-    latency_ping_cache: RwLock<std::collections::VecDeque<Box<dyn FnOnce() + Send + Sync>>>,
+    latency_ping_cache: RwLock<std::collections::VecDeque<LatencyPing>>,
 
     // ==================== Queued Immediately Packets ====================
     /// Queued packets to be sent immediately at the end of each tick.
@@ -477,6 +478,7 @@ pub struct GeyserSession {
     item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
 
     erosion: Erosion,
+    pub(super) event_loop: super::event_loop::EventLoop,
 
     // ==================== Player State ====================
     pub(super) movement: MovementState,
@@ -652,7 +654,6 @@ impl GeyserSession {
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
-            inventory_turn: parking_lot::ReentrantMutex::new(()),
             emulate_post_1_16_logic: AtomicBool::new(true),
             current_book: Mutex::new(None),
             closing_inventory: AtomicBool::new(false),
@@ -697,6 +698,7 @@ impl GeyserSession {
                 mappings
             },
             erosion: Erosion::default(),
+            event_loop: Default::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -1503,37 +1505,38 @@ impl GeyserSession {
             let Some(session) = session_weak.upgrade() else {
                 return;
             };
+            session.execute_in_event_loop(move |session| {
+                // Check if player is still on the vehicle
+                let current_vehicle_id = session.player_entity().vehicle_geyser_id();
+                if current_vehicle_id != Some(vehicle_geyser_id) {
+                    // Player successfully dismounted or changed vehicles
+                    return;
+                }
 
-            // Check if player is still on the vehicle
-            let current_vehicle_id = session.player_entity().vehicle_geyser_id();
-            if current_vehicle_id != Some(vehicle_geyser_id) {
-                // Player successfully dismounted or changed vehicles
-                return;
-            }
+                // Server didn't acknowledge the dismount - re-mount the player client-side
+                tracing::debug!(
+                    "Server didn't acknowledge dismount from vehicle {}, re-mounting",
+                    vehicle_geyser_id
+                );
 
-            // Server didn't acknowledge the dismount - re-mount the player client-side
-            tracing::debug!(
-                "Server didn't acknowledge dismount from vehicle {}, re-mounting",
-                vehicle_geyser_id
-            );
+                use bedrock_protocol_rs::packet::{
+                    EntityLinkData, EntityLinkType, SetEntityLinkPacket,
+                };
 
-            use bedrock_protocol_rs::packet::{
-                EntityLinkData, EntityLinkType, SetEntityLinkPacket,
-            };
+                // Create entity link to re-mount (PASSENGER type for multi-seat, immediate=true)
+                let mut link_data = EntityLinkData::new(
+                    vehicle_geyser_id as i64,
+                    player_geyser_id as i64,
+                    EntityLinkType::Passenger,
+                );
+                link_data.immediate = true;
+                link_data.rider_initiated = false;
 
-            // Create entity link to re-mount (PASSENGER type for multi-seat, immediate=true)
-            let mut link_data = EntityLinkData::new(
-                vehicle_geyser_id as i64,
-                player_geyser_id as i64,
-                EntityLinkType::Passenger,
-            );
-            link_data.immediate = true;
-            link_data.rider_initiated = false;
+                let packet = SetEntityLinkPacket::new(link_data);
 
-            let packet = SetEntityLinkPacket::new(link_data);
-
-            // Use the session's send_packet method which handles serialization and framing
-            session.send_packet(&packet);
+                // Use the session's send_packet method which handles serialization and framing
+                session.send_packet(&packet);
+            });
         });
 
         // Store the abort handle
@@ -2755,7 +2758,11 @@ impl GeyserSession {
             loop {
                 interval.tick().await;
                 let Some(session) = session.upgrade() else { return };
-                session.tick();
+                session.execute_in_event_loop(|session| {
+                    if !session.is_closed() {
+                        session.tick();
+                    }
+                });
             }
         });
         *task = Some(ticking.abort_handle());
@@ -3943,31 +3950,16 @@ impl GeyserSession {
         ensure_event_loop: bool,
         callback: F,
     ) where
-        F: FnOnce() + Send + Sync + 'static,
+        F: FnOnce(&GeyserSession) + Send + Sync + 'static,
     {
         use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
 
-        // Add the callback to the queue
-        if ensure_event_loop {
-            // Wrap callback to ensure it runs via schedule_in_event_loop
-            // We use a minimal delay to just ensure it runs in the Tokio context
-            let session = self.get_arc();
-            let cb = move || {
-                if let Some(sess) = session {
-                    sess.schedule_in_event_loop(std::time::Duration::ZERO, move |_| {
-                        callback();
-                    });
-                } else {
-                    // Fallback: run directly if no session arc
-                    callback();
-                }
-            };
-            self.latency_ping_cache.write().push_back(Box::new(cb));
+        let ping: LatencyPing = if ensure_event_loop {
+            Box::new(|session| session.ensure_in_event_loop(callback))
         } else {
-            self.latency_ping_cache
-                .write()
-                .push_back(Box::new(callback));
-        }
+            Box::new(callback)
+        };
+        self.latency_ping_cache.write().push_back(ping);
 
         // Send the latency packet to Bedrock client
         let latency_packet = NetworkStackLatencyPacket {
@@ -3981,7 +3973,7 @@ impl GeyserSession {
     ///
     /// Based on Java's `getLatencyPingCache().poll()` method.
     /// Returns None if the cache is empty.
-    pub fn poll_latency_ping(&self) -> Option<Box<dyn FnOnce() + Send + Sync>> {
+    pub fn poll_latency_ping(&self) -> Option<LatencyPing> {
         self.latency_ping_cache.write().pop_front()
     }
 
@@ -4458,10 +4450,12 @@ impl GeyserSession {
         tokio::spawn(async move {
             tokio::time::sleep(delay).await;
 
-            // Only run if session is still open
-            if !session_arc.is_closed() {
-                erosion::run(&session_arc.clone(), || task(session_arc));
-            }
+            session_arc.clone().execute_in_event_loop(move |session| {
+                // Only run if session is still open
+                if !session.is_closed() {
+                    task(session_arc);
+                }
+            });
         });
     }
 

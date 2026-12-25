@@ -23,8 +23,6 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         if packet.container_id == 0 {
             return;
         }
-        let _turn = session.inventory_turn();
-
         let container_type = ContainerType::from_id(packet.container_type);
         // ViaVersion makes the smithing table of servers before 1.20 an anvil, which doesn't work
         // for Bedrock
