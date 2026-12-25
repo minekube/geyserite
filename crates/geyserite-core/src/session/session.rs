@@ -2605,15 +2605,11 @@ impl GeyserSession {
                     .custom_item_registry()
                     .registered_for_protocol(self.protocol_version())
                     .into_iter()
-                    .map(|registered| ItemDefinition {
-                        identifier: registered.bedrock_identifier.to_string(),
-                        runtime_id: registered.runtime_id as i16,
-                        component_based: true,
-                        version: ItemVersion::DataDriven,
-                        component_data: crate::registry::populator::custom_item::CustomItemRegistry::bedrock_component_data(&registered, self.protocol_version()),
-                    }),
+                    .map(|registered| registered.bedrock_definition(self.protocol_version())),
             );
         }
+        let block_items = self.item_mappings().custom_block_items().items.values();
+        item_definitions.extend(block_items.map(|item| item.definition.clone()));
         // v2168's current client calls the ID-162 item-definition payload
         // ItemRegistry and holds login state until it consumes it after StartGame.
         if self.protocol_version() >= 2168 {
@@ -3000,6 +2996,11 @@ impl GeyserSession {
         if let Some(PendingBookEdit { slot, pages, title }) = pending {
             self.send_edit_book(slot, pages, title);
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
+        self.item_mappings.insert(self.protocol_version(), mappings);
     }
 
     /// Get the item mappings for translating between Java and Bedrock items

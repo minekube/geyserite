@@ -27,6 +27,7 @@ use crate::translator::item::item_details;
 use crate::translator::item::potion_text::{effect_info, potion_name};
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
+use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
@@ -109,6 +110,12 @@ impl ItemTranslator {
         );
 
         result.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
+        let block_item = custom_block_item(session.item_mappings(), mapping, &gathered);
+        if let Some(CustomBlockItem { definition, block_runtime_id }) = block_item {
+            result.runtime_id = i32::from(definition.runtime_id);
+            result.identifier = definition.identifier.clone();
+            result.block_runtime_id = *block_runtime_id;
+        }
 
         if let Some((runtime_id, identifier)) = custom {
             result.runtime_id = runtime_id;
@@ -294,6 +301,26 @@ impl BedrockItemData {
         item.has_blocking_ticks = self.has_blocking_ticks;
         item
     }
+}
+
+/// The custom block that is shown for an item, like a head whose skin the server owner has defined
+///
+/// Ported from: `ItemTranslator.getBedrockItemDefinition`
+fn custom_block_item<'a>(
+    mappings: &'a ItemMappings,
+    mapping: &ItemMapping,
+    components: &DataComponents,
+) -> Option<&'a CustomBlockItem> {
+    let CustomBlockItems { items, overrides } = mappings.custom_block_items();
+    let skull = (mapping.java_identifier == "minecraft:player_head")
+        .then(|| item_details::custom_skull(components))
+        .flatten();
+    let block = match &skull {
+        Some(skull) => skull.identifier(),
+        None if mapping.is_block => overrides.get(&mapping.java_identifier)?,
+        None => return None,
+    };
+    items.get(block)
 }
 
 /// The runtime id and the identifier of the custom item that takes the place of this one
@@ -949,6 +976,7 @@ pub struct ItemMappings {
     creative_items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
     /// Bedrock identifier -> runtime ID, of every item the version has
     bedrock_definitions: HashMap<String, i32>,
+    custom_block_items: CustomBlockItems,
 }
 
 impl ItemMappings {
@@ -968,6 +996,7 @@ impl ItemMappings {
             creative_item_groups: Vec::new(),
             creative_items: Vec::new(),
             bedrock_definitions: HashMap::new(),
+            custom_block_items: CustomBlockItems::default(),
         }
     }
 
@@ -978,6 +1007,14 @@ impl ItemMappings {
 
     pub fn set_bedrock_definitions(&mut self, definitions: HashMap<String, i32>) {
         self.bedrock_definitions = definitions;
+    }
+
+    pub fn custom_block_items(&self) -> &CustomBlockItems {
+        &self.custom_block_items
+    }
+
+    pub fn set_custom_block_items(&mut self, items: CustomBlockItems) {
+        self.custom_block_items = items;
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.

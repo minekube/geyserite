@@ -1218,7 +1218,7 @@ impl BlockRegistryPopulator {
         properties
     }
 
-    fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
+    pub(super) fn custom_state_properties_string(state: &dyn geyserite_api::block::custom::CustomBlockState) -> String {
         use geyserite_api::block::custom::property::PropertyValue;
 
         Self::custom_state_typed_properties(state)

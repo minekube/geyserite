@@ -22,6 +22,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::{
     FireworkExplosion, GlobalPos, Holder, LodestoneTracker,
@@ -37,9 +38,12 @@ use crate::inventory::{BannerPattern, GeyserInstrument, GeyserItemStack, Potion}
 use crate::item::tooltip_options::TooltipOptions;
 use crate::item::Rarity;
 use crate::level::FireworkColor;
+use crate::registry::custom_types::CustomSkull;
+use crate::registry::BlockRegistries;
 use crate::session::cache::registry::JavaRegistries;
 use crate::session::cache::RegistryCache;
 use crate::session::GeyserSession;
+use crate::skin::manager::{profile_textures, resolve_profile_now};
 use crate::text::MinecraftLocale;
 use crate::translator::text::convert_message;
 
@@ -236,19 +240,26 @@ pub fn apply(
 ///
 /// Ported from: `PlayerHeadItem.translateComponentsToBedrock`
 pub fn head_name(components: &DataComponents, locale: &str) -> Option<String> {
-    let profile = components.get_profile()?;
-    // Only the ones that need no requests to find out who it is
-    if profile.dynamic
-        && profile.properties.is_empty()
-        && (profile.name.is_some() || profile.uuid.is_some())
-    {
-        return None;
-    }
+    // If it isn't known yet, it probably is the next time the item is sent. There is no way to tell
+    // where the item is by then.
+    let profile = resolve_profile_now(components.get_profile()?)?;
     // Use the correct color, determined by the rarity of the item
     let rarity = components.get_int(DataComponentType::Rarity).unwrap_or(0);
-    let name = MinecraftLocale::get_locale_string("block.minecraft.player_head.named", locale)
-        .replace("%s", profile.name.as_deref().unwrap_or_default());
+    let text = |key| MinecraftLocale::get_locale_string(key, locale);
+    let name = match &profile.name {
+        Some(name) => text("block.minecraft.player_head.named").replace("%s", name),
+        None => text("block.minecraft.player_head"),
+    };
     Some(format!("§r§{}{name}", Rarity::from_id(rarity).color()))
+}
+
+/// The custom block of a player's head, if the server owner has defined one for this skin
+///
+/// Ported from: `ItemTranslator.getCustomSkull`
+pub fn custom_skull(components: &DataComponents) -> Option<Arc<CustomSkull>> {
+    let profile = resolve_profile_now(components.get_profile()?)?;
+    let skin = profile_textures(&profile)?.skin?;
+    BlockRegistries::custom_skulls().get(&skin.hash().to_string())
 }
 
 /// Remembers the position of a lodestone compass for as long as the player has it.
