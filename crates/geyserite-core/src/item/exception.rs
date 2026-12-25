@@ -22,6 +22,11 @@ impl InvalidCustomMappingsFileException {
             message: message.into(),
         }
     }
+
+    /// Create a new exception that says where in the file it is, the innermost context first
+    pub fn in_context(task: &str, error: &str, context: &[&str]) -> Self {
+        Self::new(format!("While {task} in {}: {error}", context.join(" in ")))
+    }
 }
 
 impl fmt::Display for InvalidCustomMappingsFileException {

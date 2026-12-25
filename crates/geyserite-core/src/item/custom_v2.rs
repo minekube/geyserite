@@ -12,7 +12,7 @@ use geyserite_api::item::custom::v2::{
     component::{ComponentValue, ItemDataComponent, ItemDataComponentMap}, CustomItemBedrockOptions,
     CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder,
     CustomItemDefinitionError, CustomItemDefinitionProvider, NonVanillaCustomItemDefinition,
-    NonVanillaCustomItemDefinitionBuilder,
+    NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
 };
 
 #[derive(Debug)]
@@ -56,6 +56,7 @@ pub struct GeyserCustomItemDefinition {
     predicates: Vec<ItemPredicateRef>, predicate_strategy: PredicateStrategy, priority: i32,
     bedrock_options: Arc<dyn CustomItemBedrockOptions>, components: ItemDataComponentMap,
     removed_components: Vec<Identifier>,
+    old_item: Option<OldCustomItem>,
 }
 impl CustomItemDefinition for GeyserCustomItemDefinition {
     fn bedrock_identifier(&self) -> &Identifier { &self.bedrock_identifier }
@@ -68,17 +69,24 @@ impl CustomItemDefinition for GeyserCustomItemDefinition {
     fn bedrock_options(&self) -> &dyn CustomItemBedrockOptions { self.bedrock_options.as_ref() }
     fn components(&self) -> &ItemDataComponentMap { &self.components }
     fn removed_components(&self) -> &[Identifier] { &self.removed_components }
+    fn old_item(&self) -> Option<&OldCustomItem> { self.old_item.as_ref() }
 }
 
 pub struct GeyserCustomItemDefinitionBuilder {
     bedrock_identifier: Identifier, model: Identifier, display_name: String, predicates: Vec<ItemPredicateRef>,
     components: ItemDataComponentMap, removed_components: Vec<Identifier>, priority: i32,
     bedrock_options: Arc<dyn CustomItemBedrockOptions>, predicate_strategy: PredicateStrategy,
+    old_item: Option<OldCustomItem>,
 }
 impl GeyserCustomItemDefinitionBuilder {
     pub fn new(bedrock_identifier: Identifier, model: Identifier) -> Self {
         let display_name = bedrock_identifier.to_string();
-        Self { bedrock_identifier, model, display_name, predicates: Vec::new(), components: ItemDataComponentMap::new(), removed_components: Vec::new(), priority: 0, bedrock_options: Box::new(GeyserCustomItemBedrockOptionsBuilder::default()).build(), predicate_strategy: PredicateStrategy::And }
+        Self { bedrock_identifier, model, display_name, predicates: Vec::new(), components: ItemDataComponentMap::new(), removed_components: Vec::new(), priority: 0, bedrock_options: Box::new(GeyserCustomItemBedrockOptionsBuilder::default()).build(), predicate_strategy: PredicateStrategy::And, old_item: None }
+    }
+    /// Marks it as an item of the first mappings format
+    pub fn old_item(&mut self, old_item: OldCustomItem) -> &mut Self {
+        self.old_item = Some(old_item);
+        self
     }
     /// Adds a component that is only allowed for items that aren't vanilla on Java.
     ///
@@ -87,9 +95,8 @@ impl GeyserCustomItemDefinitionBuilder {
         self.components.insert(component, value)
     }
     fn build_definition(self) -> Result<GeyserCustomItemDefinition, CustomItemDefinitionError> {
-        if self.bedrock_identifier.is_vanilla() { return Err(CustomItemDefinitionError::VanillaBedrockIdentifier(self.bedrock_identifier)); }
         let icon = self.bedrock_options.icon().map(ToOwned::to_owned).unwrap_or_else(|| self.bedrock_identifier.to_string().replace(':', ".").replace('/', "_"));
-        Ok(GeyserCustomItemDefinition { bedrock_identifier: self.bedrock_identifier, display_name: self.display_name, model: self.model, icon, predicates: self.predicates, predicate_strategy: self.predicate_strategy, priority: self.priority, bedrock_options: self.bedrock_options, components: self.components, removed_components: self.removed_components })
+        Ok(GeyserCustomItemDefinition { bedrock_identifier: self.bedrock_identifier, display_name: self.display_name, model: self.model, icon, predicates: self.predicates, predicate_strategy: self.predicate_strategy, priority: self.priority, bedrock_options: self.bedrock_options, components: self.components, removed_components: self.removed_components, old_item: self.old_item })
     }
 }
 impl CustomItemDefinitionBuilder for GeyserCustomItemDefinitionBuilder {
@@ -100,11 +107,11 @@ impl CustomItemDefinitionBuilder for GeyserCustomItemDefinitionBuilder {
     fn predicate_strategy(&mut self, strategy: PredicateStrategy) -> &mut dyn CustomItemDefinitionBuilder { self.predicate_strategy = strategy; self }
     fn component_raw(&mut self, identifier: Identifier, value: ComponentValue, vanilla: bool) -> Result<(), String> {
         if !vanilla { return Err("Geyser-only item components are only valid for non-vanilla custom items".into()); }
-        if self.removed_components.contains(&identifier) { return Err(format!("tried to add earlier removed component {identifier}")); }
+        if self.removed_components.contains(&identifier) { return Err(format!("Tried to add earlier removed component {identifier}")); }
         self.components.insert_raw(identifier, value); Ok(())
     }
     fn remove_component(&mut self, identifier: Identifier) -> Result<(), String> {
-        if self.components.contains_identifier(&identifier) { return Err(format!("tried to remove earlier added component {identifier}")); }
+        if self.components.contains_identifier(&identifier) { return Err(format!("Tried to remove earlier added component {identifier}")); }
         self.removed_components.push(identifier); Ok(())
     }
     fn build(self: Box<Self>) -> Result<Arc<dyn CustomItemDefinition>, CustomItemDefinitionError> { Ok(Arc::new(self.build_definition()?)) }

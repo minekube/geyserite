@@ -110,7 +110,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "packInfo": packs,
         "mappingInfo": {
             "customSkulls": BlockRegistries::custom_skulls().len(),
-            "customItems": geyser.custom_item_registry().registered().len(),
+            "customItems": geyser.custom_item_registry().count(),
             "customEntities": geyser.entity_definitions().custom_definitions().len(),
         },
         "netherNetInfo": geyser.nethernet().map(|nethernet| {
