@@ -24,6 +24,9 @@ pub use loader::{ConfigError, ConfigLoader};
 #[cfg(feature = "packet-capture")]
 pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
 
+/// The options that no log and no dump shows. In Java these have the annotation `@Secret`.
+pub(crate) const SECRETS: [&str; 2] = ["bedrock.signaling.builtin.https.password", "bedrock.signaling.nxs.token"];
+
 /// Current config version for migrations
 pub const CONFIG_VERSION: i32 = 12;
 
