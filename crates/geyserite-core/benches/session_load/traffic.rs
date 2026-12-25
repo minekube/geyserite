@@ -1,7 +1,10 @@
 //! What a Java server sends
 
+use std::sync::OnceLock;
+
 use bytes::{BufMut, BytesMut};
 use geyserite_core::level::block::java_block::JavaBlock;
+use geyserite_core::level::block::types::BlockState;
 use geyserite_protocol_java::data::chunk::BitStorage;
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packet::{write_varint, RawPacket};
@@ -24,7 +27,7 @@ const SCORES: i32 = 15;
 
 #[derive(Clone, Copy)]
 pub enum Terrain {
-    /// Stone with ores, a surface and then air
+    /// Stone with ores, a surface and then air, only of blocks that are there in nature
     Surface,
     /// Many different blocks everywhere, as in a city
     Mixed,
@@ -231,7 +234,7 @@ pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
             // Up to the global palette
             Terrain::Mixed => [1, 16, 60, 200, 500, 200, 60, 16][section as usize % 8],
         };
-        write_section(&mut data, x * 31 + z * 17 + section, palette_size);
+        write_section(&mut data, x * 31 + z * 17 + section, palette_size, terrain);
     }
     packet(ClientboundLevelChunkWithLightPacket {
         x,
@@ -243,7 +246,33 @@ pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
     })
 }
 
-fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize) {
+fn natural_states() -> &'static [i32] {
+    static STATES: OnceLock<Vec<i32>> = OnceLock::new();
+    STATES.get_or_init(|| {
+        let names = [
+            "stone", "deepslate", "granite", "diorite", "andesite", "tuff", "dirt", "grass_block", "gravel", "sand", "clay",
+            "coal_ore", "iron_ore", "copper_ore", "gold_ore", "deepslate_redstone_ore", "deepslate_iron_ore", "water", "lava",
+            "oak_log", "oak_leaves", "short_grass", "tall_grass", "glow_lichen", "seagrass", "cave_vines", "pointed_dripstone",
+        ];
+        let blocks = names.map(|name| JavaBlock::by_identifier(&format!("minecraft:{name}")).expect("a block"));
+        blocks.iter().flat_map(|block| block.states().take(12)).map(|state| state.java_id()).collect()
+    })
+}
+
+/// Without the blocks that need NBT for the client. A section never consists of them.
+fn building_states() -> &'static [i32] {
+    static STATES: OnceLock<Vec<i32>> = OnceLock::new();
+    STATES.get_or_init(|| {
+        let rare = ["_bed", "piston", "cauldron", "flower_pot", "potted_", "lectern"];
+        let states = (1..JavaBlock::total_states() as i32).map(BlockState::from_java_id);
+        let usual = states.filter(|state| {
+            state.block().is_some_and(|block| !rare.iter().any(|rare| block.identifier().contains(rare)))
+        });
+        usual.map(|state| state.java_id()).collect()
+    })
+}
+
+fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize, terrain: Terrain) {
     if palette_size == 1 {
         // Air in one biome
         data.put_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
@@ -251,7 +280,11 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize) {
     }
     // Always the same, but not regular
     let random = |index: usize| (index as u32 ^ seed as u32).wrapping_mul(0x9E37_79B9) as usize >> 8;
-    let states: Vec<i32> = (0..palette_size).map(|index| 1 + (random(index) % 8000) as i32).collect();
+    let known = match terrain {
+        Terrain::Surface => natural_states(),
+        Terrain::Mixed => building_states(),
+    };
+    let states: Vec<i32> = (0..palette_size).map(|index| known[random(index) % known.len()]).collect();
     // Most of the blocks are the same few ones
     let block = |index: usize| {
         let random = random(index / 4 + palette_size);
@@ -283,5 +316,5 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize) {
     write_varint(data, 2);
     write_varint(data, 0);
     write_varint(data, 1);
-    data.put_i64(0x0F0F_0F0F_00FF_00FF);
+    (0..64).for_each(|_| data.put_i64(0x0F0F_0F0F_00FF_00FF));
 }
