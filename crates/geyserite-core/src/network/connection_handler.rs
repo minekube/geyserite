@@ -4,6 +4,7 @@
 //! Ported from: org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
+use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::pin;
 use std::sync::Arc;
@@ -47,6 +48,21 @@ impl Handler {
                     return upstream.handle_packet_raw(id, data).await;
                 }
             }
+        }
+        PacketResult::Handled
+    }
+
+    /// Waits until the client should get the next part of a resource pack it asked for
+    async fn next_chunk_is_due(&self) {
+        match self {
+            Self::Login(_) => std::future::pending().await,
+            Self::Upstream(upstream) => upstream.packs.next_chunk_is_due().await,
+        }
+    }
+
+    async fn send_next_chunk(&mut self) -> PacketResult {
+        if let Self::Upstream(upstream) = self {
+            upstream.packs.send_next_chunk();
         }
         PacketResult::Handled
     }
@@ -95,6 +111,10 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 received
             }
             packet = session.network().next_from_client() => Ok(vec![packet]),
+            () = handler.next_chunk_is_due() => {
+                handle(session, handler.send_next_chunk(), privacy_policy).await;
+                continue;
+            }
             () = closed(&connection) => break,
         };
         match received {
@@ -152,7 +172,16 @@ async fn handle_packet(
     data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
-    let reason = match AssertUnwindSafe(handler.handle(session, id, data)).catch_unwind().await {
+    handle(session, handler.handle(session, id, data), privacy_policy).await;
+}
+
+/// Ends the session if that fails
+async fn handle(
+    session: &GeyserSession,
+    handling: impl Future<Output = PacketResult>,
+    privacy_policy: &Arc<PrivacyPolicy>,
+) {
+    let reason = match AssertUnwindSafe(handling).catch_unwind().await {
         Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
