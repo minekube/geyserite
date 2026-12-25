@@ -349,6 +349,7 @@ impl BlockEntities<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::util::chunk::index_yzx_to_xzy;
     use crate::level::block::java_block::state;
     use crate::session::cache::custom_biome_cache::tests::custom_biomes;
     use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
@@ -648,5 +649,29 @@ mod tests {
                 assert!(layers == written(translate_slowly(&mappings, &blocks)), "{size} {with_water}");
             }
         }
+    }
+
+    #[test]
+    fn palettes_that_java_would_not_write_are_translated_as_they_are() {
+        let bed = state("black_bed", &[]).java_id();
+        let mappings = BlockMappings::default().with_overrides([(1, 50), (2, 60), (bed, 70)]);
+        let mut storage = BitStorage::new(4, BLOCK_STORAGE_SIZE);
+        // One state twice, an index that is not in the palette, and a block entity
+        for (yzx, id) in [(0, 1), (1, 2), (2, 3), (3, 9), (0x123, 4)] {
+            storage.set(yzx, id);
+        }
+        let palette = Palette::List(vec![1, 2, 1, 2, bed]);
+        let palette_type = geyserite_protocol_java::data::PaletteType::BlockState;
+        let blocks = DataPalette::new(palette, Some(storage), palette_type, JavaBlock::total_states());
+
+        let mut block_entities = BlockEntities { mappings: &mappings, chunk: (160, 64), data: BytesMut::new() };
+        let layers = translate_blocks(&mappings, &blocks, 5, &mut block_entities);
+
+        assert_eq!(layers.len(), 1);
+        assert_eq!(layers[0].palette(), [50, 60, 50, 60, 70]);
+        let index = |yzx| layers[0].bit_array().get(index_yzx_to_xzy(yzx));
+        assert_eq!([0, 1, 2, 3, 4, 0x123].map(index), [1, 2, 3, 0, 0, 4]);
+        let tags: Vec<_> = tags(&block_entities.data).iter().map(summary).collect();
+        assert_eq!(tags, [("Bed".to_string(), [163, 81, 66])]);
     }
 }
