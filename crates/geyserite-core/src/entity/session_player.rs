@@ -248,7 +248,11 @@ impl SessionPlayerEntity {
     /// Reset all attributes to defaults
     pub fn reset_attributes(&self, session: &GeyserSession) {
         let mut attrs = self.attributes.write();
-        attrs.clear();
+        // Java Geyser keeps the ones about how fast blocks break
+        attrs.retain(|kind, _| {
+            use AttributeType::{BlockBreakSpeed, MiningEfficiency, SubmergedMiningSpeed};
+            matches!(kind, BlockBreakSpeed | MiningEfficiency | SubmergedMiningSpeed)
+        });
         attrs.insert(
             AttributeType::Health,
             AttributeData::default_for(AttributeType::Health),

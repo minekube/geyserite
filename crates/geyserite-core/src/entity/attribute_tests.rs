@@ -85,3 +85,25 @@ async fn the_maximum_health_is_always_whole_hearts() {
     set_attribute(&session, MAX_HEALTH, 25.0);
     assert_eq!(sent_health(&session), (21.0, 26.0));
 }
+
+#[tokio::test]
+async fn a_respawn_does_not_reset_how_fast_blocks_break() {
+    use crate::inventory::GeyserItemStack;
+    use crate::level::block::java_block::state;
+    use crate::translator::protocol::bedrock::inventory_transaction::can_interact_with_block;
+    use crate::util::block_utils::calculate_block_mining_progress_per_tick;
+
+    const BLOCK_BREAK_SPEED: i32 = 7;
+    const BLOCK_INTERACTION_RANGE: i32 = 8;
+    let session = session().await;
+    let stone = state("stone", &[]).block().unwrap();
+    let progress = || calculate_block_mining_progress_per_tick(&session, stone, &GeyserItemStack::default());
+    let reaches = || can_interact_with_block(&session, super::Vec3f::zero(), (30, 0, 0));
+
+    let usual = progress();
+    set_attribute(&session, BLOCK_BREAK_SPEED, 3.0);
+    set_attribute(&session, BLOCK_INTERACTION_RANGE, 40.0);
+    assert_eq!((progress(), reaches()), (usual * 3.0, true));
+    session.player_entity().reset_attributes(&session);
+    assert_eq!((progress(), reaches()), (usual * 3.0, false));
+}
