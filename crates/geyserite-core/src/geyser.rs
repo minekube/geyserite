@@ -228,6 +228,10 @@ impl Geyser {
             }
         }
 
+        if !cfg!(target_os = "linux") {
+            tracing::debug!("Epoll is not available; Erosion's Unix socket handling will not work.");
+        }
+
         // Get config for server setup
         let config = self.config();
 

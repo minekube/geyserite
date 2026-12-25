@@ -16,6 +16,7 @@ use bedrock_protocol_rs::network::Connection;
 use tokio::sync::mpsc;
 use tracing::{debug, info, trace, warn};
 
+use crate::erosion;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use super::handler::{PacketHandler, PacketResult};
@@ -176,9 +177,11 @@ async fn run_session_task(session: Arc<GeyserSession>, privacy_policy: Arc<Priva
                     // what `PacketResult::Disconnect` below already represents; this port uses an
                     // enum variant instead of a dedicated exception subtype for that distinction.
                     // Ported from: org/geysermc/geyser/network/netty/IllegalPacketException.java).
-                    let dispatch = std::panic::AssertUnwindSafe(
+                    let dispatch = std::panic::AssertUnwindSafe(erosion::run_packet(
+                        &session,
+                        PacketResult::Handled,
                         handler.handle_packet_raw(packet_id, packet_data),
-                    );
+                    ));
                     match futures::FutureExt::catch_unwind(dispatch).await {
                         Ok(PacketResult::Handled) => {
                             // Packet handled successfully

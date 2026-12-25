@@ -27,6 +27,11 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             pos.x, pos.y, pos.z, java_block_state
         );
 
+        // With Erosion the server tells when to play the sound of a placed block, and it already has
+        // the new block. Otherwise the sound only plays if the block really changed.
+        let placed = !session.erosion().is_active()
+            && session.get_block_at(pos.x, pos.y, pos.z) != java_block_state;
+
         // Matches Java's `session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());`
         // - clears any unverified prediction for this position, applies the "currently broken
         // position" hack, then updates the block.
@@ -39,7 +44,9 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
         // Check for block place sound
         // This is needed because Bedrock expects the client to play sounds
         // but Java servers don't send them for player-placed blocks
-        check_place_sound(session, &pos, java_block_state);
+        if placed {
+            check_place_sound(session, &pos, java_block_state);
+        }
 
         // Check for block interaction sounds
         check_interact_sound(session, &pos, java_block_state);

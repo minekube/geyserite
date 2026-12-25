@@ -39,6 +39,7 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::erosion::{self, Erosion};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
@@ -851,6 +852,8 @@ pub struct GeyserSession {
     /// the negotiated Bedrock protocol.
     item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
 
+    erosion: Erosion,
+
     // ==================== Player State ====================
     pub(super) movement: MovementState,
     /// Whether the player is sneaking
@@ -1072,6 +1075,7 @@ impl GeyserSession {
                 }
                 mappings
             },
+            erosion: Erosion::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -2755,12 +2759,23 @@ impl GeyserSession {
     /// Based on Java's ServerboundCustomPayloadPacket.
     pub fn send_downstream_plugin_message(&self, channel: &str, data: &[u8]) {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+        use geyserite_protocol_java::ProtocolState;
 
         let packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data.to_vec());
-        self.send_java_in_any_state(ServerboundCustomPayloadPacket::PACKET_ID, |buf| packet.encode(buf));
+        let id = if self.java_state() == Some(ProtocolState::Configuration) {
+            ServerboundCustomPayloadPacket::CONFIG_PACKET_ID
+        } else {
+            ServerboundCustomPayloadPacket::PACKET_ID
+        };
+        self.send_java_in_any_state(id, |buf| packet.encode(buf));
     }
 
-    /// Get access to the chunk cache
+    pub fn erosion(&self) -> &Erosion {
+        &self.erosion
+    }
+
+    /// Get access to the chunk cache, which is empty with [`Erosion`]. To look up blocks use
+    /// [`Self::get_block_at`].
     pub fn chunk_cache(&self) -> &RwLock<ChunkCache> {
         &self.chunk_cache
     }
@@ -3215,6 +3230,20 @@ impl GeyserSession {
     /// Ported from: Java's GeyserSession.tick() method
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
+        // The time goes on even if a tick can't finish, as in Java
+        erosion::run(self, || self.tick_world());
+
+        // Increment tick counter
+        self.increment_ticks();
+
+        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
+        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
+        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
+        // (26.1) replacing the old unconditional `worldTicks++`.
+        self.world_cache().tick_clock(self);
+    }
+
+    fn tick_world(&self) {
         // Determine if game should update (not frozen, or has step ticks)
         let stepping = self.step_ticks.load(Ordering::Acquire) > 0;
         if stepping {
@@ -3277,15 +3306,6 @@ impl GeyserSession {
         // Advance the fake attack cooldown indicator. Matches Java's placement: unconditional
         // (not gated on `game_should_update`), right before the tick counter increments.
         crate::util::cooldown_utils::tick_cooldown(self);
-
-        // Increment tick counter
-        self.increment_ticks();
-
-        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
-        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
-        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
-        // (26.1) replacing the old unconditional `worldTicks++`.
-        self.world_cache().tick_clock(self);
     }
 
     /// Update the ticking state (tick rate and frozen state)
@@ -5785,7 +5805,7 @@ impl GeyserSession {
 
             // Only run if session is still open
             if !session_arc.is_closed() {
-                task(session_arc);
+                erosion::run(&session_arc.clone(), || task(session_arc));
             }
         });
     }
@@ -5814,6 +5834,7 @@ impl GeyserSession {
         if self.closed.swap(true, Ordering::AcqRel) {
             return; // Already closed
         }
+        self.erosion.close();
 
         // Flush packet capture before closing
         #[cfg(feature = "packet-capture")]

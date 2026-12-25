@@ -79,6 +79,7 @@ use bedrock_protocol_rs::packet::{
 };
 
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
+use crate::erosion;
 use crate::geyser::Geyser;
 use crate::geyser_impl::GeyserImpl;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
@@ -1773,7 +1774,7 @@ impl PacketHandler {
         // Create handlers for each protocol state
         let login_handler = JavaLoginHandler::new(session.clone());
         let config_handler = JavaConfigHandler::new(session.clone());
-        let game_handler = JavaPacketHandler::new(session.clone());
+        let game_handler = Arc::new(JavaPacketHandler::new(session.clone()));
 
         // Track if we should send StartGame to Bedrock client after config phase
         let mut config_complete = false;
@@ -1896,7 +1897,7 @@ impl PacketHandler {
                                     packet.id
                                 );
                             }
-                            game_handler.handle_packet(&packet);
+                            erosion::handle_game_packet(&session, &game_handler, packet).await;
                         }
                         _ => {
                             debug!("[JAVA] Received packet in unexpected state: {:?}", state);
@@ -1928,6 +1929,7 @@ impl PacketHandler {
             crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamClosed,
         );
         session.clear_downstream();
+        session.erosion().close();
         info!(
             "[JAVA] Java packet handler stopped after {} packets",
             packet_count

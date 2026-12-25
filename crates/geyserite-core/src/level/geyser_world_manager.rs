@@ -1,99 +1,59 @@
-//! Geyser world manager with erosion support
+//! Which blocks there are
+//!
+//! They come from the chunk cache, or from the Java server if it has the Erosion plugin. Then the
+//! chunk cache is empty, so [`crate::session::cache::ChunkCache`] must not be asked directly.
+//! A lookup may have to wait for the server, so no lock may be held that the packets of the server
+//! need. If the lookup is cancelled, it unwinds the stack until [`erosion::run`].
 //!
 //! Ported from: org/geysermc/geyser/level/GeyserWorldManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/GeyserWorldManager.java
-//!
-//! This world manager fetches block data from the session's chunk cache.
-//! Erosion handler support (for plugin integration) can be added when erosion
-//! infrastructure is implemented.
+//! Ported from: org/geysermc/geyser/level/WorldManager.java
 
+use crate::level::block::types::BlockState;
+use crate::level::physics::BlockPositionIterator;
 use crate::session::GeyserSession;
-use geyserite_protocol_java::packets::common::GameMode;
-use std::future::Future;
-use std::pin::Pin;
 
-/// World manager implementation using chunk cache for block lookups
-///
-/// This is the default world manager implementation that reads block data
-/// from the session's chunk cache. When erosion handler support is needed
-/// (for plugin-based world access), the erosion path can be added.
-///
-/// Note: gamerule get/set methods were removed here to match upstream's
-/// `GeyserWorldManager.java`, which dropped `setGameRule`/`getGameRuleBool`/
-/// `getGameRuleInt` entirely. They were dead code in this port too (nothing
-/// called them once `settings_utils.rs`'s broken gamerule display/edit form
-/// was removed - see that file for details on why, and why the real
-/// replacement is deferred).
-pub struct GeyserWorldManager;
+#[cfg(doc)]
+use crate::erosion;
 
-impl GeyserWorldManager {
-    /// Creates a new Geyser world manager
-    pub fn new() -> Self {
-        Self
+impl GeyserSession {
+    /// The Java block state at a position, or air if the chunk isn't loaded
+    pub fn get_block_at(&self, x: i32, y: i32, z: i32) -> i32 {
+        match self.erosion().active() {
+            Some(erosion) => erosion.block_at(self, (x, y, z)),
+            None => self.chunk_cache().read().get_block_at(x, y, z),
+        }
     }
 
-    /// Gets the block at the given position
-    ///
-    /// Uses the session's chunk cache to look up the block state.
-    /// Returns 0 (air) if the chunk is not loaded or lookup fails.
-    pub fn get_block_at(&self, session: &GeyserSession, x: i32, y: i32, z: i32) -> i32 {
-        // Note: Erosion handler support can be added here when available:
-        // if let Some(erosion) = session.erosion_handler().as_active() {
-        //     return erosion.get_block_at(x, y, z);
-        // }
-
-        // Use chunk cache for block lookup
-        session.chunk_cache().read().get_block_at(x, y, z)
+    pub fn block_at(&self, (x, y, z): (i32, i32, i32)) -> BlockState {
+        BlockState::from_java_id(self.get_block_at(x, y, z))
     }
 
-    /// Gets the block at the given position asynchronously
-    ///
-    /// Returns a future that resolves to the block state at the position.
+    /// Like [`Self::get_block_at`], but doesn't wait: `then` is called with the block
     pub fn get_block_at_async(
         &self,
-        session: &GeyserSession,
-        x: i32,
-        y: i32,
-        z: i32,
-    ) -> Pin<Box<dyn Future<Output = Result<i32, String>> + Send>> {
-        // Get block synchronously from chunk cache and wrap in future
-        let block = self.get_block_at(session, x, y, z);
-        Box::pin(async move { Ok(block) })
+        (x, y, z): (i32, i32, i32),
+        then: impl FnOnce(&GeyserSession, i32) + Send + 'static,
+    ) {
+        match self.erosion().active() {
+            Some(erosion) => erosion.block_at_async(self, (x, y, z), Box::new(then)),
+            None => then(self, self.get_block_at(x, y, z)),
+        }
     }
 
-    /// Gets multiple blocks in a batch
-    ///
-    /// Collects blocks at all positions provided by the iterator.
-    pub fn get_blocks_at(
-        &self,
-        session: &GeyserSession,
-        positions: Vec<(i32, i32, i32)>,
-    ) -> Vec<i32> {
-        positions
-            .into_iter()
-            .map(|(x, y, z)| self.get_block_at(session, x, y, z))
-            .collect()
-    }
-
-    /// Checks if this manager has its own chunk cache
-    ///
-    /// Matches Java: `GeyserWorldManager.hasOwnChunkCache()` also unconditionally
-    /// returns `false`, since this implementation can only fetch data from the
-    /// session's chunk cache.
-    pub fn has_own_chunk_cache(&self) -> bool {
-        false
-    }
-
-    /// Gets the default game mode
-    ///
-    /// Returns Survival as the default game mode (matching Java behavior).
-    pub fn get_default_game_mode(&self) -> GameMode {
-        GameMode::Survival
-    }
-}
-
-impl Default for GeyserWorldManager {
-    fn default() -> Self {
-        Self::new()
+    /// The blocks of a box in the order of the iterator, which is at its start again afterwards
+    pub fn get_blocks_at(&self, blocks: &mut BlockPositionIterator) -> Vec<i32> {
+        blocks.reset();
+        if let Some(erosion) = self.erosion().active() {
+            return erosion.blocks_at(self, blocks);
+        }
+        let chunks = self.chunk_cache().read();
+        let mut states = Vec::with_capacity(blocks.max_iterations() as usize);
+        while blocks.has_next() {
+            states.push(chunks.get_block_at(blocks.x(), blocks.y(), blocks.z()));
+            blocks.next();
+        }
+        blocks.reset();
+        states
     }
 }

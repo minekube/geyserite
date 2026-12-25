@@ -9,6 +9,7 @@
 use bedrock_protocol_rs::packet::{ModalFormRequestPacket, UnknownPacket};
 use geyserite_api::AuthType;
 
+use crate::erosion::{self, packet::PLUGIN_MESSAGE};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -50,6 +51,12 @@ pub struct JavaCustomPayloadTranslator;
 impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundCustomPayloadPacket) {
         match packet.channel.as_str() {
+            PLUGIN_MESSAGE => {
+                // Like the other channels, Java only allows this with Floodgate
+                if is_floodgate_auth() {
+                    erosion::receive(session, packet.data.into());
+                }
+            }
             channels::BRAND => {
                 // Server brand - log for debugging
                 if let Ok(brand) = String::from_utf8(packet.data.clone()) {

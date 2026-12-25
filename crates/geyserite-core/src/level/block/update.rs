@@ -144,9 +144,7 @@ fn is_open_lectern(session: &GeyserSession, position: Position) -> bool {
 }
 
 fn send_door(session: &GeyserSession, state: BlockState, position: Position) {
-    let block_at = |(x, y, z): Position| {
-        BlockState::from_java_id(session.chunk_cache().read().get_block_at(x, y, z))
-    };
+    let block_at = |position| session.block_at(position);
     let is_upper = state.value("half") == Some("upper");
     let last_lower_door = session.last_lower_door_position();
     session.set_last_lower_door_position(None);

@@ -12,7 +12,6 @@ use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::vehicle::ClientVehicle;
 use crate::entity::{EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::level::block::types::BlockState;
-use crate::session::cache::{ChunkCache, PistonCache};
 use crate::session::GeyserSession;
 use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
@@ -200,7 +199,10 @@ impl CollisionManager {
         self.set_on_scaffolding(false);
 
         let mut player_box = self.player_bounding_box();
-        for ((x, y, z), java_state) in blocks_around(session, &player_box) {
+        let mut iter = Self::collidable_blocks_iterator(session, &player_box);
+        for java_state in session.get_blocks_at(&mut iter) {
+            let (x, y, z) = (iter.x(), iter.y(), iter.z());
+            iter.next();
             // Their offset in the block is random on both editions
             if is_collision_ignored(java_state) {
                 continue;
@@ -320,20 +322,17 @@ impl CollisionManager {
         check_world: bool,
         walk_on_lava: bool,
     ) -> Vec3d {
-        let chunk_cache = session.chunk_cache().read();
-        let piston_cache = session.piston_cache().read();
         let mut moving = *bounding_box;
         let mut path = moving;
         path.extend(x, y, z);
-        let mut iter = Self::collidable_blocks_iterator(&piston_cache, &path);
+        let mut iter = Self::collidable_blocks_iterator(session, &path);
 
         let mut collide = |axis: Axis, offset: &mut f64| {
             if offset.abs() <= COLLISION_TOLERANCE {
                 return;
             }
             *offset = Self::compute_collision_offset(
-                &chunk_cache, &piston_cache, &moving, axis, *offset, &mut iter, check_world,
-                walk_on_lava,
+                session, &moving, axis, *offset, &mut iter, check_world, walk_on_lava,
             );
             match axis {
                 Axis::X => moving.translate(*offset, 0.0, 0.0),
@@ -353,8 +352,7 @@ impl CollisionManager {
     }
 
     fn compute_collision_offset(
-        chunk_cache: &ChunkCache,
-        piston_cache: &PistonCache,
+        session: &GeyserSession,
         moving: &BoundingBox,
         axis: Axis,
         mut offset: f64,
@@ -367,7 +365,7 @@ impl CollisionManager {
             let (x, y, z) = (iter.x(), iter.y(), iter.z());
             iter.next();
             if check_world {
-                let java_state = chunk_cache.get_block_at(x, y, z);
+                let java_state = session.get_block_at(x, y, z);
                 let collision = if walk_on_lava {
                     Self::get_collision_lava_walking(java_state, y, moving)
                 } else {
@@ -379,7 +377,8 @@ impl CollisionManager {
                     );
                 }
             }
-            offset = piston_cache.compute_collision_offset((x, y, z), moving, axis, offset);
+            let pistons = session.piston_cache().read();
+            offset = pistons.compute_collision_offset((x, y, z), moving, axis, offset);
             if offset.abs() < COLLISION_TOLERANCE {
                 return 0.0;
             }
@@ -403,7 +402,7 @@ impl CollisionManager {
         let (x, feet_y, z) = session.collision_manager().player_bounding_box().bottom_center();
         // Subtract the height of one water layer
         let y = feet_y + session.eye_height() as f64 - 1.0 / NUM_FLUID_LEVELS;
-        let java_state = session.chunk_cache().read().get_block_at(
+        let java_state = session.get_block_at(
             x.floor() as i32,
             y.floor() as i32,
             z.floor() as i32,
@@ -434,8 +433,13 @@ impl CollisionManager {
         move_to(&mut player_box, (position.x as f64, position.y as f64, position.z as f64));
 
         let mut push_up = 0.0_f64;
-        for ((x, y, z), java_state) in blocks_around(session, &player_box) {
-            let Some(collision) = BlockUtils::get_collision(java_state) else { continue };
+        let mut iter = Self::collidable_blocks_iterator(session, &player_box);
+        while iter.has_next() {
+            let (x, y, z) = (iter.x(), iter.y(), iter.z());
+            iter.next();
+            let Some(collision) = BlockUtils::get_collision(session.get_block_at(x, y, z)) else {
+                continue;
+            };
             let higher_by = collision.push_up_for_teleport();
             if higher_by <= 0.0 {
                 continue;
@@ -462,7 +466,7 @@ impl CollisionManager {
     ///
     /// Ported from: `CollisionManager.collidableBlocksIterator(BoundingBox)`
     pub fn collidable_blocks_iterator(
-        piston_cache: &PistonCache,
+        session: &GeyserSession,
         bb: &BoundingBox,
     ) -> BlockPositionIterator {
         let pos_x = bb.middle_x();
@@ -470,11 +474,8 @@ impl CollisionManager {
         let pos_z = bb.middle_z();
 
         // Expand volume by 1 in each direction to include moving (piston-pushed) blocks.
-        let piston_expand = if piston_cache.has_active_pistons() {
-            1.0
-        } else {
-            0.0
-        };
+        let has_pistons = session.piston_cache().read().has_active_pistons();
+        let piston_expand = if has_pistons { 1.0 } else { 0.0 };
 
         // Loop through all blocks that could collide
         let min_collision_x =
@@ -528,23 +529,6 @@ fn move_to(bounding_box: &mut BoundingBox, (x, y, z): Vec3d) {
 
 fn subtract(a: Vec3d, b: Vec3d) -> Vec3d {
     (a.0 - b.0, a.1 - b.1, a.2 - b.2)
-}
-
-/// Every block a box can collide with
-fn blocks_around(
-    session: &GeyserSession,
-    bounding_box: &BoundingBox,
-) -> Vec<((i32, i32, i32), i32)> {
-    let mut iter =
-        CollisionManager::collidable_blocks_iterator(&session.piston_cache().read(), bounding_box);
-    let chunk_cache = session.chunk_cache().read();
-    let mut blocks = Vec::new();
-    while iter.has_next() {
-        let (x, y, z) = (iter.x(), iter.y(), iter.z());
-        blocks.push(((x, y, z), chunk_cache.get_block_at(x, y, z)));
-        iter.next();
-    }
-    blocks
 }
 
 /// Ported from: `BlockMappings.collisionIgnoredBlocks`
