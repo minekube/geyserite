@@ -358,10 +358,9 @@ pub(in crate::network) struct Route {
 impl Route {
     /// Takes what else arrives from an address that passed the integrity check.
     pub fn authenticated(&mut self, source: SocketAddr, relay: Option<SocketAddr>) {
-        if let Some(known) = self.authenticated.get_mut(&source) {
-            *known = relay;
-        } else if self.authenticated.len() < MAX_ADDRESSES_PER_PEER {
+        if self.authenticated.len() < MAX_ADDRESSES_PER_PEER || self.authenticated.contains_key(&source) {
             self.authenticated.insert(source, relay);
+            // Also if it is known, as another connection can have proven it since then
             self.mux.routes().authenticated.insert(source, self.ufrag.clone());
         }
     }
@@ -471,6 +470,22 @@ mod tests {
         assert!(to_a.try_recv().is_err());
         let routes = mux.routes();
         assert_eq!((routes.peers.len(), routes.authenticated.len(), routes.checked.len()), (1, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn an_address_belongs_to_who_proved_it_last() {
+        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
+        let (mut a, mut to_a) = mux.register("aaaa");
+        let (mut b, mut to_b) = mux.register("bbbb");
+        let client: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        for _ in 0..2 {
+            a.authenticated(client, None);
+            mux.route(client, &[22]);
+            assert!(to_a.try_recv().is_ok() && to_b.try_recv().is_err());
+            b.authenticated(client, None);
+            mux.route(client, &[22]);
+            assert!(to_a.try_recv().is_err() && to_b.try_recv().is_ok());
+        }
     }
 
     #[tokio::test]

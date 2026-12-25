@@ -104,7 +104,7 @@ async fn toasts_and_transfers_reach_the_client() {
     assert!(sent.iter().any(|(id, _)| *id == ServerboundPlayerActionPacket::PACKET_ID), "{sent:?}");
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn a_skin_is_shown_for_everybody_the_player_knows() {
     let (session, connection) = connected().await;
     let own = Uuid::from_u128(1);

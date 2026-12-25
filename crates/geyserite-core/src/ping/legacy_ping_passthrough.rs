@@ -19,6 +19,7 @@ use tracing::{debug, error, warn};
 
 use super::GeyserPingInfo;
 use crate::config::GeyserConfig;
+use crate::util::web_utils::resolve_address;
 
 const HAPROXY_BINARY_PREFIX: [u8; 12] = [13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10];
 const TIMEOUT: Duration = Duration::from_secs(5);
@@ -49,14 +50,20 @@ impl GeyserLegacyPingPassthrough {
         if !config.motd.passthrough_motd && !config.motd.passthrough_player_counts {
             return None;
         }
-        let interval = config.motd.ping_passthrough_interval.max(1);
+        // Ensure delay is not zero
+        let interval = match config.motd.ping_passthrough_interval {
+            0 => 1,
+            interval => interval,
+        };
         debug!("Scheduling ping passthrough at an interval of {interval} second(s).");
         let ping_info = Arc::new(RwLock::new(None));
         let latest = ping_info.clone();
         let task = tokio::spawn(async move {
             loop {
                 update(&latest, ping(&config).await);
-                tokio::time::sleep(Duration::from_secs(interval.into())).await;
+                // Java can't sleep for a negative time either, so the first answer stays
+                let Ok(interval) = interval.try_into() else { break };
+                tokio::time::sleep(Duration::from_secs(interval)).await;
             }
         });
         Some(Self { ping_info, task })
@@ -97,11 +104,7 @@ fn update(latest: &RwLock<Option<GeyserPingInfo>>, answer: Result<GeyserPingInfo
 
 async fn ping(config: &GeyserConfig) -> Result<GeyserPingInfo, PingError> {
     let (host, port) = (config.remote.address.as_str(), config.remote.port);
-    let address = tokio::net::lookup_host((host, port))
-        .await
-        .ok()
-        .and_then(|mut addresses| addresses.next())
-        .ok_or(PingError::UnknownHost)?;
+    let address = resolve_address(host, port).await.map_err(|_| PingError::UnknownHost)?;
     let mut stream = in_time(TcpStream::connect(address)).await?;
 
     let mut handshake = vec![0];
@@ -223,7 +226,8 @@ mod tests {
 
     #[tokio::test]
     async fn asks_the_java_server() {
-        let listener = TcpListener::bind("localhost:0").await.unwrap();
+        // The name has an IPv6 address too, on most computers
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let mut expected = vec![0];
         write_var_int(&mut expected, JAVA_PROTOCOL_VERSION as u32);
@@ -237,7 +241,8 @@ mod tests {
         let long = "x".repeat(200);
         let json = format!(r#"{{"description":{{"text":"{long}"}},"players":{{"max":20,"online":3}}}}"#);
         let config = config(port);
-        let (info, request) = tokio::join!(ping(&config), answer_with(listener, &json, expected.len()));
+        let both = async { tokio::join!(ping(&config), answer_with(listener, &json, expected.len())) };
+        let (info, request) = tokio::time::timeout(Duration::from_secs(10), both).await.expect("it asked somewhere else");
         assert_eq!(request, expected);
         let info = info.ok().expect("an answer");
         assert_eq!(info.description, Some(format!(r#"{{"text":"{long}"}}"#)));
@@ -273,5 +278,13 @@ mod tests {
         assert!(GeyserLegacyPingPassthrough::init(Arc::new(config.clone())).is_none());
         config.motd.passthrough_motd = true;
         assert!(GeyserLegacyPingPassthrough::init(Arc::new(config)).is_some());
+    }
+
+    #[tokio::test]
+    async fn asks_only_once_with_a_negative_interval() {
+        let mut config = config(1);
+        config.motd.ping_passthrough_interval = -1;
+        let mut passthrough = GeyserLegacyPingPassthrough::init(Arc::new(config)).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), &mut passthrough.task).await.unwrap().unwrap();
     }
 }

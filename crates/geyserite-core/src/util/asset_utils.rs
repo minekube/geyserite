@@ -129,7 +129,7 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) -> any
     if MinecraftLocale::is_locale_loaded(locale) {
         return Ok(());
     }
-    // Java calls it differently, https://minecraft.wiki/w/Language
+    // The Java edition calls Norwegian differently than Bedrock
     let locale = match locale.to_lowercase().as_str() {
         "nb_no" => "no_no".to_string(),
         other => other.to_string(),

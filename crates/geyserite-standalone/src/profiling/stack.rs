@@ -1,6 +1,8 @@
 //! Finds out where a signal interrupted a thread, on macOS and Linux
 //!
 //! All of this runs in a signal handler, so it may not allocate or wait.
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 use libc::ucontext_t;
 

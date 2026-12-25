@@ -1,4 +1,6 @@
 //! This side of a WebRTC connection a client opens.
+//!
+//! No Java counterpart: Java uses libdatachannel, which keeps its own time and sockets.
 
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
