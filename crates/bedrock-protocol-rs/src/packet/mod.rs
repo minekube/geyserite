@@ -179,6 +179,7 @@ mod update_equip;
 mod update_soft_enum;
 mod update_sub_chunk_blocks;
 mod update_trade;
+mod voxel_shapes;
 mod v944_new_packets;
 mod v975_v1001_packets;
 
@@ -448,6 +449,7 @@ pub use update_sub_chunk_blocks::{
     BlockChangeMessageType, SubChunkBlockChangeEntry, UpdateSubChunkBlocksPacket,
 };
 pub use update_trade::{TradeContainerType, UpdateTradePacket};
+pub use voxel_shapes::{VoxelShape, VoxelShapesPacket};
 pub use v944_new_packets::{
     DataDrivenScreenCloseReason, LocatorBarAction, LocatorBarPacket, LocatorBarPayload,
     LocatorBarWaypoint, LocatorBarWorldPosition, PartyChangedPacket, PartyInfo,

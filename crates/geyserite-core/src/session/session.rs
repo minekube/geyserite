@@ -2120,9 +2120,11 @@ impl GeyserSession {
             AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
+            VoxelShapesPacket,
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
+        let gameplay = Geyser::current_config().gameplay;
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
@@ -2138,22 +2140,33 @@ impl GeyserSession {
 
         self.extend_overworld();
 
-        // Build StartGamePacket using the new bedrock-protocol-rs structure
+        if self.protocol_version() >= 975 {
+            self.send_packet(&VoxelShapesPacket::default());
+        }
+
+        let player_property_data = match Geyser::current_entity_definitions().player_property_data() {
+            Some(Ok(data)) => data,
+            Some(Err(error)) => {
+                tracing::error!("Failed to write the properties of the player: {error}");
+                Vec::new()
+            }
+            None => Vec::new(),
+        };
         let start_game = StartGamePacket {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             player_game_type: game_type,
             player_position: Vector3f::new(0.0, 69.0, 0.0),
-            rotation: Vector2f::new(1.0, 1.0), // Match Java Geyser
-            seed: -1,                          // Match Java Geyser: setSeed(-1L)
+            rotation: Vector2f::new(1.0, 1.0),
+            seed: -1,
             spawn_biome_type: SpawnBiomeType::Default,
             custom_biome_name: String::new(),
             dimension_id: self.bedrock_dimension(),
             generator_id: 1, // Infinite
             level_game_type: GameType::Survival,
-            difficulty: 1, // Match Java Geyser: setDifficulty(1)
-            default_spawn: Vector3i::new(0, 0, 0), // Match Java Geyser
-            achievements_disabled: true,
+            difficulty: 1,
+            default_spawn: Vector3i::new(0, 0, 0),
+            achievements_disabled: !gameplay.xbox_achievements_enabled,
             day_cycle_stop_time: 0,
             edu_edition_offers: 0,
             edu_features_enabled: false,
@@ -2165,7 +2178,8 @@ impl GeyserSession {
             broadcasting_to_lan: true,
             xbl_broadcast_mode: GamePublishSetting::Public,
             platform_broadcast_mode: GamePublishSetting::Public,
-            commands_enabled: true,
+            // Players can't get achievements with them
+            commands_enabled: !gameplay.xbox_achievements_enabled,
             texture_packs_required: false,
             experiments: vec![
                 ExperimentData {
@@ -2184,7 +2198,7 @@ impl GeyserSession {
             experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: true, // Match Java Geyser
+            trusting_players: true,
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2203,14 +2217,14 @@ impl GeyserSession {
             disabling_player_interactions: false,
             disabling_personas: false,
             disabling_custom_skins: false,
-            level_id: "Geyserite".to_string(),
-            level_name: "Geyserite".to_string(),
+            level_id: gameplay.server_name.clone(),
+            level_name: gameplay.server_name,
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
             authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
-            current_tick: -1, // Match Java Geyser
+            current_tick: -1,
             enchantment_seed: 0,
             block_palette_nbt: self
                 .block_mappings()
@@ -2235,7 +2249,8 @@ impl GeyserSession {
             inventories_server_authoritative: true,
             server_engine: String::new(),
             block_registry_checksum: 0,
-            world_template_id: [0u8; 16],
+            player_property_data,
+            world_template_id: Uuid::new_v4().into_bytes(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -2257,47 +2272,16 @@ impl GeyserSession {
         }
         self.set_sent_spawn_packet(true);
 
-        // Sync entity properties - must be sent right after StartGame
-        // Ported from: GeyserSession.java:858 - syncEntityProperties()
         self.sync_entity_properties();
 
-        // Send additional initialization packets
-        // Ported from: GeyserSession.java - order is critical:
-        // 1. ItemComponentPacket
-        // 2. sendEmptyChunks (at least one chunk at player position)
-        // 3. BiomeDefinitionListPacket
-        // 4. AvailableEntityIdentifiersPacket
-        // 5. CameraPresetsPacket
-        // 6. CreativeContentPacket
-        // 7. PlayStatus PLAYER_SPAWN
-        // 8. SetCommandsEnabledPacket
-        // 9. UpdateAttributesPacket
-        // 10. GameRulesChangedPacket
         self.send_init_packets();
 
-        // Send PlayStatus with PLAYER_SPAWN after init packets
-        let play_status = PlayStatusPacket::player_spawn();
-        self.send_packet(&play_status);
-        tracing::info!("Sent PlayStatus PLAYER_SPAWN to Bedrock client");
+        self.send_packet(&PlayStatusPacket::player_spawn());
+        self.send_packet(&SetCommandsEnabledPacket { commands_enabled: !gameplay.xbox_achievements_enabled });
 
-        // Enable commands
-        let commands_enabled = SetCommandsEnabledPacket {
-            commands_enabled: true,
-        };
-        self.send_packet(&commands_enabled);
-
-        // Send initial attributes (movement speed)
+        // Bedrock clients move very fast until they get the right speed
         let mut attributes = UpdateAttributesPacket::new(geyser_id);
-        attributes.attributes.push(AttributeData::full(
-            "minecraft:movement",
-            0.0,          // minimum
-            3.4028235e38, // maximum
-            0.1,          // value (default walk speed)
-            0.0,          // default_minimum
-            3.4028235e38, // default_maximum
-            0.1,          // default_value
-            Vec::new(),   // modifiers
-        ));
+        attributes.attributes.push(AttributeData::new("minecraft:movement", 0.0, 1024.0, 0.1, 0.1));
         self.send_packet(&attributes);
 
         // Send initial game rules
@@ -2345,8 +2329,6 @@ impl GeyserSession {
         if is_spectator && !start_as_spectator {
             self.change_game_mode(geyserite_protocol_java::packets::common::GameMode::Spectator);
         }
-
-        tracing::info!("Sent StartGame and initialization packets");
     }
 
     /// Send entity property definitions to the Bedrock client.
@@ -2409,8 +2391,6 @@ impl GeyserSession {
             }
             Err(error) => tracing::error!(%error, "Failed to serialize custom entity properties"),
         }
-
-        tracing::info!("Sent {} SyncEntityPropertyPackets", count);
     }
 
     /// Send additional initialization packets after StartGame
@@ -2466,10 +2446,6 @@ impl GeyserSession {
         } else {
             self.send_packet(&ItemComponentPacket::with_items(item_definitions));
         }
-        tracing::info!(
-            "Sent current item registry with {} item definitions",
-            bedrock_items.len()
-        );
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -2484,16 +2460,8 @@ impl GeyserSession {
         let biome_data = BiomeDefinitions::get_serialized_v800();
         let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
         self.send_packet(&biome_list);
-        tracing::info!(
-            "Sent BiomeDefinitionListPacket with {} bytes of v800+ data",
-            biome_data.len()
-        );
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
-        tracing::info!(
-            "Sending AvailableEntityIdentifiersPacket with {} bytes of NBT data",
-            ENTITY_IDENTIFIERS.len()
-        );
         let entity_identifier_data = Geyser::current_entity_definitions()
             .entity_identifier_data(ENTITY_IDENTIFIERS)
             .unwrap_or_else(|error| {
@@ -2502,7 +2470,6 @@ impl GeyserSession {
             });
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
-        tracing::info!("Sent AvailableEntityIdentifiersPacket (ID=119)");
 
         // CameraPresetsPacket - camera presets for the client
         // Define the standard camera presets that Geyser uses
@@ -2557,20 +2524,11 @@ impl GeyserSession {
         // Java reference: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
         // (itemMappings.getCreativeItems() / getCreativeItemGroups()).
         let mappings = self.item_mappings();
-        let group_count = mappings.creative_item_groups().len();
-        let item_count = mappings.creative_items().len();
         let creative_content = CreativeContentPacket::with_groups(
             mappings.creative_item_groups().to_vec(),
             mappings.creative_items().to_vec(),
         );
-        tracing::debug!(
-            "Sending CreativeContentPacket with {} groups and {} items",
-            group_count,
-            item_count
-        );
         self.send_packet(&creative_content);
-
-        tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
     }
 
     /// Send Java client settings to the server
@@ -5090,8 +5048,47 @@ mod session_state_label_tests {
 }
 
 #[cfg(test)]
-mod entity_identifiers_tests {
+mod connect_tests {
+    use bedrock_protocol_rs::packet::{
+        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAttributesPacket,
+        VoxelShapesPacket,
+    };
+
     use super::*;
+
+    #[tokio::test]
+    async fn the_world_starts_with_what_the_config_says() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        session.connect();
+        assert!(session.sent_spawn_packet());
+
+        let start = session.take_sent::<StartGamePacket>().pop().unwrap();
+        let gameplay = crate::config::GameplayConfig::default();
+        assert_eq!(start.level_name, gameplay.server_name);
+        assert_eq!(start.level_id, gameplay.server_name);
+        assert_eq!(start.achievements_disabled, !gameplay.xbox_achievements_enabled);
+        assert_eq!(start.commands_enabled, !gameplay.xbox_achievements_enabled);
+        assert_ne!(start.world_template_id, [0; 16]);
+        let commands = session.take_sent::<SetCommandsEnabledPacket>();
+        assert_eq!(commands[0].commands_enabled, start.commands_enabled);
+
+        let expected = if session.protocol_version() >= 975 { 1 } else { 0 };
+        assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), expected);
+
+        let speed = &session.take_sent::<UpdateAttributesPacket>()[0].attributes[0];
+        assert_eq!((speed.name.as_str(), speed.value, speed.maximum), ("minecraft:movement", 0.1, 1024.0));
+
+        let rules = session.take_sent::<GameRulesChangedPacket>().remove(0).game_rules;
+        let rule = |name: &str| &rules.iter().find(|rule| rule.name == name).unwrap().value;
+        assert!(matches!(rule("naturalregeneration"), GameRuleValue::Bool(false)));
+        assert!(matches!(rule("keepinventory"), GameRuleValue::Bool(true)));
+        assert!(matches!(rule("spawnradius"), GameRuleValue::Int(0)));
+    }
+}
+
+#[cfg(test)]
+mod entity_identifiers_tests {
     use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, VersionedPacket};
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;
