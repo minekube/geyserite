@@ -3,13 +3,14 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/inventory/JavaOpenScreenTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaOpenScreenTranslator.java
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 pub use geyserite_protocol_java::packets::ClientboundOpenScreenPacket;
 
 use crate::inventory::{ContainerType, InventoryHolder, InventoryHolderRef};
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
+use crate::translator::inventory::{old_smithing, InventoryTranslator};
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
 
@@ -25,8 +26,16 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
         let _turn = session.inventory_turn();
 
         let container_type = ContainerType::from_id(packet.container_type);
-        let translator =
-            container_type.and_then(|kind| session.inventory_translator_registry().get(kind));
+        // ViaVersion makes the smithing table of servers before 1.20 an anvil, which doesn't work
+        // for Bedrock
+        let is_old_smithing_table = session.is_old_smithing_table()
+            && container_type == Some(ContainerType::Anvil)
+            && is_smithing_title(&packet.title);
+        let translator = if is_old_smithing_table {
+            Some(OLD_SMITHING_TABLE.clone())
+        } else {
+            container_type.and_then(|kind| session.inventory_translator_registry().get(kind))
+        };
         let current = session.current_inventory();
         if session.has_form_open() {
             session.close_form();
@@ -68,6 +77,18 @@ impl PacketTranslator<ClientboundOpenScreenPacket> for JavaOpenScreenTranslator 
     }
 }
 
+static OLD_SMITHING_TABLE: LazyLock<Arc<dyn InventoryTranslator>> =
+    LazyLock::new(|| Arc::new(old_smithing::translator()));
+
+/// Whether the title is only `{"translate": "container.upgrade"}`
+fn is_smithing_title(title: &str) -> bool {
+    let title: serde_json::Value = serde_json::from_str(title).unwrap_or_default();
+    title.as_object().is_some_and(|title| {
+        title.get("translate").is_some_and(|key| key == "container.upgrade")
+            && title.keys().all(|key| key == "translate" || key == "type")
+    })
+}
+
 /// Inventory titles are free-form components and must not be rendered in diagnostics.
 pub(crate) fn log_open_screen(container_id: i32, container_type: i32, title_len: usize) {
     tracing::debug!(
@@ -84,5 +105,40 @@ impl JavaOpenScreenTranslator {
 impl Default for JavaOpenScreenTranslator {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::standing_player;
+
+    #[tokio::test]
+    async fn an_anvil_that_upgrades_is_a_smithing_table() {
+        let session = Arc::new(standing_player().await);
+        session.set_self_ref(&session);
+        let is_smithing_table = |container_type: i32, title: &str| {
+            let packet = ClientboundOpenScreenPacket {
+                container_id: 1,
+                container_type,
+                title: title.to_string(),
+            };
+            JavaOpenScreenTranslator.translate(&session, packet);
+            let opened = session.current_inventory().and_then(|holder| holder.container().cloned());
+            session.set_current_inventory(None);
+            opened.is_some_and(|holder| {
+                holder.translator().block_holder().unwrap().default_state().to_string() == "minecraft:smithing_table"
+            })
+        };
+        let (anvil, smithing) = (8, 21);
+        let title = r#"{"translate":"container.upgrade"}"#;
+        // The test session has no translators, except for this one
+        assert!(!is_smithing_table(anvil, title));
+        session.set_old_smithing_table(true);
+        assert!(is_smithing_table(anvil, title));
+        assert!(!is_smithing_table(smithing, title));
+        assert!(!is_smithing_table(anvil, r#"{"translate":"container.repair"}"#));
+        assert!(!is_smithing_table(anvil, r#"{"text":"container.upgrade"}"#));
+        assert!(!is_smithing_table(anvil, r#"{"translate":"container.upgrade","color":"red"}"#));
     }
 }
