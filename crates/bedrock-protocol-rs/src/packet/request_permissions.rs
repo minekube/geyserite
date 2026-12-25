@@ -57,8 +57,14 @@ impl VersionedPacket for RequestPermissionsPacket {
 
     // Protocol version unused: packet format is consistent across all protocol versions
     fn deserialize(buf: &mut Bytes, _: i32) -> Result<Self, ProtocolError> {
+        if buf.remaining() < 8 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
         let unique_entity_id = buf.get_i64_le();
         let permissions = RequestPlayerPermission::from_i32(buf.read_var_i32()?);
+        if buf.remaining() < 2 {
+            return Err(ProtocolError::BufferUnderflow);
+        }
         let custom_permissions = buf.get_u16_le();
 
         Ok(Self {
