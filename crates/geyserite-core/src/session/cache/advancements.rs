@@ -142,7 +142,6 @@ impl AdvancementsCache {
             let category = cache.category.as_ref().and_then(|category| cache.stored.get(category));
             let Some(category) = category else { return };
 
-            let default_locale = GeyserLocale::get_default_locale();
             let listed = cache.stored.values().filter(|advancement| {
                 advancement.parent_id.is_some()
                     && cache.is_visible(advancement)
@@ -152,7 +151,7 @@ impl AdvancementsCache {
                 .map(|advancement| {
                     let earned = cache.is_earned(advancement);
                     let color = if earned { advancement.display_color() } else { "" };
-                    let title = convert_message(&advancement.display.title, &default_locale);
+                    let title = convert_message(&advancement.display.title, &locale);
                     (advancement.id.clone(), format!("{color}{title}\n"))
                 })
                 .unzip();
@@ -225,7 +224,7 @@ impl AdvancementsCache {
                     content += &geyser_text("geyser.advancements.parentid", &parent);
                 }
             }
-            (convert_message(&advancement.display.title, &GeyserLocale::get_default_locale()), content)
+            (convert_message(&advancement.display.title, &locale), content)
         };
 
         let form = Form::simple(&title).content(&content).button(&back(&locale));
@@ -261,7 +260,7 @@ impl Advancements {
 }
 
 fn back(locale: &str) -> String {
-    GeyserLocale::get_player_locale_string("gui.back", locale, &[])
+    MinecraftLocale::get_locale_string("gui.back", locale)
 }
 
 fn seen_advancements(session: &GeyserSession, packet: ServerboundSeenAdvancementsPacket) {
@@ -282,6 +281,7 @@ mod tests {
         CriterionProgress,
     };
     use serde_json::Value;
+    use serial_test::serial;
 
     use super::*;
     use crate::translator::protocol::bedrock::BedrockModalFormResponseTranslator;
@@ -428,6 +428,26 @@ mod tests {
         respond(&session, id, None);
         session.advancements_cache().show(&session);
         assert_eq!(form(&session).1, "gui.advancements");
+    }
+
+    #[tokio::test]
+    #[serial]
+    async fn the_forms_are_in_the_language_of_the_player() {
+        let translations = r#"{"title.stone":"Steinzeit","gui.back":"Zurück"}"#;
+        MinecraftLocale::load_locale_from_string("xx_advancements", translations).unwrap();
+        let session = session().await;
+        session.set_language_for_test("xx_advancements");
+        let mut stone = advancement("stone", Some("story"), 0, 0);
+        stone.display.as_mut().unwrap().title = r#"{"translate":"title.stone"}"#.to_string();
+        send(&session, true, vec![advancement("story", None, 0, 0), stone], vec![]);
+        session.advancements_cache().show(&session);
+        let (id, ..) = form(&session);
+        respond(&session, id, Some(0));
+        let (id, _, _, buttons) = form(&session);
+        assert_eq!(buttons, ["Steinzeit\n", "Zurück"]);
+        respond(&session, id, Some(0));
+        let (_, title, _, buttons) = form(&session);
+        assert_eq!((title.as_str(), buttons), ("Steinzeit", vec!["Zurück".to_string()]));
     }
 
     #[tokio::test]
