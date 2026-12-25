@@ -43,7 +43,7 @@ pub struct GeyserNetwork {
     has_packet_handlers: AtomicBool,
     registrations: RwLock<Registrations>,
     /// Packets of us that are on their way to the handlers
-    outgoing: Mutex<Vec<OutgoingPacket>>,
+    outgoing: Mutex<VecDeque<OutgoingPacket>>,
     /// Packets of extensions that are handled as if the client sent them
     from_client: Injected<PacketData>,
     /// Packets of extensions that are handled as if the Java server sent them in this state
@@ -124,12 +124,16 @@ impl GeyserNetwork {
     /// Lets a packet wait for the handlers. Returns whether it is the only one.
     pub(super) fn push_outgoing(&self, packet: OutgoingPacket) -> bool {
         let mut outgoing = self.outgoing.lock();
-        outgoing.push(packet);
+        outgoing.push_back(packet);
         outgoing.len() == 1
     }
 
-    pub(super) fn take_outgoing(&self) -> Vec<OutgoingPacket> {
-        std::mem::take(&mut self.outgoing.lock())
+    pub(super) fn next_outgoing(&self) -> Option<OutgoingPacket> {
+        self.outgoing.lock().pop_front()
+    }
+
+    pub(crate) fn has_outgoing(&self) -> bool {
+        !self.outgoing.lock().is_empty()
     }
 
     pub(super) fn push_from_client(&self, packet: PacketData) {
