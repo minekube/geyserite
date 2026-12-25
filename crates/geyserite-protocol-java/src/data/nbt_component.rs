@@ -48,6 +48,17 @@ impl NbtComponentSerializer {
         Ok(style)
     }
 
+    /// The element of a list whose elements have different types. NBT itself can't store such a
+    /// list, so Java Edition wraps some of them in a compound with an empty key.
+    ///
+    /// Ported from: `HeterogeneousNbtList.tryUnwrap`
+    pub fn unwrap_list_element(tag: &Nbt) -> &Nbt {
+        match tag {
+            Nbt::Compound(map) if map.len() == 1 => map.get("").unwrap_or(tag),
+            _ => tag,
+        }
+    }
+
     /// Convert the JSON text of a component to NBT. Text that is no JSON is a plain string.
     pub fn json_component_to_tag(json: &str) -> Nbt {
         match serde_json::from_str(json) {
@@ -71,7 +82,7 @@ fn deserialize(tag: &Nbt) -> Result<Json> {
         // Vanilla takes the first element in the list and appends the rest of them to that. Vanilla
         // also refuses to accept empty lists.
         Nbt::List(list) => {
-            let mut components = list.iter().map(|tag| deserialize(unwrap(tag)));
+            let mut components = list.iter().map(|tag| deserialize(NbtComponentSerializer::unwrap_list_element(tag)));
             let first = components.next().ok_or_else(|| invalid("component", tag))??;
             let rest = components.collect::<Result<Vec<_>>>()?;
             Ok(append(first, rest))
@@ -359,21 +370,12 @@ fn deserialize_argb(tag: &Nbt) -> Result<i32> {
     }
 }
 
-/// Java Edition wraps the elements of a list with different types in a compound with an empty key,
-/// as NBT itself can't store such a list.
 fn get_list<'a>(map: &'a Compound, key: &str) -> impl Iterator<Item = &'a Nbt> {
     let list = match map.get(key) {
         Some(Nbt::List(list)) => list.as_slice(),
         _ => &[],
     };
-    list.iter().map(unwrap)
-}
-
-fn unwrap(tag: &Nbt) -> &Nbt {
-    match tag {
-        Nbt::Compound(map) if map.len() == 1 => map.get("").unwrap_or(tag),
-        _ => tag,
-    }
+    list.iter().map(NbtComponentSerializer::unwrap_list_element)
 }
 
 /// Makes a list whose elements all have the same type
@@ -439,7 +441,7 @@ fn to_json(tag: &Nbt) -> Json {
         Nbt::Compound(map) => {
             Json::Object(map.iter().map(|(key, value)| (key.clone(), to_json(value))).collect())
         }
-        Nbt::List(list) => list.iter().map(|tag| to_json(unwrap(tag))).collect(),
+        Nbt::List(list) => list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag))).collect(),
         Nbt::String(value) => value.clone().into(),
         Nbt::Byte(value) => (*value).into(),
         Nbt::Short(value) => (*value).into(),

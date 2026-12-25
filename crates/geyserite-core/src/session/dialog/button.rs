@@ -4,7 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/dialog/DialogButton.java
 
 use crate::session::GeyserSession;
-use crate::translator::text::MessageTranslator;
+use crate::translator::text::convert_lenient_nbt_message;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 
 use super::action::DialogAction;
@@ -18,7 +18,7 @@ pub struct DialogButton {
 impl DialogButton {
     pub fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
         Ok(Self {
-            label: MessageTranslator::convert_from_nullable_nbt_tag(session, map.get("label")).unwrap_or_default(),
+            label: convert_lenient_nbt_message(map.get("label"), &session.locale()),
             action: map.compound("action").map(DialogAction::read).transpose()?.flatten(),
         })
     }

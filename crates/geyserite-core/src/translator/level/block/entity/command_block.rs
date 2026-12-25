@@ -5,7 +5,7 @@ use nbtx::Value;
 use super::BlockEntityTranslator;
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
-use crate::translator::text::convert_message_lenient;
+use crate::translator::text::convert_lenient_nbt_message;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 
 pub struct CommandBlockBlockEntityTranslator;
@@ -27,7 +27,7 @@ impl BlockEntityTranslator for CommandBlockBlockEntityTranslator {
         for key in ["conditionMet", "auto", "powered", "TrackOutput", "UpdateLastExecution"] {
             bedrock.insert(key.into(), Value::Byte(java.byte(key)));
         }
-        let name = convert_message_lenient(java.string("CustomName"), &session.locale());
+        let name = convert_lenient_nbt_message(java.get("CustomName"), &session.locale());
         bedrock.insert("CustomName".into(), Value::String(name));
         bedrock.insert("Command".into(), Value::String(java.string("Command").into()));
         bedrock.insert("SuccessCount".into(), Value::Int(java.int("SuccessCount")));

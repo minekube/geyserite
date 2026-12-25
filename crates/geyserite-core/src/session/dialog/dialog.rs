@@ -17,7 +17,7 @@ use nbtx::Value;
 
 use crate::session::cache::registry::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::translator::text::{convert_message, MessageTranslator};
+use crate::translator::text::{convert_lenient_nbt_message, convert_message};
 use crate::util::nbt_map::{as_compound, Compound, NbtMapExt};
 use crate::util::MinecraftKey;
 
@@ -97,7 +97,9 @@ impl Dialog {
     }
 
     fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
-        let text = |key| MessageTranslator::convert_from_nullable_nbt_tag(session, map.get(key));
+        let locale = session.locale();
+        let convert = |tag| convert_lenient_nbt_message(Some(tag), &locale);
+        let text = |key| map.get(key).map(convert);
         let button = |key| map.compound(key).map(|map| DialogButton::read(session, map)).transpose();
 
         let mut labels = Vec::new();
@@ -110,7 +112,7 @@ impl Dialog {
             let body = as_compound(body).ok_or("a body isn't a compound")?;
             // The other type is an item, a form can't show that
             if MinecraftKey::parse(body.string("type")).to_string() == "minecraft:plain_message" {
-                labels.extend(MessageTranslator::convert_from_nullable_nbt_tag(session, body.get("contents")));
+                labels.extend(body.get("contents").map(convert));
             }
         }
 

@@ -15,7 +15,7 @@ use nbtx::Value;
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
-use crate::translator::text::MessageTranslator;
+use crate::translator::text::convert_lenient_nbt_message;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::MinecraftKey;
 
@@ -44,7 +44,7 @@ enum InputValue {
 
 impl DialogInput {
     pub fn read(session: &GeyserSession, map: &Compound) -> Result<Self, &'static str> {
-        let text = |tag| MessageTranslator::convert_from_nullable_nbt_tag(session, tag);
+        let text = |tag: Option<&Value>| tag.map(|tag| convert_lenient_nbt_message(Some(tag), &session.locale()));
         let number = |key, default| map.number(key).map_or(default, |value| value as f32);
         let mut label = text(map.get("label")).unwrap_or_default();
         let kind = MinecraftKey::parse(map.string("type")).to_string();
