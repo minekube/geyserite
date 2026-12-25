@@ -29,6 +29,7 @@ pub mod item;
 pub mod level;
 pub mod network;
 pub mod pack;
+mod panic_output;
 pub mod permissions;
 pub mod ping;
 pub(crate) mod privacy;
