@@ -415,7 +415,7 @@ pub fn restore_correct_block_and_item(
     let runtime_id = defined_head
         .unwrap_or_else(|| session.bedrock_block_id(java_block_state));
 
-    let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
+    let update_packet = UpdateBlockPacket::with_flag_all_priority(position.x, position.y, position.z, runtime_id);
     session.send_packet(&update_packet);
 
     let water_runtime_id = session.block_mappings().map_or(0, |mappings| {
@@ -425,7 +425,7 @@ pub fn restore_correct_block_and_item(
             mappings.bedrock_air.runtime_id
         }
     }) as u32;
-    let update_water_packet = UpdateBlockPacket::waterlog(position.x, position.y, position.z, water_runtime_id);
+    let update_water_packet = UpdateBlockPacket::waterlog(position.x, position.y, position.z, water_runtime_id).with_all_flags();
     session.send_packet(&update_water_packet);
 
     // Reset the item in hand to prevent "missing" blocks.

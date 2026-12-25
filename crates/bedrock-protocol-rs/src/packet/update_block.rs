@@ -117,14 +117,20 @@ impl UpdateBlockPacket {
             block_position_y: y,
             block_position_z: z,
             definition_runtime_id: water_runtime_id,
-            flags: {
-                let mut flags = HashSet::new();
-                flags.insert(UpdateBlockFlag::Neighbors);
-                flags.insert(UpdateBlockFlag::Network);
-                flags
-            },
+            flags: HashSet::new(),
             data_layer: 1, // Layer 1 is the waterlog layer
         }
+    }
+
+    /// The same without any flags
+    pub fn without_flags(self) -> Self {
+        Self { flags: HashSet::new(), ..self }
+    }
+
+    /// The same with FLAG_ALL_PRIORITY (Neighbors | Network | Priority)
+    pub fn with_all_flags(self) -> Self {
+        let flags = [UpdateBlockFlag::Neighbors, UpdateBlockFlag::Network, UpdateBlockFlag::Priority];
+        Self { flags: flags.into(), ..self }
     }
 
     fn flags_to_bits(&self) -> u32 {
