@@ -1,4 +1,6 @@
 //! What fills the registries for each version of Bedrock
+//!
+//! No Java counterpart: `BlockRegistryPopulator` and `ItemRegistryPopulator` each have their own list of palettes.
 
 use std::borrow::Cow;
 

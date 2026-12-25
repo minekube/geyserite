@@ -675,7 +675,7 @@ async fn nothing_is_left_of_a_player_who_died() {
     let session = session().await;
     let player = session.player_entity();
     let base = player.base();
-    let flags = base.combined_flags();
+    let flags = base.flags();
     let cx = Cx::new(&session, player);
     cx.class().find::<PlayerClass>().unwrap().set_left_parrot(cx, Some(1));
     base.set_flag(EntityFlag::OnFire, true);
@@ -686,7 +686,7 @@ async fn nothing_is_left_of_a_player_who_died() {
     session.take_sent::<RemoveEntityPacket>();
 
     player.reset_metadata(&session);
-    assert_eq!(base.combined_flags(), flags);
+    assert_eq!(base.flags(), flags);
     assert_eq!((base.total_scale(), base.bounding_box_width(), base.bounding_box_height()), (1.0, 0.6, 1.8));
     assert_eq!(base.get_entity_data(entity_data_id::MARK_VARIANT), Some(EntityDataValue::Int(0xff)));
     assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 1, "the parrot");
