@@ -1681,6 +1681,7 @@ name = "geyserite-api"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "indexmap",
  "once_cell",
  "parking_lot",

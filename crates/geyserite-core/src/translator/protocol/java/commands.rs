@@ -20,13 +20,13 @@ use geyserite_protocol_java::data::{
 };
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
-use crate::entity::JavaEntityType;
+use crate::entity::ENTITY_DEFINITIONS;
 use crate::registry::populator::BlockRegistryPopulator;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::Geyser;
-use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
+use crate::util::entity_utils::EntityUtils;
 
 /// `NamedTextColor.NAMES`
 const VALID_COLORS: [&str; 16] = [
@@ -105,11 +105,15 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
                 restricted_commands.push(name.clone());
             }
 
+            let Ok(overloads) = overloads(&context, node, nodes) else {
+                tracing::error!("The commands of the server are nested too deeply, or contain themselves");
+                return;
+            };
             add_command(
                 &mut commands,
                 BedrockCommandInfo {
                     description: registry.map_or_else(String::new, |registry| registry.description(&name, &session.locale())),
-                    overloads: overloads(&context, node, nodes),
+                    overloads,
                     names: vec![name],
                 },
             );
@@ -118,24 +122,19 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         session.set_known_commands(known_commands);
         session.set_restricted_commands(restricted_commands);
 
-        if let Some(connection) = session.get_arc() {
+        if let (Some(geyser), Some(connection)) = (Geyser::try_instance(), session.get_arc()) {
             let infos = commands.iter().map(BedrockCommandInfo::info).collect();
             let mut event = ServerDefineCommandsEvent::new(Box::new(SessionConnection::new(connection)), infos);
-            if let Some(geyser) = Geyser::try_instance() {
-                geyser.event_bus().fire(&mut event);
-            }
+            geyser.event_bus().fire(&mut event);
             if event.is_cancelled() {
                 return;
             }
-            commands.retain(|command| event.commands().contains(&command.info()));
+            keep_commands(&mut commands, event.commands());
         }
 
         let mut command_data: Vec<CommandData> =
             commands.into_iter().map(BedrockCommandInfo::build).collect();
-        if !command_data.iter().any(|command| command.name == "help") {
-            // https://github.com/GeyserMC/Geyser/issues/2573 if Brigadier does not send the help command.
-            command_data.push(fake_help_command());
-        }
+        add_help_first(&mut command_data);
 
         if let Some(registry) = registry {
             registry.export(session, &mut command_data, &mut known_aliases);
@@ -197,6 +196,11 @@ fn add_command(commands: &mut Vec<BedrockCommandInfo>, command: BedrockCommandIn
     }
 }
 
+/// Removes what an extension removed
+fn keep_commands(commands: &mut Vec<BedrockCommandInfo>, kept: &[CommandInfo]) {
+    commands.retain(|command| kept.iter().any(|kept| kept.name == command.names[0]));
+}
+
 /// The command flags, set to NOT_CHEAT so known commands can be used while achievements are enabled.
 pub(crate) fn not_cheat() -> HashSet<CommandFlag> {
     HashSet::from([CommandFlag::NotCheat])
@@ -223,6 +227,30 @@ fn fake_help_command() -> CommandData {
     .build()
 }
 
+/// The client only shows the parameters of the commands that come after help. The order of Java's
+/// hash map is random, so there it depends on the names of the commands which ones are missing.
+fn add_help_first(commands: &mut Vec<CommandData>) {
+    // https://github.com/GeyserMC/Geyser/issues/2573 if Brigadier does not send the help command.
+    let help = match commands.iter().position(|command| command.name == "help") {
+        Some(index) => commands.remove(index),
+        None => fake_help_command(),
+    };
+    commands.insert(0, help);
+}
+
+/// Real commands have far fewer parameters. The stack would overflow without a limit, because a
+/// server can send a command that contains itself. Java doesn't send any commands to the client
+/// then, either.
+const MAX_DEPTH: usize = 200;
+
+#[derive(Debug, PartialEq, Eq)]
+struct TooDeep;
+
+/// The depth of what a parameter contains
+fn deeper(depth: usize) -> Result<usize, TooDeep> {
+    if depth < MAX_DEPTH { Ok(depth + 1) } else { Err(TooDeep) }
+}
+
 /// Every way to use a command.
 ///
 /// Ported from: `JavaCommandsTranslator.getParams(GeyserSession, CommandNode, CommandNode[])`.
@@ -230,14 +258,15 @@ fn overloads(
     context: &CommandBuilderContext,
     node: &CommandNode,
     nodes: &[CommandNode],
-) -> Vec<CommandOverloadData> {
+) -> Result<Vec<CommandOverloadData>, TooDeep> {
     // Check if the command is an alias and redirect it
     let node = node.redirect_index.and_then(|index| node_at(nodes, index)).unwrap_or(node);
-    ParamInfo::children_of(context, node, None, nodes)
+    let overloads = ParamInfo::children_of(context, node, None, nodes, 0)?
         .iter()
         .flat_map(ParamInfo::tree)
         .map(|parameters| CommandOverloadData { chaining: false, parameters })
-        .collect()
+        .collect();
+    Ok(overloads)
 }
 
 /// What Bedrock shows for a Java argument.
@@ -345,16 +374,18 @@ impl<'a> CommandBuilderContext<'a> {
             "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
                 session.registry_cache().read().enchantment_identifiers()
             })),
-            "minecraft:entity_type" => ParamKind::Values(
-                (0..)
-                    .map_while(JavaEntityType::from_id)
-                    .map(|entity| format!("minecraft:{}", pascal_to_snake_case(&format!("{entity:?}"))))
-                    .collect(),
-            ),
+            "minecraft:entity_type" => ParamKind::Values(java_entity_identifiers()),
             "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),
             _ => ParamKind::Type(param::STRING),
         }
     }
+}
+
+/// Ported from: the keys of `Registries.JAVA_ENTITY_IDENTIFIERS`
+fn java_entity_identifiers() -> Vec<String> {
+    let mut types: Vec<_> = ENTITY_DEFINITIONS.values().map(|definition| definition.entity_type).collect();
+    types.sort_by_key(|entity_type| *entity_type as u32);
+    types.into_iter().map(|entity_type| format!("minecraft:{}", entity_type.name())).collect()
 }
 
 /// The name of the enum an argument is shown with.
@@ -394,7 +425,8 @@ impl<'a> ParamInfo<'a> {
         parent: &CommandNode,
         parent_data: Option<&CommandParamData>,
         nodes: &'a [CommandNode],
-    ) -> Vec<Self> {
+        depth: usize,
+    ) -> Result<Vec<Self>, TooDeep> {
         let mut children: Vec<Self> = Vec::new();
         // `executable` means a node "constitutes a valid command."
         // Therefore, any children of the parameter must simply be optional.
@@ -410,7 +442,13 @@ impl<'a> ParamInfo<'a> {
             let Some(parser) = node.parser else {
                 // Literals that go on the same way are values of one enum, others get an overload
                 // of their own
-                let known = children.iter_mut().find(|known| is_compatible(nodes, known.node, node));
+                let mut known = None;
+                for child in &mut children {
+                    if is_compatible(nodes, child.node, node, depth)? {
+                        known = Some(child);
+                        break;
+                    }
+                }
                 if let Some(known) = known {
                     known.data.optional = optional;
                     if let Some(values) = &mut known.data.enum_data {
@@ -458,9 +496,9 @@ impl<'a> ParamInfo<'a> {
         }
 
         for child in &mut children {
-            child.children = Self::children_of(context, child.node, Some(&child.data), nodes);
+            child.children = Self::children_of(context, child.node, Some(&child.data), nodes, deeper(depth)?)?;
         }
-        children
+        Ok(children)
     }
 
     /// The parameters of every way through this node.
@@ -484,18 +522,36 @@ impl<'a> ParamInfo<'a> {
 /// take a boolean. `gamerule randomTickSpeed 3` takes a number and gets an overload of its own.
 ///
 /// Ported from: `ParamInfo.isCompatible(CommandNode[], CommandNode, CommandNode)`.
-fn is_compatible(nodes: &[CommandNode], a: &CommandNode, b: &CommandNode) -> bool {
+fn is_compatible(
+    nodes: &[CommandNode],
+    a: &CommandNode,
+    b: &CommandNode,
+    depth: usize,
+) -> Result<bool, TooDeep> {
     if std::ptr::eq(a, b) {
-        return true;
+        return Ok(true);
     }
     if a.parser != b.parser || a.child_indices.len() != b.child_indices.len() {
-        return false;
+        return Ok(false);
     }
+    let depth = deeper(depth)?;
     let children = |node: &CommandNode| -> Vec<&CommandNode> {
         node.child_indices.iter().filter_map(|&index| node_at(nodes, index)).collect()
     };
     let of_b = children(b);
-    children(a).iter().all(|a| of_b.iter().any(|b| is_compatible(nodes, a, b)))
+    for a in children(a) {
+        let mut has_compatible = false;
+        for b in &of_b {
+            if is_compatible(nodes, a, b, depth)? {
+                has_compatible = true;
+                break;
+            }
+        }
+        if !has_compatible {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Since 1.21.130, the maximum description length is 1000 characters. As issues are still
@@ -524,7 +580,7 @@ mod tests {
     }
 
     fn overloads_of(nodes: &[CommandNode]) -> Vec<CommandOverloadData> {
-        overloads(&CommandBuilderContext::new(None), &nodes[0], nodes)
+        overloads(&CommandBuilderContext::new(None), &nodes[0], nodes).unwrap()
     }
 
     fn values(parameter: &CommandParamData) -> Vec<&str> {
@@ -532,6 +588,31 @@ mod tests {
     }
 
     /// The example in the documentation of Java's `ParamInfo.isCompatible`.
+    #[test]
+    fn help_is_the_first_command() {
+        let command = |name: &str| BedrockCommandInfo {
+            names: vec![name.to_string()],
+            description: String::new(),
+            overloads: Vec::new(),
+        }
+        .build();
+        let names = |mut commands: Vec<CommandData>| -> Vec<String> {
+            add_help_first(&mut commands);
+            commands.into_iter().map(|command| command.name).collect()
+        };
+        assert_eq!(names(["give", "help", "time"].map(command).into()), ["help", "give", "time"]);
+        assert_eq!(names(["give"].map(command).into()), ["help", "give"], "Brigadier may send none");
+    }
+
+    #[test]
+    fn every_entity_can_be_summoned() {
+        let entities = java_entity_identifiers();
+        assert!(entities.len() > 150, "{}", entities.len());
+        for entity in ["acacia_boat", "text_display", "cow", "zombified_piglin", "happy_ghast"] {
+            assert!(entities.contains(&format!("minecraft:{entity}")), "{entity}");
+        }
+    }
+
     #[test]
     fn literals_that_go_on_the_same_way_share_an_overload() {
         let nodes = [
@@ -601,6 +682,44 @@ mod tests {
         let data = commands.remove(0).build();
         assert_eq!(data.flags, not_cheat());
         assert_eq!(data.aliases.unwrap().name, "msgAliases");
+    }
+
+    #[test]
+    fn commands_that_contain_themselves_are_no_endless_loop() {
+        let check = |nodes: &[CommandNode]| overloads(&CommandBuilderContext::new(None), &nodes[0], nodes).err();
+        // A parameter that contains itself directly is fine
+        assert_eq!(check(&[literal("a", &[1]), argument("b", CommandParser::Integer, &[1])]), None);
+        assert_eq!(
+            check(&[
+                literal("a", &[1]),
+                argument("b", CommandParser::Integer, &[2]),
+                argument("c", CommandParser::Integer, &[1]),
+            ]),
+            Some(TooDeep)
+        );
+        // Both have to be compared forever to know whether they are the same
+        assert_eq!(
+            check(&[literal("a", &[1, 2]), literal("b", &[3]), literal("c", &[4]), literal("d", &[1]), literal("e", &[2])]),
+            Some(TooDeep)
+        );
+        let mut long: Vec<_> = (1..100_000).map(|next| literal("a", &[next])).collect();
+        long.push(literal("a", &[]));
+        assert_eq!(check(&long), Some(TooDeep));
+    }
+
+    #[test]
+    fn extensions_remove_commands_with_their_aliases() {
+        let command = |names: &[&str]| BedrockCommandInfo {
+            names: names.iter().map(ToString::to_string).collect(),
+            description: "for tests".to_string(),
+            overloads: Vec::new(),
+        };
+        let mut commands = vec![command(&["msg", "tell"]), command(&["me"])];
+        let kept = [commands[1].info()];
+        assert_eq!((kept[0].name.as_str(), kept[0].description.as_str()), ("me", "for tests"));
+        keep_commands(&mut commands, &kept);
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].names, ["me"]);
     }
 
     #[test]

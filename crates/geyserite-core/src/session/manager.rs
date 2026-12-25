@@ -36,21 +36,21 @@ impl SessionManager {
 
     /// Called once the player logged in to Geyser
     pub fn add_pending_session(&self, session: Arc<GeyserSession>) {
-        self.pending_sessions.insert(session.geyser_id(), session);
+        self.pending_sessions.insert(session.session_id(), session);
     }
 
     /// Called once the player logged in to their Java server
     pub fn add_session(&self, uuid: Uuid, session: Arc<GeyserSession>) {
-        self.pending_sessions.remove(&session.geyser_id());
+        self.pending_sessions.remove(&session.session_id());
         // Whoever was still here as that player is about to be kicked by the Java server
         self.sessions.insert(uuid, session);
     }
 
     /// Removes a session, but not another one that has taken over its UUID
     pub fn remove_session(&self, session: &GeyserSession) {
-        let same = |_: &Uuid, other: &Arc<GeyserSession>| other.geyser_id() == session.geyser_id();
+        let same = |_: &Uuid, other: &Arc<GeyserSession>| other.session_id() == session.session_id();
         if self.sessions.remove_if(&session.player_uuid(), same).is_none() {
-            self.pending_sessions.remove(&session.geyser_id());
+            self.pending_sessions.remove(&session.session_id());
         }
     }
 

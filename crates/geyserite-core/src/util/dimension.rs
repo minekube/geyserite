@@ -12,6 +12,7 @@ use bedrock_protocol_rs::packet::{
     PlayerActionType, StopSoundPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
+use geyserite_api::CameraData;
 
 use crate::entity::Vec3f;
 use crate::level::bedrock_dimension::{
@@ -60,9 +61,9 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     // in the end. The fog hides that.
     if is_custom_bedrock_nether_id() {
         if is_nether_like {
-            session.send_fog(BEDROCK_FOG_HELL);
+            session.send_fog(&[BEDROCK_FOG_HELL]);
         } else if previous.is_some_and(|previous| previous.is_nether_like) {
-            session.remove_fog(BEDROCK_FOG_HELL);
+            session.remove_fog(&[BEDROCK_FOG_HELL]);
         }
     }
 }

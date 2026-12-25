@@ -38,6 +38,7 @@
 //!   optimization with no behavioral effect, skipped as not fitting this port's session model).
 
 pub mod block;
+mod conversion;
 pub mod custom_block_registry_populator;
 pub mod custom_content;
 pub mod custom_skull;

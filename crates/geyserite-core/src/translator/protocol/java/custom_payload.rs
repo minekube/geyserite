@@ -3,11 +3,12 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java
 
-use bedrock_protocol_rs::packet::{TransferPacket, UnknownPacket};
+use bedrock_protocol_rs::packet::TransferPacket;
 use geyserite_api::AuthType;
 
 use crate::erosion::{self, packet::PLUGIN_MESSAGE};
 use crate::geyser::Geyser;
+use crate::network::api::log_failure;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -37,7 +38,16 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
         // Nobody but Floodgate is trusted with these channels
         if Geyser::current_config().remote.auth_type == AuthType::Floodgate {
             handle_floodgate_message(session, &packet.channel, &packet.data);
+        } else {
+            handle_network_channels(session, &packet.channel, &packet.data);
         }
+    }
+}
+
+/// Hands the message to extensions that registered the channel
+fn handle_network_channels(session: &GeyserSession, channel: &str, data: &[u8]) {
+    if let Err(error) = session.network().handle_custom_payload(channel, data) {
+        log_failure(&error);
     }
 }
 
@@ -78,15 +88,15 @@ fn handle_floodgate_message(session: &GeyserSession, channel: &str, data: &[u8])
                 tracing::error!("Packet data should be at least 2 bytes long");
                 return;
             }
-            session.send_packet(&UnknownPacket::with_payload(u32::from(id), payload.to_vec()));
+            session.send_raw_packet(id.into(), payload);
         }
-        _ => {}
+        _ => handle_network_channels(session, channel, data),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
+    use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket, SetTimePacket};
     use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
     use geyserite_protocol_java::MinecraftPacket;
 
@@ -142,6 +152,9 @@ mod tests {
         let sent = session.take_sent::<TransferPacket>();
         assert_eq!(sent.len(), 1);
         assert_eq!((sent[0].address.as_str(), sent[0].port), ("example.org", 19132));
+
+        handle_floodgate_message(&session, channels::PACKET, &[10, 2]);
+        assert_eq!(session.take_sent::<SetTimePacket>()[0].time, 1);
 
         let packet = ClientboundCustomPayloadPacket { channel: channels::FORM.to_string(), data: vec![0; 9] };
         // The configuration of tests is without Floodgate

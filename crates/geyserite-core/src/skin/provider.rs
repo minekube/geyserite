@@ -259,7 +259,7 @@ pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) 
 
     let Some(geyser) = Geyser::try_instance() else { return original };
     let mut event = SessionSkinApplyEvent::new(
-        session.geyser_id(),
+        session.session_id(),
         avatar.username.clone(),
         avatar.uuid,
         data.is_slim,

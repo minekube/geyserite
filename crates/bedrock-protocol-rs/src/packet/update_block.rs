@@ -61,7 +61,7 @@ impl UpdateBlockFlag {
 /// - `FLAG_ALL_PRIORITY` = Neighbors | Network | Priority
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/UpdateBlockPacket.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct UpdateBlockPacket {
     /// Block position (x: signed, y: unsigned, z: signed)
     pub block_position_x: i32,

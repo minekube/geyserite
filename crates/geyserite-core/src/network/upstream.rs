@@ -5,6 +5,7 @@
 //!
 //! Packets are queued for a task that sends them, so sending never waits and keeps their order.
 
+use std::collections::VecDeque;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -64,7 +65,7 @@ pub struct UpstreamSession {
     /// Whether the client loaded the world
     initialized: bool,
     /// Packets the client only understands once it knows the game. `None` as soon as it does.
-    post_start_game_packets: Option<Vec<Bytes>>,
+    post_start_game_packets: Option<VecDeque<Bytes>>,
     protocol_version: i32,
     closed: Arc<AtomicBool>,
 }
@@ -81,7 +82,7 @@ impl UpstreamSession {
             outgoing,
             address,
             initialized: false,
-            post_start_game_packets: Some(Vec::new()),
+            post_start_game_packets: Some(VecDeque::new()),
             protocol_version,
             closed,
         }
@@ -92,20 +93,24 @@ impl UpstreamSession {
         !self.is_closed() && self.outgoing.send(Outgoing::Packet(packet)).is_ok()
     }
 
-    /// Queues a packet for when the client knows the game
-    pub fn queue_post_start_game_packet(&mut self, packet: Bytes) {
+    /// Queues a packet for when the client knows the game. Gives it back if it does already.
+    pub fn queue_post_start_game_packet(&mut self, packet: Bytes) -> Option<Bytes> {
         match &mut self.post_start_game_packets {
-            Some(queue) => queue.push(packet),
-            None => {
-                self.send(packet);
+            Some(queue) => {
+                queue.push_back(packet);
+                None
             }
+            None => Some(packet),
         }
     }
 
-    pub fn send_post_start_game_packets(&mut self) {
-        for packet in self.post_start_game_packets.take().into_iter().flatten() {
-            self.send(packet);
+    /// The next packet that waited for the game. Nothing waits anymore after the last one.
+    pub fn next_post_start_game_packet(&mut self) -> Option<Bytes> {
+        let next = self.post_start_game_packets.as_mut()?.pop_front();
+        if next.is_none() {
+            self.post_start_game_packets = None;
         }
+        next
     }
 
     /// Closes the connection after everything queued was sent and the client had time to leave.
@@ -177,10 +182,12 @@ mod tests {
     #[tokio::test]
     async fn packets_wait_for_the_game_only_once() {
         let mut upstream = UpstreamSession::new(Connection::for_test().await, 0);
-        upstream.queue_post_start_game_packet(Bytes::from_static(b"\x05"));
-        assert_eq!(upstream.post_start_game_packets.as_ref().map(Vec::len), Some(1));
-        upstream.send_post_start_game_packets();
-        upstream.queue_post_start_game_packet(Bytes::from_static(b"\x05"));
-        assert!(upstream.post_start_game_packets.is_none());
+        let (first, second) = (Bytes::from_static(b"\x05"), Bytes::from_static(b"\x06"));
+        assert_eq!(upstream.queue_post_start_game_packet(first.clone()), None);
+        assert_eq!(upstream.next_post_start_game_packet(), Some(first));
+        assert_eq!(upstream.queue_post_start_game_packet(second.clone()), None);
+        assert_eq!(upstream.next_post_start_game_packet(), Some(second.clone()));
+        assert_eq!(upstream.next_post_start_game_packet(), None);
+        assert_eq!(upstream.queue_post_start_game_packet(second.clone()), Some(second));
     }
 }

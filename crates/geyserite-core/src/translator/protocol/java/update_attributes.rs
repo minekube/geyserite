@@ -5,8 +5,7 @@
 //!
 //! This translator handles attribute updates for living entities (health, speed, etc.).
 
-use crate::entity::{BedrockAttribute, GeyserAttributeType};
-use crate::entity::vehicle::VehicleTrait;
+use crate::entity::GeyserAttributeType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -98,6 +97,7 @@ pub enum JavaAttributeType {
     MovementEfficiency,
     OxygenBonus,
     BurningTime,
+    CameraDistance,
     ExplosionKnockbackResistance,
     FrictionModifier,
     /// Unknown/unhandled attribute
@@ -122,6 +122,7 @@ impl JavaAttributeType {
             8 => Self::BlockInteractionRange,
             9 => Self::Bounciness,
             10 => Self::BurningTime,
+            11 => Self::CameraDistance,
             12 => Self::ExplosionKnockbackResistance,
             13 => Self::EntityInteractionRange,
             14 => Self::FallDamageMultiplier,
@@ -144,71 +145,6 @@ impl JavaAttributeType {
             33 => Self::StepHeight,
             34 => Self::SubmergedMiningSpeed,
             37 => Self::WaterMovementEfficiency,
-            _ => Self::Unknown,
-        }
-    }
-
-    /// Parse from Java attribute identifier string
-    pub fn from_identifier(id: &str) -> Self {
-        match id {
-            "minecraft:generic.max_health" | "generic.max_health" => Self::MaxHealth,
-            "minecraft:generic.follow_range" | "generic.follow_range" => Self::FollowRange,
-            "minecraft:generic.knockback_resistance" | "generic.knockback_resistance" => {
-                Self::KnockbackResistance
-            }
-            "minecraft:generic.movement_speed" | "generic.movement_speed" => Self::MovementSpeed,
-            "minecraft:generic.flying_speed" | "generic.flying_speed" => Self::FlyingSpeed,
-            "minecraft:generic.attack_damage" | "generic.attack_damage" => Self::AttackDamage,
-            "minecraft:generic.attack_knockback" | "generic.attack_knockback" => {
-                Self::AttackKnockback
-            }
-            "minecraft:generic.attack_speed" | "generic.attack_speed" => Self::AttackSpeed,
-            "minecraft:generic.armor" | "generic.armor" => Self::Armor,
-            "minecraft:generic.armor_toughness" | "generic.armor_toughness" => Self::ArmorToughness,
-            "minecraft:generic.luck" | "generic.luck" => Self::Luck,
-            "minecraft:generic.jump_strength" | "generic.jump_strength" | "horse.jump_strength" => {
-                Self::JumpStrength
-            }
-            "minecraft:zombie.spawn_reinforcements" | "zombie.spawn_reinforcements" => {
-                Self::SpawnReinforcements
-            }
-            "minecraft:generic.scale" | "generic.scale" => Self::Scale,
-            "minecraft:generic.step_height" | "generic.step_height" => Self::StepHeight,
-            "minecraft:generic.gravity" | "generic.gravity" => Self::Gravity,
-            "minecraft:generic.safe_fall_distance" | "generic.safe_fall_distance" => {
-                Self::SafeFallDistance
-            }
-            "minecraft:generic.fall_damage_multiplier" | "generic.fall_damage_multiplier" => {
-                Self::FallDamageMultiplier
-            }
-            "minecraft:player.block_interaction_range" | "player.block_interaction_range" => {
-                Self::BlockInteractionRange
-            }
-            "minecraft:player.entity_interaction_range" | "player.entity_interaction_range" => {
-                Self::EntityInteractionRange
-            }
-            "minecraft:player.block_break_speed" | "player.block_break_speed" => {
-                Self::BlockBreakSpeed
-            }
-            "minecraft:player.mining_efficiency" | "player.mining_efficiency" => {
-                Self::MiningEfficiency
-            }
-            "minecraft:player.sneaking_speed" | "player.sneaking_speed" => Self::SneakingSpeed,
-            "minecraft:player.submerged_mining_speed" | "player.submerged_mining_speed" => {
-                Self::SubmergedMiningSpeed
-            }
-            "minecraft:generic.water_movement_efficiency"
-            | "generic.water_movement_efficiency" => Self::WaterMovementEfficiency,
-            "minecraft:generic.movement_efficiency" | "generic.movement_efficiency" => {
-                Self::MovementEfficiency
-            }
-            "minecraft:generic.oxygen_bonus" | "generic.oxygen_bonus" => Self::OxygenBonus,
-            "minecraft:generic.burning_time" | "generic.burning_time" => Self::BurningTime,
-            "minecraft:generic.explosion_knockback_resistance"
-            | "generic.explosion_knockback_resistance" => Self::ExplosionKnockbackResistance,
-            "minecraft:friction_modifier" => Self::FrictionModifier,
-            "minecraft:bounciness" => Self::Bounciness,
-            "minecraft:air_drag_modifier" => Self::AirDragModifier,
             _ => Self::Unknown,
         }
     }
@@ -266,8 +202,6 @@ pub enum ModifierOperation {
 /// Attribute modifier
 #[derive(Debug, Clone)]
 pub struct AttributeModifier {
-    /// Modifier UUID (for identification)
-    pub id: uuid::Uuid,
     /// Amount to modify
     pub amount: f64,
     /// Operation type
@@ -279,160 +213,37 @@ pub struct JavaUpdateAttributesTranslator;
 
 impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttributesTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateAttributesPacket) {
-        // Use session method to find entity (includes session player check)
-        let entity = match session.get_entity_by_java_id(packet.entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::trace!(
-                    "UpdateAttributes for unknown entity {}",
-                    packet.entity_id
-                );
-                return;
-            }
-        };
-
-        // Only living entities have attributes
+        let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
         if !entity.is_living_entity() {
-            tracing::trace!(
-                "Ignoring attributes for non-living entity {}",
-                packet.entity_id
-            );
             return;
         }
-
-        // Convert protocol attributes to internal JavaAttribute format
-        let java_attrs: Vec<JavaAttribute> = packet
-            .attributes
-            .iter()
-            .map(|attr| JavaAttribute {
-                attribute_type: JavaAttributeType::from_registry_id(attr.attribute_id),
-                base: attr.value,
-                modifiers: attr
-                    .modifiers
-                    .iter()
-                    .map(|m| AttributeModifier {
-                        // Protocol uses string ID now instead of UUID
-                        id: uuid::Uuid::nil(), // Modifiers identified by string in protocol
-                        amount: m.amount,
-                        operation: match m.operation {
-                            ProtocolModifierOperation::Add => ModifierOperation::Add,
-                            ProtocolModifierOperation::MultiplyBase => ModifierOperation::MultiplyBase,
-                            ProtocolModifierOperation::MultiplyTotal => ModifierOperation::MultiplyTotal,
-                        },
-                    })
-                    .collect(),
-            })
-            .collect();
-
-        // Convert Java attributes to Bedrock attributes
-        let mut bedrock_attributes: Vec<BedrockAttribute> = Vec::new();
-
-        for java_attr in &java_attrs {
-            // `VehicleComponent` consumes movement attributes independently of
-            // Bedrock's presentation attribute packet. Java concrete vehicle
-            // classes update these fields in their attribute handlers.
-            let vehicle_attribute = match java_attr.attribute_type {
-                JavaAttributeType::MovementSpeed => Some(crate::entity::vehicle::VehicleAttribute::MovementSpeed),
-                JavaAttributeType::FlyingSpeed => Some(crate::entity::vehicle::VehicleAttribute::FlyingSpeed),
-                JavaAttributeType::JumpStrength => Some(crate::entity::vehicle::VehicleAttribute::JumpStrength),
-                JavaAttributeType::StepHeight => Some(crate::entity::vehicle::VehicleAttribute::StepHeight),
-                JavaAttributeType::Gravity => Some(crate::entity::vehicle::VehicleAttribute::Gravity),
-                JavaAttributeType::Scale => Some(crate::entity::vehicle::VehicleAttribute::Scale),
-                JavaAttributeType::WaterMovementEfficiency => Some(crate::entity::vehicle::VehicleAttribute::WaterMovementEfficiency),
-                JavaAttributeType::MovementEfficiency => Some(crate::entity::vehicle::VehicleAttribute::MovementEfficiency),
-                _ => None,
-            };
-            if let Some(vehicle_attribute) = vehicle_attribute {
-                let value = java_attr.calculate_value();
-                let change = VehicleTrait::Attribute(vehicle_attribute, value);
-                session.change_vehicle_trait(entity.as_entity(), change);
-            }
-            // Check if this attribute maps to a Bedrock attribute
-            if let Some(geyser_type) = java_attr
-                .attribute_type
-                .to_geyser_type_for_protocol(session.protocol_version())
-            {
-                let value = java_attr.calculate_value() as f32;
-
-                match java_attr.attribute_type {
-                    JavaAttributeType::MaxHealth => {
-                        // Max health needs special handling
-                        // Since 1.18.0, setting max health to 0 or below causes entity death on Bedrock
-                        let max_health = value.max(1.0);
-
-                        // Update entity's max_health
-                        entity.set_max_health(max_health);
-
-                        // Get current health from entity (clamped to new max if needed)
-                        let current_health = entity.health().min(max_health);
-
-                        bedrock_attributes.push(BedrockAttribute::new(
-                            geyser_type
-                                .bedrock_identifier()
-                                .expect("MAX_HEALTH maps to Bedrock HEALTH"),
-                            0.0,
-                            max_health,
-                            current_health.ceil(), // Round up so Bedrock doesn't think entity is dead
-                            max_health,
-                        ));
-                    }
-                    JavaAttributeType::Scale => {
-                        // It's not an attribute on Bedrock
-                        let scale = value.clamp(0.0625, 16.0);
-                        entity.base().set_attribute_scale(scale);
-                        if let Some(player) = entity.as_session_player() {
-                            session.collision_manager().set_scale(scale);
-                            session.collision_manager().move_player_bounding_box(player, player.position());
-                        }
-                        crate::entity::send_dirty_entity_data(session, entity.as_entity());
-                    }
-                    _ => {
-                        // Standard attribute conversion
-                        if let Some(attribute) = BedrockAttribute::from_type(geyser_type, value) {
-                            bedrock_attributes.push(attribute);
-                        }
-                    }
-                }
-            }
+        let cx = entity.cx(session);
+        let mut bedrock = Vec::new();
+        for attribute in packet.attributes {
+            cx.class().update_attribute(cx, &attribute.into(), &mut bedrock);
         }
-
-        // Send attribute update if we have any
-        if !bedrock_attributes.is_empty() {
-            send_update_attributes(session, entity.geyser_id(), &bedrock_attributes);
-        }
+        cx.send_attributes(&bedrock);
     }
 }
 
-/// Send UpdateAttributesPacket to Bedrock client
-fn send_update_attributes(
-    session: &GeyserSession,
-    runtime_id: u64,
-    attributes: &[BedrockAttribute],
-) {
-    use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
-
-    // Convert to Bedrock attribute data format
-    let bedrock_attrs: Vec<AttributeData> = attributes
-        .iter()
-        .map(|attr| AttributeData {
-            name: attr.name.to_string(),
-            minimum: attr.min,
-            maximum: attr.max,
-            value: attr.value,
-            default_minimum: attr.min,
-            default_maximum: attr.max,
-            default_value: attr.default,
-            modifiers: Vec::new(),
-        })
-        .collect();
-
-    let packet = UpdateAttributesPacket {
-        runtime_entity_id: runtime_id,
-        attributes: bedrock_attrs,
-        tick: 0,
-    };
-
-    session.send_packet(&packet);
+impl From<EntityAttribute> for JavaAttribute {
+    fn from(attribute: EntityAttribute) -> Self {
+        let modifiers = attribute.modifiers.into_iter()
+            .map(|modifier| AttributeModifier {
+                amount: modifier.amount,
+                operation: match modifier.operation {
+                    ProtocolModifierOperation::Add => ModifierOperation::Add,
+                    ProtocolModifierOperation::MultiplyBase => ModifierOperation::MultiplyBase,
+                    ProtocolModifierOperation::MultiplyTotal => ModifierOperation::MultiplyTotal,
+                },
+            })
+            .collect();
+        Self {
+            attribute_type: JavaAttributeType::from_registry_id(attribute.attribute_id),
+            base: attribute.value,
+            modifiers,
+        }
+    }
 }
 
 impl JavaUpdateAttributesTranslator {
@@ -452,22 +263,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_attribute_type_parsing() {
-        assert_eq!(
-            JavaAttributeType::from_identifier("minecraft:generic.max_health"),
-            JavaAttributeType::MaxHealth
-        );
-        assert_eq!(
-            JavaAttributeType::from_identifier("generic.movement_speed"),
-            JavaAttributeType::MovementSpeed
-        );
-        assert_eq!(
-            JavaAttributeType::from_identifier("unknown_attr"),
-            JavaAttributeType::Unknown
-        );
-    }
-
-    #[test]
     fn test_attribute_calculation() {
         // Base value only
         let attr = JavaAttribute {
@@ -482,7 +277,6 @@ mod tests {
             attribute_type: JavaAttributeType::MaxHealth,
             base: 20.0,
             modifiers: vec![AttributeModifier {
-                id: uuid::Uuid::nil(),
                 amount: 4.0,
                 operation: ModifierOperation::Add,
             }],
@@ -494,7 +288,6 @@ mod tests {
             attribute_type: JavaAttributeType::MovementSpeed,
             base: 0.1,
             modifiers: vec![AttributeModifier {
-                id: uuid::Uuid::nil(),
                 amount: 0.5, // +50%
                 operation: ModifierOperation::MultiplyBase,
             }],

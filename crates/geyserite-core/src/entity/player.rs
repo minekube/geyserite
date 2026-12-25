@@ -10,16 +10,13 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::AttributeData as BedrockAttribute;
+use bedrock_protocol_rs::packet::AttributeData as BedrockAttributeData;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
-use super::living::{
-    item_to_item_data_with_session, send_armor, send_mob_equipment_main_hand,
-    send_mob_equipment_off_hand, EquipmentSlot,
-};
-use crate::inventory::GeyserItemStack;
+use super::class::{EntityClass, PlayerClass, SessionPlayerClass};
+use super::{EntityDefinition, JavaEntityType, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::{Avatar, Textures};
@@ -29,21 +26,6 @@ use crate::skin::{Avatar, Textures};
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
 
-/// The Java metadata with the layers of the skin that are shown
-pub(crate) const SKIN_LAYERS_METADATA: i32 = 16;
-
-/// What Java assumes until the server tells more
-const NO_SKIN_LAYERS: i8 = 0;
-
-/// Shows only some layers of a skin, like the hat or the jacket. A set bit means that Java shows
-/// the layer. The optional pack of Geyser reads the inverted bits, so that players on other
-/// servers, where nothing is set, have all of them.
-///
-/// Ported from: `AvatarEntity.setSkinVisibility`
-pub(crate) fn show_skin_layers(base: &EntityBase, layers: i8) {
-    let hidden = i32::from(!layers as u8);
-    base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(hidden));
-}
 
 /// Attribute types that can be synced to Bedrock
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -85,8 +67,8 @@ impl AttributeType {
         }
     }
 
-    pub(super) fn to_bedrock(self, data: AttributeData) -> BedrockAttribute {
-        BedrockAttribute {
+    pub(super) fn to_bedrock(self, data: AttributeData) -> BedrockAttributeData {
+        BedrockAttributeData {
             name: self.bedrock_name().to_string(),
             minimum: data.min,
             maximum: data.max,
@@ -113,7 +95,7 @@ impl AttributeType {
             AttributeType::ExperienceLevel => 0.0,
             AttributeType::BlockInteractionRange => 4.5,
             AttributeType::EntityInteractionRange => 3.0,
-            AttributeType::MiningEfficiency => 1.0,
+            AttributeType::MiningEfficiency => 0.0,
             AttributeType::BlockBreakSpeed => 1.0,
             AttributeType::SubmergedMiningSpeed => 0.2,
         }
@@ -141,6 +123,7 @@ impl AttributeData {
             AttributeType::Saturation => Self::new(default, 0.0, 20.0),
             AttributeType::MovementSpeed => Self::new(default, 0.0, 1024.0),
             AttributeType::AttackDamage => Self::new(default, 0.0, 2048.0),
+            // Bedrock usually has at most 16, but plugins can give more
             AttributeType::Absorption => Self::new(default, 0.0, 1024.0),
             _ => Self::new(default, 0.0, default * 2.0),
         }
@@ -152,11 +135,13 @@ pub struct SessionPlayerEntity {
     /// Base entity data
     base: EntityBase,
 
+    class: SessionPlayerClass,
+
     /// Player attributes (health, hunger, etc.)
     pub(super) attributes: RwLock<HashMap<AttributeType, AttributeData>>,
 
     /// The air of the player before the last change
-    last_air_supply: AtomicI32,
+    pub(super) last_air_supply: AtomicI32,
 
     /// Current experience level
     experience_level: AtomicI32,
@@ -186,8 +171,6 @@ pub struct SessionPlayerEntity {
     ///
     /// Ported from: SessionPlayerEntity.lastTickEndVelocity
     last_tick_end_velocity: RwLock<Vec3f>,
-    left_shoulder_parrot: RwLock<Option<u64>>,
-    right_shoulder_parrot: RwLock<Option<u64>>,
 
     /// Skin and cape the server gave this player.
     ///
@@ -251,7 +234,10 @@ impl SessionPlayerEntity {
         );
 
         let base = EntityBase::new(geyser_id);
-        show_skin_layers(&base, NO_SKIN_LAYERS);
+        base.set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(0));
+        base.set_entity_data(entity_data_id::STRUCTURAL_INTEGRITY, EntityDataValue::Int(1));
+        // Java hides all layers of the skin until the server says something else
+        base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0xff));
 
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
@@ -274,9 +260,11 @@ impl SessionPlayerEntity {
         base.set_custom_name_visible_raw(true);
         base.set_nametag_always_show(true);
 
+        base.set_offset(PLAYER_OFFSET);
         Self {
             last_air_supply: AtomicI32::new(base.air_supply_max().into()),
             base,
+            class: SessionPlayerClass::default(),
             attributes: RwLock::new(attributes),
             experience_level: AtomicI32::new(0),
             experience_progress: RwLock::new(0.0),
@@ -286,8 +274,6 @@ impl SessionPlayerEntity {
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
-            left_shoulder_parrot: RwLock::new(None),
-            right_shoulder_parrot: RwLock::new(None),
             textures: RwLock::new(None),
             listed: AtomicBool::new(false),
         }
@@ -316,15 +302,6 @@ impl SessionPlayerEntity {
     /// Get the Java entity ID (convenience method)
     pub fn entity_id(&self) -> i32 {
         self.base.entity_id()
-    }
-
-    pub fn shoulder_parrot(&self, right: bool) -> Option<u64> {
-        if right { *self.right_shoulder_parrot.read() } else { *self.left_shoulder_parrot.read() }
-    }
-
-    pub fn set_shoulder_parrot(&self, right: bool, entity_id: Option<u64>) {
-        if right { *self.right_shoulder_parrot.write() = entity_id; }
-        else { *self.left_shoulder_parrot.write() = entity_id; }
     }
 
     // Health methods
@@ -370,15 +347,6 @@ impl SessionPlayerEntity {
                 attr.current = max_health;
             }
         }
-    }
-
-    /// Create health attribute data for sending to Bedrock
-    pub fn create_health_attribute(&self) -> AttributeData {
-        self.attributes
-            .read()
-            .get(&AttributeType::Health)
-            .copied()
-            .unwrap_or(AttributeData::default_for(AttributeType::Health))
     }
 
     // Hunger/saturation methods
@@ -591,7 +559,8 @@ impl SessionPlayerEntity {
 
     /// Tells the client its size again, which it needs after a respawn since 1.19.40
     pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
-        self.base.mark_metadata_dirty();
+        self.base.set_bounding_box_width(self.base.bounding_box_width());
+        self.base.set_bounding_box_height(self.base.bounding_box_height());
         self.update_bedrock_metadata(session);
     }
 }
@@ -601,42 +570,21 @@ impl Entity for SessionPlayerEntity {
         &self.base
     }
 
+    fn class(&self) -> &dyn EntityClass {
+        &self.class
+    }
+
+    fn definition(&self) -> &'static EntityDefinition {
+        player_definition()
+    }
+
     fn bedrock_offset(&self) -> f32 {
         self.offset()
     }
+}
 
-    fn bedrock_entity_type(&self) -> &str {
-        "minecraft:player"
-    }
-
-    fn set_air_supply(&self, amount: i32) {
-        // Seemingly required to be sent as of Bedrock 1.21. Otherwise, bubbles will appear as empty
-        // Also, this changes how the air bubble graphics/sounds are presented. Breathing on means
-        // sound effects and the bubbles visually pop
-        let last = self.last_air_supply.swap(amount, Ordering::AcqRel);
-        self.base.set_flag(crate::entity::EntityFlag::Breathing, amount >= last);
-        self.base.set_air_supply(amount);
-    }
-
-    fn is_living_entity(&self) -> bool {
-        true
-    }
-
-    fn health(&self) -> f32 {
-        SessionPlayerEntity::health(self)
-    }
-
-    fn max_health(&self) -> f32 {
-        SessionPlayerEntity::max_health(self)
-    }
-
-    fn set_max_health(&self, max_health: f32) {
-        SessionPlayerEntity::set_max_health(self, max_health);
-    }
-
-    fn set_health(&self, health: f32) -> bool {
-        SessionPlayerEntity::set_health(self, health)
-    }
+fn player_definition() -> &'static EntityDefinition {
+    ENTITY_DEFINITIONS.get(JavaEntityType::Player).expect("players are in the table")
 }
 
 /// Player entity - represents another player in the world
@@ -671,20 +619,7 @@ pub struct PlayerEntity {
     /// Ported from: Java's AvatarEntity.scoreVisible
     score_visible: RwLock<bool>,
 
-    /// Current health.
-    ///
-    /// Ported from: Java's `LivingEntity.health` (PlayerEntity extends AvatarEntity
-    /// extends LivingEntity, so other players use the same simple health field
-    /// as mobs, not the session player's richer per-attribute map).
-    health: RwLock<f32>,
-
-    /// Max health.
-    ///
-    /// Ported from: Java's `LivingEntity.maxHealth`.
-    max_health: RwLock<f32>,
-
-    /// What this player wears and holds
-    equipment: RwLock<HashMap<EquipmentSlot, GeyserItemStack>>,
+    class: PlayerClass,
 }
 
 impl PlayerEntity {
@@ -695,34 +630,7 @@ impl PlayerEntity {
         username: Option<String>,
         textures: Option<Arc<Textures>>,
     ) -> Self {
-        let base = EntityBase::new(geyser_id);
-        base.set_uuid(uuid);
-        // Matches Java's `AvatarEntity` constructor (`this.nametag = username`) and
-        // `PlayerEntity`'s (`this.customNameVisible = true`, added by ca842a226 - since
-        // 1.20.60, the nametag doesn't show properly without NAMETAG_ALWAYS_SHOW set).
-        base.set_nametag(username.clone().unwrap_or_default());
-        base.set_custom_name_visible_raw(true);
-        // Matches Java's `PlayerEntity.initializeMetadata()` (called from `Entity`'s
-        // constructor): "Since 1.20.60, the nametag does not show properly if this is not
-        // set". Set directly on the base entity data (bypassing the `Entity::set_custom_name_visible`
-        // trait method, which `AvatarEntity`/`PlayerEntity` no-op for players) - same as Java
-        // writing straight to `dirtyMetadata`/`setNametagAlwaysShow` rather than going through
-        // `setCustomNameVisible`.
-        base.set_nametag_always_show(true);
-        show_skin_layers(&base, NO_SKIN_LAYERS);
-        Self {
-            base,
-            uuid,
-            username: RwLock::new(username),
-            textures: RwLock::new(textures),
-            listed: RwLock::new(false),
-            tab_list_uuid: uuid, // Default to same as entity UUID
-            cached_score: RwLock::new(String::new()),
-            score_visible: RwLock::new(true), // Default to visible like Java
-            health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
-            max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
-            equipment: RwLock::default(),
-        }
+        Self::with_position(geyser_id, uuid, Vec3f::zero(), username, textures)
     }
 
     /// Create with position
@@ -735,13 +643,14 @@ impl PlayerEntity {
     ) -> Self {
         let base = EntityBase::with_position(geyser_id, position);
         base.set_uuid(uuid);
+        base.set_offset(PLAYER_OFFSET);
         base.set_nametag(username.clone().unwrap_or_default());
+        // Since 1.20.60 the name of a player is not shown right without these
         base.set_custom_name_visible_raw(true);
-        // See `PlayerEntity::new()` above - matches Java's `PlayerEntity.initializeMetadata()`.
         base.set_nametag_always_show(true);
-        show_skin_layers(&base, NO_SKIN_LAYERS);
         Self {
             base,
+            class: PlayerClass::default(),
             uuid,
             username: RwLock::new(username),
             textures: RwLock::new(textures),
@@ -749,9 +658,6 @@ impl PlayerEntity {
             tab_list_uuid: uuid,
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true),
-            health: RwLock::new(1.0), // Matches Java: default before any entity metadata is sent
-            max_health: RwLock::new(20.0), // Matches Java: default if no attribute is given
-            equipment: RwLock::default(),
         }
     }
 
@@ -784,6 +690,22 @@ impl PlayerEntity {
         *self.listed.write() = listed;
     }
 
+    /// The same entity is used again when the player comes back, so nothing may stay behind.
+    /// The text below the name stays: the scoreboard sends it only when it changes.
+    ///
+    /// Ported from: `PlayerEntity.resetMetadata`
+    pub fn reset(&self) {
+        self.base.reset_entity_data();
+        self.base.set_nametag(self.username().unwrap_or_default());
+        self.base.set_nametag_always_show(true);
+
+        self.set_score_visible(true);
+        let score = self.cached_score();
+        if !score.is_empty() {
+            self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(score));
+        }
+    }
+
     /// Get the UUID used for the tab list
     pub fn tab_list_uuid(&self) -> uuid::Uuid {
         self.tab_list_uuid
@@ -796,11 +718,6 @@ impl PlayerEntity {
     /// This spawns the player entity in the world if they exist in the entity cache.
     /// The player must have been added to the cache first via player list update.
     pub fn send_player(self: &Arc<Self>, session: &GeyserSession) {
-        use bedrock_protocol_rs::packet::{
-            Ability, AbilityLayer, AbilityLayerType, AddPlayerPacket, UpdateAbilitiesPacket,
-            BUILD_PLATFORM_UNKNOWN,
-        };
-
         // A second body of the session's own player isn't in the cache of the other players
         let known = self.uuid == session.player_entity().base().uuid()
             || session.entity_cache().read().get_player_entity(&self.uuid).is_some();
@@ -809,56 +726,7 @@ impl PlayerEntity {
             return;
         }
 
-        let entity: Arc<dyn Entity> = self.clone();
-        if !session.spawn_entity(&entity) {
-            return;
-        }
-
-        // The client shows no other player as a visitor if it knows the abilities
-        let mut abilities = AbilityLayer { layer_type: AbilityLayerType::Base, ..Default::default() };
-        for &ability in Ability::ALL {
-            abilities.set_ability(ability, true, true);
-        }
-
-        // No offset applied here, matching Java's AvatarEntity#addPlayerPacket comment.
-        let position = super::base::spawn_position(session, self.base.position());
-        let motion = self.base.motion();
-        session.send_packet(&AddPlayerPacket {
-            uuid: self.uuid,
-            username: self.username().unwrap_or_else(|| "Player".to_string()),
-            runtime_entity_id: self.geyser_id(),
-            platform_chat_id: String::new(),
-            position: (position.x, position.y, position.z),
-            motion: (motion.x, motion.y, motion.z),
-            rotation: (self.base.pitch(), self.base.yaw(), self.base.head_yaw()),
-            hand: item_to_item_data_with_session(session, &self.item_in(EquipmentSlot::MainHand)),
-            game_type: Default::default(),
-            metadata: self.base.build_dirty_entity_data(),
-            properties: Default::default(),
-            abilities: UpdateAbilitiesPacket::new(self.geyser_id() as i64).add_layer(abilities),
-            entity_links: Vec::new(),
-            passenger_of_block_arguments: None,
-            device_id: String::new(),
-            build_platform: BUILD_PLATFORM_UNKNOWN,
-        });
-    }
-
-    /// Bedrock has the position of players at the height of their eyes, except when they spawn.
-    fn send_position(&self, session: &GeyserSession, teleported: bool) {
-        let position = self.base.position();
-        session.send_packet(&build_move_player_packet(
-            self.geyser_id(),
-            Vec3f::new(position.x, position.y + PLAYER_OFFSET, position.z),
-            self.base.pitch(),
-            self.base.yaw(),
-            self.base.head_yaw(),
-            self.base.is_on_ground(),
-            teleported,
-        ));
-    }
-
-    fn item_in(&self, slot: EquipmentSlot) -> GeyserItemStack {
-        self.equipment.read().get(&slot).cloned().unwrap_or(GeyserItemStack::EMPTY)
+        session.spawn_entity(&(self.clone() as Arc<dyn Entity>));
     }
 
     /// Set position
@@ -953,41 +821,6 @@ impl PlayerEntity {
             .set_entity_data(entity_data_id::SCORE, EntityDataValue::String(value));
     }
 
-    /// Get current health
-    pub fn health(&self) -> f32 {
-        *self.health.read()
-    }
-
-    /// Get max health
-    pub fn max_health(&self) -> f32 {
-        *self.max_health.read()
-    }
-
-    /// Set max health.
-    ///
-    /// Matches Java `LivingEntity.setMaxHealth()`: since 1.18.0, setting max health
-    /// to 0 or below kills the entity on Bedrock, so it's clamped to a minimum of 1.0.
-    pub fn set_max_health(&self, max_health: f32) {
-        let clamped = max_health.max(1.0);
-        *self.max_health.write() = clamped;
-    }
-
-    /// Set current health.
-    ///
-    /// Matches Java: `LivingEntity.setHealth(FloatEntityMetadata)` - clamps health to
-    /// >= 0, and if it exceeds the current max health, raises max health to match.
-    /// Returns true if the stored health value actually changed.
-    pub fn set_health(&self, health: f32) -> bool {
-        let max = self.max_health();
-        let clamped = health.max(0.0);
-        let mut h = self.health.write();
-        let changed = *h != clamped;
-        *h = clamped;
-        if clamped > max {
-            *self.max_health.write() = clamped;
-        }
-        changed
-    }
 }
 
 impl Entity for PlayerEntity {
@@ -995,67 +828,20 @@ impl Entity for PlayerEntity {
         &self.base
     }
 
-    fn as_player(self: Arc<Self>) -> Option<Arc<PlayerEntity>> {
+    fn class(&self) -> &dyn EntityClass {
+        &self.class
+    }
+
+    fn definition(&self) -> &'static EntityDefinition {
+        player_definition()
+    }
+
+    fn as_player(&self) -> Option<&PlayerEntity> {
         Some(self)
     }
 
-
-    fn set_equipment_slot(&self, slot: EquipmentSlot, item: GeyserItemStack) -> bool {
-        self.equipment.write().insert(slot, item);
-        true
-    }
-
-    fn equipment_item(&self, slot: EquipmentSlot) -> GeyserItemStack {
-        self.item_in(slot)
-    }
-
-    fn update_armor(&self, session: &GeyserSession) {
-        if self.base.is_valid() {
-            send_armor(session, self.geyser_id(), |slot| self.item_in(slot));
-        }
-    }
-
-    fn update_main_hand(&self, session: &GeyserSession) {
-        if self.base.is_valid() {
-            let item = self.item_in(EquipmentSlot::MainHand);
-            send_mob_equipment_main_hand(session, self.geyser_id(), &item);
-        }
-    }
-
-    fn update_off_hand(&self, session: &GeyserSession) {
-        if self.base.is_valid() {
-            let item = self.item_in(EquipmentSlot::OffHand);
-            send_mob_equipment_off_hand(session, self.geyser_id(), &item);
-        }
-    }
-
-    fn bedrock_entity_type(&self) -> &str {
-        "minecraft:player"
-    }
-
-    fn is_living_entity(&self) -> bool {
-        true
-    }
-
-    /// The same entity is used again when the player comes back, so nothing may stay behind.
-    /// The text below the name stays: the scoreboard sends it only when it changes.
-    ///
-    /// Ported from: `PlayerEntity.despawnEntity`
-    fn despawn(&self) {
-        use bedrock_protocol_rs::types::EntityDataValue;
-
-        self.base.set_valid(false);
-        self.base.reset_entity_data();
-        self.equipment.write().clear();
-        self.base.set_nametag(self.username().unwrap_or_default());
-        self.base.set_nametag_always_show(true);
-        show_skin_layers(&self.base, NO_SKIN_LAYERS);
-
-        self.set_score_visible(true);
-        let score = self.cached_score();
-        if !score.is_empty() {
-            self.base.set_entity_data(entity_data_id::SCORE, EntityDataValue::String(score));
-        }
+    fn as_player_arc(self: Arc<Self>) -> Option<Arc<PlayerEntity>> {
+        Some(self)
     }
 
     /// Override team_identifier for players to return the username
@@ -1099,80 +885,6 @@ impl Entity for PlayerEntity {
         PlayerEntity::apply_score_visibility(self, show);
     }
 
-    fn health(&self) -> f32 {
-        PlayerEntity::health(self)
-    }
-
-    fn max_health(&self) -> f32 {
-        PlayerEntity::max_health(self)
-    }
-
-    fn set_max_health(&self, max_health: f32) {
-        PlayerEntity::set_max_health(self, max_health);
-    }
-
-    fn set_health(&self, health: f32) -> bool {
-        PlayerEntity::set_health(self, health)
-    }
-
-    /// The player entity already lerps client-side on Bedrock.
-    ///
-    /// Ported from: Java's `AvatarEntity.shouldLerp()` ("The player entity already lerps
-    /// client-sided on bedrock"). Not consulted by `move_absolute`/`move_relative` below
-    /// (those unconditionally send `MovePlayerPacket`, matching Java's `moveAbsoluteRaw`/
-    /// `moveRelativeRaw` - the methods `AvatarEntity` actually overrides), kept for
-    /// documentation parity with Java and in case a future caller checks it directly.
-    fn should_lerp(&self) -> bool {
-        false
-    }
-
-    /// Ported from: `AvatarEntity.moveAbsoluteRaw`
-    fn move_absolute(
-        &self,
-        position: Vec3f,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        teleported: bool,
-        session: &GeyserSession,
-    ) {
-        self.base.move_absolute_raw(position, yaw, pitch, head_yaw, on_ground, teleported);
-        self.send_position(session, teleported);
-        if teleported {
-            // As of 1.19.0, head yaw seems to be ignored during teleports
-            self.send_position(session, false);
-        }
-    }
-
-    /// Ported from: `AvatarEntity.moveRelativeRaw`
-    fn move_relative(
-        &self,
-        delta_x: f64,
-        delta_y: f64,
-        delta_z: f64,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        session: &GeyserSession,
-    ) {
-        self.base.move_relative_raw(delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground);
-        self.send_position(session, false);
-    }
-
-    /// Ported from: `Entity.teleport`
-    fn teleport(
-        &self,
-        session: &GeyserSession,
-        position: vek::Vec3<f32>,
-        yaw: f32,
-        pitch: f32,
-        on_ground: bool,
-    ) {
-        let position = Vec3f::new(position.x, position.y, position.z);
-        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
-    }
 }
 
 /// Builds the `MovePlayerPacket` for another player or a placed head. Split out as a pure function (no `&GeyserSession` dependency) so the
@@ -1217,84 +929,10 @@ pub(crate) fn build_move_player_packet(
 }
 
 #[cfg(test)]
-mod player_health_tests {
-    use super::*;
-    use crate::entity::base::Entity;
-
-    /// Regression test: `PlayerEntity` (representing OTHER players, not the
-    /// session's own player) previously had no health/max_health storage at all
-    /// and relied entirely on the base `Entity` trait's no-op defaults. Since
-    /// `is_living_entity()` is true for `PlayerEntity`, `JavaSetEntityDataTranslator`
-    /// would unconditionally build and send an `UpdateAttributesPacket` using
-    /// `entity.health()`/`entity.max_health()` whenever health metadata arrived for
-    /// another player - which always returned 0.0/0.0, making every other player
-    /// appear to have near-zero health on the Bedrock client regardless of their
-    /// actual health.
-    #[test]
-    fn test_other_player_health_is_tracked() {
-        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-
-        assert_eq!(player.health(), 1.0, "default health before any metadata");
-        assert_eq!(player.max_health(), 20.0, "default max health");
-
-        let as_dyn: &dyn Entity = &player;
-        let changed = as_dyn.set_health(18.0);
-        assert!(changed);
-        assert_eq!(
-            as_dyn.health(),
-            18.0,
-            "other players' health must actually be stored, not silently dropped"
-        );
-        assert_eq!(player.health(), 18.0);
-
-        // Health exceeding max bumps max, matching Java's LivingEntity.setHealth()
-        as_dyn.set_health(25.0);
-        assert_eq!(player.health(), 25.0);
-        assert_eq!(player.max_health(), 25.0);
-    }
-
-    #[test]
-    fn test_other_player_set_max_health_floor() {
-        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        // Matches Java: setting max health to 0 or below kills the entity on
-        // Bedrock since 1.18.0, so it's clamped to a minimum of 1.0.
-        player.set_max_health(0.0);
-        assert_eq!(player.max_health(), 1.0);
-        player.set_max_health(-5.0);
-        assert_eq!(player.max_health(), 1.0);
-    }
-}
-
-#[cfg(test)]
-mod player_movement_tests {
-    //! Regression tests for the dead-dispatch bug fixed alongside these tests:
-    //! `PlayerEntity` (other players) previously had no `move_absolute`/`move_relative`/
-    //! `should_lerp` overrides at all, so calls through `&dyn Entity` (the only way the
-    //! live translators in `crate::translator::protocol::java::{move_entity_pos,
-    //! move_entity_pos_rot, entity_position_sync}` ever reach an entity) silently used the
-    //! base `Entity` trait's defaults - which only mutate stored position/rotation and send
-    //! no packet at all - instead of Java's `AvatarEntity.moveAbsoluteRaw`/`moveRelativeRaw`
-    //! (which send `MovePlayerPacket`). Other players would stop moving on the Bedrock
-    //! client after their initial spawn packet. Same architectural gap PR #71 fixed for
-    //! `BlockCollision`'s per-box hook, here manifesting as a missing per-type override on
-    //! a composed-into-nothing leaf `Entity` impl rather than a composition delegation bug.
-    use super::*;
-    use crate::entity::base::Entity;
+mod move_player_packet_tests {
     use bedrock_protocol_rs::packet::{MoveMode, TeleportationCause};
 
-    /// Proves `PlayerEntity`'s `should_lerp` override is actually reached via `&dyn Entity`
-    /// dispatch, not the base `Entity` trait default (`true`) - the same dispatch mechanism
-    /// `move_absolute`/`move_relative` rely on below.
-    #[test]
-    fn test_other_player_should_lerp_overrides_dyn_entity_default() {
-        let player = PlayerEntity::new(1, uuid::Uuid::nil(), Some("Alex".to_string()), None);
-        let as_dyn: &dyn Entity = &player;
-        assert!(
-            !as_dyn.should_lerp(),
-            "PlayerEntity must override should_lerp() to false via &dyn Entity dispatch, \
-             matching Java's AvatarEntity.shouldLerp() - the base Entity trait default is true"
-        );
-    }
+    use super::*;
 
     /// A teleporting absolute move must use `MoveMode::Teleport` with
     /// `TeleportationCause::Behavior`, matching Java's `moveAbsoluteRaw`:
@@ -1481,7 +1119,7 @@ mod player_nametag_tests {
         assert_eq!(
             player
                 .base()
-                .build_dirty_entity_data()
+                .take_entity_data()
                 .entries
                 .get(&entity_data_id::SCORE)
                 .cloned(),
@@ -1500,7 +1138,7 @@ mod player_nametag_tests {
         assert_eq!(
             player
                 .base()
-                .build_dirty_entity_data()
+                .take_entity_data()
                 .entries
                 .get(&entity_data_id::SCORE)
                 .cloned(),
@@ -1512,7 +1150,7 @@ mod player_nametag_tests {
         assert_eq!(
             player
                 .base()
-                .build_dirty_entity_data()
+                .take_entity_data()
                 .entries
                 .get(&entity_data_id::SCORE)
                 .cloned(),

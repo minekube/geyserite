@@ -10,9 +10,10 @@ use bedrock_protocol_rs::packet::{
     AuthPayload, AuthType, LoginPacket, NetworkSettingsPacket, PacketCompressionAlgorithm, PlayStatus, PlayStatusPacket,
     RequestNetworkSettingsPacket, ServerToClientHandshakePacket,
 };
-use geyserite_api::{EventBus, SessionInitializeEvent};
+use geyserite_api::{DefineNetworkChannelsState, EventBus, SessionInitializeEvent};
 use tracing::{debug, info, warn};
 
+use super::api::define_network_channels;
 use super::handler::{LoginState, PacketHandler, PacketResult};
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
 use super::resource_packs::PackTransfer;
@@ -72,7 +73,7 @@ impl PacketHandler {
         let level = u32::try_from(level).unwrap_or(DEFAULT_COMPRESSION_LEVEL);
         if let Err(error) = self.session.send_settings_and_enable_compression(&settings, level).await {
             debug!("Failed to send the network settings: {}", runtime_detail(&error));
-            return PacketResult::Disconnect;
+            return PacketResult::Failed;
         }
         self.network_settings_requested = true;
         self.state = LoginState::WaitingForLogin;
@@ -132,6 +133,7 @@ impl PacketHandler {
             // Fired here, as we now know the client data
             let mut event = SessionInitializeEvent::new(Box::new(SessionConnection::new(session.clone())));
             geyser.event_bus().fire(&mut event);
+            define_network_channels(&session, DefineNetworkChannelsState::Initialized);
         }
 
         session.send_packet(&PlayStatusPacket { status: PlayStatus::LoginSuccess });

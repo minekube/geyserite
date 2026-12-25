@@ -1,77 +1,55 @@
-//! Bedrock set difficulty translator
+//! Lets operators change the difficulty in the settings of the client
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetDifficultyTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetDifficultyTranslator.java
-//!
-//! Handles difficulty changes from Bedrock clients (operators only).
-//! The player must have operator permission level >= 2 to change the difficulty.
 
 use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
+use crate::session::cache::Difficulty;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Translator for Bedrock set difficulty packets
 pub struct BedrockSetDifficultyTranslator;
 
 impl PacketTranslator<SetDifficultyPacket> for BedrockSetDifficultyTranslator {
     fn translate(&self, session: &GeyserSession, packet: SetDifficultyPacket) {
-        // Check if player has operator permission level >= 2
-        // Required to change server difficulty
-        if session.op_permission_level() < 2 {
-            tracing::debug!(
-                "Player tried to change difficulty but has insufficient permissions (op level: {})",
-                session.op_permission_level()
-            );
-            return;
+        let difficulty = packet.difficulty as i32;
+        if session.op_permission_level() >= 2 && difficulty != session.world_cache().difficulty().to_id() {
+            // Java starts from the first one again after the last one
+            let name = format!("{:?}", Difficulty::from_id(difficulty.rem_euclid(4))).to_lowercase();
+            session.send_command(&format!("difficulty {name}"));
         }
-
-        // Get current difficulty from world cache
-        let current_difficulty = session.world_cache().difficulty() as i32;
-        let new_difficulty = packet.difficulty as i32;
-
-        // Only send if difficulty is different
-        if current_difficulty != new_difficulty {
-            // Send difficulty change command to Java server
-            // Using command instead of packet because it works with all server types
-            let difficulty_name = match new_difficulty {
-                0 => "peaceful",
-                1 => "easy",
-                2 => "normal",
-                3 => "hard",
-                _ => "normal",
-            };
-
-            session.send_command(&format!("difficulty {}", difficulty_name));
-            tracing::debug!("Sent difficulty change command: {}", difficulty_name);
-        } else {
-            tracing::trace!(
-                "Difficulty unchanged (current: {}, requested: {})",
-                current_difficulty,
-                new_difficulty
-            );
-        }
-    }
-}
-
-impl BedrockSetDifficultyTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for BedrockSetDifficultyTranslator {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
+    use geyserite_protocol_java::MinecraftPacket;
+
     use super::*;
 
-    #[test]
-    fn test_set_difficulty_translator_exists() {
-        let _translator = BedrockSetDifficultyTranslator::new();
+    /// The commands that the server got since the last call
+    pub fn sent_commands(session: &GeyserSession) -> Vec<String> {
+        std::mem::take(&mut *session.sent_java_packets.lock())
+            .into_iter()
+            .map(|(_, mut data)| ServerboundChatCommandSignedPacket::deserialize(&mut data).unwrap().command)
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn only_operators_change_the_difficulty() {
+        let session = GeyserSession::for_test().await;
+        session.world_cache().set_difficulty(Difficulty::Normal);
+        let change = |difficulty| {
+            BedrockSetDifficultyTranslator.translate(&session, SetDifficultyPacket { difficulty });
+            sent_commands(&session)
+        };
+        assert!(change(3).is_empty());
+
+        session.set_op_permission_level(2);
+        assert_eq!(change(3), ["difficulty hard"]);
+        assert_eq!(change(4), ["difficulty peaceful"]);
+        assert!(change(2).is_empty());
     }
 }

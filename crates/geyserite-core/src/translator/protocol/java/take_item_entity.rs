@@ -1,114 +1,25 @@
-//! Java take item entity translator
+//! Items and experience orbs that fly to who picks them up
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaTakeItemEntityTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaTakeItemEntityTranslator.java
-//!
-//! This packet is called whenever a player picks up an item or experience orb.
-//! - Java uses this for item entities, experience orbs, and arrows
-//! - Bedrock uses it for arrows and item entities, but uses LevelEvent for experience orbs
 
+use bedrock_protocol_rs::packet::{level_events, LevelEventPacket, TakeItemEntityPacket};
+pub use geyserite_protocol_java::packets::ClientboundTakeItemEntityPacket;
+
+use crate::entity::class::ExpOrbEntity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-// Re-export protocol packet for java_handler
-pub use geyserite_protocol_java::packets::ClientboundTakeItemEntityPacket;
-
-/// Translator for Java take item entity packets
 pub struct JavaTakeItemEntityTranslator;
 
 impl PacketTranslator<ClientboundTakeItemEntityPacket> for JavaTakeItemEntityTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundTakeItemEntityPacket) {
-        // Get the collected entity (includes session player check)
-        let collected = match session.get_entity_by_java_id(packet.collected_entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::trace!(
-                    "TakeItemEntity for unknown collected entity {}",
-                    packet.collected_entity_id
-                );
-                return;
-            }
-        };
-
-        // Get the collector entity (includes session player check)
-        let collector = match session.get_entity_by_java_id(packet.collector_entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::trace!(
-                    "TakeItemEntity for unknown collector entity {}",
-                    packet.collector_entity_id
-                );
-                return;
-            }
-        };
-
-        let collected_geyser_id = collected.geyser_id();
-        let collector_geyser_id = collector.geyser_id();
-        let collected_position = collected.position();
-
-        // Check if this is an experience orb pickup
-        // ExpOrbEntity returns "minecraft:xp_orb" from bedrock_entity_type()
-        let is_exp_orb = collected.bedrock_entity_type() == "minecraft:xp_orb";
-
-        if is_exp_orb {
-            // Experience orb pickup - play the sound via LevelEvent
-            send_xp_pickup_sound(session, collected_position);
+        let Some(collected) = session.get_entity_by_java_id(packet.collected_entity_id) else { return };
+        let Some(collector) = session.get_entity_by_java_id(packet.collector_entity_id) else { return };
+        if collected.class().is::<ExpOrbEntity>() {
+            let sound = level_events::SOUND_EXPERIENCE_ORB_PICKUP;
+            session.send_packet(&LevelEventPacket::new(sound, collected.bedrock_position().into(), 0));
         } else {
-            // Item pickup - send the visual pickup packet
-            send_take_item_packet(session, collector_geyser_id, collected_geyser_id);
+            session.send_packet(&TakeItemEntityPacket::new(collected.geyser_id(), collector.geyser_id()));
         }
-    }
-}
-
-/// Send experience orb pickup sound via LevelEvent
-fn send_xp_pickup_sound(session: &GeyserSession, position: crate::entity::Vec3f) {
-    use bedrock_protocol_rs::packet::{LevelEventPacket, level_events};
-    use bedrock_protocol_rs::types::Vector3f;
-
-    let packet = LevelEventPacket::new(
-        level_events::SOUND_EXPERIENCE_ORB_PICKUP,
-        Vector3f::new(position.x, position.y, position.z),
-        0,
-    );
-
-    session.send_packet(&packet);
-}
-
-/// Send the visual item pickup packet
-fn send_take_item_packet(session: &GeyserSession, collector_id: u64, item_id: u64) {
-    use bedrock_protocol_rs::packet::TakeItemEntityPacket;
-
-    let packet = TakeItemEntityPacket::new(item_id, collector_id);
-
-    session.send_packet(&packet);
-}
-
-impl JavaTakeItemEntityTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaTakeItemEntityTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundTakeItemEntityPacket {
-            collected_entity_id: 100,
-            collector_entity_id: 1,
-            item_count: 5,
-        };
-
-        assert_eq!(packet.collected_entity_id, 100);
-        assert_eq!(packet.collector_entity_id, 1);
-        assert_eq!(packet.item_count, 5);
     }
 }

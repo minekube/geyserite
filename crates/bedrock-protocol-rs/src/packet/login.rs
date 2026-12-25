@@ -23,6 +23,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::Codec;
 
 /// Authentication type for the player.
 ///
@@ -188,29 +189,7 @@ impl VersionedPacket for LoginPacket {
         // Protocol version (big-endian i32)
         buf.put_i32(self.protocol_version);
 
-        // Convert auth payload to JSON string
-        let auth_json = if version >= V818_PROTOCOL_VERSION {
-            write_auth_jwt_v818(&self.auth_payload)?
-        } else {
-            write_auth_jwt_v291(&self.auth_payload)?
-        };
-
-        let auth_bytes = auth_json.as_bytes();
-        let client_bytes = self.client_data_jwt.as_bytes();
-        let payload_length = 4 + auth_bytes.len() + 4 + client_bytes.len();
-
-        // Write payload length as unsigned VarInt
-        buf.write_unsigned_var_int(payload_length as u32);
-
-        // Auth chain data (little-endian i32 length + string)
-        buf.put_i32_le(auth_bytes.len() as i32);
-        buf.extend_from_slice(auth_bytes);
-
-        // Client data JWT (little-endian i32 length + string)
-        buf.put_i32_le(client_bytes.len() as i32);
-        buf.extend_from_slice(client_bytes);
-
-        Ok(())
+        write_jwts(&self.auth_payload, &self.client_data_jwt, buf, version)
     }
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
@@ -220,26 +199,53 @@ impl VersionedPacket for LoginPacket {
         }
         let protocol_version = buf.get_i32();
 
-        // Payload length
-        let payload_length = buf.read_unsigned_var_int()? as usize;
-        if buf.remaining() < payload_length {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-
-        let mut jwts = buf.split_to(payload_length);
-        let auth_json = read_bounded(&mut jwts, MAX_AUTH_PAYLOAD_LENGTH, "Auth payload")?;
-        let auth_payload = if version >= V818_PROTOCOL_VERSION {
-            read_auth_jwt_v818(&auth_json)?
-        } else {
-            read_auth_jwt_v291(&auth_json)?
-        };
-        let client_data_jwt = read_bounded(&mut jwts, MAX_CLIENT_JWT_LENGTH, "Client data")?;
+        let (auth_payload, client_data_jwt) = read_jwts(buf, version)?;
 
         Ok(Self {
             protocol_version,
             auth_payload,
             client_data_jwt,
         })
+    }
+}
+
+fn write_jwts(auth_payload: &AuthPayload, client_data_jwt: &str, buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+    let auth_json = if version >= V818_PROTOCOL_VERSION {
+        write_auth_jwt_v818(auth_payload)?
+    } else {
+        write_auth_jwt_v291(auth_payload)?
+    };
+    buf.write_unsigned_var_int((4 + auth_json.len() + 4 + client_data_jwt.len()) as u32);
+    for jwt in [&auth_json, client_data_jwt] {
+        buf.put_i32_le(jwt.len() as i32);
+        buf.extend_from_slice(jwt.as_bytes());
+    }
+    Ok(())
+}
+
+fn read_jwts(buf: &mut Bytes, version: i32) -> Result<(AuthPayload, String), ProtocolError> {
+    let payload_length = buf.read_unsigned_var_int()? as usize;
+    if buf.remaining() < payload_length {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let mut jwts = buf.split_to(payload_length);
+    let auth_json = read_bounded(&mut jwts, MAX_AUTH_PAYLOAD_LENGTH, "Auth payload")?;
+    let auth_payload = if version >= V818_PROTOCOL_VERSION {
+        read_auth_jwt_v818(&auth_json)?
+    } else {
+        read_auth_jwt_v291(&auth_json)?
+    };
+    Ok((auth_payload, read_bounded(&mut jwts, MAX_CLIENT_JWT_LENGTH, "Client data")?))
+}
+
+/// The rest of a login after the version, which is all that a [`SubClientLoginPacket`](super::SubClientLoginPacket) has
+pub(super) struct Jwts;
+impl Codec<(AuthPayload, String)> for Jwts {
+    fn write((auth_payload, client_data_jwt): &(AuthPayload, String), buf: &mut BytesMut, version: i32) -> Result<(), ProtocolError> {
+        write_jwts(auth_payload, client_data_jwt, buf, version)
+    }
+    fn read(buf: &mut Bytes, version: i32) -> Result<(AuthPayload, String), ProtocolError> {
+        read_jwts(buf, version)
     }
 }
 

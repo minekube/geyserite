@@ -26,6 +26,7 @@ use crate::bootstrap::GeyserBootstrap;
 use crate::command::CommandRegistry;
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
+use crate::entity::class::projectile::DANGEROUS_SKULL;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
 use crate::event::{GeyserEventBus, GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent};
 use crate::extension::GeyserExtensionManager;
@@ -112,11 +113,19 @@ struct Running {
 
 fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
     let entity_definitions = BedrockEntityDefinitionRegistry::new();
-    for definition in ENTITY_DEFINITIONS.values() {
-        let identifier = Identifier::parse(definition.identifier).expect("static vanilla entity identifier is valid");
-        // Several Java entities share one Bedrock entity, for example boats. The registry only
-        // needs the definition once.
-        let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
+    // Several types of Java are the same entity on Bedrock, like all boats. Only one of them can
+    // have properties.
+    let (with_properties, others): (Vec<_>, Vec<_>) =
+        ENTITY_DEFINITIONS.values().partition(|definition| !definition.properties.is_empty());
+    let vanilla = with_properties
+        .into_iter()
+        .chain(others)
+        .map(|definition| (definition.identifier, definition.properties.clone()))
+        // This is only a metadata type in Java
+        .chain([(DANGEROUS_SKULL, Vec::new())]);
+    for (identifier, properties) in vanilla {
+        let identifier = Identifier::parse(identifier).expect("static vanilla entity identifier is valid");
+        let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, properties));
     }
     entity_definitions
 }
@@ -251,8 +260,8 @@ impl Geyser {
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for protocol in [924, 944, 975, 1001, 2168, 2169] {
-                custom_content::populate(&self.custom_item_registry, protocol);
+            for version in crate::network::SUPPORTED_PROTOCOLS {
+                custom_content::populate(&self.custom_item_registry, version.protocol);
             }
         }
 

@@ -106,6 +106,13 @@ mod tests {
         }
         fn disconnect(&self, _reason: &str) {}
         fn send_message(&self, _message: &str) {}
+        fn camera(&self) -> &dyn crate::CameraData {
+            unreachable!("no test needs the camera")
+        }
+
+        fn network(&self) -> &dyn crate::network::Network {
+            unimplemented!("these events send nothing")
+        }
     }
 
     #[test]
