@@ -212,7 +212,7 @@ fn batch_benchmark(c: &mut Criterion) {
                 buf.freeze()
             })
             .collect();
-        let mut codec = PacketCodec::new();
+        let codec = PacketCodec::new();
         let batch = codec.encode_batch(&packets).unwrap();
         group.throughput(Throughput::Bytes(packets.iter().map(|packet| packet.len() as u64).sum()));
         group.bench_function(format!("{name}_encode"), |b| b.iter(|| codec.encode_batch(black_box(&packets))));

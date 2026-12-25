@@ -11,8 +11,7 @@ use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
 use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::{BufMut, Bytes, BytesMut};
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
-use rak_rs::client::Client;
-use rak_rs::protocol::reliability::Reliability;
+use rak_rs::{Client, Reliability};
 
 const ARGUMENT: &str = "--peer-of-port";
 
@@ -97,23 +96,22 @@ pub fn run(port: u16) {
 }
 
 async fn client(port: u16, playing: Arc<AtomicBool>) {
-    let mut client = Client::new(11, 1400);
-    client.connect(format!("127.0.0.1:{port}").as_str()).await.expect("the client connects");
+    let server = SocketAddr::from(([127, 0, 0, 1], port));
+    let connection = Client::default().connect(server).await.expect("the client connects");
     let mut interval = tokio::time::interval(Duration::from_millis(50));
     let mut tick = 0;
     loop {
         tokio::select! {
-            packet = client.recv() => if packet.is_err() { return },
+            packet = connection.recv() => if packet.is_none() { return },
             _ = interval.tick() => if playing.load(Ordering::Relaxed) {
                 tick += 1;
-                let input = player_input(tick);
-                client.send_immediate(&input, Reliability::ReliableOrd, 0).await.expect("the client is connected");
+                connection.send(player_input(tick), Reliability::ReliableOrdered).expect("the client is connected");
             },
         }
     }
 }
 
-fn player_input(tick: u64) -> Vec<u8> {
+fn player_input(tick: u64) -> Bytes {
     let mut body = BytesMut::new();
     body.write_unsigned_var_int(PlayerAuthInputPacket::packet_id());
     body.extend_from_slice(&player_input_body(tick));
@@ -121,7 +119,7 @@ fn player_input(tick: u64) -> Vec<u8> {
     batch.put_u8(0xFE);
     batch.write_unsigned_var_int(body.len() as u32);
     batch.extend_from_slice(&body);
-    batch.to_vec()
+    batch.freeze()
 }
 
 /// The player runs in circles on the surface

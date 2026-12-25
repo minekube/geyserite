@@ -1,156 +1,157 @@
-//! Server listener for accepting Bedrock client connections
+//! Accepts Bedrock clients over RakNet.
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/BedrockPong.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-connection/src/main/java/org/cloudburstmc/protocol/bedrock/BedrockPong.java
 
 use std::net::SocketAddr;
 
-use rak_rs::mcpe::motd::{Gamemode, Motd};
-use rak_rs::Listener as RakListener;
-use tracing::{debug, info};
+use rak_rs::{ListenerConfig, ServerHandler};
 
-use super::connection::Connection;
-use super::error::ConnectionError;
+use super::nethernet::ServerStatus;
+use super::{Connection, ConnectionError};
 
-/// Server listener that accepts incoming Bedrock connections
-///
-/// Wraps rak-rs Listener with Bedrock-specific configuration.
+/// How a RakNet server works and what it says about itself.
+pub struct RakNetConfig {
+    pub transport: ListenerConfig,
+    /// The port clients are told to join, which port forwarding can change. 0 for the one it listens on.
+    pub broadcast_port: u16,
+    /// Answers a ping of this client. Must not block, like `accepts`.
+    pub status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
+    /// Whether a client may connect: the address that sends, which can be a proxy, and the client's.
+    pub accepts: Box<dyn Fn(SocketAddr, SocketAddr) -> bool + Send + Sync>,
+}
+
+/// Accepts Bedrock clients over RakNet from when it is bound until it is closed or dropped.
 pub struct Listener {
-    /// The underlying RakNet listener
-    inner: RakListener,
-    /// Server address
-    address: SocketAddr,
-    /// Whether the listener has started
-    started: bool,
+    inner: rak_rs::Listener,
 }
 
 impl Listener {
-    /// Bind a new listener to the specified address
+    pub async fn bind(address: SocketAddr, config: RakNetConfig) -> Result<Self, ConnectionError> {
+        let RakNetConfig { transport, broadcast_port, status, accepts } = config;
+        let broadcast_port = if broadcast_port == 0 { address.port() } else { broadcast_port };
+        let handler = Handler { broadcast_port, status, accepts };
+        Ok(Self { inner: rak_rs::Listener::bind(address, transport, handler).await? })
+    }
+
+    /// The next client whose handshake is over.
     ///
-    /// This creates the listener but does not start accepting connections yet.
-    /// Call `start()` to begin accepting connections.
-    pub async fn bind(address: &str) -> Result<Self, ConnectionError> {
-        let addr: SocketAddr = address
-            .parse()
-            .map_err(|e| ConnectionError::InvalidAddress(format!("{address}: {e}")))?;
-
-        Self::bind_addr(addr).await
-    }
-
-    /// Bind a new listener to the specified socket address
-    pub async fn bind_addr(address: SocketAddr) -> Result<Self, ConnectionError> {
-        info!("Binding Bedrock listener to {}", address);
-
-        let listener = RakListener::bind(address).await?;
-
-        Ok(Self {
-            inner: listener,
-            address,
-            started: false,
-        })
-    }
-
-    /// Create a new listener with Minecraft-specific MOTD settings
-    ///
-    /// This is the preferred method for creating a Bedrock server listener.
-    pub async fn new_raknet(
-        motd1: String,
-        motd2: String,
-        version_name: String,
-        protocol_version: i32,
-        max_players: u32,
-        player_count: u32,
-        address: SocketAddr,
-        nintendo_limited: bool,
-        max_mtu: u16,
-    ) -> Result<Self, ConnectionError> {
-        info!("Creating Bedrock listener on {} with MOTD: {}", address, motd1);
-
-        let mut listener = RakListener::bind(address).await?;
-
-        // Configure MOTD for Minecraft using rak-rs Motd struct
-        // All fields match the standard Bedrock MOTD format
-        let motd = Motd {
-            edition: "MCPE".to_string(),
-            name: motd1,
-            sub_name: motd2,
-            protocol: protocol_version as u16,
-            version: version_name,
-            player_count,
-            player_max: max_players,
-            gamemode: Gamemode::Survival,
-            server_guid: rand::random::<u64>(),
-            port: Some(address.port().to_string()),
-            ipv6_port: Some(address.port().to_string()),
-            nintendo_limited: Some(nintendo_limited),
-        };
-
-        listener.motd = motd;
-        listener.max_mtu = max_mtu;
-
-        Ok(Self {
-            inner: listener,
-            address,
-            started: false,
-        })
-    }
-
-    /// Start the listener to begin accepting connections
-    pub async fn start(&mut self) -> Result<(), ConnectionError> {
-        if self.started {
-            return Ok(());
-        }
-
-        info!("Starting Bedrock listener on {}", self.address);
-        self.inner.start().await?;
-        self.started = true;
-
-        Ok(())
-    }
-
-    /// Accept a new connection
-    ///
-    /// This blocks until a new connection is available.
+    /// Its address is not logged here, as only the embedding server knows whether it may be.
     pub async fn accept(&mut self) -> Result<Connection, ConnectionError> {
-        if !self.started {
-            return Err(ConnectionError::RakNet("Listener not started".to_string()));
-        }
-
-        debug!("Waiting for connection on {}", self.address);
-        let rak_conn = self.inner.accept().await?;
-        // Player-address diagnostics are owned by the embedding server, which has the
-        // configured privacy policy. This lower-level crate must not log a peer address.
-        Ok(Connection::from_rak(rak_conn))
+        self.inner.accept().await.map(Connection::from_rak).ok_or(ConnectionError::Closed)
     }
 
-    /// Stop the listener
-    pub async fn stop(&mut self) -> Result<(), ConnectionError> {
-        if !self.started {
-            return Ok(());
-        }
-
-        info!("Stopping Bedrock listener on {}", self.address);
-        self.inner.stop().await?;
-        self.started = false;
-
-        Ok(())
-    }
-
-    /// Get the address this listener is bound to
+    /// Where it listens.
     pub fn address(&self) -> SocketAddr {
-        self.address
+        self.inner.address()
     }
 
-    /// Check if the listener has started
-    pub fn is_started(&self) -> bool {
-        self.started
+    /// Disconnects everyone and returns once the port is free.
+    pub async fn close(self) {
+        self.inner.close().await;
+    }
+}
+
+struct Handler {
+    broadcast_port: u16,
+    status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
+    accepts: Box<dyn Fn(SocketAddr, SocketAddr) -> bool + Send + Sync>,
+}
+
+impl ServerHandler for Handler {
+    fn ping(&self, guid: u64, client: SocketAddr) -> String {
+        let status = (self.status)(client);
+        let port = self.broadcast_port;
+        // The game mode can only be Survival or Creative as of 1.16.210.59, and the 1 after it says
+        // that Nintendo Switch players may join
+        format!(
+            "MCPE;{};{};{};{};{};{guid};{};Survival;1;{port};{port};",
+            status.motd, status.protocol, status.version, status.players, status.max_players, status.sub_motd,
+        )
     }
 
-    /// Update the MOTD player count
-    pub fn set_player_count(&mut self, count: u32) {
-        self.inner.motd.player_count = count;
+    fn accepts(&self, sender: SocketAddr, client: SocketAddr) -> bool {
+        (self.accepts)(sender, client)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bytes::Bytes;
+    use rak_rs::{Client, DisconnectReason, Reliability};
+    use tokio::net::UdpSocket;
+
+    fn config(broadcast_port: u16) -> RakNetConfig {
+        RakNetConfig {
+            transport: ListenerConfig { guid: 77, ..Default::default() },
+            broadcast_port,
+            status: Box::new(|client| ServerStatus {
+                motd: format!("for {}", client.port()),
+                sub_motd: "Geyser".to_owned(),
+                protocol: 975,
+                version: "1.26.30".to_owned(),
+                players: 1,
+                max_players: 2,
+                self_signed_auth: false,
+            }),
+            accepts: Box::new(|_, _| true),
+        }
     }
 
-    /// Update the MOTD
-    pub fn set_motd(&mut self, motd1: &str, motd2: &str) {
-        self.inner.motd.name = motd1.to_string();
-        self.inner.motd.sub_name = motd2.to_string();
+    #[tokio::test]
+    async fn answers_every_ping_with_the_current_status() {
+        let listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(19133)).await.unwrap();
+        let mut ping = vec![0x01];
+        ping.extend(1234u64.to_be_bytes());
+        ping.extend([0, 255, 255, 0, 254, 254, 254, 254, 253, 253, 253, 253, 18, 52, 86, 120]);
+        ping.extend(7u64.to_be_bytes());
+        for _ in 0..2 {
+            let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            client.send_to(&ping, listener.address()).await.unwrap();
+            let mut pong = [0; 512];
+            let length = client.recv(&mut pong).await.unwrap();
+            assert_eq!(pong[0], 0x1c);
+            assert_eq!(pong[1..9], 1234u64.to_be_bytes());
+            let status = std::str::from_utf8(&pong[35..length]).unwrap();
+            let port = client.local_addr().unwrap().port();
+            assert_eq!(status, format!("MCPE;for {port};975;1.26.30;1;2;77;Geyser;Survival;1;19133;19133;"));
+        }
+    }
+
+    #[tokio::test]
+    async fn carries_batches_both_ways_and_tells_why_it_ended() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (client.unwrap(), server.unwrap());
+        assert!(server.uses_bedrock_encryption());
+
+        client.send(Bytes::from_static(b"\xfe\x03\x01\x02\x03"), Reliability::ReliableOrdered).unwrap();
+        assert_eq!(server.recv_raw().await.unwrap(), [Bytes::from_static(b"\x01\x02\x03")]);
+        // Far more than one datagram
+        let large = Bytes::from(vec![7; 100_000]);
+        server.send_raw(large.clone()).await.unwrap();
+        let batch = client.recv().await.unwrap();
+        assert_eq!(batch[0], 0xfe);
+        assert_eq!(batch.slice(4..), large);
+
+        client.send(Bytes::from_static(b"\xfe\x01\x09"), Reliability::ReliableOrdered).unwrap();
+        client.close().await;
+        assert_eq!(server.recv_raw().await.unwrap(), [Bytes::from_static(b"\x09")]);
+        assert!(matches!(server.recv_raw().await, Err(ConnectionError::Closed)));
+        assert_eq!(server.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
+    }
+
+    #[tokio::test]
+    async fn tells_no_reason_when_this_side_closes() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (client.unwrap(), server.unwrap());
+        server.close().await;
+        assert_eq!(client.wait_closed().await, DisconnectReason::ClosedByRemotePeer);
+        assert_eq!(server.disconnect_reason(), None);
+        listener.close().await;
     }
 }

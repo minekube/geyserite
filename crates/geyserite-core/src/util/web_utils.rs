@@ -405,9 +405,7 @@ impl WebUtils {
         let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
             Ok(extracted_path) => extracted_path,
             Err(e) => {
-                // Not a nested zip or error - just use the downloaded file
-                debug!("Pack check: {}", e);
-                download_path.clone()
+                return Err(format!("Encountered exception while reading downloaded resource pack at url: {url}: {e}"));
             }
         };
 
@@ -541,7 +539,6 @@ fn check_and_extract_nested_zip(
     url_hash: i32,
     timestamp: u128,
 ) -> Result<PathBuf, String> {
-    
     use zip::ZipArchive;
 
     let file = File::open(zip_path).map_err(|e| format!("Failed to open zip: {}", e))?;
@@ -556,7 +553,7 @@ fn check_and_extract_nested_zip(
     });
 
     if !all_zips || archive.len() == 0 {
-        return Err("Not a nested zip or empty".to_string());
+        return Ok(zip_path.to_path_buf());
     }
 
     // Extract the first zip

@@ -6,11 +6,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use geyserite_api::{CustomWaypointStyle, Identifier};
+use geyserite_api::{CustomWaypointStyle, Identifier, VanillaWaypointStyle};
 use serde_json::{Map as JsonMap, Value as JsonValue};
 
 use crate::registry::mappings::MappingsReader;
-use crate::session::cache::VanillaWaypointStyle;
 use crate::GeyserImpl;
 
 /// Reads `waypoint_styles` mappings with `format_version: 1`.

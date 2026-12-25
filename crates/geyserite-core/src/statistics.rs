@@ -74,7 +74,7 @@ impl ProcessStatistics {
         let Some(geyser) = Geyser::try_instance() else { return statistics };
         let sessions = geyser.session_manager().all_sessions();
         statistics.sessions = geyser.session_manager().session_count();
-        statistics.pending_sessions = geyser.session_manager().pending_count();
+        statistics.pending_sessions = geyser.session_manager().size().saturating_sub(statistics.sessions);
         for session in sessions {
             statistics.chunks += session.chunk_cache().read().len();
             statistics.entities += session.entity_cache().read().len();

@@ -1,7 +1,6 @@
 //! Bedrock server implementation - handles incoming Bedrock client connections
 //!
-//! Ported from: org/geysermc/geyser/network/netty/GeyserServer.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java
+//! Starts and stops the listeners, as GeyserImpl does in Java.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -14,19 +13,16 @@ use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
-use super::nethernet_server;
-use super::protocol::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
+use super::{connection_requests, nethernet_server, raknet_server};
 use crate::config::GeyserConfig;
+use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
-use crate::util::cidr::{parse_cidr_list, CIDRMatcher};
 
 /// Server name used in ping responses
 pub const SERVER_NAME: &str = "Geyserite";
 
 /// Bedrock server that listens for and handles incoming connections
 ///
-/// Based on Java Geyser's GeyserServer class which uses Netty + CloudburstMC Protocol.
-/// This Rust implementation uses bedrock-protocol-rs, with rak-rs for RakNet and str0m for NetherNet.
 /// NetherNet always runs once bound, RakNet only with the "both" transport.
 pub struct GeyserServer {
     /// The RakNet listener
@@ -45,10 +41,7 @@ pub struct GeyserServer {
     config: Arc<GeyserConfig>,
 
     /// Connection attempt counter (for debugging/stats)
-    connection_attempts: AtomicU32,
-
-    /// Broadcast port (may differ from bind port due to port forwarding)
-    broadcast_port: u16,
+    connection_attempts: Arc<AtomicU32>,
 
     /// Whether the server is running
     running: RwLock<bool>,
@@ -58,18 +51,11 @@ pub struct GeyserServer {
 
     /// Shared runtime policy for player diagnostics.
     privacy_policy: Arc<PrivacyPolicy>,
-
-    /// Pre-parsed CIDR matchers for proxy protocol IP whitelist
-    proxy_whitelist_matchers: Vec<CIDRMatcher>,
 }
 
 impl GeyserServer {
     /// Create a new GeyserServer
     ///
-    /// Based on GeyserServer constructor in Java:
-    /// - Sets up the listener configuration
-    /// - Parses proxy whitelist CIDR addresses
-    /// - Prepares for binding (but doesn't bind yet)
     /// Compatibility constructor for embedders that previously supplied the
     /// address-logging flag directly. The runtime uses [`Self::new_with_privacy_policy`]
     /// so every active Bedrock path shares its policy instance.
@@ -85,16 +71,6 @@ impl GeyserServer {
         privacy_policy: Arc<PrivacyPolicy>,
     ) -> Self {
         let address = config.bedrock.address;
-        let broadcast_port = address.port(); // Use bind port by default
-
-        // Parse proxy protocol whitelist addresses into CIDR matchers
-        let proxy_whitelist_matchers = parse_cidr_list(&config.bedrock.proxy_protocol_whitelist);
-        if !proxy_whitelist_matchers.is_empty() {
-            info!(
-                "Loaded {} proxy protocol whitelist entries",
-                proxy_whitelist_matchers.len()
-            );
-        }
 
         Self {
             listener: None,
@@ -102,12 +78,10 @@ impl GeyserServer {
             config_folder: PathBuf::new(),
             address,
             config,
-            connection_attempts: AtomicU32::new(0),
-            broadcast_port,
+            connection_attempts: Arc::default(),
             running: RwLock::new(false),
             connection_tx: None,
             privacy_policy,
-            proxy_whitelist_matchers,
         }
     }
 
@@ -131,18 +105,8 @@ impl GeyserServer {
             return Ok(());
         }
 
-        let listener = Listener::new_raknet(
-            self.config.bedrock.motd1.clone(),
-            self.config.bedrock.motd2.clone(),
-            DEFAULT_BEDROCK_VERSION.to_string(),
-            DEFAULT_BEDROCK_PROTOCOL,
-            self.config.motd.max_players,
-            0, // Initial player count
-            self.address,
-            false, // nintendo_limited
-            self.config.advanced.bedrock.mtu,
-        )
-        .await?;
+        let attempts = self.connection_attempts.clone();
+        let listener = raknet_server::bind(Geyser::instance(), &self.config, self.address, attempts).await?;
 
         self.listener = Some(listener);
 
@@ -156,9 +120,6 @@ impl GeyserServer {
     pub async fn start(&mut self, connection_tx: mpsc::Sender<Connection>) -> anyhow::Result<()> {
         if self.nethernet.is_none() {
             anyhow::bail!("Server not bound");
-        }
-        if let Some(listener) = self.listener.as_mut() {
-            listener.start().await?;
         }
         self.connection_tx = Some(connection_tx);
         *self.running.write() = true;
@@ -192,23 +153,21 @@ impl GeyserServer {
             // Both only wait on a channel, so nothing is lost when the other one is first
             let accepted = tokio::select! {
                 accepted = accept_raknet(&mut self.listener) => accepted,
-                accepted = accept_nethernet(&mut self.nethernet) => accepted,
+                accepted = accept_nethernet(&mut self.nethernet) => match accepted {
+                    // RakNet asked before the handshake already
+                    Ok(connection) if !self.on_connection_request(connection.address()) => {
+                        connection.close().await;
+                        continue;
+                    }
+                    accepted => accepted,
+                },
             };
 
             match accepted {
                 Ok(connection) => {
-                    self.connection_attempts.fetch_add(1, Ordering::Relaxed);
-                    let addr = connection.address();
-
-                    if self.on_connection_request(&addr) {
-                        debug!("Accepted connection from {}", privacy_policy.address(addr));
-
-                        if let Err(e) = tx.send(connection).await {
-                            error!("Failed to send connection to session manager: {}", e);
-                        }
-                    } else {
-                        debug!("Rejected connection from {}", privacy_policy.address(addr));
-                        connection.close().await;
+                    debug!("Accepted connection from {}", privacy_policy.address(connection.address()));
+                    if let Err(e) = tx.send(connection).await {
+                        error!("Failed to send connection to session manager: {}", e);
                     }
                 }
                 Err(e) => {
@@ -224,80 +183,10 @@ impl GeyserServer {
         info!("Accept loop stopped");
     }
 
-    /// Handle a query/ping request and return the MOTD data
-    ///
-    /// Build the query/ping response string for RakNet MOTD.
-    ///
-    /// Based on GeyserServer.onQuery() in Java.
-    ///
-    /// # Note
-    /// In the Rust implementation, rak-rs handles RakNet ping responses internally.
-    /// The MOTD, protocol version, and player counts are configured when creating
-    /// the Listener via `Listener::new_raknet()`. This method exists for structural
-    /// compatibility with the Java port reference but is not called in practice.
-    /// To update MOTD or player counts dynamically, use `Listener::set_motd()` or
-    /// similar methods on the rak-rs Listener.
-    ///
-    /// # Type Parameters
-    /// * `C` - Channel type (intentionally unused - rak-rs handles this internally)
-    /// * `A` - Address type (intentionally unused - rak-rs handles this internally)
-    pub fn on_query<C, A>(&self, _: C, _: A) -> String {
-        // Return format matching RakNet unconnected pong data
-        format!(
-            "MCPE;{};{};{};{};{};{};{};Survival",
-            self.config.bedrock.motd1,
-            DEFAULT_BEDROCK_PROTOCOL,
-            DEFAULT_BEDROCK_VERSION,
-            0, // Online players (not tracked here)
-            self.config.motd.max_players,
-            1, // Server unique ID
-            self.config.bedrock.motd2
-        )
-    }
-
-    /// Check if a connection request should be accepted
-    ///
-    /// Based on GeyserServer.onConnectionRequest() in Java:
-    /// - Checks IP whitelist for proxy protocol
-    /// - Fires ConnectionRequestEvent
-    /// - Logs connection attempt
-    pub fn on_connection_request(&self, address: &SocketAddr) -> bool {
-        use crate::event::ConnectionRequestEvent;
-        use crate::geyser::Geyser;
-        use crate::util::cidr::matches_any;
-        use geyserite_api::EventBus;
-
-        let privacy_policy = &self.privacy_policy;
-
-        // Check HAProxy whitelist if proxy protocol is enabled
-        // Java: if config.useHaproxyProtocol() && !allowedProxyIPs.isEmpty()
-        //       check if address matches whitelistedIPsMatchers (CIDRMatcher list)
-        if self.config.bedrock.enable_proxy_protocol && !self.proxy_whitelist_matchers.is_empty() {
-            if !matches_any(&self.proxy_whitelist_matchers, &address.ip()) {
-                self.connection_attempts.fetch_add(1, Ordering::Relaxed);
-                debug!(
-                    "Rejecting connection from {} - not in proxy protocol whitelist",
-                    privacy_policy.address(*address)
-                );
-                return false;
-            }
-        }
-
-        // Fire ConnectionRequestEvent
-        let mut event = ConnectionRequestEvent::new(*address, None); // No proxy support yet
-        Geyser::instance().event_bus().fire(&mut event);
-
-        if event.is_cancelled() {
-            debug!(
-                "Connection request from {} was cancelled by event handler",
-                privacy_policy.address(*address)
-            );
-            return false;
-        }
-
-        debug!("Connection request from {}", privacy_policy.address(*address));
-
-        true
+    /// Whether a NetherNet client may connect.
+    fn on_connection_request(&self, client: SocketAddr) -> bool {
+        self.connection_attempts.fetch_add(1, Ordering::Relaxed);
+        connection_requests::accept(Geyser::instance(), client, None, None)
     }
 
     /// Shutdown the server
@@ -310,10 +199,8 @@ impl GeyserServer {
         if let Some(nethernet) = self.nethernet.as_mut() {
             nethernet.stop();
         }
-        if let Some(listener) = self.listener.as_mut() {
-            if let Err(e) = listener.stop().await {
-                error!("Error stopping listener: {:?}", e);
-            }
+        if let Some(listener) = self.listener.take() {
+            listener.close().await;
         }
 
         info!("Bedrock server stopped");
@@ -322,11 +209,6 @@ impl GeyserServer {
     /// Get the number of connection attempts
     pub fn connection_attempts(&self) -> u32 {
         self.connection_attempts.load(Ordering::Relaxed)
-    }
-
-    /// Get the broadcast port
-    pub fn broadcast_port(&self) -> u16 {
-        self.broadcast_port
     }
 
     /// Check if the server is running

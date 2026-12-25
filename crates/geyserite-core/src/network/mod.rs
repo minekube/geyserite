@@ -5,12 +5,17 @@
 //!
 //! This module contains:
 //! - `server`: GeyserServer - accepts Bedrock connections over NetherNet, and RakNet if configured
+//! - `raknet_server`: the RakNet listener as configured
 //! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
 //! - `bedrock_ping_handler`: what a client sees of this server before it joins
+//! - `connection_requests`: asks extensions whether a client may connect
+//! - `trusted_proxies`: the proxies that may say where a client comes from
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
-//! - `handler`: PacketHandler - handles login flow and packet routing (Bedrock)
+//! - `handler`: PacketHandler - routes the packets of a Bedrock client to their translators
+//! - `bedrock_login`: how a Bedrock client agrees on a compression and logs in
+//! - `resource_packs`: how a client gets the resource packs of the server
 //! - `java_handler`: JavaPacketHandler - handles packets from Java server (GAME state)
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
@@ -18,22 +23,27 @@
 //! - `bedrock_listener`: BedrockListener - listener configuration trait
 
 pub mod bedrock_listener;
+mod bedrock_login;
 mod bedrock_ping_handler;
+mod connection_requests;
 pub mod connection_handler;
 pub mod downstream;
 pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
+#[cfg(test)]
+mod java_handler_tests;
 pub mod java_login_handler;
+mod java_packet;
 mod nethernet_server;
-pub mod netty;
 pub mod protocol;
-pub mod remote_server;
+mod raknet_server;
+mod resource_packs;
 pub mod server;
+mod trusted_proxies;
 pub mod upstream;
 
 pub use bedrock_listener::{BedrockListener, SimpleBedrockListener};
-pub use remote_server::{AuthType, DefaultRemoteServer, RemoteServer};
 pub use connection_handler::ConnectionHandler;
 pub use downstream::DownstreamSession;
 pub use handler::{PacketHandler, PacketResult, LoginState, packet_ids};

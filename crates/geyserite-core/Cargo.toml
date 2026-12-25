@@ -52,6 +52,7 @@ md-5.workspace = true
 sha2.workspace = true
 sha1.workspace = true
 ring = "0.17"
+rsa = "0.9"
 aes-gcm.workspace = true
 aes.workspace = true
 p384.workspace = true
@@ -89,7 +90,7 @@ httpdate.workspace = true
 
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
-rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
+rak-rs = { path = "../rak-rs" }
 serial_test = "3.0"
 tempfile = "3.24"
 tokio = { workspace = true, features = ["test-util"] }

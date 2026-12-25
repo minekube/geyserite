@@ -4,12 +4,14 @@
 //! Ported from: org/geysermc/geyser/util/StatisticFormatters.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/StatisticsUtils.java
 
+use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 
 use crate::entity::definitions::JavaEntityType;
 use crate::level::block::java_block::JavaBlock;
 use crate::registry::ItemRegistries;
-use crate::session::{FormButton, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::util::entity_utils::translated_entity_name;
 
@@ -121,16 +123,20 @@ const CATEGORIES: [(StatisticCategory, &str, &str); 9] = [
     (KilledByEntity, "stat.mobsButton - geyser.statistics.killed_by", "textures/ui/wither_heart_flash"),
 ];
 
+/// The general statistics of a new player. The server only sends the ones that changed, and the form
+/// shows all of them.
+pub fn untouched_statistics() -> impl Iterator<Item = (Statistic, i32)> {
+    (0..CUSTOM.len() as i32).map(|stat_id| (Statistic { category: Custom, stat_id }, 0))
+}
+
 pub fn build_and_send_statistics_menu(session: &GeyserSession) {
-    let locale = session.locale();
-    let title = translate("gui.stats", &locale);
-    let buttons = CATEGORIES
-        .map(|(_, name, image)| FormButton::with_path_image(translate(name, &locale), image));
-    session.send_button_form(&title, "", &buttons, |session, button| {
+    let form = Form::simple("gui.stats").translated(translate, &session.locale());
+    let form = CATEGORIES.iter().fold(form, |form, (_, name, image)| form.image_button(name, image));
+    session.send_form(form.on_button(|session, button| {
         if let Some(button) = button {
             send_category(session, button);
         }
-    });
+    }));
 }
 
 fn send_category(session: &GeyserSession, index: usize) {
@@ -142,8 +148,8 @@ fn send_category(session: &GeyserSession, index: usize) {
         .into_iter()
         .filter(|(statistic, _)| statistic.category == category)
         .filter_map(|(statistic, value)| {
-            let (name, format) = name_and_format(category, statistic.stat_id, &locale)?;
-            Some(format!("{name}: {}", format_statistic(value, format)))
+            let (name, value) = name_and_value(category, statistic.stat_id, value, &locale)?;
+            Some(format!("{name}: {value}"))
         })
         .collect();
     lines.sort_unstable();
@@ -156,32 +162,35 @@ fn send_category(session: &GeyserSession, index: usize) {
         lines.into_iter().zip(colors).map(|(line, color)| line + color).collect()
     };
 
-    let back = FormButton::with_path_image(translate("gui.back", &locale), "textures/gui/newgui/undo");
-    session.send_button_form(&translate(title, &locale), &content, &[back], |session, button| {
+    let form = Form::simple(&translate(title, &locale))
+        .content(&content)
+        .image_button(&translate("gui.back", &locale), "textures/gui/newgui/undo");
+    session.send_form(form.on_button(|session, button| {
         if button.is_some() {
             build_and_send_statistics_menu(session);
         }
-    });
+    }));
 }
 
 /// Nothing for ids that this version doesn't have
-fn name_and_format(
+fn name_and_value(
     category: StatisticCategory,
     id: i32,
+    value: i32,
     locale: &str,
-) -> Option<(String, StatisticFormat)> {
+) -> Option<(String, String)> {
     let index = usize::try_from(id).ok()?;
     let key = match category {
         Custom => {
             let (name, format) = CUSTOM.get(index)?;
-            return Some((translate(&format!("stat.minecraft.{name}"), locale), *format));
+            return Some((translate(&format!("stat.minecraft.{name}"), locale), format_statistic(value, *format)));
         }
         KillEntity | KilledByEntity => {
             let name = match JavaEntityType::from_id(id) {
                 Some(entity_type) => translated_entity_name(entity_type, locale),
                 None => "entity.unregistered_sadface".to_string(),
             };
-            return Some((name, Integer));
+            return Some((name, value.to_string()));
         }
         BreakBlock => {
             let block = JavaBlock::all().get(index)?.identifier();
@@ -191,7 +200,8 @@ fn name_and_format(
             item_translation_key(&ItemRegistries::java_items().get(index)?.java_identifier)
         }
     };
-    Some((translate(&key, locale), Integer))
+    // Only the general statistics have a format in Java
+    Some((translate(&key, locale), value.to_string()))
 }
 
 /// Items that place a block of the same name are named after it.
@@ -267,7 +277,7 @@ mod tests {
     use std::sync::Arc;
 
     use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
-    use geyserite_protocol_java::packets::{ClientboundAwardStatsPacket, Statistic};
+    use geyserite_protocol_java::packets::ClientboundAwardStatsPacket;
 
     use super::*;
     use crate::translator::protocol::bedrock::BedrockModalFormResponseTranslator;
@@ -341,16 +351,19 @@ mod tests {
 
         click(id, 0);
         let (id, general) = form();
-        assert_eq!(
-            general["content"],
-            "stat.minecraft.jump: 4§7\nstat.minecraft.leave_game: 7§r\nstat.minecraft.play_time: 1.00 m§7\n"
-        );
+        let lines: Vec<_> = general["content"].as_str().unwrap().split_terminator('\n').collect();
+        assert_eq!(lines.len(), CUSTOM.len());
+        assert_eq!(lines[0], "stat.minecraft.animals_bred: 0§7");
+        assert!(lines[1].ends_with("§r"));
+        for line in ["jump: 4", "leave_game: 7", "play_time: 1.00 m", "walk_one_cm: 0 cm"] {
+            assert!(lines.iter().any(|it| it.trim_end_matches(['§', '7', 'r']) == format!("stat.minecraft.{line}").trim_end_matches('7')), "{line}");
+        }
         click(id, 0);
         let (id, menu) = form();
         assert_eq!(menu["title"], "gui.stats");
         click(id, 1);
         let (id, blocks) = form();
-        assert_eq!(blocks["content"], "block.minecraft.dirt: 1,000§7\n");
+        assert_eq!(blocks["content"], "block.minecraft.dirt: 1000§7\n");
         click(id, 0);
         let (id, _) = form();
         click(id, 7);

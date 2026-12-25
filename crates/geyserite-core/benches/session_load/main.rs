@@ -4,7 +4,8 @@
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
-//! the ones of the clients through the socket. Only the login is left out.
+//! the ones of the clients through a socket. Only the login is left out, which is why the
+//! sessions are created here.
 
 mod heap;
 mod peer;
@@ -14,6 +15,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::network::{Connection, Listener, ListenerConfig, RakNetConfig};
 use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
 use bytes::Bytes;
 use geyserite_core::config::GeyserConfig;
@@ -75,20 +77,25 @@ fn main() {
 }
 
 async fn run(options: Options) {
-    let address = SocketAddr::from(([127, 0, 0, 1], free_port()));
-
     let started = Instant::now();
-    Geyser::init(config(address), None);
+    Geyser::init(config(), None);
     Geyser::instance().start().await.expect("Geyser starts");
     println!("startup                         {:>10.0} ms", millis(started.elapsed()));
     settle().await;
     let idle = heap::usage();
     println!("idle: heap {}, resident {}", mib(idle.live), mib(idle.resident));
 
-    let peers = Peers::start(address.port());
+    let mut listener = listen().await;
+    let peers = Peers::start(listener.address().port());
     let mut players = Vec::new();
     for _ in 0..options.sessions {
-        players.push(Player::join(&peers).await);
+        peers.connect();
+        let connection = listener.accept().await.expect("the client connects");
+        let start = Instant::now();
+        players.push(Player::join(connection, &peers).await);
+        if players.len() <= 2 {
+            println!("join of player {}                {:>10.1} ms", players.len(), millis(start.elapsed()));
+        }
     }
     settle().await;
     let joined = heap::usage();
@@ -114,11 +121,20 @@ async fn run(options: Options) {
     println!("end: heap {}, resident {}", mib(end.live), mib(end.resident));
 }
 
-fn config(address: SocketAddr) -> GeyserConfig {
+/// The server has its own listener, but only sessions that logged in can be found there
+async fn listen() -> Listener {
+    let config = RakNetConfig {
+        transport: ListenerConfig { max_mtu: 1400, ..Default::default() },
+        broadcast_port: 0,
+        status: Box::new(|_| unreachable!("the clients know the server")),
+        accepts: Box::new(|_, _| true),
+    };
+    Listener::bind(SocketAddr::from(([127, 0, 0, 1], free_port())), config).await.expect("a listener")
+}
+
+fn config() -> GeyserConfig {
     let mut config = GeyserConfig::default();
-    config.bedrock.address = address;
-    config.bedrock.transport = serde_yaml::from_str("both").expect("a transport");
-    config.bedrock.webrtc_port = free_port();
+    config.bedrock.address = SocketAddr::from(([127, 0, 0, 1], free_port()));
     config.enable_metrics = false;
     config
 }
@@ -129,26 +145,32 @@ struct Player {
 }
 
 impl Player {
-    async fn join(peers: &Peers) -> Self {
-        let sessions = Geyser::instance().session_manager();
-        let before: Vec<u64> = sessions.all_sessions().iter().map(|session| session.geyser_id()).collect();
-        peers.connect();
-        let session = loop {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-            let new = sessions.all_sessions().into_iter().find(|it| !before.contains(&it.geyser_id()));
-            if let Some(session) = new {
-                break session;
-            }
-        };
-        // An address may only have a few connections
-        sessions.decrement_connection_count(session.address().ip());
+    /// Everything from the first packet until the client may load the world
+    async fn join(connection: Connection, peers: &Peers) -> Self {
+        let geyser = Geyser::instance();
+        let translators = geyser.inventory_translator_registry().clone();
+        let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators));
+        session.set_self_ref(&session);
+        geyser.session_manager().add_pending_session(session.clone());
+        tokio::spawn(receive(session.clone()));
 
-        let downstream = DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
+        let (downstream, _) = DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
         session.set_downstream(downstream);
         session.set_logged_in(true);
+        session.connect();
         session.set_spawned(true);
-        session.upstream().write().set_protocol_version(DEFAULT_BEDROCK_PROTOCOL);
+        session.update_ticking_state(20.0, false);
         Self { java: JavaPacketHandler::new(session.clone()), session }
+    }
+}
+
+async fn receive(session: Arc<GeyserSession>) {
+    let connection = session.upstream().read().connection();
+    let mut handler = PacketHandler::new(session);
+    while let Ok(packets) = connection.recv().await {
+        for (id, data) in packets {
+            handler.handle_packet_raw(id, data).await;
+        }
     }
 }
 

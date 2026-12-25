@@ -7,13 +7,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use bytes::{Buf, Bytes, BytesMut};
-use rak_rs::connection::{ConnNetChan, Connection as RakConnection};
+use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
 use tokio::sync::{mpsc, oneshot, Mutex};
 use tracing::{debug, info, trace, warn};
 
 use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
-use super::nethernet::{DisconnectReason, NetherNetChannel};
+use super::nethernet::NetherNetChannel;
 use super::packet_codec::PacketCodec;
 use crate::packet::VersionedPacket;
 use crate::types::{VarIntRead, VarIntWrite};
@@ -42,13 +42,7 @@ const OUTBOUND_QUEUE_CAPACITY: usize = 64;
 /// Sessions do not see which one it is. Everything that differs is decided here and where a login
 /// is bound to its transport, see [`Connection::verify_transport_identity`].
 enum Transport {
-    RakNet {
-        /// The underlying RakNet connection (used for send operations)
-        inner: Arc<Mutex<RakConnection>>,
-        /// Separate recv channel - allows receiving without locking inner
-        /// This prevents deadlock where recv blocks while holding lock, preventing sends
-        recv_channel: ConnNetChan,
-    },
+    RakNet(RakConnection),
     NetherNet(NetherNetChannel),
 }
 
@@ -59,7 +53,7 @@ impl Transport {
     /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/codec/NetherNetFrameCodec.java
     fn frame_id(&self) -> Option<u8> {
         match self {
-            Self::RakNet { .. } => Some(0xFE),
+            Self::RakNet(_) => Some(0xFE),
             Self::NetherNet(_) => None,
         }
     }
@@ -67,22 +61,22 @@ impl Transport {
     /// The next message, or `None` once the transport is closed.
     async fn recv(&self) -> Option<Bytes> {
         match self {
-            Self::RakNet { recv_channel, .. } => recv_channel.lock().await.recv().await,
+            Self::RakNet(connection) => connection.recv().await,
             Self::NetherNet(channel) => channel.recv().await,
         }
     }
 
-    async fn is_closed(&self) -> bool {
+    /// Whether nothing more can be received. What a client sent right before it left still can be.
+    fn is_exhausted(&self) -> bool {
         match self {
-            Self::RakNet { inner, .. } => inner.lock().await.is_closed(),
-            // What a client sent right before it left can still be received
+            Self::RakNet(connection) => connection.is_exhausted(),
             Self::NetherNet(channel) => channel.is_exhausted(),
         }
     }
 
     async fn close(&self) {
         match self {
-            Self::RakNet { inner, .. } => inner.lock().await.close().await,
+            Self::RakNet(connection) => connection.close().await,
             Self::NetherNet(channel) => channel.close().await,
         }
     }
@@ -212,12 +206,7 @@ impl OutboundFrameSink for Transport {
     ) -> Pin<Box<dyn Future<Output = Result<(), ConnectionError>> + Send + 'a>> {
         Box::pin(async move {
             match self {
-                Self::RakNet { inner, .. } => {
-                    let conn = inner.lock().await;
-                    conn.send_bytes(frame, false)
-                        .await
-                        .map_err(|e| ConnectionError::RakNet(format!("{e:?}")))
-                }
+                Self::RakNet(connection) => Ok(connection.send(frame, Reliability::ReliableOrdered)?),
                 Self::NetherNet(channel) => channel.send(frame),
             }
         })
@@ -261,40 +250,19 @@ impl Connection {
         let peer: SocketAddr = "127.0.0.1:9"
             .parse()
             .expect("test peer socket address must parse");
-        let (network_tx, network_rx) = mpsc::channel(1);
-        let (close_tx, _close_rx) = mpsc::channel(1);
-        // The connection is over once the listener is gone
-        tokio::spawn(async move { network_tx.closed().await });
-        let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
-        let address = rak.address;
-        let recv_channel = rak.recv_channel();
-        Self::from_rak_parts(Arc::new(Mutex::new(rak)), recv_channel, address, None)
+        Self::from_rak(RakConnection::established(socket, peer, 576))
     }
 
     /// Create a Connection from a RakNet connection
     pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
-        let address = rak_conn.address;
-        // Extract the recv channel before wrapping in Mutex
-        // This allows receiving packets without holding the main connection lock
-        let recv_channel = rak_conn.recv_channel();
-        let inner = Arc::new(Mutex::new(rak_conn));
-        Self::from_rak_parts(inner, recv_channel, address, None)
+        let address = rak_conn.remote();
+        Self::from_transport(Arc::new(Transport::RakNet(rak_conn)), address, None)
     }
 
     /// Create a Connection from a NetherNet client whose data channels are open
     pub(super) fn from_nethernet(channel: NetherNetChannel) -> Self {
         let address = channel.remote();
         Self::from_transport(Arc::new(Transport::NetherNet(channel)), address, None)
-    }
-
-    fn from_rak_parts(
-        inner: Arc<Mutex<RakConnection>>,
-        recv_channel: ConnNetChan,
-        address: SocketAddr,
-        outbound_sink: Option<Arc<dyn OutboundFrameSink>>,
-    ) -> Self {
-        let transport = Transport::RakNet { inner, recv_channel };
-        Self::from_transport(Arc::new(transport), address, outbound_sink)
     }
 
     fn from_transport(
@@ -336,7 +304,7 @@ impl Connection {
     /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java
     /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java
     pub fn uses_bedrock_encryption(&self) -> bool {
-        matches!(*self.transport, Transport::RakNet { .. })
+        matches!(*self.transport, Transport::RakNet(_))
     }
 
     /// Checks that the login chain's `identityPublicKey` is the key that opened this transport,
@@ -345,15 +313,17 @@ impl Connection {
     /// RakNet always agrees, because its encryption handshake proves the same thing.
     pub fn verify_transport_identity(&self, identity_public_key: &str) -> Result<(), &'static str> {
         match &*self.transport {
-            Transport::RakNet { .. } => Ok(()),
+            Transport::RakNet(_) => Ok(()),
             Transport::NetherNet(channel) => channel.verify_login_key(identity_public_key),
         }
     }
 
-    /// Why a NetherNet connection ended, unless this side closed it. RakNet does not tell.
+    /// Why the connection ended, unless this side closed it.
     pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
         match &*self.transport {
-            Transport::RakNet { .. } => None,
+            Transport::RakNet(connection) => connection
+                .disconnect_reason()
+                .filter(|reason| !matches!(reason, DisconnectReason::Disconnected | DisconnectReason::ShuttingDown)),
             Transport::NetherNet(channel) => channel.disconnect_reason(),
         }
     }
@@ -398,7 +368,7 @@ impl Connection {
         if self.closed.load(Ordering::Relaxed) {
             return true;
         }
-        self.transport.is_closed().await
+        self.transport.is_exhausted()
     }
 
     /// Get the negotiated protocol version
@@ -535,9 +505,7 @@ impl Connection {
     /// This loops internally to skip non-game packets (RakNet control messages)
     /// until it receives a game packet (0xFE wrapper) or the connection closes.
     ///
-    /// IMPORTANT: This method uses a separate recv channel and does NOT hold
-    /// the main connection lock while waiting for packets. This allows
-    /// concurrent send operations to proceed without deadlock.
+    /// Sends can go on while this waits.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
         // Loop to skip non-game packets
         let max_retries = 100; // Prevent infinite loop
@@ -546,8 +514,6 @@ impl Connection {
                 return Err(ConnectionError::Closed);
             }
 
-            // Receive from the channel directly - no need to lock the main connection!
-            // This allows concurrent sends to proceed while we wait for packets.
             let mut data = match self.transport.recv().await {
                 Some(data) => data,
                 None => {
@@ -661,7 +627,7 @@ mod tests {
     use super::*;
     use crate::packet::{DisconnectPacket, ServerToClientHandshakePacket, VersionedPacket};
     use std::sync::Arc;
-    use tokio::sync::{mpsc, oneshot};
+    use tokio::sync::oneshot;
     use tokio::time::{timeout, Duration};
 
     /// A permit-controlled implementation of the exact production RakNet enqueue boundary.
@@ -736,13 +702,8 @@ mod tests {
     async fn test_connection(sink: Arc<dyn OutboundFrameSink>) -> Connection {
         let socket = Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let peer: SocketAddr = "127.0.0.1:9".parse().unwrap();
-        let (network_tx, network_rx) = mpsc::channel(1);
-        let (close_tx, _close_rx) = mpsc::channel(1);
-        tokio::spawn(async move { network_tx.closed().await });
-        let rak = RakConnection::new(peer, &socket, network_rx, Arc::new(close_tx), 576).await;
-        let address = rak.address;
-        let recv_channel = rak.recv_channel();
-        Connection::from_rak_parts(Arc::new(Mutex::new(rak)), recv_channel, address, Some(sink))
+        let transport = Transport::RakNet(RakConnection::established(socket, peer, 576));
+        Connection::from_transport(Arc::new(transport), peer, Some(sink))
     }
 
     fn decode_frame(frame: &Bytes, decryptor: Option<&mut BedrockEncryption>) -> Vec<Bytes> {

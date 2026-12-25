@@ -54,7 +54,7 @@ impl GeyserCommand for ReloadCommand {
         // Same behavior exists in Java Geyser shutdown/reload.
         // See: ReloadCommand.java line 52-53
         tokio::spawn(async move {
-            session_manager.disconnect_all("geyser.commands.reload.kick").await;
+            session_manager.disconnect_all("geyser.commands.reload.kick");
             tokio::time::sleep(Duration::from_millis(10)).await;
             // Access global Geyser instance for reload
             crate::geyser::Geyser::instance().reload_geyser();

@@ -31,22 +31,17 @@ mod tests {
 
     #[tokio::test]
     async fn the_session_ticks_as_fast_as_the_server() {
-        let session = GeyserSession::for_test().await;
+        let session = GeyserSession::shared_for_test().await;
         session.update_ticking_state(1.0, false);
-        let run = session.run_ticks();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        session.update_ticking_state(1000.0, false);
+        // With 20 ticks per second this would take ten seconds
         let faster = async {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-            session.update_ticking_state(1000.0, false);
-            // With 20 ticks per second this would take ten seconds
             while session.ticks() < 200 {
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
         };
-        let faster = tokio::time::timeout(Duration::from_secs(5), faster);
-        tokio::select! {
-            _ = run => panic!("the session is open"),
-            result = faster => result.unwrap(),
-        }
+        tokio::time::timeout(Duration::from_secs(5), faster).await.unwrap();
     }
 
     #[tokio::test]
