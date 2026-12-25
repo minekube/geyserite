@@ -1,0 +1,279 @@
+//! Items that players move around and use
+
+use anyhow::{ensure, Context, Result};
+use bedrock_protocol_rs::packet::{ContainerType, CraftingDataPacket, ItemStackRequestAction};
+use bedrock_protocol_rs::types::ContainerSlotType as Type;
+use geyserite_test_harness::client::{chest, own, result, ClientState, Slot, ARMOR, CURSOR, RESULT};
+
+use crate::live::{Live, GROUND};
+
+pub async fn move_and_split(live: &Live) -> Result<()> {
+    const X: i32 = 6000;
+    let stone = "minecraft:cobblestone";
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.give(&steve, 0, "minecraft:cobblestone 60").await?;
+    live.give(&steve, 9, "minecraft:bread 3").await?;
+    live.command(&format!("setblock {X} {GROUND} 2 minecraft:air")).await?;
+    live.open(&steve, X, "chest", ContainerType::Container).await?;
+    let in_chest = |slot: u8, count: u8| {
+        format!("block {X} {GROUND} 2 Items[{{Slot:{slot}b,id:\"{stone}\",count:{count}}}]")
+    };
+
+    // A right click takes half, and one more puts down a single one
+    steve.order(|it| it.move_items(30, own(0), CURSOR)).await?;
+    steve.order(|it| it.move_items(1, CURSOR, chest(0))).await?;
+    steve.order(|it| it.move_items(1, CURSOR, chest(1))).await?;
+    steve.order(|it| it.move_items(28, CURSOR, chest(2))).await?;
+    for (slot, count) in [(0, 1), (1, 1), (2, 28)] {
+        live.has_data(&in_chest(slot, count)).await?;
+    }
+    live.has(&steve, 0, &format!("id:\"{stone}\",count:30")).await?;
+    // An uneven part of a stack, and the items spread over some slots
+    steve.order(|it| it.move_items(7, own(0), CURSOR)).await?;
+    steve
+        .order(|it| {
+            for slot in 3..6 {
+                it.move_items(2, CURSOR, chest(slot));
+            }
+        })
+        .await?;
+    steve.order(|it| it.move_items(1, CURSOR, chest(0))).await?;
+    for (slot, count) in [(0, 2), (3, 2), (4, 2), (5, 2)] {
+        live.has_data(&in_chest(slot, count)).await?;
+    }
+    // A shift click fills up what is there first
+    steve
+        .order(|it| {
+            it.move_items(4, chest(2), own(35));
+        })
+        .await?;
+    steve
+        .order(|it| {
+            it.move_items(20, chest(2), own(35));
+            it.move_items(4, chest(2), own(34));
+        })
+        .await?;
+    live.has(&steve, 35, &format!("id:\"{stone}\",count:24")).await?;
+    live.has(&steve, 34, &format!("id:\"{stone}\",count:4")).await?;
+    live.has_no_data(&format!("block {X} {GROUND} 2 Items[{{Slot:2b}}]")).await?;
+    // All of it to the other side
+    steve.order(|it| it.move_items(23, own(0), chest(26))).await?;
+    live.has_nothing(&steve, 0).await?;
+    live.has_data(&in_chest(26, 23)).await?;
+
+    // Two slots change places, over the cursor and with a key of the hotbar
+    steve.order(|it| it.move_items(3, own(9), CURSOR)).await?;
+    steve.order(|it| it.swap(CURSOR, chest(26))).await?;
+    steve.order(|it| it.move_items(23, CURSOR, own(9))).await?;
+    live.has(&steve, 9, &format!("id:\"{stone}\",count:23")).await?;
+    live.has_data(&format!("block {X} {GROUND} 2 Items[{{Slot:26b,id:\"minecraft:bread\",count:3}}]")).await?;
+    steve.order(|it| it.swap(chest(26), own(4))).await?;
+    live.has(&steve, 4, "id:\"minecraft:bread\",count:3").await?;
+
+    steve.order(|it| it.drop_items(1, own(4))).await?;
+    live.has(&steve, 4, "id:\"minecraft:bread\",count:2").await?;
+    steve.order(|it| it.drop_items(2, own(4))).await?;
+    live.has_nothing(&steve, 4).await?;
+    let near = format!("positioned {X} {GROUND} 0 if entity");
+    live.server_says(&format!("execute {near} @e[type=item,distance=..8,nbt={{Item:{{count:2}}}}]"), "Test passed").await?;
+
+    // The client and the server have the same in every slot
+    let known = |state: &ClientState| -> Vec<(String, u16)> {
+        let slots = (0..36).map(own).chain((0..27).map(chest));
+        slots.map(|slot| state.has(slot)).map(|(name, count)| (name.to_owned(), count)).collect()
+    };
+    let before = known(&steve.state());
+    steve.close_container().await?;
+    live.open_again(&steve, X, ContainerType::Container).await?;
+    steve.until("they see the same as before", |state| known(state) == before).await?;
+    steve.close_container().await?;
+    live.command(&format!("execute positioned {X} {GROUND} 0 run kill @e[type=item,distance=..8]")).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn equipment(live: &Live) -> Result<()> {
+    const X: i32 = 6100;
+    const HEAD: Slot = (Type::Armor, 0);
+    const CHEST: Slot = (Type::Armor, 1);
+    const HAND: Slot = (Type::Offhand, 1);
+    let steve = live.join_at("Steve", X, 0).await?;
+    for (slot, item) in (0..).zip([
+        "minecraft:iron_helmet",
+        "minecraft:golden_helmet",
+        "minecraft:torch 5",
+        "minecraft:diamond_boots",
+        "minecraft:feather[minecraft:glider={},minecraft:equippable={slot:\"chest\"}]",
+    ]) {
+        live.give(&steve, slot, item).await?;
+    }
+    steve.open_inventory().await?;
+    let wears = |slot: &str, item: &str| format!("entity Steve equipment.{slot}{{id:\"minecraft:{item}\"}}");
+
+    steve.order(|it| it.move_items(1, own(0), HEAD)).await?;
+    live.has_data(&wears("head", "iron_helmet")).await?;
+    live.has_nothing(&steve, 0).await?;
+    steve.order(|it| it.swap(own(1), HEAD)).await?;
+    live.has_data(&wears("head", "golden_helmet")).await?;
+    live.has(&steve, 1, "id:\"minecraft:iron_helmet\"").await?;
+    // A torch is no helmet
+    let wrong = steve.order(|it| it.move_items(1, own(2), (Type::Armor, 2))).await;
+    live.has_no_data("entity Steve equipment.legs").await?;
+    live.has(&steve, 2, "count:5").await?;
+    steve
+        .until("they have all torches", |state| state.has(own(2)).1 == 5 && state.slot(ARMOR, 2).1 == 0)
+        .await
+        .with_context(|| format!("wearing a torch: {wrong:?}"))?;
+
+    steve.order(|it| it.move_items(3, own(2), HAND)).await?;
+    live.has_data(&wears("offhand", "torch")).await?;
+    live.has_data("entity Steve equipment.offhand{count:3}").await?;
+    live.has(&steve, 2, "count:2").await?;
+    steve.order(|it| it.move_items(1, HAND, own(2))).await?;
+    live.has(&steve, 2, "count:3").await?;
+
+    // Whatever glides is an elytra on Bedrock
+    steve.order(|it| it.move_items(1, own(4), CHEST)).await?;
+    live.has_data(&wears("chest", "feather")).await?;
+    steve.until("they wear an elytra", |state| state.has(CHEST) == ("minecraft:elytra", 1)).await?;
+    steve.order(|it| it.move_items(1, CHEST, own(4))).await?;
+    live.has(&steve, 4, "id:\"minecraft:feather\"").await?;
+    steve.until("it is a feather again", |state| state.has(own(4)) == ("minecraft:feather", 1)).await?;
+    steve.close_container().await?;
+
+    // Using armor puts it on
+    steve.hold(3).await?;
+    steve.use_item().await?;
+    live.has_data(&wears("feet", "diamond_boots")).await?;
+    steve.until("they wear the boots", |state| state.slot(ARMOR, 3) == ("minecraft:diamond_boots", 1)).await?;
+    steve.until("the hand is empty", |state| state.has(own(3)).1 == 0).await?;
+    // The server takes everything off
+    live.command("item replace entity Steve armor.head with minecraft:air").await?;
+    steve.until("the helmet is gone", |state| state.has(HEAD).1 == 0).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// All recipes get new ids while items lie in the grid.
+pub async fn reload_recipes(live: &Live) -> Result<()> {
+    const X: i32 = 6200;
+    let grid = |slot: u8| (Type::CraftingInput, 32 + slot);
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.command("recipe give Steve minecraft:stick").await.ok();
+    live.give(&steve, 0, "minecraft:oak_planks 6").await?;
+    live.open(&steve, X, "crafting_table", ContainerType::Workbench).await?;
+    steve.move_some(2, own(0), grid(0)).await?;
+    steve.move_some(2, own(0), grid(3)).await?;
+
+    let since = steve.now();
+    live.command("minecraft:reload").await?;
+    steve.packet::<CraftingDataPacket>(since, "the recipes are new", |it| it.clean_recipes).await?;
+    let sticks = |state: &ClientState| {
+        let makes = |output| state.item_name(output) == "minecraft:stick";
+        let found = state.recipes.iter().find(|it| it.tag == "crafting_table" && it.outputs.first().is_some_and(makes));
+        found.map(|it| it.net_id)
+    };
+    steve
+        .until("the planks are in the grid again and the sticks have a recipe", |state| {
+            sticks(state).is_some() && state.has(grid(0)).1 == 2 && state.has(grid(3)).1 == 2
+        })
+        .await?;
+    let recipe_network_id = sticks(&steve.state()).context("no recipe")?;
+    let craft = || ItemStackRequestAction::CraftRecipe { recipe_network_id, number_of_requested_crafts: 1 };
+    steve
+        .order(|it| {
+            it.craft(craft(), result("minecraft:stick", 4), 1, &[(grid(0), 1), (grid(3), 1)]);
+            it.move_items(4, RESULT, CURSOR);
+        })
+        .await?;
+    steve
+        .order(|it| {
+            it.craft(craft(), result("minecraft:stick", 4), 1, &[(grid(0), 1), (grid(3), 1)]);
+            it.move_items(4, RESULT, own(20));
+        })
+        .await?;
+    steve.order(|it| it.move_items(4, CURSOR, own(20))).await?;
+    live.has(&steve, 20, "id:\"minecraft:stick\",count:8").await?;
+    steve.close_container().await?;
+    live.has(&steve, 0, "id:\"minecraft:oak_planks\",count:2").await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn crossbow(live: &Live) -> Result<()> {
+    const X: i32 = 6300;
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.give(&steve, 0, "minecraft:crossbow").await?;
+    live.give(&steve, 1, "minecraft:arrow 3").await?;
+    steve.hold(0).await?;
+    let is_loaded = |state: &ClientState| {
+        let crossbow = state.item_in(own(0));
+        let nbt = nbtx::from_le_bytes::<nbtx::Value, _>(&mut crossbow.nbt_data.as_slice());
+        nbt.is_ok_and(|nbt| format!("{nbt:?}").contains("chargedItem"))
+    };
+    for left in [2, 1] {
+        steve.use_item().await?;
+        let loaded = "components:{\"minecraft:charged_projectiles\":[{id:\"minecraft:arrow\"}]}";
+        live.has(&steve, 0, loaded).await?;
+        steve.until("the crossbow is loaded", is_loaded).await?;
+        live.has(&steve, 1, &format!("id:\"minecraft:arrow\",count:{left}")).await?;
+        steve.until("they have fewer arrows", |state| state.has(own(1)).1 == left).await?;
+        let near = format!("execute positioned {X} {GROUND} 0 if entity @e[type=arrow,distance=..120]");
+        live.server_says(&near, "Test failed").await?;
+        steve.use_item().await?;
+        live.server_says(&near, "Test passed").await?;
+        steve.until("the crossbow is empty", |state| !is_loaded(state)).await?;
+        live.has_no_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:charged_projectiles\"[0]").await?;
+        live.command("kill @e[type=arrow]").await?;
+    }
+    steve.leave().await;
+    Ok(())
+}
+
+/// Java looks for the block in front of the player itself. The client looks straight ahead all the
+/// time, so these only work if the server is told where the click was.
+pub async fn aim(live: &Live) -> Result<()> {
+    const X: i32 = 6400;
+    const UP: i32 = 1;
+    const NORTH: i32 = 2;
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.command(&format!("fill {} {GROUND} -4 {} {} 4 minecraft:air", X - 4, X + 4, GROUND + 3)).await?;
+    live.command(&format!("kill @e[type=oak_boat,x={X},y={GROUND},z=0,distance=..10]")).await?;
+    live.command(&format!("setblock {X} {} 3 minecraft:stone", GROUND + 1)).await?;
+    live.give(&steve, 0, "minecraft:water_bucket").await?;
+    live.give(&steve, 1, "minecraft:oak_boat").await?;
+    let water = |x: i32, y: i32, z: i32| format!("execute if block {x} {y} {z} minecraft:water[level=0]");
+    let has_water = |x: i32, y: i32, z: i32| {
+        move |state: &ClientState| matches!(state.block(x, y, z), Some("minecraft:water" | "minecraft:flowing_water"))
+    };
+
+    // Behind the player, near the edge of the block
+    steve.hold(0).await?;
+    steve.click_block_at((X + 2, GROUND - 1, -2), UP, (0.95, 1.0, 0.05)).await?;
+    live.server_says(&water(X + 2, GROUND, -2), "Test passed").await?;
+    live.has(&steve, 0, "id:\"minecraft:bucket\"").await?;
+    steve.until("the bucket is empty", |state| state.has(own(0)) == ("minecraft:bucket", 1)).await?;
+    steve.until("they see the water", has_water(X + 2, GROUND, -2)).await?;
+    // The client clicks on the water itself to take it
+    steve.click_block_at((X + 2, GROUND, -2), UP, (0.3, 0.8, 0.7)).await?;
+    live.server_says(&water(X + 2, GROUND, -2), "Test failed").await?;
+    live.has(&steve, 0, "id:\"minecraft:water_bucket\"").await?;
+    steve.until("the bucket is full", |state| state.has(own(0)) == ("minecraft:water_bucket", 1)).await?;
+    // The side of a block above the ground
+    steve.click_block_at((X, GROUND + 1, 3), NORTH, (0.1, 0.9, 0.0)).await?;
+    live.server_says(&water(X, GROUND + 1, 2), "Test passed").await?;
+    live.command(&format!("fill {} {GROUND} -4 {} {} 4 minecraft:air", X - 4, X + 4, GROUND + 3)).await?;
+    steve.until("the water is gone", |state| state.block(X, GROUND + 1, 2) == Some("minecraft:air")).await?;
+
+    steve.hold(1).await?;
+    steve.click_block_at((X - 3, GROUND - 1, 1), UP, (0.25, 1.0, 0.75)).await?;
+    let boat = format!("execute if entity @e[type=oak_boat,x={}.25,y={GROUND},z=1.75,distance=..0.2]", X - 3);
+    live.server_says(&boat, "Test passed").await?;
+    live.has_nothing(&steve, 1).await?;
+    steve.until("they see the boat", |state| state.entities_of("minecraft:boat").next().is_some()).await?;
+    steve.until("the hand is empty", |state| state.has(own(1)).1 == 0).await?;
+    ensure!(steve.state().has(own(0)).1 == 1, "the bucket is gone");
+    live.command("kill @e[type=oak_boat]").await?;
+    steve.leave().await;
+    Ok(())
+}

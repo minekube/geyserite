@@ -25,7 +25,10 @@ const WAIT_FOR_THE_TICK: [&str; 2] = ["MoveEntityDelta", "SetEntityMotion"];
 const LATE: Duration = Duration::from_millis(500);
 
 pub const INVENTORY: u32 = 0;
+pub const OFFHAND: u32 = 119;
 pub const ARMOR: u32 = 120;
+/// The cursor and the slots of most workstations
+pub const UI: u32 = 124;
 
 pub struct SeenEntity {
     pub unique_id: i64,
@@ -63,6 +66,10 @@ pub struct ClientState {
     pub open_container: Option<ContainerOpenPacket>,
     pub hotbar_slot: u8,
     pub(super) last_request: i32,
+    pub recipes: Vec<RecipeData>,
+    pub potion_mixes: Vec<PotionMixData>,
+    /// The numbers of the open window, such as how far it has brewed
+    pub window_data: HashMap<i32, i32>,
     pub entities: HashMap<u64, SeenEntity>,
     /// What the entities were that are gone, to explain packets that still are about them
     gone: HashMap<u64, (String, Instant)>,
@@ -242,7 +249,24 @@ impl ClientState {
                 }
                 slots[slot] = p.item.clone();
             };
-            ContainerOpenPacket => |p| self.open_container = Some(p.clone());
+            ItemStackResponsePacket => |p| p.entries.iter().for_each(|entry| self.on_item_response(entry));
+            CraftingDataPacket => |p| {
+                if p.clean_recipes {
+                    self.recipes.clear();
+                    self.potion_mixes.clear();
+                }
+                self.recipes.extend(p.crafting_data.iter().cloned());
+                self.potion_mixes.extend(p.potion_mix_data.iter().cloned());
+            };
+            ContainerOpenPacket => |p| {
+                self.window_data.clear();
+                self.open_container = Some(p.clone());
+            };
+            ContainerSetDataPacket => |p| { self.window_data.insert(p.property, p.value); };
+            UpdateTradePacket => |p| {
+                self.open_container =
+                    Some(ContainerOpenPacket { id: p.container_id, container_type: p.container_type, ..Default::default() });
+            };
             ContainerClosePacket => |_p| self.open_container = None;
             PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {

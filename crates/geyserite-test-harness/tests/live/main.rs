@@ -4,11 +4,13 @@
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
 mod entities;
+mod items;
 mod join;
 mod live;
 mod load;
 mod players;
 mod talk;
+mod workstations;
 mod world;
 
 use std::path::{Path, PathBuf};
@@ -58,6 +60,22 @@ async fn main() -> Result<ExitCode> {
         entities::armor_stand,
         entities::horse,
         entities::villager,
+        workstations::anvil,
+        workstations::anvil_with_a_book,
+        workstations::smithing,
+        workstations::brewing,
+        workstations::beacon,
+        workstations::stonecutter,
+        workstations::cartography,
+        workstations::loom,
+        workstations::enchanting,
+        workstations::grindstone,
+        workstations::trade,
+        items::move_and_split,
+        items::equipment,
+        items::reload_recipes,
+        items::crossbow,
+        items::aim,
         talk::chat,
         talk::commands,
         talk::dialogs,
