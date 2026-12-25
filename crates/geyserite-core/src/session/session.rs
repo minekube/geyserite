@@ -190,7 +190,7 @@ pub struct GeyserSession {
     /// Based on Java's `private DownstreamSession downstream;`
     /// Set to Some after connecting to the Java server
     pub(super) downstream: RwLock<Option<DownstreamSession>>,
-    pub(super) remote_server: RwLock<RemoteServer>,
+    pub(crate) remote_server: RwLock<RemoteServer>,
     pub(super) java_profile: RwLock<Option<Arc<super::lifecycle::JavaProfile>>>,
     /// Calls [`Self::tick`] while the session is on a server, or on its way there
     tick_task: Mutex<Option<AbortHandle>>,
