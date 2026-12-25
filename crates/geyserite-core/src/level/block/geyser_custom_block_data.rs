@@ -35,7 +35,6 @@ pub struct GeyserCustomBlockData {
     components: Option<GeyserCustomBlockComponents>,
     properties: HashMap<String, CustomBlockProperty>,
     permutations: Vec<CustomBlockPermutation>,
-    default_properties: HashMap<String, PropertyValue>,
     /// Cache of [`default_block_state`](Self::default_block_state), populated once right after
     /// construction in [`GeyserCustomBlockDataBuilder::build`] - the state holds an `Arc` back to
     /// this block, which can only be formed once the block itself is behind an `Arc`.
@@ -241,7 +240,6 @@ impl GeyserCustomBlockDataBuilder {
             components: self.components,
             properties: self.properties,
             permutations: self.permutations,
-            default_properties: default_properties.clone(),
             default_block_state: OnceLock::new(),
             self_arc: OnceLock::new(),
         });

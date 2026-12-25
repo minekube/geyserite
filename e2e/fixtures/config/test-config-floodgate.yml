@@ -2,28 +2,30 @@
 # Connects to Paper server with Floodgate plugin
 
 bedrock:
-  address: 0.0.0.0:19133
+  address: 0.0.0.0
+  port: 19133
   # The clients here speak RakNet, which needs a UDP port besides NetherNet's
   transport: both
   webrtc-port: 19233
-  motd1: "Geyserite E2E Test (Floodgate)"
-  motd2: "Testing Mode"
-  server_name: "GeyseriteE2E-Floodgate"
-  enable_proxy_protocol: false
 
-remote:
+java:
   address: 127.0.0.1
   port: 25566
-  auth_type: Floodgate  # Floodgate authentication
+  auth-type: floodgate
+
+motd:
+  primary-motd: "Geyserite E2E Test (Floodgate)"
+  secondary-motd: "Testing Mode"
+  passthrough-motd: false
+  passthrough-player-counts: false
+  max-players: 20
 
 gameplay:
-  allow_third_party_capes: true
-  allow_third_party_ears: true
-  show_coordinates: true
-  disable_bedrock_scaffolding: false
+  server-name: "GeyseriteE2E-Floodgate"
 
-advanced:
-  debug_mode: true
-  max_players: 20
-  scoreboard_packet_threshold: 20
-  dump_packets: false
+debug-mode: true
+
+# Scripts wait for an English message
+default-locale: en_us
+
+config-version: 12

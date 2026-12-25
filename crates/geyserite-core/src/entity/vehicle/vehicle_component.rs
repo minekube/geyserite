@@ -7,9 +7,11 @@ use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 
 use crate::level::block::types::BlockState;
 use crate::inventory::GeyserItemStack;
-use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, EquipmentSlot, Vec3f};
+use crate::entity::class::living::HappyGhastEntity;
+use crate::entity::class::Cx;
+use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, JavaEntityType, Vec3f};
 use crate::level::block::{get_lava_height, get_slipperiness, get_water_height};
-use crate::level::physics::{BoundingBox, CollisionManager};
+use crate::level::physics::{BlockPositionIterator, BoundingBox, CollisionManager};
 use crate::registry::{BedrockBlockStateValue, BlockRegistries};
 use crate::session::GeyserSession;
 use crate::util::block_utils::BlockUtils;
@@ -38,6 +40,8 @@ pub enum VehicleAttribute {
     Scale,
     WaterMovementEfficiency,
     MovementEfficiency,
+    /// How far away the camera of the rider is
+    CameraDistance,
 }
 
 /// Something the server changes about a vehicle
@@ -46,6 +50,8 @@ pub enum VehicleTrait {
     Attribute(VehicleAttribute, f64),
     /// With the amplifier, or without if it ended
     Effect(VehicleEffect, Option<i32>),
+    /// When a camel last sat down or stood up in the time of the world. Negative if it sits.
+    LastPoseTick(i64),
 }
 
 impl VehicleTrait {
@@ -53,6 +59,7 @@ impl VehicleTrait {
         match (self, other) {
             (Self::Attribute(a, _), Self::Attribute(b, _)) => a == b,
             (Self::Effect(a, _), Self::Effect(b, _)) => a == b,
+            (Self::LastPoseTick(_), Self::LastPoseTick(_)) => true,
             _ => false,
         }
     }
@@ -87,7 +94,7 @@ impl VehicleComponent {
             ),
             in_water: false,
             step_height,
-            move_speed: 0.1,
+            move_speed: 0.7,
             gravity: 0.08,
             water_movement_efficiency: 0.0,
             movement_efficiency: 0.0,
@@ -267,6 +274,73 @@ impl VehicleComponent {
     }
 }
 
+/// The blocks around the vehicle, which are needed many times in a tick
+///
+/// Ported from: `VehicleComponent.VehicleContext`
+#[derive(Debug, Clone, Default)]
+struct VehicleContext {
+    loaded: Option<LoadedBlocks>,
+}
+
+#[derive(Debug, Clone)]
+struct LoadedBlocks {
+    center: (f64, f64, f64),
+    positions: BlockPositionIterator,
+    states: Vec<i32>,
+}
+
+impl VehicleContext {
+    /// Has to be called at the start of a tick, and again when the vehicle has moved
+    fn load_surrounding_blocks(&mut self, session: &GeyserSession, bounding_box: &BoundingBox) {
+        let center = bounding_box.bottom_center();
+        if let Some(loaded) = &self.loaded {
+            let (x, y, z) = loaded.center;
+            let distance_squared =
+                (x - center.0).powi(2) + (y - center.1).powi(2) + (z - center.2).powi(2);
+            if distance_squared <= 1.0 {
+                return;
+            }
+        }
+        let mut around = *bounding_box;
+        around.expand(2.0001);
+        let mut positions = BlockPositionIterator::from_min_max(
+            around.min_x().floor() as i32,
+            around.min_y().floor() as i32,
+            around.min_z().floor() as i32,
+            around.max_x().floor() as i32,
+            around.max_y().floor() as i32,
+            around.max_z().floor() as i32,
+        );
+        let states = session.get_blocks_at(&mut positions);
+        self.loaded = Some(LoadedBlocks { center, positions, states });
+    }
+
+    fn block_id(&self, session: &GeyserSession, x: i32, y: i32, z: i32) -> i32 {
+        let loaded = self.loaded.as_ref().and_then(|loaded| {
+            let index = usize::try_from(loaded.positions.get_index(x, y, z)).ok()?;
+            loaded.states.get(index).copied()
+        });
+        loaded.unwrap_or_else(|| {
+            tracing::debug!("[client-vehicle] Block cache miss");
+            session.get_block_at(x, y, z)
+        })
+    }
+
+    fn is_colliding(&self, session: &GeyserSession, bounding_box: &BoundingBox) -> bool {
+        let mut iter = CollisionManager::collidable_blocks_iterator(session, bounding_box);
+        while iter.has_next() {
+            let (x, y, z) = (iter.x(), iter.y(), iter.z());
+            iter.next();
+            if BlockUtils::get_collision(self.block_id(session, x, y, z))
+                .is_some_and(|collision| collision.check_intersection_i(x, y, z, bounding_box))
+            {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 /// The state formerly stored by concrete Java `BoatEntity`, `PigEntity`,
 /// `AbstractHorseEntity`, `CamelEntity`, `AbstractNautilusEntity`, and
 /// `HappyGhastEntity` classes. Exactly one instance exists while the session
@@ -276,8 +350,11 @@ pub struct VehicleController {
     kind: VehicleKind,
     vehicle_geyser_id: u64,
     component: VehicleComponent,
+    context: VehicleContext,
     pub(crate) input: (f32, f32),
     jump_strength: f32,
+    /// How much of its speed it keeps in water
+    water_drag: f32,
     boat: BoatVehicleComponent,
     boostable: BoostableVehicleComponent,
     camel: CamelVehicleComponent,
@@ -291,12 +368,16 @@ impl VehicleController {
         let step_height = match kind { VehicleKind::Horse | VehicleKind::Camel => 1.5, _ => 0.0 };
         let mut component = VehicleComponent::new(position, width, height, step_height);
         if kind == VehicleKind::Boat { component.gravity = 0.04; }
-        if kind == VehicleKind::HappyGhast { component.move_speed = 0.05; }
+        match kind {
+            VehicleKind::HappyGhast => component.move_speed = 0.05,
+            VehicleKind::Nautilus => component.move_speed = 1.0,
+            _ => {}
+        }
         Self {
-            kind, vehicle_geyser_id, component, input: (0.0, 0.0), jump_strength: 0.0,
+            kind, vehicle_geyser_id, component, context: VehicleContext::default(), input: (0.0, 0.0), jump_strength: 0.0, water_drag: 0.8,
             boat: BoatVehicleComponent::default(),
             boostable: BoostableVehicleComponent::default(), camel: CamelVehicleComponent::default(),
-            horse: HorseVehicleComponent::default(), nautilus: NautilusVehicleComponent::new(0.1),
+            horse: HorseVehicleComponent::default(), nautilus: NautilusVehicleComponent::default(),
             happy_ghast: HappyGhastVehicleComponent::default(),
         }
     }
@@ -305,6 +386,11 @@ impl VehicleController {
         let base = vehicle.base();
         let (width, height) = (base.bounding_box_width(), base.bounding_box_height());
         let mut controller = Self::new(kind, vehicle.geyser_id(), base.position(), width, height);
+        match vehicle.java_entity_type() {
+            JavaEntityType::ZombieNautilus => controller.component.move_speed = 1.1,
+            JavaEntityType::SkeletonHorse => controller.water_drag = 0.96,
+            _ => {}
+        }
         for change in base.vehicle_traits() {
             controller.apply(change);
         }
@@ -316,6 +402,7 @@ impl VehicleController {
             VehicleTrait::Attribute(attribute, value) => self.set_attribute(attribute, value),
             VehicleTrait::Effect(effect, Some(amplifier)) => self.set_effect(effect, amplifier),
             VehicleTrait::Effect(effect, None) => self.remove_effect(effect),
+            VehicleTrait::LastPoseTick(tick) => self.camel.last_pose_tick = tick,
         }
     }
 
@@ -335,6 +422,20 @@ impl VehicleController {
 
     pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
 
+    /// The server told that a dash started
+    pub fn start_dash(&mut self, ticks: u64) {
+        match self.kind {
+            VehicleKind::Camel => self.camel.start_dash_cooldown(ticks),
+            VehicleKind::Nautilus => self.nautilus.set_dash_cooldown(NautilusVehicleComponent::DASH_COOLDOWN),
+            _ => {}
+        }
+    }
+
+    /// How far away the camera of the rider is, if it isn't as far as usual
+    pub fn camera_distance(&self) -> Option<f32> {
+        (self.kind == VehicleKind::HappyGhast).then_some(self.happy_ghast.camera_distance)
+    }
+
     pub fn set_attribute(&mut self, attribute: VehicleAttribute, value: f64) {
         match attribute {
             VehicleAttribute::MovementSpeed => self.component.move_speed = value as f32,
@@ -348,10 +449,8 @@ impl VehicleController {
             VehicleAttribute::Gravity => self.component.gravity = value.clamp(-1.0, 1.0),
             VehicleAttribute::Scale => self.component.scale = value,
             VehicleAttribute::WaterMovementEfficiency => self.component.water_movement_efficiency = value,
-            VehicleAttribute::MovementEfficiency => {
-                self.component.movement_efficiency = value;
-                self.nautilus.movement_efficiency = value;
-            }
+            VehicleAttribute::MovementEfficiency => self.component.movement_efficiency = value,
+            VehicleAttribute::CameraDistance => self.happy_ghast.camera_distance = value as f32,
         }
     }
 
@@ -387,6 +486,9 @@ impl VehicleController {
         let mut motion = base.motion();
         let mut yaw = base.yaw();
         let mut pitch = base.pitch();
+        // The blocks may have changed since the last tick
+        self.context = VehicleContext::default();
+        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
 
         if self.kind == VehicleKind::Boat {
             self.tick_boat(session, base, &mut motion, &mut yaw, &mut pitch);
@@ -410,7 +512,7 @@ impl VehicleController {
                     }
                 }
                 let can_dash = base.get_flag(EntityFlag::Saddled)
-                    && !self.camel.is_stationary(session.ticks());
+                    && !self.camel.is_stationary(session.world_cache().game_ticks());
                 base.set_flag(EntityFlag::CanDash, can_dash);
             }
             VehicleKind::Nautilus => {
@@ -422,13 +524,13 @@ impl VehicleController {
 
     fn tick_boat(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: &mut f32, pitch: &mut f32) {
         self.boat.update_status(&self.component.bounding_box, |x, y, z| {
-            session.chunk_cache().read().get_block_at(x, y, z)
+            self.context.block_id(session, x, y, z)
         });
         let transitioned_into_water = self.boat.enter_water_from_air(
             &mut self.component.bounding_box,
             motion,
-            |x, y, z| session.chunk_cache().read().get_block_at(x, y, z),
-            |target_box| Self::box_collides(session, target_box),
+            |x, y, z| self.context.block_id(session, x, y, z),
+            |target_box| self.context.is_colliding(session, target_box),
         );
         // Java's transition branch sets the hull position and vertical velocity
         // directly; it does not also apply the usual float drag/gravity switch.
@@ -450,7 +552,7 @@ impl VehicleController {
         match self.kind {
             VehicleKind::HappyGhast => *yaw = HappyGhastVehicleComponent::yaw_after_input(*yaw, ridden_yaw),
             VehicleKind::Nautilus => *yaw += super::happy_ghast_vehicle_component::wrap_degrees(ridden_yaw - *yaw) * 0.5,
-            VehicleKind::Camel if self.camel.is_stationary(session.ticks()) => {},
+            VehicleKind::Camel if self.camel.is_stationary(session.world_cache().game_ticks()) => {},
             _ => { *yaw = ridden_yaw; *pitch = ridden_pitch; }
         }
 
@@ -491,7 +593,7 @@ impl VehicleController {
                 input_velocity.z += 0.4 * radians.cos() * HorseVehicleComponent::jump_scale(self.jump_strength);
             }
         }
-        if self.kind == VehicleKind::Camel && !self.camel.is_stationary(session.ticks()) && self.jump_strength > 0.0 && base.is_on_ground() {
+        if self.kind == VehicleKind::Camel && !self.camel.is_stationary(session.world_cache().game_ticks()) && self.jump_strength > 0.0 && base.is_on_ground() {
             let strength = CamelVehicleComponent::jump_scale(self.jump_strength);
             let radians = (-player.base().yaw()).to_radians();
             input_velocity.x += radians.sin() * 22.2222 * strength * self.component.move_speed;
@@ -501,21 +603,26 @@ impl VehicleController {
         if self.kind == VehicleKind::Nautilus && self.jump_strength > 0.0 {
             let (sin_pitch, cos_pitch) = player.base().pitch().to_radians().sin_cos();
             let yaw_radians = player.base().yaw().to_radians();
-            let strength = NautilusVehicleComponent::jump_scale(self.jump_strength) * self.nautilus.move_speed;
+            let multiplier = self.velocity_multiplier(session, base.is_on_ground());
+            let efficiency = multiplier + self.component.movement_efficiency as f32 * (1.0 - multiplier);
+            let strength = NautilusVehicleComponent::jump_scale(self.jump_strength)
+                * if self.component.in_water { 1.2 } else { 0.5 }
+                * self.component.move_speed
+                * efficiency;
             input_velocity.x += -yaw_radians.sin() * cos_pitch * strength;
             input_velocity.y += -sin_pitch * strength;
             input_velocity.z += yaw_radians.cos() * cos_pitch * strength;
-            self.nautilus.set_dash_cooldown(40);
+            self.nautilus.set_dash_cooldown(NautilusVehicleComponent::DASH_COOLDOWN);
         }
         let ignores_input = stands_still
-            || (self.kind == VehicleKind::Camel && self.camel.is_stationary(session.ticks()));
+            || (self.kind == VehicleKind::Camel && self.camel.is_stationary(session.world_cache().game_ticks()));
         if !ignores_input {
             self.jump_strength = 0.0;
         }
 
         if self.kind == VehicleKind::HappyGhast {
             let fluid = self.component.check_for_fluid(|x, y, z| {
-                session.chunk_cache().read().get_block_at(x, y, z)
+                self.context.block_id(session, x, y, z)
             });
             self.travel(session, base, motion, *yaw, *pitch, input_velocity);
             let drag = if fluid.0 { 0.8 } else if fluid.1 { 0.5 } else { 0.91 };
@@ -523,9 +630,14 @@ impl VehicleController {
             base.set_motion(*motion);
             return;
         }
-        let fluid = self.component.update_fluid_movement(motion, |x, y, z| {
-            session.chunk_cache().read().get_block_at(x, y, z)
+        // Currents don't move a nautilus
+        let mut current = *motion;
+        let fluid = self.component.update_fluid_movement(&mut current, |x, y, z| {
+            self.context.block_id(session, x, y, z)
         });
+        if self.kind != VehicleKind::Nautilus {
+            *motion = current;
+        }
         self.component.in_water = fluid.0 > 0.0;
         let jump_input = input_velocity.sub(ordinary_input);
         // Java applies the Strider lava buoyancy before choosing water/lava/land
@@ -543,7 +655,12 @@ impl VehicleController {
                 base.set_on_ground(true);
             }
         }
-        if fluid.0 > 0.0 {
+        if fluid.0 > 0.0 && self.kind == VehicleKind::Nautilus {
+            let speed = self.vehicle_speed(session, base);
+            let input = VehicleComponent::input_vector(ridden_input, speed, *yaw).add(jump_input);
+            self.travel(session, base, motion, *yaw, *pitch, input);
+            *motion = Vec3f::new(motion.x * 0.9, motion.y * 0.9, motion.z * 0.9);
+        } else if fluid.0 > 0.0 {
             let falling = motion.y <= 0.0;
             let original_y = self.component.bounding_box.bottom_center().1;
             let swim_input = VehicleComponent::input_vector(ridden_input, 0.02, *yaw).add(jump_input);
@@ -551,10 +668,14 @@ impl VehicleController {
             if horizontal && self.is_climbing(session) {
                 motion.y = 0.2;
             }
-            *motion = Vec3f::new(motion.x * 0.8, motion.y * 0.8, motion.z * 0.8);
+            let drag = if base.get_flag(EntityFlag::Sprinting) { 0.9 } else { self.water_drag };
+            *motion = Vec3f::new(motion.x * drag, motion.y * 0.8, motion.z * drag);
             self.apply_fluid_gravity(base, motion, falling);
             if horizontal && self.should_apply_fluid_jump_boost(session, *motion, original_y) {
                 motion.y = 0.3;
+            }
+            if self.eye_height(base).is_some_and(|height| fluid.0 > if height < 0.4 { 0.0 } else { 0.4 }) {
+                motion.y += 0.04;
             }
         } else if fluid.1 > 0.0 && !(self.kind == VehicleKind::Strider && self.center_is_lava(session)) {
             let falling = motion.y <= 0.0;
@@ -600,6 +721,19 @@ impl VehicleController {
         base.set_motion(*motion);
     }
 
+    /// The eye height of the vehicles that float in water while somebody rides them
+    fn eye_height(&self, base: &crate::entity::EntityBase) -> Option<f64> {
+        let is_baby = base.get_flag(EntityFlag::Baby);
+        let height = match self.kind {
+            VehicleKind::Horse if is_baby => 0.76,
+            VehicleKind::Horse => 1.52,
+            VehicleKind::Camel if base.get_flag(EntityFlag::Standing) => if is_baby { 1.02375 } else { 2.275 },
+            VehicleKind::Camel => if is_baby { 0.38025 } else { 0.845 },
+            _ => return None,
+        };
+        Some(height * self.component.scale)
+    }
+
     fn vehicle_speed(&self, session: &GeyserSession, base: &crate::entity::EntityBase) -> f32 {
         let move_speed = self.component.move_speed;
         match self.kind {
@@ -610,8 +744,8 @@ impl VehicleController {
                     && session.player_entity().base().get_flag(EntityFlag::Sprinting);
                 move_speed + if sprints { 0.1 } else { 0.0 }
             }
-            VehicleKind::Nautilus if self.component.in_water => 0.0325 * self.nautilus.move_speed,
-            VehicleKind::Nautilus => 0.02 * self.nautilus.move_speed,
+            VehicleKind::Nautilus if self.component.in_water => 0.0325 * move_speed,
+            VehicleKind::Nautilus => 0.02 * move_speed,
             VehicleKind::Pig => move_speed * 0.225 * self.boostable.boost_multiplier(),
             VehicleKind::Strider => {
                 // They shiver when it's too cold for them
@@ -621,25 +755,9 @@ impl VehicleController {
         }
     }
 
-    /// Exact collision predicate used by Java boat water-entry snapping.
-    fn box_collides(session: &GeyserSession, box_: &BoundingBox) -> bool {
-        let piston_cache = session.piston_cache().read();
-        let mut iter = CollisionManager::collidable_blocks_iterator(&piston_cache, box_);
-        while iter.has_next() {
-            let (x, y, z) = (iter.x(), iter.y(), iter.z());
-            let block = session.chunk_cache().read().get_block_at(x, y, z);
-            if BlockUtils::get_collision(block)
-                .is_some_and(|collision| collision.check_intersection_i(x, y, z, box_))
-            {
-                return true;
-            }
-            iter.next();
-        }
-        false
-    }
-
     fn block_at(&self, session: &GeyserSession, position: (f64, f64, f64)) -> i32 {
-        session.chunk_cache().read().get_block_at(
+        self.context.block_id(
+            session,
             position.0.floor() as i32,
             position.1.floor() as i32,
             position.2.floor() as i32,
@@ -662,7 +780,7 @@ impl VehicleController {
         for x in (box_.min_x().floor() as i32..=box_.max_x().floor() as i32).rev() {
             for y in (box_.min_y().floor() as i32..=box_.max_y().floor() as i32).rev() {
                 for z in (box_.min_z().floor() as i32..=box_.max_z().floor() as i32).rev() {
-                    let state = session.chunk_cache().read().get_block_at(x, y, z);
+                    let state = self.context.block_id(session, x, y, z);
                     match Self::identifier(state).as_deref() {
                         Some("minecraft:cobweb") if self.component.effect_weaving => {
                             return Some(Vec3f::new(0.5, 0.25, 0.5));
@@ -715,7 +833,7 @@ impl VehicleController {
         for bx in floor_box.min_x().floor() as i32..=floor_box.max_x().floor() as i32 {
             for bz in floor_box.min_z().floor() as i32..=floor_box.max_z().floor() as i32 {
                 let by = floor_box.min_y().floor() as i32;
-                let state = session.chunk_cache().read().get_block_at(bx, by, bz);
+                let state = self.context.block_id(session, bx, by, bz);
                 if BlockUtils::get_collision(state)
                     .is_some_and(|collision| collision.check_intersection_i(bx, by, bz, &floor_box))
                 {
@@ -754,7 +872,7 @@ impl VehicleController {
         for x in box_.min_x().floor() as i32..=box_.max_x().floor() as i32 {
             for y in box_.min_y().floor() as i32..=box_.max_y().floor() as i32 {
                 for z in box_.min_z().floor() as i32..=box_.max_z().floor() as i32 {
-                    let state = session.chunk_cache().read().get_block_at(x, y, z);
+                    let state = self.context.block_id(session, x, y, z);
                     match Self::identifier(state).as_deref() {
                         Some("minecraft:honey_block") if !on_ground && motion.y < -0.08 => {
                             let scale = if motion.y < -0.13 { -0.05 / motion.y } else { 1.0 };
@@ -789,13 +907,17 @@ impl VehicleController {
         let center_y = box_.bottom_center().1;
         box_.translate(motion.x as f64, motion.y as f64 + 0.6 - center_y + original_y, motion.z as f64);
         box_.expand(-1.0e-7);
-        !Self::box_collides(session, &box_)
+        !self.context.is_colliding(session, &box_)
     }
 
     /// Java `travel`: movement multiplier, collision, bounce, block effects
     /// and velocity multiplier are one ordered operation, not independent
     /// post-processing steps.
     fn travel(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: f32, pitch: f32, input: Vec3f) -> bool {
+        let stationary = self.kind == VehicleKind::Camel && self.camel.is_stationary(session.world_cache().game_ticks());
+        if stationary && base.is_on_ground() {
+            *motion = Vec3f::new(0.0, motion.y, 0.0);
+        }
         let without_noise = |it: f32| if it.abs() < MIN_VELOCITY { 0.0 } else { it };
         *motion = Vec3f::new(without_noise(motion.x), without_noise(motion.y), without_noise(motion.z))
             .add(input);
@@ -828,6 +950,7 @@ impl VehicleController {
         let horizontal_collision = corrected.0 != wanted.0 || corrected.2 != wanted.2;
         let on_ground = corrected.1 != wanted.1 && motion.y < 0.0;
         self.component.bounding_box.translate(corrected.0, corrected.1, corrected.2);
+        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
         let (x, y, z) = self.component.bounding_box.bottom_center();
         let next = Vec3f::new(x as f32, y as f32, z as f32);
         let landing = self.support_block(session, on_ground, 0.2);
@@ -880,7 +1003,7 @@ impl ClientVehicle for VehicleController {
 ///
 /// Ported from: `ClientVehicle.shouldSimulateMovement`
 pub fn should_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
-    let Some(kind) = vehicle.java_entity_type().and_then(VehicleKind::from_java_type) else {
+    let Some(kind) = VehicleKind::from_java_type(vehicle.java_entity_type()) else {
         return false;
     };
     let base = vehicle.base();
@@ -904,7 +1027,10 @@ pub fn should_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
         VehicleKind::Camel | VehicleKind::Nautilus => is_saddled,
         VehicleKind::Pig => is_saddled && holds("minecraft:carrot_on_a_stick"),
         VehicleKind::Strider => is_saddled && holds("minecraft:warped_fungus_on_a_stick"),
-        VehicleKind::HappyGhast => !vehicle.equipment_item(EquipmentSlot::Body).is_empty(),
+        VehicleKind::HappyGhast => {
+            let cx = Cx::new(session, vehicle);
+            cx.class().find::<HappyGhastEntity>().is_some_and(|ghast| ghast.can_be_steered(cx))
+        }
     }
 }
 
@@ -966,15 +1092,21 @@ mod tests {
         assert_eq!(camel.component.step_height, 1.0);
     }
 
+    /// A real state, as the tests of a crate share their registries
+    fn state(identifier: &str) -> i32 {
+        crate::registry::Registries::load();
+        crate::inventory::holder::block::block_state_id(identifier)
+    }
+
     #[test]
     fn fluid_movement_uses_full_hull_and_java_horizontal_flow() {
-        crate::registry::BlockRegistries::water_levels().insert(9_100, 0);
-        crate::registry::BlockRegistries::water_levels().insert(9_101, 7);
+        let source = state("minecraft:water[level=0]");
+        let shallow = state("minecraft:water[level=7]");
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         let mut motion = Vec3f::zero();
         let (water, lava) = component.update_fluid_movement(&mut motion, |x, y, z| {
-            if y == 0 && z == 0 && x == 0 { 9_100 }
-            else if y == 0 && z == 0 && x == 1 { 9_101 }
+            if y == 0 && z == 0 && x == 0 { source }
+            else if y == 0 && z == 0 && x == 1 { shallow }
             else { 0 }
         });
         assert!(water > 0.0 && lava == 0.0);
@@ -1000,11 +1132,11 @@ mod tests {
 
     #[test]
     fn happy_ghast_fluid_check_does_not_apply_current() {
-        crate::registry::BlockRegistries::water_levels().insert(9_102, 0);
+        let source = state("minecraft:water[level=0]");
         let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
         assert_eq!(
             component.check_for_fluid(|x, y, z| {
-                (x == 0 && y == 0 && z == 0).then_some(9_102).unwrap_or(0)
+                (x == 0 && y == 0 && z == 0).then_some(source).unwrap_or(0)
             }),
             (true, false)
         );

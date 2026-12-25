@@ -32,7 +32,7 @@ use geyserite_protocol_java::packets::serverbound::{
 };
 use parking_lot::Mutex;
 
-use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
@@ -559,7 +559,7 @@ impl BlockBreakHandler {
                     // block, to counteract Bedrock's own client-side prediction.
                     if !self.restored_blocks.lock().is_empty() {
                         let (x, y, z) = position;
-                        let fresh_state = session.chunk_cache().read().get_block_at(x, y, z);
+                        let fresh_state = session.get_block_at(x, y, z);
                         block_utils::restore_correct_block_and_item(
                             session,
                             bu_pos(position),
@@ -631,10 +631,7 @@ impl BlockBreakHandler {
 
         // Account for fire - the client likes to hit the block behind.
         let fire_pos = block_utils::get_block_position_on_face(bu_pos(position), to_bu_direction(face));
-        let fire_state = session
-            .chunk_cache()
-            .read()
-            .get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
+        let fire_state = session.get_block_at(fire_pos.x, fire_pos.y, fire_pos.z);
         if let Some(fire_block) = block_utils::resolve_block(fire_state) {
             if fire_block.java_identifier == "minecraft:fire" || fire_block.java_identifier == "minecraft:soul_fire" {
                 let sequence = session.world_cache().next_prediction_sequence();
@@ -825,13 +822,8 @@ impl BlockBreakHandler {
             return true;
         }
 
-        let entity_id = session
-            .item_frame_cache()
-            .read()
-            .get(&ItemFrameBlockPos::new(position.0, position.1, position.2))
-            .map(|entity| entity.entity_id());
-        if let Some(entity_id) = entity_id {
-            session.send_entity_attack(entity_id);
+        if let Some(item_frame) = item_frame_at(session, position) {
+            session.send_entity_attack(item_frame.entity_id());
             self.set_item_frame_pos(Some(position));
             return true;
         }
@@ -1038,7 +1030,7 @@ impl BlockBreakHandler {
 
         *self.updated_server_block_state_id.write().unwrap() = None;
         let (x, y, z) = position;
-        session.chunk_cache().read().get_block_at(x, y, z)
+        session.get_block_at(x, y, z)
     }
 
     /// Ported from: `BlockBreakHandler.BlockPredicateCache.calculatePredicate`.

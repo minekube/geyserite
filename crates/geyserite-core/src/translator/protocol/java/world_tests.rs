@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::clientbound::{
     PlayerSpawnInfo,
 };
 use geyserite_protocol_java::packets::common::GameMode;
+use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 
 use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
 use crate::entity::{EntityFlag, Vec3f};
@@ -182,6 +183,13 @@ async fn another_server_clears_the_world_of_the_previous_one() {
     JavaLoginTranslator.translate(&session, packet);
     let packets = sent(&session);
 
+    // Every server is told that we know Erosion, and only the ones that do answer
+    let register = [&[18], &b"minecraft:registererosion:msg"[..]].concat();
+    let messages = session.sent_java_packets.lock();
+    let messages: Vec<_> =
+        messages.iter().filter(|it| it.0 == ServerboundCustomPayloadPacket::PACKET_ID).collect();
+    assert_eq!(messages, [&(ServerboundCustomPayloadPacket::PACKET_ID, register.into())]);
+
     assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
     let game_types = all::<SetPlayerGameTypePacket>(&packets, SetPlayerGameTypePacket::PACKET_ID);
     assert_eq!(game_types[0].game_type, 1);
@@ -211,7 +219,6 @@ async fn the_rain_events_do_the_opposite_of_their_names() {
 
 #[tokio::test]
 async fn the_air_bubbles_only_show_if_the_player_does_not_breathe() {
-    use crate::entity::Entity as _;
     let session = session().await;
     let player = session.player_entity();
     let is_breathing = || player.base().get_flag(EntityFlag::Breathing);

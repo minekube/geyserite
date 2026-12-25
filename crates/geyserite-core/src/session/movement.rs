@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 
 use super::cache::{InputCache, TeleportCache, TeleportType};
 use super::GeyserSession;
+use crate::entity::class::Cx;
 use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::vehicle::{self, VehicleController};
 use crate::entity::{Entity, EntityFlag, Pose, Vec3f};
@@ -150,7 +151,7 @@ impl GeyserSession {
         // The client doesn't move at all anymore after a speed of 0
         base.walk_speed = if self.walk_speed() == 0.0 { 0.01 } else { self.walk_speed() };
 
-        let mut packet = UpdateAbilitiesPacket::new(self.geyser_id() as i64)
+        let mut packet = UpdateAbilitiesPacket::new(self.player_entity().geyser_id() as i64)
             .with_player_permission(if is_operator {
                 AbilityPlayerPermission::Operator
             } else {
@@ -227,7 +228,7 @@ impl GeyserSession {
             .mouseover_entity()
             .and_then(|id| self.entity_cache().read().get_entity_by_geyser_id(id));
         if let Some(entity) = entity {
-            entity.update_interactive_tag(self);
+            Cx::new(self, entity.as_ref()).update_interactive_tag();
         }
     }
 

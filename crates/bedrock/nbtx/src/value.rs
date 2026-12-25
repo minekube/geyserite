@@ -2,9 +2,11 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
-use serde::de::{MapAccess, SeqAccess, Visitor};
+use serde::de::{EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{de, Deserialize, Deserializer, Serialize, Serializer};
+
+use crate::FieldType;
 
 /// General NBT value type that can represent any value.
 ///
@@ -26,7 +28,6 @@ pub enum Value {
     Double(f64),
     /// A byte array.
     ///
-    /// This type is not used when deserialising due to issues with `serde`.
     /// In case you are defining your own types, you can use [`serde_bytes`](https://crates.io/crates/serde_bytes)
     /// to make use of the byte array type.
     ByteArray(Vec<u8>),
@@ -440,7 +441,7 @@ impl<'de> Deserialize<'de> for Value {
     where
         D: Deserializer<'de>,
     {
-        deserializer.deserialize_any(ValueVisitor)
+        deserializer.deserialize_newtype_struct(crate::de::VALUE, ValueVisitor)
     }
 }
 
@@ -479,8 +480,8 @@ impl Serialize for Value {
                 }
                 map_ser.end()
             }
-            Value::IntArray(seq) => serialize_seq(ser, seq),
-            Value::LongArray(seq) => serialize_seq(ser, seq),
+            Value::IntArray(seq) => ser.serialize_newtype_struct(crate::ser::INT_ARRAY, seq),
+            Value::LongArray(seq) => ser.serialize_newtype_struct(crate::ser::LONG_ARRAY, seq),
         }
     }
 }
@@ -573,6 +574,27 @@ impl<'de> Visitor<'de> for ValueVisitor {
         E: de::Error,
     {
         Ok(Value::ByteArray(v))
+    }
+
+    /// Other formats than NBT end up here
+    #[inline]
+    fn visit_newtype_struct<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(self)
+    }
+
+    fn visit_enum<A>(self, array: A) -> Result<Self::Value, A::Error>
+    where
+        A: EnumAccess<'de>,
+    {
+        let (ty, array) = array.variant::<u8>()?;
+        if ty == FieldType::IntArray as u8 {
+            array.newtype_variant().map(Value::IntArray)
+        } else {
+            array.newtype_variant().map(Value::LongArray)
+        }
     }
 
     #[inline]

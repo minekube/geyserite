@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 
-use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
 use crate::session::{GeyserSession, SessionManager};
 use crate::text::GeyserLocale;
@@ -28,7 +27,7 @@ const TIME_BETWEEN_LOGS: Duration = Duration::from_secs(60);
 fn first_score_packets_per_second_threshold() -> u32 {
     static THRESHOLD: OnceLock<u32> = OnceLock::new();
     *THRESHOLD.get_or_init(|| {
-        let config = Geyser::try_instance().map_or_else(GeyserConfig::default, Geyser::config);
+        let config = Geyser::try_instance().map_or_else(Default::default, Geyser::config);
         config.advanced.scoreboard_packet_threshold.min(SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD)
     })
 }

@@ -10,21 +10,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CameraEase, CameraEaseData, CameraInstructionPacket, CameraSetInstruction};
-use bedrock_protocol_rs::types::{trig_math, Vector2f, Vector3f};
+use bedrock_protocol_rs::types::{entity_data_id, trig_math, EntityDataValue, Vector2f, Vector3f};
+use geyserite_api::CameraPerspective;
 
 use crate::entity::{Entity, EntityFlag};
 use crate::session::GeyserSession;
-
-/// Runtime ID of the `minecraft:first_person` camera preset.
-///
-/// Ported from: Java's `EntitySpectateHelper.FIRST_PERSON_PRESET`
-/// (`CameraPerspective.FIRST_PERSON.ordinal()`).
-const FIRST_PERSON_PRESET: i32 = 0;
-
-/// Runtime ID of the `minecraft:free` camera preset.
-///
-/// Ported from: Java's `EntitySpectateHelper.FREE_PRESET` (`CameraPerspective.FREE.ordinal()`).
-const FREE_PRESET: i32 = 1;
 
 /// Third-person camera distance from the spectated entity, in blocks.
 ///
@@ -121,7 +111,7 @@ impl EntitySpectateHelper {
         // is still in flight, but a set instruction restores the view either way.
         let reset = CameraInstructionPacket {
             set_instruction: Some(CameraSetInstruction {
-                preset_id: preset_runtime_id(FIRST_PERSON_PRESET),
+                preset_id: CameraPerspective::FirstPerson as i32,
                 default_preset: Some(true),
                 ..Default::default()
             }),
@@ -197,8 +187,8 @@ fn set_self_hidden(session: &GeyserSession, hidden: bool) {
 /// `bedrock_protocol_rs::types::trig_math`'s module doc for the same float/double simplification
 /// already established for this port's other trig usage.
 fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: SpectateMode) {
-    let yaw = entity.head_yaw();
-    let pitch = entity.pitch();
+    let yaw = entity.base().head_yaw();
+    let pitch = entity.base().pitch();
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
 
     let pos = entity.position();
@@ -218,7 +208,7 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
 
     let packet = CameraInstructionPacket {
         set_instruction: Some(CameraSetInstruction {
-            preset_id: preset_runtime_id(FREE_PRESET),
+            preset_id: CameraPerspective::Free as i32,
             pos: Some(Vector3f::new(cx, cy, cz)),
             rot: Some(Vector2f::new(rot_pitch, rot_yaw)),
             ease: Some(CameraEaseData {
@@ -232,25 +222,15 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
     session.send_packet(&packet);
 }
 
-/// The first-person eye height for `entity`: its bounding-box height scaled by
-/// [`EYE_HEIGHT_RATIO`].
+/// Extensions can change how high an entity is.
 ///
-/// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`. Java prefers a custom entity
-/// override (`entity.override(GeyserEntityDataTypes.HEIGHT)`) from the Custom Entity API before
-/// falling back to `getBoundingBoxHeight()`; that API is Java-internal plugin-API scaffolding
-/// this port doesn't mirror (see the entity-architecture-refactor investigation this feature was
-/// carved out of), so only the fallback branch applies here.
+/// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`.
 fn eye_height(entity: &dyn Entity) -> f32 {
-    entity.base().bounding_box_height() * EYE_HEIGHT_RATIO
-}
-
-/// Resolves a `CameraPerspective` ordinal to its registered camera preset's runtime ID, reusing
-/// this port's existing camera-preset registry (`crate::camera::definitions`) rather than
-/// assuming the ordinal and runtime ID always match.
-fn preset_runtime_id(perspective_ordinal: i32) -> i32 {
-    crate::camera::definitions::get_by_id(perspective_ordinal)
-        .map(|def| def.runtime_id)
-        .unwrap_or(perspective_ordinal)
+    let height = match entity.base().entity_data_override(entity_data_id::HEIGHT) {
+        Ok(Some(EntityDataValue::Float(height))) => height,
+        _ => entity.base().bounding_box_height(),
+    };
+    height * EYE_HEIGHT_RATIO
 }
 
 /// Computes the normalized view (forward) vector for the given pitch/yaw, in degrees.
@@ -296,11 +276,5 @@ mod tests {
     fn view_vector_pitch_down_has_negative_y() {
         let (_, y, _) = calculate_view_vector(90.0, 0.0);
         assert!(y < -0.99);
-    }
-
-    #[test]
-    fn preset_runtime_ids_match_camera_perspective_ordinals() {
-        assert_eq!(preset_runtime_id(FIRST_PERSON_PRESET), 0);
-        assert_eq!(preset_runtime_id(FREE_PRESET), 1);
     }
 }

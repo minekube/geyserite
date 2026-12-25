@@ -22,6 +22,7 @@ use super::GeyserSession;
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
 };
+use crate::erosion::{self, ErosionCancellation};
 use crate::geyser::Geyser;
 use crate::network::downstream::{proxy_protocol_header, DownstreamReader, DownstreamSession, ReadError};
 use crate::network::java_config_handler::JavaConfigHandler;
@@ -268,7 +269,7 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
 async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, mut reader: DownstreamReader) {
     let login = JavaLoginHandler::new(session.clone(), downstream.clone());
     let configuration = JavaConfigHandler::new(session.clone());
-    let game = JavaPacketHandler::new(session.clone());
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
         let packet = match reader.read().await {
             Ok(packet) => packet,
@@ -289,13 +290,22 @@ async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, m
         };
         match downstream.state_sync() {
             ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
-            state => translate(state, &packet, || match state {
-                ProtocolState::Configuration => configuration.handle_packet(packet.id, packet.data.clone()),
-                _ => game.handle_packet(&packet),
-            }),
+            state @ ProtocolState::Configuration => {
+                translate(state, &packet, || configuration.handle_packet(packet.id, packet.data.clone()));
+            }
+            _ => handle_game_packet(session, &game, packet).await,
         }
         tokio::task::yield_now().await;
     }
+}
+
+/// Handles a packet of the game. With Erosion it may have to wait for others.
+pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
+    let game = game.clone();
+    erosion::queue_game_packet(session, packet, move |packet| {
+        translate(ProtocolState::Game, packet, || game.handle_packet(packet));
+    })
+    .await;
 }
 
 /// A packet that can't be translated is lost, but the game goes on.
@@ -303,6 +313,10 @@ async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, m
 /// Ported from: `PacketTranslatorRegistry.translate0`
 fn translate(state: ProtocolState, packet: &RawPacket, translator: impl FnOnce()) {
     if let Err(panic) = catch_unwind(AssertUnwindSafe(translator)) {
+        if panic.is::<ErosionCancellation>() {
+            tracing::debug!("Caught ErosionCancellation");
+            return;
+        }
         let name = MINECRAFT_CODEC
             .get_registry(state)
             .and_then(|registry| registry.get_clientbound_definition(packet.id))

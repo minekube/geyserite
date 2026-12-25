@@ -3,6 +3,9 @@
 //! Ported from: org/geysermc/geyser/Constants.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/Constants.java
 
+/// What this server calls itself
+pub const NAME: &str = "Geyserite";
+
 /// The websocket that converted skins before there was an api for it
 pub const SKIN_CONVERT_LEGACY_WS_URI: &str = "wss://api.geysermc.org/ws?skin_convert=v1";
 
@@ -33,19 +36,5 @@ pub const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
 /// Minecraft skin server URL
 pub const MINECRAFT_SKIN_SERVER_URL: &str = "https://textures.minecraft.net/texture/";
 
-/// Current config version
-pub const CONFIG_VERSION: i32 = 7;
-
 /// bStats plugin ID
 pub const BSTATS_ID: i32 = 5273;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_constants() {
-        assert_eq!(CONFIG_VERSION, 7);
-        assert_eq!(GEYSER_CUSTOM_NAMESPACE, "geyser_custom");
-    }
-}

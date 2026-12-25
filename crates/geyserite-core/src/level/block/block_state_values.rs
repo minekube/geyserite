@@ -26,14 +26,14 @@ pub const LAVA_LEVEL_MAX: i32 = 7;
 /// - 8-15 for falling water (8 = falling source, 9-15 = falling flow)
 ///
 /// Ported from: BlockStateValues.getWaterLevel() in Java Geyser.
-/// Uses the water_levels registry populated during block loading.
 pub fn get_water_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
+    fluid_level(block_state, "water").unwrap_or(WATER_LEVEL_NONE)
+}
 
-    // Look up the level from the registry (populated during block loading from blocks.nbt)
-    BlockRegistries::water_levels()
-        .get(&block_state)
-        .unwrap_or(WATER_LEVEL_NONE)
+fn fluid_level(block_state: i32, fluid: &str) -> Option<i32> {
+    let state = BlockState::from_java_id(block_state);
+    state.block().filter(|block| block.id() == fluid)?;
+    state.number("level")
 }
 
 /// Number of fluid levels (8 for regular flow, plus 8 for falling = 16 total)
@@ -96,13 +96,8 @@ pub fn contains_water(block_state: i32) -> bool {
 /// - 8-15 for falling lava (8 = falling source, 9-15 = falling flow)
 ///
 /// Ported from: BlockStateValues.getLavaLevel() in Java Geyser.
-/// Uses the lava_levels registry populated during block loading.
 pub fn get_lava_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
-
-    BlockRegistries::lava_levels()
-        .get(&block_state)
-        .unwrap_or(LAVA_LEVEL_NONE)
+    fluid_level(block_state, "lava").unwrap_or(LAVA_LEVEL_NONE)
 }
 
 /// Get lava height from a block state
@@ -186,22 +181,40 @@ pub fn can_piston_destroy_block(block_state: i32) -> bool {
 
 /// Whether a piston may move this Java block state.
 ///
-/// Ported from `BlockStateValues.canPistonMoveBlock`. The physical properties
-/// which Java gets from generated `Blocks` are read from the decoded per-state
-/// `PistonBehavior` registry.
+/// Ported from `BlockStateValues.canPistonMoveBlock`.
 pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
+    use crate::level::block::java_block::BlockClass;
+    use crate::level::block::types::BlockState;
     use crate::level::physics::PistonBehavior;
     use crate::registry::BlockRegistries;
+    use crate::util::block_utils::resolve_block;
+
     if block_state == 0 {
         return true;
     }
-    let Some(behavior) = BlockRegistries::piston_behavior().get(&block_state) else {
+    let state = BlockState::from_java_id(block_state);
+    let Some(block) = state.block() else { return false };
+    // Hardcoded as of 1.20.5
+    if matches!(
+        block.id(),
+        "obsidian" | "crying_obsidian" | "respawn_anchor" | "reinforced_deepslate"
+    ) {
         return false;
-    };
-    match behavior {
-        PistonBehavior::Block | PistonBehavior::Destroy => false,
-        PistonBehavior::PushOnly => is_pushing,
-        PistonBehavior::Normal => true,
+    }
+    // Pistons can only be moved if they aren't extended
+    if block.class() == BlockClass::PistonBlock {
+        return !state.is_true("extended");
+    }
+    // Bedrock, end portal frames, etc. can't be moved
+    if resolve_block(block_state).is_some_and(|block| block.destroy_time() == -1.0) {
+        return false;
+    }
+    match BlockRegistries::piston_behavior().get(&block_state) {
+        None | Some(PistonBehavior::Block | PistonBehavior::Destroy) => false,
+        // Glazed terracotta can only be pushed
+        Some(PistonBehavior::PushOnly) => is_pushing,
+        // Pistons can't move block entities
+        Some(PistonBehavior::Normal) => block.block_entity_type().is_none(),
     }
 }
 
@@ -252,7 +265,6 @@ pub fn get_slipperiness(block_state: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::BlockRegistries;
 
     #[test]
     fn test_water_level_without_registry() {
@@ -270,86 +282,49 @@ mod tests {
         assert_eq!(result, LAVA_LEVEL_NONE);
     }
 
-    #[test]
-    fn test_water_height_with_mock_registry() {
-        // Register mock water block states
-        BlockRegistries::water_levels().insert(90_100, 0); // Source water
-        BlockRegistries::water_levels().insert(90_101, 3); // Flowing water level 3
-        BlockRegistries::water_levels().insert(90_102, 8); // Falling water
-
-        // Source water (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_water_height(90_100);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing water level 3: height = 1 - (3+1)/9 = 5/9 ≈ 0.556
-        let height = get_water_height(90_101);
-        assert!((height - (5.0 / 9.0)).abs() < 0.001);
-
-        // Falling water: always full block
-        let height = get_water_height(90_102);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_water_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    /// A real state, as the tests of a crate share their registries
+    fn state(identifier: &str) -> i32 {
+        crate::registry::Registries::load();
+        crate::inventory::holder::block::block_state_id(identifier)
     }
 
     #[test]
-    fn test_lava_height_with_mock_registry() {
-        // Register mock lava block states
-        BlockRegistries::lava_levels().insert(90_200, 0); // Source lava
-        BlockRegistries::lava_levels().insert(90_201, 5); // Flowing lava level 5
-        BlockRegistries::lava_levels().insert(90_202, 10); // Falling lava
-
-        // Source lava (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_lava_height(90_200);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing lava level 5: height = 1 - (5+1)/9 = 3/9 = 1/3 ≈ 0.333
-        let height = get_lava_height(90_201);
-        assert!((height - (3.0 / 9.0)).abs() < 0.001);
-
-        // Falling lava: always full block
-        let height = get_lava_height(90_202);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_lava_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    fn fluids_are_as_high_as_on_java() {
+        let ninths = |height: f64| (height * 9.0).round() as i32;
+        let water = |level| ninths(get_water_height(state(&format!("minecraft:water[level={level}]"))));
+        assert_eq!([0, 3, 8].map(water), [8, 5, 9], "falling water fills the whole block");
+        let lava = |level| ninths(get_lava_height(state(&format!("minecraft:lava[level={level}]"))));
+        assert_eq!([0, 5, 10].map(lava), [8, 3, 9]);
+        let stone = state("minecraft:stone");
+        assert_eq!((get_water_height(stone), get_lava_height(stone)), (-1.0, -1.0));
     }
 
     #[test]
-    fn test_waterlogged_detection() {
-        // Register mock waterlogged state
-        BlockRegistries::waterlogged_states().insert(90_300, true);
-
-        assert!(is_waterlogged(90_300));
-        assert!(!is_waterlogged(90_301)); // Not registered = not waterlogged
+    fn waterlogged_blocks_contain_water() {
+        let slab = |waterlogged| state(&format!("minecraft:oak_slab[type=bottom,waterlogged={waterlogged}]"));
+        assert!(is_waterlogged(slab(true)) && contains_water(slab(true)));
+        assert!(!is_waterlogged(slab(false)) && !contains_water(slab(false)));
+        assert!(contains_water(state("minecraft:water[level=0]")));
     }
 
     #[test]
-    fn test_contains_water() {
-        // Register mock water and waterlogged states
-        BlockRegistries::water_levels().insert(90_400, 0);
-        BlockRegistries::waterlogged_states().insert(90_401, true);
-
-        assert!(contains_water(90_400)); // Is water
-        assert!(contains_water(90_401)); // Is waterlogged
-        assert!(!contains_water(90_402)); // Neither
-    }
-
-    #[test]
-    fn decoded_piston_behaviors_drive_java_block_state_values() {
-        use crate::level::physics::PistonBehavior;
-        use crate::registry::BlockRegistries;
-        BlockRegistries::piston_behavior().insert(91_000, PistonBehavior::Block);
-        BlockRegistries::piston_behavior().insert(91_001, PistonBehavior::Destroy);
-        BlockRegistries::piston_behavior().insert(91_002, PistonBehavior::PushOnly);
-        BlockRegistries::piston_behavior().insert(91_003, PistonBehavior::Normal);
-        assert!(!can_piston_move_block(91_000, true));
-        assert!(can_piston_destroy_block(91_001));
-        assert!(can_piston_move_block(91_002, true));
-        assert!(!can_piston_move_block(91_002, false));
-        assert!(can_piston_move_block(91_003, true));
+    fn pistons_do_not_move_every_block() {
+        crate::registry::Registries::load();
+        let state = |block: &str| crate::level::block::java_block::state(block, &[]).java_id();
+        let extended = |extended| {
+            crate::level::block::java_block::state("piston", &[("extended", extended)]).java_id()
+        };
+        for movable in [0, state("stone"), state("slime_block"), extended("false")] {
+            assert!(can_piston_move_block(movable, true) && can_piston_move_block(movable, false));
+        }
+        let immovable = ["obsidian", "respawn_anchor", "bedrock", "chest", "grindstone", "torch"];
+        for immovable in immovable.map(state).into_iter().chain([extended("true")]) {
+            assert!(!can_piston_move_block(immovable, true), "{immovable}");
+        }
+        let terracotta = state("red_glazed_terracotta");
+        assert!(can_piston_move_block(terracotta, true));
+        assert!(!can_piston_move_block(terracotta, false));
+        assert!(can_piston_destroy_block(state("torch")));
+        assert!(!can_piston_destroy_block(state("chest")));
     }
 }

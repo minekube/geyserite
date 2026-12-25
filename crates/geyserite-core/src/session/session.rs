@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bedrock_protocol_rs::Connection;
 use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
@@ -37,12 +38,14 @@ use super::cache::tags::DialogTag;
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
-    FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
+    FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
-use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
+use crate::entity::class::Cx;
+use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
@@ -50,8 +53,18 @@ use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 
-/// Counter for generating unique Geyser session IDs
-static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
+/// The camera of the rider of a happy ghast
+///
+/// Ported from: `HappyGhastVehicleComponent`
+fn set_camera_distance(player: &EntityBase, distance: f32, ghast_distance: f32) {
+    player.set_entity_data(entity_data_id::SEAT_THIRD_PERSON_CAMERA_RADIUS, EntityDataValue::Float(distance));
+    let smoothing = EntityDataValue::Float(ghast_distance * 0.75);
+    player.set_entity_data(entity_data_id::SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING, smoothing);
+    player.set_entity_data(entity_data_id::CONTROLLING_RIDER_SEAT_INDEX, EntityDataValue::Byte(0));
+}
+
+/// Counter for generating unique session IDs
+static SESSION_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Reference to an entity - either the session player or a cached entity
 ///
@@ -69,281 +82,46 @@ pub enum EntityRef<'a> {
 }
 
 impl<'a> EntityRef<'a> {
-    /// Get the entity's Geyser runtime ID
-    pub fn geyser_id(&self) -> u64 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.geyser_id(),
-            EntityRef::Cached(e) => e.geyser_id(),
-        }
-    }
-
-    /// Get the entity's Java entity ID
-    pub fn entity_id(&self) -> i32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.entity_id(),
-            EntityRef::Cached(e) => e.entity_id(),
-        }
-    }
-
-    /// Get the entity's base data
-    pub fn base(&self) -> &crate::entity::EntityBase {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base(),
-            EntityRef::Cached(e) => e.base(),
-        }
-    }
-
-    /// Get the entity's position
-    pub fn position(&self) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.position(),
-            EntityRef::Cached(e) => e.position(),
-        }
-    }
-
-    /// The position that Bedrock has for the entity
-    pub fn bedrock_position(&self, session: &GeyserSession) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.bedrock_position(session),
-            EntityRef::Cached(e) => e.bedrock_position(),
-        }
-    }
-
-    /// Get the entity's yaw rotation
-    pub fn yaw(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().yaw(),
-            EntityRef::Cached(e) => e.yaw(),
-        }
-    }
-
-    /// Get the entity's pitch rotation
-    pub fn pitch(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().pitch(),
-            EntityRef::Cached(e) => e.pitch(),
-        }
-    }
-
-    /// Get the entity's head yaw rotation
-    pub fn head_yaw(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().head_yaw(),
-            EntityRef::Cached(e) => e.head_yaw(),
-        }
-    }
-
-    /// Get the entity's motion/velocity
-    pub fn motion(&self) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().motion(),
-            EntityRef::Cached(e) => e.motion(),
-        }
-    }
-
-    /// Set the entity's motion/velocity
-    pub fn set_motion(&self, motion: crate::entity::Vec3f) {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().set_motion(motion),
-            EntityRef::Cached(e) => e.set_motion(motion),
-        }
-    }
-
-    /// Check if this is the session player
     pub fn is_session_player(&self) -> bool {
         matches!(self, EntityRef::SessionPlayer(_))
     }
 
-    /// Get as session player if this is the session player
-    pub fn as_session_player(&self) -> Option<&'a SessionPlayerEntity> {
-        match self {
-            EntityRef::SessionPlayer(p) => Some(p),
-            EntityRef::Cached(_) => None,
-        }
-    }
-
-    /// Get as cached entity Arc if this is a cached entity
-    pub fn as_cached(&self) -> Option<&std::sync::Arc<dyn crate::entity::Entity>> {
+    /// The entity, if it isn't the player of the session
+    pub fn as_cached(&self) -> Option<&Arc<dyn Entity>> {
         match self {
             EntityRef::SessionPlayer(_) => None,
-            EntityRef::Cached(e) => Some(e),
+            EntityRef::Cached(entity) => Some(entity),
         }
     }
 
-    /// Get the Java entity type (if known)
-    pub fn java_entity_type(&self) -> Option<crate::entity::JavaEntityType> {
-        match self {
-            // Session player is always a player
-            EntityRef::SessionPlayer(_) => Some(crate::entity::JavaEntityType::Player),
-            EntityRef::Cached(e) => e.java_entity_type(),
-        }
-    }
-
-    /// Get the Bedrock entity type identifier
-    pub fn bedrock_entity_type(&self) -> &str {
-        match self {
-            EntityRef::SessionPlayer(_) => "minecraft:player",
-            EntityRef::Cached(e) => e.bedrock_entity_type(),
-        }
-    }
-
-    /// Resolves the definition represented by this session or cached entity.
-    pub fn definition(&self) -> Option<std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition>> {
-        match self {
-            EntityRef::SessionPlayer(player) => player.selected_bedrock_definition(),
-            EntityRef::Cached(entity) => entity.selected_bedrock_definition(),
-        }
-    }
-
-    /// Check if on ground
-    pub fn is_on_ground(&self) -> bool {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().is_on_ground(),
-            EntityRef::Cached(e) => e.is_on_ground(),
-        }
-    }
-
-    /// Check if this is a living entity
-    pub fn is_living_entity(&self) -> bool {
-        match self {
-            EntityRef::SessionPlayer(_) => true, // Player is always a living entity
-            EntityRef::Cached(e) => e.is_living_entity(),
-        }
-    }
-
-    /// Set equipment slot on the entity
-    pub fn set_equipment_slot(
-        &self,
-        slot: crate::entity::EquipmentSlot,
-        item: crate::inventory::GeyserItemStack,
-    ) -> bool {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-                tracing::trace!(
-                    "set_equipment_slot called on session player - use inventory instead"
-                );
-                false
-            }
-            EntityRef::Cached(e) => e.set_equipment_slot(slot, item),
-        }
-    }
-
-    /// Update armor equipment (send to Bedrock client)
-    pub fn update_armor(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player armor is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_armor(session),
-        }
-    }
-
-    /// Update main hand equipment (send to Bedrock client)
-    pub fn update_main_hand(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_main_hand(session),
-        }
-    }
-
-    /// Move the entity relative to its current position (with lerp for living entities)
-    pub fn move_relative(
-        &self,
-        delta_x: f64,
-        delta_y: f64,
-        delta_z: f64,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        session: &GeyserSession,
-    ) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                let steps = |delta: f64| (delta / 4096.0) as f32;
-                let moved = Vec3f::new(steps(delta_x), steps(delta_y), steps(delta_z));
-                let position = p.position().add(moved);
-                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, false);
-            }
-            EntityRef::Cached(e) => e.move_relative(
-                delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground, session,
-            ),
-        }
-    }
-
-    /// Move the entity to an absolute position (with lerp for living entities)
-    pub fn move_absolute(
-        &self,
-        position: crate::entity::Vec3f,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        teleported: bool,
-        session: &GeyserSession,
-    ) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, teleported);
-            }
-            EntityRef::Cached(e) => e.move_absolute(
-                position, yaw, pitch, head_yaw, on_ground, teleported, session,
-            ),
-        }
-    }
-
-    /// Update off hand equipment (send to Bedrock client)
-    pub fn update_off_hand(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_off_hand(session),
-        }
-    }
-
-    /// Set max health on the entity
-    pub fn set_max_health(&self, max_health: f32) {
-        match self {
-            EntityRef::SessionPlayer(p) => p.set_max_health(max_health),
-            EntityRef::Cached(e) => e.set_max_health(max_health),
-        }
-    }
-
-    /// Get current health
-    pub fn health(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.health(),
-            EntityRef::Cached(e) => e.health(),
-        }
-    }
-
-    /// Moves it to a new position, the head looks where the body does
-    pub fn teleport(
-        &self,
-        session: &GeyserSession,
-        position: Vec3f,
-        yaw: f32,
-        pitch: f32,
-        on_ground: bool,
-    ) {
-        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
-    }
-
-    /// The yaw the entity has on Bedrock, where boats are turned
-    pub fn bedrock_yaw(&self, java_yaw: f32) -> f32 {
-        if self.as_entity().boat().is_some() { java_yaw + 90.0 } else { java_yaw }
-    }
-
-    pub fn as_entity(&self) -> &dyn Entity {
+    pub fn as_entity(&self) -> &(dyn Entity + 'a) {
         match self {
             EntityRef::SessionPlayer(player) => *player,
             EntityRef::Cached(entity) => entity.as_ref(),
         }
     }
+
+    pub fn cx<'b>(&'b self, session: &'b GeyserSession) -> Cx<'b> {
+        Cx::new(session, self.as_entity())
+    }
+}
+
+impl<'a> std::ops::Deref for EntityRef<'a> {
+    type Target = dyn Entity + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_entity()
+    }
+}
+
+/// Since 26.50 the client wants this before the start of the game. Java's jigsaws aren't sent, so all
+/// the lists are empty.
+fn no_jigsaw_structures() -> Vec<u8> {
+    use valence_nbt::{Compound, List, Value};
+
+    let lists = ["processors", "template_pools", "jigsaws", "structure_sets"];
+    let tag: Compound = lists.map(|name| (name.to_string(), Value::List(List::End))).into_iter().collect();
+    crate::registry::BlockRegistryPopulator::serialize_network_compound(&tag)
 }
 
 /// Represents a connected Bedrock client
@@ -357,8 +135,8 @@ impl<'a> EntityRef<'a> {
 /// - downstream: DownstreamSession (Java server connection, to be added)
 /// - Various caches for entities, chunks, inventory, etc.
 pub struct GeyserSession {
-    /// Unique ID for this Geyser session (not the player UUID)
-    geyser_id: u64,
+    /// Tells sessions apart. No entity id: the client knows its player by `player_entity().geyser_id()`
+    session_id: u64,
     /// Weak reference to self for use in scheduled tasks
     ///
     /// This is set after the Arc<GeyserSession> is created and allows
@@ -562,14 +340,15 @@ pub struct GeyserSession {
     pub(super) bundle_cache: RwLock<BundleCache>,
     /// Piston cache for managing piston animations and player collisions
     piston_cache: RwLock<PistonCache>,
-    /// Item frame cache for tracking item frame entities by position
-    item_frame_cache: RwLock<ItemFrameCache>,
+    /// The ids of the item frames by their position, see `item_frame_at`
+    item_frame_cache: RwLock<HashMap<(i32, i32, i32), u64>>,
     /// Lodestone cache for compass tracking
     lodestone_cache: RwLock<LodestoneCache>,
     /// Block entity cache for decorated pots, signs, etc.
     block_entity_cache: RwLock<BlockEntityCache>,
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
+    pub(super) camera: Mutex<super::camera::GeyserCameraData>,
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
@@ -697,6 +476,8 @@ pub struct GeyserSession {
     /// the negotiated Bedrock protocol.
     item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
 
+    erosion: Erosion,
+
     // ==================== Player State ====================
     pub(super) movement: MovementState,
     /// Whether the player is sneaking
@@ -784,10 +565,10 @@ impl GeyserSession {
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
         let gameplay = crate::geyser::Geyser::try_instance()
-            .map(|geyser| geyser.config().gameplay)
+            .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
         Self {
-            geyser_id: GEYSER_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
+            session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
             uuid: RwLock::new(None),
             xuid: RwLock::new(None),
@@ -798,7 +579,7 @@ impl GeyserSession {
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
-                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote).unwrap_or_default(),
+                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
             ),
             java_profile: RwLock::default(),
             tick_task: Mutex::default(),
@@ -860,10 +641,11 @@ impl GeyserSession {
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
-            item_frame_cache: RwLock::new(ItemFrameCache::new()),
+            item_frame_cache: RwLock::default(),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
+            camera: Mutex::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),
@@ -914,6 +696,7 @@ impl GeyserSession {
                 }
                 mappings
             },
+            erosion: Erosion::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -946,6 +729,7 @@ impl GeyserSession {
     pub(crate) async fn for_test() -> Self {
         static ITEMS: std::sync::Once = std::sync::Once::new();
         ITEMS.call_once(crate::registry::ItemRegistries::load);
+        crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
             Connection::for_test().await,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
@@ -979,9 +763,21 @@ impl GeyserSession {
             .collect()
     }
 
-    /// Get the Geyser session ID
-    pub fn geyser_id(&self) -> u64 {
-        self.geyser_id
+    /// Waits until a packet of this type is sent to the client. Returns the last one.
+    #[cfg(test)]
+    pub(crate) async fn wait_for_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> P {
+        for _ in 0..200 {
+            if let Some(packet) = self.take_sent::<P>().pop() {
+                return packet;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("nothing was sent");
+    }
+
+    /// Tells sessions apart, not an entity id
+    pub fn session_id(&self) -> u64 {
+        self.session_id
     }
 
     /// Set the weak self reference
@@ -1461,7 +1257,7 @@ impl GeyserSession {
     /// Set game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
     pub fn set_game_mode(&self, mode: u32) {
         let previous = self.game_mode.swap(mode, Ordering::AcqRel);
-        self.hide_hud_of_spectators(previous, mode);
+        self.update_spectator_hud(previous == 3, mode == 3);
     }
 
     /// Get OP permission level
@@ -1478,18 +1274,11 @@ impl GeyserSession {
         }
     }
 
-    /// Check if player has a permission
-    ///
-    /// For standalone mode, this uses op level as the permission source.
-    /// Platform-specific builds (Spigot, Velocity, etc.) would override this
-    /// to check their native permission systems.
-    ///
-    // Permission parameter unused in standalone mode: all permissions use op level >= 2.
-    // Platform integrations (Spigot, Velocity, etc.) would implement proper permission node checking.
-    pub fn has_permission(&self, _: &str) -> bool {
-        // Standalone mode: op level >= 2 has all permissions
-        // This matches Java Geyser's StandaloneCloudCommandManager fallback behavior
-        self.op_permission_level() >= 2
+    /// Whether the config, `permissions.yml` or an extension allows this player something of Geyser.
+    pub fn has_permission(&self, permission: &str) -> bool {
+        Geyser::try_instance()
+            .and_then(Geyser::command_registry)
+            .is_some_and(|registry| registry.has_permission(self, permission))
     }
 
     /// Tells the client to show or hide the coordinates
@@ -1603,7 +1392,14 @@ impl GeyserSession {
 
     /// The player got on a vehicle that moves on our side
     pub fn mount_client_vehicle(&self, kind: VehicleKind, vehicle: &dyn Entity) {
-        *self.mounted_vehicle.write() = Some(VehicleController::for_entity(kind, vehicle));
+        let controller = VehicleController::for_entity(kind, vehicle);
+        let player = self.player_entity().base();
+        if let Some(distance) = controller.camera_distance() {
+            player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(0));
+            player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(181.0));
+            set_camera_distance(player, distance, distance);
+        }
+        *self.mounted_vehicle.write() = Some(controller);
     }
 
     /// Remove the mounted component after Java confirms the dismount.
@@ -1612,7 +1408,12 @@ impl GeyserSession {
             return;
         }
         let kind = self.mounted_vehicle_kind();
+        let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
         *self.mounted_vehicle.write() = None;
+        if let Some(distance) = camera_distance {
+            // What Java has for everything else
+            set_camera_distance(self.player_entity().base(), 4.0, distance);
+        }
         // Otherwise it stays in its dash animation
         if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
             vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
@@ -1633,11 +1434,7 @@ impl GeyserSession {
     }
 
     pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: crate::entity::Vec3f) {
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            if vehicle.vehicle_geyser_id() == geyser_id {
-                vehicle.component_mut().move_absolute(position);
-            }
-        }
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.component_mut().move_absolute(position));
     }
 
     pub fn set_vehicle_input(&self, input: (f32, f32)) {
@@ -1654,15 +1451,28 @@ impl GeyserSession {
         }
     }
 
+    /// Makes the vehicle faster for some ticks, if the player rides it.
+    pub fn boost_vehicle(&self, geyser_id: u64, ticks: i32) {
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_boost(ticks));
+    }
+
+    /// Starts the cooldown of a dash, if the player rides the vehicle.
+    pub fn start_vehicle_dash(&self, geyser_id: u64) {
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_dash(self.ticks()));
+    }
+
+    fn change_mounted_vehicle(&self, geyser_id: u64, change: impl FnOnce(&mut VehicleController)) {
+        let mut vehicle = self.mounted_vehicle.write();
+        if let Some(vehicle) = vehicle.as_mut().filter(|it| it.vehicle_geyser_id() == geyser_id) {
+            change(vehicle);
+        }
+    }
+
     /// Attributes and effects count from when the server sends them, which is mostly before the
     /// player gets on the vehicle
     pub fn change_vehicle_trait(&self, vehicle: &dyn Entity, change: VehicleTrait) {
         vehicle.base().remember_vehicle_trait(change);
-        if let Some(mounted) = self.mounted_vehicle.write().as_mut() {
-            if mounted.vehicle_geyser_id() == vehicle.geyser_id() {
-                mounted.apply(change);
-            }
-        }
+        self.change_mounted_vehicle(vehicle.geyser_id(), |mounted| mounted.apply(change));
     }
 
     /// Schedule a dismount check
@@ -2044,7 +1854,7 @@ impl GeyserSession {
                 .read()
                 .get_entity_by_geyser_id(geyser_id);
             if let Some(entity) = entity {
-                entity.update_interactive_tag(self);
+                Cx::new(self, entity.as_ref()).update_interactive_tag();
             }
         }
     }
@@ -2097,13 +1907,13 @@ impl GeyserSession {
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
             AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
-            GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
+            GameRulesChangedPacket, GameType, JigsawStructureDataPacket, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
             VoxelShapesPacket,
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
-        let gameplay = Geyser::current_config().gameplay;
+        let gameplay = &Geyser::current_config().gameplay;
         let geyser_id = self.player_entity().geyser_id();
         let game_mode = self.game_mode();
 
@@ -2119,6 +1929,9 @@ impl GeyserSession {
 
         self.extend_overworld();
 
+        if self.protocol_version() >= 2193 {
+            self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
+        }
         if self.protocol_version() >= 975 {
             self.send_packet(&VoxelShapesPacket::default());
         }
@@ -2196,7 +2009,7 @@ impl GeyserSession {
             disabling_personas: false,
             disabling_custom_skins: false,
             level_id: gameplay.server_name.clone(),
-            level_name: gameplay.server_name,
+            level_name: gameplay.server_name.clone(),
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
             rewind_history_size: 0,
@@ -2374,8 +2187,8 @@ impl GeyserSession {
         use crate::registry::populator::get_bedrock_item_definitions;
         use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
-            AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
-            CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
+            AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
+            CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
             ItemDefinition, ItemVersion,
         };
 
@@ -2438,49 +2251,7 @@ impl GeyserSession {
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
 
-        // CameraPresetsPacket - camera presets for the client
-        // Define the standard camera presets that Geyser uses
-        let camera_presets = CameraPresetsPacket::with_presets(vec![
-            CameraPreset {
-                identifier: "minecraft:first_person".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:free".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:third_person".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:third_person_front".to_string(),
-                ..Default::default()
-            },
-            // Geyser custom presets for audio/effects control
-            CameraPreset {
-                identifier: "geyser:free_audio".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Player),
-                play_effect: Some(false),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "geyser:free_effects".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Camera),
-                play_effect: Some(true),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "geyser:free_audio_effects".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Player),
-                play_effect: Some(true),
-                ..Default::default()
-            },
-        ]);
-        self.send_packet(&camera_presets);
+        self.send_packet(&CameraPresetsPacket::with_presets(super::camera::camera_presets()));
 
         // CreativeContentPacket - creative inventory items
         //
@@ -2523,7 +2294,12 @@ impl GeyserSession {
         self.send_java_packet(&packet);
     }
 
-    /// Get access to the chunk cache
+    pub fn erosion(&self) -> &Erosion {
+        &self.erosion
+    }
+
+    /// Get access to the chunk cache, which is empty with [`Erosion`]. To look up blocks use
+    /// [`Self::get_block_at`].
     pub fn chunk_cache(&self) -> &RwLock<ChunkCache> {
         &self.chunk_cache
     }
@@ -2562,6 +2338,17 @@ impl GeyserSession {
             .read()
             .get_entity_by_java_id(java_id)
             .map(EntityRef::Cached)
+    }
+
+    /// Runs something with the entity that Bedrock knows by this id, which can be the player.
+    pub fn with_entity(&self, geyser_id: u64, run: impl FnOnce(&dyn Entity)) {
+        if geyser_id == self.player_entity.geyser_id() {
+            return run(&self.player_entity);
+        }
+        let entity = self.entity_cache.read().get_entity_by_geyser_id(geyser_id);
+        if let Some(entity) = entity {
+            run(entity.as_ref());
+        }
     }
 
     /// Check if an entity with the given Java ID is the session player
@@ -2709,11 +2496,8 @@ impl GeyserSession {
         &self.piston_cache
     }
 
-    /// Get the item frame cache
-    ///
-    /// Manages item frame entities by block position.
-    /// Item frames are entities in Java but block entities in Bedrock.
-    pub fn item_frame_cache(&self) -> &RwLock<ItemFrameCache> {
+    /// Item frames are entities on Java, but blocks on Bedrock
+    pub fn item_frame_cache(&self) -> &RwLock<HashMap<(i32, i32, i32), u64>> {
         &self.item_frame_cache
     }
 
@@ -2830,7 +2614,9 @@ impl GeyserSession {
     pub fn mark_fishing_hooks_retrieved_by_client(&self) {
         for java_entity_id in self.local_fishing_hook_ids.read().iter().copied() {
             if let Some(entity) = self.entity_cache().read().get_entity_by_java_id(java_entity_id) {
-                entity.mark_retrieved_by_client();
+                if let Some(hook) = entity.class().find::<crate::entity::class::projectile::FishingHookEntity>() {
+                    hook.mark_retrieved_by_client();
+                }
             }
         }
     }
@@ -2970,11 +2756,8 @@ impl GeyserSession {
                 interval.tick().await;
                 let Some(session) = session.upgrade() else { return };
                 let start = std::time::Instant::now();
-                let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.tick()));
+                session.tick();
                 crate::statistics::record_tick(start.elapsed());
-                if tick.is_err() {
-                    tracing::error!("Failed to tick a session");
-                }
             }
         });
         *task = Some(ticking.abort_handle());
@@ -2986,11 +2769,20 @@ impl GeyserSession {
         }
     }
 
-    /// Tick - called periodically for session updates
+    /// Called every tick of the Java server, which are 20 a second normally
     ///
-    /// Ported from: Java's GeyserSession.tick() method
-    /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
+    /// Ported from: `GeyserSession.tick`
     pub fn tick(&self) {
+        // The time goes on, even if something fails
+        let tick = || erosion::run(self, || self.tick_game());
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(tick)).is_err() {
+            tracing::error!("Failed to tick a session");
+        }
+        self.increment_ticks();
+        self.world_cache().tick_clock(self);
+    }
+
+    fn tick_game(&self) {
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3010,10 +2802,10 @@ impl GeyserSession {
         // The entities may lock the cache themselves, for example to remove themselves
         let tickable_entities = self.entity_cache().read().tickable_entities();
         for entity in tickable_entities {
-            // draw_tick() is called every tick regardless of frozen state
-            entity.draw_tick(self);
+            let cx = Cx::new(self, entity.as_ref());
+            cx.class().draw_tick(cx);
             if game_should_update {
-                entity.tick(self);
+                cx.class().tick(cx);
             }
         }
 
@@ -3048,15 +2840,6 @@ impl GeyserSession {
         // Advance the fake attack cooldown indicator. Matches Java's placement: unconditional
         // (not gated on `game_should_update`), right before the tick counter increments.
         crate::util::cooldown_utils::tick_cooldown(self);
-
-        // Increment tick counter
-        self.increment_ticks();
-
-        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
-        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
-        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
-        // (26.1) replacing the old unconditional `worldTicks++`.
-        self.world_cache().tick_clock(self);
     }
 
     /// Update the ticking state (tick rate and frozen state)
@@ -3377,26 +3160,26 @@ impl GeyserSession {
         log_sent_chat_message(message.len());
     }
 
-    /// Send a command to the Java server
-    ///
-    /// Based on Java's GeyserSession.sendCommand() method.
+    /// Runs a command of Geyser, or sends any other one to the Java server.
     pub fn send_command(&self, command: &str) {
         if crate::translator::text::is_too_long(command, self) {
             return;
         }
-
-        // Standalone commands are resolved here so TextPacket, CommandRequestPacket, dialogs,
-        // and internal callers all receive Java's shared `sendCommand` behavior.
-        if command.split_whitespace().next().is_some_and(|root| {
-            root.eq_ignore_ascii_case(crate::command::geyser_command::DEFAULT_ROOT_COMMAND)
-        }) {
-            let registry = crate::command::CommandRegistry::new();
-            crate::translator::protocol::bedrock::command_request::run_geyser_command(
-                &registry, self, command,
-            );
-            return;
+        let root = command.split(' ').next().unwrap_or_default();
+        if let Some(registry) = Geyser::try_instance().and_then(Geyser::command_registry) {
+            if registry.has_root(root) {
+                if let Some(session) = self.get_arc() {
+                    let source: Arc<dyn crate::command::GeyserCommandSource> = session;
+                    registry.run_command(&source, command);
+                }
+                return;
+            }
         }
+        self.send_command_packet(command);
+    }
 
+    /// Sends a command to the Java server, even if Geyser has one with the same name.
+    pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
         let sent = match &*self.downstream.read() {
             Some(downstream) => downstream.send_command(&packet).is_ok(),
@@ -4249,7 +4032,10 @@ impl GeyserSession {
             return;
         }
 
-        self.queued_immediately_packets.write().push(buf.freeze());
+        let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
+        self.queued_immediately_packets.write().push(data);
     }
 
     /// Flush all queued immediately packets
@@ -4675,7 +4461,7 @@ impl GeyserSession {
 
             // Only run if session is still open
             if !session_arc.is_closed() {
-                task(session_arc);
+                erosion::run(&session_arc.clone(), || task(session_arc));
             }
         });
     }
@@ -4719,7 +4505,7 @@ impl GeyserSession {
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
         crate::geyser::Geyser::try_instance()
-            .map_or_else(crate::config::GeyserConfig::default, crate::geyser::Geyser::config)
+            .map_or_else(Default::default, crate::geyser::Geyser::config)
             .gameplay
             .command_suggestions
     }
@@ -4885,7 +4671,7 @@ impl GeyserSession {
             return;
         }
 
-        let session_id = format!("session_{}", self.geyser_id);
+        let session_id = format!("session_{}", self.session_id);
 
         // The recorder retains only the negotiated protocol. Do not copy client
         // identity or network values across the capture boundary.
@@ -4973,11 +4759,24 @@ mod session_state_label_tests {
 #[cfg(test)]
 mod connect_tests {
     use bedrock_protocol_rs::packet::{
-        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAttributesPacket,
-        VoxelShapesPacket,
+        GameRuleValue, GameRulesChangedPacket, JigsawStructureDataPacket, SetCommandsEnabledPacket, StartGamePacket,
+        UpdateAbilitiesPacket, UpdateAttributesPacket, VoxelShapesPacket,
     };
 
     use super::*;
+
+    #[tokio::test]
+    async fn every_session_tells_the_abilities_of_its_own_player() {
+        crate::registry::Registries::load();
+        for _ in 0..2 {
+            let session = GeyserSession::shared_for_test().await;
+            session.connect();
+            let start = session.take_sent::<StartGamePacket>().pop().unwrap();
+            session.send_adventure_settings();
+            let abilities = session.take_sent::<UpdateAbilitiesPacket>().pop().unwrap();
+            assert_eq!(abilities.unique_entity_id, start.unique_entity_id);
+        }
+    }
 
     #[tokio::test]
     async fn the_world_starts_with_what_the_config_says() {
@@ -5007,6 +4806,78 @@ mod connect_tests {
         assert!(matches!(rule("naturalregeneration"), GameRuleValue::Bool(false)));
         assert!(matches!(rule("keepinventory"), GameRuleValue::Bool(true)));
         assert!(matches!(rule("spawnradius"), GameRuleValue::Int(0)));
+    }
+
+    #[tokio::test]
+    async fn the_time_goes_on_when_a_tick_fails() {
+        use crate::entity::class::EntityClass;
+        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS, JavaEntityType};
+
+        static TICKED: AtomicU64 = AtomicU64::new(0);
+
+        struct BrokenClass;
+
+        impl EntityClass for BrokenClass {
+            fn parent(&self) -> Option<&dyn EntityClass> {
+                None
+            }
+
+            fn tick(&self, _: Cx) {
+                TICKED.fetch_add(1, Ordering::Relaxed);
+                panic!("a bug in an entity");
+            }
+        }
+
+        struct Broken(EntityBase);
+
+        impl Entity for Broken {
+            fn base(&self) -> &EntityBase {
+                &self.0
+            }
+
+            fn class(&self) -> &dyn EntityClass {
+                &BrokenClass
+            }
+
+            fn definition(&self) -> &'static EntityDefinition {
+                ENTITY_DEFINITIONS.get(JavaEntityType::Cow).unwrap()
+            }
+        }
+
+        let session = GeyserSession::for_test().await;
+        let broken: Arc<dyn Entity> = Arc::new(Broken(EntityBase::new(70)));
+        assert!(session.spawn_entity(&broken));
+        assert_eq!(session.entity_cache().read().tickable_count(), 1);
+        let ticks = session.ticks();
+        session.tick();
+        session.tick();
+        assert_eq!((session.ticks(), TICKED.load(Ordering::Relaxed)), (ticks + 2, 2));
+    }
+
+    #[tokio::test]
+    async fn the_game_starts_with_what_the_version_needs() {
+        crate::Geyser::init(crate::config::GeyserConfig::default(), None);
+        crate::registry::Registries::load();
+        for (version, jigsaws, data_driven_blocks) in [(2169, 0, 0), (2193, 1, 98), (2225, 1, 98), (2259, 1, 125)] {
+            let session = GeyserSession::for_test().await;
+            session.upstream().write().set_protocol_version(version);
+            session.connect();
+            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), jigsaws, "v{version}");
+            assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
+            let start = session.take_sent::<StartGamePacket>().remove(0);
+            let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
+            assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    #[test]
+    fn there_are_no_jigsaw_structures() {
+        // A compound with four lists of the type end and the length 0
+        let data = no_jigsaw_structures();
+        assert_eq!(data[..2], [10, 0]);
+        let lists = [&b"\x07jigsaws"[..], b"\x0aprocessors", b"\x0estructure_sets", b"\x0etemplate_pools"];
+        let lists: Vec<u8> = lists.iter().flat_map(|name| [&[9], *name, &[0, 0]].concat()).collect();
+        assert_eq!(data[2..], [&lists[..], &[0]].concat());
     }
 }
 

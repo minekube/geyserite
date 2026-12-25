@@ -11,3 +11,5 @@
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserPostReloadEvent.java
 #[derive(Debug, Clone)]
 pub struct GeyserPostReloadEvent;
+
+impl crate::event::Event for GeyserPostReloadEvent {}

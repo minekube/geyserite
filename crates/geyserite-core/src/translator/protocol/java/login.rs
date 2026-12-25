@@ -7,12 +7,13 @@
 //! This is the initial packet that tells the client they've joined the game.
 
 use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
-use geyserite_api::AuthType;
+use geyserite_api::{AuthType, CameraData};
 use geyserite_protocol_java::packets::clientbound::ClientboundLoginPacket;
 
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle, DownstreamLifecycleEvent,
 };
+use crate::erosion;
 use crate::geyser::Geyser;
 use crate::level::bedrock_dimension::is_custom_bedrock_nether_id;
 use crate::session::GeyserSession;
@@ -100,19 +101,20 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         // as the bedrock client isn't required to send a render distance
         session.send_java_client_settings();
 
-        // Java also registers the channel of Erosion, which isn't supported here
         let is_floodgate = Geyser::try_instance()
             .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Floodgate);
         if is_floodgate {
             let data = channels::FLOODGATE.join("\0");
             session.send_downstream_plugin_message("minecraft:register", data.as_bytes());
         }
+        let erosion = erosion::packet::PLUGIN_MESSAGE.as_bytes();
+        session.send_downstream_plugin_message("minecraft:register", erosion);
 
         if session.bedrock_dimension() != new_dimension.bedrock_id {
             switch_dimension(session, new_dimension);
         } else if is_custom_bedrock_nether_id() && new_dimension.is_nether_like {
             // If the player is spawning into the "fake" nether, send them some fog
-            session.send_fog(BEDROCK_FOG_HELL);
+            session.send_fog(&[BEDROCK_FOG_HELL]);
         }
         load_dimension(session);
 

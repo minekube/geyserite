@@ -19,7 +19,6 @@ impl MappingsConfigReader {
         consumer: &mut dyn FnMut(K, V),
     ) {
         let directory = GeyserImpl::instance()
-            .bootstrap()
             .config_folder()
             .join("custom_mappings");
         Self::load_custom_mappings_from_directory(mapping_type, &directory, consumer);

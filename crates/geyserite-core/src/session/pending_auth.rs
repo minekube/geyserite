@@ -30,6 +30,11 @@ impl PendingMicrosoftAuthentication {
         Self { timeout: Duration::from_secs(timeout_seconds.into()), tasks: Mutex::default() }
     }
 
+    #[cfg(test)]
+    pub(crate) fn timeout(&self) -> Duration {
+        self.timeout
+    }
+
     pub fn get_task(&self, xuid: &str) -> Option<Arc<AuthenticationTask>> {
         self.tasks.lock().get(xuid).cloned()
     }

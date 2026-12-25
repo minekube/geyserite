@@ -20,6 +20,7 @@ use std::io::Read;
 use std::sync::Arc;
 
 use flate2::read::GzDecoder;
+#[cfg(test)]
 use nbtx::{from_be_bytes, Value};
 use parking_lot::Mutex;
 use valence_nbt as vnbt;
@@ -32,6 +33,7 @@ use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
+use crate::registry::populator::conversion;
 use crate::translator::collision::BlockCollision;
 use crate::registry::types::{
     BedrockBlock, BedrockBlockStateValue, BedrockBlockStates, BlockMappings,
@@ -81,12 +83,64 @@ const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
 const BEDROCK_V2168: i32 = 2168;
 const BEDROCK_V2169: i32 = 2169;
+const BEDROCK_V2193: i32 = 2193;
+const BEDROCK_V2225: i32 = 2225;
+const BEDROCK_V2259: i32 = 2259;
+
+/// Every Bedrock palette, the oldest first. 26.45 has the one of 26.40.
+const PALETTE_VERSIONS: [PaletteVersion; 9] = [
+    PaletteVersion {
+        resource_version: "26_0",
+        protocol_version: BEDROCK_V924,
+        remapper: BlockRegistryPopulator::golden_dandelion_remap,
+    },
+    PaletteVersion {
+        resource_version: "26_10",
+        protocol_version: BEDROCK_V944,
+        remapper: BlockRegistryPopulator::chaos_cubed_remap,
+    },
+    PaletteVersion {
+        resource_version: "26_20",
+        protocol_version: BEDROCK_V975,
+        remapper: BlockRegistryPopulator::chaos_cubed_remap,
+    },
+    PaletteVersion {
+        resource_version: "26_30",
+        protocol_version: BEDROCK_V1001,
+        remapper: BlockRegistryPopulator::remap_to_26_40,
+    },
+    PaletteVersion {
+        resource_version: "26_40",
+        protocol_version: BEDROCK_V2168,
+        remapper: BlockRegistryPopulator::remap_to_26_40,
+    },
+    PaletteVersion {
+        resource_version: "26_40",
+        protocol_version: BEDROCK_V2169,
+        remapper: BlockRegistryPopulator::remap_to_26_40,
+    },
+    PaletteVersion {
+        resource_version: "26_50",
+        protocol_version: BEDROCK_V2193,
+        remapper: |block, states| (block.to_owned(), conversion::to_26_50(block, states)),
+    },
+    PaletteVersion {
+        resource_version: "26_60",
+        protocol_version: BEDROCK_V2225,
+        remapper: |block, states| (block.to_owned(), conversion::to_26_60(block, states)),
+    },
+    PaletteVersion {
+        resource_version: "26_70",
+        protocol_version: BEDROCK_V2259,
+        remapper: |block, states| (block.to_owned(), states),
+    },
+];
 
 /// Java's `ChaosCubedConverter.BLOCK_MAPPINGS`.
 ///
 /// The 26.0 palette reaches this through `GoldenDandelionConverter`, which delegates to
 /// `ChaosCubedConverter` after handling golden dandelions. The 26.10 and 26.20 palettes use
-/// this remapper directly; 26.30 contains the native block definitions and is identity-mapped.
+/// this remapper directly; 26.30 has these blocks itself.
 const CHAOS_CUBED_BLOCK_MAPPINGS: &[(&str, &str)] = &[
     ("minecraft:potent_sulfur", "minecraft:yellow_concrete"),
     ("minecraft:sulfur_spike", "minecraft:pointed_dripstone"),
@@ -365,25 +419,15 @@ impl BlockRegistryPopulator {
             requires_may_build: Vec<String>,
         }
 
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../resources/mappings/interactions.json");
-        let interactions: Interactions = match std::fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-        {
-            Ok(interactions) => interactions,
-            Err(error) => {
-                tracing::error!("Failed to load {}: {}", path.display(), error);
-                return;
-            }
-        };
+        let interactions: Interactions = serde_json::from_str(&crate::resources::text("mappings/interactions.json"))
+            .expect("the file is part of the binary");
         let ids = |states: Vec<String>| {
             states
                 .iter()
                 .filter_map(|state| {
                     let id = BlockState::by_identifier(state).map(|state| state.java_id());
                     if id.is_none() {
-                        tracing::warn!("Unknown block state {state} in {}", path.display());
+                        tracing::warn!("Unknown block state {state} in interactions.json");
                     }
                     id
                 })
@@ -403,28 +447,7 @@ impl BlockRegistryPopulator {
         use crate::level::block::blocks::register_block;
         use crate::level::block::Block;
 
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join("resources/mappings/block_hardness.json"));
-
-        let path = match path {
-            Some(p) => p,
-            None => {
-                tracing::error!("Failed to construct block_hardness.json path");
-                return;
-            }
-        };
-
-        let file_content = match std::fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(e) => {
-                tracing::error!("Failed to read block_hardness.json: {}", e);
-                return;
-            }
-        };
-
+        let file_content = crate::resources::text("mappings/block_hardness.json");
         let data: serde_json::Value = match serde_json::from_str(&file_content) {
             Ok(v) => v,
             Err(e) => {
@@ -504,56 +527,12 @@ impl BlockRegistryPopulator {
         let mut shared_identifiers = HashSet::new();
         let mut shared_states = HashSet::new();
 
-        // Strict ascending protocol order, matching Java's 26.2 palette table. This does not
-        // negotiate these protocols; it makes their registries available to the protocol
-        // negotiation layer when it supports them.
-        let palette_versions = [
-            PaletteVersion {
-                resource_version: "26_0",
-                protocol_version: BEDROCK_V924,
-                remapper: Self::golden_dandelion_remap,
-            },
-            PaletteVersion {
-                resource_version: "26_10",
-                protocol_version: BEDROCK_V944,
-                remapper: Self::chaos_cubed_remap,
-            },
-            PaletteVersion {
-                resource_version: "26_20",
-                protocol_version: BEDROCK_V975,
-                remapper: Self::chaos_cubed_remap,
-            },
-            PaletteVersion {
-                resource_version: "26_30",
-                protocol_version: BEDROCK_V1001,
-                remapper: Self::identity_remap,
-            },
-            // Ported from: BlockRegistryPopulator.registerBedrockBlocks()'s
-            // `PALETTE_CONVERTERS.put(ObjectIntPair.of("26_40", Bedrock_v2168.CODEC.getProtocolVersion()), tag -> tag)` -
-            // v2168 ("26.40") has its own native block_palette.26_40.nbt (distinct from
-            // 26_30) and, like 26_30, is identity-mapped (no block-state conversion).
-            PaletteVersion {
-                resource_version: "26_40",
-                protocol_version: BEDROCK_V2168,
-                remapper: Self::identity_remap,
-            },
-            // v2169 inherits v2168's plain codec and therefore reuses its 26.40 block palette
-            // until Bedrock publishes a newer one.
-            PaletteVersion {
-                resource_version: "26_40",
-                protocol_version: BEDROCK_V2169,
-                remapper: Self::identity_remap,
-            },
-        ];
-
-        let mut last: Option<(&str, Arc<BlockMappings>)> = None;
-        for palette_version in palette_versions {
-            // A version without a palette of its own shares everything with the one before it
+        let mut previous: Option<(&str, Arc<BlockMappings>)> = None;
+        for palette_version in PALETTE_VERSIONS {
             if let Some((_, mappings)) =
-                last.as_ref().filter(|(resource, _)| *resource == palette_version.resource_version)
+                previous.as_ref().filter(|(version, _)| *version == palette_version.resource_version)
             {
-                BlockRegistries::blocks()
-                    .register(palette_version.protocol_version, mappings.clone());
+                BlockRegistries::blocks().register(palette_version.protocol_version, mappings.clone());
                 continue;
             }
 
@@ -729,15 +708,16 @@ impl BlockRegistryPopulator {
 
                 // Try to find the Bedrock runtime ID
                 let mut bedrock_runtime_id = if let Some(ref identifier) = effective_identifier {
-                    // Look up with states
-                    state_to_runtime_id
-                        .get(&(identifier.clone(), state_str))
-                        .copied()
-                        .or_else(|| {
-                            // Fallback: try just the identifier without specific states
-                            name_to_first_runtime_id.get(identifier).copied()
-                        })
-                        .unwrap_or(air_runtime_id)
+                    let state = (identifier.clone(), state_str);
+                    state_to_runtime_id.get(&state).copied().unwrap_or_else(|| {
+                        tracing::error!(
+                            "{} has no block {}[{}] for Java state {java_runtime_id}",
+                            palette_path,
+                            state.0,
+                            state.1
+                        );
+                        name_to_first_runtime_id.get(identifier).copied().unwrap_or(air_runtime_id)
+                    })
                 } else {
                     // Unknown block - default to air
                     air_runtime_id
@@ -767,28 +747,6 @@ impl BlockRegistryPopulator {
                 // Register waterlogged state if detected
                 if Self::is_waterlogged(java_state) {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
-                }
-
-                // Java's PistonBlock uses `Properties.EXTENDED` to decide
-                // whether this state can itself be moved. The corresponding
-                // Bedrock palette property is `piston_state` (0=retracted,
-                // 1=extended); retain it by Java state ID instead of trying
-                // to infer it from the identifier later.
-                if identifier == "minecraft:piston" || identifier == "minecraft:sticky_piston" {
-                    let extended = nbt_entry
-                        .get("state")
-                        .and_then(|value| match value {
-                            vnbt::Value::Compound(compound) => compound.get("piston_state"),
-                            _ => None,
-                        })
-                        .map(|value| match value {
-                            vnbt::Value::Byte(value) => *value != 0,
-                            vnbt::Value::Int(value) => *value != 0,
-                            vnbt::Value::String(value) => value != "0" && value != "false",
-                            _ => false,
-                        })
-                        .unwrap_or(false);
-                    BlockRegistries::piston_extended().insert(java_runtime_id as i32, extended);
                 }
 
                 // Derive `Properties.HAS_BOOK` for lecterns.
@@ -961,38 +919,6 @@ impl BlockRegistryPopulator {
                         .insert(java_runtime_id as i32, is_compare_mode);
                 }
 
-                // Detect water/lava level from block state properties
-                // The "level" property is an integer 0-15 where:
-                // - 0 = source block
-                // - 1-7 = flowing levels
-                // - 8-15 = falling variants (8 = falling source, 9-15 = falling flow)
-                if let Some(ref id) = effective_identifier {
-                    let is_water = id.ends_with(":water");
-                    let is_lava = id.ends_with(":lava");
-
-                    if is_water || is_lava {
-                        let level = nbt_entry
-                            .get("state")
-                            .and_then(|v| match v {
-                                vnbt::Value::Compound(c) => c.get("level"),
-                                _ => None,
-                            })
-                            .and_then(|v| match v {
-                                vnbt::Value::Int(i) => Some(*i),
-                                vnbt::Value::Byte(b) => Some(*b as i32),
-                                vnbt::Value::Short(s) => Some(*s as i32),
-                                vnbt::Value::String(s) => s.parse::<i32>().ok(),
-                                _ => None,
-                            })
-                            .unwrap_or(0); // Default to source level if not specified
-
-                        if is_water {
-                            BlockRegistries::water_levels().insert(java_runtime_id as i32, level);
-                        } else {
-                            BlockRegistries::lava_levels().insert(java_runtime_id as i32, level);
-                        }
-                    }
-                }
             }
 
             let custom_identifiers: HashSet<_> =
@@ -1015,24 +941,24 @@ impl BlockRegistryPopulator {
                     .cloned()
                     .unwrap_or_default(),
                 bedrock_blocks,
-                custom_block_properties: CustomBlockRegistryPopulator::registered_blocks()
-                    .iter()
-                    .enumerate()
-                    .map(|(block_id, block)| {
-                        (
-                            block.identifier().to_string(),
-                            Self::serialize_network_compound(
-                                &CustomBlockRegistryPopulator::block_property_data(block.as_ref(), START_OFFSET + block_id as i32),
-                            ),
-                        )
-                    })
+                custom_block_properties: Self::data_driven_blocks(&palette_version)
+                    .into_iter()
+                    .chain(CustomBlockRegistryPopulator::registered_blocks().iter().enumerate().map(
+                        |(block_id, block)| {
+                            let properties = CustomBlockRegistryPopulator::block_property_data(
+                                block.as_ref(),
+                                START_OFFSET + block_id as i32,
+                                palette_version.protocol_version,
+                            );
+                            (block.identifier().to_string(), Self::serialize_network_compound(&properties))
+                        },
+                    ))
                     .collect(),
             };
 
             let block_mappings = Arc::new(block_mappings);
-            BlockRegistries::blocks()
-                .register(palette_version.protocol_version, block_mappings.clone());
-            last = Some((palette_version.resource_version, block_mappings));
+            BlockRegistries::blocks().register(palette_version.protocol_version, block_mappings.clone());
+            previous = Some((palette_version.resource_version, block_mappings));
 
             tracing::info!(
                 "Loaded {} Bedrock block states, mapped {} Java block states for protocol {}",
@@ -1043,8 +969,32 @@ impl BlockRegistryPopulator {
         }
     }
 
-    fn identity_remap(identifier: &str, states: String) -> (String, String) {
-        (identifier.to_owned(), states)
+    fn remap_to_26_40(identifier: &str, states: String) -> (String, String) {
+        (identifier.to_owned(), conversion::to_26_40(identifier, states))
+    }
+
+    /// The vanilla blocks a client has to be told about, since 26.50 it doesn't know them itself.
+    fn data_driven_blocks(palette_version: &PaletteVersion) -> Vec<(String, Vec<u8>)> {
+        if palette_version.protocol_version < BEDROCK_V2193 {
+            return Vec::new();
+        }
+        let path = format!("resources/bedrock/data_driven_blocks.{}.nbt", palette_version.resource_version);
+        let blocks = match Self::load_gzip_nbt_valence(&path) {
+            Ok(blocks) => blocks,
+            Err(e) => {
+                tracing::error!("Failed to load {path}: {e}");
+                return Vec::new();
+            }
+        };
+        blocks
+            .iter()
+            .filter_map(|(name, properties)| match properties {
+                vnbt::Value::Compound(properties) => {
+                    Some((name.clone(), Self::serialize_network_compound(properties)))
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// Port of `ChaosCubedConverter.convertBlock`. `potent_sulfur` is the one mapping whose
@@ -1052,6 +1002,7 @@ impl BlockRegistryPopulator {
     ///
     /// Ported from: org/geysermc/geyser/registry/populator/conversion/ChaosCubedConverter.java
     fn chaos_cubed_remap(identifier: &str, states: String) -> (String, String) {
+        let states = conversion::to_26_40(identifier, states);
         let Some((_, replacement)) = CHAOS_CUBED_BLOCK_MAPPINGS
             .iter()
             .find(|(source, _)| *source == identifier)
@@ -1131,31 +1082,25 @@ impl BlockRegistryPopulator {
         bytes.iter().fold(OFFSET_BASIS, |hash, byte| hash.wrapping_mul(PRIME) ^ u64::from(*byte))
     }
 
+    /// A GZIP-compressed file of `resources/`
+    fn load_gzip(path: &str) -> Result<Vec<u8>, String> {
+        let name = path.strip_prefix("resources/").unwrap_or(path);
+        let file = crate::resources::read(name).ok_or_else(|| format!("There is no {path}"))?;
+        let mut decompressed = Vec::new();
+        GzDecoder::new(&*file)
+            .read_to_end(&mut decompressed)
+            .map_err(|e| format!("Failed to decompress {path}: {e}"))?;
+        Ok(decompressed)
+    }
+
     /// Load a GZIP-compressed NBT file using valence_nbt
     pub(crate) fn load_gzip_nbt_valence(path: &str) -> Result<vnbt::Compound, String> {
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
+        let decompressed = Self::load_gzip(path)?;
 
         // Parse NBT using valence_nbt (Java format = big endian)
         let (compound, _name): (vnbt::Compound, _) =
             vnbt::from_binary(&mut decompressed.as_slice()).map_err(|e| {
-                format!("Failed to parse NBT from {}: {:?}", full_path.display(), e)
+                format!("Failed to parse NBT from {}: {:?}", path, e)
             })?;
 
         Ok(compound)
@@ -1309,63 +1254,11 @@ impl BlockRegistryPopulator {
     }
 
     /// Load a GZIP-compressed NBT file using nbtx
-    #[allow(dead_code)]
+    #[cfg(test)]
     fn load_gzip_nbt(path: &str) -> Result<Value, String> {
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent() // geyserite-core/
-            .and_then(|p| p.parent()) // crates/
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
-
-        // Parse NBT (big endian for Java-format NBT files)
-        let value: Value = from_be_bytes(&mut decompressed.as_slice())
-            .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
-
-        Ok(value)
-    }
-
-    /// Load a GZIP-compressed NBT file with little-endian format (for Bedrock)
-    #[allow(dead_code)]
-    fn load_gzip_nbt_le(path: &str) -> Result<Value, String> {
-        use nbtx::from_le_bytes;
-
-        // Get the path relative to the crate root
-        let manifest_dir = env!("CARGO_MANIFEST_DIR");
-        let full_path = std::path::Path::new(manifest_dir)
-            .parent()
-            .and_then(|p| p.parent())
-            .map(|p| p.join(path))
-            .ok_or_else(|| "Failed to construct path".to_string())?;
-
-        // Read the file
-        let file = std::fs::File::open(&full_path)
-            .map_err(|e| format!("Failed to open {}: {}", full_path.display(), e))?;
-
-        // Decompress GZIP
-        let mut decoder = GzDecoder::new(file);
-        let mut decompressed = Vec::new();
-        decoder
-            .read_to_end(&mut decompressed)
-            .map_err(|e| format!("Failed to decompress {}: {}", full_path.display(), e))?;
-
-        // Parse NBT (little endian for Bedrock)
-        let value: Value = from_le_bytes(&mut decompressed.as_slice())
-            .map_err(|e| format!("Failed to parse NBT from {}: {:?}", full_path.display(), e))?;
-
-        Ok(value)
+        // Big endian for Java-format NBT files
+        from_be_bytes(&mut Self::load_gzip(path)?.as_slice())
+            .map_err(|e| format!("Failed to parse NBT from {path}: {e:?}"))
     }
 
     /// Serializes one named compound in Bedrock's network-NBT form. StartGame block properties
@@ -2269,7 +2162,7 @@ mod tests {
                 assert_ne!(&*mapped.identifier, "minecraft:air", "v{protocol}");
             }
 
-            for protocol in [BEDROCK_V1001, BEDROCK_V2168, BEDROCK_V2169] {
+            for protocol in [BEDROCK_V1001, BEDROCK_V2168, BEDROCK_V2169, BEDROCK_V2193, BEDROCK_V2225, BEDROCK_V2259] {
                 let native_mappings = BlockRegistries::get_mappings(protocol)
                     .expect("native block palette should be registered");
                 let native = native_mappings.get_bedrock_block(java_state);
@@ -2286,11 +2179,66 @@ mod tests {
     fn test_26_40_block_palettes_are_registered_natively_not_via_fallback() {
         crate::registry::Registries::load();
 
-        for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
+        for protocol in [BEDROCK_V2168, BEDROCK_V2169, BEDROCK_V2193, BEDROCK_V2225, BEDROCK_V2259] {
             assert!(
                 BlockRegistries::get_mappings(protocol).is_some(),
                 "v{protocol} must have its own registered block mappings entry"
             );
+        }
+    }
+
+    /// What the mappings say about a Java state has to be in the palette word by word
+    #[test]
+    fn every_java_state_has_its_block_in_every_version() {
+        crate::registry::Registries::load();
+        let mut nbt = BlockRegistryPopulator::load_gzip_nbt_valence("resources/mappings/blocks.nbt").unwrap();
+        let Some(vnbt::Value::List(vnbt::List::Compound(entries))) = nbt.remove("bedrock_mappings") else {
+            panic!("blocks.nbt has no mappings");
+        };
+        for PaletteVersion { protocol_version: protocol, remapper, .. } in PALETTE_VERSIONS {
+            let mappings = BlockRegistries::get_mappings(protocol).unwrap();
+            for (id, entry) in entries.iter().enumerate() {
+                let name = match entry.get("bedrock_identifier") {
+                    Some(vnbt::Value::String(name)) => format!("minecraft:{name}"),
+                    _ => BlockState::from_java_id(id as i32).identifier().unwrap().to_string(),
+                };
+                let states = match entry.get("state") {
+                    Some(vnbt::Value::Compound(states)) => BlockRegistryPopulator::compound_to_state_string(states),
+                    _ => String::new(),
+                };
+                let sent = mappings.get_bedrock_block(id as i32);
+                let mut sent_states: Vec<_> = sent
+                    .states
+                    .iter()
+                    .map(|(name, value)| match value {
+                        BedrockBlockStateValue::Byte(value) => format!("{name}={value}"),
+                        BedrockBlockStateValue::Short(value) => format!("{name}={value}"),
+                        BedrockBlockStateValue::Int(value) => format!("{name}={value}"),
+                        BedrockBlockStateValue::Long(value) => format!("{name}={value}"),
+                        BedrockBlockStateValue::String(value) => format!("{name}={value}"),
+                    })
+                    .collect();
+                sent_states.sort();
+                assert_eq!((sent.identifier.to_string(), sent_states.join(",")), remapper(&name, states), "v{protocol} {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn clients_since_26_50_are_told_about_data_driven_blocks() {
+        crate::registry::Registries::load();
+        for (protocol, count) in [(BEDROCK_V2169, 0), (BEDROCK_V2193, 98), (BEDROCK_V2225, 98), (BEDROCK_V2259, 125)] {
+            let mappings = BlockRegistries::get_mappings(protocol).unwrap();
+            let vanilla: Vec<_> = mappings
+                .custom_block_properties
+                .iter()
+                .filter(|(name, _)| name.starts_with("minecraft:"))
+                .collect();
+            assert_eq!(vanilla.len(), count, "v{protocol}");
+            // Every one of them is in the palette
+            for (name, _) in vanilla {
+                assert!(mappings.bedrock_blocks.iter().any(|block| *block.identifier == **name), "{name}");
+            }
         }
     }
 
@@ -2333,7 +2281,6 @@ mod tests {
 
     #[test]
     fn register_block_hardness_loads_known_values() {
-        crate::level::block::blocks::clear_blocks();
         BlockRegistryPopulator::register_block_hardness();
 
         let stone = crate::level::block::blocks::get_block("minecraft:stone")

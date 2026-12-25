@@ -15,7 +15,6 @@ use crate::geyser::Geyser;
 use crate::pack::geyser_resource_pack_manifest::Version;
 use crate::pack::GeyserResourcePack;
 use crate::registry::loader::ResourcePackLoader;
-use crate::GeyserImpl;
 
 /// The older pack that players or servers had to add on their own
 pub const OPTIONAL_PACK_UUID: Uuid = Uuid::from_u128(0xe5f5c938_a701_11eb_b2a3_047d7bb283ba);
@@ -40,9 +39,8 @@ pub fn load(config_folder: &Path) -> Option<GeyserResourcePack> {
     }
     let cache = config_folder.join("cache");
     let path = cache.join(FILE_NAME);
-    let pack = GeyserImpl::instance()
-        .bootstrap()
-        .get_resource(FILE_NAME)
+    let pack = crate::resources::read(FILE_NAME)
+        .ok_or_else(|| "It is not in this build".to_owned())
         .and_then(|pack| {
             fs::create_dir_all(&cache).and_then(|()| fs::write(&path, pack)).map_err(|error| error.to_string())
         })
@@ -107,7 +105,7 @@ pub fn is_replaced_by(pack: &GeyserResourcePack) -> Result<bool, ResourcePackExc
 
 fn location(codec: &dyn PackCodec) -> String {
     let Some(codec) = codec.as_path_codec() else { return "(registered by an extension)".to_owned() };
-    let config_folder = GeyserImpl::instance().bootstrap().config_folder();
+    let config_folder = Geyser::instance().config_folder();
     let path = codec.path();
     format!("(found in: {})", path.strip_prefix(config_folder).unwrap_or(path).display())
 }

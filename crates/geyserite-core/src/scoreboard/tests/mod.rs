@@ -43,11 +43,9 @@ use geyserite_protocol_java::packets::clientbound::{
 use parking_lot::Mutex;
 use uuid::Uuid;
 
-use crate::config::GeyserConfig;
-use crate::entity::{Entity, JavaEntityType, Vec3f};
-use crate::geyser::Geyser;
+use crate::entity::{Entity, JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::add_entity::{CachedEntityWithType, JavaAddEntityTranslator};
+use crate::translator::protocol::java::add_entity::JavaAddEntityTranslator;
 use crate::translator::protocol::java::player_info_remove::JavaPlayerInfoRemoveTranslator;
 use crate::translator::protocol::java::player_info_update::JavaPlayerInfoUpdateTranslator;
 use crate::translator::protocol::java::remove_entities::JavaRemoveEntitiesTranslator;
@@ -60,7 +58,7 @@ use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslat
 use crate::translator::PacketTranslator;
 
 const EMPTY: &str = r#"{"text":""}"#;
-const VERSION: i32 = 2169;
+const VERSION: i32 = crate::network::DEFAULT_BEDROCK_PROTOCOL;
 /// The entity id of the session's own player
 const SELF: i32 = 1;
 
@@ -126,7 +124,6 @@ struct Test {
 
 impl Test {
     async fn new() -> Self {
-        Geyser::init(GeyserConfig::default(), None);
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_username("Tim203".to_string());
         session.player_entity().base().set_uuid(uuid(SELF));
@@ -324,25 +321,15 @@ impl Test {
     }
 
     fn spawn_armor_stand(&self, id: i32) {
-        let entity = CachedEntityWithType::with_offset(
-            id,
-            self.session.entity_cache().read().next_entity_id(),
-            uuid(id),
-            "minecraft:armor_stand",
-            Vec3f::zero(),
-            Vec3f::zero(),
-            0.0,
-            0.0,
-            0.0,
-            true,
-            0.0,
-        );
-        entity.set_java_entity_type(JavaEntityType::ArmorStand);
-        let entity: Arc<dyn Entity> = Arc::new(entity);
+        let context = SpawnContext {
+            java_id: id,
+            uuid: uuid(id),
+            ..SpawnContext::new(ENTITY_DEFINITIONS.get(JavaEntityType::ArmorStand).unwrap(), Vec3f::zero())
+        };
+        let entity: Arc<dyn Entity> = NetworkEntity::new(&self.session, context);
         assert!(self.session.spawn_entity(&entity));
-        // The packet that spawns it has all of this
-        entity.base().build_dirty_entity_data();
         self.learn_id(id);
+        assert!(matches!(self.next_packet(), Some(Sent::Spawn(spawned, ..)) if spawned == id));
     }
 
     fn remove_entity(&self, id: i32) {

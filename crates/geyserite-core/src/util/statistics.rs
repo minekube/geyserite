@@ -186,7 +186,7 @@ fn name_and_value(
             return Some((translate(&format!("stat.minecraft.{name}"), locale), format_statistic(value, *format)));
         }
         KillEntity | KilledByEntity => {
-            let name = match JavaEntityType::from_id(id) {
+            let name = match JavaEntityType::from_id(id as u32) {
                 Some(entity_type) => translated_entity_name(entity_type, locale),
                 None => "entity.unregistered_sadface".to_string(),
             };
@@ -379,25 +379,15 @@ mod tests {
     async fn images_of_forms_get_loaded() {
         use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, UpdateAttributesPacket};
 
-        async fn next<P: bedrock_protocol_rs::packet::VersionedPacket>(session: &GeyserSession) -> P {
-            for _ in 0..200 {
-                if let Some(packet) = session.take_sent::<P>().pop() {
-                    return packet;
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            }
-            panic!("nothing was sent");
-        }
-
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         session.set_upstream_initialized(true);
         build_and_send_statistics_menu(&session);
-        assert_eq!(next::<NetworkStackLatencyPacket>(&session).await.timestamp, -1234567890);
+        assert_eq!(session.wait_for_sent::<NetworkStackLatencyPacket>().await.timestamp, -1234567890);
         session.take_sent::<UpdateAttributesPacket>();
 
         session.poll_latency_ping().unwrap()();
-        let sent = next::<UpdateAttributesPacket>(&session).await;
+        let sent = session.wait_for_sent::<UpdateAttributesPacket>().await;
         assert_eq!(sent.attributes[0].name, "minecraft:player.level");
     }
 }

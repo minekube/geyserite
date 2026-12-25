@@ -101,7 +101,7 @@ mod tests {
     fn test_26_2_item_palettes_are_registered_by_protocol() {
         ItemRegistries::load();
 
-        for protocol in [924, 944, 975, 1001, 2168, 2169] {
+        for protocol in [924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259] {
             assert!(
                 ItemRegistries::get_mappings(protocol).is_some(),
                 "v{protocol} item palette should be registered"

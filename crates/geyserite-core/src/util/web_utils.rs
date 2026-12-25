@@ -4,10 +4,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/WebUtils.java
 
 use crate::util::web::{
-    get_user_agent, ConnectError, PostError, PostResponse, RemotePackMetadata, WebError, WebResult,
+    get_user_agent, ConnectError, PostError, PostResponse, RemotePackMetadata, SrvRecord, WebError, WebResult,
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT,
 };
 use crate::GeyserImpl;
+use hickory_resolver::proto::rr::RData;
+use hickory_resolver::TokioResolver;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, RETRY_AFTER};
 use reqwest::{Client, Response};
@@ -18,6 +20,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tracing::debug;
+
+const SRV_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Lazily initialized HTTP client
 fn get_client() -> Client {
@@ -222,12 +226,12 @@ impl WebUtils {
     /// Post string content to a URL
     ///
     /// Based on Java's WebUtils.post()
-    pub async fn post(url: &str, content: &str) -> WebResult<String> {
+    pub async fn post(url: &str, content: String) -> WebResult<String> {
         let client = get_client();
         let response = client
             .post(url)
             .header("Content-Type", "text/plain")
-            .body(content.to_string())
+            .body(content)
             .send()
             .await
             .map_err(|e| Self::map_reqwest_error(e, url))?;
@@ -243,10 +247,7 @@ impl WebUtils {
     /// Post form data to a URL
     ///
     /// Based on Java's WebUtils.postForm()
-    pub async fn post_form(
-        url: &str,
-        fields: &std::collections::HashMap<String, String>,
-    ) -> WebResult<String> {
+    pub async fn post_form(url: &str, fields: &[(&str, &str)]) -> WebResult<String> {
         let client = get_client();
         let response = client
             .post(url)
@@ -269,6 +270,33 @@ impl WebUtils {
     pub async fn get_lines(url: &str) -> WebResult<Vec<String>> {
         let body = Self::get_body_async(url).await?;
         Ok(body.lines().map(String::from).collect())
+    }
+
+    /// Where the SRV record for Java Edition of a host name points to, if it has one.
+    ///
+    /// Ported from: `WebUtils.findSrvRecord(GeyserImpl, String)`
+    pub async fn find_srv_record(host: &str) -> Option<SrvRecord> {
+        let lookup = async {
+            let resolver = TokioResolver::builder_tokio()?.build()?;
+            resolver.srv_lookup(format!("_minecraft._tcp.{host}")).await
+        };
+        match tokio::time::timeout(SRV_TIMEOUT, lookup).await {
+            Ok(Ok(records)) => records.answers().iter().find_map(|record| match &record.data {
+                RData::SRV(srv) => Some(SrvRecord {
+                    priority: srv.priority,
+                    weight: srv.weight,
+                    port: srv.port,
+                    target: srv.target.to_utf8().trim_end_matches('.').to_owned(),
+                }),
+                _ => None,
+            }),
+            // Every host without one ends up here
+            Ok(Err(error)) => {
+                debug!("Exception while trying to find an SRV record for the remote host: {error}");
+                None
+            }
+            Err(_) => None,
+        }
     }
 
     /// Download a remote resource pack with caching
@@ -462,7 +490,6 @@ impl WebUtils {
 /// Get the remote pack cache directory
 fn get_remote_pack_cache_dir() -> PathBuf {
     GeyserImpl::instance()
-        .bootstrap()
         .config_folder()
         .join("cache")
         .join("remote_packs")

@@ -10,8 +10,8 @@ mod http;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub use command::ProfileCommand;
-pub use http::serve;
+pub use command::command;
+pub use http::serve_if_wanted;
 
 use geyserite_core::statistics::ProcessStatistics;
 

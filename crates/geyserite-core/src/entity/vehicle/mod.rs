@@ -3,10 +3,8 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/ClientVehicle.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java
 //!
-//! The live Rust entity path uses `CachedEntityWithType` rather than Java's
-//! per-species subclasses. `VehicleController` therefore owns the equivalent
-//! component for the currently ridden entity in `GeyserSession`, while retaining
-//! the Java component split here for the per-vehicle rules.
+//! Java keeps a component in every vehicle. Only the one the player sits on is ever simulated, so
+//! here the session has a single `VehicleController` with the component of that vehicle.
 
 mod boat_vehicle_component;
 mod boostable_vehicle_component;

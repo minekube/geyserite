@@ -300,7 +300,6 @@ impl ConnectionErrorLog {
 
 #[cfg(test)]
 mod tests {
-    use geyserite_api::GeyserConnection;
     use serde_json::{json, Value};
 
     use super::super::testing::{next_skins, player, sent_skins, skin, MockApi};

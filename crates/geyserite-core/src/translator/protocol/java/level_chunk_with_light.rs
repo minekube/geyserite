@@ -12,6 +12,7 @@ use geyserite_protocol_java::packets::ClientboundLevelChunkWithLightPacket;
 
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::types::BlockState;
+use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::{BlockMappings, BlockRegistries};
@@ -52,16 +53,16 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
             }
         }
 
-        // Update the item frames so they don't get lost in the abyss
+        // The new blocks have replaced the item frames
         let item_frames: Vec<_> = session
             .item_frame_cache()
             .read()
-            .iter()
-            .filter(|(position, _)| (position.x >> 4, position.z >> 4) == (x, z))
-            .map(|(_, item_frame)| item_frame.clone())
+            .keys()
+            .filter(|(frame_x, _, frame_z)| (frame_x >> 4, frame_z >> 4) == (x, z))
+            .copied()
             .collect();
-        for item_frame in item_frames {
-            item_frame.update_block(session, true);
+        for position in item_frames {
+            refresh_item_frame(session, position);
         }
     }
 }
@@ -109,15 +110,26 @@ fn translate_chunk(
         java_biomes.push(biomes);
     }
 
-    session.chunk_cache().write().add_to_cache(packet.x, packet.z, java_blocks);
-
     for block_entity in &packet.block_entities {
-        let Some((y, custom_block)) = block_entities.add_java(session, block_entity) else { continue };
+        let y = i32::from(block_entity.y);
+        let java_section = usize::try_from((y >> 4) - y_offset).ok();
+        let state = java_section.and_then(|index| java_blocks.get(index)).map_or(0, |blocks| {
+            blocks.get(block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into())
+        });
+        let state = BlockState::from_java_id(state);
+        let Some(custom_block) = block_entities.add_java(session, block_entity, state) else {
+            continue;
+        };
         let section = usize::try_from((y >> 4) - bedrock_y_offset).ok();
         if let Some(Some(section)) = section.and_then(|index| sections.get_mut(index)) {
             let [x, y, z] = [i32::from(block_entity.x), y & 0xF, i32::from(block_entity.z)];
             section.set_full_block(x as usize, y as usize, z as usize, 0, custom_block as i32);
         }
+    }
+
+    // With Erosion we ask the server for blocks instead
+    if !session.erosion().is_active() {
+        session.chunk_cache().write().add_to_cache(packet.x, packet.z, java_blocks);
     }
 
     let mut output = BytesMut::new();
@@ -274,28 +286,26 @@ impl BlockEntities<'_> {
         }
     }
 
-    /// Returns the height and the Bedrock block of a head that the server owner has made a block
-    /// of its own
+    /// Returns the Bedrock block of a head that the server owner has made a block of its own
     fn add_java(
         &mut self,
         session: &GeyserSession,
         block_entity: &BlockEntityInfo,
-    ) -> Option<(i32, u32)> {
+        state: BlockState,
+    ) -> Option<u32> {
         // As an example: ViaVersion will send -1 if it cannot find the block entity type
         // Vanilla Minecraft gracefully handles this
         let java_type = block_entity.block_entity_type?;
         let x = i32::from(block_entity.x) + self.chunk.0;
         let y = i32::from(block_entity.y);
         let z = i32::from(block_entity.z) + self.chunk.1;
-        let state = session.chunk_cache().read().get_block_at(x, y, z);
 
         // Mojang's server may send block entities that don't belong to the block
         let nbt = block_entity.nbt.as_ref().and_then(as_compound);
-        let state = BlockState::from_java_id(state);
         self.add(block_entity_tag(session, java_type, (x, y, z), nbt, state)?);
 
         let head = nbt.filter(|_| java_type == BlockEntityType::Skull)?;
-        Some((y, translate_skull(session, head, (x, y, z), state)?))
+        translate_skull(session, head, (x, y, z), state)
     }
 
     fn add(&mut self, tag: Compound) {
@@ -383,6 +393,20 @@ mod tests {
         assert_eq!([block(33, 67, -46), block(37, 64, -48), block(33, 68, -46)], [stone, bed, 0]);
         // From -4 to 4
         assert_eq!((bedrock.chunk_x, bedrock.chunk_z, bedrock.sub_chunk_count), (2, -3, 9));
+    }
+
+    #[tokio::test]
+    async fn with_erosion_chunks_are_not_stored() {
+        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let handshake = bytes::Bytes::from_static(&[0, 0, 1, 0]);
+        crate::erosion::receive(&session, handshake);
+        assert!(session.erosion().is_active());
+        let stone = state("stone", &[]).java_id();
+        let packet = chunk(section(&[0, stone], &[((1, 3, 2), 1)]), vec![]);
+
+        translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        assert_eq!(session.chunk_cache().read().get_block_at(33, 67, -46), 0);
     }
 
     #[tokio::test]

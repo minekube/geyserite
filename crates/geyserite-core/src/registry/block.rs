@@ -55,33 +55,6 @@ impl BlockRegistries {
         &REGISTRY
     }
 
-    /// Water block levels (Java block state ID -> level 0-15)
-    ///
-    /// Level 0 = source, 1-7 = flowing, 8-15 = falling (8 = falling source, 9-15 = falling flow)
-    pub fn water_levels() -> &'static MappedRegistry<i32, i32> {
-        static REGISTRY: Lazy<MappedRegistry<i32, i32>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Lava block levels (Java block state ID -> level 0-15)
-    ///
-    /// Level 0 = source, 1-7 = flowing, 8-15 = falling (8 = falling source, 9-15 = falling flow)
-    pub fn lava_levels() -> &'static MappedRegistry<i32, i32> {
-        static REGISTRY: Lazy<MappedRegistry<i32, i32>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Java `Properties.EXTENDED` for normal and sticky piston states.
-    ///
-    /// `BlockStateValues.canPistonMoveBlock` needs this exact property: an
-    /// extended piston is immovable, while the same base block in its
-    /// retracted state can be pushed. Populated from the Bedrock palette's
-    /// piston-state equivalent when block mappings are loaded.
-    pub fn piston_extended() -> &'static MappedRegistry<i32, bool> {
-        static REGISTRY: Lazy<MappedRegistry<i32, bool>> = Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
     /// Java `Block#pushReaction()` decoded for every Java block state during
     /// registry population. Consumers must use this state-keyed registry,
     /// never re-infer piston semantics from an identifier at movement time.

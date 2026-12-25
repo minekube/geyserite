@@ -18,7 +18,7 @@ use crate::wire::{check_len, read_len};
 const MAX_SUB_CHUNKS: usize = (0.785 * 96.0 * 96.0 * 24.0) as usize;
 
 /// Sub chunk position offset (byte coordinates)
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, bedrock_protocol_macros::Wire)]
 pub struct SubChunkOffset {
     pub x: i8,
     pub y: i8,

@@ -40,8 +40,14 @@ This is an **active port** of [GeyserMC/Geyser](https://github.com/GeyserMC/Geys
 cargo build --release
 
 # Run
-./target/release/geyserite-standalone --config config.yml
+./target/release/geyserite --config config.yml
 ```
+
+The binary needs no other files. The first start writes `config.yml`, in the format of Geyser Standalone, and
+keeps everything else in the same folder: the cache, locales, logs, packs, custom mappings and skulls. A config
+of an older Geyser or Geyserite is updated. Set an option for one run with `--bedrock.port=19133` or, in a
+container, `GEYSER_BEDROCK_PORT=19133`; `--help` lists the arguments. Commands such as `geyser help` and
+`geyser stop` work in the console, and Ctrl+C or SIGTERM stop Geyserite as well.
 
 ### How players connect
 
@@ -49,12 +55,13 @@ Bedrock Edition 26.60 and newer connects over NetherNet (WebRTC), which is the d
 Bedrock port, 19132, for **TCP and UDP**: signaling uses TCP, the connection itself UDP. Players add the
 server by address and port as before.
 
-If players reach the server at an address its machine does not have, such as behind a router, in
-Docker, or from an Android emulator (`10.0.2.2`), list that address:
+Behind a router, Geyserite asks public STUN servers for its public address (`stun-discovery`). If players
+reach the server at another address its machine does not have, such as in Docker, or from an Android
+emulator (`10.0.2.2`), list that address. STUN is not asked then:
 
 ```yaml
 bedrock:
-  address: 0.0.0.0:19132
+  port: 19132
   signaling:
     advertise-addresses: ["203.0.113.7"]
 ```
@@ -75,7 +82,7 @@ The running binary can tell where its processor time and its memory go, without 
 
 The files are written to the folder `profiles` next to the config. Players can not run the command.
 
-With `profiling-port` in the `advanced` section of the config, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30` and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30` and `/cpu.pb?seconds=30` for `pprof`. In a container, reach it with `kubectl port-forward` or from a shell inside of it.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 
@@ -88,7 +95,7 @@ is created in Geyserite's current directory; directories, absolute paths, `.`/`.
 other parent component are rejected so CLI input cannot traverse a symlinked parent.
 
 ```bash
-./target/release/geyserite-standalone --config config.yml \
+./target/release/geyserite --config config.yml \
   --downstream-lifecycle-diagnostic downstream-lifecycle.jsonl
 ```
 

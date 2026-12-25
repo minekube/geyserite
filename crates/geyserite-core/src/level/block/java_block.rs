@@ -79,18 +79,9 @@ impl JavaBlock {
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../resources/mappings/block_states.json");
-            let mut blocks: Vec<JavaBlock> = match std::fs::read(&path)
-                .map_err(|error| error.to_string())
-                .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-            {
-                Ok(blocks) => blocks,
-                Err(error) => {
-                    tracing::error!("Failed to load {}: {}", path.display(), error);
-                    return Vec::new();
-                }
-            };
+            let json = crate::resources::text("mappings/block_states.json");
+            let mut blocks: Vec<JavaBlock> =
+                serde_json::from_str(&json).expect("block_states.json is made by our tool");
             let mut next_state = 0;
             for (id, block) in (0..).zip(&mut blocks) {
                 block.identifier.insert_str(0, NAMESPACE);
@@ -175,6 +166,12 @@ impl JavaBlock {
     /// Java's `instanceof SkullBlock`
     pub fn is_skull(&self) -> bool {
         matches!(self.class, BlockClass::SkullBlock | BlockClass::WallSkullBlock)
+    }
+
+    /// The first state of a block that has these properties
+    pub fn state_with(identifier: &str, properties: &[(&str, &str)]) -> Option<BlockState> {
+        let first = Self::by_identifier(identifier)?.states().next()?;
+        properties.iter().try_fold(first, |state, (name, value)| state.with_value(name, value))
     }
 
     /// All states of the block

@@ -215,7 +215,9 @@ mod tests {
         let session = operator().await;
         session.game_rule_handler().request_gamerules(&session);
         assert!(session.take_sent::<ModalFormRequestPacket>().is_empty());
-        tokio::time::sleep(Duration::from_millis(510)).await;
+        while !session.form_cache().has_form_open() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
         // Sending the form shows it again, closing it doesn't
         answer(&session, "[]");
         assert!(session.game_rule_handler().is_open());

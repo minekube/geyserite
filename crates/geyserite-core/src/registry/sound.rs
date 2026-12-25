@@ -79,9 +79,9 @@ impl SoundRegistries {
     /// This should be called during Geyser initialization.
     /// Data is loaded from the mappings JSON files.
     pub fn load() {
-        let json = include_str!("../../../../resources/mappings/sounds.json");
+        let json = crate::resources::text("mappings/sounds.json");
 
-        match serde_json::from_str::<HashMap<String, SoundMappingJson>>(json) {
+        match serde_json::from_str::<HashMap<String, SoundMappingJson>>(&json) {
             Ok(mappings) => {
                 let registry = Self::sounds();
                 let reverse_registry = Self::bedrock_to_java();

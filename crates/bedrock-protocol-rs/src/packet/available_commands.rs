@@ -260,7 +260,7 @@ impl VersionedPacket for AvailableCommandsPacket {
             // v594+: Collect subcommand values
             if version >= 594 {
                 for subcommand in &command.subcommands {
-                    if !subcommands.iter().any(|s| s.name == subcommand.name) {
+                    if !subcommands.contains(&subcommand) {
                         subcommands.push(subcommand);
                         for value in &subcommand.values {
                             subcommand_values.insert(&value.first);
@@ -620,7 +620,7 @@ fn write_command(
         for subcommand in &command.subcommands {
             let index = subcommands
                 .iter()
-                .position(|s| s.name == subcommand.name)
+                .position(|s| *s == subcommand)
                 .unwrap_or(0);
             // v898+: i32, v594-v897: u16
             if version >= 898 {

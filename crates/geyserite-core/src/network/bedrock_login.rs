@@ -4,6 +4,8 @@
 //! Ported from: org/geysermc/geyser/util/LoginEncryptionUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/UpstreamPacketHandler.java
 
+use std::net::SocketAddr;
+
 use bedrock_protocol_rs::packet::{
     AuthPayload, AuthType, LoginPacket, NetworkSettingsPacket, PacketCompressionAlgorithm, PlayStatus, PlayStatusPacket,
     RequestNetworkSettingsPacket, ServerToClientHandshakePacket,
@@ -36,6 +38,8 @@ enum LoginError {
     InvalidAccount(String),
     /// The login can't be understood
     Broken(String),
+    /// WaterdogPE has to say who the player is, and didn't
+    NothingForwarded,
 }
 
 /// Unsigned logins are only possible when an operator allows them, and only if the client says that
@@ -68,7 +72,7 @@ impl PacketHandler {
         let level = u32::try_from(level).unwrap_or(DEFAULT_COMPRESSION_LEVEL);
         if let Err(error) = self.session.send_settings_and_enable_compression(&settings, level).await {
             debug!("Failed to send the network settings: {}", runtime_detail(&error));
-            return PacketResult::Disconnect;
+            return PacketResult::Failed;
         }
         self.network_settings_requested = true;
         self.state = LoginState::WaitingForLogin;
@@ -77,7 +81,7 @@ impl PacketHandler {
 
     pub(super) async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
         let session = self.session.clone();
-        if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down() || geyser.is_reloading()) {
+        if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
             // Don't allow new players in if we're no longer operating
             session.disconnect(&GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.message"));
             return PacketResult::Handled;
@@ -105,6 +109,10 @@ impl PacketHandler {
             Err(LoginError::Broken(error)) => {
                 warn!("Unable to complete login: {}", runtime_detail(&error));
                 session.disconnect("disconnectionScreen.internalError.cantConnect");
+                return PacketResult::Handled;
+            }
+            Err(LoginError::NothingForwarded) => {
+                session.disconnect("Did not receive IP and xuid forwarded from the proxy!");
                 return PacketResult::Handled;
             }
         }
@@ -172,7 +180,7 @@ fn outdated_message(client_version: i32) -> String {
     }
     // Too early to know the language of the player
     let mut message = GeyserLocale::get_locale_string_log_args("geyser.network.outdated.server", &[&supported]);
-    if VersionCheckUtils::get_latest_bedrock_release() == Some(client_version) {
+    if VersionCheckUtils::latest_bedrock_release() == Some(client_version) {
         // A longer message would be cut off on smaller screens
         message.push('\n');
         message += &GeyserLocale::get_locale_string_log_args("geyser.version.new.on_disconnect", &[GEYSER_DOWNLOAD_LOCATION]);
@@ -215,19 +223,35 @@ async fn check_login(session: &GeyserSession, packet: LoginPacket) -> Result<(Au
     let identity_key = chain.identity.identity_public_key.clone().ok_or_else(|| invalid(&"there is no identity key"))?;
     verify_client_data_jwt(&chain.client_data_jwt, &identity_key).map_err(|error| invalid(&error))?;
 
-    // The login has to come from whoever opened the transport, or a client could join as a
-    // player whose login it got hold of. Always holds for RakNet, which knows no identities.
-    session.verify_transport_identity(&identity_key).map_err(|error| invalid(&error))?;
-
+    let config = Geyser::current_config();
     let client_data = parse_client_data(&chain.client_data_jwt).map_err(|error| LoginError::Broken(error.to_string()))?;
+    if config.advanced.bedrock.use_waterdogpe_forwarding {
+        // The proxy signs the login with its own key, so there is nothing to compare
+        use_forwarded_identity(session, &mut chain, &client_data)?;
+    } else {
+        // The login has to come from whoever opened the transport, or a client could join as a
+        // player whose login it got hold of. Always holds for RakNet, which knows no identities.
+        session.verify_transport_identity(&identity_key).map_err(|error| invalid(&error))?;
+    }
     if chain.identity.xuid.is_empty() || chain.identity.display_name.is_empty() {
         return Err(invalid(&"the player has no name or xuid"));
     }
-    let validate = Geyser::current_config().advanced.bedrock.validate_bedrock_login;
-    if !chain.xbox_authed && !permits_unsigned_chain(auth_type, validate) {
+    if !chain.xbox_authed && !permits_unsigned_chain(auth_type, config.advanced.bedrock.validate_bedrock_login) {
         return Err(invalid(&"the login isn't signed"));
     }
     Ok((chain, client_data))
+}
+
+/// Takes the address and the Xbox account that WaterdogPE put into the client data
+fn use_forwarded_identity(
+    session: &GeyserSession,
+    chain: &mut AuthChainData,
+    client_data: &ClientData,
+) -> Result<(), LoginError> {
+    let forwarded = client_data.waterdog.as_ref().ok_or(LoginError::NothingForwarded)?;
+    chain.identity.xuid = forwarded.xuid.clone();
+    session.upstream().write().set_address(SocketAddr::new(forwarded.ip, 0));
+    Ok(())
 }
 
 #[cfg(test)]
@@ -261,7 +285,37 @@ mod tests {
     }
 
     #[test]
-    fn the_message_depends_on_who_is_outdated() {
-        assert_ne!(outdated_message(1), outdated_message(i32::MAX));
+    fn the_message_tells_who_has_to_update() {
+        GeyserLocale::load("en_US").unwrap();
+        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL - 1).starts_with("Outdated Bedrock client! "));
+        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL + 1).starts_with("Outdated Geyser proxy! "));
+    }
+
+    #[tokio::test]
+    async fn waterdog_says_who_the_player_is() {
+        use base64::engine::{general_purpose::URL_SAFE_NO_PAD, Engine};
+
+        let session = GeyserSession::for_test().await;
+        let proxy = session.address();
+        let client_data = |payload: &str| {
+            let jwt = format!("{}.{}.", URL_SAFE_NO_PAD.encode("{}"), URL_SAFE_NO_PAD.encode(payload));
+            parse_client_data(&jwt).unwrap()
+        };
+        let mut chain = AuthChainData {
+            payload_kind: crate::auth::AuthPayloadKind::CertificateChain,
+            identity: Default::default(),
+            xbox_authed: false,
+            chain: Vec::new(),
+            token: None,
+            client_data_jwt: String::new(),
+        };
+
+        let missing = use_forwarded_identity(&session, &mut chain, &client_data("{}"));
+        assert!(matches!(missing, Err(LoginError::NothingForwarded)));
+        assert_eq!((session.address(), chain.identity.xuid.as_str()), (proxy, ""));
+
+        let forwarded = client_data(r#"{"Waterdog_IP":"192.0.2.7","Waterdog_XUID":"2535"}"#);
+        assert!(use_forwarded_identity(&session, &mut chain, &forwarded).is_ok());
+        assert_eq!((session.address().ip().to_string().as_str(), chain.identity.xuid.as_str()), ("192.0.2.7", "2535"));
     }
 }

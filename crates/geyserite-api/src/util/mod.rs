@@ -62,9 +62,10 @@ impl MinecraftVersion {
 ///
 /// Ported from: org/geysermc/geyser/api/util/TriState.java
 /// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/util/TriState.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum TriState {
     /// Describes a value that is not set, null, or not present
+    #[default]
     NotSet,
     /// Describes a true value
     True,

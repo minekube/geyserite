@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
-use geyserite_api::{EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use geyserite_api::{CameraData, EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -32,13 +32,11 @@ pub struct JavaProfile {
 /// A session as extensions see it in an event
 pub struct SessionConnection {
     session: Arc<GeyserSession>,
-    xuid: Option<String>,
-    name: String,
 }
 
 impl SessionConnection {
     pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { xuid: session.xuid(), name: session.bedrock_username(), session }
+        Self { session }
     }
 }
 
@@ -47,12 +45,12 @@ impl GeyserConnection for SessionConnection {
         self.session.player_uuid()
     }
 
-    fn xuid(&self) -> Option<&str> {
-        self.xuid.as_deref()
+    fn xuid(&self) -> Option<String> {
+        self.session.xuid()
     }
 
-    fn name(&self) -> &str {
-        &self.name
+    fn name(&self) -> String {
+        self.session.bedrock_username()
     }
 
     fn protocol_version(&self) -> i32 {
@@ -69,6 +67,10 @@ impl GeyserConnection for SessionConnection {
 
     fn send_message(&self, message: &str) {
         self.session.send_message(message);
+    }
+
+    fn camera(&self) -> &dyn CameraData {
+        &*self.session
     }
 }
 
@@ -310,7 +312,9 @@ impl GeyserSession {
         }
         self.stop_ticking();
         self.clear_queued_immediately_packets();
+        // The session has to be closed before its lookups are cancelled
         self.closed.store(true, Ordering::Release);
+        self.erosion().close();
     }
 
     /// Sends the player to another Bedrock server

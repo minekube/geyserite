@@ -16,8 +16,23 @@ const DEFAULT_SECONDS: u64 = 30;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const MAXIMUM_REQUEST_SIZE: u64 = 8 * 1024;
 
+/// The port, which is off without this. It is not in the config, whose file is the same as in Java.
+const PORT_VARIABLE: &str = "GEYSER_PROFILING_PORT";
+
+/// Listens if the environment names a port
+pub async fn serve_if_wanted(folder: PathBuf) {
+    let Ok(port) = std::env::var(PORT_VARIABLE) else { return };
+    let served = match port.parse() {
+        Ok(port) => serve(port, folder).await,
+        Err(error) => Err(error.into()),
+    };
+    if let Err(error) = served {
+        tracing::warn!("{PORT_VARIABLE} is ignored: {error}");
+    }
+}
+
 /// Listens on the loopback address and never on another one
-pub async fn serve(port: u16, folder: PathBuf) -> anyhow::Result<()> {
+async fn serve(port: u16, folder: PathBuf) -> anyhow::Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
     tracing::info!("Profiles are available at http://{}", listener.local_addr()?);
     tokio::spawn(async move {
