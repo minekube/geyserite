@@ -77,4 +77,5 @@ metadata_types! {
     PAINTING_VARIANT: PaintingVariantHolder = Value::PaintingVariant(value) => Some(value.clone());
     RESOLVABLE_PROFILE: ResolvableProfile = Value::ResolvableProfile(value) => Some(value.clone());
     VECTOR3: Vec3f = Value::Vector3 { x, y, z } => Some(Vec3f::new(*x, *y, *z));
+    QUATERNION: vek::Quaternion<f32> = Value::Quaternion { x, y, z, w } => Some(vek::Quaternion::from_xyzw(*x, *y, *z, *w));
 }

@@ -36,10 +36,6 @@ pub struct ItemMapping {
     pub bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
-    /// Whether the client doesn't have this item and gets another one, with the name of this item
-    ///
-    /// Ported from: `ItemMapping.hasTranslation`
-    pub java_only: bool,
     /// Whether this is a block item
     pub is_block: bool,
     /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
@@ -61,50 +57,8 @@ pub struct ItemMapping {
     /// several legacy block-item variants a single Bedrock identifier represents. Almost
     /// always `0` for modern (post-flattening) items.
     pub bedrock_data: i32,
-}
-
-/// Sound mapping between Java and Bedrock
-///
-/// Based on Java's SoundMapping record
-#[derive(Debug, Clone)]
-pub struct SoundMapping {
-    /// Java sound identifier
-    pub java: String,
-    /// Bedrock sound identifier (None if same as Java)
-    pub bedrock: Option<String>,
-    /// Playsound identifier for Bedrock
-    pub playsound: Option<String>,
-    /// Extra data needed for Bedrock
-    pub extra_data: i32,
-    /// Entity identifier (default ":")
-    pub identifier: String,
-    /// Whether this is a level event
-    pub level_event: bool,
-    /// Pitch adjustment factor
-    pub pitch_adjust: f32,
-}
-
-impl SoundMapping {
-    /// Create a new sound mapping
-    pub fn new(
-        java: impl Into<String>,
-        bedrock: Option<String>,
-        playsound: Option<String>,
-        extra_data: i32,
-        identifier: Option<String>,
-        level_event: bool,
-        pitch_adjust: f32,
-    ) -> Self {
-        Self {
-            java: java.into(),
-            bedrock: bedrock.filter(|s| !s.is_empty()),
-            playsound: playsound.filter(|s| !s.is_empty()),
-            extra_data,
-            identifier: identifier.filter(|s| !s.is_empty()).unwrap_or_else(|| ":".to_string()),
-            level_event,
-            pitch_adjust,
-        }
-    }
+    /// The key of the name, for items that Bedrock has no name for
+    pub translation_string: Option<String>,
 }
 
 /// A Bedrock event selected by `particles.json`.

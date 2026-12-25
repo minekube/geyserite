@@ -4,9 +4,9 @@
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag,
-    MoveEntityDeltaPacket, RemoveEntityPacket,
+    MoveEntityDeltaPacket, RemoveEntityPacket, SetEntityDataPacket,
 };
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::MobEntity;
@@ -51,7 +51,7 @@ pub fn initialize_metadata(cx: Cx) {
 pub fn spawn(cx: Cx) {
     let base = cx.base();
     let position = base::spawn_position(cx.session, cx.entity.bedrock_position());
-    let motion = base.motion();
+    let motion = cx.class().motion(cx);
     let (int_properties, float_properties) = base.drain_registered_entity_properties();
     let geyser_id = base.geyser_id();
     let mut packet = AddEntityPacket {
@@ -153,6 +153,15 @@ pub fn move_absolute_raw(cx: Cx, position: Vec3f, rotation: Rotation, on_ground:
     }
 }
 
+pub fn send_spectate_invisible(cx: Cx, hidden: bool) {
+    if !cx.base().is_valid() {
+        return;
+    }
+    let mut metadata = EntityDataMap::new();
+    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().combined_flags() };
+    cx.session.send_packet(&SetEntityDataPacket::new(cx.entity.geyser_id()).with_metadata(metadata));
+}
+
 pub fn set_flags(cx: Cx, flags: i8) {
     // Otherwise entities that are immune to fire sometimes flicker
     cx.set_flag(EntityFlag::OnFire, flags & 0x01 != 0 && !cx.flag(EntityFlag::FireImmune));
@@ -192,7 +201,7 @@ pub fn set_freezing(cx: Cx, ticks: i32) -> f32 {
 pub fn test_interaction(cx: Cx, hand: Hand) -> InteractiveTag {
     if cx.class().is_alive(cx) && cx.is_leashable() {
         if cx.is_leashed_to_player() {
-            return InteractiveTag::RemoveLeash;
+            return InteractiveTag::Unleash;
         }
         if cx.is(&cx.item_in_hand(hand), "lead") && cx.class().can_be_leashed(cx) {
             return InteractiveTag::Leash;

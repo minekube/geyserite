@@ -38,7 +38,8 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
             geyser.session_manager().sessions().iter().map(|entry| entry.value().clone()).collect();
         for other in others {
             if !std::ptr::eq(other.as_ref(), session) && !other.is_closed() {
-                play_emote(&other, emoter, &xuid, &packet.emote_id, event.silent());
+                let (xuid, emote_id, silent) = (xuid.clone(), packet.emote_id.clone(), event.silent());
+                other.ensure_in_event_loop(move |other| play_emote(other, emoter, &xuid, &emote_id, silent));
             }
         }
     }
@@ -114,17 +115,18 @@ mod tests {
             sessions.sessions().insert(session.player_entity().base().uuid(), session.clone());
         }
 
-        let emote = |id: &str| {
+        let emote = async |id: &str| {
             BedrockEmoteTranslator.translate(&alex, EmotePacket::new(1, id));
+            steve.wait_for_event_loop().await;
             steve.take_sent::<EmotePacket>().len()
         };
-        assert_eq!(emote(WAVE), 0, "not in the world yet");
+        assert_eq!(emote(WAVE).await, 0, "not in the world yet");
         alex.set_spawned(true);
-        assert_eq!(emote("wave"), 0, "not an id of an emote");
-        assert_eq!(emote(WAVE), 1);
-        assert_eq!(emote(WAVE), 0, "too fast");
+        assert_eq!(emote("wave").await, 0, "not an id of an emote");
+        assert_eq!(emote(WAVE).await, 1);
+        assert_eq!(emote(WAVE).await, 0, "too fast");
         tokio::time::sleep(Duration::from_millis(510)).await;
-        assert_eq!(emote(WAVE), 1);
+        assert_eq!(emote(WAVE).await, 1);
         assert!(alex.take_sent::<EmotePacket>().is_empty());
 
         for session in [&alex, &steve] {

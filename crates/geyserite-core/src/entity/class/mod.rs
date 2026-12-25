@@ -19,7 +19,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
-use super::definitions::property_identifier;
+use super::definitions::vanilla_identifier;
 use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::registry::java::RegistryUnit;
@@ -104,6 +104,8 @@ entity_methods! {
     fn set_pitch(cx, pitch: f32) { cx.base().set_pitch(pitch) }
     fn set_head_yaw(cx, head_yaw: f32) { cx.base().set_head_yaw(head_yaw) }
     fn set_motion(cx, motion: Vec3f) { cx.base().set_motion(motion) }
+    /// The motion that Bedrock should know
+    fn motion(cx) -> Vec3f { cx.base().motion() }
     /// Pitch, yaw and head yaw
     fn bedrock_rotation(cx) -> Vec3f { cx.base().bedrock_rotation() }
     fn should_lerp(_cx) -> bool { false }
@@ -118,6 +120,9 @@ entity_methods! {
 
     /// Sends the changed metadata.
     fn update_bedrock_metadata(cx) { super::send_dirty_entity_data(cx.session, cx.entity) }
+    /// Hides the entity from the player who looks through its eyes, or shows it again. Its flags
+    /// stay the same.
+    fn send_spectate_invisible(cx, hidden: bool) { entity::send_spectate_invisible(cx, hidden) }
     fn set_flags(cx, flags: i8) { entity::set_flags(cx, flags) }
     fn set_invisible(cx, invisible: bool) { cx.set_flag(EntityFlag::Invisible, invisible) }
     fn set_sneaking(cx, sneaking: bool) { cx.set_flag(EntityFlag::Sneaking, sneaking) }
@@ -147,18 +152,19 @@ entity_methods! {
 
     // Leashable
     fn can_be_leashed(_cx) -> bool { true }
-    fn set_leash_holder(_cx, _holder: i64) {}
+    /// Only stores and shows it, use `Cx::set_leash_holder`
+    fn set_leash_holder_id(_cx, _holder: i64) {}
 
     // LivingEntity
     fn equipment(_cx, _slot: EquipmentSlot) -> GeyserItemStack { GeyserItemStack::EMPTY }
     fn set_equipment(_cx, _slot: EquipmentSlot, _item: GeyserItemStack) {}
     fn update_saddled(_cx, _saddled: bool) {}
     fn update_armor(_cx) {}
+    /// How Bedrock should see an item in this slot
+    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn update_main_hand(_cx) {}
     fn update_off_hand(_cx) {}
     fn can_use_slot(_cx, _slot: EquipmentSlot) -> bool { true }
-    /// How Bedrock should see an item in this slot
-    fn translate_equipment(cx, item: &GeyserItemStack, _slot: EquipmentSlot) -> ItemData { cx.item_data(item) }
     fn use_arm_swing_attack(_cx) -> bool { false }
     fn set_health(_cx, _health: f32) {}
     fn health(_cx) -> f32 { 0.0 }
@@ -298,7 +304,7 @@ impl<'a> Cx<'a> {
 
     /// Sets a property of Bedrock, which the definition of the entity has to declare.
     pub fn set_property(self, name: &str, value: EntityPropertyValue) {
-        if let Err(error) = self.base().update_entity_property(&property_identifier(name), Some(value)) {
+        if let Err(error) = self.base().update_entity_property(&vanilla_identifier(name), Some(value)) {
             tracing::debug!("Can't set the property {name} of {}: {error}", self.java_type().name());
         }
     }
@@ -329,10 +335,20 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Where Bedrock has the entity. The player is already at the target of a teleport.
+    pub fn bedrock_position(self) -> Vec3f {
+        let player = self.session.player_entity();
+        if self.base().geyser_id() == player.geyser_id() {
+            player.bedrock_position(self.session)
+        } else {
+            self.entity.bedrock_position()
+        }
+    }
+
     pub fn play_sound(self, sound: &str, volume: f32, pitch: f32) {
         self.session.send_packet(&PlaySoundPacket {
             sound: sound.to_string(),
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             volume,
             pitch,
             ..Default::default()

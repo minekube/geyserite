@@ -61,6 +61,8 @@ pub struct EntityCache {
     ///
     /// Ported from: `GeyserSession.playerWithCustomHeads`
     custom_heads: RwLock<HashMap<Uuid, ResolvableProfile>>,
+    /// The Java ids of leashed entities and of their holders that haven't spawned yet
+    delayed_leash_holders: Mutex<HashMap<i32, i32>>,
 }
 
 impl EntityCache {
@@ -77,6 +79,7 @@ impl EntityCache {
             next_geyser_id: AtomicU64::new(2),
             player_vehicle_geyser_id: RwLock::new(None),
             custom_heads: RwLock::default(),
+            delayed_leash_holders: Mutex::default(),
         }
     }
 
@@ -181,6 +184,7 @@ impl EntityCache {
         }
         self.tickable_entity_ids.write().remove(&geyser_id);
         self.dirty_entities.lock().remove(&geyser_id);
+        self.delayed_leash_holders.lock().remove(&java_id);
 
         Some(entity)
     }
@@ -284,6 +288,27 @@ impl EntityCache {
         self.tickable_entity_ids.write().clear();
         self.dirty_entities.lock().clear();
         self.custom_heads.write().clear();
+        self.delayed_leash_holders.lock().clear();
+    }
+
+    /// Remembers who holds the leash of an entity until the holder spawns. 0 is nobody.
+    ///
+    /// Ported from: `EntityCache.setDelayedLeashHolder(Entity, int)`
+    pub fn set_delayed_leash_holder(&self, leashed_java_id: i32, holder_java_id: i32) {
+        let mut holders = self.delayed_leash_holders.lock();
+        if holder_java_id == 0 {
+            holders.remove(&leashed_java_id);
+        } else {
+            holders.insert(leashed_java_id, holder_java_id);
+        }
+    }
+
+    /// The Java ids of the entities that waited for this holder
+    fn take_leashed_by(&self, holder_java_id: i32) -> Vec<i32> {
+        let mut holders = self.delayed_leash_holders.lock();
+        let leashed = holders.iter().filter(|(_, holder)| **holder == holder_java_id).map(|(id, _)| *id).collect();
+        holders.retain(|_, holder| *holder != holder_java_id);
+        leashed
     }
 
     /// Clears the player list. Spawned players stay until the entities are removed.
@@ -336,7 +361,18 @@ impl GeyserSession {
         cx.class().spawn(cx);
         self.entity_cache().read().tickable_entity_ids.write().insert(entity.geyser_id());
         self.waypoint_add_entity(entity.as_ref());
+        self.attach_delayed_leashes(entity.as_ref());
         true
+    }
+
+    /// Ported from: `EntityCache.attachDelayedLeashes(Entity)`
+    fn attach_delayed_leashes(&self, holder: &dyn Entity) {
+        let leashed = self.entity_cache().read().take_leashed_by(holder.entity_id());
+        for id in leashed {
+            if let Some(leashed) = self.get_entity_by_java_id(id) {
+                leashed.cx(self).set_leash_holder(Some(holder.geyser_id()));
+            }
+        }
     }
 
     /// Removes an entity from the client and all caches.

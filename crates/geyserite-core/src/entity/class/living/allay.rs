@@ -20,7 +20,7 @@ impl EntityClass for AllayEntity {
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
         if self.takes_or_gives_item(cx, hand, item) {
-            InteractiveTag::GiveItemToAllay
+            InteractiveTag::Allay
         } else {
             self.parent.test_mob_interaction(cx, hand, item)
         }

@@ -1,6 +1,7 @@
 //! Item translator - converts between Java and Bedrock item formats
 //!
 //! Ported from: org/geysermc/geyser/translator/item/ItemTranslator.java
+//! Ported from: org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //! Ported from: org/geysermc/geyser/item/type/Item.java
 //! Ported from: org/geysermc/geyser/item/type/DyeableArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
@@ -14,11 +15,11 @@
 //! to the appropriate format for each platform.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::Rarity;
-use crate::level::block::java_block::JavaBlock;
 use crate::registry::java::JavaRegistries;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
@@ -26,13 +27,14 @@ use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::{convert_message, parse_component};
+use crate::translator::text::{convert_message, is_java_blank, parse_component};
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
 use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
+use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, HolderSet,
 };
@@ -180,16 +182,19 @@ impl ItemTranslator {
     /// Ported from: `ItemFrameEntity.setItemInFrame`
     pub fn item_frame_tag(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
         let mut tag = Self::item_tag(session, item);
-        let locale = session.locale();
-        let has_name = own_name(item.component_patch(), &locale).is_some()
-            || session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .is_some_and(|mapping| java_only_name(mapping, 'f', &locale).is_some());
+        let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        if let (false, Some(nbtx::Value::Compound(item_tag))) = (has_name, tag.get_mut("tag")) {
-            // Also removes the lore, which can't be seen in there
-            item_tag.remove("display");
+        let label = java_custom_name(item.component_patch());
+        // Without the lore, which can't be seen in there
+        let display = item_tag.remove("display");
+        if let Some(label) = label {
+            let mut display = match display {
+                Some(nbtx::Value::Compound(display)) => display,
+                _ => Compound::new(),
+            };
+            let name = convert_message(&label, &session.locale());
+            display.insert("Name".to_string(), nbtx::Value::String(name));
+            item_tag.insert("display".to_string(), nbtx::Value::Compound(display));
         }
         tag
     }
@@ -370,7 +375,9 @@ fn can_modify(
         Some(HolderSet::Direct(ids)) => ids.as_slice(),
         _ => &[],
     });
-    ids.filter_map(|id| JavaBlock::all().get(usize::try_from(*id).ok()?))
+    let registries = session.java_registries();
+    let blocks = registries.registry(JavaRegistries::BLOCK);
+    ids.filter_map(|id| blocks.get(*id))
         .map(|block| {
             let state = block.states().next();
             let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()));
@@ -723,6 +730,18 @@ pub(super) fn custom_name(
     java_only_name(mapping, color, locale)
 }
 
+/// The name a player gave to the item, or the title of a written book
+///
+/// Ported from: `ItemTranslator.getJavaCustomName`
+fn java_custom_name(components: Option<&DataComponents>) -> Option<String> {
+    let components = components?;
+    if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
+        return Some(name.to_string());
+    }
+    let title = &components.get_written_book()?.title.raw;
+    (!is_java_blank(title)).then(|| serde_json::Value::from(title.as_str()).to_string())
+}
+
 /// The name a player gave to the item. Empty if it's hidden.
 fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String> {
     let components = components?;
@@ -735,11 +754,8 @@ fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String>
 
 /// The name of an item that Bedrock doesn't have
 fn java_only_name(mapping: &ItemMapping, color: char, locale: &str) -> Option<String> {
-    mapping.java_only.then(|| {
-        let kind = if mapping.is_block { "block" } else { "item" };
-        let key = format!("{kind}.{}", mapping.java_identifier.replace(':', "."));
-        format!("§r§{color}{}", MinecraftLocale::get_locale_string(&key, locale))
-    })
+    let key = mapping.translation_string.as_deref()?;
+    Some(format!("§r§{color}{}", MinecraftLocale::get_locale_string(key, locale)))
 }
 
 /// The user data of a Bedrock item
@@ -976,6 +992,8 @@ pub struct ItemMappings {
     custom_block_items: CustomBlockItems,
     /// By the ids of the Java items they are shown for
     custom_items: HashMap<i32, CustomItems>,
+    /// The items that vanilla Java doesn't have, by the ids the Java server has for them
+    non_vanilla_items: HashMap<i32, Arc<dyn NonVanillaCustomItemDefinition>>,
 }
 
 impl ItemMappings {
@@ -997,6 +1015,7 @@ impl ItemMappings {
             bedrock_definitions: HashMap::new(),
             custom_block_items: CustomBlockItems::default(),
             custom_items: HashMap::new(),
+            non_vanilla_items: HashMap::new(),
         }
     }
 
@@ -1025,6 +1044,22 @@ impl ItemMappings {
         self.custom_items = items;
     }
 
+    /// Whether the item comes from a mod of the Java server
+    ///
+    /// Ported from: `ItemMappings.getNonVanillaCustomItemIds`
+    pub fn is_non_vanilla(&self, java_id: i32) -> bool {
+        self.non_vanilla_items.contains_key(&java_id)
+    }
+
+    pub fn add_non_vanilla_item(
+        &mut self,
+        definition: Arc<dyn NonVanillaCustomItemDefinition>,
+        mapping: ItemMapping,
+    ) {
+        self.non_vanilla_items.insert(mapping.java_id, definition);
+        self.add(mapping);
+    }
+
     /// What the client has to know about the custom items. This isn't kept, as it is only sent
     /// while joining and needs a lot more memory than the items themselves.
     pub fn custom_item_definitions(
@@ -1035,11 +1070,15 @@ impl ItemMappings {
             let mapping = self.get_mapping(*java_id)?;
             Some(items.iter().map(move |item| (mapping, item)))
         });
-        items.flatten().filter_map(move |(mapping, item)| {
-            let definition = item.definition.clone();
-            let context = CustomItemContext::new(definition, mapping, item.runtime_id, protocol);
-            context.ok().map(|context| context.item_definition())
-        })
+        let contexts = items.flatten().map(move |(mapping, item)| {
+            CustomItemContext::new(item.definition.clone(), mapping, item.runtime_id, protocol)
+        });
+        let non_vanilla = self.non_vanilla_items.iter().filter_map(move |(java_id, definition)| {
+            let runtime_id = self.get_mapping(*java_id)?.bedrock_runtime_id;
+            Some(CustomItemContext::non_vanilla(definition.clone(), runtime_id, protocol))
+        });
+        let contexts = contexts.chain(non_vanilla);
+        contexts.filter_map(Result::ok).map(|context| context.item_definition())
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.
@@ -1106,7 +1145,7 @@ impl ItemMappings {
                         || VARYING_DAMAGE.contains(&mapping.java_identifier.as_str())
                 }
             })
-            .filter(|mapping| !mapping.java_only)
+            .filter(|mapping| mapping.translation_string.is_none() || self.is_non_vanilla(mapping.java_id))
             .min_by_key(|mapping| mapping.java_id)
     }
 
@@ -1296,6 +1335,7 @@ mod tests {
     #[tokio::test]
     async fn item_frames_only_know_the_names_of_players() {
         use crate::util::nbt_map::NbtMapExt;
+        use geyserite_protocol_java::data::component::{Filterable, WrittenBookContent};
 
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
@@ -1319,8 +1359,18 @@ mod tests {
         assert_eq!(name_of(&named).as_deref(), Some("§rWand"));
         let renamed = frame(id("minecraft:stick"), Some((DataComponentType::ItemName, "Wand")));
         assert_eq!(name_of(&renamed), None);
-        // Bedrock doesn't have it, so its name would be wrong
-        assert!(name_of(&frame(id("minecraft:spectral_arrow"), None)).is_some());
+        // Bedrock doesn't have it, but Java doesn't show a name for it either
+        assert_eq!(name_of(&frame(id("minecraft:spectral_arrow"), None)), None);
+
+        for (title, name) in [("My \"book\"", Some("§rMy \"book\"")), (" ", None)] {
+            let mut components = DataComponents::new();
+            components.set_written_book(WrittenBookContent {
+                title: Filterable::new(title.to_string()),
+                ..Default::default()
+            });
+            let book = GeyserItemStack::with_data_components(id("minecraft:written_book"), 1, components);
+            assert_eq!(name_of(&ItemTranslator::item_frame_tag(&session, &book)).as_deref(), name);
+        }
     }
 
     #[tokio::test]

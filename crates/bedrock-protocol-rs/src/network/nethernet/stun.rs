@@ -76,7 +76,7 @@ fn servers(urls: &[String]) -> Result<Vec<HostPort>, String> {
 }
 
 /// Asks the servers until the task is dropped.
-pub(super) async fn discover(mux: Arc<UdpMux>, servers: Vec<HostPort>, discovered: Discovered) {
+pub(in crate::network) async fn discover(mux: Arc<UdpMux>, servers: Vec<HostPort>, discovered: Discovered) {
     let mut observers: Vec<Observer> =
         servers.into_iter().map(|server| Observer::new(server, mux.port(), Instant::now())).collect();
     let mut asking = JoinSet::new();

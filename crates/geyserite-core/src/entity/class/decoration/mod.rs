@@ -10,11 +10,12 @@ mod item_frame;
 mod name_tag;
 mod painting;
 mod simple;
+mod text_display;
 mod tnt;
 
 pub use area_effect_cloud::AreaEffectCloudEntity;
 pub use cushion::CushionEntity;
-pub use display::{DisplayBaseEntity, TextDisplayEntity};
+pub use display::DisplayBaseEntity;
 pub use ender_crystal::EnderCrystalEntity;
 pub use evoker_fangs::EvokerFangsEntity;
 pub use interaction::InteractionEntity;
@@ -24,4 +25,5 @@ pub use painting::{HangingEntity, PaintingEntity};
 pub use simple::{
     EnderEyeEntity, ExpOrbEntity, FallingBlockEntity, LeashKnotEntity, LightningEntity, OminousItemSpawnerEntity,
 };
+pub use text_display::TextDisplayEntity;
 pub use tnt::TntEntity;

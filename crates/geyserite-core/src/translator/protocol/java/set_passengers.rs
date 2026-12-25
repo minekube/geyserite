@@ -14,7 +14,8 @@ use std::sync::Arc;
 use crate::entity::class::{stop_riding, Cx};
 use crate::entity::{riding, Entity, EntityApiView, JavaEntityType as T, Vec3f};
 use crate::entity::vehicle::VehicleKind;
-use crate::session::{EntityRef, GeyserSession};
+use crate::geyser::Geyser;
+use crate::session::{EntityRef, GeyserSession, SessionConnection};
 use crate::translator::PacketTranslator;
 use geyserite_api::{EventBus, ServerDismountEntityEvent, ServerMountEntityEvent};
 
@@ -51,8 +52,12 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
 
-            let mut event = ServerMountEntityEvent::new(view(session, &vehicle), view(session, &passenger));
-            crate::geyser::Geyser::instance().event_bus().fire(&mut event);
+            if let Some(shared) = session.get_arc() {
+                let connection = Box::new(SessionConnection::new(shared));
+                let mut event =
+                    ServerMountEntityEvent::new(connection, view(session, &vehicle), view(session, &passenger));
+                Geyser::instance().event_bus().fire(&mut event);
+            }
         }
 
         for id in old_passengers.into_iter().filter(|id| !new_passengers.contains(id)) {
@@ -70,8 +75,12 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
             riding::stand_up(session, passenger.as_entity());
 
-            let mut event = ServerDismountEntityEvent::new(view(session, &vehicle), view(session, &passenger));
-            crate::geyser::Geyser::instance().event_bus().fire(&mut event);
+            if let Some(shared) = session.get_arc() {
+                let connection = Box::new(SessionConnection::new(shared));
+                let mut event =
+                    ServerDismountEntityEvent::new(connection, view(session, &vehicle), view(session, &passenger));
+                Geyser::instance().event_bus().fire(&mut event);
+            }
         }
 
         vehicle.base().set_passengers(new_passengers);
@@ -199,7 +208,7 @@ mod tests {
     const MOVE_VEHICLE: i32 = ServerboundMoveVehiclePacket::PACKET_ID;
     const ROTATION: i32 = ServerboundMovePlayerRotPacket::PACKET_ID;
 
-    async fn session_with(vehicle: EntityType) -> (GeyserSession, Arc<dyn Entity>) {
+    async fn session_with(vehicle: EntityType) -> (Arc<GeyserSession>, Arc<dyn Entity>) {
         let session = standing_player().await;
         session.player_entity().base().set_entity_id(PLAYER);
         let vehicle = spawn(&session, VEHICLE, vehicle, (8.5, 64.0, 8.5));

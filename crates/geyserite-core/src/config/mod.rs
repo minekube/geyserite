@@ -315,7 +315,7 @@ impl Default for AdvancedBedrockConfig {
     }
 }
 
-/// Advanced options for the external signaling service. Not supported yet
+/// Advanced options for the external signaling service
 ///
 /// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (AdvancedNxsConfig interface)
 #[derive(Debug, Clone, Serialize, Deserialize)]

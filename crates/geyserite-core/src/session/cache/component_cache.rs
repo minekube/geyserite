@@ -10,6 +10,7 @@ use geyserite_protocol_java::data::DataComponents;
 use crate::registry::java::JavaRegistryProvider;
 use crate::registry::populator::data_component_registry_populator::resolvable_components;
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::NonVanillaItem;
 
 #[derive(Debug, Default)]
 pub struct ComponentCache {
@@ -27,7 +28,9 @@ impl ComponentCache {
     /// Ported from: `ComponentCache.resolveComponents`
     pub fn resolve_components(&mut self, registries: &JavaRegistryProvider) {
         self.resolved.clear();
-        for (identifier, java_id) in JAVA_ITEM_ID_ORDER.iter().zip(0..) {
+        let vanilla = JAVA_ITEM_ID_ORDER.iter().copied().zip(0..);
+        let non_vanilla = NonVanillaItem::all().into_iter().map(|item| (item.identifier.as_str(), item.java_id));
+        for (identifier, java_id) in vanilla.chain(non_vanilla) {
             let components = resolvable_components(java_id);
             if components.is_empty() {
                 continue;

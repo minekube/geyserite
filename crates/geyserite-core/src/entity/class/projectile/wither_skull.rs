@@ -30,7 +30,8 @@ impl EntityClass for WitherSkullEntity {
 impl WitherSkullEntity {
     pub fn set_dangerous(&self, cx: Cx, dangerous: bool) {
         if self.is_dangerous.replace(dangerous) != dangerous {
-            let identifier = if dangerous { DANGEROUS_SKULL } else { cx.definition().identifier };
+            let usual = cx.definition().identifier_for(cx.session.protocol_version());
+            let identifier = if dangerous { DANGEROUS_SKULL } else { usual };
             if let Some(entity) = cx.entity.as_network_entity() {
                 entity.set_bedrock_definition(vanilla_definition(identifier));
                 cx.class().despawn(cx);

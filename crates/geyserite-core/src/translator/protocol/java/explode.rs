@@ -38,7 +38,7 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
         // The formula of the Java client
         let pitch = (1.0 + (rand::random::<f32>() - rand::random::<f32>()) * 0.2) * 0.7;
         if let Some(sound) = &packet.explosion_sound {
-            play_sound(session, sound, center, 4.0, pitch);
+            play_sound(session, &sound.name(), center, 4.0, pitch);
         }
     }
 }

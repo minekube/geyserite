@@ -13,10 +13,10 @@ pub struct JavaAddEntityMotionTranslator;
 impl PacketTranslator<ClientboundAddEntityMotionPacket> for JavaAddEntityMotionTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundAddEntityMotionPacket) {
         let Some(entity) = session.get_entity_by_java_id(packet.id) else { return };
-        let motion = entity.base().motion();
+        let cx = entity.cx(session);
+        let motion = cx.class().motion(cx);
         let (x, y, z) = packet.impulse;
         let motion = Vec3f::new(motion.x + x as f32, motion.y + y as f32, motion.z + z as f32);
-        let cx = entity.cx(session);
         cx.class().set_motion(cx, motion);
         send_motion(session, &entity);
     }

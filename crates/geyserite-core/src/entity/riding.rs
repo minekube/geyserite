@@ -13,8 +13,6 @@ use crate::session::GeyserSession;
 
 /// The seats of a happy ghast: in front, right, behind and left
 const GHAST_SEATS: [(f32, f32); 4] = [(0.0, 1.7), (-1.7, 0.0), (0.0, -1.7), (1.7, 0.0)];
-/// How high a line of a text display is
-const LINE_HEIGHT: f32 = 0.1414;
 
 /// How high passengers sit on it
 fn seat_height(mount: Cx) -> f32 {
@@ -66,10 +64,14 @@ fn passenger_height(passenger: Cx, mount: Cx) -> f32 {
 fn seat_offset(passenger: Cx, mount: Cx, index: usize, passengers: usize) -> Vec3f {
     let is_rider = index == 0;
     let is_animal = passenger.class().is::<AnimalEntity>();
-    let text = passenger.class().find::<TextDisplayEntity>();
     let (mut x, mut z) = (0.0, 0.0);
     // Without it, players sit in the floor
     let mut y = seat_height(mount) + passenger_height(passenger, mount);
+    if let Some(text) = passenger.class().find::<TextDisplayEntity>() {
+        // The text itself is attached to the mount, and has the rest of its position
+        y = 0.2;
+        text.mark_dirty();
+    }
 
     match mount.java_type() {
         T::Camel => {
@@ -84,15 +86,6 @@ fn seat_offset(passenger: Cx, mount: Cx, index: usize, passengers: usize) -> Vec
         }
         T::Chicken => z = -0.1,
         T::TraderLlama | T::Llama => z = -0.3,
-        T::TextDisplay => if let Some(text) = text {
-            let translation = text.translation();
-            (x, y, z) = (translation.x, translation.y + 0.2, translation.z);
-        },
-        T::Player => if let Some(text) = text.filter(|text| text.line_count() != 0) {
-            let translation = text.translation();
-            (x, z) = (translation.x, translation.z);
-            y += translation.y + LINE_HEIGHT * text.line_count() as f32;
-        },
         T::HappyGhast => {
             (x, z) = GHAST_SEATS[index.min(GHAST_SEATS.len() - 1)];
             y = 3.4;

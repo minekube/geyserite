@@ -28,7 +28,8 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
 
 /// Tells the client how fast the entity moves now
 pub(super) fn send_motion(session: &GeyserSession, entity: &EntityRef) {
-    let class = entity.cx(session).class();
+    let cx = entity.cx(session);
+    let class = cx.class();
     // Horses teleport back if they get it while the player rides them. Java ignores it as well.
     let is_ridden = session.player_entity().vehicle() == Some(entity.geyser_id());
     // The client doesn't care about the motion of items
@@ -37,7 +38,7 @@ pub(super) fn send_motion(session: &GeyserSession, entity: &EntityRef) {
     }
     session.send_packet(&SetEntityMotionPacket {
         runtime_entity_id: entity.geyser_id(),
-        motion: entity.base().motion().into(),
+        motion: class.motion(cx).into(),
         tick: 0,
     });
 }
