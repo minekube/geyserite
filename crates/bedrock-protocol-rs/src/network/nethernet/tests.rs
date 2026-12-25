@@ -703,11 +703,11 @@ async fn what_waits_for_a_slow_client_is_limited() {
     let mut sent = 0;
     while connection.send_raw(batch.clone()).await.is_ok() {
         sent += 1;
-        assert!(sent < 200, "it takes any number of batches");
+        assert!(sent < 50, "it takes any number of batches");
         // So that they get from the first queue into the one of the peer
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
-    assert!(sent >= 62, "{sent}");
+    assert!((14..=20).contains(&sent), "{sent}");
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
 }
 

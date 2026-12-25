@@ -5,6 +5,7 @@
 
 pub mod cache;
 pub(crate) mod camera;
+mod chunk_batches;
 pub mod command_names;
 mod connection;
 pub mod dialog;

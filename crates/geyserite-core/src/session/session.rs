@@ -556,6 +556,7 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
+    pub(super) chunk_batches: parking_lot::Mutex<super::chunk_batches::ChunkBatches>,
 
     // ==================== Teleport Confirmation ====================
 
@@ -735,6 +736,7 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
+            chunk_batches: Default::default(),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
@@ -2829,6 +2831,7 @@ impl GeyserSession {
     }
 
     fn tick_game(&self) {
+        self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();

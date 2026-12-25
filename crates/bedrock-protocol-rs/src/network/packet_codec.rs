@@ -12,9 +12,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
-use std::io::{Read, Write};
+use flate2::read::DeflateDecoder;
+use std::io::Read;
 
+use super::deflate::deflate;
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
@@ -152,17 +153,10 @@ impl PacketCodec {
         if should_compress {
             match self.compression {
                 CompressionAlgorithm::Zlib => {
-                    let mut encoder = DeflateEncoder::new(
-                        Vec::new(),
-                        Compression::new(self.compression_level),
-                    );
-                    encoder.write_all(&batch)?;
-                    let compressed = encoder.finish()?;
-
-                    let mut result = BytesMut::with_capacity(1 + compressed.len());
-                    result.put_u8(CompressionAlgorithm::Zlib.header_byte());
-                    result.put_slice(&compressed);
-                    Ok(result.freeze())
+                    let mut result = vec![CompressionAlgorithm::Zlib.header_byte()];
+                    deflate(&batch, self.compression_level, &mut result)?;
+                    result.shrink_to_fit();
+                    Ok(result.into())
                 }
                 CompressionAlgorithm::Snappy => {
                     let compressed = snap::raw::Encoder::new()
