@@ -4113,49 +4113,6 @@ impl GeyserSession {
 
     // ==================== Resource Pack Response ====================
 
-    /// Send a resource pack response to the Java server
-    ///
-    /// Used to respond to Java resource pack push requests.
-    /// Since Bedrock uses a different pack system, we fake responses to avoid timeouts.
-    ///
-    /// Based on Java's ServerboundResourcePackPacket.
-    pub fn send_resource_pack_response(
-        &self,
-        pack_id: uuid::Uuid,
-        status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::{
-            ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
-        };
-
-        use crate::translator::protocol::java::resource_pack_push::ResourcePackStatus;
-
-        // Convert our status enum to protocol status
-        let proto_status = match status {
-            ResourcePackStatus::SuccessfullyDownloaded => {
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-            ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
-            ResourcePackStatus::FailedDownload => {
-                ResourcePackResponseStatus::FailedDownload
-            }
-            ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
-            ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
-            ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
-            ResourcePackStatus::FailedReload => {
-                ResourcePackResponseStatus::FailedReload
-            }
-            ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
-            ResourcePackStatus::SuccessfullyLoaded => {
-                // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-        };
-
-        let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_packet(&packet);
-    }
-
     /// Send a command block update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandBlockPacket.
