@@ -5,8 +5,11 @@
 //!
 //! This module contains:
 //! - `server`: GeyserServer - accepts Bedrock connections over NetherNet, and RakNet if configured
+//! - `raknet_server`: the RakNet listener as configured
 //! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
 //! - `bedrock_ping_handler`: what a client sees of this server before it joins
+//! - `connection_requests`: asks extensions whether a client may connect
+//! - `trusted_proxies`: the proxies that may say where a client comes from
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
@@ -19,6 +22,7 @@
 
 pub mod bedrock_listener;
 mod bedrock_ping_handler;
+mod connection_requests;
 pub mod connection_handler;
 pub mod downstream;
 pub mod handler;
@@ -28,10 +32,11 @@ pub mod java_handler;
 mod java_handler_tests;
 pub mod java_login_handler;
 mod nethernet_server;
-pub mod netty;
 pub mod protocol;
+mod raknet_server;
 pub mod remote_server;
 pub mod server;
+mod trusted_proxies;
 pub mod upstream;
 
 pub use bedrock_listener::{BedrockListener, SimpleBedrockListener};

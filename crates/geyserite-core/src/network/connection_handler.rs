@@ -11,8 +11,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use bedrock_protocol_rs::network::nethernet::DisconnectReason;
-use bedrock_protocol_rs::network::Connection;
+use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use tokio::sync::mpsc;
 use tracing::{debug, info, trace, warn};
 

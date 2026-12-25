@@ -46,14 +46,11 @@ pub enum ConnectionError {
     InvalidAddress(String),
 }
 
-impl From<rak_rs::error::server::ServerError> for ConnectionError {
-    fn from(err: rak_rs::error::server::ServerError) -> Self {
-        ConnectionError::RakNet(format!("{err:?}"))
-    }
-}
-
-impl From<rak_rs::error::connection::ConnectionError> for ConnectionError {
-    fn from(err: rak_rs::error::connection::ConnectionError) -> Self {
-        ConnectionError::RakNet(format!("{err:?}"))
+impl From<rak_rs::SendError> for ConnectionError {
+    fn from(error: rak_rs::SendError) -> Self {
+        match error {
+            rak_rs::SendError::Closed => Self::Closed,
+            rak_rs::SendError::TooLarge { .. } | rak_rs::SendError::Invalid => Self::RakNet(error.to_string()),
+        }
     }
 }
