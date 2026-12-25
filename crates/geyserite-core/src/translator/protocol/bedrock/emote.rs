@@ -1,75 +1,89 @@
-//! Bedrock emote translator
+//! Shows the emotes of a player to the other Bedrock players
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockEmoteTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockEmoteTranslator.java
-//!
-//! Handles emote playback from Bedrock clients.
-//! Emotes are Bedrock-only - Java Edition has no equivalent.
-//! This translator broadcasts emotes to other Bedrock players via SessionManager.
 
-use bedrock_protocol_rs::packet::EmotePacket;
+use std::collections::HashSet;
+use std::sync::Arc;
 
-use crate::session::GeyserSession;
+use bedrock_protocol_rs::packet::{EmoteFlag, EmotePacket};
+use geyserite_api::{ClientEmoteEvent, EventBus};
+
+use crate::geyser::Geyser;
+use crate::session::{EntityRef, GeyserSession};
 use crate::translator::PacketTranslator;
 
-/// Translator for Bedrock emote packets
 pub struct BedrockEmoteTranslator;
 
 impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
     fn translate(&self, session: &GeyserSession, packet: EmotePacket) {
-        // Emotes are Bedrock-only - Java Edition has no equivalent
-        // The implementation broadcasts emotes to other Bedrock players
-
-        // Note: Java Geyser fires ClientEmoteEvent allowing extensions to modify/cancel emotes.
-        // The event is pre-cancelled if emotes are disabled in config. Config is checked directly.
-        // Event support requires: geyserite_api::ClientEmoteEvent with Cancellable trait,
-        // then fire via event_bus before processing.
-        // See: org.geysermc.geyser.api.event.bedrock.ClientEmoteEvent
-        if !session.emotes_enabled() {
-            tracing::trace!("Ignoring emote - emotes disabled in config");
+        let geyser = Geyser::instance();
+        let mut event = ClientEmoteEvent::new(session.geyser_id(), packet.emote_id.clone());
+        event.set_cancelled(!session.emotes_enabled());
+        geyser.event_bus().fire(&mut event);
+        if event.is_cancelled() {
             return;
         }
 
-        // Get the player's Java entity ID for the broadcast
-        let java_id = {
-            let player = session.player_entity();
-            player.base().entity_id()
-        };
+        let java_id = session.player_entity().entity_id();
         let xuid = session.xuid().unwrap_or_default();
-        let emote_id = packet.emote_id.clone();
-        let emote_duration = packet.emote_duration;
-
-        tracing::debug!(
-            "Player {} (java_id={}) playing emote {} (duration: {})",
-            packet.runtime_entity_id,
-            java_id,
-            emote_id,
-            emote_duration
-        );
-
-        // Broadcast emote to all other Bedrock sessions via SessionManager
-        session.broadcast_emote_to_others(java_id, &xuid, &emote_id, emote_duration as i32);
+        let others: Vec<Arc<GeyserSession>> =
+            geyser.session_manager().sessions().iter().map(|entry| entry.value().clone()).collect();
+        for other in others {
+            if !std::ptr::eq(other.as_ref(), session) && !other.is_closed() {
+                play_emote(&other, java_id, &xuid, &packet.emote_id, event.silent());
+            }
+        }
     }
 }
 
-impl BedrockEmoteTranslator {
-    pub fn new() -> Self {
-        Self
+/// Shows the emote to one session, if it knows the player
+fn play_emote(session: &GeyserSession, emoter_java_id: i32, xuid: &str, emote_id: &str, silent: bool) {
+    let emoter = match session.get_entity_by_java_id(emoter_java_id) {
+        Some(EntityRef::Cached(entity)) if entity.clone().as_player().is_none() => return,
+        Some(emoter) => emoter.geyser_id(),
+        None => return,
+    };
+    let mut flags = HashSet::from([EmoteFlag::ServerSide]);
+    if silent {
+        flags.insert(EmoteFlag::MuteEmoteChat);
     }
-}
-
-impl Default for BedrockEmoteTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
+    session.send_packet(&EmotePacket {
+        runtime_entity_id: emoter,
+        xuid: xuid.to_string(),
+        // The dedicated server of Bedrock sends an empty one
+        platform_id: String::new(),
+        emote_id: emote_id.to_string(),
+        flags,
+        emote_duration: 0,
+    });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use geyserite_protocol_java::data::EntityType;
 
-    #[test]
-    fn test_emote_translator_exists() {
-        let _translator = BedrockEmoteTranslator::new();
+    use super::*;
+    use crate::entity::{Entity, PlayerEntity};
+    use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
+
+    #[tokio::test]
+    async fn only_players_are_shown_with_an_emote() {
+        let session = GeyserSession::for_test().await;
+        let player = PlayerEntity::new(70, uuid::Uuid::from_u128(7), Some("Alex".to_string()), None);
+        player.base().set_entity_id(7);
+        assert!(session.entity_cache().read().cache_entity(Arc::new(player)));
+        spawn(&session, 8, EntityType::Cow, (0.0, 0.0, 0.0));
+
+        for id in [7, 8, 9] {
+            play_emote(&session, id, "42", "wave", false);
+        }
+        play_emote(&session, 7, "42", "wave", true);
+
+        let sent = session.take_sent::<EmotePacket>();
+        assert_eq!(sent.len(), 2);
+        assert!(sent.iter().all(|emote| emote.runtime_entity_id == 70 && emote.xuid == "42" && emote.emote_id == "wave"));
+        assert_eq!(sent[0].flags, HashSet::from([EmoteFlag::ServerSide]));
+        assert_eq!(sent[1].flags, HashSet::from([EmoteFlag::ServerSide, EmoteFlag::MuteEmoteChat]));
     }
 }

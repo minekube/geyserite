@@ -4356,31 +4356,6 @@ impl GeyserSession {
         crate::util::cooldown_utils::set_cooldown_hit_time(self);
     }
 
-    /// Broadcast an emote to all other sessions
-    ///
-    /// Emotes are Bedrock-only - this sends the emote packet to all other
-    /// connected Bedrock players so they can see the emote animation.
-    ///
-    /// Based on BedrockEmoteTranslator.playEmote from Java Geyser.
-    pub fn broadcast_emote_to_others(
-        &self,
-        java_id: i32,
-        xuid: &str,
-        emote_id: &str,
-        duration: i32,
-    ) {
-        use crate::Geyser;
-
-        let source_uuid = {
-            let uuid = self.uuid.read();
-            *uuid
-        };
-
-        // Use the session manager to broadcast the emote
-        let session_manager = Geyser::instance().session_manager();
-        session_manager.broadcast_emote(source_uuid, java_id, xuid, emote_id, duration);
-    }
-
     /// Send book edit to the Java server
     ///
     /// Sends ServerboundEditBookPacket to Java server.
