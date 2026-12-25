@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   # Whatever branch it goes into
   pull_request:
   workflow_dispatch:
@@ -18,12 +18,54 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
+  # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  # What has to run. A change of the documentation compiles nothing
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # The pull request of a release only has new version numbers, the code was tested on main
+      rust: ${{ !startsWith(github.ref_name, 'release-please--') && (steps.filter.outputs.rust == 'true' || steps.filter.outputs.ci == 'true') }}
+      analyzer: ${{ steps.filter.outputs.analyzer == 'true' || steps.filter.outputs.ci == 'true' }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look at the changed files
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file has to match every line of a filter
+          predicate-quantifier: every
+          filters: |
+            rust:
+              - '**'
+              - '!**/*.md'
+              - '!.agents/**'
+              - '!.github/**'
+              - '!tools/**'
+              - '!renovate.json'
+            analyzer:
+              - 'tools/port-analyzer/**'
+            ci:
+              - '.github/{actions/rust/action,workflows/ci,workflows/e2e}.yml'
+
+      - name: Check that Cargo.lock fits
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
   # In two halves side by side, as each of them takes minutes to compile. A new crate is in the second one.
   test:
     name: Tests (${{ matrix.name }})
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -34,44 +76,54 @@ jobs:
           # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
           - name: core
             packages: -p geyserite-core
+            save: false
+          # Has nearly all dependencies of the other half and of the end-to-end tests, so it writes the cache for them
           - name: other crates
             packages: --workspace --exclude geyserite-core
+            save: true
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install lld
-        run: sudo apt-get update && sudo apt-get install -y lld
-
-      - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: dev
+          save: ${{ matrix.save }}
 
       - name: Run the tests
         run: cargo test ${{ matrix.packages }} --locked --no-fail-fast
 
   clippy:
     name: Clippy
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install lld
-        run: sudo apt-get update && sudo apt-get install -y lld
-
-      - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+      - name: Set up Rust
+        uses: ./.github/actions/rust
         with:
-          components: clippy
+          cache: clippy
 
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
+  e2e:
+    name: End to end
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    uses: ./.github/workflows/e2e.yml
+
   port-analyzer:
     name: Port Analyzer
+    needs: changes
+    if: needs.changes.outputs.analyzer == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -80,10 +132,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -93,3 +145,18 @@ jobs:
 
       - name: Run the tests
         run: bun test
+
+  # The only check that a pull request has to wait for. A job that was not needed counts as passed
+  ok:
+    name: CI ok
+    needs: [changes, test, clippy, e2e, port-analyzer]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Look at the other jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]

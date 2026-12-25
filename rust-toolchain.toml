@@ -1,0 +1,5 @@
+# The one Rust version for local builds, CI, Docker and releases. rustup installs it on its own.
+[toolchain]
+channel = "1.96.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
