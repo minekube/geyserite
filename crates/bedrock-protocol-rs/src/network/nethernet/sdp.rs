@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::fmt::Write;
 use std::net::{IpAddr, SocketAddr};
 
+use str0m::IceCreds;
 use tracing::{debug, warn};
 
 use super::endpoint::{parse_ip, scope, Scope};
@@ -29,7 +30,7 @@ const TRANSLATED_PRIORITY: u32 = (100 << 24) | (65535 << 8) | 255;
 
 /// The part of an offer a data channel transport needs.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Offer {
+pub(in crate::network) struct Offer {
     pub ice_ufrag: String,
     pub ice_pwd: String,
     /// The hash function and the digest of the certificate the peer will present.
@@ -83,7 +84,7 @@ impl Offer {
 }
 
 /// Where a candidate points and what kind it is.
-pub(super) fn endpoint_of(candidate: &str) -> Option<(SocketAddr, String)> {
+pub(in crate::network) fn endpoint_of(candidate: &str) -> Option<(SocketAddr, String)> {
     let candidate = Candidate::of(candidate)?;
     Some((candidate.endpoint()?, candidate.kind()?.to_owned()))
 }
@@ -154,6 +155,24 @@ impl Answer<'_> {
         sdp.push_str("a=end-of-candidates\r\n");
         sdp
     }
+}
+
+/// The answer of a host that chose its certificate and names before, with the one way to reach it.
+pub(in crate::network) fn answer_from(side: &IceCreds, certificate: &str, endpoint: SocketAddr, kind: &str) -> String {
+    let (_, digest) = fingerprint(certificate).expect("this host's own certificate");
+    let gathered = Answer {
+        session_id: rand::random(),
+        fingerprint: &digest,
+        mid: "0",
+        dtls_active: true,
+        ice_ufrag: &side.ufrag,
+        ice_pwd: &side.pass,
+        hosts: &[],
+    };
+    let own = format!("a=candidate:1 1 UDP 2130706431 {} {} typ {kind}", expanded(endpoint.ip()), endpoint.port());
+    let gathered = gathered.write();
+    let before = gathered.strip_suffix("a=end-of-candidates\r\n").expect("every answer ends that way");
+    format!("{before}{own}\r\na=end-of-candidates\r\n")
 }
 
 /// The first is what libjuice gives a single IPv4 host, each further one takes the next lower
@@ -331,7 +350,7 @@ fn translated_candidates(
 }
 
 /// An address as Java writes it, which leaves IPv6 zeros in place.
-fn expanded(address: IpAddr) -> String {
+pub(in crate::network) fn expanded(address: IpAddr) -> String {
     match address {
         IpAddr::V4(address) => address.to_string(),
         IpAddr::V6(address) => address.segments().map(|segment| format!("{segment:x}")).join(":"),

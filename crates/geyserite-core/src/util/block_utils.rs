@@ -315,11 +315,11 @@ pub fn calculate_block_mining_progress_per_tick(
 /// default state is global palette ID `0`.
 pub const JAVA_AIR_STATE_ID: i32 = 0;
 
-/// Resolves a Java block state ID to its registered `Block` (hardness/tool-rule data), via the
-/// state's clean Java identifier. Ported from: `BlockState.block()`.
+/// How the block of a state is mined
+///
+/// Ported from: `BlockState.block()`
 pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
-    let identifier = BlockState::from_java_id(java_state_id).identifier()?;
-    crate::level::block::blocks::get_block(identifier)
+    BlockState::from_java_id(java_state_id).block()?.mining()
 }
 
 /// Whether a block is one of those an item can break or be placed on in adventure mode

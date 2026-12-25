@@ -66,9 +66,9 @@ pub enum SignalingMode {
     /// This server answers players itself, on the Bedrock port over TCP
     #[default]
     Builtin,
-    /// An external signaling service. Not supported yet
+    /// An external signaling service, which this server registers with
     Nxs,
-    /// Both of them. Not supported yet
+    /// Both of them
     Hybrid,
 }
 
@@ -120,10 +120,11 @@ pub struct SignalingHttpsConfig {
     pub password: String,
 }
 
-/// Settings for the external signaling service. Not supported yet.
+/// Settings for the external signaling service, which only the modes that name it use.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NxsConfig {
+    /// Or `file:/path/to/token`. Empty registers without an account
     pub token: String,
     pub endpoint: String,
 }

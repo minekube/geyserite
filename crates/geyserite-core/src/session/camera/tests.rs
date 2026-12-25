@@ -167,7 +167,7 @@ fn preset_name(session: &GeyserSession) -> Option<String> {
 
 /// The client answers all latency packets. Returns how many there were.
 fn reply_to_latency(session: &GeyserSession) -> usize {
-    std::iter::from_fn(|| session.poll_latency_ping()).map(|reply| reply()).count()
+    std::iter::from_fn(|| session.poll_latency_ping()).map(|reply| reply(session)).count()
 }
 
 fn on_input(session: &GeyserSession) {

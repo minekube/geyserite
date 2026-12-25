@@ -9,6 +9,7 @@ pub(crate) mod camera;
 mod connection;
 pub mod dialog;
 mod entity_data;
+pub(crate) mod event_loop;
 pub mod form;
 pub mod geyser_session_adapter;
 mod inventory;

@@ -8,10 +8,13 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
 
+use crate::level::block::java_block::NonVanillaBlocks;
 use crate::level::block::types::BlockState;
+use crate::level::physics::BoundingBox;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
 use crate::registry::BlockRegistries;
+use crate::translator::collision::BlockCollision;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{BoxComponent, CustomBlockComponents};
 use geyserite_api::block::custom::nonvanilla::JavaBlockState;
@@ -21,6 +24,9 @@ use geyserite_api::event::lifecycle::{CustomBlockDefinitionRegistrar, GeyserDefi
 use geyserite_api::CreativeCategory;
 use valence_nbt as vnbt;
 
+/// A block state of a mod and the custom block it is on Bedrock
+type NonVanillaStateOverride = (Arc<dyn JavaBlockState>, Arc<dyn CustomBlockState>);
+
 #[derive(Default)]
 struct CustomBlockRegistry {
     blocks: Vec<Arc<dyn CustomBlockData>>,
@@ -28,10 +34,8 @@ struct CustomBlockRegistry {
     /// Java-state-identifier-keyed overrides registered through the event, queued until the Java
     /// block-state registry exists to resolve identifiers into IDs (Java's `BLOCK_STATE_OVERRIDES_QUEUE`).
     queued_state_overrides: HashMap<String, Arc<dyn CustomBlockState>>,
-    /// Non-vanilla overrides registered through the event. Kept for API parity and validation
-    /// only - consuming them requires a `GeyserNonVanillaCustomBlockData` producer, which
-    /// Standalone (no extension system) never has, matching `Stage::NonVanillaRegistration`.
-    non_vanilla_state_overrides: Vec<(Box<dyn JavaBlockState>, Arc<dyn CustomBlockState>)>,
+    /// How the blocks of mods look
+    non_vanilla_state_overrides: Vec<NonVanillaStateOverride>,
     vanilla_state_overrides: HashMap<i32, Arc<dyn CustomBlockState>>,
     populated_stages: Vec<Stage>,
 }
@@ -113,7 +117,7 @@ impl CustomBlockDefinitionRegistrar for CustomBlockEventRegistrar {
         {
             return Err(format!("Custom block is unregistered. Name: {}", custom_block_state.name()));
         }
-        registry.non_vanilla_state_overrides.push((java_block_state, custom_block_state));
+        registry.non_vanilla_state_overrides.push((Arc::from(java_block_state), custom_block_state));
         Ok(())
     }
 }
@@ -144,9 +148,7 @@ impl CustomBlockRegistryPopulator {
 
         match stage {
             Stage::Definition => {
-                // Standalone has no extension lifecycle callback other than Geyserite's own
-                // built-in mappings, but the event still fires exactly like Java's
-                // `populateBedrock()` so `BuiltInMappings::register_blocks` can subscribe to it.
+                // The built-in blocks and those of extensions
                 *registry().write() = CustomBlockRegistry::default();
                 // `try_instance` rather than the panicking accessor: tests exercise this stage
                 // without a full Geyser instance, matching how this function is already only
@@ -157,12 +159,37 @@ impl CustomBlockRegistryPopulator {
                 }
             }
             Stage::VanillaRegistration => Self::populate_vanilla(),
-            // Non-vanilla Java block-state registrations require a Java server extension to
-            // supply GeyserNonVanillaCustomBlockData. Standalone has no such producer, but this
-            // stage must remain in sequence before the palette is assembled.
-            Stage::NonVanillaRegistration | Stage::CustomRegistration => {}
+            Stage::NonVanillaRegistration => {
+                if let Err(error) = Self::populate_non_vanilla() {
+                    // Java doesn't start then either. With wrong IDs every block could be wrong.
+                    panic!("{error}");
+                }
+            }
+            Stage::CustomRegistration => {
+                let count = registry().read().blocks.len();
+                if count > 0 {
+                    tracing::info!("Registered {count} custom blocks.");
+                }
+            }
         }
         registry().write().populated_stages.push(stage);
+    }
+
+    /// Tells Geyser about the blocks that the Java server has from mods
+    fn populate_non_vanilla() -> Result<(), String> {
+        let overrides = Self::non_vanilla_state_overrides();
+        if overrides.is_empty() {
+            return Ok(());
+        }
+        NonVanillaBlocks::new(overrides.iter().map(|(state, _)| state.as_ref()))?.register();
+        for (state, _) in &overrides {
+            let boxes = state.collision().iter().map(|it| {
+                BoundingBox::new(it.middle_x, it.middle_y, it.middle_z, it.size_x, it.size_y, it.size_z)
+            });
+            BlockRegistries::collisions().insert(state.java_id(), BlockCollision::new(boxes.collect()));
+        }
+        tracing::info!("Registered {} non-vanilla block overrides.", overrides.len());
+        Ok(())
     }
 
     /// Resolves event-registered state overrides into their Java runtime IDs, then layers
@@ -229,7 +256,13 @@ impl CustomBlockRegistryPopulator {
             }
         }
 
+        if !resolved_overrides.is_empty() {
+            tracing::info!("Registered {} custom block overrides.", resolved_overrides.len());
+        }
         registry.vanilla_state_overrides = resolved_overrides;
+        if !registry.item_overrides.is_empty() {
+            tracing::info!("Registered {} custom block item overrides.", registry.item_overrides.len());
+        }
     }
 
     /// Java runtime state ID -> custom Bedrock state substitutions assembled during the vanilla
@@ -243,20 +276,9 @@ impl CustomBlockRegistryPopulator {
         registry().read().vanilla_state_overrides.contains_key(&java_id)
     }
 
-    /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(javaId)`.
-    ///
-    /// Always `false` in Standalone: `non_vanilla_state_overrides` is only ever populated by
-    /// `Stage::NonVanillaRegistration`, which requires a Java-server extension to supply
-    /// `GeyserNonVanillaCustomBlockData` (see `populate()`'s doc comment on that stage) - a
-    /// producer Standalone has no equivalent for. This mirrors real Geyser Standalone's own
-    /// behavior (same registration path, same missing producer), not a simplification unique to
-    /// this port.
-    pub(crate) fn is_non_vanilla_block_id(java_id: i32) -> bool {
-        registry()
-            .read()
-            .non_vanilla_state_overrides
-            .iter()
-            .any(|(state, _)| state.java_id() == java_id)
+    /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_STATE_OVERRIDES`
+    pub(crate) fn non_vanilla_state_overrides() -> Vec<NonVanillaStateOverride> {
+        registry().read().non_vanilla_state_overrides.clone()
     }
 
     /// Custom block definitions that must be emitted through StartGame block properties.
@@ -614,16 +636,6 @@ mod tests {
         };
         assert_eq!(sides(2193), (vnbt::Value::Float(0.0), vnbt::Value::Float(4.0)));
         assert_eq!(sides(2225), (vnbt::Value::Float(12.0), vnbt::Value::Float(16.0)));
-    }
-
-    #[test]
-    fn non_vanilla_block_id_lookup_is_always_false_in_standalone() {
-        // Standalone never populates non_vanilla_state_overrides (see the accessor's own doc
-        // comment) - this asserts that real, currently-reachable behavior rather than a
-        // hardcoded stand-in.
-        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(0));
-        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(-1));
-        assert!(!CustomBlockRegistryPopulator::is_non_vanilla_block_id(i32::MAX));
     }
 
     #[test]

@@ -12,7 +12,7 @@ use crate::registry::types::{
     BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping,
 };
 use crate::registry::{BlockRegistries, BlockRegistryPopulator};
-use crate::translator::item::ItemMappings;
+use crate::translator::item::item_translator::{ItemMappings, JAVA_ONLY};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
     ItemVersion,
@@ -473,7 +473,7 @@ impl ItemMappingsBuilder {
             ));
         }
 
-        tracing::info!(
+        tracing::debug!(
             "Loaded {} creative items in {} groups",
             items.len(),
             groups.len()
@@ -563,7 +563,7 @@ impl ItemMappingsBuilder {
         }
         self.bedrock_states = states;
 
-        tracing::info!("Loaded {} Bedrock item states", self.bedrock_states.len());
+        tracing::debug!("Loaded {} Bedrock item states", self.bedrock_states.len());
         Ok(())
     }
 
@@ -575,7 +575,7 @@ impl ItemMappingsBuilder {
             serde_json::from_str(json).map_err(|e| format!("Failed to parse items.json: {}", e))?;
 
         self.java_items = items;
-        tracing::info!("Loaded {} Java item mappings", self.java_items.len());
+        tracing::debug!("Loaded {} Java item mappings", self.java_items.len());
         Ok(())
     }
 
@@ -662,12 +662,16 @@ impl ItemMappingsBuilder {
                     is_entity_placer: entry.is_entity_placer,
                     default_block_state_id: entry.first_block_runtime_id,
                     bedrock_data: mapped_entry.bedrock_data,
+                    translation_string: JAVA_ONLY.contains(&java_identifier.as_str()).then(|| {
+                        let kind = if is_block { "block" } else { "item" };
+                        format!("{kind}.{}", java_identifier.replace(':', "."))
+                    }),
                 };
 
                 mappings.add(mapping);
             }
 
-            tracing::info!(
+            tracing::debug!(
                 "Built {} item mappings from items.json",
                 self.java_items.len()
             );
@@ -688,6 +692,7 @@ impl ItemMappingsBuilder {
                     stack_size: get_stack_size(java_identifier),
                     is_block: is_block_item(java_identifier),
                     is_entity_placer: false,
+                    translation_string: None,
                     bedrock_block_runtime_id: None,
                     default_block_state_id: 0,
                     // Fallback list has no source JSON entry to read a data value from;
@@ -698,7 +703,7 @@ impl ItemMappingsBuilder {
                 mappings.add(mapping);
             }
 
-            tracing::info!(
+            tracing::debug!(
                 "Built {} item mappings from fallback list",
                 COMMON_JAVA_ITEMS.len()
             );

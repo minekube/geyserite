@@ -31,6 +31,5 @@ pub use geyser_custom_block_state::{GeyserCustomBlockState, GeyserCustomBlockSta
 pub use geyser_geometry_component::GeyserGeometryComponent;
 pub use geyser_java_block_state::GeyserJavaBlockState;
 pub use geyser_material_instance::{GeyserMaterialInstance, GeyserMaterialInstanceBuilder};
-pub use geyser_non_vanilla_custom_block_data::{GeyserNonVanillaCustomBlockData, GeyserNonVanillaCustomBlockDataBuilder};
 pub use property::{BasicEnumProperty, ChestType, FrontAndTop, Property};
 pub use types::{Block, BlockBuilder, BlockState};

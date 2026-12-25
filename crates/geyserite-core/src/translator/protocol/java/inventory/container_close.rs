@@ -14,7 +14,6 @@ pub struct JavaContainerCloseTranslator;
 
 impl PacketTranslator<ClientboundContainerClosePacket> for JavaContainerCloseTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerClosePacket) {
-        let _turn = session.inventory_turn();
         // Sometimes the server can request a window close of ID 0... when the window isn't even
         // open. Don't confirm in this instance
         let current = session.current_inventory();

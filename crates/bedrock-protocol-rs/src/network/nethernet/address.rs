@@ -17,12 +17,17 @@ pub enum AddressSource {
     SignalingProxyProtocol,
     /// Taken from X-Forwarded-For of a trusted proxy. That names no port, so it is the proxy's.
     SignalingForwardedFor,
+    /// Where the first packet with a token of an external provider came from.
+    NxsAdmission,
     /// The other end of the UDP path ICE selected.
     Ice,
     /// The same, declared by a PROXY protocol relay in front of the UDP port.
     IceProxyProtocol,
     /// The path runs through what the client says is its TURN relay, so this is that relay.
     Turn,
+    /// Nothing said where the client is. An external provider that announces a player only passes on
+    /// what their device claims.
+    Unknown,
 }
 
 impl fmt::Display for AddressSource {
@@ -31,9 +36,11 @@ impl fmt::Display for AddressSource {
             Self::Signaling => "SIGNALING",
             Self::SignalingProxyProtocol => "SIGNALING_PROXY_PROTOCOL",
             Self::SignalingForwardedFor => "SIGNALING_FORWARDED_FOR",
+            Self::NxsAdmission => "NXS_ADMISSION",
             Self::Ice => "ICE",
             Self::IceProxyProtocol => "ICE_PROXY_PROTOCOL",
             Self::Turn => "TURN",
+            Self::Unknown => "UNKNOWN",
         })
     }
 }
@@ -47,10 +54,16 @@ pub struct SourcedAddress {
 }
 
 impl SourcedAddress {
+    /// The wildcard, for a client nothing is known about.
+    pub(in crate::network) fn unknown() -> Self {
+        Self { address: ([0, 0, 0, 0], 0).into(), source: AddressSource::Unknown, via: None }
+    }
+
     /// Where a client counts as being, from where it signaled and where its traffic comes from.
     pub(super) fn reported(signaled: Self, media: Self, prefer_proxied: bool) -> Self {
         // A TURN server only stands in for the client
-        if (prefer_proxied && signaled.via.is_some()) || media.source == AddressSource::Turn {
+        let stands_in = media.source == AddressSource::Turn && signaled.source != AddressSource::Unknown;
+        if (prefer_proxied && signaled.via.is_some()) || stands_in {
             signaled
         } else {
             media
@@ -94,6 +107,7 @@ mod tests {
                 assert_eq!(SourcedAddress::reported(signaled, turn, prefer_proxied), signaled);
             }
         }
+        assert_eq!(SourcedAddress::reported(SourcedAddress::unknown(), turn, false), turn, "nothing better is known");
         for signaled in [proxied, forwarded] {
             assert_eq!(SourcedAddress::reported(signaled, ice, false), ice);
             assert_eq!(SourcedAddress::reported(signaled, ice, true), signaled);

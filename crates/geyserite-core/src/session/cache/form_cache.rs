@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket};
@@ -48,11 +47,8 @@ impl FormCache {
             // Images of buttons only show up after something else on the screen changed. The client
             // has the form when it answers this, half a second later it can load the images.
             session.schedule_in_event_loop(Duration::from_millis(500), |session| {
-                let weak = Arc::downgrade(&session);
-                session.send_network_latency_stack_packet(MAGIC_FORM_IMAGE_HACK_TIMESTAMP, false, move || {
-                    if let Some(session) = weak.upgrade() {
-                        session.schedule_url_image_fix();
-                    }
+                session.send_network_latency_stack_packet(MAGIC_FORM_IMAGE_HACK_TIMESTAMP, false, |session| {
+                    session.schedule_url_image_fix();
                 });
             });
         }
@@ -98,6 +94,8 @@ fn respond(session: &GeyserSession, form: Form, response: &str, doing: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, UpdateAttributesPacket};
 
     use super::*;
@@ -165,7 +163,7 @@ mod tests {
         assert_eq!(sent.timestamp, MAGIC_FORM_IMAGE_HACK_TIMESTAMP);
 
         let answer = session.poll_latency_ping().unwrap();
-        answer();
+        answer(&session);
         assert!(session.take_sent::<UpdateAttributesPacket>().is_empty());
         let sent = session.wait_for_sent::<UpdateAttributesPacket>().await;
         assert_eq!(sent.attributes[0].name, "minecraft:player.level");

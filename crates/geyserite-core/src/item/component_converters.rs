@@ -11,9 +11,11 @@ use geyserite_protocol_java::data::component::{
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
 use geyserite_protocol_java::data::Sound;
 
+use super::ResolvableComponent;
+
 /// Converts what an item adds and removes. Fails if a component is both.
 ///
-/// `minecraft:repairable` isn't converted, as Java only resolves it for items it doesn't have.
+/// For `minecraft:repairable` see [`resolvable_components`], Java ignores it for vanilla items.
 pub fn convert_component_patch(
     added: &ItemDataComponentMap,
     removed: &[Identifier],
@@ -147,6 +149,17 @@ pub fn convert_component_patch(
         }
     }
     Ok(patch)
+}
+
+/// The components of an item that vanilla doesn't have, whose value depends on the server
+pub fn resolvable_components(components: &ItemDataComponentMap) -> Vec<ResolvableComponent> {
+    let repairable = components.get(&java::repairable());
+    let tool = components.get(&java::tool());
+    repairable
+        .map(|repairable| ResolvableComponent::Repairable(repairable.items.clone()))
+        .into_iter()
+        .chain(tool.map(|tool| ResolvableComponent::Tool(tool.clone())))
+        .collect()
 }
 
 fn sound(name: &str) -> Sound {
