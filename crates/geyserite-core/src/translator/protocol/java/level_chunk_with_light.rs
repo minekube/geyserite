@@ -507,7 +507,7 @@ mod tests {
         for i in 0..512 {
             blocks.set(i & 0xF, 8 + (i >> 8), (i >> 4) & 0xF, 1 + i as i32);
         }
-        assert!(blocks.palette().is_global());
+        assert_eq!(*blocks.palette(), Palette::Global);
         assert_eq!(bedrock_only_tags(&blocks).iter().map(summary).collect::<Vec<_>>()[..3], expected);
     }
 
