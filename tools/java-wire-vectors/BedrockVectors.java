@@ -340,7 +340,7 @@ public class BedrockVectors {
         }
         if (raw == EnumMap.class) {
             EnumMap<EntityFlag, Boolean> flags = new EnumMap<>(EntityFlag.class);
-            for (int i = random.nextInt(6); i > 0; i--) flags.put((EntityFlag) pick(EntityFlag.values()), true);
+            for (int i = random.nextInt(6); i > 0; i--) flags.put((EntityFlag) pick(EntityFlag.values()), random.nextBoolean());
             return flags;
         }
         if (it.unimi.dsi.fastutil.ints.IntList.class.isAssignableFrom(raw)) { var list = new IntArrayList(); for (int i = count(depth); i > 0; i--) list.add(number()); return list; }
