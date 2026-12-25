@@ -27,33 +27,33 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
         // Collect UUIDs to remove from tab list
         let mut tab_list_uuids = Vec::new();
 
-        {
-            let entity_cache = session.entity_cache().write();
+        for uuid in &packet.profile_ids {
+            // As the player entity is no longer present, we can remove the entry
+            let player = session.entity_cache().write().remove_player_entity(uuid);
+            let Some(player) = player else {
+                continue;
+            };
+            session.scoreboard().player_removed(&player);
 
-            for uuid in &packet.profile_ids {
-                // As the player entity is no longer present, we can remove the entry
-                if let Some(player) = entity_cache.remove_player_entity(uuid) {
-                    // Only unlist entities that are actually listed (c8ccaf272)
-                    // NPCs and skulls have is_listed() = false and should not send remove packets
-                    if !player.is_listed() {
-                        continue;
-                    }
-
-                    // Just remove the entity's player list status
-                    // Don't despawn the entity - the Java server will also take care of that
-                    let tab_list_uuid = player.tab_list_uuid();
-                    tab_list_uuids.push(tab_list_uuid);
-                    let username = player.username().unwrap_or_default();
-
-                    tracing::debug!(
-                        "Removed player {} from cache (UUID: {}, Tab UUID: {})",
-                        crate::privacy::runtime_detail(&username),
-                        crate::privacy::runtime_detail(uuid),
-                        crate::privacy::runtime_detail(&tab_list_uuid)
-                    );
-                }
+            // Only unlist entities that are actually listed (c8ccaf272)
+            // NPCs and skulls have is_listed() = false and should not send remove packets
+            if !player.is_listed() {
+                continue;
             }
-        } // entity_cache lock dropped here
+
+            // Just remove the entity's player list status
+            // Don't despawn the entity - the Java server will also take care of that
+            let tab_list_uuid = player.tab_list_uuid();
+            tab_list_uuids.push(tab_list_uuid);
+            let username = player.username().unwrap_or_default();
+
+            tracing::debug!(
+                "Removed player {} from cache (UUID: {}, Tab UUID: {})",
+                crate::privacy::runtime_detail(&username),
+                crate::privacy::runtime_detail(uuid),
+                crate::privacy::runtime_detail(&tab_list_uuid)
+            );
+        }
 
         // Send PlayerListPacket REMOVE to Bedrock client (if any players were removed)
         if !tab_list_uuids.is_empty() {

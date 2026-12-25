@@ -45,9 +45,10 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
 
         if interpolate {
             entity.move_relative(
-                (position.x - current.x) as f64,
-                (position.y - current.y) as f64,
-                (position.z - current.z) as f64,
+                // Java sends the movement in steps of 1/4096 blocks elsewhere
+                (position.x - current.x) as f64 * 4096.0,
+                (position.y - current.y) as f64 * 4096.0,
+                (position.z - current.z) as f64 * 4096.0,
                 new_yaw,
                 new_pitch,
                 new_yaw,

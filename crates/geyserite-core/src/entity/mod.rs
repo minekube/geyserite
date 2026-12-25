@@ -70,7 +70,7 @@ pub mod vehicle;
 mod tests;
 
 pub use base::{
-    apply_initial_team_nametag, degrees_to_bedrock_rotation,
+    degrees_to_bedrock_rotation,
     refresh_nametag_after_passengers_change, send_dirty_entity_data, Entity, EntityBase,
     EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };
@@ -85,4 +85,4 @@ pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEnt
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
 pub use painting::{painting_types, HangingDirection, PaintingEntity, PaintingType};
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
-pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};
+pub use skull::SkullPlayerEntity;

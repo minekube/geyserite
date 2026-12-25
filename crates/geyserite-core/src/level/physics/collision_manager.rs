@@ -649,11 +649,8 @@ mod tests {
                 .with_push_up_for_teleport(0.075);
 
         let mut chunk_cache = ChunkCache::new();
-        chunk_cache.add_chunk(crate::session::cache::CachedChunk::new(
-            crate::session::cache::ChunkPosition::new(0, 0),
-            chunk_cache.section_count(),
-        ));
-        chunk_cache.set_block_at(0, 0, 0, TEST_BLOCK_ID);
+        chunk_cache.add_empty_chunk(0, 0);
+        chunk_cache.update_block(0, 0, 0, TEST_BLOCK_ID);
         let piston_cache = PistonCache::new();
         let player_box = BoundingBox::new(0.0, 0.9, 0.0, 0.6, 1.8, 0.6);
         let adjusted = CollisionManager::adjust_position_for_bedrock_with_lookup(
@@ -717,13 +714,9 @@ mod tests {
         );
 
         let mut chunk_cache = ChunkCache::new();
-        let section_count = chunk_cache.section_count();
-        chunk_cache.add_chunk(crate::session::cache::CachedChunk::new(
-            crate::session::cache::ChunkPosition::new(0, 0),
-            section_count,
-        ));
+        chunk_cache.add_empty_chunk(0, 0);
         // A solid block occupying world Y in [5, 6].
-        chunk_cache.set_block_at(0, 5, 0, SOLID_BLOCK_ID);
+        chunk_cache.update_block(0, 5, 0, SOLID_BLOCK_ID);
         let piston_cache = PistonCache::new();
 
         // Player box with its bottom at Y=8.0, falling toward the block.
@@ -759,12 +752,8 @@ mod tests {
         );
 
         let mut chunk_cache = ChunkCache::new();
-        let section_count = chunk_cache.section_count();
-        chunk_cache.add_chunk(crate::session::cache::CachedChunk::new(
-            crate::session::cache::ChunkPosition::new(0, 0),
-            section_count,
-        ));
-        chunk_cache.set_block_at(0, 5, 0, SOLID_BLOCK_ID);
+        chunk_cache.add_empty_chunk(0, 0);
+        chunk_cache.update_block(0, 5, 0, SOLID_BLOCK_ID);
         let piston_cache = PistonCache::new();
 
         let bb = BoundingBox::new(0.5, 8.9, 0.5, 0.6, 1.8, 0.6);

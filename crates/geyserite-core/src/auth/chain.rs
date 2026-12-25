@@ -50,6 +50,8 @@ pub struct AuthChainData {
     pub xbox_authed: bool,
     /// Raw identity chain JWTs (for verification)
     pub chain: Vec<String>,
+    /// Raw identity token, if there is one instead of a chain
+    pub token: Option<String>,
     /// Raw client data JWT
     pub client_data_jwt: String,
 }
@@ -182,6 +184,7 @@ pub fn parse_login_chain(connection_request: &str) -> Result<AuthChainData, Auth
         identity,
         xbox_authed: false,
         chain: conn_req.chain,
+        token: None,
         client_data_jwt: client_jwt,
     })
 }
@@ -210,6 +213,7 @@ pub fn parse_auth_chain(
         identity,
         xbox_authed: false,
         chain,
+        token: None,
         client_data_jwt,
     })
 }
@@ -233,6 +237,7 @@ pub fn parse_auth_payload(
                 payload_kind: AuthPayloadKind::CertificateChain,
                 identity: parse_legacy_certificate_identity(chain)?,
                 chain: chain.clone(),
+                token: None,
                 client_data_jwt,
                 xbox_authed: false,
             })
@@ -241,6 +246,7 @@ pub fn parse_auth_payload(
             payload_kind: AuthPayloadKind::Token,
             identity: parse_compact_token_identity(token)?,
             chain: Vec::new(),
+            token: Some(token.clone()),
             client_data_jwt,
             xbox_authed: false,
         }),
@@ -388,7 +394,7 @@ fn decode_jwt_payload(jwt: &str) -> Result<JwtPayload, AuthError> {
 /// one in) can't be used to replicate it; several call sites in this port need the exact
 /// Java-compatible derivation (offline player UUIDs, Bedrock XUID-derived UUIDs) since it's part
 /// of the persistent player identity a Java server (and this port's own caches) key on.
-fn name_uuid_from_bytes(input: &str) -> Uuid {
+pub(crate) fn name_uuid_from_bytes(input: &str) -> Uuid {
     use md5::{Digest, Md5};
 
     let mut hasher = Md5::new();
@@ -408,8 +414,7 @@ fn name_uuid_from_bytes(input: &str) -> Uuid {
 
 /// Generate offline-mode UUID from username, matching Minecraft's offline UUID generation:
 /// Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>".getBytes(StandardCharsets.UTF_8))`.
-#[cfg(test)]
-fn offline_uuid(name: &str) -> Uuid {
+pub(crate) fn offline_uuid(name: &str) -> Uuid {
     name_uuid_from_bytes(&format!("OfflinePlayer:{}", name))
 }
 

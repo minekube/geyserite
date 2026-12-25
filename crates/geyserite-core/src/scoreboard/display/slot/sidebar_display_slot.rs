@@ -1,316 +1,113 @@
-//! Sidebar display slot
-//!
 //! Ported from: org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/SidebarDisplaySlot.java
 
-use std::cmp::Ordering;
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
+use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{RemoveObjectivePacket, ScoreInfo, SetDisplayObjectivePacket, SetScorePacket, ScoreAction};
-use parking_lot::RwLock;
+use bedrock_protocol_rs::packet::ScoreInfo;
 
-use crate::entity::PlayerEntity;
-use crate::scoreboard::{Objective, ScoreReference, Team, UpdateType};
-use crate::session::GeyserSession;
-use crate::text::chat_color;
+use super::display_slot::SlotContext;
+use crate::scoreboard::display::score::SidebarDisplayScore;
+use crate::scoreboard::{ScoreReference, Team, UpdateType};
+use crate::text::color_display_order;
 
-/// Maximum number of scores to display in the sidebar
+/// Java doesn't show more, and Bedrock lags with too many
 const SCORE_DISPLAY_LIMIT: usize = 15;
 
-/// Display slot for sidebar scoreboard.
-///
-/// The sidebar is the main scoreboard display, shown on the right side of the screen.
-/// It shows up to 15 scores, sorted by score value (descending) then by name.
+#[derive(Default)]
 pub struct SidebarDisplaySlot {
-    /// Session this slot belongs to
-    session: Arc<GeyserSession>,
-    /// The objective being displayed
-    objective: Arc<RwLock<Objective>>,
-    /// Unique ID for this display slot
-    objective_id: String,
-    /// Current update type
-    update_type: UpdateType,
-    /// Counter for generating unique score IDs
-    next_score_id: AtomicI64,
-    /// Cached display scores - maps score name to cached ScoreInfo
-    display_scores: RwLock<HashMap<String, CachedScore>>,
-}
-
-/// Cached score information for efficient updates
-struct CachedScore {
-    /// Unique ID for this score
-    id: i64,
-    /// Last known score value
-    score: i32,
-    /// Formatted display name
-    display_name: String,
-    /// Whether this score has been sent to the client
-    exists: bool,
+    /// The lines from top to bottom
+    scores: Vec<SidebarDisplayScore>,
 }
 
 impl SidebarDisplaySlot {
-    /// Create a new sidebar display slot.
-    pub fn new(
-        session: Arc<GeyserSession>,
-        objective: Arc<RwLock<Objective>>,
-        next_id: u64,
-    ) -> Self {
-        Self {
-            session,
-            objective,
-            objective_id: next_id.to_string(),
-            update_type: UpdateType::Add,
-            next_score_id: AtomicI64::new(0),
-            display_scores: RwLock::new(HashMap::new()),
-        }
-    }
+    pub fn render(
+        &mut self,
+        update_type: UpdateType,
+        objective_id: &str,
+        context: &mut SlotContext,
+        added: &mut Vec<ScoreInfo>,
+        removed: &mut Vec<ScoreInfo>,
+    ) {
+        self.select_scores(context, removed);
+        self.order_same_scores();
 
-    /// Get the next unique score ID
-    fn next_id(&self) -> i64 {
-        self.next_score_id.fetch_add(1, AtomicOrdering::Relaxed)
-    }
-
-    /// Get the objective ID for packet sending
-    pub fn objective_id(&self) -> &str {
-        &self.objective_id
-    }
-
-    /// Get the update type
-    pub fn update_type(&self) -> UpdateType {
-        self.update_type
-    }
-
-    /// Set the update type
-    pub fn set_update_type(&mut self, update_type: UpdateType) {
-        self.update_type = update_type;
-    }
-
-    /// Mark as needing update
-    pub fn mark_needs_update(&mut self) {
-        if self.update_type == UpdateType::Nothing {
-            self.update_type = UpdateType::Update;
-        }
-    }
-
-    /// Render the sidebar, sending score packets to the client.
-    ///
-    /// This is the main rendering logic that handles:
-    /// - Sorting scores by value (descending) then name
-    /// - Limiting to SCORE_DISPLAY_LIMIT entries
-    /// - Sending add/remove score packets
-    /// - Handling objective add/update
-    pub fn render(&mut self) {
-        if self.update_type == UpdateType::Remove {
-            return;
-        }
-
-        let mut add_scores = Vec::new();
-        let mut remove_scores = Vec::new();
-
-        // Get sorted scores from the objective
-        let objective = self.objective.read();
-        let mut scores: Vec<_> = objective
-            .scores()
-            .values()
-            .filter(|s| !s.hidden())
-            .collect();
-
-        // Sort by score descending, then by name ascending (case-insensitive)
-        scores.sort_by(|a, b| {
-            match b.score().cmp(&a.score()) {
-                Ordering::Equal => a.name().to_lowercase().cmp(&b.name().to_lowercase()),
-                other => other,
+        let objective_nothing = update_type == UpdateType::Nothing;
+        let locale = context.session.locale();
+        for score in &mut self.scores {
+            // Entities are mostly removed from teams without notifying the scores
+            if score.team().is_some_and(|team| team.is_removed() || !team.has_entity(score.name())) {
+                score.set_team(None);
             }
-        });
 
-        // Limit to display limit
-        scores.truncate(SCORE_DISPLAY_LIMIT);
+            let existed = score.sent().is_some();
+            let updated = score.should_update();
+            if updated {
+                score.update(context.objective, objective_id, &locale);
+            }
+            if updated || !objective_nothing {
+                added.extend(score.sent().cloned());
+            }
+            // The client doesn't update the names of existing scores: MCPE-143063
+            if updated && existed && objective_nothing && !score.only_score_value_changed() {
+                removed.extend(score.sent().map(removal));
+            }
+        }
+    }
 
-        let is_add = self.update_type == UpdateType::Add;
-        let is_update = self.update_type == UpdateType::Update;
+    /// Finds the scores that are displayed now. Scores that already were are kept.
+    fn select_scores(&mut self, context: &mut SlotContext, removed: &mut Vec<ScoreInfo>) {
+        let mut references: Vec<_> = context.objective.scores().filter(|score| !score.hidden()).collect();
+        references.sort_by_cached_key(|score| (Reverse(score.score()), case_insensitive(score)));
+        references.truncate(SCORE_DISPLAY_LIMIT);
 
-        // Build new display scores
-        let mut display_scores = self.display_scores.write();
-        let mut new_names: std::collections::HashSet<String> = std::collections::HashSet::new();
-
-        for reference in &scores {
-            new_names.insert(reference.name().to_string());
-
-            let display_name = self.format_display_name(reference, &objective);
-
-            if let Some(cached) = display_scores.get_mut(reference.name()) {
-                // Existing score - check if it needs update
-                if is_add || is_update || cached.score != reference.score() || cached.display_name != display_name {
-                    // Need to re-add this score
-                    if cached.exists && !is_add && !is_update {
-                        // Remove old version first (MCPE-143063 workaround)
-                        remove_scores.push(ScoreInfo::for_fake(
-                            cached.id,
-                            self.objective_id.clone(),
-                            cached.score,
-                            cached.display_name.clone(),
-                        ));
-                    }
-                    cached.score = reference.score();
-                    cached.display_name = display_name.clone();
-                    add_scores.push(ScoreInfo::for_fake(
-                        cached.id,
-                        self.objective_id.clone(),
-                        reference.score(),
-                        display_name,
-                    ));
-                    cached.exists = true;
+        let mut previous = std::mem::take(&mut self.scores);
+        for reference in references {
+            let index = previous.iter().position(|score| score.name() == reference.name());
+            let score = match index {
+                Some(index) => previous.remove(index),
+                None => {
+                    let team = context.player_to_team.get(reference.name()).cloned();
+                    SidebarDisplayScore::new(context.ids.next_display(), reference.clone(), team)
                 }
-            } else {
-                // New score
-                let id = self.next_id();
-                let score_info = ScoreInfo::for_fake(
-                    id,
-                    self.objective_id.clone(),
-                    reference.score(),
-                    display_name.clone(),
-                );
-                add_scores.push(score_info);
-                display_scores.insert(
-                    reference.name().to_string(),
-                    CachedScore {
-                        id,
-                        score: reference.score(),
-                        display_name,
-                        exists: true,
-                    },
-                );
+            };
+            self.scores.push(score);
+        }
+        removed.extend(previous.iter().filter_map(SidebarDisplayScore::sent).map(removal));
+    }
+
+    /// Bedrock sorts lines with the same score by name, so those get a prefix that isn't visible.
+    fn order_same_scores(&mut self) {
+        for group in self.scores.chunk_by_mut(|a, b| a.score() == b.score()) {
+            let is_alone = group.len() == 1;
+            for (index, score) in group.iter_mut().enumerate() {
+                score.set_order((!is_alone).then(|| color_display_order(index)));
             }
         }
-
-        // Remove scores that are no longer displayed
-        let to_remove: Vec<_> = display_scores
-            .iter()
-            .filter(|(name, _)| !new_names.contains(*name))
-            .map(|(_, cached)| ScoreInfo::for_fake(
-                cached.id,
-                self.objective_id.clone(),
-                cached.score,
-                cached.display_name.clone(),
-            ))
-            .collect();
-        remove_scores.extend(to_remove);
-
-        // Remove entries that are no longer displayed
-        display_scores.retain(|name, _| new_names.contains(name));
-        drop(display_scores);
-        drop(objective);
-
-        // Send packets
-        if is_update {
-            self.send_remove_objective();
-        }
-
-        if is_add || is_update {
-            self.send_display_objective();
-        }
-
-        if !remove_scores.is_empty() {
-            let packet = SetScorePacket::new(ScoreAction::Remove, remove_scores);
-            self.session.send_packet(&packet);
-        }
-
-        if !add_scores.is_empty() {
-            let packet = SetScorePacket::new(ScoreAction::Set, add_scores);
-            self.session.send_packet(&packet);
-        }
-
-        self.update_type = UpdateType::Nothing;
     }
 
-    /// Format the display name for a score
-    fn format_display_name(&self, reference: &ScoreReference, objective: &Objective) -> String {
-        // Use display name if available, otherwise the score name
-        let mut name = reference
-            .display_name()
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| reference.name().to_string());
-
-        // Apply number format if present (FixedFormat shows additional text)
-        if let Some(format) = reference.number_format().or(objective.number_format()) {
-            use geyserite_protocol_java::packets::clientbound::NumberFormat;
-            if let NumberFormat::Fixed(component) = format {
-                // Append the fixed text
-                name = format!("{} {}{}", name, chat_color::RESET, component);
+    pub fn set_team_for(&mut self, team: &Arc<Team>, names: &HashSet<String>) {
+        for score in &mut self.scores {
+            if names.contains(score.name()) {
+                score.set_team(Some(team.clone()));
             }
         }
-
-        name
-    }
-
-    /// Remove this display slot
-    pub fn remove(&mut self) {
-        self.update_type = UpdateType::Remove;
-        self.send_remove_objective();
-    }
-
-    /// Send SetDisplayObjectivePacket
-    fn send_display_objective(&self) {
-        let objective = self.objective.read();
-        let packet = SetDisplayObjectivePacket::new(
-            "sidebar",
-            &self.objective_id,
-            objective.display_name(),
-            "dummy",
-            1, // descending sort
-        );
-        self.session.send_packet(&packet);
-    }
-
-    /// Send RemoveObjectivePacket
-    fn send_remove_objective(&self) {
-        let packet = RemoveObjectivePacket::new(&self.objective_id);
-        self.session.send_packet(&packet);
-    }
-
-    /// Add a score (sidebar handles this via render).
-    ///
-    /// The reference parameter is intentionally unused - sidebar doesn't add
-    /// scores individually. Instead, it sorts all scores and adds them in
-    /// render(). This method exists to satisfy the display slot interface.
-    pub fn add_score(&self, _: &ScoreReference) {
-        // Sidebar doesn't add scores individually - it sorts and renders all at once
-    }
-
-    /// Player registered callback.
-    ///
-    /// The player parameter is intentionally unused - sidebar doesn't track
-    /// individual players. This method exists to satisfy the display slot interface.
-    pub fn player_registered(&self, _: &PlayerEntity) {
-        // Sidebar doesn't track individual players
-    }
-
-    /// Player removed callback.
-    ///
-    /// The player parameter is intentionally unused - sidebar doesn't track
-    /// individual players. This method exists to satisfy the display slot interface.
-    pub fn player_removed(&self, _: &PlayerEntity) {
-        // Sidebar doesn't track individual players
-    }
-
-    /// Set team for entities.
-    ///
-    /// The team and entities parameters are intentionally unused in this
-    /// simplified implementation. When team changes, the display names may
-    /// need updating - this is handled on the next render cycle via
-    /// shouldUpdate checks rather than immediate team tracking.
-    ///
-    /// The Java implementation iterates displayScores and calls score.team(team)
-    /// for matching entities. This simplified Rust version defers updates to render().
-    pub fn set_team_for(&self, _: &Team, _: &[String]) {
-        // Simplified: team changes picked up on next render via shouldUpdate
     }
 }
 
-impl Default for SidebarDisplaySlot {
-    fn default() -> Self {
-        panic!("SidebarDisplaySlot requires session and objective")
+fn removal(sent: &ScoreInfo) -> ScoreInfo {
+    ScoreInfo::for_removal(sent.scoreboard_id, sent.objective_id.clone(), 0)
+}
+
+/// The key that sorts names like `String.CASE_INSENSITIVE_ORDER`, which only knows the cases that
+/// are a single character long.
+fn case_insensitive(score: &Arc<ScoreReference>) -> String {
+    fn single(mut mapped: impl Iterator<Item = char>, original: char) -> char {
+        match (mapped.next(), mapped.next()) {
+            (Some(mapped), None) => mapped,
+            _ => original,
+        }
     }
+    let upper = score.name().chars().map(|char| single(char.to_uppercase(), char));
+    upper.map(|char| single(char.to_lowercase(), char)).collect()
 }

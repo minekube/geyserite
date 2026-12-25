@@ -48,6 +48,12 @@ impl GeyserEntityDataManager {
         self.dirty.write().insert(id);
     }
 
+    /// Forgets everything the server sent. The overrides of extensions stay.
+    pub fn reset_values(&self) {
+        self.values.write().clear();
+        *self.dirty.write() = self.overrides.read().keys().copied().collect();
+    }
+
     /// Updates an API override; `None` restores the most recently received
     /// server value. Only explicitly tracked metadata can be overridden.
     pub fn update_override(

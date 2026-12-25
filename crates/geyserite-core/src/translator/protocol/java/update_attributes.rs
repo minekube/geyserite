@@ -377,13 +377,10 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         // Scale is entity data on Bedrock, not an attribute
                         // Send SetEntityDataPacket with SCALE value
                         use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
-                        use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
+                        use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 
                         let mut metadata = EntityDataMap::default();
-                        metadata.entries.insert(
-                            bedrock_protocol_rs::types::entity_data_id::SCALE,
-                            EntityDataValue::Float(value),
-                        );
+                        metadata.set(entity_data_id::SCALE, EntityDataValue::Float(value));
 
                         let scale_packet = SetEntityDataPacket {
                             runtime_entity_id: entity.geyser_id(),

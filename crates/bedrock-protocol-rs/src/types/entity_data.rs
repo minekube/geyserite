@@ -437,6 +437,8 @@ pub mod entity_data_id {
     pub const SCALE: u32 = 38;
     /// Leash holder entity ID (Long)
     pub const LEASH_HOLDER_EID: u32 = 37;
+    /// The air an entity has when it is not under water (Short)
+    pub const AIR_SUPPLY_MAX: u32 = 42;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
     pub const MARK_VARIANT: u32 = 43;
     /// Entity width (Float). Matches CloudburstMC/Protocol's `EntityDataTypes.WIDTH`.
@@ -477,6 +479,8 @@ pub mod entity_data_id {
     pub const NAMETAG_ALWAYS_SHOW: u32 = 81;
     /// Secondary color (Byte) - used for shulker bullets, tropical fish
     pub const COLOR_2: u32 = 82;
+    /// Text below the name of a player (String)
+    pub const SCORE: u32 = 84;
     /// Sitting animation amount, 0.0-1.0 (Float) - e.g. Panda
     pub const SITTING_AMOUNT: u32 = 89;
     /// Previous tick's sitting animation amount (Float)
@@ -485,6 +489,8 @@ pub mod entity_data_id {
     pub const EATING_COUNTER: u32 = 91;
     /// Trade experience (Int) - for villagers
     pub const TRADE_EXPERIENCE: u32 = 103;
+    /// What the button to interact with an entity says (String)
+    pub const INTERACT_TEXT: u32 = 100;
     /// Skin ID (Int) - for player skins
     pub const SKIN_ID: u32 = 104;
     /// Low tier cured discount (Int) - villager trading discount
@@ -501,6 +507,14 @@ pub mod entity_data_id {
     /// entities (an empty compound just opts an entity into hitbox-based collision without
     /// overriding its dimensions).
     pub const HITBOX: u32 = 118;
+    /// How frozen an entity looks, 0.0-1.0 (Float)
+    pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
+    /// Where the player died last (Vector3i)
+    pub const PLAYER_LAST_DEATH_POS: u32 = 128;
+    /// The dimension that the player died in last (Int)
+    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
+    /// Whether the player died before (Byte)
+    pub const PLAYER_HAS_DIED: u32 = 130;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
@@ -545,8 +559,6 @@ pub mod entity_data_id {
     pub const AUX_POWER: u32 = 32;
     /// Short
     pub const AUX_VALUE_DATA: u32 = 36;
-    /// Short
-    pub const AIR_SUPPLY_MAX: u32 = 42;
     /// Byte
     pub const CONTAINER_TYPE: u32 = 44;
     /// Int
@@ -583,8 +595,6 @@ pub mod entity_data_id {
     pub const COMMAND_BLOCK_TRACK_OUTPUT: u32 = 73;
     /// Int
     pub const ARMOR_STAND_POSE_INDEX: u32 = 79;
-    /// String, the text below the name
-    pub const SCORE: u32 = 84;
     /// Byte
     pub const PUFFED_STATE: u32 = 86;
     /// Int
@@ -603,14 +613,10 @@ pub mod entity_data_id {
     pub const AREA_EFFECT_CLOUD_CHANGE_ON_PICKUP: u32 = 98;
     /// Int
     pub const AREA_EFFECT_CLOUD_COUNT: u32 = 99;
-    /// String, on the player: what the interact button says
-    pub const INTERACT_TEXT: u32 = 100;
     /// Int
     pub const COMMAND_BLOCK_TICK_DELAY: u32 = 106;
     /// Byte
     pub const COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK: u32 = 107;
-    /// Float
-    pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
     /// Int
     pub const GOAT_HORN_COUNT: u32 = 122;
     /// Int
@@ -781,6 +787,15 @@ impl EntityDataMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Bedrock_v428` inserted an id at 60 that moved all after it by one.
+    #[test]
+    fn ids_after_60_are_the_ones_of_current_versions() {
+        use entity_data_id::*;
+        assert_eq!([STRENGTH, MAX_STRENGTH, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_COLOR], [75, 76, 74, 77]);
+        assert_eq!([NAMETAG_ALWAYS_SHOW, COLOR_2, SCORE, FLAGS_2], [81, 82, 84, 92]);
+        assert_eq!([TRADE_TIER, MAX_TRADE_TIER, TRADE_EXPERIENCE, SKIN_ID, HITBOX], [101, 102, 103, 104, 118]);
+    }
 
     #[test]
     fn test_entity_data_format() {
