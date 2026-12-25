@@ -34,6 +34,13 @@ enum Outgoing {
     Close,
 }
 
+/// What waits to be sent, which the channel can't tell
+#[derive(Default)]
+struct Queued {
+    packets: AtomicUsize,
+    bytes: AtomicUsize,
+}
+
 /// Takes the next packets that go out as one batch, which is everything that is there after a moment, up to
 /// `max_size` bytes. Returns them with what comes after them, if it was read already.
 async fn next_batch(
@@ -73,7 +80,7 @@ async fn send_packets(
     mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
     connection: Arc<Connection>,
     closed: Arc<AtomicBool>,
-    queued: Arc<AtomicUsize>,
+    queued: Arc<Queued>,
 ) {
     let max_size = connection.max_batch_size();
     let mut open = true;
@@ -88,7 +95,8 @@ async fn send_packets(
                 tracing::debug!("Failed to send {} packets to the Bedrock client: {error:?}", batch.len());
                 open = false;
             }
-            queued.fetch_sub(batch.len(), Ordering::Relaxed);
+            queued.packets.fetch_sub(batch.len(), Ordering::Relaxed);
+            queued.bytes.fetch_sub(batch.iter().map(Bytes::len).sum(), Ordering::Relaxed);
         }
     }
     closed.store(true, Ordering::Release);
@@ -106,8 +114,7 @@ async fn send_packets(
 pub struct UpstreamSession {
     connection: Arc<Connection>,
     outgoing: mpsc::UnboundedSender<Outgoing>,
-    /// How many packets wait to be sent, the channel can't tell
-    queued: Arc<AtomicUsize>,
+    queued: Arc<Queued>,
     address: SocketAddr,
     /// Whether the client loaded the world
     initialized: bool,
@@ -127,7 +134,7 @@ impl UpstreamSession {
         let connection = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
         let (outgoing, packets) = mpsc::unbounded_channel();
-        let queued = Arc::new(AtomicUsize::new(0));
+        let queued = Arc::<Queued>::default();
         tokio::spawn(send_packets(packets, connection.clone(), closed.clone(), queued.clone()));
         Self {
             connection,
@@ -152,13 +159,21 @@ impl UpstreamSession {
         if self.is_closed() {
             return false;
         }
-        self.queued.fetch_add(1, Ordering::Relaxed);
+        if let Outgoing::Packet(packet) | Outgoing::Alone(packet) = &packet {
+            self.queued.packets.fetch_add(1, Ordering::Relaxed);
+            self.queued.bytes.fetch_add(packet.len(), Ordering::Relaxed);
+        }
         self.outgoing.send(packet).is_ok()
     }
 
     /// How many packets wait to be sent
     pub fn queued(&self) -> usize {
-        self.queued.load(Ordering::Relaxed)
+        self.queued.packets.load(Ordering::Relaxed)
+    }
+
+    /// How many bytes wait to be sent, here and in the transport
+    pub fn unsent_bytes(&self) -> usize {
+        self.queued.bytes.load(Ordering::Relaxed) + self.connection.unsent_bytes()
     }
 
     /// Queues a packet that the client gets in a batch of its own
