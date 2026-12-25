@@ -845,23 +845,28 @@ impl Connection {
             "[{}] Dropping connection!",
             to_address_token(self.address)
         );
-        if let Err(_) = self
-            .send(
-                &OnlinePacket::Disconnect(Disconnect {})
-                    .write_to_bytes()
-                    .unwrap()
-                    .as_slice(),
-                true,
-            )
+        Self::disconnect(&self.send_queue, &self.tasks, self.address).await;
+    }
+
+    /// Says goodbye to the client and stops the tasks of the connection
+    async fn disconnect(
+        send_queue: &RwLock<SendQueue>,
+        tasks: &Mutex<Vec<JoinHandle<()>>>,
+        address: SocketAddr,
+    ) {
+        let packet = OnlinePacket::Disconnect(Disconnect {}).write_to_bytes().unwrap();
+        let result = send_queue
+            .write()
             .await
-        {
+            .insert(packet.as_slice(), Reliability::ReliableOrd, true, Some(0))
+            .await;
+        if result.is_err() {
             rakrs_debug!(
                 true,
                 "[{}] Failed to send disconnect packet when closing!",
-                to_address_token(self.address)
+                to_address_token(address)
             );
         }
-        let tasks = self.tasks.clone();
 
         for task in tasks.lock().await.drain(..) {
             #[cfg(feature = "async_std")]
@@ -874,11 +879,22 @@ impl Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        futures_executor::block_on(async {
-            if self.is_closed().await {
-                return;
+        let state = self.state.clone();
+        let send_queue = self.send_queue.clone();
+        let tasks = self.tasks.clone();
+        let address = self.address;
+        let close = async move {
+            if state.lock().await.is_available() {
+                Self::disconnect(&send_queue, &tasks, address).await;
             }
-            self.close().await;
-        });
+        };
+        // Sending needs the runtime, which may have no other thread than this one. Waiting for it
+        // here would never end.
+        #[cfg(feature = "async_tokio")]
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(close);
+            return;
+        }
+        futures_executor::block_on(close);
     }
 }
