@@ -6,7 +6,7 @@ use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, VarIntRead};
 use bytes::Bytes;
 use geyserite_api::network::message::{ByteBufMessageBuffer, HandlerState, Message};
-use geyserite_api::{BoxError, DefineNetworkChannelsState, NetworkChannel};
+use geyserite_api::{AuthType, BoxError, DefineNetworkChannelsState, NetworkChannel};
 use geyserite_protocol_java::packets::clientbound::{
     BlockPos, ClientboundGameEventPacket, ClientboundLoginPacket, ClientboundRespawnPacket, GlobalPos,
     PlayerSpawnInfo,
@@ -25,6 +25,7 @@ use crate::translator::PacketTranslator;
 const OVERWORLD: i32 = 0;
 const NETHER: i32 = 1;
 const SECOND_OVERWORLD: i32 = 2;
+const END: i32 = 3;
 
 fn dimension(bedrock_id: i32, min_y: i32, height: i32) -> JavaDimension {
     JavaDimension {
@@ -45,6 +46,7 @@ async fn session() -> GeyserSession {
         ("minecraft:overworld".to_string(), dimension(OVERWORLD_ID, -64, 384)),
         ("minecraft:the_nether".to_string(), dimension(DEFAULT_NETHER_ID, 0, 256)),
         ("custom:overworld".to_string(), dimension(OVERWORLD_ID, 0, 128)),
+        ("minecraft:the_end".to_string(), dimension(END_ID, 0, 256)),
     ]);
     let overworld = session.registry_cache().read().dimension_by_id(OVERWORLD).unwrap();
     session.set_dimension_type(overworld);
@@ -164,6 +166,61 @@ async fn the_compass_points_to_the_last_death() {
     assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
 }
 
+/// What a server sends to a player who comes from another one
+fn login(spawn_info: PlayerSpawnInfo) -> ClientboundLoginPacket {
+    ClientboundLoginPacket {
+        entity_id: 42,
+        is_hardcore: false,
+        world_names: vec!["minecraft:overworld".to_string()],
+        max_players: 20,
+        view_distance: 7,
+        simulation_distance: 7,
+        reduced_debug_info: true,
+        enable_respawn_screen: false,
+        do_limited_crafting: false,
+        spawn_info,
+        enforces_secure_chat: false,
+        online_mode: true,
+    }
+}
+
+#[tokio::test]
+async fn another_server_leads_through_another_dimension() {
+    let session = session().await;
+    session.set_sent_spawn_packet(true);
+    let between = |from, to| {
+        let mut changed = Vec::new();
+        for dimension in [from, to] {
+            session.set_spawned(true);
+            JavaLoginTranslator.translate(&session, login(spawn_info(dimension, "minecraft:world")));
+            changed = changed_dimensions(&sent(&session));
+        }
+        changed
+    };
+    assert_eq!(between(OVERWORLD, OVERWORLD), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
+    assert_eq!(between(OVERWORLD, NETHER), [DEFAULT_NETHER_ID]);
+    assert_eq!(between(OVERWORLD, END), [DEFAULT_NETHER_ID, END_ID]);
+    assert_eq!(between(NETHER, OVERWORLD), [OVERWORLD_ID]);
+    assert_eq!(between(NETHER, NETHER), [OVERWORLD_ID, DEFAULT_NETHER_ID]);
+    assert_eq!(between(NETHER, END), [OVERWORLD_ID, END_ID]);
+    assert_eq!(between(END, OVERWORLD), [OVERWORLD_ID]);
+    assert_eq!(between(END, NETHER), [OVERWORLD_ID, DEFAULT_NETHER_ID]);
+    assert_eq!(between(END, END), [OVERWORLD_ID, END_ID]);
+}
+
+#[tokio::test]
+async fn floodgate_gets_its_channels_if_the_server_of_the_player_has_it() {
+    let session = session().await;
+    session.set_sent_spawn_packet(true);
+    for (auth_type, expected) in [(AuthType::Offline, false), (AuthType::Floodgate, true)] {
+        session.remote_server.write().auth_type = auth_type;
+        JavaLoginTranslator.translate(&session, login(spawn_info(OVERWORLD, "minecraft:overworld")));
+        let messages = std::mem::take(&mut *session.sent_java_packets.lock());
+        let registers = messages.iter().any(|(_, data)| String::from_utf8_lossy(data).contains("floodgate:skin"));
+        assert_eq!(registers, expected);
+    }
+}
+
 /// A plugin message of an extension
 struct Text;
 
@@ -180,23 +237,8 @@ async fn another_server_clears_the_world_of_the_previous_one() {
     let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
     let channel = NetworkChannel::of::<Text>("extension", "channel").unwrap();
     event.define(&channel, |_| Ok(Text)).clientbound(|_| Ok(HandlerState::Unhandled)).register().unwrap();
-    let packet = ClientboundLoginPacket {
-        entity_id: 42,
-        is_hardcore: false,
-        world_names: vec!["minecraft:overworld".to_string()],
-        max_players: 20,
-        view_distance: 7,
-        simulation_distance: 7,
-        reduced_debug_info: true,
-        enable_respawn_screen: false,
-        do_limited_crafting: false,
-        spawn_info: PlayerSpawnInfo {
-            game_mode: GameMode::Creative,
-            ..spawn_info(OVERWORLD, "minecraft:overworld")
-        },
-        enforces_secure_chat: false,
-        online_mode: true,
-    };
+    let info = spawn_info(OVERWORLD, "minecraft:overworld");
+    let packet = login(PlayerSpawnInfo { game_mode: GameMode::Creative, ..info });
     JavaLoginTranslator.translate(&session, packet);
     let packets = sent(&session);
 

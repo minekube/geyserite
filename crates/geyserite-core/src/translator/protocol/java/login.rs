@@ -14,7 +14,6 @@ use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle, DownstreamLifecycleEvent,
 };
 use crate::erosion;
-use crate::geyser::Geyser;
 use crate::level::bedrock_dimension::is_custom_bedrock_nether_id;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::custom_payload::channels;
@@ -44,12 +43,11 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         // If the player is already initialized and a join game packet is sent, they
         // are swapping servers
         if session.is_spawned() {
-            let current = session.bedrock_dimension();
-            if current == new_dimension.bedrock_id {
-                // The player's current dimension and new dimension are the same
+            let new = new_dimension.bedrock_id;
+            let fake_dimension = get_temporary_dimension(session.bedrock_dimension(), new);
+            if fake_dimension != new {
                 // We want a dimension switch to clear old chunks out, so switch to a dimension that
                 // isn't the one we're currently in. Another one will be required to switch back
-                let fake_dimension = get_temporary_dimension(current, new_dimension.bedrock_id);
                 fast_switch_dimension(session, fake_dimension);
             }
 
@@ -102,9 +100,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         // as the bedrock client isn't required to send a render distance
         session.send_java_client_settings();
 
-        let is_floodgate = Geyser::try_instance()
-            .is_some_and(|geyser| geyser.config().remote.auth_type == AuthType::Floodgate);
-        if is_floodgate {
+        if session.remote_server().auth_type == AuthType::Floodgate {
             let data = channels::FLOODGATE.join("\0");
             session.send_downstream_plugin_message("minecraft:register", data.as_bytes());
         }
