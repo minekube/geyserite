@@ -53,8 +53,10 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if interpolate {
             cx.class().move_relative(cx, position.sub(current), rotation, packet.on_ground);
         } else {
-            session.sync_client_vehicle_position(entity.geyser_id(), [x, y, z]);
             cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
+        }
+        if !interpolate || !has_relative && !session.should_simulate_vehicle(entity.geyser_id()) {
+            session.sync_client_vehicle_position(cx.entity, [x, y, z]);
         }
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);

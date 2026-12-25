@@ -93,7 +93,7 @@ pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
     if cx.session.should_simulate_vehicle(base.geyser_id()) {
         let position = previous_vehicle.position();
         base.set_position(position);
-        cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
+        cx.session.sync_client_vehicle_position(cx.entity, position.to_f64());
     }
 }
 
@@ -104,11 +104,10 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
     }
     let base = cx.base();
     let previous = cx.rotation();
-    let position = base.position().add(delta);
-    base.set_position(position);
+    cx.session.move_client_vehicle(cx.entity, delta);
+    base.set_position(base.position().add(delta));
     base.set_rotation(rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
-    cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
     if !base.is_valid() {
         return;
     }

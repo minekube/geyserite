@@ -1481,8 +1481,15 @@ impl GeyserSession {
         self.simulated_vehicle().is_some_and(|vehicle| vehicle.geyser_id() == geyser_id)
     }
 
-    pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: [f64; 3]) {
-        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.component_mut().move_absolute(position));
+    pub fn sync_client_vehicle_position(&self, vehicle: &dyn Entity, position: [f64; 3]) {
+        self.change_vehicle(vehicle, |vehicle| vehicle.component_mut().move_absolute(position));
+    }
+
+    /// The server moved a vehicle. Its exact position goes along, as the one of the entity is rounded.
+    pub fn move_client_vehicle(&self, vehicle: &dyn Entity, delta: Vec3f) {
+        if delta != Vec3f::zero() {
+            self.change_vehicle(vehicle, |vehicle| vehicle.component_mut().move_relative(delta.to_f64()));
+        }
     }
 
     pub fn set_vehicle_input(&self, input: (f32, f32)) {
