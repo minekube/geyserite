@@ -5,11 +5,15 @@
 //!
 //! These packets are used during the login phase of the Minecraft protocol.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::packet::{read_string, read_varint, write_string, write_varint};
+use crate::packet::{
+    read_bool, read_byte_array, read_list, read_nullable, read_string, read_string_max, read_uuid,
+    read_varint, rest, write_bool, write_byte_array, write_list, write_nullable, write_string,
+    write_uuid, write_varint,
+};
 use crate::registry::MinecraftPacket;
 
 // ============================================================================
@@ -35,8 +39,7 @@ impl ServerboundLoginHelloPacket {
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.username);
-        buf.put_u64(self.profile_id.as_u128().wrapping_shr(64) as u64);
-        buf.put_u64(self.profile_id.as_u128() as u64);
+        write_uuid(buf, self.profile_id);
     }
 }
 
@@ -47,9 +50,7 @@ impl MinecraftPacket for ServerboundLoginHelloPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let username = read_string(buf)?;
-        let hi = buf.get_u64();
-        let lo = buf.get_u64();
-        let profile_id = Uuid::from_u128(((hi as u128) << 64) | (lo as u128));
+        let profile_id = read_uuid(buf)?;
         Ok(Self { username, profile_id })
     }
 }
@@ -72,10 +73,8 @@ impl ServerboundKeyPacket {
     }
 
     pub fn encode(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.shared_secret.len() as i32);
-        buf.put_slice(&self.shared_secret);
-        write_varint(buf, self.encrypted_challenge.len() as i32);
-        buf.put_slice(&self.encrypted_challenge);
+        write_byte_array(buf, &self.shared_secret);
+        write_byte_array(buf, &self.encrypted_challenge);
     }
 }
 
@@ -85,13 +84,10 @@ impl MinecraftPacket for ServerboundKeyPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let secret_len = read_varint(buf)? as usize;
-        let mut shared_secret = vec![0u8; secret_len];
-        buf.copy_to_slice(&mut shared_secret);
-        let challenge_len = read_varint(buf)? as usize;
-        let mut encrypted_challenge = vec![0u8; challenge_len];
-        buf.copy_to_slice(&mut encrypted_challenge);
-        Ok(Self { shared_secret, encrypted_challenge })
+        Ok(Self {
+            shared_secret: read_byte_array(buf)?,
+            encrypted_challenge: read_byte_array(buf)?,
+        })
     }
 }
 
@@ -140,6 +136,8 @@ pub struct ClientboundLoginDisconnectPacket {
 }
 
 impl ClientboundLoginDisconnectPacket {
+    const MAX_REASON_LENGTH: usize = 262_144;
+
     pub fn new(reason: String) -> Self {
         Self { reason }
     }
@@ -152,7 +150,7 @@ impl MinecraftPacket for ClientboundLoginDisconnectPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            reason: read_string(buf)?,
+            reason: read_string_max(buf, Self::MAX_REASON_LENGTH)?,
         })
     }
 }
@@ -182,22 +180,16 @@ impl ClientboundLoginHelloPacket {
 impl MinecraftPacket for ClientboundLoginHelloPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_string(buf, &self.server_id);
-        write_varint(buf, self.public_key.len() as i32);
-        buf.put_slice(&self.public_key);
-        write_varint(buf, self.challenge.len() as i32);
-        buf.put_slice(&self.challenge);
-        buf.put_u8(if self.should_authenticate { 1 } else { 0 });
+        write_byte_array(buf, &self.public_key);
+        write_byte_array(buf, &self.challenge);
+        write_bool(buf, self.should_authenticate);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let server_id = read_string(buf)?;
-        let key_len = read_varint(buf)? as usize;
-        let mut public_key = vec![0u8; key_len];
-        buf.copy_to_slice(&mut public_key);
-        let challenge_len = read_varint(buf)? as usize;
-        let mut challenge = vec![0u8; challenge_len];
-        buf.copy_to_slice(&mut challenge);
-        let should_authenticate = buf.get_u8() != 0;
+        let public_key = read_byte_array(buf)?;
+        let challenge = read_byte_array(buf)?;
+        let should_authenticate = read_bool(buf)?;
         Ok(Self { server_id, public_key, challenge, should_authenticate })
     }
 }
@@ -247,51 +239,27 @@ impl ClientboundLoginFinishedPacket {
 
 impl MinecraftPacket for ClientboundLoginFinishedPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        buf.put_u64(self.profile_id.as_u128().wrapping_shr(64) as u64);
-        buf.put_u64(self.profile_id.as_u128() as u64);
+        write_uuid(buf, self.profile_id);
         write_string(buf, &self.username);
-        write_varint(buf, self.properties.len() as i32);
-        for prop in &self.properties {
-            write_string(buf, &prop.name);
-            write_string(buf, &prop.value);
-            if let Some(ref sig) = prop.signature {
-                buf.put_u8(1);
-                write_string(buf, sig);
-            } else {
-                buf.put_u8(0);
-            }
-        }
-        buf.put_u64(self.session_id.as_u128().wrapping_shr(64) as u64);
-        buf.put_u64(self.session_id.as_u128() as u64);
+        write_list(buf, &self.properties, |buf, property| {
+            write_string(buf, &property.name);
+            write_string(buf, &property.value);
+            write_nullable(buf, property.signature.as_deref(), write_string);
+        });
+        write_uuid(buf, self.session_id);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let hi = buf.get_u64();
-        let lo = buf.get_u64();
-        let profile_id = Uuid::from_u128(((hi as u128) << 64) | (lo as u128));
+        let profile_id = read_uuid(buf)?;
         let username = read_string(buf)?;
-        let prop_count = read_varint(buf)? as usize;
-        let mut properties = Vec::with_capacity(prop_count);
-        for _ in 0..prop_count {
-            let name = read_string(buf)?;
-            let value = read_string(buf)?;
-            let has_sig = buf.get_u8() != 0;
-            let signature = if has_sig {
-                Some(read_string(buf)?)
-            } else {
-                None
-            };
-            properties.push(ProfileProperty { name, value, signature });
-        }
-
-        if buf.remaining() < 16 {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "LoginFinished packet too short for session_id".to_string(),
-            ));
-        }
-        let session_hi = buf.get_u64();
-        let session_lo = buf.get_u64();
-        let session_id = Uuid::from_u128(((session_hi as u128) << 64) | (session_lo as u128));
+        let properties = read_list(buf, |buf| {
+            Ok(ProfileProperty {
+                name: read_string(buf)?,
+                value: read_string(buf)?,
+                signature: read_nullable(buf, read_string)?,
+            })
+        })?;
+        let session_id = read_uuid(buf)?;
 
         Ok(Self {
             profile_id,
@@ -360,7 +328,7 @@ impl MinecraftPacket for ClientboundCustomQueryPacket {
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let transaction_id = read_varint(buf)?;
         let channel = read_string(buf)?;
-        let data = buf.to_vec();
+        let data = rest(buf);
         Ok(Self { transaction_id, channel, data })
     }
 }
@@ -395,7 +363,7 @@ mod login_finished_tests {
         assert_eq!(decoded.properties.len(), 1);
         assert_eq!(decoded.properties[0].name, "textures");
         assert_eq!(decoded.session_id, session_id);
-        assert_eq!(frozen.remaining(), 0);
+        assert!(frozen.is_empty());
     }
 
     #[test]

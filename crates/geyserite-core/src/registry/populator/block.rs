@@ -1827,7 +1827,7 @@ mod tests {
         assert!(indices.len() > 29_000, "expected every Java block state");
         assert!(shapes.len() > 100, "expected shared collision shapes");
 
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -1883,7 +1883,7 @@ mod tests {
     #[test]
     fn test_full_block_registry_population() {
         // Initialize the registries
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // Check Java blocks were loaded
         let java_blocks_count = BlockRegistries::java_blocks().len();
@@ -1907,7 +1907,7 @@ mod tests {
     #[test]
     fn test_lectern_has_book_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
         // ("firstBlockRuntimeId": 20784, "lastBlockRuntimeId": 20799 - 16 states: 4 facings x
@@ -1960,7 +1960,7 @@ mod tests {
     #[test]
     fn test_chest_type_and_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `HORIZONTAL_FACING`/`CHEST_TYPE`/`WATERLOGGED` ordering per every `ChestBlock`'s
         // builder chain in `Blocks.java` (facing outermost, then chest_type, then
@@ -2071,7 +2071,7 @@ mod tests {
     #[test]
     fn test_shulker_box_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         let mappings = BlockRegistries::get_default_mappings()
             .expect("block mappings must be loaded for this test");
@@ -2274,7 +2274,7 @@ mod tests {
     /// confirming these are pure base-offset shifts, not structural changes to these blocks.
     #[test]
     fn test_door_trapdoor_button_lever_comparator_derivation() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
         // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
@@ -2352,7 +2352,7 @@ mod tests {
     /// registered rather than one palette being reused for every protocol.
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let java_identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -2390,7 +2390,7 @@ mod tests {
     /// disconnect after spawn on a palette hash/content mismatch.
     #[test]
     fn test_26_40_block_palettes_are_registered_natively_not_via_fallback() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
             assert!(
