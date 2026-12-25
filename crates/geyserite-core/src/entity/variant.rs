@@ -59,7 +59,7 @@ pub fn resolve_variant_ordinal(
     fallback_ordinal: i32,
 ) -> i32 {
     let cache = session.registry_cache().read();
-    let Some(entry_id) = cache.variant_registry_entry(registry_key, java_id) else {
+    let Some(entry_id) = cache.key(registry_key, java_id) else {
         return fallback_ordinal;
     };
     java_identifiers

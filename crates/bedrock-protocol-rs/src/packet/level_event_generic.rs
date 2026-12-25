@@ -3,7 +3,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/LevelEventGenericPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/LevelEventGenericPacket.java
 
+use std::collections::HashMap;
+
 use bytes::{BufMut, Bytes, BytesMut};
+use nbtx::Value;
 
 use super::level_event::LEVEL_EVENT_PARTICLE_TYPE;
 use crate::types::nbt::read_network_nbt_value_raw;
@@ -14,9 +17,8 @@ use crate::wire::{prelude::*, Codec};
 #[packet(id = 124, internal = true)]
 pub struct LevelEventGenericPacket {
     pub event_type: i32,
-    /// A compound in network NBT
     #[wire(super::level_event_generic::TagValue)]
-    pub tag: Vec<u8>,
+    pub tag: HashMap<String, Value>,
 }
 
 /// The type and the empty name of a compound
@@ -24,27 +26,29 @@ const HEADER: [u8; 2] = [10, 0];
 
 /// `writeTagValue`: the compound goes out without its type and name.
 pub(super) struct TagValue;
-impl Codec<Vec<u8>> for TagValue {
-    fn write(tag: &Vec<u8>, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
-        if tag.is_empty() {
-            buf.put_u8(0);
-            return Ok(());
-        }
-        let value = tag.strip_prefix(&HEADER[..]);
-        buf.put_slice(value.ok_or_else(|| ProtocolError::SerializeError("the tag is not a compound without a name".into()))?);
+impl Codec<HashMap<String, Value>> for TagValue {
+    fn write(tag: &HashMap<String, Value>, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
+        let tag = nbtx::to_net_bytes(&Value::Compound(tag.clone()))
+            .map_err(|error| ProtocolError::SerializeError(error.to_string()))?;
+        buf.put_slice(&tag[HEADER.len()..]);
         Ok(())
     }
-    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<Vec<u8>> {
-        Ok([&HEADER[..], &read_network_nbt_value_raw(buf)?].concat())
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<HashMap<String, Value>> {
+        let tag = [&HEADER[..], &read_network_nbt_value_raw(buf)?].concat();
+        match nbtx::from_net_bytes(&mut tag.as_slice()) {
+            Ok(Value::Compound(tag)) => Ok(tag),
+            Ok(_) => Err(ProtocolError::DeserializeError("the tag is not a compound".into())),
+            Err(error) => Err(ProtocolError::DeserializeError(error.to_string())),
+        }
     }
 }
 
 impl LevelEventGenericPacket {
     pub fn new(event_type: i32) -> Self {
-        Self { event_type, tag: Vec::new() }
+        Self { event_type, tag: HashMap::new() }
     }
 
-    pub fn with_tag(mut self, tag: Vec<u8>) -> Self {
+    pub fn with_tag(mut self, tag: HashMap<String, Value>) -> Self {
         self.tag = tag;
         self
     }
@@ -79,10 +83,11 @@ mod tests {
 
     #[test]
     fn the_tag_has_no_type_and_no_name() {
-        let packet = LevelEventGenericPacket::new(2037).with_tag(vec![10, 0, 3, 1, b'x', 9, 2, 1, b'c', 5, 0, 0]);
+        let tag = HashMap::from([("x".to_string(), Value::Int(-5))]);
+        let packet = LevelEventGenericPacket::new(2037).with_tag(tag);
         let mut buf = BytesMut::new();
         packet.serialize(&mut buf, 2169).unwrap();
-        assert_eq!(&buf[..], [0xea, 0x1f, 3, 1, b'x', 9, 2, 1, b'c', 5, 0, 0]);
+        assert_eq!(&buf[..], [0xea, 0x1f, 3, 1, b'x', 9, 0]);
         assert_eq!(LevelEventGenericPacket::deserialize(&mut buf.freeze(), 2169).unwrap(), packet);
 
         let mut buf = BytesMut::new();

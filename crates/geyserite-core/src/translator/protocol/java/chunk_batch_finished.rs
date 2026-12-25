@@ -17,9 +17,7 @@ use crate::translator::PacketTranslator;
 pub struct JavaChunkBatchFinishedTranslator;
 
 impl PacketTranslator<ClientboundChunkBatchFinishedPacket> for JavaChunkBatchFinishedTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundChunkBatchFinishedPacket) {
-        tracing::info!("[CHUNK BATCH] Translating batch finished, size={}, sending ack with 20 chunks/tick", packet.batch_size);
-
+    fn translate(&self, session: &GeyserSession, _packet: ClientboundChunkBatchFinishedPacket) {
         // Send acknowledgement to the Java server
         // Using a fixed value of 20 chunks per tick (same as Java Geyser)
         session.send_chunk_batch_received(20.0);

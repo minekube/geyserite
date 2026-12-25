@@ -145,7 +145,6 @@ impl GeyserEntityPropertyManager {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::entity::properties::geyser_entity_properties::NbtMapBuilder;
 
     #[test]
     fn test_property_manager_empty() {

@@ -94,7 +94,7 @@ pub fn batch_send_player_list_remove(
 }
 
 /// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value
-const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
+pub(crate) const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 
 /// Build a player list entry for a skull player entity
 ///
@@ -125,9 +125,8 @@ pub fn for_skull_player_entity(
 
 /// Build a player list entry manually with full control over all fields
 ///
-/// Moved from SkinManager in upstream commit c8ccaf272. `color` is the
-/// name/locator-bar tint, as a fully-opaque ARGB value (matches Java's
-/// `PlayerListUtils.buildEntryManually(..., Color color)`).
+/// `color` is an opaque ARGB value. Java always has `Color.LIGHT_GRAY` here, because it's only used
+/// by clients that upstream has dropped and we have not, see `skin::manager`.
 pub fn build_entry_manually(
     session: &GeyserSession,
     uuid: Uuid,

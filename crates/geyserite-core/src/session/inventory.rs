@@ -452,6 +452,7 @@ impl GeyserSession {
         self.show_bundle_effects(&planned.bundle_effects);
 
         let (action_type, action_param) = planned.click.action();
+        let registries = self.registry_cache().read();
         let packet = ServerboundContainerClickPacket {
             container_id: window_id,
             state_id: planned.state_id,
@@ -461,10 +462,11 @@ impl GeyserSession {
             changed_slots: planned
                 .changed_slots
                 .iter()
-                .map(|(slot, item)| (*slot as i16, hash_stack(item)))
+                .map(|(slot, item)| (*slot as i16, hash_stack(&registries, item)))
                 .collect(),
-            carried_item: hash_stack(&planned.carried_item),
+            carried_item: hash_stack(&registries, &planned.carried_item),
         };
+        drop(registries);
         self.send_java(ServerboundContainerClickPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
@@ -686,7 +688,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id)
+        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {

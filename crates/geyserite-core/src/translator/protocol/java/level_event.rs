@@ -1,649 +1,416 @@
-//! Java level event translator
+//! Level events: particles, animations and sounds at a block
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaLevelEventTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelEventTranslator.java
-//!
-//! This translator handles world-level events like particles, sounds, and effects.
+
+use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::{
-        level_events, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
-    StopSoundPacket, TextPacket, TextType, sound_events,
+    sound_events, LevelEventGenericPacket, LevelEventPacket, LevelSoundEventPacket, PlaySoundPacket,
+    SpawnParticleEffectPacket, StopSoundPacket, TextPacket, TextType,
 };
-use bedrock_protocol_rs::types::Vector3f;
+use bedrock_protocol_rs::types::{LevelEvent, ParticleType, Vector3f};
+use geyserite_protocol_java::data::level::LevelEventType;
 use nbtx::Value;
 
+use crate::registry::{sound_level_event, ParticleEventType, SoundRegistries};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::sound::{play_sound_event, to_sound_event, translate_play_sound};
 
-// Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
 
-/// Level event type from Java (parsed from event_id and data)
-#[derive(Debug, Clone)]
-pub enum LevelEvent {
-    /// Sound bat liftoff (Java event 1025) - sends TAKEOFF sound event
-    /// Ported from: effects.json SOUND_BAT_LIFTOFF → soundEvent TAKEOFF, identifier minecraft:bat
-    SoundBatLiftoff,
-    /// Play jukebox song
-    SoundPlayJukeboxSong { record_id: i32 },
-    /// Stop jukebox song
-    SoundStopJukeboxSong,
-    /// Break block particles
-    ParticlesDestroyBlock { block_state: i32 },
-    /// Smoke particles (dispenser shooting)
-    ParticlesShootSmoke { direction: i32 },
-    /// White smoke particles
-    ParticlesShootWhiteSmoke { direction: i32 },
-    /// Potion splash
-    ParticlesPotionSplash { potion_id: i32 },
-    /// Eye of ender shattering
-    ParticlesEyeOfEnderDeath,
-    /// Mob spawner particles
-    ParticlesMobblockSpawn,
-    /// Bone meal particles
-    ParticlesPlantGrowth { particle_count: i32 },
-    /// Dragon fireball splash
-    ParticlesDragonFireballSplash { has_sound: bool },
-    /// Dragon destroying blocks
-    ParticlesDragonBlockBreak,
-    /// Water evaporating
-    ParticlesWaterEvaporating,
-    /// End gateway spawning
-    AnimationEndGatewaySpawn,
-    /// Electric spark
-    ParticlesElectricSpark,
-    /// Composter fill
-    ComposterFill { success: bool },
-    /// Lava fizz
-    LavaFizz,
-    /// Redstone torch burnout
-    RedstoneTorchBurnout,
-    /// End portal frame fill
-    EndPortalFrameFill,
-    /// Dripstone drip
-    DripstoneDrip,
-    /// Wax on particles
-    ParticlesWaxOn,
-    /// Wax off particles
-    ParticlesWaxOff,
-    /// Scrape particles
-    ParticlesScrape,
-    /// Sculk charge (requires LevelEventGenericPacket)
-    /// facing is a bitmask of Direction flags (Down=1, Up=2, North=4, South=8, West=16, East=32)
-    ParticlesSculkCharge { charge: i32, facing: i16 },
-    /// Sculk shriek (requires LevelEventGenericPacket)
-    ParticlesSculkShriek,
-    /// Brush complete
-    ParticlesBrushComplete,
-    /// Egg crack
-    ParticlesEggCrack,
-    /// Spawn cobweb animation
-    AnimationSpawnCobweb,
-    /// Vault activate
-    AnimationVaultActivate,
-    /// Vault deactivate
-    AnimationVaultDeactivate,
-    /// Vault eject item
-    AnimationVaultEjectItem,
-    /// Trial spawner detect player
-    ParticlesTrialSpawnerDetectPlayer { detected_players: i32 },
-    /// Trial spawner detect player (ominous)
-    ParticlesTrialSpawnerDetectPlayerOminous { detected_players: i32 },
-    /// Trial spawner become ominous
-    ParticlesTrialSpawnerBecomeOminous,
-    /// Trial spawner spawn mob at position
-    ParticlesTrialSpawnerSpawnMobAt { is_ominous: bool },
-    /// Trial spawner spawn
-    ParticlesTrialSpawnerSpawn { is_ominous: bool },
-    /// Trial spawner spawn item
-    ParticlesTrialSpawnerSpawnItem,
-    /// Trial spawner eject item animation
-    AnimationTrialSpawnerEjectItem,
-    /// Unknown event
-    Unknown { event_id: i32, data: i32 },
-}
-
-impl LevelEvent {
-    /// Parse a LevelEvent from event ID and data
-    pub fn from_id_and_data(event_id: i32, data: i32) -> Self {
-        match event_id {
-            // Sound events handled via effects.json registry (soundEvent type)
-            // These send LevelSoundEventPacket rather than LevelEventPacket
-            1025 => Self::SoundBatLiftoff,
-            1010 => Self::SoundPlayJukeboxSong { record_id: data },
-            1011 => Self::SoundStopJukeboxSong,
-            2001 => Self::ParticlesDestroyBlock { block_state: data },
-            2000 => Self::ParticlesShootSmoke { direction: data },
-            2010 => Self::ParticlesShootWhiteSmoke { direction: data },
-            2002 => Self::ParticlesPotionSplash { potion_id: data },
-            2007 => Self::ParticlesPotionSplash { potion_id: data }, // Instant potion splash
-            2003 => Self::ParticlesEyeOfEnderDeath,
-            2004 => Self::ParticlesMobblockSpawn,
-            1505 => Self::ParticlesPlantGrowth { particle_count: data },
-            2006 => Self::ParticlesDragonFireballSplash { has_sound: data == 1 },
-            2008 => Self::ParticlesDragonBlockBreak,
-            2009 => Self::ParticlesWaterEvaporating,
-            3000 => Self::AnimationEndGatewaySpawn,
-            3002 => Self::ParticlesElectricSpark,
-            1500 => Self::ComposterFill { success: data > 0 },
-            1501 => Self::LavaFizz,
-            1502 => Self::RedstoneTorchBurnout,
-            1503 => Self::EndPortalFrameFill,
-            1504 => Self::DripstoneDrip,
-            3003 => Self::ParticlesWaxOn,
-            3004 => Self::ParticlesWaxOff,
-            3005 => Self::ParticlesScrape,
-            3006 => Self::ParticlesSculkCharge { charge: data, facing: 0 }, // facing not used in raw form
-            3007 => Self::ParticlesSculkShriek,
-            3008 => Self::ParticlesBrushComplete,
-            3009 => Self::ParticlesEggCrack,
-            3018 => Self::AnimationSpawnCobweb,
-            3015 => Self::AnimationVaultActivate,
-            3016 => Self::AnimationVaultDeactivate,
-            3017 => Self::AnimationVaultEjectItem,
-            3013 => Self::ParticlesTrialSpawnerDetectPlayer { detected_players: data },
-            3019 => Self::ParticlesTrialSpawnerDetectPlayerOminous { detected_players: data },
-            3020 => Self::ParticlesTrialSpawnerBecomeOminous,
-            3012 => Self::ParticlesTrialSpawnerSpawnMobAt { is_ominous: data == 1 },
-            3011 => Self::ParticlesTrialSpawnerSpawn { is_ominous: data == 1 },
-            3021 => Self::ParticlesTrialSpawnerSpawnItem,
-            3014 => Self::AnimationTrialSpawnerEjectItem,
-            _ => Self::Unknown { event_id, data },
-        }
-    }
-}
-
-
-
-/// Translator for Java level event packets
 pub struct JavaLevelEventTranslator;
 
 impl PacketTranslator<ClientboundLevelEventPacket> for JavaLevelEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundLevelEventPacket) {
-        let pos = Vector3f::new(
-            packet.x as f32 + 0.5,
-            packet.y as f32 + 0.5,
-            packet.z as f32 + 0.5,
-        );
-
-        // Parse the event from the raw event_id and data
-        let event = LevelEvent::from_id_and_data(packet.event_id, packet.data);
-
-        let (event_id, event_data, adjusted_pos) = match &event {
-            LevelEvent::SoundBatLiftoff => {
-                // Ported from: effects.json SOUND_BAT_LIFTOFF → soundEvent TAKEOFF, identifier minecraft:bat
-                let sound_packet = LevelSoundEventPacket {
-                    sound: sound_events::TAKEOFF,
-                    position: pos,
-                    extra_data: -1,
-                    identifier: "minecraft:bat".to_string(),
-                    baby_sound: false,
-                    relative_volume_disabled: false,
-                    entity_unique_id: 0,
-                    fire_at_position: None,
-                };
-                session.send_packet(&sound_packet);
-                return;
-            }
-            LevelEvent::ParticlesDestroyBlock { block_state } => {
-                // Map Java block state to Bedrock block ID for break particles
-                let bedrock_id = session.bedrock_block_id(*block_state);
-                (level_events::PARTICLE_DESTROY_BLOCK, bedrock_id as i32, pos)
-            }
-            LevelEvent::ParticlesShootSmoke { direction } | LevelEvent::ParticlesShootWhiteSmoke { direction } => {
-                let (data, pos_adj) = smoke_direction_to_bedrock(*direction, pos);
-                // White smoke uses same ID with different data
-                (level_events::PARTICLE_SHOOT, data, pos_adj)
-            }
-            LevelEvent::ParticlesPotionSplash { potion_id } => {
-                let adjusted = Vector3f::new(pos.x, pos.y - 0.5, pos.z);
-                // Play glass breaking sound
-                play_sound_event(session, sound_events::GLASS, pos);
-                (level_events::PARTICLE_POTION_SPLASH, *potion_id, adjusted)
-            }
-            LevelEvent::ParticlesEyeOfEnderDeath => {
-                (level_events::PARTICLE_EYE_OF_ENDER_DEATH, 0, pos)
-            }
-            LevelEvent::ParticlesMobblockSpawn => {
-                (level_events::PARTICLE_MOB_BLOCK_SPAWN, 0, pos)
-            }
-            LevelEvent::ParticlesPlantGrowth { particle_count } => {
-                (level_events::PARTICLE_CROP_GROWTH, *particle_count, pos)
-            }
-            LevelEvent::ParticlesWaterEvaporating => {
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y + 0.5, pos.z - 0.5);
-                (level_events::PARTICLE_EVAPORATE_WATER, 0, adjusted)
-            }
-            LevelEvent::AnimationEndGatewaySpawn => {
-                // Play explosion sound
-                play_sound_event(session, sound_events::EXPLODE, pos);
-                (level_events::PARTICLE_EXPLOSION, 0, pos)
-            }
-            LevelEvent::ParticlesElectricSpark => {
-                (level_events::PARTICLE_ELECTRIC_SPARK, 0, pos)
-            }
-            LevelEvent::ComposterFill { success } => {
-                // Play composter fill sound
-                if *success {
-                    play_sound_event(session, sound_events::BLOCK_COMPOSTER_FILL_LAYER, pos);
-                } else {
-                    play_sound_event(session, sound_events::BLOCK_COMPOSTER_FILL, pos);
-                }
-                (level_events::PARTICLE_CROP_GROWTH, 0, pos)
-            }
-            LevelEvent::LavaFizz | LevelEvent::RedstoneTorchBurnout => {
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y + 0.7, pos.z - 0.5);
-                // Play extinguish fire sound
-                play_sound_event(session, sound_events::EXTINGUISH_FIRE, pos);
-                (level_events::PARTICLE_EVAPORATE, 0, adjusted)
-            }
-            LevelEvent::EndPortalFrameFill => {
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y + 0.3125, pos.z - 0.5);
-                // Play end portal frame fill sound
-                play_sound_event(session, sound_events::BLOCK_END_PORTAL_FRAME_FILL, pos);
-                (level_events::PARTICLE_EVAPORATE, 0, adjusted)
-            }
-            LevelEvent::DripstoneDrip => {
-                (level_events::PARTICLE_DRIPSTONE_DRIP, 0, pos)
-            }
-            LevelEvent::ParticlesWaxOn => {
-                (level_events::PARTICLE_WAX_ON, 0, pos)
-            }
-            LevelEvent::ParticlesWaxOff => {
-                (level_events::PARTICLE_WAX_OFF, 0, pos)
-            }
-            LevelEvent::ParticlesScrape => {
-                (level_events::PARTICLE_SCRAPE, 0, pos)
-            }
-            LevelEvent::ParticlesEggCrack => {
-                // Villager happy particles
-                (level_events::PARTICLE_CROP_GROWTH, 0, pos)
-            }
-            LevelEvent::SoundPlayJukeboxSong { record_id } => {
-                // Play jukebox song - send sound and display "Now playing" text
-                play_jukebox_song(session, *record_id, packet.x, packet.y, packet.z, packet.broadcast);
-                return;
-            }
-            LevelEvent::SoundStopJukeboxSong => {
-                // Stop the jukebox sound
-                stop_jukebox_song(session, packet.x, packet.y, packet.z);
-                return;
-            }
-            LevelEvent::ParticlesDragonBlockBreak => {
-                (level_events::PARTICLE_DRAGON_DESTROY_BLOCK, 0, pos)
-            }
-            LevelEvent::AnimationSpawnCobweb => {
-                (level_events::ANIMATION_SPAWN_COBWEB, 0, pos)
-            }
-            LevelEvent::AnimationVaultActivate => {
-                (level_events::ANIMATION_VAULT_ACTIVATE, 0, pos)
-            }
-            LevelEvent::AnimationVaultDeactivate => {
-                (level_events::ANIMATION_VAULT_DEACTIVATE, 0, pos)
-            }
-            LevelEvent::AnimationVaultEjectItem => {
-                (level_events::ANIMATION_VAULT_EJECT_ITEM, 0, pos)
-            }
-            LevelEvent::AnimationTrialSpawnerEjectItem => {
-                (level_events::PARTICLE_TRIAL_SPAWNER_EJECTING, 0, pos)
-            }
-            LevelEvent::ParticlesTrialSpawnerDetectPlayer { detected_players } => {
-                // Position adjustment to match Java
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
-                (level_events::PARTICLE_TRIAL_SPAWNER_DETECTION, *detected_players, adjusted)
-            }
-            LevelEvent::ParticlesTrialSpawnerDetectPlayerOminous { detected_players } => {
-                // Ominous detection
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
-                // Spawn ominous particles since Bedrock has a bug with this
-                spawn_ominous_trial_spawner_particles(session, pos);
-                (level_events::PARTICLE_TRIAL_SPAWNER_DETECTION_CHARGED, *detected_players, adjusted)
-            }
-            LevelEvent::ParticlesTrialSpawnerBecomeOminous => {
-                let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.5, pos.z - 0.5);
-                // Spawn ominous particles since Bedrock has a bug with this
-                spawn_ominous_trial_spawner_particles(session, pos);
-                (level_events::PARTICLE_TRIAL_SPAWNER_BECOME_CHARGED, 0, adjusted)
-            }
-            LevelEvent::ParticlesTrialSpawnerSpawnMobAt { is_ominous } => {
-                // 0 = orange flames, 1 = blue flames for ominous
-                let data = if *is_ominous { 1 } else { 0 };
-                (level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING, data, pos)
-            }
-            LevelEvent::ParticlesTrialSpawnerSpawn { is_ominous } => {
-                // Play spawn sound with random pitch
-                let pitch = 0.8 + (rand::random::<f32>() * 0.3);
-                play_sound_with_pitch(session, "trial_spawner.spawn_mob", pos, 1.0, pitch);
-                let data = if *is_ominous { 1 } else { 0 };
-                (level_events::PARTICLE_TRIAL_SPAWNER_SPAWNING, data, pos)
-            }
-            LevelEvent::ParticlesTrialSpawnerSpawnItem => {
-                (level_events::PARTICLE_TRIAL_SPAWNER_EJECTING, 0, pos)
-            }
-            LevelEvent::ParticlesBrushComplete => {
-                // Play brush completed sound event
-                play_sound_event(session, sound_events::BRUSH_COMPLETED, pos);
-                // Use particle effect - brush dust
-                (level_events::PARTICLE_CROP_GROWTH, 0, pos) // Approximate with crop growth particles
-            }
-            LevelEvent::ParticlesDragonFireballSplash { has_sound } => {
-                // Dragon fireball splash effect
-                // Play explosion sound if has_sound is true
-                if *has_sound {
-                    play_sound_event(session, sound_events::EXPLODE, pos);
-                }
-                // Use eye of ender death effect as approximation
-                (level_events::PARTICLE_EYE_OF_ENDER_DEATH, 0, pos)
-            }
-            LevelEvent::ParticlesSculkCharge { charge, facing } => {
-                let (x, y, z) = (packet.x, packet.y, packet.z);
-
-                let position = [("x", Value::Int(x)), ("y", Value::Int(y)), ("z", Value::Int(z))];
-                if *charge > 0 {
-                    let charge = [("charge", Value::Short(*charge as i16)), ("facing", Value::Short(*facing))];
-                    send_generic(session, level_events::SCULK_CHARGE, position.into_iter().chain(charge));
-                } else {
-                    send_generic(session, level_events::SCULK_CHARGE_POP, position);
-                }
-                return;
-            }
-            LevelEvent::ParticlesSculkShriek => {
-                let (x, y, z) = (packet.x, packet.y, packet.z);
-                let origin = [("originX", Value::Int(x)), ("originY", Value::Int(y)), ("originZ", Value::Int(z))];
-                send_generic(session, level_events::PARTICLE_SCULK_SHRIEK, origin);
-                play_sound_event(session, sound_events::SCULK_SHRIEKER_SHRIEK, pos);
-                return;
-            }
-            LevelEvent::Unknown { event_id, data } => {
-                tracing::debug!("Unknown level event {} with data {}", event_id, data);
-                return;
-            }
+        let Some(event) = LevelEventType::from_id(packet.event_id) else {
+            return;
         };
-
-        let level_event = LevelEventPacket {
-            event_type: event_id,
-            position: adjusted_pos,
-            data: event_data,
-        };
-
-        session.send_packet(&level_event);
-    }
-}
-
-/// Play a sound event at a position
-fn play_sound_event(session: &GeyserSession, sound: u32, pos: Vector3f) {
-    let sound_packet = LevelSoundEventPacket {
-        sound,
-        position: pos,
-        extra_data: -1,
-        identifier: String::new(),
-        baby_sound: false,
-        relative_volume_disabled: false,
-        entity_unique_id: 0,
-        fire_at_position: None,
-    };
-    session.send_packet(&sound_packet);
-}
-
-/// Convert Java smoke direction to Bedrock format
-fn smoke_direction_to_bedrock(direction: i32, pos: Vector3f) -> (i32, Vector3f) {
-    match direction {
-        0 => (4, Vector3f::new(pos.x, pos.y - 0.9, pos.z)),        // Down
-        1 => (4, Vector3f::new(pos.x, pos.y + 0.5, pos.z)),        // Up
-        2 => (1, Vector3f::new(pos.x, pos.y - 0.2, pos.z - 0.7)),  // North
-        3 => (7, Vector3f::new(pos.x, pos.y - 0.2, pos.z + 0.7)),  // South
-        4 => (3, Vector3f::new(pos.x - 0.7, pos.y - 0.2, pos.z)),  // West
-        5 => (5, Vector3f::new(pos.x + 0.7, pos.y - 0.2, pos.z)),  // East
-        _ => (4, pos),
-    }
-}
-
-/// Sends an event that has its details as NBT
-fn send_generic(session: &GeyserSession, event: i32, tag: impl IntoIterator<Item = (&'static str, Value)>) {
-    let tag = Value::Compound(tag.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
-    match nbtx::to_net_bytes(&tag) {
-        Ok(tag) => {
-            session.send_packet(&LevelEventGenericPacket::new(event).with_tag(tag));
+        let pos = add(block_corner(&packet), 0.5, 0.5, 0.5);
+        // Every record has its own sound on Bedrock
+        if event == LevelEventType::SOUND_PLAY_JUKEBOX_SONG {
+            play_jukebox_song(session, &packet, pos);
+        } else if let Some(sound) = sound_level_event(event) {
+            sound.translate(session, &packet);
+        } else if let Some(effect) = translate_effect(session, event, &packet, pos) {
+            // Bedrock versions without the particle don't get it
+            if let Some(id) = effect.event.id_for_protocol(session.protocol_version()) {
+                session.send_packet(&LevelEventPacket::new(id, effect.position, effect.data));
+            }
         }
-        Err(error) => tracing::error!("Failed to write the NBT of level event {event}: {error}"),
     }
 }
 
-impl JavaLevelEventTranslator {
-    pub fn new() -> Self {
-        Self
-    }
+struct Effect {
+    event: ParticleEventType,
+    position: Vector3f,
+    data: i32,
 }
 
-impl Default for JavaLevelEventTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// Play jukebox song at a position
-///
-/// Sends a PlaySoundPacket and a "Now Playing" text popup to the client.
-/// Uses the jukebox song registry to look up the sound event and description.
-fn play_jukebox_song(
+/// Sends the sound of an event, and returns the effect that is left to send
+fn translate_effect(
     session: &GeyserSession,
-    record_id: i32,
-    x: i32,
-    y: i32,
-    z: i32,
-    _broadcast: bool,
-) {
-    let pos_x = x as f32 + 0.5;
-    let pos_y = y as f32 + 0.5;
-    let pos_z = z as f32 + 0.5;
+    event: LevelEventType,
+    packet: &ClientboundLevelEventPacket,
+    pos: Vector3f,
+) -> Option<Effect> {
+    use LevelEventType as Java;
 
-    // Look up the jukebox song from the registry
-    let registry_cache = session.registry_cache();
-    let cache = registry_cache.read();
-    let jukebox_song = cache.jukebox_song_by_id(record_id);
-
-    let (sound_name, song_description) = if let Some(song) = jukebox_song {
-        // Use registry data to get the sound and description
-        // Convert sound event to Bedrock format (minecraft:music_disc.cat -> record.cat)
-        let bedrock_sound = translate_jukebox_sound(&song.sound_event);
-        let description = if song.description.is_empty() {
-            // Fallback to sound event name if no description
-            song.sound_event.clone()
-        } else {
-            song.description.clone()
-        };
-        (bedrock_sound, description)
-    } else {
-        // Fallback to hardcoded mappings for unknown registry IDs
-        tracing::debug!("Unknown jukebox record_id: {}, using fallback", record_id);
-        let (sound, desc) = fallback_jukebox_data(record_id);
-        (sound.to_string(), desc.to_string())
+    let data = packet.data;
+    let effect = |event, position, data| {
+        Some(Effect { event: ParticleEventType::LevelEvent(event), position, data })
+    };
+    let particle = |particle| {
+        Some(Effect { event: ParticleEventType::Particle(particle), position: pos, data: 0 })
+    };
+    let sound = |sound| {
+        session.send_packet(&block_sound(sound, pos));
     };
 
-    // Drop the registry cache lock before sending packets
-    drop(cache);
+    match event {
+        Java::PARTICLES_AND_SOUND_BRUSH_BLOCK_COMPLETE => {
+            play_sound_event(session, sound_events::BRUSH_COMPLETED, pos);
+            particle(ParticleType::BrushDust)
+        }
+        Java::COMPOSTER_FILL => {
+            sound(if data > 0 {
+                sound_events::COMPOSTER_FILL_LAYER
+            } else {
+                sound_events::COMPOSTER_FILL
+            });
+            effect(LevelEvent::ParticleCropGrowth, pos, 0)
+        }
+        Java::LAVA_FIZZ => {
+            sound(sound_events::EXTINGUISH_FIRE);
+            effect(LevelEvent::ParticleEvaporate, add(pos, -0.5, 0.7, -0.5), 0)
+        }
+        Java::REDSTONE_TORCH_BURNOUT => {
+            sound(sound_events::EXTINGUISH_FIRE);
+            effect(LevelEvent::ParticleEvaporate, add(pos, -0.5, 0.0, -0.5), 0)
+        }
+        Java::END_PORTAL_FRAME_FILL => {
+            sound(sound_events::BLOCK_END_PORTAL_FRAME_FILL);
+            effect(LevelEvent::ParticleEvaporate, add(pos, -0.5, 0.3125, -0.5), 0)
+        }
+        Java::PARTICLES_SHOOT_SMOKE | Java::PARTICLES_SHOOT_WHITE_SMOKE => {
+            // The remainder is the direction: down, up, north, south, west, east
+            let (smoke, x, y, z) = match (data % 6).abs() {
+                0 => (4, 0.0, -0.9, 0.0),
+                1 => (4, 0.0, 0.5, 0.0),
+                2 => (1, 0.0, -0.2, -0.7),
+                3 => (7, 0.0, -0.2, 0.7),
+                4 => (3, -0.7, -0.2, 0.0),
+                _ => (5, 0.7, -0.2, 0.0),
+            };
+            let kind = if event == Java::PARTICLES_SHOOT_SMOKE {
+                LevelEvent::ParticleShoot
+            } else {
+                LevelEvent::ParticleShootWhiteSmoke
+            };
+            effect(kind, add(pos, x, y, z), smoke)
+        }
+        Java::PARTICLES_DESTROY_BLOCK => {
+            effect(LevelEvent::ParticleDestroyBlock, pos, session.bedrock_block_id(data) as i32)
+        }
+        Java::PARTICLES_SPELL_POTION_SPLASH | Java::PARTICLES_INSTANT_POTION_SPLASH => {
+            sound(sound_events::GLASS);
+            effect(LevelEvent::ParticlePotionSplash, add(pos, 0.0, -0.5, 0.0), data)
+        }
+        Java::PARTICLES_EYE_OF_ENDER_DEATH => effect(LevelEvent::ParticleEyeOfEnderDeath, pos, 0),
+        Java::PARTICLES_MOBBLOCK_SPAWN => effect(LevelEvent::ParticleMobBlockSpawn, pos, 0),
+        Java::PARTICLES_AND_SOUND_PLANT_GROWTH => effect(LevelEvent::ParticleCropGrowth, pos, data),
+        // Both are small green sparkles
+        Java::PARTICLES_EGG_CRACK => particle(ParticleType::VillagerHappy),
+        Java::PARTICLES_DRAGON_FIREBALL_SPLASH => {
+            if data == 1 {
+                sound(sound_events::EXPLODE);
+            }
+            effect(LevelEvent::ParticleEyeOfEnderDeath, pos, 0)
+        }
+        Java::PARTICLES_DRAGON_BLOCK_BREAK => particle(ParticleType::DragonDestroyBlock),
+        Java::PARTICLES_WATER_EVAPORATING => {
+            effect(LevelEvent::ParticleEvaporateWater, add(pos, -0.5, 0.5, -0.5), 0)
+        }
+        Java::ANIMATION_END_GATEWAY_SPAWN => {
+            sound(sound_events::EXPLODE);
+            effect(LevelEvent::ParticleExplosion, pos, 0)
+        }
+        Java::ANIMATION_SPAWN_COBWEB => effect(LevelEvent::AnimationSpawnCobweb, pos, 0),
+        Java::ANIMATION_VAULT_ACTIVATE => effect(LevelEvent::AnimationVaultActivate, pos, 0),
+        Java::ANIMATION_VAULT_DEACTIVATE => effect(LevelEvent::AnimationVaultDeactivate, pos, 0),
+        Java::ANIMATION_VAULT_EJECT_ITEM => effect(LevelEvent::AnimationVaultEjectItem, pos, 0),
+        Java::ANIMATION_TRIAL_SPAWNER_EJECT_ITEM => {
+            send_trial_spawner_sound(session, "trial_spawner.eject_item", pos);
+            None
+        }
+        Java::DRIPSTONE_DRIP => effect(LevelEvent::ParticleDripstoneDrip, pos, 0),
+        Java::PARTICLES_ELECTRIC_SPARK => effect(LevelEvent::ParticleElectricSpark, pos, 0),
+        Java::PARTICLES_AND_SOUND_WAX_ON => effect(LevelEvent::ParticleWaxOn, pos, 0),
+        Java::PARTICLES_WAX_OFF => effect(LevelEvent::ParticleWaxOff, pos, 0),
+        Java::PARTICLES_SCRAPE => effect(LevelEvent::ParticleScrape, pos, 0),
+        Java::PARTICLES_SCULK_CHARGE => {
+            session.send_packet(&sculk_charge(packet));
+            None
+        }
+        Java::PARTICLES_SCULK_SHRIEK => {
+            let tag = block_position(packet, ["originX", "originY", "originZ"]);
+            session.send_packet(
+                &LevelEventGenericPacket::new(LevelEvent::ParticleSculkShriek.id()).with_tag(tag),
+            );
+            session.send_packet(&block_sound(
+                sound_events::SCULK_SHRIEKER_SHRIEK,
+                block_corner(packet),
+            ));
+            None
+        }
+        // Bedrock's own server uses y - 0.5, but this is where Java shows it
+        Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER => {
+            effect(LevelEvent::ParticleTrialSpawnerDetection, add(pos, -0.5, -0.75, -0.5), data)
+        }
+        Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER_OMINOUS => {
+            send_ominous_trial_spawner_particles(session, pos);
+            effect(LevelEvent::ParticleTrialSpawnerDetectionCharged, add(pos, -0.5, -0.75, -0.5), 0)
+        }
+        Java::PARTICLES_TRIAL_SPAWNER_BECOME_OMINOUS => {
+            send_ominous_trial_spawner_particles(session, pos);
+            effect(LevelEvent::ParticleTrialSpawnerBecomeCharged, add(pos, -0.5, -0.5, -0.5), 0)
+        }
+        // The data is 0 for orange flames, and 1 for the blue ones of ominous spawners
+        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_MOB_AT => {
+            effect(LevelEvent::ParticleTrialSpawnerSpawning, pos, data)
+        }
+        Java::PARTICLES_TRIAL_SPAWNER_SPAWN => {
+            send_trial_spawner_sound(session, "trial_spawner.spawn_mob", pos);
+            effect(LevelEvent::ParticleTrialSpawnerSpawning, pos, data)
+        }
+        Java::PARTICLES_TRIAL_SPAWNER_SPAWN_ITEM => {
+            effect(LevelEvent::ParticleTrialSpawnerEjecting, pos, 0)
+        }
+        Java::SOUND_STOP_JUKEBOX_SONG => {
+            match session.world_cache().remove_active_record(packet.x, packet.y, packet.z) {
+                Some(custom_record) => {
+                    session.send_packet(&StopSoundPacket::stop_sound(custom_record));
+                }
+                None => sound(sound_events::STOP_RECORD),
+            }
+            None
+        }
+        _ => {
+            tracing::debug!("Unhandled level event: {event:?}");
+            None
+        }
+    }
+}
 
-    // Store the active record in the world cache so we can stop it later
-    session.world_cache().add_active_record(x, y, z, sound_name.clone());
-
-    // Send the sound - new packet uses world coordinates directly
-    let sound_packet = PlaySoundPacket {
-        sound: sound_name.clone(),
-        position: Vector3f::new(pos_x, pos_y, pos_z),
-        volume: 4.0, // Jukeboxes have large volume range
-        pitch: 1.0,
-        loop_count: 0,
-        server_sound_handle: None,
+fn play_jukebox_song(session: &GeyserSession, packet: &ClientboundLevelEventPacket, pos: Vector3f) {
+    let song = session.registry_cache().read().jukebox_song_by_id(packet.data).cloned();
+    let Some(song) = song else {
+        return;
     };
-
-    session.send_packet(&sound_packet);
-
-    // Send "Now Playing" text packet
-    let text_packet = TextPacket {
+    let sound = SoundRegistries::sounds()
+        .get(&song.sound_event.replace("minecraft:", ""))
+        .and_then(|mapping| to_sound_event(mapping.bedrock.as_deref()?));
+    match sound {
+        // Parrots dance to these
+        Some(sound) => {
+            session.send_packet(&LevelSoundEventPacket {
+                relative_volume_disabled: packet.broadcast,
+                ..block_sound(sound, pos)
+            });
+        }
+        None => {
+            let sound = translate_play_sound(&song.sound_event);
+            session.send_packet(&PlaySoundPacket::new(sound.clone(), pos, 4.0, 1.0));
+            // To stop it when the record is taken out
+            session.world_cache().add_active_record(packet.x, packet.y, packet.z, sound);
+        }
+    }
+    session.send_packet(&TextPacket {
         text_type: TextType::JukeboxPopup,
         needs_translation: true,
         message: "record.nowPlaying".to_string(),
-        parameters: vec![song_description.clone()],
+        parameters: vec![song.description],
         ..Default::default()
-    };
-
-    session.send_packet(&text_packet);
-
-    tracing::debug!(
-        "Playing jukebox song '{}' ({}) at ({}, {}, {})",
-        sound_name, song_description, x, y, z
-    );
+    });
 }
 
-/// Translate Java sound event to Bedrock record sound name
-///
-/// Java uses "minecraft:music_disc.13", Bedrock uses "record.13"
-fn translate_jukebox_sound(java_sound: &str) -> String {
-    // Remove minecraft: prefix if present
-    let sound = java_sound.strip_prefix("minecraft:").unwrap_or(java_sound);
-
-    // Convert music_disc.X to record.X
-    if let Some(disc_name) = sound.strip_prefix("music_disc.") {
-        return format!("record.{}", disc_name);
+/// The upper bits of the data are the charge, the lower six the faces of the block
+fn sculk_charge(packet: &ClientboundLevelEventPacket) -> LevelEventGenericPacket {
+    let charge = packet.data >> 6;
+    let mut tag = block_position(packet, ["x", "y", "z"]);
+    if charge <= 0 {
+        return LevelEventGenericPacket::new(LevelEvent::SculkChargePop.id()).with_tag(tag);
     }
-
-    // Fallback: try to use as-is with record. prefix
-    format!("record.{}", sound)
+    // The Bedrock bit of down, up, north, south, west and east
+    let facing = [0, 1, 4, 2, 3, 5]
+        .into_iter()
+        .enumerate()
+        .filter(|(java, _)| packet.data >> java & 1 != 0)
+        .fold(0, |facing, (_, bedrock)| facing | 1 << bedrock);
+    tag.insert("charge".to_string(), Value::Short(charge as i16));
+    tag.insert("facing".to_string(), Value::Short(facing));
+    LevelEventGenericPacket::new(LevelEvent::SculkCharge.id()).with_tag(tag)
 }
 
-/// Fallback jukebox data for unknown registry IDs
-fn fallback_jukebox_data(record_id: i32) -> (&'static str, &'static str) {
-    match record_id {
-        0 => ("record.13", "C418 - 13"),
-        1 => ("record.cat", "C418 - cat"),
-        2 => ("record.blocks", "C418 - blocks"),
-        3 => ("record.chirp", "C418 - chirp"),
-        4 => ("record.far", "C418 - far"),
-        5 => ("record.mall", "C418 - mall"),
-        6 => ("record.mellohi", "C418 - mellohi"),
-        7 => ("record.stal", "C418 - stal"),
-        8 => ("record.strad", "C418 - strad"),
-        9 => ("record.ward", "C418 - ward"),
-        10 => ("record.11", "C418 - 11"),
-        11 => ("record.wait", "C418 - wait"),
-        12 => ("record.otherside", "Lena Raine - otherside"),
-        13 => ("record.5", "Samuel Åberg - 5"),
-        14 => ("record.pigstep", "Lena Raine - Pigstep"),
-        15 => ("record.relic", "Aaron Cherof - Relic"),
-        16 => ("record.creator", "Lena Raine - Creator"),
-        17 => ("record.creator_music_box", "Lena Raine - Creator (Music Box)"),
-        18 => ("record.precipice", "Aaron Cherof - Precipice"),
-        _ => ("record.13", "Unknown Record"),
-    }
+fn block_position(packet: &ClientboundLevelEventPacket, keys: [&str; 3]) -> HashMap<String, Value> {
+    let values = [packet.x, packet.y, packet.z].map(Value::Int);
+    keys.map(str::to_string).into_iter().zip(values).collect()
 }
 
-/// Stop jukebox song at a position
-fn stop_jukebox_song(session: &GeyserSession, x: i32, y: i32, z: i32) {
-    // Get and remove the active record
-    if let Some(sound_name) = session.world_cache().remove_active_record(x, y, z) {
-        let stop_packet = StopSoundPacket::stop_sound(sound_name.clone());
-        session.send_packet(&stop_packet);
-        tracing::debug!("Stopped jukebox sound '{}' at ({}, {}, {})", sound_name, x, y, z);
-    } else {
-        // If we don't have a tracked record, try stopping all record sounds
-        tracing::debug!("No active record found at ({}, {}, {}), attempting generic stop", x, y, z);
-
-        // Stop all common record sounds
-        for sound in &["record.13", "record.cat", "record.blocks", "record.chirp",
-                       "record.far", "record.mall", "record.mellohi", "record.stal",
-                       "record.strad", "record.ward", "record.11", "record.wait",
-                       "record.otherside", "record.5", "record.pigstep", "record.relic",
-                       "record.creator", "record.creator_music_box", "record.precipice"] {
-            let stop_packet = StopSoundPacket::stop_sound(*sound);
-            session.send_packet(&stop_packet);
-        }
-    }
+fn block_corner(packet: &ClientboundLevelEventPacket) -> Vector3f {
+    Vector3f::new(packet.x as f32, packet.y as f32, packet.z as f32)
 }
 
-/// Play a sound with custom volume and pitch
-fn play_sound_with_pitch(session: &GeyserSession, sound: &str, pos: Vector3f, volume: f32, pitch: f32) {
-    let sound_packet = PlaySoundPacket {
-        sound: sound.to_string(),
-        position: pos,
-        volume,
-        pitch,
-        loop_count: 0,
-        server_sound_handle: None,
-    };
-    session.send_packet(&sound_packet);
+fn add(pos: Vector3f, x: f32, y: f32, z: f32) -> Vector3f {
+    Vector3f::new(pos.x + x, pos.y + y, pos.z + z)
 }
 
-/// Spawn ominous trial spawner particles
-///
-/// This is needed because Bedrock has a bug where the particles don't spawn
-/// for ominous trial spawner detection. See MCPE-181465.
-fn spawn_ominous_trial_spawner_particles(session: &GeyserSession, pos: Vector3f) {
-    use bedrock_protocol_rs::packet::SpawnParticleEffectPacket;
+fn block_sound(sound: u32, pos: Vector3f) -> LevelSoundEventPacket {
+    LevelSoundEventPacket::new(sound, pos).with_identifier("").with_extra_data(-1)
+}
 
-    // Get dimension ID from session (0=overworld, 1=nether, 2=end)
-    let dimension_id = session.bedrock_dimension() as u8;
+fn send_trial_spawner_sound(session: &GeyserSession, sound: &str, pos: Vector3f) {
+    let pitch = 0.8 + rand::random::<f32>() * 0.3;
+    session.send_packet(&PlaySoundPacket::new(sound, pos, 1.0, pitch));
+}
 
-    let adjusted = Vector3f::new(pos.x - 0.5, pos.y - 0.75, pos.z - 0.5);
-
-    let particle_packet = SpawnParticleEffectPacket {
-        dimension_id,
-        unique_entity_id: -1,
-        position: adjusted,
-        identifier: "minecraft:trial_spawner_detection_ominous".to_string(),
-        molang_variables_json: None,
-    };
-
-    session.send_packet(&particle_packet);
+/// Bedrock only plays the sound for ominous trial spawners, see
+/// https://bugs.mojang.com/browse/MCPE-181465
+fn send_ominous_trial_spawner_particles(session: &GeyserSession, pos: Vector3f) {
+    session.send_packet(&SpawnParticleEffectPacket::new(
+        session.bedrock_dimension() as u8,
+        add(pos, -0.5, -0.75, -0.5),
+        "minecraft:trial_spawner_detection_ominous",
+    ));
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use bedrock_protocol_rs::packet::VersionedPacket;
 
-    #[test]
-    fn test_smoke_direction() {
-        let pos = Vector3f::new(0.0, 0.0, 0.0);
-        let (data, _) = smoke_direction_to_bedrock(0, pos); // Down
-        assert_eq!(data, 4);
+    use super::*;
+    use crate::level::JukeboxSong;
+
+    fn send<P: VersionedPacket>(session: &GeyserSession, event: LevelEventType, data: i32) -> Vec<P> {
+        SoundRegistries::load();
+        let packet = ClientboundLevelEventPacket {
+            event_id: event as i32,
+            x: 1,
+            y: 2,
+            z: 3,
+            data,
+            broadcast: true,
+        };
+        JavaLevelEventTranslator.translate(session, packet);
+        session.take_sent()
     }
 
-    #[test]
-    fn test_packet_creation() {
-        // Create packet with raw event_id (2001 = ParticlesDestroyBlock)
-        let packet = ClientboundLevelEventPacket {
-            event_id: 2001,
-            x: 100,
-            y: 64,
-            z: 200,
-            data: 1, // block_state
-            broadcast: false,
-        };
+    #[tokio::test]
+    async fn effects_have_the_type_place_and_data_of_java() {
+        use LevelEventType as Java;
 
-        assert_eq!(packet.x, 100);
-
-        // Parse and verify event
-        let event = LevelEvent::from_id_and_data(packet.event_id, packet.data);
-        if let LevelEvent::ParticlesDestroyBlock { block_state } = event {
-            assert_eq!(block_state, 1);
-        } else {
-            panic!("Expected ParticlesDestroyBlock");
+        let session = GeyserSession::for_test().await;
+        let version = session.protocol_version();
+        let bedrock = |event: LevelEvent| event.id();
+        let particle = |particle: ParticleType| 0x4000 + particle.id(version).unwrap();
+        for (event, data, id, position, bedrock_data) in [
+            (Java::COMPOSTER_FILL, 1, bedrock(LevelEvent::ParticleCropGrowth), (1.5, 2.5, 3.5), 0),
+            (Java::LAVA_FIZZ, 0, bedrock(LevelEvent::ParticleEvaporate), (1.0, 3.2, 3.0), 0),
+            (Java::REDSTONE_TORCH_BURNOUT, 0, bedrock(LevelEvent::ParticleEvaporate), (1.0, 2.5, 3.0), 0),
+            (Java::PARTICLES_SHOOT_SMOKE, 3, bedrock(LevelEvent::ParticleShoot), (1.5, 2.3, 4.2), 7),
+            (Java::PARTICLES_SHOOT_WHITE_SMOKE, -4, bedrock(LevelEvent::ParticleShootWhiteSmoke), (0.8, 2.3, 3.5), 3),
+            (Java::PARTICLES_SPELL_POTION_SPLASH, 0xABCD, bedrock(LevelEvent::ParticlePotionSplash), (1.5, 2.0, 3.5), 0xABCD),
+            (Java::PARTICLES_AND_SOUND_PLANT_GROWTH, 15, bedrock(LevelEvent::ParticleCropGrowth), (1.5, 2.5, 3.5), 15),
+            (Java::PARTICLES_EGG_CRACK, 0, particle(ParticleType::VillagerHappy), (1.5, 2.5, 3.5), 0),
+            (Java::PARTICLES_DRAGON_BLOCK_BREAK, 0, particle(ParticleType::DragonDestroyBlock), (1.5, 2.5, 3.5), 0),
+            (Java::PARTICLES_AND_SOUND_BRUSH_BLOCK_COMPLETE, 9, particle(ParticleType::BrushDust), (1.5, 2.5, 3.5), 0),
+            (Java::PARTICLES_AND_SOUND_WAX_ON, 0, 2030, (1.5, 2.5, 3.5), 0),
+            (Java::ANIMATION_VAULT_ACTIVATE, 0, 9811, (1.5, 2.5, 3.5), 0),
+            (Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER, 2, 3611, (1.0, 1.75, 3.0), 2),
+            (Java::PARTICLES_TRIAL_SPAWNER_DETECT_PLAYER_OMINOUS, 2, 3615, (1.0, 1.75, 3.0), 0),
+            (Java::PARTICLES_TRIAL_SPAWNER_BECOME_OMINOUS, 1, 3616, (1.0, 2.0, 3.0), 0),
+            (Java::PARTICLES_TRIAL_SPAWNER_SPAWN, 1, 3612, (1.5, 2.5, 3.5), 1),
+        ] {
+            let sent: Vec<LevelEventPacket> = send(&session, event, data);
+            assert_eq!(sent.len(), 1, "{event:?}");
+            let LevelEventPacket { event_type, position: at, data } = &sent[0];
+            assert_eq!((*event_type, *data), (id, bedrock_data), "{event:?}");
+            let distance = (at.x - position.0).abs() + (at.y - position.1).abs() + (at.z - position.2).abs();
+            assert!(distance < 0.001, "{event:?} is at {at:?}");
         }
     }
 
-    #[test]
-    fn test_event_parsing() {
-        // Test various event IDs
-        assert!(matches!(
-            LevelEvent::from_id_and_data(1010, 5),
-            LevelEvent::SoundPlayJukeboxSong { record_id: 5 }
-        ));
-        assert!(matches!(
-            LevelEvent::from_id_and_data(1011, 0),
-            LevelEvent::SoundStopJukeboxSong
-        ));
-        assert!(matches!(
-            LevelEvent::from_id_and_data(3000, 0),
-            LevelEvent::AnimationEndGatewaySpawn
-        ));
+    #[tokio::test]
+    async fn effects_have_the_sound_of_java() {
+        use LevelEventType as Java;
+
+        let session = GeyserSession::for_test().await;
+        for (event, data, sound) in [
+            (Java::COMPOSTER_FILL, 0, Some(sound_events::COMPOSTER_FILL)),
+            (Java::COMPOSTER_FILL, 1, Some(sound_events::COMPOSTER_FILL_LAYER)),
+            (Java::LAVA_FIZZ, 0, Some(sound_events::EXTINGUISH_FIRE)),
+            (Java::PARTICLES_INSTANT_POTION_SPLASH, 0, Some(sound_events::GLASS)),
+            (Java::PARTICLES_DRAGON_FIREBALL_SPLASH, 0, None),
+            (Java::PARTICLES_DRAGON_FIREBALL_SPLASH, 1, Some(sound_events::EXPLODE)),
+            (Java::PARTICLES_SCULK_SHRIEK, 0, Some(sound_events::SCULK_SHRIEKER_SHRIEK)),
+            (Java::SOUND_STOP_JUKEBOX_SONG, 0, Some(sound_events::STOP_RECORD)),
+            // One of effects.json
+            (Java::SOUND_BAT_LIFTOFF, 0, Some(sound_events::TAKEOFF)),
+        ] {
+            let sent: Vec<LevelSoundEventPacket> = send(&session, event, data);
+            assert_eq!(sent.first().map(|sent| sent.sound), sound, "{event:?}");
+        }
+        let sent: Vec<PlaySoundPacket> = send(&session, Java::ANIMATION_TRIAL_SPAWNER_EJECT_ITEM, 0);
+        assert_eq!(sent[0].sound, "trial_spawner.eject_item");
+        assert!((0.8..=1.1).contains(&sent[0].pitch));
+    }
+
+    #[tokio::test]
+    async fn sculk_spreads_on_the_faces_of_the_block() {
+        let session = GeyserSession::for_test().await;
+        // Up and north
+        let data = 5 << 6 | 1 << 1 | 1 << 2;
+        let sent: Vec<LevelEventGenericPacket> =
+            send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, data);
+        assert_eq!(sent[0].event_type, LevelEvent::SculkCharge.id());
+        assert_eq!(sent[0].tag["y"], Value::Int(2));
+        assert_eq!(sent[0].tag["charge"], Value::Short(5));
+        assert_eq!(sent[0].tag["facing"], Value::Short(1 << 1 | 1 << 4));
+
+        let sent: Vec<LevelEventGenericPacket> =
+            send(&session, LevelEventType::PARTICLES_SCULK_CHARGE, 3);
+        assert_eq!(sent[0].event_type, LevelEvent::SculkChargePop.id());
+        assert_eq!(sent[0].tag.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn records_play_until_they_are_taken_out() {
+        let session = GeyserSession::for_test().await;
+        let song = |sound: &str| JukeboxSong::new(sound.to_string(), "A song".to_string());
+        session.registry_cache().write().load_jukebox_songs(vec![
+            ("minecraft:cat".to_string(), 0, song("minecraft:music_disc.cat")),
+            ("custom:song".to_string(), 1, song("custom:song")),
+        ]);
+        let play = LevelEventType::SOUND_PLAY_JUKEBOX_SONG;
+        let stop = LevelEventType::SOUND_STOP_JUKEBOX_SONG;
+
+        let sent: Vec<LevelSoundEventPacket> = send(&session, play, 0);
+        assert_eq!(sent[0].sound, sound_events::RECORD_CAT);
+        assert!(sent[0].relative_volume_disabled);
+        let sent: Vec<TextPacket> = send(&session, play, 0);
+        assert_eq!((sent[0].text_type, sent[0].needs_translation), (TextType::JukeboxPopup, true));
+        assert_eq!((sent[0].message.as_str(), &sent[0].parameters[0][..]), ("record.nowPlaying", "A song"));
+
+        let sent: Vec<PlaySoundPacket> = send(&session, play, 1);
+        assert_eq!((sent[0].sound.as_str(), sent[0].volume), ("custom:song", 4.0));
+        let sent: Vec<StopSoundPacket> = send(&session, stop, 0);
+        assert_eq!(sent[0].sound_name, "custom:song");
+        // Nothing is known about the next one, so it is a record of the game
+        session.take_sent::<LevelSoundEventPacket>();
+        assert_eq!(send::<LevelSoundEventPacket>(&session, stop, 0).len(), 1);
+
+        session.take_sent::<TextPacket>();
+        assert!(send::<TextPacket>(&session, play, 77).is_empty());
     }
 }

@@ -1,42 +1,20 @@
-//! Java set action bar text translator
+//! Shows a text above the hotbar
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/title/JavaSetActionBarTextTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/title/JavaSetActionBarTextTranslator.java
-//!
-//! Handles action bar text display on the Bedrock client.
 
-use bedrock_protocol_rs::packet::{SetTitlePacket, TitleType};
+use bedrock_protocol_rs::packet::SetTitlePacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundSetActionBarTextPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
 
-/// Translates Java action bar text packets
-///
-/// Sends a SetTitlePacket with Type.Actionbar to the Bedrock client.
 pub struct JavaSetActionBarTextTranslator;
 
 impl PacketTranslator<ClientboundSetActionBarTextPacket> for JavaSetActionBarTextTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetActionBarTextPacket) {
-        // Convert the message text
-        let text = if packet.text.is_empty() {
-            " ".to_string() // Space for empty text
-        } else {
-            convert_message(&packet.text, &session.locale())
-        };
-
-        let title_packet = SetTitlePacket {
-            title_type: TitleType::Actionbar,
-            text: text.clone(),
-            fade_in_time: 0,
-            stay_time: 0,
-            fade_out_time: 0,
-            xuid: String::new(),
-            platform_online_id: String::new(),
-            filtered_title_text: text,
-        };
-
-        session.send_packet(&title_packet);
+        let text = convert_message(&packet.text, &session.locale());
+        session.send_packet(&SetTitlePacket::actionbar(text));
     }
 }

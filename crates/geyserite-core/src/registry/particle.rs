@@ -93,89 +93,11 @@ impl ParticleRegistries {
     }
 }
 
-/// Resolves the same `eventType` domain as Java's
-/// `ParticleTypesRegistryLoader`: Bedrock `ParticleType` first, then
-/// `LevelEvent`. The resource file is part of the protocol contract, so an
-/// unknown value is rejected at registry load rather than carried as an
-/// unvalidated string.
+/// A `ParticleType` of Bedrock or else a `LevelEvent`, as in Java's `ParticleTypesRegistryLoader`
 fn bedrock_event_type(name: &str) -> Option<ParticleEventType> {
-    use BedrockParticleType as Particle;
-    use LevelEvent as Event;
-
-    let particle = match name {
-        "BLUE_FLAME" => Particle::BlueFlame,
-        "BUBBLE" => Particle::Bubble,
-        "BUBBLE_COLUMN_DOWN" => Particle::BubbleColumnDown,
-        "BUBBLE_COLUMN_UP" => Particle::BubbleColumnUp,
-        "CAMPFIRE_SMOKE" => Particle::CampfireSmoke,
-        "CHERRY_LEAVES" => Particle::CherryLeaves,
-        "CREAKING_CRUMBLE" => Particle::CreakingCrumble,
-        "CRIT" => Particle::Crit,
-        "DRAGON_BREATH" => Particle::DragonBreath,
-        "DRIP_HONEY" => Particle::DripHoney,
-        "DRIP_LAVA" => Particle::DripLava,
-        "DRIP_WATER" => Particle::DripWater,
-        "DUST_PLUME" => Particle::DustPlume,
-        "ELECTRIC_SPARK" => Particle::ElectricSpark,
-        "ENCHANTING_TABLE" => Particle::EnchantingTable,
-        "END_ROD" => Particle::EndRod,
-        "EVAPORATION" => Particle::Evaporation,
-        "EXPLODE" => Particle::Explode,
-        "FALLING_DUST" => Particle::FallingDust,
-        "FLAME" => Particle::Flame,
-        "GREEN_FLAME" => Particle::GreenFlame,
-        "HEART" => Particle::Heart,
-        "HUGE_EXPLOSION" => Particle::HugeExplosion,
-        "ICON_CRACK" => Particle::IconCrack,
-        "INK" => Particle::Ink,
-        "LARGE_SMOKE" => Particle::LargeSmoke,
-        "LAVA" => Particle::Lava,
-        "MOB_SPELL" => Particle::MobSpell,
-        "MOB_SPELL_INSTANTANEOUS" => Particle::MobSpellInstantaneous,
-        "NOTE" => Particle::Note,
-        "OBSIDIAN_TEAR" => Particle::ObsidianTear,
-        "PALE_OAK_LEAVES" => Particle::PaleOakLeaves,
-        "PAUSE_MOB_GROWTH" => Particle::PauseMobGrowth,
-        "PORTAL" => Particle::Portal,
-        "RAIN_SPLASH" => Particle::RainSplash,
-        "RED_DUST" => Particle::RedDust,
-        "RESET_MOB_GROWTH" => Particle::ResetMobGrowth,
-        "SCULK_SOUL" => Particle::SculkSoul,
-        "SHRIEK" => Particle::Shriek,
-        "SLIME" => Particle::Slime,
-        "SMOKE" => Particle::Smoke,
-        "SNEEZE" => Particle::Sneeze,
-        "SNOWBALL_POOF" => Particle::SnowballPoof,
-        "SNOWFLAKE" => Particle::Snowflake,
-        "SOUL" => Particle::Soul,
-        "SPIT" => Particle::Spit,
-        "SPORE_BLOSSOM_SHOWER" => Particle::SporeBlossomShower,
-        "STALACTITE_DRIP_LAVA" => Particle::StalactiteDripLava,
-        "STALACTITE_DRIP_WATER" => Particle::StalactiteDripWater,
-        "SULFUR_CUBE" => Particle::SulfurCube,
-        "TERRAIN" => Particle::Terrain,
-        "TOTEM" => Particle::Totem,
-        "VAULT_CONNECTION" => Particle::VaultConnection,
-        "VIBRATION_SIGNAL" => Particle::VibrationSignal,
-        "VILLAGER_ANGRY" => Particle::VillagerAngry,
-        "VILLAGER_HAPPY" => Particle::VillagerHappy,
-        "WATER_SPLASH" => Particle::WaterSplash,
-        "WATER_WAKE" => Particle::WaterWake,
-        "WAX" => Particle::Wax,
-        "WHITE_SMOKE" => Particle::WhiteSmoke,
-        "WITCH_SPELL" => Particle::WitchSpell,
-        _ => return match name {
-            "ANIMATION_SPAWN_COBWEB" => Some(ParticleEventType::LevelEvent(Event::AnimationSpawnCobweb)),
-            "PARTICLE_BREEZE_WIND_EXPLOSION" => Some(ParticleEventType::LevelEvent(Event::ParticleBreezeWindExplosion)),
-            "PARTICLE_SCRAPE" => Some(ParticleEventType::LevelEvent(Event::ParticleScrape)),
-            "PARTICLE_SMASH_ATTACK_GROUND_DUST" => Some(ParticleEventType::LevelEvent(Event::ParticleSmashAttackGroundDust)),
-            "PARTICLE_SOUND_GUARDIAN_GHOST" => Some(ParticleEventType::LevelEvent(Event::ParticleSoundGuardianGhost)),
-            "SCULK_CHARGE" => Some(ParticleEventType::LevelEvent(Event::SculkCharge)),
-            "SCULK_CHARGE_POP" => Some(ParticleEventType::LevelEvent(Event::SculkChargePop)),
-            _ => None,
-        },
-    };
-    Some(ParticleEventType::Particle(particle))
+    BedrockParticleType::value_of(name)
+        .map(ParticleEventType::Particle)
+        .or_else(|| LevelEvent::value_of(name).map(ParticleEventType::LevelEvent))
 }
 
 #[cfg(test)]

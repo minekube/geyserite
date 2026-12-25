@@ -1,234 +1,82 @@
-//! Effect registries - manages level event/sound effect mappings between Java and Bedrock
+//! The Java level events that only play a sound
 //!
-//! Ported from:
-//! - org/geysermc/geyser/registry/Registries.java (SOUND_LEVEL_EVENTS)
-//! - org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
-//!
-//! This module contains:
-//! - Java level event to Bedrock sound/level event mappings
-//! - Support for soundLevel, soundEvent, playSound, and record types
+//! Ported from: org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java
 
 use std::collections::HashMap;
+
+use bedrock_protocol_rs::packet::sound_events;
+use bedrock_protocol_rs::types::LevelEvent;
+use geyserite_protocol_java::data::level::LevelEventType;
 use once_cell::sync::Lazy;
 use serde::Deserialize;
 
-use super::MappedRegistry;
+use crate::translator::level::LevelEventTranslator;
 
-/// Level event translator types
-#[derive(Debug, Clone)]
-pub enum LevelEventTranslator {
-    /// Sound level event - uses a Bedrock LevelEvent
+/// An entry of effects.json
+#[derive(Deserialize)]
+#[serde(tag = "type")]
+enum Effect {
+    #[serde(rename = "soundLevel")]
     SoundLevel {
-        /// Bedrock level event type name (e.g., "SOUND_CLICK")
-        level_event_type: String,
-        /// Optional extra data
+        name: String,
+        #[serde(default)]
         data: i32,
     },
-    /// Sound event - uses a Bedrock SoundEvent
+    #[serde(rename = "soundEvent")]
     SoundEvent {
-        /// Bedrock sound event name (e.g., "CRAFTER_CRAFT")
-        sound_event: String,
-        /// Entity identifier for the sound
+        name: String,
+        #[serde(default)]
         identifier: String,
-        /// Extra data (-1 if not used)
+        #[serde(rename = "extraData", default = "no_extra_data")]
         extra_data: i32,
     },
-    /// Play sound - plays a specific sound with parameters
+    #[serde(rename = "playSound")]
     PlaySound {
-        /// Sound name to play
         name: String,
-        /// Volume multiplier
+        #[serde(default = "one")]
         volume: f32,
-        /// Whether to subtract random from pitch
+        #[serde(default)]
         pitch_sub: bool,
-        /// Pitch multiplier
+        #[serde(default = "one")]
         pitch_mul: f32,
-        /// Pitch addend
+        #[serde(default)]
         pitch_add: f32,
-        /// Whether position is relative to player
+        #[serde(default = "yes")]
         relative: bool,
     },
-    /// Record/jukebox sound
-    Record,
+    /// Events without a sound on Bedrock, and records, which are translated in code
+    #[serde(other)]
+    Unmapped,
 }
 
-/// JSON structure for effect mapping entries
-#[derive(Debug, Deserialize)]
-struct EffectMappingJson {
-    /// Effect type: "soundLevel", "soundEvent", "playSound", "record"
-    #[serde(rename = "type")]
-    effect_type: String,
-    /// Name of the sound/event
-    name: Option<String>,
-    /// Extra data value
-    data: Option<i32>,
-    /// Entity identifier
-    identifier: Option<String>,
-    /// Extra data for sound events
-    #[serde(rename = "extraData")]
-    extra_data: Option<i32>,
-    /// Volume for playSound
-    volume: Option<f32>,
-    /// Pitch subtraction flag
-    pitch_sub: Option<bool>,
-    /// Pitch multiplier
-    pitch_mul: Option<f32>,
-    /// Pitch addend
-    pitch_add: Option<f32>,
-    /// Relative position flag
-    relative: Option<bool>,
+fn no_extra_data() -> i32 {
+    -1
 }
 
-/// Effect registries holder
-///
-/// Based on SOUND_LEVEL_EVENTS registry in Java's Registries class
-pub struct EffectRegistries;
-
-impl EffectRegistries {
-    /// Java level event to level event translator
-    ///
-    /// Maps Java level events (e.g., "SOUND_DISPENSER_DISPENSE") to their Bedrock equivalents
-    pub fn sound_level_events() -> &'static MappedRegistry<String, LevelEventTranslator> {
-        static REGISTRY: Lazy<MappedRegistry<String, LevelEventTranslator>> =
-            Lazy::new(MappedRegistry::new);
-        &REGISTRY
-    }
-
-    /// Load all effect registries
-    ///
-    /// This should be called during Geyser initialization.
-    /// Data is loaded from the mappings JSON files.
-    pub fn load() {
-        let json = include_str!("../../../../resources/mappings/effects.json");
-
-        match serde_json::from_str::<HashMap<String, EffectMappingJson>>(json) {
-            Ok(mappings) => {
-                let registry = Self::sound_level_events();
-                let mut count = 0;
-                let mut skipped = 0;
-
-                for (java_effect, mapping_json) in mappings {
-                    let translator = match mapping_json.effect_type.as_str() {
-                        "soundLevel" => {
-                            if let Some(name) = mapping_json.name {
-                                if name.is_empty() {
-                                    tracing::debug!("Skipping effect {} - empty name", java_effect);
-                                    skipped += 1;
-                                    continue;
-                                }
-                                Some(LevelEventTranslator::SoundLevel {
-                                    level_event_type: name,
-                                    data: mapping_json.data.unwrap_or(0),
-                                })
-                            } else {
-                                None
-                            }
-                        }
-                        "soundEvent" => {
-                            if let Some(name) = mapping_json.name {
-                                Some(LevelEventTranslator::SoundEvent {
-                                    sound_event: name,
-                                    identifier: mapping_json.identifier.unwrap_or_default(),
-                                    extra_data: mapping_json.extra_data.unwrap_or(-1),
-                                })
-                            } else {
-                                None
-                            }
-                        }
-                        "playSound" => {
-                            if let Some(name) = mapping_json.name {
-                                Some(LevelEventTranslator::PlaySound {
-                                    name,
-                                    volume: mapping_json.volume.unwrap_or(1.0),
-                                    pitch_sub: mapping_json.pitch_sub.unwrap_or(false),
-                                    pitch_mul: mapping_json.pitch_mul.unwrap_or(1.0),
-                                    pitch_add: mapping_json.pitch_add.unwrap_or(0.0),
-                                    relative: mapping_json.relative.unwrap_or(true),
-                                })
-                            } else {
-                                None
-                            }
-                        }
-                        "record" => Some(LevelEventTranslator::Record),
-                        "" => {
-                            // Empty type means no mapping
-                            tracing::debug!("Skipping effect {} - empty type", java_effect);
-                            skipped += 1;
-                            continue;
-                        }
-                        other => {
-                            tracing::warn!("Unknown effect type '{}' for {}", other, java_effect);
-                            skipped += 1;
-                            continue;
-                        }
-                    };
-
-                    if let Some(translator) = translator {
-                        registry.register(java_effect, translator);
-                        count += 1;
-                    } else {
-                        tracing::debug!("Skipping effect {} - no translator", java_effect);
-                        skipped += 1;
-                    }
-                }
-
-                tracing::info!("Loaded {} effect mappings ({} skipped)", count, skipped);
-            }
-            Err(e) => {
-                tracing::error!("Failed to load effect mappings: {}", e);
-            }
-        }
-    }
+fn one() -> f32 {
+    1.0
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::Once;
+fn yes() -> bool {
+    true
+}
 
-    static INIT: Once = Once::new();
+static SOUND_LEVEL_EVENTS: Lazy<HashMap<LevelEventType, LevelEventTranslator>> = Lazy::new(|| {
+    let effects: HashMap<String, Effect> =
+        serde_json::from_str(include_str!("../../../../resources/mappings/effects.json"))
+            .expect("effects.json is valid");
+    effects.into_iter().filter_map(|(name, effect)| translator(&name, effect)).collect()
+});
 
-    /// Loads the real effects.json into the real `EffectRegistries::sound_level_events()`
-    /// registry exactly once per test binary (the registry is a process-wide `Lazy` static).
-    fn ensure_loaded() {
-        INIT.call_once(EffectRegistries::load);
-    }
-
-    #[test]
-    fn test_load_effects() {
-        ensure_loaded();
-        let effects = EffectRegistries::sound_level_events();
-
-        // Check a soundLevel type
-        match effects.get(&"SOUND_DISPENSER_DISPENSE".to_string()) {
-            Some(LevelEventTranslator::SoundLevel { level_event_type, data }) => {
-                assert_eq!(level_event_type, "SOUND_CLICK");
-                assert_eq!(data, 1000);
-            }
-            other => panic!("SOUND_DISPENSER_DISPENSE should be SoundLevel, got {other:?}"),
+fn translator(name: &str, effect: Effect) -> Option<(LevelEventType, LevelEventTranslator)> {
+    let translator = match effect {
+        Effect::SoundLevel { name, data } => {
+            LevelEvent::value_of(&name).map(|event| LevelEventTranslator::SoundLevel { event, data })
         }
-
-        // Check a soundEvent type with no identifier
-        match effects.get(&"SOUND_CRAFTER_CRAFT".to_string()) {
-            Some(LevelEventTranslator::SoundEvent { sound_event, identifier, .. }) => {
-                assert_eq!(sound_event, "CRAFTER_CRAFT");
-                assert!(identifier.is_empty());
-            }
-            other => panic!("SOUND_CRAFTER_CRAFT should be SoundEvent, got {other:?}"),
-        }
-
-        // Check a soundEvent type with an identifier
-        match effects.get(&"SOUND_WITHER_BOSS_SPAWN".to_string()) {
-            Some(LevelEventTranslator::SoundEvent { sound_event, identifier, .. }) => {
-                assert_eq!(sound_event, "SPAWN");
-                assert_eq!(identifier, "minecraft:wither");
-            }
-            other => panic!("SOUND_WITHER_BOSS_SPAWN should be SoundEvent, got {other:?}"),
-        }
-
-        // Check a playSound type
-        match effects.get(&"ANIMATION_DRAGON_SUMMON_ROAR".to_string()) {
+        Effect::SoundEvent { name, identifier, extra_data } => sound_events::value_of(&name)
+            .map(|sound| LevelEventTranslator::SoundEvent { sound, identifier, extra_data }),
+        Effect::PlaySound { name, volume, pitch_sub, pitch_mul, pitch_add, relative } => {
             Some(LevelEventTranslator::PlaySound {
                 name,
                 volume,
@@ -236,21 +84,42 @@ mod tests {
                 pitch_mul,
                 pitch_add,
                 relative,
-            }) => {
-                assert_eq!(name, "mob.enderdragon.growl");
-                assert_eq!(volume, 64.0);
-                assert!(!pitch_sub);
-                assert!((pitch_mul - 0.3).abs() < 0.01);
-                assert!((pitch_add - 0.8).abs() < 0.01);
-                assert!(relative);
-            }
-            other => panic!("ANIMATION_DRAGON_SUMMON_ROAR should be PlaySound, got {other:?}"),
+            })
         }
+        Effect::Unmapped => return None,
+    };
+    let mapping = LevelEventType::value_of(name).zip(translator);
+    if mapping.is_none() {
+        tracing::warn!("Failed to map sound effect {name}");
+    }
+    mapping
+}
 
-        // Check a record type
-        match effects.get(&"SOUND_PLAY_JUKEBOX_SONG".to_string()) {
-            Some(LevelEventTranslator::Record) => {}
-            other => panic!("SOUND_PLAY_JUKEBOX_SONG should be Record, got {other:?}"),
-        }
+/// The `Registries.SOUND_LEVEL_EVENTS` of Java
+pub fn sound_level_event(event: LevelEventType) -> Option<&'static LevelEventTranslator> {
+    SOUND_LEVEL_EVENTS.get(&event)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sound_of_effects_json_is_known() {
+        // 41 entries, of which the jukebox and three without a sound are not here
+        assert_eq!(SOUND_LEVEL_EVENTS.len(), 37);
+        assert_eq!(
+            sound_level_event(LevelEventType::SOUND_DISPENSER_FAIL),
+            Some(&LevelEventTranslator::SoundLevel { event: LevelEvent::SoundClickFail, data: 1200 })
+        );
+        assert_eq!(
+            sound_level_event(LevelEventType::SOUND_BAT_LIFTOFF),
+            Some(&LevelEventTranslator::SoundEvent {
+                sound: sound_events::TAKEOFF,
+                identifier: "minecraft:bat".to_string(),
+                extra_data: -1,
+            })
+        );
+        assert_eq!(sound_level_event(LevelEventType::SOUND_PLAY_JUKEBOX_SONG), None);
     }
 }

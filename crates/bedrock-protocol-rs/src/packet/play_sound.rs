@@ -19,7 +19,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 /// The position is encoded as a block position multiplied by 8 (fixed-point).
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/PlaySoundPacket.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaySoundPacket {
     /// Sound identifier (e.g., "mob.zombie.say")
     pub sound: String,

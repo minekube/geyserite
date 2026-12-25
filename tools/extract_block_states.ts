@@ -1,6 +1,6 @@
 /**
- * Extract every block's state properties from the pinned Geyser upstream's Blocks.java and
- * write them as resources/mappings/block_states.json.
+ * Extract every block's state properties from the pinned Geyser upstream's Blocks.java, and its
+ * item from Items.java, and write them as resources/mappings/block_states.json.
  *
  * The file is an array in declaration order, because Java numbers block states by walking the
  * blocks in that order and, inside a block, its properties with the last one changing fastest
@@ -11,11 +11,13 @@
  * - `class`: the subclass of `Block`, as that decides how the block is sent to Bedrock
  * - `argument`: what the subclass is told on top of that: the dye color of banners and beds, the
  *   type of skulls and the identifier of the flower in a flower pot
+ * - `item`: the item that places the block, if it isn't named like the block. `air` if there is none
  */
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-const level = join(root, "upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level");
+const geyser = join(root, "upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser");
+const level = join(geyser, "level");
 const read = (path: string) => Bun.file(join(level, path)).text();
 
 /** The arguments of the call whose opening parenthesis is at `open`, split at its own commas. */
@@ -95,6 +97,7 @@ interface Block {
   entity?: string;
   class?: string;
   argument?: string;
+  item?: string;
 }
 
 const blocks: Block[] = [];
@@ -103,7 +106,21 @@ const source = await read("block/Blocks.java");
 const identifiers = new Map(
   [...source.matchAll(/ Block (\w+) = register\(new \w+\("([^"]+)"/g)].map(([, constant, id]) => [constant, id]),
 );
-for (const found of source.matchAll(/= register\(/g)) {
+
+/** Block constant -> identifier of its item. Only a `BlockItem` gets blocks. */
+const items = new Map<string, string>();
+const itemSource = await Bun.file(join(geyser, "item/Items.java")).text();
+for (const found of itemSource.matchAll(/= register\(new \w+\(/g)) {
+  const { list } = args(itemSource, found.index + found[0].length - 1);
+  const placed = list.flatMap((argument) => argument.match(/^Blocks\.(\w+)$/)?.[1] ?? []);
+  if (placed.length === 0) continue;
+  // An item names itself, or it is named after the first block it places.
+  const item = list[0].startsWith('"') ? list[0].slice(1, -1) : identifiers.get(placed[0]);
+  if (!item) throw new Error(`Item without an identifier: ${list}`);
+  for (const block of placed) items.set(block, item);
+}
+
+for (const found of source.matchAll(/ (\w+) = register\(/g)) {
   const { list } = args(source, found.index + found[0].length - 1);
   const statement = list.join(", ");
   const identifier = statement.match(/"([^"]*)"/)?.[1];
@@ -134,6 +151,8 @@ for (const found of source.matchAll(/= register\(/g)) {
       block.argument = value;
     } else if (constructor.length !== 2) throw new Error(`Unknown arguments of ${identifier}`);
   }
+  const item = items.get(found[1]) ?? "air";
+  if (item !== identifier) block.item = item;
   blocks.push(block);
 }
 
