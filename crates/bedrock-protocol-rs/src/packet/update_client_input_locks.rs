@@ -13,9 +13,8 @@
 //! versions; it is simply not read from/written to the wire at v944+.
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -34,20 +33,6 @@ pub struct UpdateClientInputLocksPacket {
 
     /// Server position for reference
     pub server_position: Vector3f,
-}
-
-impl BedrockPacket for UpdateClientInputLocksPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for UpdateClientInputLocksPacket {

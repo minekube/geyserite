@@ -3,32 +3,18 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 
-use std::any::Any;
 
 use bytes::{Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::limits;
 
 /// Reports cache blob hashes accepted (`acks`) or rejected (`naks`) by the client.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClientCacheBlobStatusPacket {
     pub acks: Vec<i64>,
     pub naks: Vec<i64>,
-}
-
-impl BedrockPacket for ClientCacheBlobStatusPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientCacheBlobStatus
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ClientCacheBlobStatusPacket {
@@ -88,18 +74,16 @@ fn read_hashes(buf: &mut Bytes, max: usize) -> Result<Vec<i64>, ProtocolError> {
 
 fn checked_len(value: u32, name: &str) -> Result<usize, ProtocolError> {
     let len = value as usize;
-    // Matches the codec helper's configured list-size guard. The v1001
-    // serializer additionally supplies this same explicit 4095 maximum.
-    if len > 4095 {
+    if len > limits::LIST {
         return Err(ProtocolError::DeserializeError(format!(
-            "cache blob {name} list contains {len} entries, maximum is 4095"
+            "cache blob {name} list contains {len} entries, maximum is {}", limits::LIST
         )));
     }
     Ok(len)
 }
 
 fn read_hash_body(buf: &mut Bytes, len: usize) -> Result<Vec<i64>, ProtocolError> {
-    let mut hashes = Vec::with_capacity(len);
+    let mut hashes = Vec::new();
     for _ in 0..len {
         hashes.push(buf.read_i64_le()?);
     }

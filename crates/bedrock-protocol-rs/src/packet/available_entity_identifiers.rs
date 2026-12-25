@@ -12,7 +12,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
@@ -42,20 +42,6 @@ impl AvailableEntityIdentifiersPacket {
     /// Create with raw NBT data
     pub fn with_data(identifiers: Vec<u8>) -> Self {
         Self { identifiers }
-    }
-}
-
-impl BedrockPacket for AvailableEntityIdentifiersPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // Not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
@@ -128,7 +114,7 @@ mod tests {
             8,  // Name length = 8 (VarInt)
             b'e', b'n', b't', b'i', b't', b'i', b'e', b's', // Name = "entities"
             8,    // List element type = string
-            2,    // List length = 2 (VarInt)
+            4,    // List length = 2 (signed VarInt)
             3,    // String 1 length = 3 (VarInt)
             b'p', b'i', b'g', // "pig"
             3,    // String 2 length = 3 (VarInt)

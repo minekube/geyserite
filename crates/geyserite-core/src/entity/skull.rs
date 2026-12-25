@@ -160,6 +160,7 @@ fn visibility(visible: bool) -> EntityDataMap {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::wire::Wire;
     use bytes::BytesMut;
 
     use super::*;
@@ -167,7 +168,7 @@ mod tests {
     #[test]
     fn the_flags_are_also_sent_if_none_is_left() {
         let mut bytes = BytesMut::new();
-        visibility(true).serialize(&mut bytes, 944);
+        visibility(true).write(&mut bytes, 944).unwrap();
         // Both have the type long and are 0
         let mut entries: Vec<_> = bytes[1..].chunks(3).collect();
         entries.sort_unstable();

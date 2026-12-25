@@ -4,26 +4,10 @@
 
 //! Bedrock Protocol - Rust port of CloudburstMC/Protocol
 //!
-//! This crate provides a Bedrock Edition protocol implementation following the same
-//! architecture as CloudburstMC/Protocol (Java), with version inheritance support.
-//!
-//! ## Architecture
-//!
-//! - **Packets**: Plain data structs (no serialization logic)
-//! - **Serializers**: Separate structs implementing `BedrockPacketSerializer<T>`
-//! - **Codec**: `BedrockCodec` with builder pattern for version inheritance
-//!
-//! ## Version Inheritance
-//!
-//! ```ignore
-//! // v859 inherits from v844, only overriding changed serializers
-//! lazy_static! {
-//!     pub static ref CODEC_V859: BedrockCodec = BedrockCodec::from_base(&CODEC_V844, 859)
-//!         .minecraft_version("1.21.120")
-//!         .update_serializer::<AnimatePacket>(AnimateSerializer_v859)
-//!         .build();
-//! }
-//! ```
+//! - [`packet`]: the packets, each with its fields in every version
+//! - [`codec`]: which packets a version has, with ids and directions
+//! - [`wire`]: how single fields are written
+//! - [`network`]: connections, encryption and batches
 //!
 //! Ported from: CloudburstMC/Protocol (bedrock-codec)
 //! Link: https://github.com/CloudburstMC/Protocol
@@ -32,22 +16,12 @@ pub mod codec;
 pub mod network;
 pub mod packet;
 pub mod types;
+pub mod wire;
 
 // Re-exports for convenience
-pub use codec::{
-    BedrockCodec, BedrockCodecBuilder, BedrockCodecHelper, BedrockPacketSerializer,
-    PacketDefinition, PacketRecipient,
-};
+pub use codec::{BedrockCodec, PacketDefinition, PacketRecipient};
+pub use network::{Connection, ConnectionError, Gamemode, Listener, Motd, PacketCodec};
 pub use packet::{BedrockPacket, VersionedPacket};
-pub use network::{Connection, Listener, ConnectionError, PacketCodec, Gamemode, Motd};
 
 // Re-export the derive macro
 pub use bedrock_protocol_macros::BedrockPacket as DeriveBedrockPacket;
-
-/// Protocol version constants
-pub mod versions {
-    /// Protocol version 291 (Minecraft 1.7.0) - Base version
-    pub const V291: i32 = 291;
-    /// Protocol version 859 (Minecraft 1.21.120)
-    pub const V859: i32 = 859;
-}

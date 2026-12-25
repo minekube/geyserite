@@ -10,9 +10,8 @@
 //! This packet was added in 1.19.80 (v582) for armor trim customization.
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Armor trim pattern data
@@ -102,20 +101,6 @@ impl TrimDataPacket {
     /// Create a new TrimDataPacket
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-impl BedrockPacket for TrimDataPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

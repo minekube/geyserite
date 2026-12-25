@@ -8,9 +8,8 @@
 //! Packet ID: 66
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 66
@@ -38,20 +37,6 @@ impl SpawnExperienceOrbPacket {
     /// Create with position and amount
     pub fn with_position_and_amount(position: (f32, f32, f32), amount: i32) -> Self {
         Self { position, amount }
-    }
-}
-
-impl BedrockPacket for SpawnExperienceOrbPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // No specific type defined yet
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

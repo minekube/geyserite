@@ -17,7 +17,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::packet::container_open::ContainerType;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -75,20 +75,6 @@ impl ContainerClosePacket {
     }
 }
 
-impl BedrockPacket for ContainerClosePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ContainerClose
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
-    }
-}
-
 impl VersionedPacket for ContainerClosePacket {
     fn packet_id() -> u32 {
         Self::PACKET_ID
@@ -118,7 +104,7 @@ impl VersionedPacket for ContainerClosePacket {
         // v685+: container type (byte)
         let container_type = if version >= 685 {
             let type_id = buf.read_i8()?;
-            ContainerType::from_id(type_id).unwrap_or_default()
+            ContainerType::from_id(type_id).ok_or(ProtocolError::InvalidEnumValue(type_id as i32))?
         } else {
             ContainerType::default()
         };

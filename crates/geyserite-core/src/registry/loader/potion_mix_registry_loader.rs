@@ -79,28 +79,28 @@ impl PotionMixRegistryLoader {
         let filler_ingredient = ingredients[0];
         for entry_input in &inputs {
             for potion in Potion::VALUES {
-                potion_mixes.push(PotionMixData::with_meta(
-                    entry_input.bedrock_runtime_id,
-                    potion.bedrock_id() as i32,
-                    filler_ingredient.bedrock_runtime_id,
-                    filler_ingredient.bedrock_data,
-                    glass_bottle.bedrock_runtime_id,
-                    glass_bottle.bedrock_data,
-                ));
+                potion_mixes.push(PotionMixData {
+                    input_id: entry_input.bedrock_runtime_id,
+                    input_meta: potion.bedrock_id() as i32,
+                    reagent_id: filler_ingredient.bedrock_runtime_id,
+                    reagent_meta: filler_ingredient.bedrock_data,
+                    output_id: glass_bottle.bedrock_runtime_id,
+                    output_meta: glass_bottle.bedrock_data,
+                });
             }
         }
 
         // Add all brewing ingredients
         // Also adds glass bottle as input
         for ingredient in &ingredients {
-            potion_mixes.push(PotionMixData::with_meta(
-                glass_bottle.bedrock_runtime_id,
-                glass_bottle.bedrock_data,
-                ingredient.bedrock_runtime_id,
-                ingredient.bedrock_data,
-                glass_bottle.bedrock_runtime_id,
-                glass_bottle.bedrock_data,
-            ));
+            potion_mixes.push(PotionMixData {
+                input_id: glass_bottle.bedrock_runtime_id,
+                input_meta: glass_bottle.bedrock_data,
+                reagent_id: ingredient.bedrock_runtime_id,
+                reagent_meta: ingredient.bedrock_data,
+                output_id: glass_bottle.bedrock_runtime_id,
+                output_meta: glass_bottle.bedrock_data,
+            });
         }
 
         potion_mixes

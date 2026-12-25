@@ -26,6 +26,9 @@ use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
+/// `LoginLimits.MAX_JWT_HEADER_LENGTH`
+const MAX_JWT_HEADER_LENGTH: usize = 4096;
+
 /// Mojang's root public key for Xbox Live authentication
 /// This is the base64-encoded X.509 SubjectPublicKeyInfo for the ECDSA P-384 key
 /// Used to verify the first JWT in the authentication chain
@@ -437,6 +440,10 @@ pub enum AuthError {
 /// Cloudburst rejects the connection when this JWS validation fails, independently of the
 /// `validate-bedrock-login` configuration switch.
 pub fn verify_client_data_jwt(jwt: &str, identity_public_key: &str) -> Result<(), AuthError> {
+    // `LoginLimits.checkJwtHeader`: real ones are about 250 characters
+    if jwt.find('.').is_some_and(|end| end > MAX_JWT_HEADER_LENGTH) {
+        return Err(AuthError::InvalidJwt("the header of the client data is too long".to_owned()));
+    }
     let key = parse_public_key(identity_public_key)?;
     if verify_jwt_signature(jwt, &key)? {
         Ok(())

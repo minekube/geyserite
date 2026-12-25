@@ -69,10 +69,12 @@ pub struct CameraShakePacket {
     pub duration: f32,
 
     /// Type of shake (positional or rotational)
+    #[wire(U8)]
     pub shake_type: CameraShakeType,
 
     /// Action (add shake or stop shaking)
     #[since(428)]
+    #[wire(U8)]
     pub shake_action: CameraShakeAction,
 }
 
@@ -107,6 +109,8 @@ impl CameraShakePacket {
         }
     }
 }
+
+crate::wire::wire_id!(CameraShakeType: u8, CameraShakeAction: u8);
 
 #[cfg(test)]
 mod tests {

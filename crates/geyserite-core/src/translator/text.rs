@@ -376,13 +376,9 @@ pub fn handle_chat_packet(
 
     session.send_packet(&TextPacket {
         text_type: TextType::Chat,
-        needs_translation: false,
-        source_name: String::new(),
         message,
-        parameters: vec![],
         xuid,
-        platform_chat_id: String::new(),
-        filtered_message: String::new(),
+        ..Default::default()
     });
 }
 
