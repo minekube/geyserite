@@ -72,6 +72,11 @@ hmac = "0.12"
 sha1.workspace = true
 rcgen = "0.14"
 
+# External signaling: the requests of a host, and the live connection its provider answers on
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+tokio-tungstenite.workspace = true
+futures.workspace = true
+
 # NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
 if-addrs = "=0.15.0"
@@ -87,6 +92,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 pkcs8 = { version = "0.11", features = ["encryption", "pem", "std"] }
 p12-keystore = "0.4.3"
+
+[target.'cfg(unix)'.dependencies]
+# The name of the machine
+rustix = { version = "1", features = ["system"] }
 
 [dev-dependencies]
 criterion = "0.5"

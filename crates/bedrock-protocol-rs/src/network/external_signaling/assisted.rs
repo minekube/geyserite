@@ -161,7 +161,8 @@ mod tests {
     use tokio::time::timeout;
 
     use super::super::admission::issuing::Credentials;
-    use super::super::testing::{assisted_join, Arrivals, TestKey};
+    use super::super::issuing::TestKey;
+    use super::super::testing::{assisted_join, Arrivals};
     use super::*;
     use crate::network::nethernet::tests::{stun_server, Dialer, SOON};
     use crate::network::nethernet::{AddressSource, IdentityPublicKey, OperatorIdentity};

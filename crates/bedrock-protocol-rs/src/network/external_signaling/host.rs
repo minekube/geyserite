@@ -321,7 +321,8 @@ impl Drop for Reservation {
 mod tests {
     use tokio::time::timeout;
 
-    use super::super::testing::{Arrivals, TestKey};
+    use super::super::issuing::TestKey;
+    use super::super::testing::Arrivals;
     use super::*;
     use crate::network::nethernet::tests::{eventually, Dialer, SOON};
     use crate::network::nethernet::{check, OperatorIdentity};
@@ -334,7 +335,7 @@ mod tests {
         let login = OperatorIdentity::generate("player").public_key();
         let mut dialer = Dialer::new("127.0.0.1:0").await;
         let address = dialer.address;
-        let answer = key.answer(&arrivals, &dialer.offer("typ host"), login, 30_000);
+        let answer = key.answer(&arrivals.host, &dialer.offer("typ host"), login, 30_000);
         let mut player = dialer.connect(&answer);
 
         let connection = arrivals.accept().await;
@@ -374,7 +375,7 @@ mod tests {
         let login = OperatorIdentity::generate("player").public_key();
         let other = OperatorIdentity::generate("other").public_key();
         let mut dialer = Dialer::new("127.0.0.1:0").await;
-        let answer = key.answer(&arrivals, &dialer.offer("typ host"), login, 30_000);
+        let answer = key.answer(&arrivals.host, &dialer.offer("typ host"), login, 30_000);
         let _player = dialer.connect(&answer);
         let connection = arrivals.accept().await;
         // A key that is replaced meanwhile still counts for whoever is in already
@@ -392,7 +393,7 @@ mod tests {
         let mut players = Vec::new();
         let mut connections = Vec::new();
         for mut dialer in dialers {
-            let answer = key.answer(&arrivals, &dialer.offer("typ host"), login, 3000);
+            let answer = key.answer(&arrivals.host, &dialer.offer("typ host"), login, 3000);
             players.push(dialer.connect(&answer));
             connections.push(arrivals.accept().await);
         }
@@ -420,7 +421,7 @@ mod tests {
             };
             timeout(Duration::from_millis(250), answer).await.is_ok()
         };
-        let issued = key.credentials(&arrivals, "droppedClient", login, 30_000);
+        let issued = key.credentials(&arrivals.host, "droppedClient", login, 30_000);
         let unknown_key = format!("NXS1K009{}", &issued.ufrag[8..]);
         for (username, password) in [
             (format!("{}:droppedClient", issued.ufrag), "q".repeat(32)),
@@ -441,7 +442,7 @@ mod tests {
         // Neither the token from elsewhere nor another one from here gets a second connection
         let elsewhere = Dialer::new("127.0.0.1:0").await;
         elsewhere.socket.send_to(&request, ("127.0.0.1", port)).await.unwrap();
-        let second = key.credentials(&arrivals, "droppedClient", login, 30_000);
+        let second = key.credentials(&arrivals.host, "droppedClient", login, 30_000);
         assert!(!answered(&check(&format!("{}:droppedClient", second.ufrag), &second.password)).await);
         assert_eq!(arrivals.host.admitted().sessions.len(), 1);
     }

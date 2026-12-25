@@ -111,6 +111,13 @@ impl From<SocketAddr> for HostPort {
 }
 
 impl HostPort {
+    /// Takes a name or an address, without brackets.
+    pub fn new(host: &str, port: u16) -> Option<Self> {
+        let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':');
+        let valid = (1..=253).contains(&host.len()) && host.bytes().all(allowed) && port != 0;
+        valid.then(|| Self { host: host.to_owned(), port })
+    }
+
     /// Reads `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, and nothing else.
     pub fn parse(value: &str, default_port: u16) -> Option<Self> {
         let (host, port) = match value.strip_prefix('[') {
@@ -157,7 +164,7 @@ impl fmt::Display for HostPort {
 /// Reads the advertised addresses as operators write them and looks host names up once.
 ///
 /// An entry without a port gets port 0, which an answer announces on the port ICE uses.
-pub(super) async fn resolve_advertised(values: &[String]) -> Result<Vec<SocketAddr>, ConnectionError> {
+pub(in crate::network) async fn resolve_advertised(values: &[String]) -> Result<Vec<SocketAddr>, ConnectionError> {
     let mut resolved = Vec::new();
     for value in values.iter().map(|value| value.trim()) {
         if value.is_empty() {

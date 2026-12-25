@@ -270,7 +270,7 @@ fn bound_to(header: &str, audience: &str, remote_ufrag: &str) -> String {
 }
 
 /// What a provider does with the same key.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-utils"))]
 pub(super) mod issuing {
     use super::*;
 

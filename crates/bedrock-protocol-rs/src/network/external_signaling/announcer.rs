@@ -100,6 +100,15 @@ impl Announcer {
         update(&mut self.versions.lock().unwrap_or_else(PoisonError::into_inner));
     }
 
+    /// As if this host got other addresses.
+    #[cfg(test)]
+    pub fn move_away(&self) {
+        self.update(|versions| {
+            versions.candidates += 1;
+            versions.publication += 1;
+        });
+    }
+
     /// Goes up whenever players should be offered something else.
     pub fn version(&self) -> u64 {
         current(&self.versions).publication
@@ -269,7 +278,8 @@ fn listed(host: &Host, configured: &[SocketAddr], local_provider: bool) -> Resul
 mod tests {
     use super::super::connectivity::{Method, Outcome};
     use super::super::profile::Stale;
-    use super::super::testing::{Arrivals, TestKey};
+    use super::super::issuing::TestKey;
+    use super::super::testing::Arrivals;
     use super::*;
     use crate::network::nethernet::tests::{eventually, stun_server};
 

@@ -68,11 +68,37 @@ pub struct NetherNetConfig {
     pub log_addresses: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
+/// The UDP port connections share. It is free again once this and the last connection are gone.
+pub struct WebRtcPort {
+    pub(in crate::network) mux: Arc<UdpMux>,
+    dispatch: JoinHandle<()>,
+}
+
+impl WebRtcPort {
+    /// Port 0 takes a free one. With any relays, nobody gets past them.
+    pub fn bind(address: SocketAddr, relays: IpRangeSet) -> Result<Self, ConnectionError> {
+        let mux = UdpMux::bind(address, relays).map_err(|error| cannot_bind("UDP", address, error))?;
+        Ok(Self { dispatch: tokio::spawn(mux.clone().dispatch()), mux })
+    }
+
+    pub fn number(&self) -> u16 {
+        self.mux.port()
+    }
+}
+
+impl Drop for WebRtcPort {
+    fn drop(&mut self) {
+        self.dispatch.abort();
+    }
+}
+
 /// Accepts Bedrock clients over NetherNet.
 pub struct NetherNetListener {
     accepted: mpsc::Receiver<Connection>,
     signaling_address: SocketAddr,
     webrtc_port: u16,
+    /// Until it is stopped.
+    port: Option<Arc<WebRtcPort>>,
     advertised: Vec<SocketAddr>,
     discovered: Discovered,
     tasks: Vec<JoinHandle<()>>,
@@ -111,7 +137,8 @@ impl NetherNetListener {
         let http = TcpListener::from_std(http.into())?;
         let signaling_address = http.local_addr()?;
         let media = SocketAddr::new(bound, config.webrtc_port);
-        let mux = UdpMux::bind(media, config.media_relays).map_err(|error| cannot_bind("UDP", media, error))?;
+        let port = WebRtcPort::bind(media, config.media_relays)?;
+        let mux = port.mux.clone();
         let webrtc_port = mux.port();
         if let Some(own) = advertised.iter().find(|endpoint| relayed && mux.is_at(**endpoint)) {
             return refused(format!(
@@ -125,15 +152,9 @@ impl NetherNetListener {
             address.set_port(webrtc_port);
         }
 
-        // As clients get them, where port 0 stands for the media port
-        let mut announced = advertised.clone();
-        for address in announced.iter_mut().filter(|address| address.port() == 0) {
-            address.set_port(webrtc_port);
-        }
-
         let (accepted_sender, accepted) = mpsc::channel(ACCEPT_QUEUE);
         let discovered = Discovered::default();
-        let mut tasks = vec![tokio::spawn(mux.clone().dispatch())];
+        let mut tasks = Vec::new();
         if !config.stun_servers.is_empty() {
             tasks.push(tokio::spawn(stun::discover(mux.clone(), config.stun_servers.0, discovered.clone())));
         }
@@ -163,6 +184,7 @@ impl NetherNetListener {
             accepted,
             signaling_address,
             webrtc_port,
+            port: Some(Arc::new(port)),
             advertised: announced,
             discovered,
             tasks,
@@ -184,6 +206,11 @@ impl NetherNetListener {
         self.webrtc_port
     }
 
+    /// The same port, for whoever else sends players to it. `None` once this is stopped.
+    pub fn port(&self) -> Option<Arc<WebRtcPort>> {
+        self.port.clone()
+    }
+
     /// The configured addresses clients are told. Without any, they get the ones this host holds.
     pub fn advertised(&self) -> &[SocketAddr] {
         &self.advertised
@@ -197,6 +224,7 @@ impl NetherNetListener {
     /// Stops answering clients and frees the ports once the last connection is gone.
     pub fn stop(&mut self) {
         self.accepted.close();
+        self.port = None;
         for task in self.tasks.drain(..) {
             task.abort();
         }

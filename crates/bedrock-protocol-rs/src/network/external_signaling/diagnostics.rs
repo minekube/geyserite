@@ -40,7 +40,7 @@ use super::host::Host;
 use super::profile::{current, Family, SharedVersions};
 use super::unix_millis;
 use crate::network::nethernet::{
-    answer_from, answering, scope, Datagram, Link, Offer, Parties, Scope, Wire, MAX_ADVERTISED_MESSAGE_SIZE,
+    answer_from, answering, scope, Datagram, Link, Parties, Scope, Wire, MAX_ADVERTISED_MESSAGE_SIZE,
     RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL,
 };
 
@@ -152,6 +152,11 @@ impl Diagnostics {
     /// Ends every check and takes none from now on.
     pub fn withdraw(&self) {
         self.state().policy = None;
+    }
+
+    #[cfg(test)]
+    pub fn is_allowed(&self) -> bool {
+        self.policy().is_ok()
     }
 
     fn policy(&self) -> Result<Arc<Policy>, String> {
@@ -534,7 +539,8 @@ mod tests {
 
     use super::super::admission::{audience, AdmissionKey, AdmissionKeys};
     use super::super::profile::Versions;
-    use super::super::testing::{answering_with, assisted_join, fixture, Arrivals, TestKey};
+    use super::super::issuing::{answering_with, TestKey};
+    use super::super::testing::{assisted_join, fixture, Arrivals};
     use super::*;
     use crate::network::nethernet::tests::{eventually, Dialer, Player, SOON};
 

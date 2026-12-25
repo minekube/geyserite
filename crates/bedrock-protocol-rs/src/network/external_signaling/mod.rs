@@ -8,25 +8,48 @@
 mod admission;
 mod announcer;
 mod assisted;
+mod client;
 mod connectivity;
 mod contract;
 mod control;
 mod crypto;
 mod diagnostics;
 mod endpoints;
+mod exchange;
+mod failure;
+#[cfg(any(test, feature = "test-utils"))]
+pub mod fake_provider;
+mod heartbeat;
+mod helper;
 mod host;
 mod host_identity;
+#[cfg(any(test, feature = "test-utils"))]
+// Tests of other crates only need a part of it
+#[cfg_attr(not(test), allow(dead_code))]
+mod issuing;
 mod log;
+mod operator;
 mod origin;
+mod outcomes;
 mod profile;
 mod publisher;
+mod registration;
+mod settings;
 mod state_store;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod tests;
+mod websocket;
 
+pub use client::{Client, Observation, Observe, PublishedEndpoints, Registering, Registration};
 pub use contract::ListedStatus;
+pub use failure::{Failure, Refusal};
 pub use log::LogSink;
+pub use operator::OperatorAction;
+pub use outcomes::GameOutcome;
 pub use profile::Family;
+pub use settings::{BedrockProtocols, Location, Settings, Software};
 pub use state_store::StateStore;
 
 /// Milliseconds since 1970, by this machine's clock.

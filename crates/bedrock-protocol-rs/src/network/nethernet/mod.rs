@@ -28,14 +28,14 @@ mod transport;
 
 pub use address::{AddressSource, SourcedAddress};
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
-pub use listener::{NetherNetConfig, NetherNetListener};
+pub use listener::{NetherNetConfig, NetherNetListener, WebRtcPort};
 pub use peer::{JoinFailure, NetherNetStats};
 pub use signaling::ResponseHeaders;
 pub use status::ServerStatus;
 pub use stun::{Discovered, StunServers};
 pub use tls::Https;
 
-pub(super) use endpoint::{parse_ip, scope, HostPort, Scope};
+pub(super) use endpoint::{parse_ip, resolve_advertised, scope, HostPort, Scope};
 pub(super) use identity::TransportIdentityBinding;
 pub(super) use mux::{local_side, Datagram, UdpMux};
 #[cfg(test)]

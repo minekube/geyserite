@@ -54,8 +54,7 @@ impl MachineKey {
 
     /// The name of the public key.
     pub fn thumbprint(&self) -> String {
-        let jwk = self.public_jwk();
-        base64_digest(&format!(r#"{{"crv":"P-384","kty":"EC","x":{},"y":{}}}"#, jwk["x"], jwk["y"]))
+        thumbprint(&self.public_jwk())
     }
 
     /// The signature in its fixed length form, not DER.
@@ -63,6 +62,25 @@ impl MachineKey {
         let signature: Signature = self.0.sign(payload.as_bytes());
         URL_SAFE_NO_PAD.encode(signature.to_bytes())
     }
+}
+
+pub(super) fn thumbprint(jwk: &Value) -> String {
+    base64_digest(&format!(r#"{{"crv":"P-384","kty":"EC","x":{},"y":{}}}"#, jwk["x"], jwk["y"]))
+}
+
+/// Whether the holder of a published key signed the payload.
+#[cfg(any(test, feature = "test-utils"))]
+pub(super) fn verify(jwk: &Value, signature: &str, payload: &str) -> bool {
+    use p384::ecdsa::signature::Verifier;
+    use p384::ecdsa::VerifyingKey;
+
+    let mut point = vec![4];
+    for coordinate in ["x", "y"] {
+        point.extend(URL_SAFE_NO_PAD.decode(jwk[coordinate].as_str().unwrap()).unwrap());
+    }
+    let key = VerifyingKey::from_sec1_bytes(&point).unwrap();
+    let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap();
+    key.verify(payload.as_bytes(), &signature).is_ok()
 }
 
 /// The digest of a registration context. What it lacks counts as empty.
@@ -144,23 +162,9 @@ pub(super) fn rotation(
 
 /// Ported from: org/cloudburstmc/netty/signaling/ProviderCryptoTest.java
 #[cfg(test)]
-pub(super) mod tests {
-    use p384::ecdsa::signature::Verifier;
-    use p384::ecdsa::VerifyingKey;
-
+mod tests {
     use super::super::testing::fixture;
     use super::*;
-
-    /// Whether the holder of a published key signed the payload.
-    pub fn verify(jwk: &Value, signature: &str, payload: &str) -> bool {
-        let mut point = vec![4];
-        for coordinate in ["x", "y"] {
-            point.extend(URL_SAFE_NO_PAD.decode(jwk[coordinate].as_str().unwrap()).unwrap());
-        }
-        let key = VerifyingKey::from_sec1_bytes(&point).unwrap();
-        let signature = Signature::from_slice(&URL_SAFE_NO_PAD.decode(signature).unwrap()).unwrap();
-        key.verify(payload.as_bytes(), &signature).is_ok()
-    }
 
     fn key_of(jwk: &Value) -> MachineKey {
         let secret = URL_SAFE_NO_PAD.decode(jwk["d"].as_str().unwrap()).unwrap();

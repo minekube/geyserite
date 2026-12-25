@@ -37,11 +37,7 @@ pub(super) fn is_canonical(origin: &str) -> bool {
         (_, Some(authority)) => (false, authority),
         _ => return false,
     };
-    let host_end = match authority.find(']') {
-        Some(end) if authority.starts_with('[') => end + 1,
-        _ => authority.find(':').unwrap_or(authority.len()),
-    };
-    let (host, port) = authority.split_at(host_end);
+    let (host, port) = split(authority);
     let valid_host = match host.strip_prefix('[').and_then(|host| host.strip_suffix(']')) {
         Some(address) => is_ipv6(address),
         None => host.parse::<Ipv4Addr>().is_ok() || is_name(host),
@@ -51,6 +47,20 @@ pub(super) fn is_canonical(origin: &str) -> bool {
         && valid_host
         && (port.is_empty() || port_of(port).is_some_and(|port| port != default_port))
         && (secure || LOOPBACK.contains(&host))
+}
+
+/// Whether the provider runs on this machine.
+pub(super) fn is_loopback(origin: &str) -> bool {
+    origin.split_once("://").is_some_and(|(_, authority)| LOOPBACK.contains(&split(authority).0))
+}
+
+/// The host, and the port with its colon.
+fn split(authority: &str) -> (&str, &str) {
+    let host_end = match authority.find(']') {
+        Some(end) if authority.starts_with('[') => end + 1,
+        _ => authority.find(':').unwrap_or(authority.len()),
+    };
+    authority.split_at(host_end)
 }
 
 fn port_of(port: &str) -> Option<u16> {
