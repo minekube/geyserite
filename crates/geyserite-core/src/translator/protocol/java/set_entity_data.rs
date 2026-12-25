@@ -825,7 +825,7 @@ fn handle_session_dependent_metadata(
                         firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
                     }
                 }
-                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                if let Ok(nbt) = nbtx::to_net_bytes(&nbtx::Value::Compound(firework)) {
                     entity.base().set_entity_data(
                         bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
                         bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),
@@ -854,7 +854,7 @@ fn handle_session_dependent_metadata(
                         firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
                     }
                 }
-                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                if let Ok(nbt) = nbtx::to_net_bytes(&nbtx::Value::Compound(firework)) {
                     entity.base().set_entity_data(
                         bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
                         bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),
