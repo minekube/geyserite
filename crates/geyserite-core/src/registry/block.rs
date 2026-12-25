@@ -9,7 +9,7 @@
 //! - Waterlogged block handling
 
 use once_cell::sync::Lazy;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
@@ -237,6 +237,22 @@ impl BlockRegistries {
         &REGISTRY
     }
 
+    /// The Java block states a click always does something with, so the item in the hand isn't used
+    ///
+    /// Ported from: `BlockRegistries.INTERACTIVE`
+    pub fn interactive() -> &'static OnceLock<HashSet<i32>> {
+        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+        &REGISTRY
+    }
+
+    /// Like [`Self::interactive`], but only for players who may build
+    ///
+    /// Ported from: `BlockRegistries.INTERACTIVE_MAY_BUILD`
+    pub fn interactive_may_build() -> &'static OnceLock<HashSet<i32>> {
+        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+        &REGISTRY
+    }
+
     /// Get block mappings for a specific protocol version
     pub fn get_mappings(protocol_version: i32) -> Option<Arc<BlockMappings>> {
         Self::blocks().get(protocol_version)
@@ -289,6 +305,7 @@ impl BlockRegistries {
             block_palette_nbt: Vec::new(),
             custom_block_properties: Vec::new(),
             custom_states: HashMap::new(),
+            item_frames: HashMap::new(),
         };
 
         Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::new(default_mappings));

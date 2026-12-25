@@ -1,825 +1,442 @@
-//! This is the server implementation of RakNet, allowing you to create a RakNet server.
+//! The server side: one socket for pings, handshakes and all connections.
 //!
-//! This module provides a [`Listener`] struct, which is responsible for listening to connections,
-//! and dispatching them to a handler, as well as some other utilities.
-//!
-//! [`Listener`]: struct.Listener.html
-#[allow(unused)]
-/// Server events module. Handles things like updating the MOTD
-/// for certain connections. This is a notifier channel.
-pub mod event;
+//! Ported from: org/cloudburstmc/netty/channel/raknet/RakServerChannel.java
+//! Ported from: org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerConfig.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOfflineHandler.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerRouteHandler.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/server/RakProxyServerHandler.java
+//! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/main/java/org/cloudburstmc/netty
+
+pub(crate) mod cookie;
+mod limits;
 
 use std::collections::HashMap;
-use std::net::ToSocketAddrs;
-use std::{net::SocketAddr, sync::Arc};
+use std::io;
+use std::net::SocketAddr;
+use std::panic::{self, AssertUnwindSafe};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[cfg(feature = "async_std")]
-use async_std::{
-    channel::{bounded, Receiver, Sender},
-    net::UdpSocket,
-    sync::{Mutex, RwLock},
-    task::{self},
+use bytes::{BufMut, Bytes, BytesMut};
+use tokio::net::UdpSocket;
+use tokio::sync::{mpsc, oneshot};
+use tokio::task::{AbortHandle, JoinHandle};
+use tracing::{debug, trace};
+
+use self::cookie::{CookieMode, Cookies};
+pub use self::limits::Throttle;
+use self::limits::{RateLimiter, Throttled};
+use crate::connection::{self, now, Accepted, Connection, DATAGRAM_QUEUE};
+use crate::protocol::{
+    id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT,
+    DEFAULT_PACKET_LIMIT, MAGIC, MAXIMUM_MTU, MINIMUM_MTU, PROTOCOL_VERSION, SESSION_TIMEOUT, UDP_HEADER_SIZE,
 };
-#[cfg(feature = "async_std")]
-use futures::{select, FutureExt};
+use crate::proxy_protocol;
 
-use binary_util::interfaces::{Reader, Writer};
-use binary_util::ByteReader;
+/// Connections that wait for [`Listener::accept`] before more are turned away.
+const ACCEPT_QUEUE: usize = 256;
+/// The default of most systems is too small for the bursts of several players loading chunks.
+const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
 
-#[cfg(feature = "async_tokio")]
-use tokio::{
-    net::UdpSocket,
-    select,
-    sync::mpsc::channel as bounded,
-    sync::mpsc::{Receiver, Sender},
-    sync::Mutex,
-    sync::RwLock,
-    task::{self},
-};
+/// Answers for the server while a client has no connection yet. Called on the task that serves everyone,
+/// so it must not block.
+pub trait ServerHandler: Send + Sync + 'static {
+    /// What a ping shows. `guid` identifies this server.
+    fn ping(&self, guid: u64, client: SocketAddr) -> String;
 
-use crate::connection::queue::SendQueue;
-use crate::connection::{ConnMeta, Connection};
-use crate::error::server::ServerError;
-use crate::notify::Notify;
-use crate::protocol::mcpe::motd::Motd;
-use crate::protocol::packet::offline::{
-    IncompatibleProtocolVersion, OfflinePacket, OpenConnectReply, SessionInfoReply, UnconnectedPong,
-};
-use crate::protocol::packet::RakPacket;
-use crate::protocol::Magic;
-use crate::rakrs_debug;
-use crate::util::to_address_token;
-
-pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>, Arc<RwLock<SendQueue>>);
-
-/// The largest MTU size this listener will accept from a client's
-/// `OpenConnectRequest`. Requests above this are clamped down to it.
-const MAX_ACCEPTED_MTU_SIZE: u16 = 2048;
-
-/// This is a helper enum that allows you to pass in a `SocketAddr` or a `&str` to the `Listener::bind` function.
-/// This is useful for when you want to bind to a specific address, but you don't want to parse it yourself.
-///
-/// This Trait will successfully parse the following:
-/// - `SocketAddr::new("127.0.0.1:19132")`
-/// - `"127.0.0.1:19132"`
-/// - `String::from("127.0.0.1:19132")`
-pub enum PossiblySocketAddr<'a> {
-    SocketAddr(SocketAddr),
-    Str(&'a str),
-    String(String),
-    ActuallyNot,
+    /// Whether `client` may connect. `sender` is the proxy in front of it, or the client itself.
+    fn accepts(&self, sender: SocketAddr, client: SocketAddr) -> bool {
+        let _ = (sender, client);
+        true
+    }
 }
 
-impl PossiblySocketAddr<'_> {
-    pub fn to_socket_addr(self) -> Option<SocketAddr> {
-        match self {
-            PossiblySocketAddr::SocketAddr(addr) => Some(addr),
-            PossiblySocketAddr::Str(addr) => {
-                // we need to parse it
-                Some(addr.parse::<SocketAddr>().unwrap())
-            }
-            PossiblySocketAddr::String(addr) => {
-                if let Ok(addr) = addr.parse::<SocketAddr>() {
-                    Some(addr.clone())
-                } else {
-                    // try to parse it as a socket addr then a string
-                    if let Ok(mut addr) = addr.to_socket_addrs() {
-                        if let Some(v) = addr.next() {
-                            Some(v)
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                }
-            }
-            _ => None,
+#[derive(Debug, Clone)]
+pub struct ListenerConfig {
+    /// Identifies this server to clients.
+    pub guid: u64,
+    /// RakNet versions it speaks, in ascending order.
+    pub supported_protocols: Vec<u8>,
+    pub min_mtu: u16,
+    pub max_mtu: u16,
+    /// Datagrams one address may send within 10 ms. 0 turns this and the global limit off.
+    pub packet_limit: u32,
+    pub global_packet_limit: u32,
+    pub cookie_mode: CookieMode,
+    pub cookie_secret: [u8; 32],
+    pub throttle: Option<Throttle>,
+    /// Whether a proxy tells the address of each client with a PROXY protocol header.
+    pub proxy_protocol: bool,
+}
+
+impl Default for ListenerConfig {
+    fn default() -> Self {
+        Self {
+            guid: rand::random(),
+            supported_protocols: vec![PROTOCOL_VERSION],
+            min_mtu: MINIMUM_MTU,
+            max_mtu: MAXIMUM_MTU,
+            packet_limit: DEFAULT_PACKET_LIMIT,
+            global_packet_limit: DEFAULT_GLOBAL_PACKET_LIMIT,
+            cookie_mode: CookieMode::Active,
+            cookie_secret: rand::random(),
+            throttle: None,
+            proxy_protocol: false,
         }
     }
 }
 
-impl From<&str> for PossiblySocketAddr<'_> {
-    fn from(s: &str) -> Self {
-        PossiblySocketAddr::String(s.to_string())
-    }
-}
-
-impl From<String> for PossiblySocketAddr<'_> {
-    fn from(s: String) -> Self {
-        PossiblySocketAddr::String(s)
-    }
-}
-
-impl From<SocketAddr> for PossiblySocketAddr<'_> {
-    fn from(s: SocketAddr) -> Self {
-        PossiblySocketAddr::SocketAddr(s)
-    }
-}
-
-impl std::fmt::Display for PossiblySocketAddr<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            PossiblySocketAddr::SocketAddr(addr) => write!(f, "{}", addr),
-            PossiblySocketAddr::Str(addr) => write!(f, "{}", addr),
-            PossiblySocketAddr::String(addr) => write!(f, "{}", addr),
-            PossiblySocketAddr::ActuallyNot => write!(f, "Not a valid address!"),
-        }
-    }
-}
-
-/// The main server struct, this is responsible for listening to connections, and dispatching them to a handler.
-/// > If you are having problems with debugging, you can use the rak-rs debug feature, which will print out
-/// > all packets that are sent and recieved.
-///
-/// <style>
-/// .warning-2 {
-///     background: rgba(255,240,76,0.34) !important;
-///     padding: 0.75em;
-///     border-left: 2px solid #fce811;
-///     font-family: "Source Serif 4", NanumBarunGothic, serif;
-///  }
-///
-/// .warning-2 code {
-///     background: rgba(211,201,88,0.64) !important;
-/// }
-///
-/// .notice-2 {
-///     background: rgba(88, 211, 255, 0.34) !important;
-///     padding: 0.75em;
-///     border-left: 2px solid #4c96ff;
-///     font-family: "Source Serif 4", NanumBarunGothic, serif;
-/// }
-///
-/// .notice-2 code {
-///     background: rgba(88, 211, 255, 0.64) !important;
-/// }
-/// </style>
-///
-/// <div class="notice-2">
-///     <strong>Notice:</strong>
-///     <p>
-///         Currently, the <code>Listener</code> does not support encryption, plugins, or any feature to allow you to
-///         hijack the RakNet connection sequence. Currently rak_rs is a pure, bare-bones RakNet implementation. <br /><br />
-///         There is currently an <a href="https://github.com/NetrexMC/RakNet/issues/48">open issue</a>
-///         to add support for plugins but this is not a priority, instead you should use the <code>Connection</code> struct
-///         to handle your own packets with the <code>recv</code> method.
-///     </p>
-/// </div>
-///
-/// ## A generic example
-/// ```rust ignore
-/// use rak_rs::server::Listener;
-///
-/// #[async_std::main]
-/// async fn main() {
-///     // Bind the server to the specified address, but do not start it.
-///     let mut server = Listener::bind("0.0.0.0:19132").await.unwrap();
-///
-///     // Begins listening to connections
-///     server.start().await.unwrap();
-///
-///     // Start recieving connections
-///     loop {
-///         let conn = server.accept().await;
-///         async_std::task::spawn(handle(conn.unwrap()));
-///     }
-/// }
-///
-/// // This is a function that handles the connection, this is where you would handle the connection.
-/// async fn handle(mut conn: Connection) {
-///     loop {
-///         // this is used to cleanup the connection
-///         if conn.get_state().await.is_closed() {
-///             println!("Connection closed!");
-///             break;
-///         }
-///
-///         if let Ok(pk) = conn.recv().await {
-///             println!("Got a connection packet {:?} ", pk);
-///         }
-///     }
-/// }
-/// ```
-///
-/// ## Accepting other protocols
-/// This struct allows support for other raknet protocols, however this is not recommended, because occasionally
-/// the protocol may change and the Listener may not be updated to support it. This was mainly added for MCPE.
-///
-/// ```rust ignore
-/// use rak_rs::server::Listener;
-///
-/// #[async_std::main]
-/// async fn main() {
-///     let mut server = Listener::bind("0.0.0.0:19132").await.unwrap();
-///     server.versions = &[10, 11];
-///     server.start().await.unwrap();
-///
-///     loop {
-///         // .. same loop as above
-///     }
-/// }
-/// ```
+/// Listens until it is dropped, which also disconnects everyone.
+#[derive(Debug)]
 pub struct Listener {
-    /// If mcpe is true, this is the default MOTD, this is
-    /// the default MOTD to send to the client. You can change this later by setting
-    /// a motd in the `Conn` struct.
-    pub motd: Motd,
-    /// A server Id, passed in unconnected pong.
-    pub id: u64,
-    // RakNet "cookie" handshake (an optional anti-spoofing/anti-amplification
-    // extension some newer RakNet libraries added on top of `OPEN_CONNECTION_REQUEST_2`)
-    // is intentionally not implemented here, and does not need to be:
-    //
-    // Investigated for GeyserMC/Geyser@00feb5ead, f7503addb, f5b31ddcf, 6c38dc734
-    // (disabling raknet cookies / sending protocol version 11 when cookies are off /
-    // fixing a race when the protocol version is set from a cookie). All four commits
-    // are Geyser configuring (or, for 6c38dc734, bumping a version pin to pick up a fix
-    // in) `org.cloudburstmc.netty`'s cookie-mode Netty transport - see
-    // GeyserServer.java's `RAK_SERVER_COOKIE_MODE`/`RAK_PROTOCOL_VERSION` channel options
-    // and CloudburstMC/Network@68fdae0 (the race: the protocol version read from a cookie
-    // was applied to a child `Channel` *after* `fireChannelRead`, which registers that
-    // channel on its own event-loop thread - a classic Netty channel-init race; the fix
-    // sets the option before the channel is handed to the pipeline).
-    //
-    // None of that has an analog here: this listener never speaks the cookie extension of
-    // `OPEN_CONNECTION_REQUEST_2` at all (see `OfflinePacket` in `protocol/packet/offline.rs`
-    // - no cookie packet variant exists), defaults `versions` to `&[10, 11]` (the pre-cookie
-    // RakNet handshake), and processes each offline packet synchronously in this listener's
-    // single accept loop rather than Netty's per-child-channel event-loop model - so there is
-    // no async channel-init step for a protocol-version option to race against. In other
-    // words, this implementation already behaves unconditionally the way Geyser's Java side
-    // behaves with `Geyser.RakSendCookie=false`. There is nothing to port.
-    /// Supported versions
-    pub versions: &'static [u8],
-    /// Whether or not the server is being served.
-    serving: bool,
-    /// The current socket.
-    sock: Option<Arc<UdpSocket>>,
-    /// A Hashmap off all current connections along with a sending channel
-    /// and some meta data like the time of connection, and the requested MTU_Size
-    connections: Arc<Mutex<HashMap<SocketAddr, Session>>>,
-    /// The recieve communication channel, This is used to dispatch connections between a handle
-    /// It allows you to use the syntax sugar for `Listener::accept()`.
-    recv_comm: Receiver<Connection>,
-    send_comm: Sender<Connection>,
-    // Deferred: an event-dispatch channel for `ServerEvent`/`ServerEventResponse`
-    // (see `server::event`) - lets a caller intercept handshake-time behavior like
-    // `SetMtuSize` and `RefreshMotdRequest`. The event types are fully defined but
-    // never wired to an actual sender/receiver here; doing so means changing the
-    // handshake accept path (see the commented-out call sites in this file and in
-    // `connection/mod.rs`), which isn't worth the correctness risk to the connection
-    // hot path without a concrete consumer driving the requirements.
-    /// A Notifier (sephamore) that will wait until all notified listeners
-    /// are completed, and finish closing.
-    closed: Arc<Notify>,
-    // This is a notifier that acknowledges all connections have been removed from the server successfully.
-    // This is important to prevent memory leaks if the process is continously running.
-    // cleanup: Arc<Condvar>,
+    address: SocketAddr,
+    accepted: mpsc::Receiver<Connection>,
+    shutdown: Option<oneshot::Sender<()>>,
+    task: JoinHandle<()>,
 }
 
 impl Listener {
-    /// Binds a new listener to the specified address provided, this will error if the address is invalid or already in use.
-    /// This will not start the listener, you must call [`Listener::start`] to start listening to connections.
-    ///
-    /// ## Example
-    /// ```ignore
-    /// use rak_rs::server::Listener;
-    ///
-    /// async fn start() {
-    ///     let mut server = Listener::bind("").await.unwrap();
-    /// }
-    /// ```
-    ///
-    /// [`PossiblySocketAddr`]: enum.PossiblySocketAddr.html
-    /// [`Listener::start`]: struct.Listener.html#method.start
-    pub async fn bind<I: for<'a> Into<PossiblySocketAddr<'a>>>(
-        address: I,
-    ) -> Result<Self, ServerError> {
-        let a: PossiblySocketAddr = address.into();
-        let address_r: Option<SocketAddr> = a.to_socket_addr();
-        if address_r.is_none() {
-            rakrs_debug!("Invalid binding value");
-            return Err(ServerError::AddrBindErr);
+    pub async fn bind(
+        address: SocketAddr,
+        config: ListenerConfig,
+        handler: impl ServerHandler,
+    ) -> io::Result<Self> {
+        let socket = UdpSocket::bind(address).await?;
+        let options = socket2::SockRef::from(&socket);
+        for result in [options.set_recv_buffer_size(SOCKET_BUFFER), options.set_send_buffer_size(SOCKET_BUFFER)] {
+            if let Err(error) = result {
+                debug!("Could not enlarge a buffer of the RakNet socket: {error}");
+            }
         }
-
-        let address = address_r.unwrap();
-
-        let sock = match UdpSocket::bind(address).await {
-            Ok(s) => s,
-            Err(_) => return Err(ServerError::AddrBindErr),
+        let address = socket.local_addr()?;
+        let (accept, accepted) = mpsc::channel(ACCEPT_QUEUE);
+        let (ended_sender, ended) = mpsc::unbounded_channel();
+        let server = Server {
+            socket: Arc::new(socket),
+            rate_limiter: RateLimiter::new(config.packet_limit, config.global_packet_limit),
+            throttled: Throttled::new(config.throttle),
+            cookies: Cookies::new(config.cookie_secret),
+            config,
+            handler: Box::new(handler),
+            children: HashMap::new(),
+            next_child: 0,
+            clients: HashMap::new(),
+            accept,
+            ended_sender,
         };
-
-        // Increase UDP socket buffer sizes for high-throughput scenarios
-        #[cfg(feature = "async_tokio")]
-        {
-            use std::os::fd::AsRawFd;
-            let fd = sock.as_raw_fd();
-            let buf_size: libc::c_int = 4 * 1024 * 1024; // 4MB
-            unsafe {
-                libc::setsockopt(
-                    fd,
-                    libc::SOL_SOCKET,
-                    libc::SO_RCVBUF,
-                    &buf_size as *const _ as *const libc::c_void,
-                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
-                );
-                libc::setsockopt(
-                    fd,
-                    libc::SOL_SOCKET,
-                    libc::SO_SNDBUF,
-                    &buf_size as *const _ as *const libc::c_void,
-                    std::mem::size_of::<libc::c_int>() as libc::socklen_t,
-                );
-            }
-        }
-
-        rakrs_debug!(true, "listener: Bound to {}", address);
-
-        let server_id: u64 = rand::random();
-        let motd = Motd::new(server_id, format!("{}", address.port()));
-
-        // This channel is a Communication channel for when `Connection` structs are initialized.
-        let (send_comm, recv_comm) = bounded::<Connection>(10);
-        // Event-dispatch channel construction is deferred alongside the `send_evnt`/
-        // `recv_evnt` fields above - see the doc comment on the `Listener` struct.
-        // let (send_evnt, recv_evnt) =
-        //     mpsc::channel::<(ServerEvent, oneshot::Sender<ServerEventResponse>)>(10);
-
-        let listener = Self {
-            sock: Some(Arc::new(sock)),
-            id: server_id,
-            versions: &[10, 11],
-            motd,
-            send_comm,
-            recv_comm,
-            // send_evnt,
-            // recv_evnt: Arc::new(Mutex::new(recv_evnt)),
-            serving: false,
-            connections: Arc::new(Mutex::new(HashMap::new())),
-            // closer: Arc::new(Semaphore::new(0)),
-            closed: Arc::new(Notify::new()),
-            // cleanup: Arc::new(Notify::new()),
-            // cleanup: Arc::new(Condvar::new()),
-        };
-
-        return Ok(listener);
+        let (shutdown, stop) = oneshot::channel();
+        Ok(Self { address, accepted, shutdown: Some(shutdown), task: tokio::spawn(server.run(ended, stop)) })
     }
 
-    /// This method is required to be called before the server can begin listening to connections.
-    /// However, you must call [`Listener::bind`] before you can call this method, as that method
-    /// is responsible for creating the socket and initializing the server.
-    ///
-    /// ## Example
-    /// ```ignore
-    /// use rak_rs::server::Listener;
-    /// async fn start() {
-    ///     let mut server = Listener::bind("0.0.0.0:19132").await.unwrap();
-    ///
-    ///     // let's begin to listen to connections
-    ///     server.start().await;
-    /// }
-    /// ```
-    ///
-    /// [`Listener::bind`]: struct.Listener.html#method.bind
-    pub async fn start(&mut self) -> Result<(), ServerError> {
-        if self.serving {
-            return Err(ServerError::AlreadyOnline);
-        }
-
-        let socket = self.sock.as_ref().unwrap().clone();
-        let send_comm = self.send_comm.clone();
-        // let send_evt = self.send_evnt.clone();
-        let server_id = self.id.clone();
-        #[cfg(feature = "mcpe")]
-        let default_motd = self.motd.clone();
-        let connections = self.connections.clone();
-        let closer = self.closed.clone();
-        let connections2 = self.connections.clone();
-        let closer2 = self.closed.clone();
-        let versions = self.versions;
-
-        self.serving = true;
-
-        #[cfg(feature = "async_std")]
-        let (cs, client_close_recv) = bounded::<SocketAddr>(10);
-        #[cfg(feature = "async_tokio")]
-        let (cs, mut client_close_recv) = bounded::<SocketAddr>(10);
-        let client_close_send = Arc::new(cs);
-
-        task::spawn(async move {
-            // We allocate here to prevent constant allocation of this array
-            let mut buf: [u8; 2048] = [0; 2048];
-            #[cfg(feature = "mcpe")]
-            let motd_default = default_motd.clone();
-            loop {
-                let length: usize;
-                let origin: SocketAddr;
-
-                macro_rules! recv_body {
-                    ($recv: ident) => {
-                        match $recv {
-                            Ok((l, o)) => {
-                                length = l;
-                                origin = o;
-                            }
-                            Err(e) => {
-                                match e.kind() {
-                                    std::io::ErrorKind::ConnectionReset => {
-                                        continue;
-                                    },
-                                    _ => {
-                                        rakrs_debug!(true, "[SERVER-SOCKET] Failed to recieve packet! {}", e);
-                                        continue;
-                                    }
-                                }
-                            }
-                        }
-
-                        // Do a quick check to see if this a valid raknet packet, otherwise we're going to handle it normally
-                        if let Ok(pk) = OfflinePacket::read(&mut ByteReader::from(&buf[..length])) {
-                            // Offline packets are not buffered to the user.
-                            // The reason for this is because we don't wish for the user to be able to disrupt
-                            // raknet protocol, and handshaking.
-                            match pk {
-                                OfflinePacket::UnconnectedPing(_) => {
-                                    // let (resp_tx, resp_rx) =
-                                    //     oneshot::channel::<ServerEventResponse>();
-                                    #[cfg(feature = "mcpe")]
-                                    let motd: Motd = motd_default.clone();
-
-                                    // if let Err(e) = send_evt.try_send((
-                                    //         ServerEvent::RefreshMotdRequest(origin, motd.clone()),
-                                    //         // resp_tx,
-                                    //     ))
-                                    // {
-                                    //     match e {
-                                    //         TrySendError::Full(_) => {
-                                    //             rakrs_debug!(true, "[{}] Event dispatcher is full! Dropping request.", to_address_token(origin));
-                                    //         }
-                                    //         TrySendError::Closed(_) => {
-                                    //             rakrs_debug!(true, "[{}] Event dispatcher is closed! Dropping request.", to_address_token(origin));
-                                    //         }
-                                    //     }
-                                    // }
-
-                                    // if let Ok(res) = resp_rx.await {
-                                    //     // get the motd from the server event otherwise use defaults.
-                                    //     // if let Ok(res) = res {
-                                    //         match res {
-                                    //             ServerEventResponse::RefreshMotd(m) => {
-                                    //                 motd = m;
-                                    //             }
-                                    //             _ => {
-                                    //                 rakrs_debug!(true, "[{}] Response to ServerEvent::RefreshMotdRequest is invalid!", to_address_token(origin));
-                                    //             }
-                                    //         }
-                                    //     // };
-                                    // }
-
-                                    // unconnected pong signature is different if MCPE is specified.
-                                    let resp = UnconnectedPong {
-                                        timestamp: current_epoch(),
-                                        server_id,
-                                        magic: Magic::new(),
-                                        #[cfg(feature = "mcpe")]
-                                        motd,
-                                    };
-
-                                    send_packet_to_socket(&socket, resp.into(), origin).await;
-                                    continue;
-                                }
-                                OfflinePacket::OpenConnectRequest(mut pk) => {
-                                    if !versions.contains(&pk.protocol) {
-                                        let resp = IncompatibleProtocolVersion {
-                                            protocol: pk.protocol,
-                                            magic: Magic::new(),
-                                            server_id,
-                                        };
-
-                                        rakrs_debug!("[{}] Sent ({}) which is invalid RakNet protocol. Version is incompatible with server.", pk.protocol, to_address_token(*&origin));
-
-                                        send_packet_to_socket(&socket, resp.into(), origin).await;
-                                        continue;
-                                    }
-
-                                    rakrs_debug!(
-                                        true,
-                                        "[{}] Client requested Mtu Size: {}",
-                                        to_address_token(*&origin),
-                                        pk.mtu_size
-                                    );
-
-                                    if pk.mtu_size > MAX_ACCEPTED_MTU_SIZE {
-                                        rakrs_debug!(
-                                            true,
-                                            "[{}] Client requested Mtu Size: {} which is larger than the maximum allowed size of {}",
-                                            to_address_token(*&origin),
-                                            pk.mtu_size,
-                                            MAX_ACCEPTED_MTU_SIZE
-                                        );
-                                        pk.mtu_size = MAX_ACCEPTED_MTU_SIZE;
-                                    }
-
-                                    let resp = OpenConnectReply {
-                                        server_id,
-                                        // RakNet-level encryption isn't implemented - `security: false`
-                                        // is correct as-is, not a stub. Minecraft Bedrock clients (this
-                                        // crate's only real consumer, via Geyser) don't request or need
-                                        // it: Bedrock's own encryption handshake happens at the game
-                                        // protocol layer above RakNet, not through this flag.
-                                        security: false,
-                                        magic: Magic::new(),
-                                        // Echoes the client's requested (and clamped) MTU size rather
-                                        // than a server-configured preference. Deferred: no driving use
-                                        // case yet for a server that wants a different MTU than what the
-                                        // client asks for, and `Listener` has no builder/config surface
-                                        // to hang a new option off without a concrete requirement.
-                                        mtu_size: pk.mtu_size,
-                                    };
-                                    send_packet_to_socket(&socket, resp.into(), origin).await;
-                                    continue;
-                                }
-                                OfflinePacket::SessionInfoRequest(pk) => {
-                                    let resp = SessionInfoReply {
-                                        server_id,
-                                        client_address: origin,
-                                        magic: Magic::new(),
-                                        mtu_size: pk.mtu_size,
-                                        security: false,
-                                    };
-
-                                    // This is a valid packet, let's check if a session exists, if not, we should create it.
-                                    // Event if the connection is only in offline mode.
-                                    let mut sessions = connections.lock().await;
-
-                                    if !sessions.contains_key(&origin) {
-                                        rakrs_debug!(true, "Creating new session for {}", origin);
-                                        let meta = ConnMeta::new(0);
-                                        let (net_send, net_recv) = bounded::<Vec<u8>>(100000);
-                                        let connection =
-                                            Connection::new(origin, &socket, net_recv, client_close_send.clone(), pk.mtu_size).await;
-                                        rakrs_debug!(true, "Created Session for {}", origin);
-
-                                        // Grab a handle to the connection's live send queue before it's
-                                        // moved into the connection communicator below, so later
-                                        // `SessionInfoRequest` retries (MTU discovery) can update it.
-                                        let send_queue = connection.send_queue_handle();
-
-                                        // Add the connection to the available connections list.
-                                        // we're using the name "sessions" here to differeniate
-                                        // for some reason the reciever likes to be dropped, so we're saving it here.
-                                        sessions.insert(origin, (meta, net_send, send_queue));
-
-                                        // notify the connection communicator
-                                        if let Err(err) = send_comm.send(connection).await {
-                                            let connection = err.0;
-                                            // there was an error, and we should terminate this connection immediately.
-                                            rakrs_debug!("[{}] Error while communicating with internal connection channel! Connection withdrawn.", to_address_token(connection.address));
-                                            sessions.remove(&origin);
-                                            continue;
-                                        }
-                                    }
-
-                                    // Update the session's tracked mtuSize, and propagate it into the
-                                    // connection's live send queue. A client may retry `SessionInfoRequest`
-                                    // during MTU discovery with a smaller, final value than the one used to
-                                    // create the connection; if the send queue keeps using the stale, larger
-                                    // MTU, outgoing fragments get sized too large for the client's own receive
-                                    // buffer and are silently truncated by the OS, corrupting reassembly.
-                                    let session = sessions.get_mut(&origin).unwrap();
-                                    session.0.mtu_size = pk.mtu_size;
-                                    session.2.write().await.set_mtu_size(pk.mtu_size);
-                                    rakrs_debug!(
-                                        true,
-                                        "[{}] Updated mtu size to {}",
-                                        to_address_token(origin),
-                                        pk.mtu_size
-                                    );
-
-                                    // let (resp_tx, resp_rx) = oneshot::channel::<ServerEventResponse>();
-
-                                    // if let Err(_) = timeout(Duration::from_millis(5), resp_rx).await {
-                                    //     rakrs_debug!(
-                                    //         "[{}] Failed to update mtu size with the client!",
-                                    //         to_address_token(origin)
-                                    //     );
-                                    // }
-
-                                    // if let Err(_) = send_evt.send((ServerEvent::SetMtuSize(pk.mtu_size), resp_tx))
-                                    //     .await
-                                    // {
-                                    //     rakrs_debug!(
-                                    //         "[{}] Failed to update mtu size with the client!",
-                                    //         to_address_token(origin)
-                                    //     );
-                                    // }
-
-                                    send_packet_to_socket(&socket, resp.into(), origin).await;
-                                    continue;
-                                }
-                                _ => {
-                                    rakrs_debug!(
-                                        "[{}] Received invalid packet!",
-                                        to_address_token(*&origin)
-                                    );
-                                }
-                            }
-                        }
-
-                        // Packet may be valid, but we'll let the connection decide this
-                        let mut sessions = connections.lock().await;
-                        if sessions.contains_key(&origin) {
-                            if let Err(_) = sessions[&origin].1.send(buf[..length].to_vec()).await {
-                                rakrs_debug!(true, "[{}] Failed when handling recieved packet! Could not pass over to internal connection, the channel might be closed! (Removed the connection)", to_address_token(*&origin));
-                                sessions.remove(&origin);
-                            }
-                        }
-                        drop(sessions);
-                    };
-                }
-
-                #[cfg(feature = "async_std")]
-                select! {
-                    _ = closer.wait().fuse() => {
-                        rakrs_debug!(true, "[SERVER] [NETWORK] Server has recieved the shutdown notification!");
-                        break;
-                    }
-                    recv = socket.recv_from(&mut buf).fuse() => {
-                       recv_body!(recv);
-                    }
-                }
-
-                #[cfg(feature = "async_tokio")]
-                select! {
-                    _ = closer.wait() => {
-                        rakrs_debug!(true, "[SERVER] [NETWORK] Server has recieved the shutdown notification!");
-                        break;
-                    }
-                    recv = socket.recv_from(&mut buf) => {
-                        recv_body!(recv);
-                    }
-                }
-            }
-        });
-
-        task::spawn(async move {
-            // here we loop and recv from the client_close_recv channel
-            // and remove the connection from the hashmap
-            loop {
-                #[cfg(feature = "async_std")]
-                select! {
-                    _ = closer2.wait().fuse() => {
-                        rakrs_debug!(true, "[SERVER] [Cleanup] Server has recieved the shutdown notification!");
-                        break;
-                    }
-                    addr = client_close_recv.recv().fuse() => {
-                        if let Ok(addr) = addr {
-                            rakrs_debug!(true, "[SERVER] [Cleanup] Removing connection for {}", to_address_token(addr));
-                            let mut c = connections2.lock().await;
-                            c.remove(&addr);
-                            drop(c);
-                        }
-                    }
-                }
-
-                #[cfg(feature = "async_tokio")]
-                select! {
-                    _ = closer2.wait() => {
-                        rakrs_debug!(true, "[SERVER] [Cleanup] Server has recieved the shutdown notification!");
-                        break;
-                    }
-                    addr = client_close_recv.recv() => {
-                        if let Some(addr) = addr {
-                            rakrs_debug!(true, "[SERVER] [Cleanup] Removing connection for {}", to_address_token(addr));
-                            let mut c = connections2.lock().await;
-                            c.remove(&addr);
-                            drop(c);
-                        }
-                    }
-                }
-            }
-        });
-
-        return Ok(());
+    pub fn address(&self) -> SocketAddr {
+        self.address
     }
 
-    // pub async fn recv_event(&self) -> Result<(ServerEvent, oneshot::Sender<ServerEventResponse>), ServerError> {
-    //     if !self.serving {
-    //         Err(ServerError::NotListening)
-    //     } else {
-    //         let mut recvr = self.recv_evnt.lock().await;
-    //         tokio::select! {
-    //             receiver = recvr.recv() => {
-    //                 match receiver {
-    //                     Some(c) => Ok(c),
-    //                     None => Err(ServerError::Killed)
-    //                 }
-    //             },
-    //             _ = self.closer.acquire() => {
-    //                 Err(ServerError::Killed)
-    //             }
-    //         }
-    //     }
-    // }
-
-    /// This method is used to accept a connection, this will block until a connection is available.
-    /// You can only call this method once both [`Listener::bind`] AND [`Listener::start`] have. This function
-    /// is used to recieve and accept connections. Alternatively, you can refuse a connection
-    /// by dropping it when you accept it.
-    ///
-    /// [`Listener::bind`]: struct.Listener.html#method.bind
-    /// [`Listener::start`]: struct.Listener.html#method.start
-    ///
-    /// <div class="warning-2">
-    ///     <strong>Warning:</strong>
-    ///     <p>
-    ///         This method will block until a connection is available, this is not recommended to be used
-    ///         in the main thread, instead you should use a task or future to handle connections.
-    ///     </p>
-    /// </div>
-    ///
-    /// ## Example
-    /// ```rust ignore
-    /// use rak_rs::server::Listener;
-    /// use rak_rs::Connection;
-    ///
-    /// #[async_std::main]
-    /// async fn main() {
-    ///     let mut server = Listener::bind("0.0.0.0:19132").await.unwrap();
-    ///     server.start().await.unwrap();
-    ///
-    ///     loop {
-    ///         let conn = server.accept().await;
-    ///         async_std::task::spawn(handle(conn.unwrap()));
-    ///     }
-    /// }
-    ///
-    /// async fn handle(mut conn: Connection) {
-    ///    loop {
-    ///         let packet = conn.recv().await;
-    ///         println!("Received a packet! {:?}", packet);
-    ///    }
-    /// }
-    /// ```
-    pub async fn accept(&mut self) -> Result<Connection, ServerError> {
-        if !self.serving {
-            Err(ServerError::NotListening)
-        } else {
-            let receiver = self.recv_comm.recv().await;
-            return match receiver {
-                #[cfg(feature = "async_std")]
-                Ok(c) => Ok(c),
-                #[cfg(feature = "async_std")]
-                Err(_) => Err(ServerError::Killed),
-                #[cfg(feature = "async_tokio")]
-                Some(c) => Ok(c),
-                #[cfg(feature = "async_tokio")]
-                None => Err(ServerError::Killed),
-            };
-        }
+    /// The next client whose handshake is over, or `None` if the listener broke.
+    pub async fn accept(&mut self) -> Option<Connection> {
+        self.accepted.recv().await
     }
 
-    /// Stops the Listener, effectively closing the socket and stopping the server.
-    /// This will also close all connections, and prevent any new connections from being accepted,
-    /// until [`Listener::start`] is called again.
-    ///
-    /// [`Listener::start`]: struct.Listener.html#method.start
-    pub async fn stop(&mut self) -> Result<(), ServerError> {
-        self.closed.notify().await;
-        // self.cleanup.notified().await;
-
-        self.sock = None;
-        self.serving = false;
-
-        Ok(())
+    /// Disconnects everyone and returns once the port is free again.
+    pub async fn close(mut self) {
+        if let Some(shutdown) = self.shutdown.take() {
+            // Fails if the task is gone already
+            let _ = shutdown.send(());
+        }
+        let _ = (&mut self.task).await;
     }
 }
 
 impl Drop for Listener {
     fn drop(&mut self) {
-        if self.serving {
-            futures_executor::block_on(self.stop()).unwrap();
+        self.task.abort();
+    }
+}
+
+/// A client with a session, from its second request on.
+struct Child {
+    /// Tells it apart from an earlier one of the same address
+    number: u64,
+    client: SocketAddr,
+    datagrams: mpsc::Sender<Bytes>,
+    task: AbortHandle,
+}
+
+/// What to do about a message that needs no session.
+enum Offline {
+    Reply(BytesMut),
+    Ignore,
+    /// It is no such message
+    Other,
+}
+
+/// What the handler says, or `None` if it panicked. That must not end the task that serves everyone.
+fn guarded<T>(ask: impl FnOnce() -> T) -> Option<T> {
+    panic::catch_unwind(AssertUnwindSafe(ask)).ok()
+}
+
+struct Server {
+    socket: Arc<UdpSocket>,
+    config: ListenerConfig,
+    handler: Box<dyn ServerHandler>,
+    rate_limiter: RateLimiter,
+    throttled: Throttled,
+    cookies: Cookies,
+    /// By the address that sends, which is a proxy's with PROXY protocol.
+    children: HashMap<SocketAddr, Child>,
+    next_child: u64,
+    /// The client behind each address of a proxy, and when it was last heard of.
+    clients: HashMap<SocketAddr, (SocketAddr, i64)>,
+    accept: mpsc::Sender<Connection>,
+    ended_sender: mpsc::UnboundedSender<(SocketAddr, u64)>,
+}
+
+impl Server {
+    async fn run(
+        mut self,
+        mut ended: mpsc::UnboundedReceiver<(SocketAddr, u64)>,
+        mut stop: oneshot::Receiver<()>,
+    ) {
+        let mut buffer = vec![0; 65_535];
+        loop {
+            tokio::select! {
+                _ = &mut stop => break,
+                Some((sender, number)) = ended.recv() => {
+                    // A replacement for the same address may be there already
+                    if self.children.get(&sender).is_some_and(|child| child.number == number) {
+                        self.remove(sender);
+                    }
+                }
+                received = self.socket.recv_from(&mut buffer) => match received {
+                    Ok((length, sender)) => {
+                        self.receive(Bytes::copy_from_slice(&buffer[..length]), sender).await;
+                    }
+                    Err(error) => {
+                        // Some systems report here that an earlier datagram found nobody
+                        debug!("Could not receive a RakNet datagram: {error}");
+                        tokio::time::sleep(Duration::from_millis(1)).await;
+                    }
+                }
+            }
+        }
+        // Without this the sessions say goodbye, and once the last one did the channel is closed
+        drop(self);
+        while ended.recv().await.is_some() {}
+    }
+
+    fn remove(&mut self, sender: SocketAddr) -> Option<Child> {
+        let child = self.children.remove(&sender)?;
+        self.throttled.closed(child.client.ip());
+        Some(child)
+    }
+
+    async fn receive(&mut self, mut datagram: Bytes, sender: SocketAddr) {
+        let client = if self.config.proxy_protocol {
+            match self.proxied_client(&mut datagram, sender) {
+                Some(client) => client,
+                None => return,
+            }
+        } else {
+            // An IPv6 socket shows IPv4 clients with a mapped address
+            SocketAddr::new(sender.ip().to_canonical(), sender.port())
+        };
+        if !self.rate_limiter.accept(sender, now()) {
+            return;
+        }
+        match self.offline_reply(&datagram, sender, client) {
+            Ok(Offline::Reply(reply)) => {
+                if let Err(error) = self.socket.send_to(&reply, sender).await {
+                    trace!("Could not answer a RakNet datagram: {error}");
+                }
+            }
+            Ok(Offline::Ignore) => {}
+            Ok(Offline::Other) => {
+                if let Some(child) = self.children.get(&sender) {
+                    // Dropped if it is full, like any other loss the session makes up for it
+                    let _ = child.datagrams.try_send(datagram);
+                }
+            }
+            Err(error) => trace!("Ignored a broken RakNet message: {error}"),
         }
     }
-}
 
-async fn send_packet_to_socket(socket: &Arc<UdpSocket>, packet: RakPacket, origin: SocketAddr) {
-    if let Err(e) = socket
-        .send_to(&mut packet.write_to_bytes().unwrap().as_slice(), origin)
-        .await
-    {
-        rakrs_debug!(
-            "[{}] Failed sending payload to socket! {}",
-            to_address_token(origin),
-            e
-        );
+    /// The client a proxy sends this for. Reads the header off the datagram that brings one.
+    fn proxied_client(&mut self, datagram: &mut Bytes, sender: SocketAddr) -> Option<SocketAddr> {
+        let now = now();
+        let expires_after = SESSION_TIMEOUT.as_millis() as i64;
+        if let Some((client, seen)) = self.clients.get_mut(&sender).filter(|(_, seen)| now - *seen < expires_after) {
+            *seen = now;
+            return Some(*client);
+        }
+        let client = match proxy_protocol::decode(datagram) {
+            Ok(header) => {
+                *datagram = datagram.slice(header.length..);
+                header.source
+            }
+            Err(error) => {
+                debug!("Dropped a datagram without a usable PROXY header: {error}");
+                return None;
+            }
+        };
+        let Some(client) = client else {
+            debug!("Dropped a datagram whose PROXY header names no client");
+            return None;
+        };
+        self.clients.retain(|_, (_, seen)| now - *seen < expires_after);
+        self.clients.insert(sender, (client, now));
+        Some(client)
+    }
+
+    /// Handles what comes before a session.
+    fn offline_reply(
+        &mut self,
+        datagram: &Bytes,
+        sender: SocketAddr,
+        client: SocketAddr,
+    ) -> Result<Offline, Malformed> {
+        let mut message = datagram.clone();
+        let Ok(packet) = message.u8() else {
+            return Ok(Offline::Ignore);
+        };
+        let ping_time = if packet == id::UNCONNECTED_PING && message.len() >= 8 { message.u64()? } else { 0 };
+        if !matches!(packet, id::UNCONNECTED_PING | id::OPEN_CONNECTION_REQUEST_1 | id::OPEN_CONNECTION_REQUEST_2)
+            || !message.starts_with(&MAGIC)
+        {
+            return Ok(Offline::Other);
+        }
+        let message = message.slice(MAGIC.len()..);
+        match packet {
+            id::UNCONNECTED_PING => Ok(self.pong(ping_time, client).map_or(Offline::Ignore, Offline::Reply)),
+            id::OPEN_CONNECTION_REQUEST_1 => self.first_request(message, sender, client).map(Offline::Reply),
+            _ => self.second_request(message, sender, client),
+        }
+    }
+
+    fn pong(&self, ping_time: u64, client: SocketAddr) -> Option<BytesMut> {
+        let status = guarded(|| self.handler.ping(self.config.guid, client))?;
+        let mut pong = BytesMut::with_capacity(35 + status.len());
+        pong.put_u8(id::UNCONNECTED_PONG);
+        pong.put_u64(ping_time);
+        pong.put_u64(self.config.guid);
+        pong.put_slice(&MAGIC);
+        pong.put_u16(status.len() as u16);
+        pong.put_slice(status.as_bytes());
+        Some(pong)
+    }
+
+    /// Agrees on the RakNet version and an MTU.
+    fn first_request(
+        &self,
+        mut message: Bytes,
+        sender: SocketAddr,
+        client: SocketAddr,
+    ) -> Result<BytesMut, Malformed> {
+        if !guarded(|| self.handler.accepts(sender, client)).unwrap_or(false) {
+            return Ok(self.refusal(id::CONNECTION_BANNED));
+        }
+        let protocol_version = message.u8()?;
+        // The client pads this message to the size it tries
+        let mtu = message.len() + 1 + MAGIC.len() + 1 + ip_header_size(sender.ip().to_canonical()) + UDP_HEADER_SIZE;
+        if !self.config.supported_protocols.contains(&protocol_version) {
+            debug!("Refused a client with RakNet version {protocol_version}");
+            let mut reply = BytesMut::with_capacity(26);
+            reply.put_u8(id::INCOMPATIBLE_PROTOCOL_VERSION);
+            reply.put_u8(self.config.supported_protocols.last().copied().unwrap_or(PROTOCOL_VERSION));
+            reply.put_slice(&MAGIC);
+            reply.put_u64(self.config.guid);
+            return Ok(reply);
+        }
+        let mut reply = offline(id::OPEN_CONNECTION_REPLY_1);
+        reply.put_u64(self.config.guid);
+        let send_cookie = self.config.cookie_mode == CookieMode::Active;
+        reply.put_u8(send_cookie.into());
+        if send_cookie {
+            reply.put_u32(self.cookies.generate(sender, protocol_version, unix_time()));
+        }
+        reply.put_u16(mtu.min(self.config.max_mtu.into()).max(self.config.min_mtu.into()) as u16);
+        Ok(reply)
+    }
+
+    /// Starts a session.
+    fn second_request(
+        &mut self,
+        mut message: Bytes,
+        sender: SocketAddr,
+        client: SocketAddr,
+    ) -> Result<Offline, Malformed> {
+        let mode = self.config.cookie_mode;
+        if mode != CookieMode::Invalid {
+            let cookie = message.u32()?;
+            if !self.cookies.is_valid(cookie, sender, mode, unix_time()) {
+                trace!("Ignored a RakNet client with an invalid cookie");
+                // Likely not from this address at all, so do not send anything there
+                return Ok(Offline::Ignore);
+            }
+            message.u8()?; // Whether the client wrote a challenge
+        }
+        message.address()?; // Of this server
+        let mtu = message.u16()?;
+        let guid = message.u64()?;
+        if !(self.config.min_mtu..=self.config.max_mtu).contains(&mtu) {
+            debug!("Refused a RakNet client with an MTU of {mtu}");
+            // A client should have settled on a valid one by now
+            return Ok(Offline::Reply(self.refusal(id::ALREADY_CONNECTED)));
+        }
+        if self.children.contains_key(&sender) {
+            if !mode.proves_address() {
+                // Could be spoofed, so the open connection stays
+                debug!("Refused a RakNet client that is connected already");
+                return Ok(Offline::Reply(self.refusal(id::ALREADY_CONNECTED)));
+            }
+            // Also taken when the client asks again with another MTU, which then counts for both sides
+            if let Some(replaced) = self.remove(sender) {
+                replaced.task.abort();
+            }
+        }
+        if !self.throttled.accept(client.ip(), now()) {
+            debug!("Refused a RakNet client whose address connects too often");
+            return Ok(Offline::Reply(self.refusal(id::ALREADY_CONNECTED)));
+        }
+        self.start_session(sender, client, mtu, guid);
+
+        let mut reply = offline(id::OPEN_CONNECTION_REPLY_2);
+        reply.put_u64(self.config.guid);
+        write_address(&mut reply, SocketAddr::new(sender.ip().to_canonical(), sender.port()));
+        reply.put_u16(mtu);
+        reply.put_u8(0); // Security
+        Ok(Offline::Reply(reply))
+    }
+
+    fn start_session(&mut self, sender: SocketAddr, client: SocketAddr, mtu: u16, guid: u64) {
+        let number = self.next_child;
+        self.next_child += 1;
+        let (datagrams, receiver) = mpsc::channel(DATAGRAM_QUEUE);
+        let ended = self.ended_sender.clone();
+        let runner = connection::server(Accepted {
+            socket: self.socket.clone(),
+            peer: sender,
+            remote: client,
+            proxied: self.config.proxy_protocol,
+            mtu,
+            guid,
+            datagrams: receiver,
+            accept: self.accept.clone(),
+            on_end: Box::new(move || {
+                // Fails once the listener is gone, and then nobody has to know
+                let _ = ended.send((sender, number));
+            }),
+        });
+        let task = tokio::spawn(runner.run()).abort_handle();
+        self.children.insert(sender, Child { number, client, datagrams, task });
+    }
+
+    fn refusal(&self, packet: u8) -> BytesMut {
+        let mut reply = offline(packet);
+        reply.put_u64(self.config.guid);
+        reply
     }
 }
 
-pub(crate) fn current_epoch() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64
+fn unix_time() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64)
 }

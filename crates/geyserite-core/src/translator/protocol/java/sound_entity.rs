@@ -5,6 +5,8 @@
 //!
 //! This translator handles sounds played at entity positions.
 
+use bedrock_protocol_rs::types::Vector3f;
+
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::sound::play_sound;
@@ -26,7 +28,8 @@ impl PacketTranslator<ClientboundSoundEntityPacket> for JavaSoundEntityTranslato
                 return;
             }
         };
-        let position = entity.position().to_vek();
+        let position = entity.position();
+        let position = Vector3f::new(position.x, position.y, position.z);
 
         // Use the sound utility to play the sound at the entity's position
         play_sound(

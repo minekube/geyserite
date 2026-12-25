@@ -10,9 +10,8 @@
 //! Packet ID: 327 (since v800)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use super::camera_presets::ControlScheme;
 use crate::types::ProtocolError;
 
@@ -37,20 +36,6 @@ impl ClientboundControlSchemeSetPacket {
     /// Create a new packet with the given control scheme
     pub fn new(scheme: ControlScheme) -> Self {
         Self { scheme }
-    }
-}
-
-impl BedrockPacket for ClientboundControlSchemeSetPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientboundControlSchemeSet
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

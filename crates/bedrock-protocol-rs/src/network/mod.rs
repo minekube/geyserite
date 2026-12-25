@@ -9,35 +9,18 @@
 //! - `nethernet` - The same for NetherNet (WebRTC), and its HTTP signaling
 //! - `Connection` - Individual client connection with packet send/recv
 //! - `ConnectionError` - Network error types
-//!
-//! ## Example
-//!
-//! ```ignore
-//! use bedrock_protocol_rs::network::{Listener, Connection};
-//!
-//! // Create and start a server
-//! let mut listener = Listener::bind("0.0.0.0:19132").await?;
-//! listener.start().await?;
-//!
-//! // Accept connections
-//! while let Ok(conn) = listener.accept().await {
-//!     tokio::spawn(async move {
-//!         handle_connection(conn).await;
-//!     });
-//! }
-//! ```
 
 mod connection;
 mod listener;
 mod error;
+mod ip_range_set;
 mod packet_codec;
 mod encryption;
 pub mod nethernet;
 
 pub use connection::Connection;
-pub use listener::Listener;
+pub use ip_range_set::IpRangeSet;
+pub use listener::{Listener, RakNetConfig};
 pub use error::ConnectionError;
 pub use packet_codec::{PacketCodec, CompressionAlgorithm};
-
-// Re-export rak-rs types that users may need
-pub use rak_rs::mcpe::motd::{Gamemode, Motd};
+pub use rak_rs::{CookieMode, DisconnectReason, ListenerConfig, Throttle};

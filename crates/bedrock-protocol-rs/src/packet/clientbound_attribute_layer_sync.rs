@@ -3,12 +3,13 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientboundAttributeLayerSyncPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientboundAttributeLayerSyncPacket.java
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, CameraEase, VersionedPacket};
+use super::camera_instruction::EaseName;
+use super::{CameraEase, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::Codec;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum AttributeLayerSyncPayload {
@@ -147,20 +148,6 @@ pub enum ColorAttributeOperation {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClientboundAttributeLayerSyncPacket {
     pub data: Option<AttributeLayerSyncPayload>,
-}
-
-impl BedrockPacket for ClientboundAttributeLayerSyncPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientboundAttributeLayerSync
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ClientboundAttributeLayerSyncPacket {
@@ -338,7 +325,7 @@ fn write_environment_attribute(
     write_optional(buf, environment.to.as_ref(), write_attribute)?;
     buf.put_i32_le(environment.current_transition_ticks);
     buf.put_i32_le(environment.total_transition_ticks);
-    buf.write_string(environment.easing.serialize_name());
+    EaseName::write(&environment.easing, buf, version)?;
     if version >= 1001 {
         buf.put_i32_le(environment.local_transition_ticks);
         buf.write_bool(environment.noise_transition);
@@ -356,10 +343,7 @@ fn read_environment_attribute(
     let to = read_optional(buf, read_attribute)?;
     let current_transition_ticks = read_i32(buf)?;
     let total_transition_ticks = read_i32(buf)?;
-    let easing_name = buf.read_string()?;
-    let easing = CameraEase::from_serialize_name(&easing_name).ok_or_else(|| {
-        ProtocolError::DeserializeError(format!("unknown camera easing {easing_name:?}"))
-    })?;
+    let easing = EaseName::read(buf, version)?;
     let (local_transition_ticks, noise_transition) = if version >= 1001 {
         (read_i32(buf)?, buf.read_bool()?)
     } else {
@@ -499,7 +483,7 @@ fn read_array<T>(
             "attribute layer array contains {len} entries, maximum is {max}"
         )));
     }
-    let mut values = Vec::with_capacity(len);
+    let mut values = Vec::new();
     for _ in 0..len {
         values.push(read(buf)?);
     }

@@ -10,10 +10,8 @@ use tracing::{info, warn};
 
 use geyserite_api::{AuthType, PlatformType};
 use geyserite_core::config::GeyserConfig;
-use geyserite_core::registry::loader::ResourcePackLoader;
 use geyserite_core::registry::populator::custom_skull;
-use geyserite_core::registry::Registries;
-use geyserite_core::text::MinecraftLocale;
+use geyserite_core::text::{GeyserLocale, MinecraftLocale};
 use geyserite_core::util::asset_utils::prepare_locales;
 use geyserite_core::{Geyser, GeyserBootstrap};
 
@@ -66,6 +64,8 @@ impl GeyserBootstrap for StandaloneBootstrap {
         }
         Geyser::init(self.config.clone(), floodgate_cipher).set_config_folder(self.config_folder());
 
+        GeyserLocale::init(&self.config.default_locale);
+
         // Java always loads the en_us Minecraft locale after its asset cache is ready, even when
         // the configured default locale differs. It is the translation fallback for every player.
         if let Err(error) = MinecraftLocale::ensure_en_us(&self.config_folder()) {
@@ -82,11 +82,6 @@ impl GeyserBootstrap for StandaloneBootstrap {
         // Both the blocks and the resource pack of them depend on it
         custom_skull::populate(Geyser::instance()).await;
 
-        // Standalone mirrors Geyser's startup loader: resource packs are discovered from the
-        // config directory and then atomically made available to newly logging-in sessions.
-        let packs = ResourcePackLoader::load(&self.config_folder().join("packs"));
-        Registries::resource_packs().replace(packs);
-
         Ok(())
     }
 
@@ -102,7 +97,6 @@ impl GeyserBootstrap for StandaloneBootstrap {
 
     async fn on_geyser_disable(&mut self) -> anyhow::Result<()> {
         info!("Disabling Geyserite...");
-        ResourcePackLoader::clear();
         // In Java, this calls geyser.disable() which handles session cleanup.
         // The actual shutdown is coordinated by the caller - we just log here.
         // Other bootstraps use this hook for platform-specific shutdown tasks.

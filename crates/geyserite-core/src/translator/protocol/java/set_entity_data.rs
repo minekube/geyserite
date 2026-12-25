@@ -671,7 +671,6 @@ fn update_shoulder_parrot(
         unique_entity_id: geyser_id as i64,
         runtime_entity_id: geyser_id,
         identifier: definition.identifier().to_string(),
-        entity_type: 0,
         position: (position.x, position.y, position.z),
         motion: (0.0, 0.0, 0.0),
         rotation: (player.base().pitch(), player.base().yaw()),
@@ -681,6 +680,7 @@ fn update_shoulder_parrot(
         metadata: parrot.base().build_entity_data(),
         properties: EntityProperties { int_properties, float_properties },
         entity_links: Vec::new(),
+        passenger_of_block_arguments: None,
     };
     session.send_packet(&packet);
     let link_type = if right { EntityLinkType::Passenger } else { EntityLinkType::Rider };

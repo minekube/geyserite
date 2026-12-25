@@ -20,7 +20,7 @@ mod status;
 
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
 pub use listener::{NetherNetConfig, NetherNetListener};
-pub use peer::{DisconnectReason, JoinFailure};
+pub use peer::JoinFailure;
 pub use status::ServerStatus;
 
 pub(super) use peer::NetherNetChannel;

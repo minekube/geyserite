@@ -6,36 +6,26 @@
 //! UUID of the account. Fails if the login does or if a packet could not be decoded completely.
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{anyhow, bail, ensure, Result};
-use bytes::{Bytes, BytesMut};
-use geyserite_core::auth::{JavaAccount, SessionService};
-use geyserite_core::network::DownstreamSession;
+use bytes::Bytes;
+use geyserite_core::auth::session_service::join_server;
+use geyserite_core::network::downstream::{DownstreamReader, DownstreamSession, ReadError};
 use geyserite_protocol_java::client_login::ClientLogin;
+use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
 use geyserite_protocol_java::packets::login::*;
 use geyserite_protocol_java::packets::serverbound::*;
-use geyserite_protocol_java::{recv_raw_standalone, JavaProtocolError, MinecraftPacket, ProtocolState};
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use uuid::Uuid;
 
 fn read<T: MinecraftPacket>(state: ProtocolState, id: i32, data: &Bytes) -> Option<T> {
     let expected = MINECRAFT_CODEC.get_registry(state)?.get_clientbound_id::<T>()?;
     if id == expected { T::deserialize(&mut data.clone()).ok() } else { None }
-}
-
-fn send<T: MinecraftPacket>(server: &DownstreamSession, packet: &T) -> Result<()> {
-    let state = server.state_sync();
-    let id = MINECRAFT_CODEC
-        .get_registry(state)
-        .and_then(|registry| registry.get_serverbound_id::<T>())
-        .ok_or_else(|| anyhow!("{} is no packet of {state:?}", std::any::type_name::<T>()))?;
-    let mut data = BytesMut::new();
-    packet.serialize(&mut data);
-    Ok(server.send_packet(&RawPacket::new(id, data.freeze()))?)
 }
 
 /// Decodes the packet as the server means it: nothing may be left over
@@ -56,43 +46,41 @@ fn check(state: ProtocolState, id: i32, data: &Bytes) -> (String, Result<()>) {
     (format!("{state:?} {name}"), result)
 }
 
+fn apply(reader: &mut DownstreamReader, current: &mut ConnectionSettings, settings: ConnectionSettings) {
+    reader.apply(&settings);
+    current.encryption = settings.encryption.or(current.encryption.take());
+    current.compression = settings.compression.or(current.compression);
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [address, name, rest @ ..] = &args[..] else { bail!("usage: HOST:PORT NAME [SECONDS]") };
     let duration = Duration::from_secs(rest.first().map_or(Ok(10), |seconds| seconds.parse())?);
     let account = match (std::env::var("JAVA_ACCESS_TOKEN"), std::env::var("JAVA_PROFILE_ID")) {
-        (Ok(access_token), Ok(id)) => Some(JavaAccount { profile_id: Uuid::parse_str(&id)?, access_token }),
+        (Ok(access_token), Ok(id)) => Some((Uuid::parse_str(&id)?, access_token)),
         _ => None,
     };
     let address = tokio::net::lookup_host(address).await?.next().ok_or_else(|| anyhow!("unknown host"))?;
 
-    #[cfg(not(feature = "packet-capture"))]
-    let server = DownstreamSession::connect(address, None).await?;
-    #[cfg(feature = "packet-capture")]
-    let server = DownstreamSession::connect(address, std::sync::Weak::new(), None).await?;
-    let (mut reader, mut codec, mut buffer, connected) =
-        server.take_recv_components().await.ok_or_else(|| anyhow!("not connected"))?;
+    let (server, mut reader) = DownstreamSession::connect(address, None).await?;
 
     let handshake = ClientIntentionPacket::login(PROTOCOL_VERSION, address.ip().to_string(), address.port());
-    let mut data = BytesMut::new();
-    handshake.encode(&mut data);
-    server.send_packet(&RawPacket::new(0, data.freeze()))?;
+    server.send(&handshake)?;
     server.set_state_sync(ProtocolState::Login);
-    let id = account.as_ref().map_or(Uuid::nil(), |account| account.profile_id);
-    send(&server, &ServerboundLoginHelloPacket::new(name.clone(), id))?;
+    let id = account.as_ref().map_or(Uuid::nil(), |(id, _)| *id);
+    server.send(&ServerboundLoginHelloPacket::new(name.clone(), id))?;
 
     let mut login = ClientLogin::new(name.clone());
     let mut packets: BTreeMap<String, usize> = BTreeMap::new();
     let mut failures: BTreeMap<String, String> = BTreeMap::new();
-    let end = Instant::now() + duration;
+    let end = tokio::time::Instant::now() + duration;
     let mut goodbye = None;
-    while Instant::now() < end {
-        let packet = match recv_raw_standalone(&mut reader, &mut codec, &mut buffer, &connected).await {
-            Ok(Some(packet)) => packet,
-            Ok(None) => continue,
-            Err(JavaProtocolError::ConnectionClosed) => break,
-            Err(error) => return Err(error.into()),
+    let mut current = ConnectionSettings::default();
+    loop {
+        let packet = match tokio::time::timeout_at(end, reader.read()).await {
+            Err(_) | Ok(Err(ReadError::EndOfStream)) => break,
+            Ok(packet) => packet.map_err(|error| anyhow!("{error:?}"))?,
         };
         let (state, id, data) = (server.state_sync(), packet.id, packet.data);
         let (packet_name, result) = check(state, id, &data);
@@ -109,8 +97,8 @@ async fn main() -> Result<()> {
                     println!("encryption requested, authentication: {}", packet.should_authenticate);
                     let answer = login.key(packet)?;
                     if let Some(server_id) = answer.session_server_id {
-                        let account = account.as_ref().ok_or_else(|| anyhow!("the server wants an account"))?;
-                        SessionService::default().join_server(account, &server_id).await?;
+                        let (id, token) = account.as_ref().ok_or_else(|| anyhow!("the server wants an account"))?;
+                        join_server(token, *id, &server_id).await?;
                     }
                     server.send_packet(&answer.packet)?;
                 } else if let Some(packet) = read::<ClientboundSetupCompressionPacket>(state, id, &data) {
@@ -120,39 +108,42 @@ async fn main() -> Result<()> {
                     println!("ApplyOptions {:?}", packet.options);
                     let answer = login.apply_options(packet.options)?;
                     server.send_packet(&answer.packet)?;
-                    codec.apply(&answer.settings);
+                    apply(&mut reader, &mut current, answer.settings);
                 } else if let Some(packet) = read::<ClientboundLoginFinishedPacket>(state, id, &data) {
-                    println!("LoginFinished {:?}, encrypted before: {}", packet.options, codec.is_encryption_enabled());
+                    println!("LoginFinished {:?}, encrypted before: {}", packet.options, current.encryption.is_some());
                     let answer = login.finished(packet.options)?;
-                    server.send_login_finished_configuration(&answer.packet, "en_us".to_string(), 4)?;
-                    codec.apply(&answer.settings);
+                    server.send_packet(&answer.packet)?;
+                    server.set_state_sync(ProtocolState::Configuration);
+                    server.send(&ServerboundCustomPayloadPacket::new("minecraft:brand".to_string(), b"\x05probe".to_vec()))?;
+                    server.send(&ServerboundClientInformationPacket::new("en_us".to_string(), 4))?;
+                    apply(&mut reader, &mut current, answer.settings);
                 }
             }
             ProtocolState::Configuration => {
                 if read::<ClientboundSelectKnownPacksPacket>(state, id, &data).is_some() {
                     // Without known packs the server sends all of its registries
-                    send(&server, &ServerboundSelectKnownPacksPacket { known_packs: Vec::new() })?;
+                    server.send(&ServerboundSelectKnownPacksPacket { known_packs: Vec::new() })?;
                 } else if let Some(packet) = read::<ClientboundKeepAlivePacket>(state, id, &data) {
-                    send(&server, &ServerboundKeepAlivePacket::new(packet.id))?;
+                    server.send(&ServerboundKeepAlivePacket::new(packet.id))?;
                 } else if let Some(packet) = read::<ClientboundPingPacket>(state, id, &data) {
-                    send(&server, &ServerboundPongPacket::new(packet.id))?;
+                    server.send(&ServerboundPongPacket::new(packet.id))?;
                 } else if let Some(packet) = read::<ClientboundDisconnectPacket>(state, id, &data) {
                     bail!("disconnected in the configuration: {}", packet.reason);
                 } else if read::<ClientboundFinishConfigurationPacket>(state, id, &data).is_some() {
-                    send(&server, &ServerboundFinishConfigurationPacket::new())?;
+                    server.send(&ServerboundFinishConfigurationPacket::new())?;
                     server.set_state_sync(ProtocolState::Game);
                 }
             }
             ProtocolState::Game => {
                 if let Some(packet) = read::<ClientboundKeepAlivePacket>(state, id, &data) {
-                    send(&server, &ServerboundKeepAlivePacket::new(packet.id))?;
+                    server.send(&ServerboundKeepAlivePacket::new(packet.id))?;
                 } else if let Some(packet) = read::<ClientboundPingPacket>(state, id, &data) {
-                    send(&server, &ServerboundPongPacket::new(packet.id))?;
+                    server.send(&ServerboundPongPacket::new(packet.id))?;
                 } else if read::<ClientboundChunkBatchFinishedPacket>(state, id, &data).is_some() {
-                    send(&server, &ServerboundChunkBatchReceivedPacket::new(20.0))?;
+                    server.send(&ServerboundChunkBatchReceivedPacket::new(20.0))?;
                 } else if let Some(packet) = read::<ClientboundPlayerPositionPacket>(state, id, &data) {
                     // The first teleport of a join is absolute
-                    send(&server, &ServerboundAcceptTeleportationPacket {
+                    server.send(&ServerboundAcceptTeleportationPacket {
                         teleport_id: packet.id,
                         x: packet.position.x,
                         y: packet.position.y,
@@ -160,8 +151,8 @@ async fn main() -> Result<()> {
                         yaw: packet.y_rot,
                         pitch: packet.x_rot,
                     })?;
-                    send(&server, &ServerboundPlayerLoadedPacket::new())?;
-                    send(&server, &ServerboundPunchPacket)?;
+                    server.send(&ServerboundPlayerLoadedPacket::new())?;
+                    server.send(&ServerboundPunchPacket)?;
                 } else if let Some(packet) = read::<ClientboundDisconnectPacket>(state, id, &data) {
                     goodbye = Some(packet.reason);
                 }
@@ -173,7 +164,7 @@ async fn main() -> Result<()> {
     for (name, count) in &packets {
         println!("{count:6} {name}");
     }
-    println!("encrypted: {}, compression: {}", codec.is_encryption_enabled(), codec.compression_threshold());
+    println!("encrypted: {}, compression: {}", current.encryption.is_some(), current.compression.unwrap_or(-1));
     if let Some(reason) = goodbye {
         println!("the server ended it: {reason}");
     }

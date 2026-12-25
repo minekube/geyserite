@@ -6,7 +6,7 @@
 use bytes::{Bytes, BytesMut};
 use serde_json::Value;
 
-use crate::data::component::{read_data_component_patch, read_nbt, write_data_component_patch};
+use crate::data::{read_data_component_patch, read_nbt, write_data_component_patch};
 use crate::data::DataComponentType;
 use crate::minecraft_codec::MINECRAFT_CODEC;
 use crate::packets::clientbound::{read_component, write_component, ClientboundSetEntityDataPacket};

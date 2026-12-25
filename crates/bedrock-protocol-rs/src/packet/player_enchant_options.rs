@@ -6,10 +6,9 @@
 //! Sent by the server to provide enchantment options when a player uses an enchanting table.
 
 use bytes::{Bytes, BytesMut, Buf, BufMut};
-use std::any::Any;
 
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 
 /// Single enchantment data
 ///
@@ -153,21 +152,21 @@ impl EnchantOptionData {
 
         // Read enchants0
         let enchants0_len = buf.read_unsigned_var_int()? as usize;
-        let mut enchants0 = Vec::with_capacity(enchants0_len);
+        let mut enchants0 = Vec::new();
         for _ in 0..enchants0_len {
             enchants0.push(EnchantData::deserialize(buf, version)?);
         }
 
         // Read enchants1
         let enchants1_len = buf.read_unsigned_var_int()? as usize;
-        let mut enchants1 = Vec::with_capacity(enchants1_len);
+        let mut enchants1 = Vec::new();
         for _ in 0..enchants1_len {
             enchants1.push(EnchantData::deserialize(buf, version)?);
         }
 
         // Read enchants2
         let enchants2_len = buf.read_unsigned_var_int()? as usize;
-        let mut enchants2 = Vec::with_capacity(enchants2_len);
+        let mut enchants2 = Vec::new();
         for _ in 0..enchants2_len {
             enchants2.push(EnchantData::deserialize(buf, version)?);
         }
@@ -212,20 +211,6 @@ impl PlayerEnchantOptionsPacket {
     }
 }
 
-impl BedrockPacket for PlayerEnchantOptionsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerEnchantOptions
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for PlayerEnchantOptionsPacket {
     fn packet_id() -> u32 {
         146
@@ -242,7 +227,7 @@ impl VersionedPacket for PlayerEnchantOptionsPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let options_len = buf.read_unsigned_var_int()? as usize;
-        let mut options = Vec::with_capacity(options_len);
+        let mut options = Vec::new();
         for _ in 0..options_len {
             options.push(EnchantOptionData::deserialize(buf, version)?);
         }

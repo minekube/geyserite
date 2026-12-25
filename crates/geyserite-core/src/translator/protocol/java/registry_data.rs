@@ -13,15 +13,17 @@ use std::sync::Arc;
 use geyserite_api::util::Identifier;
 
 use crate::inventory::instrument::GeyserInstrument;
+use crate::inventory::trim_recipe::read_trim_material;
 use crate::item::enchantment::Enchantment;
 use crate::item::Item;
 use crate::session::cache::registry::{
-    JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
+    registry_defaults, JavaRegistries, JavaRegistryKey, RegistryCacheLookup, RegistryEntryContext,
 };
 use crate::session::cache::{
     chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
-    JukeboxSong, TrimMaterial, TrimPattern,
+    TrimMaterial, TrimPattern,
 };
+use crate::level::jukebox_song::JukeboxSong;
 use crate::level::JavaDimension;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -42,12 +44,26 @@ pub struct ClientboundRegistryDataPacket {
 pub struct JavaRegistryDataTranslator;
 
 impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTranslator {
-    fn translate(&self, session: &GeyserSession, packet: ClientboundRegistryDataPacket) {
+    fn translate(&self, session: &GeyserSession, mut packet: ClientboundRegistryDataPacket) {
         tracing::debug!(
             "Received registry data for '{}' with {} entries",
             packet.registry_id,
             packet.entries.len()
         );
+
+        if !JavaRegistries::DATA_DRIVEN.contains(&packet.registry_id.as_str()) {
+            tracing::debug!("Ignoring registry of type {}", packet.registry_id);
+            return;
+        }
+        let keys = packet.entries.iter().map(|entry| entry.id.clone()).collect();
+        session.registry_cache().write().load_keys(&packet.registry_id, keys);
+
+        for entry in &mut packet.entries {
+            // The server doesn't send what Java has built in
+            if entry.data.is_none() {
+                entry.data = registry_defaults::get(&packet.registry_id, &entry.id).cloned();
+            }
+        }
 
         // Process registry data based on registry type
         // Different registries require different handling:
@@ -101,19 +117,14 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_chat_types(chats);
             }
             "minecraft:trim_pattern" => {
-                // Read through `crate::inventory::trim_recipe::read_trim_pattern` - the same
-                // `RegistryEntryContext`-based reader Java registers for this registry
-                // (`RegistryCache.register(JavaRegistries.TRIM_PATTERN, TrimRecipe::readTrimPattern)`),
-                // same precedent as `minecraft:enchantment`/`minecraft:instrument` above. See
-                // `read_trim_pattern_registry` below.
-                let patterns = read_trim_pattern_registry(&packet.entries, Some(session));
+                let patterns = (0..)
+                    .zip(&packet.entries)
+                    .map(|(id, entry)| (entry.id.clone(), id, TrimPattern::default()))
+                    .collect();
                 let mut cache = session.registry_cache().write();
                 cache.load_trim_patterns(patterns);
             }
             "minecraft:trim_material" => {
-                // Read through `crate::inventory::trim_recipe::read_trim_material` - same
-                // precedent as `minecraft:trim_pattern` above. See `read_trim_material_registry`
-                // below.
                 let materials = read_trim_material_registry(&packet.entries, Some(session));
                 let mut cache = session.registry_cache().write();
                 cache.load_trim_materials(materials);
@@ -139,103 +150,19 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 cache.load_instruments(instruments);
             }
             "minecraft:jukebox_song" => {
-                let songs: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| {
-                        let song = parse_jukebox_song(&entry.data);
-                        (entry.id.clone(), idx as i32, song)
-                    })
-                    .collect();
+                let songs = read_jukebox_song_registry(&packet.entries, Some(session));
 
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
-            "minecraft:world_clock" => {
-                // Registered in Java as `register(JavaRegistries.WORLD_CLOCK,
-                // RegistryReader.UNIT)` - a "unit" registry (see `RegistryUnit`): only the
-                // network ID <-> resource key mapping is needed, no per-entry data. Stored via
-                // the same id<->identifier map used for the variant-holder registries below
-                // (this isn't a "variant" registry, but the storage shape is identical).
-                // `JavaSetTimeTranslator` looks entries up by key via
-                // `RegistryCache::variant_registry_id` to resolve a dimension's `default_clock`
-                // to the clock ID keying `ClientboundSetTimePacket.clock_updates`.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
+            JavaRegistries::DIALOG => {
+                // One without data can't be opened, but the others keep their IDs
+                let data = |entry: RegistryEntry| entry.data.unwrap_or(NbtValue::Compound(HashMap::new()));
+                let dialogs = packet.entries.into_iter().map(data).collect();
+                session.registry_cache().write().load_dialogs(dialogs);
             }
-            "minecraft:cat_variant"
-            | "minecraft:frog_variant"
-            | "minecraft:pig_variant"
-            | "minecraft:cow_variant"
-            | "minecraft:chicken_variant"
-            | "minecraft:zombie_nautilus_variant"
-            | "minecraft:banner_pattern" => {
-                // These are "data-driven variant" registries (see
-                // org/geysermc/geyser/entity/type/living/animal/VariantHolder.java). Java
-                // resolves them into a typed `BuiltInVariant` via a `RegistryReader`
-                // immediately; we just remember each entry's identifier by its network ID
-                // (its position in this packet's entry list) and resolve on demand in
-                // `crate::entity::variant::resolve_variant_ordinal`, since Cat/Frog/Pig/
-                // Cow/Chicken/ZombieNautilus variants are handled by free functions rather
-                // than per-species objects that could each own a resolved registry.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
-            }
-            "minecraft:wolf_sound_variant"
-            | "minecraft:cat_sound_variant"
-            | "minecraft:pig_sound_variant"
-            | "minecraft:cow_sound_variant"
-            | "minecraft:chicken_sound_variant" => {
-                // Registered in Java as `register(JavaRegistries.<X>_SOUND_VARIANT,
-                // RegistryReader.UNIT)` - "unit" registries (id<->key only, no data), same
-                // shape as `minecraft:world_clock` above. `wolf_sound_variant` predates this
-                // diamond-merge (`7ccf9d3a0..ee8e3d5c0`); `cat`/`pig`/`cow`/`chicken_sound_variant`
-                // were added by it (see `EntityDefinitions.java`'s new `.addTranslator(null) //
-                // Sound variant` entries for Chicken/Cow/Pig/Cat). Nothing in Java itself
-                // actually consumes this registry's contents yet (the corresponding entity
-                // metadata field is also a `null` skip-translator on the Java side), so storing
-                // it via the same id<->identifier map as the variant-holder registries below is
-                // sufficient to match Java's currently-inert behavior - no consumer to wire up.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
-            }
-            "minecraft:wolf_variant" | "minecraft:painting_variant" => {
-                // These registries are logged but not yet stored
-                // Full implementation would add specific caches for each
-                for entry in &packet.entries {
-                    tracing::trace!("{} entry: {}", packet.registry_id, entry.id);
-                }
-            }
-            _ => {
-                // Unknown or new registry type
-                tracing::debug!(
-                    "Unknown registry type '{}' with {} entries",
-                    packet.registry_id,
-                    packet.entries.len()
-                );
-            }
+            // Of the others only the keys are needed
+            _ => {}
         }
     }
 }
@@ -248,21 +175,6 @@ fn get_string(data: &Option<NbtValue>, key: &str) -> String {
         .and_then(|v| v.as_string())
         .cloned()
         .unwrap_or_default()
-}
-
-/// Helper to get an int from NBT data
-fn get_int(data: &Option<NbtValue>, key: &str) -> i32 {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Int(i) => Some(*i),
-            NbtValue::Byte(b) => Some(*b as i32),
-            NbtValue::Short(s) => Some(*s as i32),
-            NbtValue::Long(l) => Some(*l as i32),
-            _ => None,
-        })
-        .unwrap_or(0)
 }
 
 /// Helper to get an int from NBT data with default
@@ -306,19 +218,6 @@ fn get_float_or(data: &Option<NbtValue>, key: &str, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
-/// Helper to get a double from NBT data
-fn get_double(data: &Option<NbtValue>, key: &str) -> f64 {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Double(d) => Some(*d),
-            NbtValue::Float(f) => Some(*f as f64),
-            _ => None,
-        })
-        .unwrap_or(0.0)
-}
-
 /// Helper to get a bool from NBT data
 fn get_bool(data: &Option<NbtValue>, key: &str) -> bool {
     data.as_ref()
@@ -330,30 +229,6 @@ fn get_bool(data: &Option<NbtValue>, key: &str) -> bool {
             _ => None,
         })
         .unwrap_or(false)
-}
-
-/// Helper to get an optional string from NBT data (`None` when the key is absent or not a
-/// string, matching Java's `NbtMap.getString(key, null)` for the fields that use it - e.g.
-/// `JavaDimension`'s `default_clock`).
-fn get_string_opt(data: &Option<NbtValue>, key: &str) -> Option<String> {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| v.as_string())
-        .filter(|s| !s.is_empty())
-        .cloned()
-}
-
-/// Helper to get a long from NBT data
-fn get_long(data: &Option<NbtValue>, key: &str) -> Option<i64> {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Long(l) => Some(*l),
-            NbtValue::Int(i) => Some(*i as i64),
-            _ => None,
-        })
 }
 
 /// Helper to get a compound (nested map) from NBT data
@@ -493,61 +368,14 @@ fn parse_chat_type(data: &Option<NbtValue>) -> ChatType {
     }
 }
 
-/// Reads `minecraft:trim_pattern` registry entries via
-/// `crate::inventory::trim_recipe::read_trim_pattern`.
-///
-/// Ported from: `RegistryCache.readRegistry` as instantiated for `JavaRegistries.TRIM_PATTERN`
-/// (`RegistryCache.register(JavaRegistries.TRIM_PATTERN, TrimRecipe::readTrimPattern)`), same
-/// precedent as [`read_enchantment_registry`]/[`read_instrument_registry`] above - replaces the
-/// former `parse_trim_pattern` hand-rolled parser, which read `asset_id`/`template_item`/`decal`
-/// NBT fields the current pinned `upstream/GeyserMC/MCProtocolLib` wire format no longer sends
-/// (see `crate::session::cache::TrimPattern`'s doc comment).
-fn read_trim_pattern_registry(
-    entries: &[RegistryEntry],
-    session: Option<&GeyserSession>,
-) -> Vec<(String, i32, TrimPattern)> {
-    let key_id_map: HashMap<Identifier, i32> = HashMap::new();
-    entries
-        .iter()
-        .enumerate()
-        .map(|(idx, entry)| {
-            let context = RegistryEntryContext::new(entry, &key_id_map, session);
-            let resolved = crate::inventory::trim_recipe::read_trim_pattern(&context);
-            let pattern = TrimPattern {
-                id: String::new(),
-                registry_id: 0,
-                template_item: resolved.item_name,
-            };
-            (entry.id.clone(), idx as i32, pattern)
-        })
-        .collect()
-}
-
-/// Reads `minecraft:trim_material` registry entries via
-/// `crate::inventory::trim_recipe::read_trim_material` - same precedent as
-/// [`read_trim_pattern_registry`] above (replaces the former `parse_trim_material` hand-rolled
-/// parser, which read `asset_name`/`ingredient`/`item_model_index` NBT fields the current pinned
-/// wire format no longer sends - see `crate::session::cache::TrimMaterial`'s doc comment).
+/// Ported from: `register(JavaRegistries.TRIM_MATERIAL, TrimRecipes::readTrimMaterial)`
 fn read_trim_material_registry(
     entries: &[RegistryEntry],
     session: Option<&GeyserSession>,
 ) -> Vec<(String, i32, TrimMaterial)> {
-    let key_id_map: HashMap<Identifier, i32> = HashMap::new();
-    entries
-        .iter()
-        .enumerate()
-        .map(|(idx, entry)| {
-            let context = RegistryEntryContext::new(entry, &key_id_map, session);
-            let resolved = crate::inventory::trim_recipe::read_trim_material(&context);
-            let material = TrimMaterial {
-                id: String::new(),
-                registry_id: 0,
-                color: resolved.color,
-                trim_item: resolved.item_name,
-            };
-            (entry.id.clone(), idx as i32, material)
-        })
-        .collect()
+    let key_id_map = HashMap::new();
+    let read = |entry: &RegistryEntry| read_trim_material(&RegistryEntryContext::new(entry, &key_id_map, session));
+    (0..).zip(entries).map(|(id, entry)| (entry.id.clone(), id, read(entry))).collect()
 }
 
 /// Reads `minecraft:enchantment` registry entries via `Enchantment::read`.
@@ -632,43 +460,14 @@ fn read_instrument_registry(
         .collect()
 }
 
-/// Parse jukebox song from registry data
-///
-/// Ported from: org/geysermc/geyser/level/JukeboxSong.java
-fn parse_jukebox_song(data: &Option<NbtValue>) -> JukeboxSong {
-    // Sound event can be a string or a compound with "sound_id" field
-    let sound_event = get_compound(data, "sound_event")
-        .and_then(|v| {
-            v.as_string().cloned().or_else(|| {
-                v.as_compound()
-                    .and_then(|c| c.get("sound_id"))
-                    .and_then(|v| v.as_string())
-                    .cloned()
-            })
-        })
-        .unwrap_or_default();
-
-    // Description is a chat component, extract the key or text
-    let description = get_compound(data, "description")
-        .and_then(|v| {
-            v.as_string().cloned().or_else(|| {
-                v.as_compound().and_then(|c| {
-                    // Try "translate" first, then "text"
-                    c.get("translate")
-                        .or_else(|| c.get("text"))
-                        .and_then(|v| v.as_string())
-                        .cloned()
-                })
-            })
-        })
-        .unwrap_or_default();
-
-    JukeboxSong {
-        id: String::new(),
-        registry_id: 0,
-        sound_event,
-        description,
-    }
+/// Ported from: `register(JavaRegistries.JUKEBOX_SONG, JukeboxSong::read)`
+fn read_jukebox_song_registry(
+    entries: &[RegistryEntry],
+    session: Option<&GeyserSession>,
+) -> Vec<(String, i32, JukeboxSong)> {
+    let key_id_map = HashMap::new();
+    let read = |entry: &RegistryEntry| JukeboxSong::read(&RegistryEntryContext::new(entry, &key_id_map, session));
+    (0..).zip(entries).map(|(id, entry)| (entry.id.clone(), id, read(entry))).collect()
 }
 
 impl JavaRegistryDataTranslator {
@@ -686,6 +485,7 @@ impl Default for JavaRegistryDataTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::PaintingType;
     use crate::inventory::enchantment::BedrockEnchantment;
     use crate::item::enchantment_component::EnchantmentComponent;
     use crate::session::cache::RegistryCache;
@@ -702,63 +502,51 @@ mod tests {
         assert_eq!(packet.entries.len(), 1);
     }
 
-    #[test]
-    fn test_world_clock_registry_entries_loaded_via_variant_registry() {
-        // Exercises the same storage path `JavaRegistryDataTranslator::translate` uses for the
-        // `"minecraft:world_clock"` match arm (a "unit" registry - id<->key only, no data),
-        // without needing a live `GeyserSession`.
-        let entries = vec![
-            RegistryEntry { id: "minecraft:overworld".to_string(), data: None },
-            RegistryEntry { id: "minecraft:the_nether".to_string(), data: None },
-        ];
-        let mapped: Vec<_> = entries
-            .iter()
-            .enumerate()
-            .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-            .collect();
-
-        let mut cache = RegistryCache::new();
-        cache.load_variant_registry("minecraft:world_clock", mapped);
-
-        assert_eq!(
-            cache.variant_registry_id("minecraft:world_clock", "minecraft:overworld"),
-            Some(0)
-        );
-        assert_eq!(
-            cache.variant_registry_id("minecraft:world_clock", "minecraft:the_nether"),
-            Some(1)
-        );
+    #[tokio::test]
+    async fn every_registry_keeps_its_keys() {
+        let session = GeyserSession::for_test().await;
+        let load = |registry: &str| {
+            let entries = ["minecraft:first", "minecraft:second"]
+                .map(|id| RegistryEntry { id: id.to_string(), data: None });
+            let packet =
+                ClientboundRegistryDataPacket { registry_id: registry.to_string(), entries: entries.into() };
+            JavaRegistryDataTranslator.translate(&session, packet);
+        };
+        for registry in JavaRegistries::DATA_DRIVEN {
+            load(registry);
+            let cache = session.registry_cache().read();
+            assert_eq!(cache.key(registry, 1), Some("minecraft:second"), "{registry}");
+            assert_eq!(cache.key(registry, 2), None);
+            assert_eq!(cache.network_id(registry, "minecraft:first"), Some(0));
+        }
+        load("minecraft:unknown");
+        assert_eq!(session.registry_cache().read().key("minecraft:unknown", 0), None);
     }
 
-    #[test]
-    fn test_sound_variant_registries_loaded_via_variant_registry() {
-        // Exercises the same storage path as `test_world_clock_registry_entries_loaded_via_variant_registry`
-        // for the new "unit" registries added by upstream commit ee8e3d5c0 (26.1) -
-        // `cat`/`pig`/`cow`/`chicken_sound_variant` (plus the pre-existing `wolf_sound_variant`) -
-        // registered in Java as `register(JavaRegistries.<X>_SOUND_VARIANT, RegistryReader.UNIT)`.
-        for registry in [
-            "minecraft:wolf_sound_variant",
-            "minecraft:cat_sound_variant",
-            "minecraft:pig_sound_variant",
-            "minecraft:cow_sound_variant",
-            "minecraft:chicken_sound_variant",
-        ] {
-            let entries = vec![
-                RegistryEntry { id: "minecraft:default".to_string(), data: None },
-                RegistryEntry { id: "minecraft:other".to_string(), data: None },
-            ];
-            let mapped: Vec<_> = entries
-                .iter()
-                .enumerate()
-                .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                .collect();
+    #[tokio::test]
+    async fn built_in_entries_don_t_need_data() {
+        let session = GeyserSession::for_test().await;
+        let load = |registry: &str, ids: &[&str]| {
+            let entry = |id: &&str| RegistryEntry { id: id.to_string(), data: None };
+            let entries = ids.iter().map(entry).collect();
+            let packet = ClientboundRegistryDataPacket { registry_id: registry.to_string(), entries };
+            JavaRegistryDataTranslator.translate(&session, packet);
+        };
+        load(JavaRegistries::CHAT_TYPE, &["minecraft:chat"]);
+        load(JavaRegistries::DIMENSION_TYPE, &["minecraft:the_nether"]);
+        load(JavaRegistries::ENCHANTMENT, &["minecraft:sharpness"]);
+        load(JavaRegistries::JUKEBOX_SONG, &["minecraft:cat"]);
+        load(JavaRegistries::PAINTING_VARIANT, &["minecraft:pond", "other:custom"]);
 
-            let mut cache = RegistryCache::new();
-            cache.load_variant_registry(registry, mapped);
-
-            assert_eq!(cache.variant_registry_id(registry, "minecraft:default"), Some(0));
-            assert_eq!(cache.variant_registry_id(registry, "minecraft:other"), Some(1));
-        }
+        let registries = session.registry_cache().read();
+        assert_eq!(registries.chat_type_by_id(0).unwrap().chat.translation_key, "chat.type.text");
+        assert_eq!(registries.dimension_by_id(0).unwrap().height, 256);
+        assert_eq!(registries.enchantment_by_id(0).unwrap().max_level(), 5);
+        let song = registries.jukebox_song_by_id(0).unwrap();
+        assert_eq!(song.sound_event, "minecraft:music_disc.cat");
+        assert_eq!(registries.painting_type(0), Some(PaintingType::Pond));
+        assert_eq!(registries.painting_type(1), Some(PaintingType::Kebab));
+        assert_eq!(registries.painting_type(2), None);
     }
 
     /// Builds a `minecraft:enchantment` registry entry with the same NBT shape a real server

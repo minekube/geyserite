@@ -22,10 +22,10 @@
 //! - v766: Adds worldTemplateId/Version, uses binary UUID instead of string
 //! - v818: Adds vibrantVisualsForceDisabled
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Resource pack entry
@@ -101,20 +101,6 @@ impl ResourcePacksInfoPacket {
     /// Create a new empty ResourcePacksInfoPacket
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-impl BedrockPacket for ResourcePacksInfoPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePacksInfo
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
@@ -255,7 +241,7 @@ impl ResourcePacksInfoPacket {
         let count = if version >= 2168 {
             buf.read_unsigned_var_int()? as usize
         } else {
-            buf.get_u16_le() as usize
+            buf.read_u16_le()? as usize
         };
         let mut packs = Vec::with_capacity(count.min(4096));
 
@@ -313,7 +299,7 @@ impl ResourcePacksInfoPacket {
         };
 
         let pack_version = buf.read_string()?;
-        let pack_size = buf.get_u64_le();
+        let pack_size = buf.read_i64_le()? as u64;
         let content_key = buf.read_string()?;
         let sub_pack_name = buf.read_string()?;
         let content_id = buf.read_string()?;
@@ -394,8 +380,8 @@ impl ResourcePacksInfoPacket {
 
     // Protocol version reserved for future version-specific UUID decoding
     fn read_uuid(buf: &mut Bytes, _: i32) -> Result<Uuid, ProtocolError> {
-        let most = buf.get_i64_le() as u64;
-        let least = buf.get_i64_le() as u64;
+        let most = buf.read_i64_le()? as u64;
+        let least = buf.read_i64_le()? as u64;
         Ok(Uuid::from_u64_pair(most, least))
     }
 }

@@ -129,7 +129,7 @@ mod tests {
     #[tokio::test]
     async fn heads_can_be_turned_off() {
         let session = session_with_defined_head("d2d2cafe").await;
-        session.preferences_cache().write().set_prefers_custom_skulls(false);
+        session.preferences_cache().write().prefers_custom_skulls = false;
         let floor = state("player_head", &[]);
         let shown = translate_skull(&session, &head(textures("d2d2cafe")), (1, 2, 3), floor);
         assert_eq!(shown, None);

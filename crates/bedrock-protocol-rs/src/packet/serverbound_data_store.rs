@@ -80,12 +80,15 @@ impl VersionedPacket for ServerboundDataStorePacket {
     }
 
     fn deserialize(buf: &mut Bytes, _version: i32) -> Result<Self, ProtocolError> {
-        let data_store_name = buf.read_string()?;
-        let property = buf.read_string()?;
-        let path = buf.read_string()?;
+        let data_store_name = buf.read_string_max(1000)?;
+        let property = buf.read_string_max(1000)?;
+        let path = buf.read_string_max(1000)?;
 
         // Read value with type prefix
         let data = DataStoreValue::read_from(buf)?;
+        if matches!(&data, DataStoreValue::String(text) if text.len() > 5000) {
+            return Err(ProtocolError::DeserializeError("the string of a data store is too long".into()));
+        }
 
         // Read update count and path update count (path update count added in v924 -
         // see ServerboundDataStoreSerializer_v924)

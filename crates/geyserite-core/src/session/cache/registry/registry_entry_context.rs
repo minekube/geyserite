@@ -63,19 +63,8 @@ impl<'a> RegistryEntryContext<'a> {
         &self.entry.id
     }
 
-    /// Get the registry entry's data (NBT)
-    ///
-    /// On real Java, a `null` entry means "use the vanilla default for this key" - the server
-    /// omits data when it matches the client's built-in registry.json, and
-    /// `RegistryCache.readRegistry` substitutes a value read from
-    /// `MinecraftProtocol.loadNetworkCodec()` before any reader ever sees the entry (see
-    /// `RegistryCache.java`'s static initializer and `DEFAULTS` map). We haven't ported that
-    /// vanilla-defaults codec, so unlike Java we can't recover the real value here. Rather than
-    /// panic on a condition the wire protocol legitimately sends (matching how every other
-    /// registry parser in `translator/protocol/java/registry_data.rs` already treats
-    /// missing/absent fields - falling back to zero/empty defaults instead of crashing), fall
-    /// back to an empty compound. This is a known accuracy gap versus Java for entries the
-    /// server chooses not to resend, not a crash risk.
+    /// The data of the entry. What the server didn't send has been replaced with the values that
+    /// Java has built in, so this is only empty if Java doesn't know the entry.
     pub fn data(&self) -> &nbtx::Value {
         &self.data
     }

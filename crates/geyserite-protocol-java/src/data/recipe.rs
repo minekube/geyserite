@@ -5,12 +5,15 @@
 
 use bytes::{BufMut, Bytes, BytesMut};
 
-use super::component::{read_item_stack_template, skip_text_component, write_item_stack_template};
+use super::component::TrimPatternHolder;
+use super::component_codec::{
+    read_item_stack_template, read_trim_pattern_holder, write_item_stack_template,
+    write_trim_pattern_holder,
+};
 use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{
-    read_bool, read_list, read_string, read_varint, write_bool, write_list, write_string,
-    write_varint,
+    read_list, read_varint, write_list, write_varint,
 };
 
 /// How often displays may contain each other. A display that a server sends has very few.
@@ -227,7 +230,7 @@ impl SlotDisplayData {
             8 => Self::SmithingTrim {
                 base: slot(buf)?,
                 material: slot(buf)?,
-                pattern: TrimPatternHolder::read(buf)?,
+                pattern: read_trim_pattern_holder(buf)?,
             },
             9 => Self::WithRemainder {
                 input: slot(buf)?,
@@ -284,7 +287,7 @@ impl SlotDisplayData {
                 write_varint(buf, 8);
                 base.write(buf);
                 material.write(buf);
-                pattern.write(buf);
+                write_trim_pattern_holder(buf, pattern);
             }
             Self::WithRemainder { input, remainder } => {
                 write_varint(buf, 9);
@@ -294,54 +297,6 @@ impl SlotDisplayData {
             Self::Composite(contents) => {
                 write_varint(buf, 10);
                 write_list(buf, contents, |buf, display| display.write(buf));
-            }
-        }
-    }
-}
-
-/// A trim pattern from the registry, or one that the server describes in place
-#[derive(Debug, Clone, PartialEq)]
-pub enum TrimPatternHolder {
-    RegistryId(i32),
-    Custom(TrimPattern),
-}
-
-/// Ported from: `ArmorTrim.TrimPattern`
-#[derive(Debug, Clone, PartialEq)]
-pub struct TrimPattern {
-    pub asset_id: String,
-    /// The NBT of the text component
-    pub description: Vec<u8>,
-    pub decal: bool,
-}
-
-impl TrimPatternHolder {
-    /// Ported from: `ItemTypes.readTrimPattern`
-    pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
-        let id = read_varint(buf)?;
-        if id != 0 {
-            return Ok(Self::RegistryId(id - 1));
-        }
-        let asset_id = read_string(buf)?;
-        let start = buf.clone();
-        skip_text_component(buf)?;
-        let description = start.slice(..start.len() - buf.len()).to_vec();
-        Ok(Self::Custom(TrimPattern {
-            asset_id,
-            description,
-            decal: read_bool(buf)?,
-        }))
-    }
-
-    /// Ported from: `ItemTypes.writeTrimPattern`
-    fn write(&self, buf: &mut BytesMut) {
-        match self {
-            Self::RegistryId(id) => write_varint(buf, id + 1),
-            Self::Custom(pattern) => {
-                write_varint(buf, 0);
-                write_string(buf, &pattern.asset_id);
-                buf.put_slice(&pattern.description);
-                write_bool(buf, pattern.decal);
             }
         }
     }

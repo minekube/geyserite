@@ -19,12 +19,14 @@ use bedrock_protocol_rs::packet::{
 };
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::{
     ServerboundContainerClickPacket, ServerboundSelectBundleItemPacket,
     ServerboundSetCreativeModeSlotPacket,
 };
 use geyserite_protocol_java::packets::ItemStackJava;
+use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::ProtocolState;
 
 use super::cache::bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
@@ -182,8 +184,8 @@ impl GeyserSession {
             bundle.contents().iter().rev().map(|item| self.item_data(item)).collect();
         contents.resize_with(BUNDLE_SLOTS.max(contents.len()), ItemData::air);
         let mut packet = InventoryContentPacket::with_contents(BUNDLE_CONTAINER_ID as u32, contents);
-        packet.container_name_data = Some(bundle_container(bundle.bundle_id()));
-        packet.storage_item = Some(data.clone());
+        packet.container_name_data = bundle_container(bundle.bundle_id());
+        packet.storage_item = data.clone();
         self.send_packet(&packet);
         data
     }
@@ -339,7 +341,21 @@ impl GeyserSession {
         }
     }
 
+    /// Sends a packet with the id it has in the state of the connection. Not every state has every packet.
+    ///
     /// Ported from: `GeyserSession.sendDownstreamPacket`
+    pub fn send_java_packet<P: MinecraftPacket + 'static>(&self, packet: &P) {
+        let Some(state) = self.java_state() else {
+            tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
+            return;
+        };
+        let registry = MINECRAFT_CODEC.get_registry(state);
+        match registry.and_then(|registry| registry.get_serverbound_id::<P>()) {
+            Some(id) => self.send_java_in_any_state(id, |buf| packet.serialize(buf)),
+            None => tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>()),
+        }
+    }
+
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
         let downstream = self.downstream.read();
         let Some(downstream) = downstream.as_ref() else {
@@ -452,6 +468,7 @@ impl GeyserSession {
         self.show_bundle_effects(&planned.bundle_effects);
 
         let (action_type, action_param) = planned.click.action();
+        let registries = self.registry_cache().read();
         let packet = ServerboundContainerClickPacket {
             container_id: window_id,
             state_id: planned.state_id,
@@ -461,10 +478,11 @@ impl GeyserSession {
             changed_slots: planned
                 .changed_slots
                 .iter()
-                .map(|(slot, item)| (*slot as i16, hash_stack(item)))
+                .map(|(slot, item)| (*slot as i16, hash_stack(&registries, item)))
                 .collect(),
-            carried_item: hash_stack(&planned.carried_item),
+            carried_item: hash_stack(&registries, &planned.carried_item),
         };
+        drop(registries);
         self.send_java(ServerboundContainerClickPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
@@ -686,7 +704,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id)
+        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {

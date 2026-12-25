@@ -1,64 +1,73 @@
-//! Downstream session - wrapper around the Java server connection
+//! The connection to the Java server
 //!
 //! Ported from: org/geysermc/geyser/session/DownstreamSession.java
+//! Ported from: org/geysermc/mcprotocollib/network/session/NetworkSession.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/DownstreamSession.java
 //!
-//! This module wraps the Java protocol client connection and provides
-//! a high-level interface for sending packets to the Java server.
-//!
-//! Uses a channel-based send path to avoid lock contention between
-//! send and receive operations.
+//! [`DownstreamSession`] queues packets for a task that writes them, so sending never waits.
+//! [`DownstreamReader`] belongs to the task that handles the packets of the server.
 
+use std::io;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::time::Duration;
 
-use bytes::BytesMut;
-use geyserite_protocol_java::{JavaClient, JavaClientSender, JavaProtocolError, ProtocolState};
+use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::codec::PacketCodec;
+use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
-use geyserite_protocol_java::packets::serverbound::{
-    ServerboundKeepAlivePacket, ServerboundPongPacket, ServerboundChatPacket,
-    ServerboundChatCommandSignedPacket, ServerboundClientCommandPacket,
-    ServerboundClientInformationPacket, ClientCommand, Hand,
-    ServerboundCookieResponsePacket,
-    ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
-    ServerboundMovePlayerRotPacket, ServerboundChunkBatchReceivedPacket,
-    ServerboundAcceptCodeOfConductPacket, ServerboundCustomPayloadPacket,
-    ServerboundResourcePackResponsePacket, ResourcePackResponseStatus,
-    ServerboundPlayerActionPacket, PlayerActionStatus, Direction,
-    ServerboundInteractPacket, ServerboundAttackPacket, ServerboundContainerClosePacket,
-    ServerboundPlayerCommandPacket, PlayerState,
-    ServerboundPlayerAbilitiesPacket, ServerboundSetCarriedItemPacket,
-};
-use tokio::io::{AsyncWriteExt, WriteHalf};
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
+use geyserite_protocol_java::registry::MinecraftPacket;
+use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
-use tokio::sync::{Mutex, mpsc};
-use tracing::{debug, info};
+use tokio::sync::{mpsc, watch};
 
-/// Serialize the mandatory PROXY v1 preamble for a trusted Gate loopback listener.
-/// It is written before the Java handshake and is deliberately never logged. For matching
-/// address families this mirrors MCProtocolLib's actual backend destination and port. For a
-/// mixed-family client/backend pair it uses an unspecified destination in the client's family
-/// and port zero, the compatible MCProtocolLib fallback.
-pub fn proxy_protocol_v1(source: SocketAddr, destination: SocketAddr) -> Vec<u8> {
-    let (family, destination_ip, destination_port) = if source.is_ipv4() == destination.is_ipv4() {
-        if source.is_ipv4() {
-            ("TCP4", destination.ip().to_string(), destination.port())
-        } else {
-            ("TCP6", destination.ip().to_string(), destination.port())
+/// How long connecting may take, and how long the server may be silent
+const TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The message that tells the server where the player really connects from.
+///
+/// Ported from: `NettyHelper.initializeHAProxySupport`, which sends version 2 of the PROXY protocol
+pub fn proxy_protocol_header(source: SocketAddr, destination: SocketAddr) -> Vec<u8> {
+    const SIGNATURE: [u8; 12] = *b"\r\n\r\n\0\r\nQUIT\n";
+    const VERSION_2_PROXY: u8 = 0x21;
+    const TCP4: u8 = 0x11;
+    const TCP6: u8 = 0x21;
+
+    let mut header = SIGNATURE.to_vec();
+    header.put_u8(VERSION_2_PROXY);
+    match (source, destination) {
+        (SocketAddr::V4(source), destination) => {
+            // An address of the other family can't be told, like Java it is left empty then
+            let (ip, port) = match destination {
+                SocketAddr::V4(destination) => (destination.ip().octets(), destination.port()),
+                SocketAddr::V6(_) => ([0; 4], 0),
+            };
+            header.put_u8(TCP4);
+            header.put_u16(12);
+            header.extend(source.ip().octets());
+            header.extend(ip);
+            header.put_u16(source.port());
+            header.put_u16(port);
         }
-    } else if source.is_ipv4() {
-        ("TCP4", "0.0.0.0".to_owned(), 0)
-    } else {
-        ("TCP6", "::".to_owned(), 0)
-    };
-    format!(
-        "PROXY {family} {} {destination_ip} {} {destination_port}\r\n",
-        source.ip(),
-        source.port()
-    )
-    .into_bytes()
+        (SocketAddr::V6(source), destination) => {
+            let (ip, port) = match destination {
+                SocketAddr::V6(destination) => (destination.ip().octets(), destination.port()),
+                SocketAddr::V4(_) => ([0; 16], 0),
+            };
+            header.put_u8(TCP6);
+            header.put_u16(36);
+            header.extend(source.ip().octets());
+            header.extend(ip);
+            header.put_u16(source.port());
+            header.put_u16(port);
+        }
+    }
+    header
 }
 
 /// Convert ProtocolState to u8 for atomic storage
@@ -72,63 +81,14 @@ fn state_to_u8(state: ProtocolState) -> u8 {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::proxy_protocol_v1;
-
-    #[test]
-    fn writes_gate_compatible_proxy_v1_header() {
-        let source = "198.51.100.9:19132".parse().unwrap();
-        let destination = "127.0.0.1:25565".parse().unwrap();
-        assert_eq!(
-            proxy_protocol_v1(source, destination),
-            b"PROXY TCP4 198.51.100.9 127.0.0.1 19132 25565\r\n"
-        );
-    }
-
-    #[test]
-    fn writes_ipv6_source_header_for_ipv4_loopback_gate() {
-        assert_eq!(
-            proxy_protocol_v1(
-                "[2001:db8::9]:19132".parse().unwrap(),
-                "127.0.0.1:25565".parse().unwrap(),
-            ),
-            b"PROXY TCP6 2001:db8::9 :: 19132 0\r\n"
-        );
-    }
-
-    #[test]
-    fn writes_ipv4_source_header_for_ipv6_loopback_gate() {
-        assert_eq!(
-            proxy_protocol_v1(
-                "198.51.100.9:19132".parse().unwrap(),
-                "[::1]:25565".parse().unwrap(),
-            ),
-            b"PROXY TCP4 198.51.100.9 0.0.0.0 19132 0\r\n"
-        );
-    }
-
-    #[test]
-    fn writes_ipv6_backend_destination_for_same_family_gate() {
-        assert_eq!(
-            proxy_protocol_v1(
-                "[2001:db8::9]:19132".parse().unwrap(),
-                "[::1]:25565".parse().unwrap(),
-            ),
-            b"PROXY TCP6 2001:db8::9 ::1 19132 25565\r\n"
-        );
-    }
-}
-
 /// Convert u8 back to ProtocolState
 fn u8_to_state(val: u8) -> ProtocolState {
     match val {
         0 => ProtocolState::Handshake,
         1 => ProtocolState::Status,
-        2 => ProtocolState::Login,
         3 => ProtocolState::Configuration,
         4 => ProtocolState::Game,
-        _ => ProtocolState::Login, // Fallback
+        _ => ProtocolState::Login,
     }
 }
 
@@ -152,58 +112,43 @@ fn lifecycle_event_after_write(
     )
 }
 
-/// Background task that processes outgoing packets from the send channel
-/// and writes them to the TCP stream.
-///
-/// This runs independently of the recv loop, avoiding lock contention.
-/// A packet can carry the encryption and compression for everything that is sent after it.
-async fn run_send_task(
-    mut rx: mpsc::UnboundedReceiver<RawPacket>,
-    writer: Arc<Mutex<WriteHalf<TcpStream>>>,
-    mut codec: PacketCodec,
-    connected: Arc<AtomicBool>,
-) {
-    tracing::debug!("[SEND TASK] Started");
+/// What the writing task does, in the order it was asked to
+enum Outgoing {
+    Packet(RawPacket),
+    Close,
+}
 
-    while let Some(packet) = rx.recv().await {
-        if !connected.load(Ordering::Acquire) {
-            tracing::debug!("[SEND TASK] Connection closed, stopping");
-            break;
-        }
+/// Writes the packets until the connection is closed, which happens after the last one was written
+async fn write_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, mut writer: OwnedWriteHalf) {
+    let mut codec = PacketCodec::new();
+    while let Some(Outgoing::Packet(packet)) = outgoing.recv().await {
         if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
-
-        // Encode the packet
         let encoded = match codec.encode(&packet) {
-            Ok(data) => data,
-            Err(e) => {
-                tracing::error!("[SEND TASK] Encode error: {:?}", e);
+            Ok(encoded) => encoded,
+            Err(error) => {
+                tracing::error!("Failed to encode a Java packet: {error}");
                 continue;
             }
         };
-
         log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len());
-
-        // Write to the stream
-        let mut writer = writer.lock().await;
-        if let Err(e) = writer.write_all(&encoded).await {
-            tracing::error!("[SEND TASK] Write error: {:?}", e);
-            connected.store(false, Ordering::Release);
+        // The reader notices as well that the connection is gone, and ends the session
+        if let Err(error) = writer.write_all(&encoded).await {
+            tracing::debug!("Failed to write to the Java server: {error}");
             break;
         }
         if let Some(event) = lifecycle_event_after_write(packet.diagnostic_kind(), true) {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
-
-    tracing::debug!("[SEND TASK] Stopped");
+    let _ = writer.shutdown().await;
 }
 
 /// Packet bytes can contain arbitrary player identity and are never diagnostic output.
 /// This is deliberately independent of the address-logging setting.
 pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_len: usize) {
-    tracing::info!(
+    tracing::debug!(
         "[JAVA SEND] PacketID={} (0x{:02X}) DataLen={} EncodedLen={} Payload=redacted",
         packet_id,
         packet_id,
@@ -212,31 +157,292 @@ pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_
     );
 }
 
+/// Why no more packets come from the server
+#[derive(Debug)]
+pub enum ReadError {
+    /// The session was closed on this side
+    Closed,
+    /// The server closed the connection
+    EndOfStream,
+    /// The server didn't send anything for too long
+    TimedOut,
+    Failed(String),
+}
+
+/// Reads the packets of the Java server
+pub struct DownstreamReader {
+    reader: OwnedReadHalf,
+    codec: PacketCodec,
+    buffer: BytesMut,
+    connected: watch::Receiver<bool>,
+}
+
+impl DownstreamReader {
+    /// Waits for the next packet of the server
+    pub async fn read(&mut self) -> Result<RawPacket, ReadError> {
+        loop {
+            if !*self.connected.borrow() {
+                return Err(ReadError::Closed);
+            }
+            match self.codec.decode(&mut self.buffer) {
+                Ok(Some(packet)) => return Ok(packet),
+                Ok(None) => {}
+                Err(error) => return Err(ReadError::Failed(error.to_string())),
+            }
+            let encrypted_from = self.buffer.len();
+            let read = tokio::select! {
+                read = tokio::time::timeout(TIMEOUT, self.reader.read_buf(&mut self.buffer)) => read,
+                _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
+            };
+            match read {
+                Err(_) => return Err(ReadError::TimedOut),
+                Ok(Ok(0)) => return Err(ReadError::EndOfStream),
+                Ok(Ok(_)) => self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]),
+                Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
+            }
+        }
+    }
+
+    /// Expects everything that arrives from now on to use the settings. The server only starts to
+    /// use them after our answer, so nothing that is already here can be encrypted.
+    pub fn apply(&mut self, settings: &ConnectionSettings) {
+        self.codec.apply(settings);
+    }
+}
+
+/// Sends packets to the Java server. Clones are the same connection.
+///
+/// Ported from: `DownstreamSession`
+#[derive(Clone)]
+pub struct DownstreamSession {
+    outgoing: mpsc::UnboundedSender<Outgoing>,
+    connected: Arc<watch::Sender<bool>>,
+    state: Arc<AtomicU8>,
+    /// The session whose packets are captured
+    #[cfg(feature = "packet-capture")]
+    session_ref: std::sync::Weak<crate::session::GeyserSession>,
+}
+
+impl DownstreamSession {
+    /// Connects to a Java server. The preamble is written before any packet.
+    pub async fn connect(address: SocketAddr, preamble: Option<Vec<u8>>) -> io::Result<(Self, DownstreamReader)> {
+        let connecting = async {
+            let mut stream = TcpStream::connect(address).await?;
+            stream.set_nodelay(true)?;
+            if let Some(preamble) = preamble {
+                stream.write_all(&preamble).await?;
+            }
+            Ok::<_, io::Error>(stream)
+        };
+        let stream = tokio::time::timeout(TIMEOUT, connecting)
+            .await
+            .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
+        let (reader, writer) = stream.into_split();
+        let (outgoing, packets) = mpsc::unbounded_channel();
+        tokio::spawn(write_packets(packets, writer));
+
+        let (session, connected) = Self::new(outgoing);
+        let reader = DownstreamReader {
+            reader,
+            codec: PacketCodec::new(),
+            buffer: BytesMut::with_capacity(4096),
+            connected,
+        };
+        Ok((session, reader))
+    }
+
+    fn new(outgoing: mpsc::UnboundedSender<Outgoing>) -> (Self, watch::Receiver<bool>) {
+        let (connected, receiver) = watch::channel(true);
+        let session = Self {
+            outgoing,
+            connected: Arc::new(connected),
+            state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Handshake))),
+            #[cfg(feature = "packet-capture")]
+            session_ref: std::sync::Weak::new(),
+        };
+        (session, receiver)
+    }
+
+    /// Captures the packets for this session
+    #[cfg(feature = "packet-capture")]
+    pub fn capture_for(&mut self, session: std::sync::Weak<crate::session::GeyserSession>) {
+        self.session_ref = session;
+    }
+
+    /// Queues a packet
+    pub fn send_packet(&self, packet: &RawPacket) -> Result<(), JavaProtocolError> {
+        #[cfg(feature = "packet-capture")]
+        if let Some(session) = self.session_ref.upgrade() {
+            if let Some(recorder) = session.packet_recorder() {
+                recorder.record_java_egress(
+                    packet.id as u32,
+                    &format!("JavaPacket_{:#x}", packet.id),
+                    &format!("{:?}", self.state_sync()),
+                    &packet.data,
+                );
+            }
+        }
+        self.queue(Outgoing::Packet(packet.clone()))
+    }
+
+    fn queue(&self, outgoing: Outgoing) -> Result<(), JavaProtocolError> {
+        if self.is_closed() {
+            return Err(JavaProtocolError::ConnectionClosed);
+        }
+        self.outgoing.send(outgoing).map_err(|_| JavaProtocolError::ConnectionClosed)
+    }
+
+    /// Closes the connection after everything queued was written. Returns whether it was open.
+    pub fn close(&self) -> bool {
+        let was_open = self.connected.send_replace(false);
+        if was_open {
+            let _ = self.outgoing.send(Outgoing::Close);
+        }
+        was_open
+    }
+
+    /// Ported from: `DownstreamSession.isClosed`
+    pub fn is_closed(&self) -> bool {
+        !*self.connected.borrow()
+    }
+
+    pub fn state_sync(&self) -> ProtocolState {
+        u8_to_state(self.state.load(Ordering::Acquire))
+    }
+
+    pub fn set_state_sync(&self, state: ProtocolState) {
+        self.state.store(state_to_u8(state), Ordering::Release);
+    }
+
+    /// Queues a packet with the id it has in the current state
+    pub fn send<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<(), JavaProtocolError> {
+        self.send_packet(&self.encode(packet)?)
+    }
+
+    /// Queues a chat command, which the diagnostics follow until it is written
+    pub fn send_command(&self, packet: &ServerboundChatCommandSignedPacket) -> Result<(), JavaProtocolError> {
+        self.send_packet(&self.encode(packet)?.with_java_chat_command_diagnostic())
+    }
+
+    fn encode<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<RawPacket, JavaProtocolError> {
+        let state = self.state_sync();
+        let id = MINECRAFT_CODEC.get_registry(state).and_then(|registry| registry.get_serverbound_id::<P>()).ok_or_else(
+            || JavaProtocolError::Protocol(format!("{} doesn't exist in {state:?}", std::any::type_name::<P>())),
+        )?;
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        Ok(RawPacket::new(id, data.freeze()))
+    }
+}
+
 #[cfg(test)]
-mod privacy_regression_tests {
-    use super::{lifecycle_event_after_dequeue, lifecycle_event_after_write};
+mod tests {
+    use super::*;
     use crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent;
-    use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
-    use geyserite_protocol_java::packets::serverbound::{
-        ServerboundChatCommandPacket, ServerboundSelectKnownPacksPacket,
-    };
     use bytes::Bytes;
+    use geyserite_protocol_java::crypt::Encryption;
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundChatCommandPacket, ServerboundKeepAlivePacket, ServerboundSelectKnownPacksPacket,
+    };
+    use tokio::net::TcpListener;
+
+    fn address(address: &str) -> SocketAddr {
+        address.parse().unwrap()
+    }
 
     #[test]
-    fn outbound_java_diagnostics_do_not_format_packet_previews() {
-        let source = include_str!("downstream.rs");
-        let local_copy_needle = ["let", "preview"].join(" ");
-        let byte_format_needle = ["Bytes=", "{:02X?}"].concat();
-        assert!(!source.contains(&local_copy_needle));
-        assert!(!source.contains(&byte_format_needle));
+    fn tells_the_server_where_the_player_connects_from() {
+        let mut expected = b"\r\n\r\n\0\r\nQUIT\n\x21\x11\0\x0c".to_vec();
+        expected.extend([198, 51, 100, 9, 127, 0, 0, 1]);
+        expected.extend(19132u16.to_be_bytes());
+        expected.extend(25565u16.to_be_bytes());
+        assert_eq!(proxy_protocol_header(address("198.51.100.9:19132"), address("127.0.0.1:25565")), expected);
+
+        let header = proxy_protocol_header(address("[2001:db8::9]:19132"), address("[::1]:25565"));
+        assert_eq!(header[12..16], [0x21, 0x21, 0, 36]);
+        assert_eq!(header[16..20], [0x20, 0x01, 0x0d, 0xb8]);
+        assert_eq!(header[47], 1);
+        assert_eq!(header.len(), 16 + 36);
+    }
+
+    #[test]
+    fn a_server_of_another_address_family_is_left_empty() {
+        let header = proxy_protocol_header(address("[2001:db8::9]:19132"), address("127.0.0.1:25565"));
+        assert_eq!(header[32..48], [0; 16]);
+        assert_eq!(header[48..], [0x4a, 0xbc, 0, 0]);
+
+        let header = proxy_protocol_header(address("198.51.100.9:19132"), address("[::1]:25565"));
+        assert_eq!(header[20..], [0, 0, 0, 0, 0x4a, 0xbc, 0, 0]);
+    }
+
+    async fn connected() -> (DownstreamSession, DownstreamReader, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (session, reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        (session, reader, listener.accept().await.unwrap().0)
+    }
+
+    fn packet(id: i32, data: &'static [u8]) -> RawPacket {
+        RawPacket::new(id, Bytes::from_static(data))
+    }
+
+    /// What both ends of an encrypted connection use
+    fn settings() -> (ConnectionSettings, ConnectionSettings) {
+        let [a, b, c, d] = [1, 2, 3, 4].map(|byte| [byte; 16]);
+        let settings = |in_key, out_key, in_iv, out_iv| ConnectionSettings {
+            encryption: Some(Encryption { in_key, out_key, in_iv, out_iv }),
+            compression: Some(4),
+        };
+        (settings(a, b, c, d), settings(b, a, d, c))
+    }
+
+    #[tokio::test]
+    async fn settings_start_after_the_packet_that_has_them() {
+        let (session, mut reader, mut server) = connected().await;
+        let (ours, theirs) = settings();
+        session.send_packet(&packet(1, b"plain").with_settings_after(ours)).unwrap();
+        session.send_packet(&packet(2, b"encrypted and compressed")).unwrap();
+        assert!(session.close());
+
+        let mut received = BytesMut::new();
+        while server.read_buf(&mut received).await.unwrap() > 0 {}
+        let mut codec = PacketCodec::new();
+        assert_eq!(codec.decode(&mut received).unwrap().unwrap().data, b"plain"[..]);
+        codec.apply(&theirs);
+        codec.decrypt_in_place(&mut received);
+        assert_eq!(codec.decode(&mut received).unwrap().unwrap().data, b"encrypted and compressed"[..]);
+        assert!(received.is_empty());
+
+        assert!(!session.close());
+        assert!(session.send_packet(&packet(3, b"late")).is_err());
+        assert!(matches!(reader.read().await, Err(ReadError::Closed)));
+    }
+
+    #[tokio::test]
+    async fn reads_with_the_settings_from_then_on() {
+        let (session, mut reader, mut server) = connected().await;
+        let (ours, theirs) = settings();
+        let mut codec = PacketCodec::new();
+        let plain = codec.encode(&packet(1, b"plain").with_settings_after(theirs)).unwrap();
+        server.write_all(&plain).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().id, 1);
+
+        reader.apply(&ours);
+        let first = codec.encode(&packet(2, b"first")).unwrap();
+        let second = codec.encode(&packet(3, b"second")).unwrap();
+        server.write_all(&first).await.unwrap();
+        server.write_all(&second[..3]).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().data, b"first"[..]);
+        server.write_all(&second[3..]).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().data, b"second"[..]);
+
+        drop(server);
+        assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
+        assert!(!session.is_closed());
     }
 
     #[test]
     fn same_numeric_id_is_untagged_for_configuration_known_packs() {
-        assert_eq!(
-            ServerboundSelectKnownPacksPacket::PACKET_ID,
-            ServerboundChatCommandPacket::PACKET_ID
-        );
+        assert_eq!(ServerboundSelectKnownPacksPacket::PACKET_ID, ServerboundChatCommandPacket::PACKET_ID);
         let known_packs = RawPacket::new(ServerboundSelectKnownPacksPacket::PACKET_ID, Bytes::new());
         assert_eq!(known_packs.diagnostic_kind(), OutboundDiagnosticKind::None);
         assert_eq!(lifecycle_event_after_dequeue(known_packs.diagnostic_kind()), None);
@@ -254,689 +460,21 @@ mod privacy_regression_tests {
             lifecycle_event_after_write(command.diagnostic_kind(), true),
             Some(DownstreamLifecycleEvent::JavaChatCommandWritten)
         );
-
-        // A tagged item which fails to write must not claim the successful-write milestone.
-        assert_eq!(
-            lifecycle_event_after_write(command.diagnostic_kind(), false),
-            None
-        );
-    }
-}
-
-#[cfg(test)]
-pub(super) mod login_finished_order_tests {
-    use super::*;
-    use std::net::SocketAddr;
-    use std::path::Path;
-    use std::sync::atomic::AtomicU8;
-
-    pub(in crate::network) fn queued_downstream() -> (DownstreamSession, mpsc::UnboundedReceiver<RawPacket>) {
-        let address: SocketAddr = "127.0.0.1:25565".parse().unwrap();
-        let mut client = JavaClient::new(address);
-        // Model the stale JavaClient state after LoginFinished: receive ownership
-        // was transferred during Login, and the client retains Configuration while
-        // later transitions are represented by DownstreamSession's atomic state.
-        client.set_state(ProtocolState::Configuration);
-        let sender = client.sender().unwrap();
-        let receiver = client.take_send_rx().unwrap();
-        let connected = client.connected_flag();
-        connected.store(true, Ordering::Release);
-
-        (
-            DownstreamSession {
-                client: Arc::new(Mutex::new(client)),
-                sender,
-                address,
-                state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Configuration))),
-                connected,
-                #[cfg(feature = "packet-capture")]
-                session_ref: std::sync::Weak::new(),
-            },
-            receiver,
-        )
+        assert_eq!(lifecycle_event_after_write(command.diagnostic_kind(), false), None);
     }
 
     #[test]
-    fn login_finished_queues_configuration_before_game_client_information() {
-        let (downstream, mut receiver) = queued_downstream();
-        let login_acknowledged = RawPacket::new(3, bytes::Bytes::new());
-        let mut lifecycle = Vec::new();
-
-        downstream
-            .send_login_finished_configuration_with(
-                &login_acknowledged,
-                "en_us".to_owned(),
-                2,
-                |event| lifecycle.push(event),
-            )
-            .unwrap();
-
-        let configuration_ids: Vec<i32> = (0..3)
-            .map(|_| receiver.try_recv().unwrap().id)
-            .collect();
-        assert_eq!(
-            configuration_ids,
-            vec![3, 2, 0]
-        );
-        assert_eq!(ServerboundCustomPayloadPacket::CONFIG_PACKET_ID, 2);
-        assert_eq!(
-            lifecycle,
-            vec![
-                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginAckQueued,
-                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ConfigEntered,
-                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ClientInfoQueued,
-            ]
-        );
-
-        downstream.set_state_sync(ProtocolState::Game);
-        downstream
-            .send_client_information("en_us".to_owned(), 2)
-            .unwrap();
-        assert_eq!(
-            receiver.try_recv().unwrap().id,
-            ServerboundClientInformationPacket::PACKET_ID
-        );
-        assert_eq!(ServerboundClientInformationPacket::PACKET_ID, 14);
-    }
-
-    #[test]
-    fn login_finished_callback_writes_exact_lifecycle_order_to_artifact() {
-        let (downstream, mut receiver) = queued_downstream();
-        let login_acknowledged = RawPacket::new(3, bytes::Bytes::new());
-        let directory = tempfile::tempdir().unwrap();
-        let artifact = directory.path().join("lifecycle.jsonl");
-        let diagnostic = crate::downstream_lifecycle_diagnostic::DownstreamLifecycleDiagnostic::create_in_directory_for_test(
-            directory.path(),
-            Path::new("lifecycle.jsonl"),
-        )
-        .unwrap();
-
-        downstream
-            .send_login_finished_configuration_with(
-                &login_acknowledged,
-                "en_us".to_owned(),
-                2,
-                |event| diagnostic.record(event),
-            )
-            .unwrap();
-
-        let packet_ids: Vec<i32> = (0..3).map(|_| receiver.try_recv().unwrap().id).collect();
-        assert_eq!(packet_ids, vec![3, 2, 0]);
-
-        let events: Vec<String> = std::fs::read_to_string(artifact)
-            .unwrap()
-            .lines()
-            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["event"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(
-            events,
-            vec!["login_ack_queued", "config_entered", "client_info_queued"]
-        );
-    }
-
-    #[tokio::test]
-    async fn state_uses_atomic_protocol_state_after_receive_transfer() {
-        let (downstream, _receiver) = queued_downstream();
-        downstream.set_state_sync(ProtocolState::Game);
-
-        // `JavaClient` intentionally retains its Configuration value after the
-        // receive loop has taken ownership. Callers must observe the atomic state.
-        let client = downstream.client();
-        assert_eq!(
-            client.lock().await.state(),
-            ProtocolState::Configuration
-        );
-        assert_eq!(downstream.state().await, ProtocolState::Game);
-    }
-}
-
-/// Wrapper around the Java server connection (downstream = proxy → server direction)
-///
-/// Based on Java's DownstreamSession which wraps MCProtocolLib's ClientSession.
-/// Handles:
-/// - Sending packets to the Java server
-/// - Connection state management
-/// - Protocol state transitions
-///
-/// Uses a channel-based send path to avoid lock contention between
-/// send and receive operations. The recv loop owns the client exclusively,
-/// while sends go through an async channel.
-pub struct DownstreamSession {
-    /// The underlying Java protocol client (for recv operations)
-    client: Arc<Mutex<JavaClient>>,
-    /// Sender handle for sending packets (non-blocking, channel-based)
-    sender: JavaClientSender,
-    /// Server address
-    address: SocketAddr,
-    /// Protocol state tracked separately for lock-free reads
-    /// This is kept in sync with the client's state
-    /// Wrapped in Arc so clones share the same state
-    state: Arc<AtomicU8>,
-    /// Connected flag shared with sender
-    connected: Arc<AtomicBool>,
-    /// Weak reference to parent session (for packet capture)
-    #[cfg(feature = "packet-capture")]
-    session_ref: std::sync::Weak<crate::session::GeyserSession>,
-}
-
-impl Clone for DownstreamSession {
-    fn clone(&self) -> Self {
-        Self {
-            client: self.client.clone(),
-            sender: self.sender.clone(),
-            address: self.address,
-            state: self.state.clone(),  // Share the same atomic state
-            connected: self.connected.clone(),
-            #[cfg(feature = "packet-capture")]
-            session_ref: self.session_ref.clone(),
+    fn a_packet_has_the_id_of_the_current_state() {
+        let (outgoing, mut queue) = mpsc::unbounded_channel();
+        let (downstream, _connected) = DownstreamSession::new(outgoing);
+        let packet = ServerboundKeepAlivePacket::new(7);
+        for (state, id) in [(ProtocolState::Configuration, 4), (ProtocolState::Game, ServerboundKeepAlivePacket::PACKET_ID)] {
+            downstream.set_state_sync(state);
+            downstream.send(&packet).unwrap();
+            assert!(matches!(queue.try_recv(), Ok(Outgoing::Packet(sent)) if sent.id == id));
         }
-    }
-}
-
-impl DownstreamSession {
-    /// Create a new DownstreamSession by connecting to a Java server
-    ///
-    /// Based on Java's DownstreamSession constructor and connectDownstream() logic.
-    /// Spawns a background task to process outgoing packets from the send channel.
-    #[cfg(not(feature = "packet-capture"))]
-    pub async fn connect(address: SocketAddr, preamble: Option<Vec<u8>>) -> Result<Self, JavaProtocolError> {
-        info!("Connecting to configured Java server");
-
-        let mut client = JavaClient::new(address);
-        client.connect(preamble.as_deref()).await?;
-
-        // Get initial state and sender before moving client
-        let initial_state = client.state();
-        let sender = client.sender().ok_or_else(|| {
-            JavaProtocolError::Protocol("Failed to get sender handle".to_string())
-        })?;
-        let connected = client.connected_flag();
-
-        // Take the send channel components for the send task
-        let send_rx = client.take_send_rx();
-        let write_half = client.take_write_half();
-        let send_codec = client.take_send_codec();
-
-        // Spawn the send task if we have the components
-        if let (Some(rx), Some(writer)) = (send_rx, write_half) {
-            let connected_clone = connected.clone();
-            tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone).await;
-            });
-        }
-
-        debug!("Connected to configured Java server");
-
-        Ok(Self {
-            client: Arc::new(Mutex::new(client)),
-            sender,
-            address,
-            state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
-            connected,
-        })
-    }
-
-    /// Create a new DownstreamSession by connecting to a Java server (with packet capture support)
-    ///
-    /// Based on Java's DownstreamSession constructor and connectDownstream() logic.
-    /// Spawns a background task to process outgoing packets from the send channel.
-    #[cfg(feature = "packet-capture")]
-    pub async fn connect(
-        address: SocketAddr,
-        session_ref: std::sync::Weak<crate::session::GeyserSession>,
-        preamble: Option<Vec<u8>>,
-    ) -> Result<Self, JavaProtocolError> {
-        info!("Connecting to configured Java server");
-
-        let mut client = JavaClient::new(address);
-        client.connect(preamble.as_deref()).await?;
-
-        // Get initial state and sender before moving client
-        let initial_state = client.state();
-        let sender = client.sender().ok_or_else(|| {
-            JavaProtocolError::Protocol("Failed to get sender handle".to_string())
-        })?;
-        let connected = client.connected_flag();
-
-        // Take the send channel components for the send task
-        let send_rx = client.take_send_rx();
-        let write_half = client.take_write_half();
-        let send_codec = client.take_send_codec();
-
-        // Spawn the send task if we have the components
-        if let (Some(rx), Some(writer)) = (send_rx, write_half) {
-            let connected_clone = connected.clone();
-            tokio::spawn(async move {
-                run_send_task(rx, writer, send_codec, connected_clone).await;
-            });
-        }
-
-        debug!("Connected to configured Java server");
-
-        Ok(Self {
-            client: Arc::new(Mutex::new(client)),
-            sender,
-            address,
-            state: Arc::new(AtomicU8::new(state_to_u8(initial_state))),
-            connected,
-            session_ref,
-        })
-    }
-
-    /// Send a raw packet to the Java server
-    ///
-    /// Based on DownstreamSession.sendPacket() in Java.
-    /// This is non-blocking - packets are queued and sent asynchronously
-    /// by the background send task, avoiding lock contention with recv.
-    pub fn send_packet(&self, packet: &RawPacket) -> Result<(), JavaProtocolError> {
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        if let Some(session) = self.session_ref.upgrade() {
-            if let Some(recorder) = session.packet_recorder() {
-                let packet_name = format!("JavaPacket_{:#x}", packet.id);
-                let state = self.state_sync();
-                recorder.record_java_egress(
-                    packet.id as u32,
-                    &packet_name,
-                    &format!("{:?}", state),
-                    &packet.data,
-                );
-            }
-        }
-
-        if !self.connected.load(Ordering::Acquire) {
-            return Err(JavaProtocolError::ConnectionClosed);
-        }
-
-        // Wire-level logging for movement-related packets
-        if packet.id == 0x00 || packet.id == 0x1E || packet.id == 0x1D || packet.id == 0x0C {
-            let name = match packet.id {
-                0x00 => "AcceptTeleportation",
-                0x0C => "ClientTickEnd",
-                0x1D => "MovePlayerPos",
-                0x1E => "MovePlayerPosRot",
-                _ => "Unknown",
-            };
-            tracing::info!(
-                "[WIRE→JAVA] {} (id={:#x}) payload=redacted len={}",
-                name,
-                packet.id,
-                packet.data.len()
-            );
-        }
-
-        // Send through the channel (non-blocking)
-        self.sender.send(packet.clone())
-    }
-
-    /// Take the recv components for direct ownership by the recv loop.
-    ///
-    /// This allows the recv loop to receive packets without needing
-    /// to lock the JavaClient, eliminating contention with state changes. Once this
-    /// succeeds, `state_sync()` is the authoritative protocol state; the state stored
-    /// on `JavaClient` is no longer updated by receive-loop transitions.
-    ///
-    /// Returns (read_half, recv_codec, read_buffer, connected_flag).
-    pub async fn take_recv_components(&self) -> Option<(
-        tokio::io::ReadHalf<tokio::net::TcpStream>,
-        geyserite_protocol_java::PacketCodec,
-        bytes::BytesMut,
-        Arc<AtomicBool>,
-    )> {
-        let mut client = self.client.lock().await;
-        let (read_half, codec, buffer) = client.take_recv_components()?;
-        Some((read_half, codec, buffer, self.connected.clone()))
-    }
-
-    /// Check if connected (sync version - no lock needed)
-    pub fn is_closed_sync(&self) -> bool {
-        !self.connected.load(Ordering::Acquire)
-    }
-
-    /// Get the authoritative protocol state (lock-free read from atomic).
-    ///
-    /// After the receive components are taken, this is intentionally independent
-    /// of `JavaClient::state()`, whose value can remain at the last pre-transfer
-    /// state while the receive loop advances the connection.
-    pub fn state_sync(&self) -> ProtocolState {
-        u8_to_state(self.state.load(Ordering::Acquire))
-    }
-
-    /// Disconnect from the Java server
-    ///
-    /// Based on DownstreamSession.disconnect() in Java
-    pub async fn disconnect(&self) {
-        debug!("Disconnecting from configured Java server");
-        let mut client = self.client.lock().await;
-        client.disconnect().await;
-    }
-
-    /// Check if the connection is closed
-    ///
-    /// Based on DownstreamSession.isClosed() in Java
-    pub async fn is_closed(&self) -> bool {
-        let client = self.client.lock().await;
-        !client.is_connected()
-    }
-
-    /// Get the current protocol state
-    pub async fn state(&self) -> ProtocolState {
-        self.state_sync()
-    }
-
-    /// Set the protocol state
-    ///
-    /// Updates both the client's internal state and the atomic state
-    /// for lock-free reads via state_sync().
-    pub async fn set_state(&self, state: ProtocolState) {
-        // Update atomic first for immediate visibility
-        self.state.store(state_to_u8(state), Ordering::Release);
-        // Then update the client
-        let mut client = self.client.lock().await;
-        client.set_state(state);
-    }
-
-    /// Set the authoritative protocol state without locking `JavaClient`.
-    ///
-    /// Use this after receive components have been taken. The receive loop then
-    /// owns protocol progression and `JavaClient::state()` is deliberately stale.
-    pub fn set_state_sync(&self, state: ProtocolState) {
-        self.state.store(state_to_u8(state), Ordering::Release);
-    }
-
-    /// Get the server address
-    pub fn address(&self) -> SocketAddr {
-        self.address
-    }
-
-    /// Get a clone of the client Arc for sharing
-    pub fn client(&self) -> Arc<Mutex<JavaClient>> {
-        Arc::clone(&self.client)
-    }
-
-    // ==================== Typed Packet Sending ====================
-    // Note: All send methods are now sync (non-blocking) since send_packet
-    // queues packets to a channel instead of writing directly to the socket.
-
-    /// Send a client command (respawn, request stats)
-    ///
-    /// Used by BedrockRespawnTranslator and BedrockShowCreditsTranslator
-    pub fn send_client_command(&self, command: ClientCommand) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundClientCommandPacket::new(command);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundClientCommandPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send chat message
-    ///
-    /// Used by BedrockTextTranslator
-    pub fn send_chat(&self, message: String) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundChatPacket::new(message);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundChatPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send chat command
-    ///
-    /// Used by BedrockCommandRequestTranslator
-    pub fn send_command(&self, command: String) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundChatCommandSignedPacket::new(command);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundChatCommandSignedPacket::PACKET_ID, buf.freeze())
-            .with_java_chat_command_diagnostic();
-        self.send_packet(&raw)
-    }
-
-    fn client_information_raw(locale: String, view_distance: i8, packet_id: i32) -> RawPacket {
-        let packet = ServerboundClientInformationPacket::new(locale, view_distance);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        RawPacket::new(packet_id, buf.freeze())
-    }
-
-    /// Queue the Configuration-phase brand message.
-    pub fn send_configuration_brand(&self) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundCustomPayloadPacket::brand("Geyserite");
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundCustomPayloadPacket::CONFIG_PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Queue ClientInformation with the Configuration registry's packet ID.
-    pub fn send_configuration_client_information(
-        &self,
-        locale: String,
-        view_distance: i8,
-    ) -> Result<(), JavaProtocolError> {
-        let raw = Self::client_information_raw(locale, view_distance, 0);
-        self.send_packet(&raw)
-    }
-
-    /// Queue the LoginFinished follow-up sequence without yielding between packets.
-    ///
-    /// The single sender channel preserves LoginAcknowledged, the Configuration brand,
-    /// and Configuration ClientInformation order before the receive loop can process a
-    /// later FinishConfiguration packet and switch to Game.
-    pub fn send_login_finished_configuration(
-        &self,
-        login_acknowledged: &RawPacket,
-        locale: String,
-        view_distance: i8,
-    ) -> Result<(), JavaProtocolError> {
-        self.send_login_finished_configuration_with(
-            login_acknowledged,
-            locale,
-            view_distance,
-            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle,
-        )
-    }
-
-    fn send_login_finished_configuration_with<F>(
-        &self,
-        login_acknowledged: &RawPacket,
-        locale: String,
-        view_distance: i8,
-        mut record: F,
-    ) -> Result<(), JavaProtocolError>
-    where
-        F: FnMut(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent),
-    {
-        // Keep this sequence synchronous: each packet enters the one sender FIFO before any
-        // state-update await can let the receive loop observe FinishConfiguration.
-        self.send_packet(login_acknowledged)?;
-        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginAckQueued);
-        self.set_state_sync(ProtocolState::Configuration);
-        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ConfigEntered);
-        self.send_configuration_brand()?;
-        self.send_configuration_client_information(locale, view_distance)?;
-        record(crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::ClientInfoQueued);
-        Ok(())
-    }
-
-    /// Send client information (locale, view distance, etc.).
-    ///
-    /// Used by BedrockRequestChunkRadiusTranslator and the post-login Game resend.
-    pub fn send_client_information(&self, locale: String, view_distance: i8) -> Result<(), JavaProtocolError> {
-        let packet_id = match self.state_sync() {
-            ProtocolState::Configuration => 0,
-            _ => ServerboundClientInformationPacket::PACKET_ID,
-        };
-        let raw = Self::client_information_raw(locale, view_distance, packet_id);
-        self.send_packet(&raw)
-    }
-
-    /// Send keep alive response
-    pub fn send_keep_alive(&self, id: i64) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundKeepAlivePacket::new(id);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundKeepAlivePacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send pong response
-    pub fn send_pong(&self, id: i32) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundPongPacket::new(id);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundPongPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send cookie response
-    ///
-    /// Used by JavaCookieRequestTranslator
-    pub fn send_cookie_response(&self, key: String, payload: Option<Vec<u8>>) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundCookieResponsePacket::new(key, payload);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundCookieResponsePacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player position update
-    pub fn send_player_position(&self, x: f64, y: f64, z: f64, on_ground: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, false);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player position and rotation update
-    pub fn send_player_position_rotation(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, on_ground, false);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player rotation update
-    pub fn send_player_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundMovePlayerRotPacket::new(yaw, pitch, on_ground, false);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundMovePlayerRotPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send chunk batch received acknowledgement
-    pub fn send_chunk_batch_received(&self, chunks_per_tick: f32) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send accept code of conduct response
-    ///
-    /// Used by JavaCodeOfConductTranslator to acknowledge acceptance of
-    /// the server's code of conduct. This is a configuration-phase packet.
-    ///
-    /// Ported from: GeyserSession.sendDownstreamConfigurationPacket(ServerboundAcceptCodeOfConductPacket.INSTANCE)
-    pub fn send_accept_code_of_conduct(&self) -> Result<(), JavaProtocolError> {
-        let mut buf = BytesMut::new();
-        ServerboundAcceptCodeOfConductPacket::INSTANCE.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundAcceptCodeOfConductPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send custom payload (plugin message)
-    ///
-    /// Used for brand identification, mod channels, etc.
-    pub fn send_custom_payload(&self, channel: String, data: Vec<u8>) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundCustomPayloadPacket::new(channel, data);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundCustomPayloadPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send resource pack response
-    ///
-    /// Used to respond to server resource pack requests
-    pub fn send_resource_pack_response(&self, pack_id: uuid::Uuid, status: ResourcePackResponseStatus) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundResourcePackResponsePacket::new(pack_id, status);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundResourcePackResponsePacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player action (digging, item drop, etc.)
-    pub fn send_player_action(&self, status: PlayerActionStatus, x: i32, y: i32, z: i32, face: Direction, sequence: i32) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundPlayerActionPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send interact packet (interact with entity)
-    pub fn send_interact(&self, entity_id: i32, hand: Hand, sneaking: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundInteractPacket::interact(entity_id, hand, sneaking);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundInteractPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send attack packet (attack entity)
-    ///
-    /// Protocol 775 (26.1) split `ATTACK` out of `ServerboundInteractPacket` into its own
-    /// `ServerboundAttackPacket`, which carries only `entityId` - no `sneaking` field (see
-    /// `ServerboundAttackPacket` doc). `_sneaking` is kept in the signature for API stability
-    /// (matching this codebase's existing `sneaking`-carrying interact/attack helpers) but is no
-    /// longer sent on the wire.
-    pub fn send_attack(&self, entity_id: i32, _sneaking: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundAttackPacket::new(entity_id);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundAttackPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send container close
-    pub fn send_container_close(&self, container_id: i32) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundContainerClosePacket::new(container_id);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundContainerClosePacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player command (sneak, sprint, etc.)
-    pub fn send_player_command(&self, entity_id: i32, action: PlayerState) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundPlayerCommandPacket::new(entity_id, action);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send player abilities (flying state)
-    pub fn send_player_abilities(&self, flying: bool) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundPlayerAbilitiesPacket::new(flying);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundPlayerAbilitiesPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
-    }
-
-    /// Send set carried item (hotbar selection)
-    pub fn send_set_carried_item(&self, slot: i16) -> Result<(), JavaProtocolError> {
-        let packet = ServerboundSetCarriedItemPacket::new(slot);
-        let mut buf = BytesMut::new();
-        packet.encode(&mut buf);
-        let raw = RawPacket::new(ServerboundSetCarriedItemPacket::PACKET_ID, buf.freeze());
-        self.send_packet(&raw)
+        downstream.set_state_sync(ProtocolState::Login);
+        assert!(downstream.send(&packet).is_err());
+        assert!(queue.try_recv().is_err());
     }
 }

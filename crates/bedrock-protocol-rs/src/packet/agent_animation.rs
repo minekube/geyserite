@@ -5,15 +5,14 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/AgentAnimationPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/AgentAnimationPacket.java
 //!
-//! Packet ID: 224 (since v594)
+//! Packet ID: 304 (since v594)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
-/// Packet ID: 224
+/// Packet ID: 304
 ///
 /// Triggers an animation on an agent entity (used in Education Edition).
 ///
@@ -29,23 +28,9 @@ pub struct AgentAnimationPacket {
     pub runtime_entity_id: u64,
 }
 
-impl BedrockPacket for AgentAnimationPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for AgentAnimationPacket {
     fn packet_id() -> u32 {
-        224
+        304
     }
 
     // Version parameter unused: packet format is consistent across all protocol versions

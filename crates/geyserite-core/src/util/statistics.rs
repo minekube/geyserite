@@ -1,692 +1,405 @@
-//! Statistics utilities
+//! The statistics of the player in a form
 //!
 //! Ported from: org/geysermc/geyser/util/StatisticsUtils.java
+//! Ported from: org/geysermc/geyser/util/StatisticFormatters.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/StatisticsUtils.java
-//!
-//! Provides form-based statistics display for Bedrock clients.
 
-use crate::entity::definitions::{JavaEntityType, ENTITY_DEFINITIONS};
+use geyserite_protocol_java::packets::Statistic;
+use geyserite_protocol_java::packets::StatisticCategory::{self, *};
+
+use crate::entity::definitions::JavaEntityType;
 use crate::registry::populator::block::BlockRegistryPopulator;
 use crate::registry::ItemRegistries;
-use crate::session::cache::FormResponse;
-use crate::session::{FormButton, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
+use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::util::entity_utils::translated_entity_name;
 
-// Re-export StatisticCategory from the protocol crate
-pub use geyserite_protocol_java::packets::StatisticCategory;
+use StatisticFormat::*;
 
-/// Statistics formatter types
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum StatisticFormat {
-    /// Plain integer
+enum StatisticFormat {
     Integer,
-    /// Divide by 10 for tenths
     Tenths,
-    /// Distance in centimeters (convert to m/km)
+    /// In centimeters
     Distance,
-    /// Time in ticks (convert to seconds/minutes/hours/days/years)
+    /// In ticks
     Time,
 }
 
-/// Custom statistics enum
+/// Name and format of the statistics that don't belong to a block, an item or an entity
 ///
-/// Matches the order of CustomStatistic in MCProtocolLib.
-/// The index corresponds to the stat ID sent by the server.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u32)]
-pub enum CustomStatistic {
-    LeaveGame = 0,
-    PlayTime,
-    TotalWorldTime,
-    TimeSinceDeath,
-    TimeSinceRest,
-    SneakTime,
-    WalkOneCm,
-    CrouchOneCm,
-    SprintOneCm,
-    WalkOnWaterOneCm,
-    FallOneCm,
-    ClimbOneCm,
-    FlyOneCm,
-    WalkUnderWaterOneCm,
-    MinecartOneCm,
-    BoatOneCm,
-    PigOneCm,
-    HappyGhastOneCm,
-    HorseOneCm,
-    AviateOneCm,
-    SwimOneCm,
-    StriderOneCm,
-    NautilusOneCm,
-    Jump,
-    Drop,
-    DamageDealt,
-    DamageDealtAbsorbed,
-    DamageDealtResisted,
-    DamageTaken,
-    DamageBlockedByShield,
-    DamageAbsorbed,
-    DamageResisted,
-    Deaths,
-    MobKills,
-    AnimalsBred,
-    PlayerKills,
-    FishCaught,
-    TalkedToVillager,
-    TradedWithVillager,
-    EatCakeSlice,
-    FillCauldron,
-    UseCauldron,
-    CleanArmor,
-    CleanBanner,
-    CleanShulkerBox,
-    InteractWithBrewingstand,
-    InteractWithBeacon,
-    InspectDropper,
-    InspectHopper,
-    InspectDispenser,
-    PlayNoteblock,
-    TuneNoteblock,
-    PotFlower,
-    TriggerTrappedChest,
-    OpenEnderchest,
-    EnchantItem,
-    PlayRecord,
-    InteractWithFurnace,
-    InteractWithCraftingTable,
-    OpenChest,
-    SleepInBed,
-    SleepInStrawBed,
-    OpenShulkerBox,
-    OpenBarrel,
-    InteractWithBlastFurnace,
-    InteractWithSmoker,
-    InteractWithLectern,
-    InteractWithCampfire,
-    InteractWithCartographyTable,
-    InteractWithLoom,
-    InteractWithStonecutter,
-    BellRing,
-    RaidTrigger,
-    RaidWin,
-    InteractWithAnvil,
-    InteractWithGrindstone,
-    TargetHit,
-    InteractWithSmithingTable,
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/statistic/CustomStatistic.java
+const CUSTOM: [(&str, StatisticFormat); 78] = [
+    ("leave_game", Integer),
+    ("play_time", Time),
+    ("total_world_time", Time),
+    ("time_since_death", Time),
+    ("time_since_rest", Time),
+    ("sneak_time", Time),
+    ("walk_one_cm", Distance),
+    ("crouch_one_cm", Distance),
+    ("sprint_one_cm", Distance),
+    ("walk_on_water_one_cm", Distance),
+    ("fall_one_cm", Distance),
+    ("climb_one_cm", Distance),
+    ("fly_one_cm", Distance),
+    ("walk_under_water_one_cm", Distance),
+    ("minecart_one_cm", Distance),
+    ("boat_one_cm", Distance),
+    ("pig_one_cm", Distance),
+    ("happy_ghast_one_cm", Distance),
+    ("horse_one_cm", Distance),
+    ("aviate_one_cm", Distance),
+    ("swim_one_cm", Distance),
+    ("strider_one_cm", Distance),
+    ("nautilus_one_cm", Distance),
+    ("jump", Integer),
+    ("drop", Integer),
+    ("damage_dealt", Tenths),
+    ("damage_dealt_absorbed", Tenths),
+    ("damage_dealt_resisted", Tenths),
+    ("damage_taken", Tenths),
+    ("damage_blocked_by_shield", Tenths),
+    ("damage_absorbed", Tenths),
+    ("damage_resisted", Tenths),
+    ("deaths", Integer),
+    ("mob_kills", Integer),
+    ("animals_bred", Integer),
+    ("player_kills", Integer),
+    ("fish_caught", Integer),
+    ("talked_to_villager", Integer),
+    ("traded_with_villager", Integer),
+    ("eat_cake_slice", Integer),
+    ("fill_cauldron", Integer),
+    ("use_cauldron", Integer),
+    ("clean_armor", Integer),
+    ("clean_banner", Integer),
+    ("clean_shulker_box", Integer),
+    ("interact_with_brewingstand", Integer),
+    ("interact_with_beacon", Integer),
+    ("inspect_dropper", Integer),
+    ("inspect_hopper", Integer),
+    ("inspect_dispenser", Integer),
+    ("play_noteblock", Integer),
+    ("tune_noteblock", Integer),
+    ("pot_flower", Integer),
+    ("trigger_trapped_chest", Integer),
+    ("open_enderchest", Integer),
+    ("enchant_item", Integer),
+    ("play_record", Integer),
+    ("interact_with_furnace", Integer),
+    ("interact_with_crafting_table", Integer),
+    ("open_chest", Integer),
+    ("sleep_in_bed", Integer),
+    ("sleep_in_straw_bed", Integer),
+    ("open_shulker_box", Integer),
+    ("open_barrel", Integer),
+    ("interact_with_blast_furnace", Integer),
+    ("interact_with_smoker", Integer),
+    ("interact_with_lectern", Integer),
+    ("interact_with_campfire", Integer),
+    ("interact_with_cartography_table", Integer),
+    ("interact_with_loom", Integer),
+    ("interact_with_stonecutter", Integer),
+    ("bell_ring", Integer),
+    ("raid_trigger", Integer),
+    ("raid_win", Integer),
+    ("interact_with_anvil", Integer),
+    ("interact_with_grindstone", Integer),
+    ("target_hit", Integer),
+    ("interact_with_smithing_table", Integer),
+];
+
+/// The buttons of the menu with their images
+const CATEGORIES: [(StatisticCategory, &str, &str); 9] = [
+    (Custom, "stat.generalButton", "textures/ui/World"),
+    (BreakBlock, "stat.itemsButton - stat_type.minecraft.mined", "textures/items/iron_pickaxe"),
+    (BreakItem, "stat.itemsButton - stat_type.minecraft.broken", "textures/items/record_11"),
+    (CraftItem, "stat.itemsButton - stat_type.minecraft.crafted", "textures/blocks/crafting_table_side"),
+    (UseItem, "stat.itemsButton - stat_type.minecraft.used", "textures/ui/Wrenches1"),
+    (PickedUpItem, "stat.itemsButton - stat_type.minecraft.picked_up", "textures/blocks/chest_front"),
+    (DropItem, "stat.itemsButton - stat_type.minecraft.dropped", "textures/ui/trash_default"),
+    (KillEntity, "stat.mobsButton - geyser.statistics.killed", "textures/items/diamond_sword"),
+    (KilledByEntity, "stat.mobsButton - geyser.statistics.killed_by", "textures/ui/wither_heart_flash"),
+];
+
+/// The general statistics of a new player. The server only sends the ones that changed, and the form
+/// shows all of them.
+pub fn untouched_statistics() -> impl Iterator<Item = (Statistic, i32)> {
+    (0..CUSTOM.len() as i32).map(|stat_id| (Statistic { category: Custom, stat_id }, 0))
 }
 
-impl CustomStatistic {
-    /// Get a custom statistic from its ID
-    pub fn from_id(id: i32) -> Option<Self> {
-        if id < 0 || id > Self::InteractWithSmithingTable as i32 {
-            return None;
-        }
-        // Safe because we validated the range
-        Some(unsafe { std::mem::transmute::<u32, Self>(id as u32) })
-    }
-
-    /// Get the Minecraft translation key for this statistic
-    pub fn translation_key(&self) -> &'static str {
-        match self {
-            Self::LeaveGame => "stat.minecraft.leave_game",
-            Self::PlayTime => "stat.minecraft.play_time",
-            Self::TotalWorldTime => "stat.minecraft.total_world_time",
-            Self::TimeSinceDeath => "stat.minecraft.time_since_death",
-            Self::TimeSinceRest => "stat.minecraft.time_since_rest",
-            Self::SneakTime => "stat.minecraft.sneak_time",
-            Self::WalkOneCm => "stat.minecraft.walk_one_cm",
-            Self::CrouchOneCm => "stat.minecraft.crouch_one_cm",
-            Self::SprintOneCm => "stat.minecraft.sprint_one_cm",
-            Self::WalkOnWaterOneCm => "stat.minecraft.walk_on_water_one_cm",
-            Self::FallOneCm => "stat.minecraft.fall_one_cm",
-            Self::ClimbOneCm => "stat.minecraft.climb_one_cm",
-            Self::FlyOneCm => "stat.minecraft.fly_one_cm",
-            Self::WalkUnderWaterOneCm => "stat.minecraft.walk_under_water_one_cm",
-            Self::MinecartOneCm => "stat.minecraft.minecart_one_cm",
-            Self::BoatOneCm => "stat.minecraft.boat_one_cm",
-            Self::PigOneCm => "stat.minecraft.pig_one_cm",
-            Self::HappyGhastOneCm => "stat.minecraft.happy_ghast_one_cm",
-            Self::HorseOneCm => "stat.minecraft.horse_one_cm",
-            Self::AviateOneCm => "stat.minecraft.aviate_one_cm",
-            Self::SwimOneCm => "stat.minecraft.swim_one_cm",
-            Self::StriderOneCm => "stat.minecraft.strider_one_cm",
-            Self::NautilusOneCm => "stat.minecraft.nautilus_one_cm",
-            Self::Jump => "stat.minecraft.jump",
-            Self::Drop => "stat.minecraft.drop",
-            Self::DamageDealt => "stat.minecraft.damage_dealt",
-            Self::DamageDealtAbsorbed => "stat.minecraft.damage_dealt_absorbed",
-            Self::DamageDealtResisted => "stat.minecraft.damage_dealt_resisted",
-            Self::DamageTaken => "stat.minecraft.damage_taken",
-            Self::DamageBlockedByShield => "stat.minecraft.damage_blocked_by_shield",
-            Self::DamageAbsorbed => "stat.minecraft.damage_absorbed",
-            Self::DamageResisted => "stat.minecraft.damage_resisted",
-            Self::Deaths => "stat.minecraft.deaths",
-            Self::MobKills => "stat.minecraft.mob_kills",
-            Self::AnimalsBred => "stat.minecraft.animals_bred",
-            Self::PlayerKills => "stat.minecraft.player_kills",
-            Self::FishCaught => "stat.minecraft.fish_caught",
-            Self::TalkedToVillager => "stat.minecraft.talked_to_villager",
-            Self::TradedWithVillager => "stat.minecraft.traded_with_villager",
-            Self::EatCakeSlice => "stat.minecraft.eat_cake_slice",
-            Self::FillCauldron => "stat.minecraft.fill_cauldron",
-            Self::UseCauldron => "stat.minecraft.use_cauldron",
-            Self::CleanArmor => "stat.minecraft.clean_armor",
-            Self::CleanBanner => "stat.minecraft.clean_banner",
-            Self::CleanShulkerBox => "stat.minecraft.clean_shulker_box",
-            Self::InteractWithBrewingstand => "stat.minecraft.interact_with_brewingstand",
-            Self::InteractWithBeacon => "stat.minecraft.interact_with_beacon",
-            Self::InspectDropper => "stat.minecraft.inspect_dropper",
-            Self::InspectHopper => "stat.minecraft.inspect_hopper",
-            Self::InspectDispenser => "stat.minecraft.inspect_dispenser",
-            Self::PlayNoteblock => "stat.minecraft.play_noteblock",
-            Self::TuneNoteblock => "stat.minecraft.tune_noteblock",
-            Self::PotFlower => "stat.minecraft.pot_flower",
-            Self::TriggerTrappedChest => "stat.minecraft.trigger_trapped_chest",
-            Self::OpenEnderchest => "stat.minecraft.open_enderchest",
-            Self::EnchantItem => "stat.minecraft.enchant_item",
-            Self::PlayRecord => "stat.minecraft.play_record",
-            Self::InteractWithFurnace => "stat.minecraft.interact_with_furnace",
-            Self::InteractWithCraftingTable => "stat.minecraft.interact_with_crafting_table",
-            Self::OpenChest => "stat.minecraft.open_chest",
-            Self::SleepInBed => "stat.minecraft.sleep_in_bed",
-            Self::SleepInStrawBed => "stat.minecraft.sleep_in_straw_bed",
-            Self::OpenShulkerBox => "stat.minecraft.open_shulker_box",
-            Self::OpenBarrel => "stat.minecraft.open_barrel",
-            Self::InteractWithBlastFurnace => "stat.minecraft.interact_with_blast_furnace",
-            Self::InteractWithSmoker => "stat.minecraft.interact_with_smoker",
-            Self::InteractWithLectern => "stat.minecraft.interact_with_lectern",
-            Self::InteractWithCampfire => "stat.minecraft.interact_with_campfire",
-            Self::InteractWithCartographyTable => "stat.minecraft.interact_with_cartography_table",
-            Self::InteractWithLoom => "stat.minecraft.interact_with_loom",
-            Self::InteractWithStonecutter => "stat.minecraft.interact_with_stonecutter",
-            Self::BellRing => "stat.minecraft.bell_ring",
-            Self::RaidTrigger => "stat.minecraft.raid_trigger",
-            Self::RaidWin => "stat.minecraft.raid_win",
-            Self::InteractWithAnvil => "stat.minecraft.interact_with_anvil",
-            Self::InteractWithGrindstone => "stat.minecraft.interact_with_grindstone",
-            Self::TargetHit => "stat.minecraft.target_hit",
-            Self::InteractWithSmithingTable => "stat.minecraft.interact_with_smithing_table",
-        }
-    }
-
-    /// Get the format type for this statistic
-    pub fn format(&self) -> StatisticFormat {
-        match self {
-            Self::PlayTime
-            | Self::TotalWorldTime
-            | Self::TimeSinceDeath
-            | Self::TimeSinceRest
-            | Self::SneakTime => StatisticFormat::Time,
-            Self::WalkOneCm
-            | Self::CrouchOneCm
-            | Self::SprintOneCm
-            | Self::WalkOnWaterOneCm
-            | Self::FallOneCm
-            | Self::ClimbOneCm
-            | Self::FlyOneCm
-            | Self::WalkUnderWaterOneCm
-            | Self::MinecartOneCm
-            | Self::BoatOneCm
-            | Self::PigOneCm
-            | Self::HappyGhastOneCm
-            | Self::HorseOneCm
-            | Self::AviateOneCm
-            | Self::SwimOneCm
-            | Self::StriderOneCm
-            | Self::NautilusOneCm => StatisticFormat::Distance,
-            Self::DamageDealt
-            | Self::DamageDealtAbsorbed
-            | Self::DamageDealtResisted
-            | Self::DamageTaken
-            | Self::DamageBlockedByShield
-            | Self::DamageAbsorbed
-            | Self::DamageResisted => StatisticFormat::Tenths,
-            _ => StatisticFormat::Integer,
-        }
-    }
-}
-
-/// Format a statistic value according to its format type
-pub fn format_statistic(value: i32, format: StatisticFormat) -> String {
-    match format {
-        StatisticFormat::Integer => format_with_commas(value),
-        StatisticFormat::Tenths => format!("{:.2}", value as f64 / 10.0),
-        StatisticFormat::Distance => format_distance(value),
-        StatisticFormat::Time => format_time(value),
-    }
-}
-
-/// Format a number with thousands separators
-fn format_with_commas(value: i32) -> String {
-    let s = value.to_string();
-    let mut result = String::with_capacity(s.len() + s.len() / 3);
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
-
-    for (i, c) in chars.into_iter().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 && i != len - 1 {
-            result.push(',');
-        }
-        result.push(c);
-    }
-
-    result
-}
-
-/// Format distance (input is in centimeters)
-fn format_distance(centimeters: i32) -> String {
-    let meters = centimeters as f64 / 100.0;
-    let kilometers = meters / 1000.0;
-
-    if kilometers > 0.5 {
-        format!("{:.2} km", kilometers)
-    } else if meters > 0.5 {
-        format!("{:.2} m", meters)
-    } else {
-        format!("{} cm", centimeters)
-    }
-}
-
-/// Format time (input is in ticks, 20 ticks = 1 second)
-fn format_time(ticks: i32) -> String {
-    let seconds = ticks as f64 / 20.0;
-    let minutes = seconds / 60.0;
-    let hours = minutes / 60.0;
-    let days = hours / 24.0;
-    let years = days / 365.0;
-
-    if years > 0.5 {
-        format!("{:.2} y", years)
-    } else if days > 0.5 {
-        format!("{:.2} d", days)
-    } else if hours > 0.5 {
-        format!("{:.2} h", hours)
-    } else if minutes > 0.5 {
-        format!("{:.2} m", minutes)
-    } else {
-        format!("{:.2} s", seconds)
-    }
-}
-
-/// Build and send the main statistics menu to the session
-///
-/// This creates a SimpleForm with buttons for each statistics category.
-/// Based on Java's StatisticsUtils.buildAndSendStatisticsMenu().
 pub fn build_and_send_statistics_menu(session: &GeyserSession) {
-    let buttons = vec![
-        FormButton::with_path_image("General", "textures/ui/World"),
-        FormButton::with_path_image("Blocks Mined", "textures/items/iron_pickaxe"),
-        FormButton::with_path_image("Items Broken", "textures/items/record_11"),
-        FormButton::with_path_image("Items Crafted", "textures/blocks/crafting_table_side"),
-        FormButton::with_path_image("Items Used", "textures/ui/Wrenches1"),
-        FormButton::with_path_image("Items Picked Up", "textures/blocks/chest_front"),
-        FormButton::with_path_image("Items Dropped", "textures/ui/trash_default"),
-        FormButton::with_path_image("Mobs Killed", "textures/items/diamond_sword"),
-        FormButton::with_path_image("Killed By", "textures/ui/wither_heart_flash"),
-    ];
-
-    // Get an Arc to the session so we can use it in the callback
-    if let Some(session_arc) = session.get_arc() {
-        let handler: Box<dyn Fn(FormResponse) + Send + Sync> = Box::new(move |response| {
-            if let FormResponse::SimpleButton(button_index) = response {
-                // Show the category stats when a button is clicked
-                build_and_send_category_stats(&session_arc, button_index);
-            }
-        });
-
-        session.send_simple_form_with_handler(
-            "Statistics",
-            "Select a category:",
-            &buttons,
-            Some(handler),
-        );
-    } else {
-        // Fallback if session Arc not available
-        session.send_simple_form("Statistics", "Select a category:", &buttons);
-    }
-
-    tracing::debug!("Sent statistics menu to player");
-}
-
-/// Build and send statistics for a specific category
-///
-/// Based on Java's StatisticsUtils which builds content for each category.
-pub fn build_and_send_category_stats(session: &GeyserSession, category_index: i32) {
-    let category = match category_index {
-        0 => Some(StatisticCategory::Custom),
-        1 => Some(StatisticCategory::BreakBlock), // Blocks mined
-        2 => Some(StatisticCategory::BreakItem),  // Items broken
-        3 => Some(StatisticCategory::CraftItem),  // Items crafted
-        4 => Some(StatisticCategory::UseItem),    // Items used
-        5 => Some(StatisticCategory::PickedUpItem), // Items picked up
-        6 => Some(StatisticCategory::DropItem),   // Items dropped
-        7 => Some(StatisticCategory::KillEntity), // Mobs killed
-        8 => Some(StatisticCategory::KilledByEntity), // Killed by
-        _ => None,
-    };
-
-    let title = match category_index {
-        0 => "General Statistics",
-        1 => "Blocks Mined",
-        2 => "Items Broken",
-        3 => "Items Crafted",
-        4 => "Items Used",
-        5 => "Items Picked Up",
-        6 => "Items Dropped",
-        7 => "Mobs Killed",
-        8 => "Killed By",
-        _ => "Statistics",
-    };
-
-    // Build content from statistics
-    let mut content = String::new();
-    let stats = session.get_all_statistics();
-
-    if let Some(cat) = category {
-        let mut entries: Vec<(i32, i32)> = stats
-            .iter()
-            .filter(|((c, _), _)| *c == cat)
-            .map(|((_, id), value)| (*id, *value))
-            .collect();
-
-        // Sort by value descending
-        entries.sort_by(|a, b| b.1.cmp(&a.1));
-
-        if entries.is_empty() {
-            content.push_str("No statistics in this category yet.");
-        } else {
-            for (i, (stat_id, value)) in entries.iter().enumerate() {
-                // Format: alternating gray/white for readability
-                let color = if i % 2 == 0 { "§7" } else { "§r" };
-
-                // Get the stat name and format based on category
-                let (stat_name, format) = get_stat_name_and_format(cat, *stat_id);
-                let formatted_value = format_statistic(*value, format);
-
-                content.push_str(&format!("{}{}: {}\n", color, stat_name, formatted_value));
-            }
+    let form = Form::simple("gui.stats").translated(translate, &session.locale());
+    let form = CATEGORIES.iter().fold(form, |form, (_, name, image)| form.image_button(name, image));
+    session.send_form(form.on_button(|session, button| {
+        if let Some(button) = button {
+            send_category(session, button);
         }
-    } else {
-        content.push_str("Invalid category");
-    }
-
-    // Send a form with the content and a back button
-    let buttons = vec![FormButton::with_path_image(
-        "Back",
-        "textures/gui/newgui/undo",
-    )];
-
-    // Get an Arc to the session so we can use it in the callback
-    if let Some(session_arc) = session.get_arc() {
-        let handler: Box<dyn Fn(FormResponse) + Send + Sync> = Box::new(move |response| {
-            if let FormResponse::SimpleButton(_) = response {
-                // "Back" button clicked - return to main statistics menu
-                build_and_send_statistics_menu(&session_arc);
-            }
-        });
-
-        session.send_simple_form_with_handler(title, &content, &buttons, Some(handler));
-    } else {
-        // Fallback if session Arc not available
-        session.send_simple_form(title, &content, &buttons);
-    }
+    }));
 }
 
-/// Get the stat name and format for a given category and stat ID
-///
-/// For custom stats, we look up the CustomStatistic enum.
-/// For item/block stats, we look up from BlockRegistryPopulator/ItemRegistries.
-/// For entity stats, we look up from EntityDefinitions.
-fn get_stat_name_and_format(
+fn send_category(session: &GeyserSession, index: usize) {
+    let locale = session.locale();
+    let (category, title, _) = CATEGORIES[index];
+
+    let mut lines: Vec<String> = session
+        .statistics()
+        .into_iter()
+        .filter(|(statistic, _)| statistic.category == category)
+        .filter_map(|(statistic, value)| {
+            let (name, value) = name_and_value(category, statistic.stat_id, value, &locale)?;
+            Some(format!("{name}: {value}"))
+        })
+        .collect();
+    lines.sort_unstable();
+
+    let content = if lines.is_empty() {
+        translate("geyser.statistics.none", &locale)
+    } else {
+        // Every other line is gray
+        let colors = ["\u{a7}7\n", "\u{a7}r\n"].into_iter().cycle();
+        lines.into_iter().zip(colors).map(|(line, color)| line + color).collect()
+    };
+
+    let form = Form::simple(&translate(title, &locale))
+        .content(&content)
+        .image_button(&translate("gui.back", &locale), "textures/gui/newgui/undo");
+    session.send_form(form.on_button(|session, button| {
+        if button.is_some() {
+            build_and_send_statistics_menu(session);
+        }
+    }));
+}
+
+/// Nothing for ids that this version doesn't have
+fn name_and_value(
     category: StatisticCategory,
-    stat_id: i32,
-) -> (String, StatisticFormat) {
-    match category {
-        StatisticCategory::Custom => {
-            // Look up the custom statistic by ID
-            if let Some(stat) = CustomStatistic::from_id(stat_id) {
-                // Return the translation key and appropriate format
-                (stat.translation_key().to_string(), stat.format())
+    id: i32,
+    value: i32,
+    locale: &str,
+) -> Option<(String, String)> {
+    let index = usize::try_from(id).ok()?;
+    let key = match category {
+        Custom => {
+            let (name, format) = CUSTOM.get(index)?;
+            return Some((translate(&format!("stat.minecraft.{name}"), locale), format_statistic(value, *format)));
+        }
+        KillEntity | KilledByEntity => {
+            let name = match JavaEntityType::from_id(id) {
+                Some(entity_type) => translated_entity_name(entity_type, locale),
+                None => "entity.unregistered_sadface".to_string(),
+            };
+            return Some((name, value.to_string()));
+        }
+        BreakBlock => {
+            let block = BlockRegistryPopulator::java_block_identifiers().get(index)?;
+            format!("block.{}", block.replace(':', "."))
+        }
+        BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
+            item_translation_key(&ItemRegistries::java_items().get(index)?.java_identifier)
+        }
+    };
+    // Only the general statistics have a format in Java
+    Some((translate(&key, locale), value.to_string()))
+}
+
+/// Items that place a block of the same name are named after it.
+///
+/// Ported from: `Item.translationKey()` and `BlockItem.translationKey()`
+fn item_translation_key(identifier: &str) -> String {
+    // The only items with the name of a block that they don't place
+    let is_block = !matches!(identifier, "minecraft:air" | "minecraft:wheat")
+        && BlockRegistryPopulator::java_block_identifiers().iter().any(|block| block == identifier);
+    format!("{}.{}", if is_block { "block" } else { "item" }, identifier.replace(':', "."))
+}
+
+fn translate(keys: &str, locale: &str) -> String {
+    let translated = keys.split(" - ").map(|key| {
+        if key.starts_with("geyser.") {
+            GeyserLocale::get_player_locale_string(key, locale, &[])
+        } else {
+            MinecraftLocale::get_locale_string(key, locale)
+        }
+    });
+    translated.collect::<Vec<_>>().join(" - ")
+}
+
+fn format_statistic(value: i32, format: StatisticFormat) -> String {
+    let number = f64::from(value);
+    match format {
+        Integer => group_thousands(&value.to_string()),
+        Tenths => decimal(number / 10.0),
+        Distance => {
+            let meters = number / 100.0;
+            let kilometers = meters / 1000.0;
+            if kilometers > 0.5 {
+                format!("{} km", decimal(kilometers))
+            } else if meters > 0.5 {
+                format!("{} m", decimal(meters))
             } else {
-                (format!("stat.custom.{}", stat_id), StatisticFormat::Integer)
+                format!("{value} cm")
             }
         }
-        StatisticCategory::BreakBlock => {
-            // Block mined - look up its identifier
-            // Translation key format: block.minecraft.<block_name>
-            let name = get_block_name(stat_id).unwrap_or_else(|| format!("block.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
-        }
-        StatisticCategory::BreakItem
-        | StatisticCategory::CraftItem
-        | StatisticCategory::UseItem
-        | StatisticCategory::PickedUpItem
-        | StatisticCategory::DropItem => {
-            // Item stats - look up from ItemRegistries
-            // Translation key format: item.minecraft.<item_name>
-            let name = get_item_name(stat_id).unwrap_or_else(|| format!("item.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
-        }
-        StatisticCategory::KillEntity | StatisticCategory::KilledByEntity => {
-            // Entity stats - look up from EntityDefinitions
-            // Translation key format: entity.minecraft.<entity_name>
-            let name = get_entity_name(stat_id).unwrap_or_else(|| format!("entity.id.{}", stat_id));
-            (name, StatisticFormat::Integer)
+        Time => {
+            let seconds = number / 20.0;
+            let minutes = seconds / 60.0;
+            let hours = minutes / 60.0;
+            let days = hours / 24.0;
+            let years = days / 365.0;
+            let units = [(years, "y"), (days, "d"), (hours, "h"), (minutes, "m")];
+            let (time, unit) = units.into_iter().find(|(time, _)| *time > 0.5).unwrap_or((seconds, "s"));
+            format!("{} {unit}", decimal(time))
         }
     }
 }
 
-/// Get the translation key for a block by its Java block state ID
-///
-/// Returns the translation key like "block.minecraft.stone" or None if not found.
-fn get_block_name(java_id: i32) -> Option<String> {
-    let identifier = BlockRegistryPopulator::java_block_identifiers()
-        .get(usize::try_from(java_id).ok()?)?;
-    Some(match identifier.strip_prefix("minecraft:") {
-        Some(name) => format!("block.minecraft.{name}"),
-        None => format!("block.{}", identifier.replace(':', ".")),
-    })
+fn decimal(value: f64) -> String {
+    group_thousands(&format!("{value:.2}"))
 }
 
-/// Get the translation key for an item by its Java item ID
-///
-/// Returns the translation key like "item.minecraft.diamond_sword" or None if not found.
-fn get_item_name(java_id: i32) -> Option<String> {
-    // Try to get the item mapping from the registry (list registry indexed by ID)
-    let java_items = ItemRegistries::java_items();
-    if let Some(item) = java_items.get(java_id as usize) {
-        // Item identifier is like "minecraft:diamond_sword"
-        let identifier = &item.java_identifier;
-        if let Some(name) = identifier.strip_prefix("minecraft:") {
-            // Items can be either item.minecraft.X or block.minecraft.X for block items
-            if item.is_block {
-                return Some(format!("block.minecraft.{}", name));
-            } else {
-                return Some(format!("item.minecraft.{}", name));
-            }
+fn group_thousands(number: &str) -> String {
+    let (sign, number) = number.strip_prefix('-').map_or(("", number), |number| ("-", number));
+    let (whole, fraction) = number.split_at(number.find('.').unwrap_or(number.len()));
+    let mut grouped = sign.to_string();
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            grouped.push(',');
         }
-        // Handle non-minecraft namespace items
-        return Some(format!("item.{}", identifier.replace(':', ".")));
+        grouped.push(digit);
     }
-    None
-}
-
-/// Get the translation key for an entity by its Java entity type ID
-///
-/// Returns the translation key like "entity.minecraft.creeper" or None if not found.
-fn get_entity_name(entity_type_id: i32) -> Option<String> {
-    // Try to get entity definition from EntityDefinitions
-    if let Some(entity_type) = JavaEntityType::from_id(entity_type_id) {
-        if let Some(definition) = ENTITY_DEFINITIONS.get(entity_type) {
-            // Entity identifier is like "minecraft:creeper", convert to "entity.minecraft.creeper"
-            let identifier = definition.identifier;
-            if let Some(name) = identifier.strip_prefix("minecraft:") {
-                return Some(format!("entity.minecraft.{}", name));
-            }
-            // Handle non-minecraft namespace entities
-            return Some(format!("entity.{}", identifier.replace(':', ".")));
-        }
-    }
-    None
+    grouped + fraction
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
+    use geyserite_protocol_java::packets::ClientboundAwardStatsPacket;
+
     use super::*;
+    use crate::translator::protocol::bedrock::BedrockModalFormResponseTranslator;
+    use crate::translator::protocol::java::JavaAwardStatsTranslator;
+    use crate::translator::PacketTranslator;
 
     #[test]
-    fn test_format_with_commas() {
-        assert_eq!(format_with_commas(1000), "1,000");
-        assert_eq!(format_with_commas(1000000), "1,000,000");
-        assert_eq!(format_with_commas(123), "123");
+    fn numbers_have_their_unit() {
+        assert_eq!(format_statistic(1_234_567, Integer), "1,234,567");
+        assert_eq!(format_statistic(-100, Integer), "-100");
+        assert_eq!(format_statistic(123_456, Tenths), "12,345.60");
+        assert_eq!(format_statistic(50, Distance), "50 cm");
+        assert_eq!(format_statistic(51, Distance), "0.51 m");
+        assert_eq!(format_statistic(123_456_789, Distance), "1,234.57 km");
+        assert_eq!(format_statistic(20, Time), "1.00 s");
+        assert_eq!(format_statistic(620, Time), "0.52 m");
+        assert_eq!(format_statistic(20 * 3600 * 24, Time), "1.00 d");
     }
 
     #[test]
-    fn test_format_distance() {
-        assert_eq!(format_distance(50), "50 cm");
-        assert_eq!(format_distance(100), "1.00 m");
-        assert_eq!(format_distance(100000), "1.00 km");
+    fn custom_statistics_have_the_ids_of_java() {
+        assert_eq!(CUSTOM[0], ("leave_game", Integer));
+        assert_eq!(CUSTOM[5], ("sneak_time", Time));
+        assert_eq!(CUSTOM[22], ("nautilus_one_cm", Distance));
+        assert_eq!(CUSTOM[25], ("damage_dealt", Tenths));
+        assert_eq!(CUSTOM[61], ("sleep_in_straw_bed", Integer));
+        assert_eq!(CUSTOM[77], ("interact_with_smithing_table", Integer));
     }
 
     #[test]
-    fn test_format_time() {
-        assert_eq!(format_time(20), "1.00 s");
-        assert_eq!(format_time(1200), "1.00 m");
-        assert_eq!(format_time(72000), "1.00 h");
-    }
-
-    #[test]
-    fn test_format_statistic() {
-        assert_eq!(format_statistic(1000, StatisticFormat::Integer), "1,000");
-        assert_eq!(format_statistic(100, StatisticFormat::Tenths), "10.00");
-    }
-
-    #[test]
-    fn test_custom_statistic_from_id() {
-        assert_eq!(
-            CustomStatistic::from_id(0),
-            Some(CustomStatistic::LeaveGame)
-        );
-        assert_eq!(CustomStatistic::from_id(23), Some(CustomStatistic::Jump));
-        assert_eq!(CustomStatistic::from_id(24), Some(CustomStatistic::Drop));
-        assert_eq!(CustomStatistic::from_id(-1), None);
-        assert_eq!(CustomStatistic::from_id(1000), None);
-    }
-
-    #[test]
-    fn test_custom_statistic_translation_key() {
-        assert_eq!(
-            CustomStatistic::Jump.translation_key(),
-            "stat.minecraft.jump"
-        );
-        assert_eq!(
-            CustomStatistic::PlayTime.translation_key(),
-            "stat.minecraft.play_time"
-        );
-        assert_eq!(
-            CustomStatistic::WalkOneCm.translation_key(),
-            "stat.minecraft.walk_one_cm"
-        );
-    }
-
-    #[test]
-    fn custom_statistics_have_the_ids_of_java_26_4() {
-        assert_eq!(CustomStatistic::from_id(60), Some(CustomStatistic::SleepInBed));
-        assert_eq!(CustomStatistic::from_id(61), Some(CustomStatistic::SleepInStrawBed));
-        assert_eq!(CustomStatistic::from_id(77), Some(CustomStatistic::InteractWithSmithingTable));
-        assert_eq!(CustomStatistic::from_id(78), None);
-    }
-
-    #[test]
-    fn test_custom_statistic_format() {
-        assert_eq!(CustomStatistic::Jump.format(), StatisticFormat::Integer);
-        assert_eq!(CustomStatistic::PlayTime.format(), StatisticFormat::Time);
-        assert_eq!(
-            CustomStatistic::WalkOneCm.format(),
-            StatisticFormat::Distance
-        );
-        assert_eq!(
-            CustomStatistic::DamageDealt.format(),
-            StatisticFormat::Tenths
-        );
-    }
-
-    #[test]
-    fn test_get_stat_name_and_format() {
-        // Custom stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::Custom, 23);
-        assert_eq!(name, "stat.minecraft.jump");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown custom stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::Custom, 9999);
-        assert_eq!(name, "stat.custom.9999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown block stat. Other tests may load the registry, so the ID is one it never has
-        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 9_999_999);
-        assert_eq!(name, "block.id.9999999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown item stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 9_999_999);
-        assert_eq!(name, "item.id.9999999");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
-        // Protocol ID 32 = Creeper.
-        let (name, format) = get_stat_name_and_format(StatisticCategory::KillEntity, 32);
-        assert_eq!(name, "entity.minecraft.creeper");
-        assert_eq!(format, StatisticFormat::Integer);
-
-        // Unknown entity stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::KilledByEntity, 9999);
-        assert_eq!(name, "entity.id.9999");
-        assert_eq!(format, StatisticFormat::Integer);
-    }
-
-    #[test]
-    fn test_get_entity_name() {
-        // Known entity: Zombie (protocol ID 151 after the 26.2 Sulfur Cube insertion)
-        assert_eq!(
-            get_entity_name(151),
-            Some("entity.minecraft.zombie".to_string())
-        );
-
-        // Known entity: Creeper (protocol ID 32)
-        assert_eq!(
-            get_entity_name(32),
-            Some("entity.minecraft.creeper".to_string())
-        );
-
-        // Known entity: Skeleton (protocol ID 115)
-        assert_eq!(
-            get_entity_name(115),
-            Some("entity.minecraft.skeleton".to_string())
-        );
-
-        // ZombieNautilus (protocol ID 153) is now mapped to a real Bedrock entity
-        // (minecraft:zombie_nautilus) - see entity/definitions.rs.
-        assert_eq!(
-            get_entity_name(153),
-            Some("entity.minecraft.zombie_nautilus".to_string())
-        );
-
-        // Unknown entity
-        assert_eq!(get_entity_name(9999), None);
-    }
-
-    #[test]
-    fn test_get_block_name() {
+    fn items_that_place_a_block_have_its_name() {
         crate::registry::Registries::load();
-        // The id of a block, not of one of its states: 8 is grass_block, whose first state is 8
-        // too, but dirt is block 9 and state 10
-        assert_eq!(get_block_name(9), Some("block.minecraft.dirt".to_string()));
-        assert_eq!(get_block_name(-1), None);
-        assert_eq!(get_block_name(9_999_999), None);
+        assert_eq!(item_translation_key("minecraft:stone"), "block.minecraft.stone");
+        assert_eq!(item_translation_key("minecraft:redstone"), "item.minecraft.redstone");
+        assert_eq!(item_translation_key("minecraft:wheat"), "item.minecraft.wheat");
+        assert_eq!(item_translation_key("minecraft:stone_sword"), "item.minecraft.stone_sword");
     }
 
-    #[test]
-    fn test_get_item_name_fallback() {
-        assert_eq!(get_item_name(9_999_999), None);
+    #[tokio::test]
+    async fn the_menu_leads_to_a_category_and_back() {
+        crate::registry::Registries::load();
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_upstream_initialized(true);
+        let form = || {
+            let packet = session.take_sent::<ModalFormRequestPacket>().pop().expect("a form");
+            let form: serde_json::Value = serde_json::from_str(&packet.form_data).unwrap();
+            (packet.form_id, form)
+        };
+        let click = |form_id, button: usize| {
+            let form_data = Some(button.to_string());
+            let packet = ModalFormResponsePacket { form_id, form_data, cancel_reason: None };
+            BedrockModalFormResponseTranslator.translate(&session, packet);
+        };
+
+        // Without the player asking for them they are only stored
+        let statistics = [(Custom, 23, 3), (Custom, 1, 1200), (Custom, 0, 7), (BreakBlock, 9, 1000), (KillEntity, 32, 2)];
+        let statistics: HashMap<_, _> = statistics
+            .map(|(category, stat_id, value)| (Statistic { category, stat_id }, value))
+            .into();
+        JavaAwardStatsTranslator.translate(&session, ClientboundAwardStatsPacket { statistics });
+        assert!(session.take_sent::<ModalFormRequestPacket>().is_empty());
+
+        session.set_waiting_for_statistics(true);
+        let statistics = HashMap::from([(Statistic { category: Custom, stat_id: 23 }, 4)]);
+        JavaAwardStatsTranslator.translate(&session, ClientboundAwardStatsPacket { statistics });
+        let (id, menu) = form();
+        assert_eq!(menu["title"], "gui.stats");
+        assert_eq!(menu["buttons"].as_array().unwrap().len(), 9);
+        assert_eq!(menu["buttons"][7]["text"], "stat.mobsButton - Killed");
+        assert_eq!(menu["buttons"][7]["image"]["data"], "textures/items/diamond_sword");
+
+        click(id, 0);
+        let (id, general) = form();
+        let lines: Vec<_> = general["content"].as_str().unwrap().split_terminator('\n').collect();
+        assert_eq!(lines.len(), CUSTOM.len());
+        assert_eq!(lines[0], "stat.minecraft.animals_bred: 0§7");
+        assert!(lines[1].ends_with("§r"));
+        for line in ["jump: 4", "leave_game: 7", "play_time: 1.00 m", "walk_one_cm: 0 cm"] {
+            assert!(lines.iter().any(|it| it.trim_end_matches(['§', '7', 'r']) == format!("stat.minecraft.{line}").trim_end_matches('7')), "{line}");
+        }
+        click(id, 0);
+        let (id, menu) = form();
+        assert_eq!(menu["title"], "gui.stats");
+        click(id, 1);
+        let (id, blocks) = form();
+        assert_eq!(blocks["content"], "block.minecraft.dirt: 1000§7\n");
+        click(id, 0);
+        let (id, _) = form();
+        click(id, 7);
+        assert_eq!(form().1["content"], "entity.minecraft.creeper: 2§7\n");
+        session.close_form();
+        build_and_send_statistics_menu(&session);
+        click(form().0, 8);
+        assert_eq!(form().1["content"], "No statistics for this section");
+    }
+
+    /// The client only loads the images of a form after an answer and another packet.
+    #[tokio::test]
+    async fn images_of_forms_get_loaded() {
+        use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, UpdateAttributesPacket};
+
+        async fn next<P: bedrock_protocol_rs::packet::VersionedPacket>(session: &GeyserSession) -> P {
+            for _ in 0..200 {
+                if let Some(packet) = session.take_sent::<P>().pop() {
+                    return packet;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+            panic!("nothing was sent");
+        }
+
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_upstream_initialized(true);
+        build_and_send_statistics_menu(&session);
+        assert_eq!(next::<NetworkStackLatencyPacket>(&session).await.timestamp, -1234567890);
+        session.take_sent::<UpdateAttributesPacket>();
+
+        session.poll_latency_ping().unwrap()();
+        let sent = next::<UpdateAttributesPacket>(&session).await;
+        assert_eq!(sent.attributes[0].name, "minecraft:player.level");
     }
 }
