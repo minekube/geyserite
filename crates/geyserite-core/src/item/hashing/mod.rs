@@ -1,14 +1,14 @@
-//! Item hashing utilities
+//! Hashes of item components
 //!
-//! Ported from: org/geysermc/geyser/item/hashing/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/hashing
-//!
-//! See `data_component_hashers.rs` for exactly what subset of Java's hashing system is
-//! ported here versus deferred, and why.
+//! A click tells the server what the slots look like now. Since 1.21.5 that has a hash of every
+//! component instead of the component itself. If a hash is wrong the server sends the slot again.
 
+mod component_hasher;
 pub mod data;
 pub mod data_component_hashers;
-pub mod encoder;
+mod encoder;
+mod map_hasher;
+mod registry_hasher;
 
 pub use data::FireworkExplosionShape;
 pub use data_component_hashers::hash_stack;

@@ -15,10 +15,10 @@
 use std::collections::HashMap;
 use std::sync::RwLock;
 
-use geyserite_protocol_java::data::{PotionContents, TrimMaterialHolder};
+use geyserite_protocol_java::data::{DataComponents, PotionContents, TrimMaterialHolder};
 use geyserite_protocol_java::packets::TrimPatternHolder;
 
-use crate::inventory::{ItemComponents, Potion};
+use crate::inventory::Potion;
 use crate::session::cache::RegistryCache;
 
 /// Base item definition
@@ -196,36 +196,6 @@ impl ItemBuilder {
 /// (`trim.material().isId()`/`trim.pattern().isId()` checks, commit 811db3076) and
 /// unconditional-strip (commit 57f9beccc) behaviors - both confirmed present in the current
 /// pinned `upstream/GeyserMC/Geyser` source.
-///
-/// ## What is still genuinely blocked (found while wiring this, not guessed)
-///
-/// Even with the above wired, **no real gameplay armor item reaches this code with trim data
-/// today**, because the Java `DataComponentPatch` that would carry a `TRIM` component is
-/// discarded before it ever becomes an `ItemComponents`:
-/// - `geyserite-protocol-java`'s `read_optional_item_stack` (used by every clientbound
-///   item-carrying packet: `ClientboundContainerSetContentPacket`,
-///   `ClientboundContainerSetSlotPacket`, `ClientboundSetEquipmentPacket`, ...) parses only
-///   `item_id`/`count` and calls `skip_component_value` for every component in the patch,
-///   discarding the value. `ItemStackJava.component_data` is consequently always empty.
-/// - `crate::translator::protocol::java::set_equipment::convert_item_stack` (and the analogous
-///   conversions in `translator/protocol/java/inventory/container_set_slot.rs` and
-///   `container_set_content.rs`) build a `GeyserItemStack` via `GeyserItemStack::new(item_id,
-///   count)` only - no `ItemComponents` at all - already flagged in
-///   `set_equipment.rs::convert_item_stack`'s own comment ("Full implementation would also copy
-///   DataComponents... via ItemTranslator.translateToBedrock()").
-///
-/// This is not specific to armor or trim - it blocks correct Bedrock rendering of *every* data
-/// component (enchantments, custom names, lore, damage, potion effects, ...) for every item in
-/// the game, and fixing it means building a general `DataComponentPatch -> ItemComponents`
-/// reader plus rewiring three translator call sites. That is a separate, pre-existing,
-/// crate-spanning gap, not something isolable to "just trim" - so it is intentionally left
-/// untouched here (also adjacent to `inventory/click/*` and `translator/inventory/chest/*`,
-/// which this task's scope explicitly excludes as other agents' concurrent work). What *is*
-/// fully ported and tested below is everything from "a `DataComponents` containing a real
-/// `TRIM` value exists" through to "the correct `\"Trim\"` NBT compound is produced" -
-/// `ItemComponents::from_data_components` (see `inventory/item_stack.rs`) already does the
-/// first half of that (reads `DataComponentType::Trim` via the protocol layer's now-real
-/// `ArmorTrim` parser, see `geyserite-protocol-java/src/data/component.rs`).
 #[derive(Debug, Clone)]
 pub struct ArmorItem {
     /// Base item data
@@ -282,11 +252,11 @@ impl ArmorItem {
     ///   non-vanilla-namespaced trim (e.g. a datapack's `"civilization:frost_trim"`) still
     ///   renders instead of being dropped.
     pub fn apply_trim_to_bedrock_nbt(
-        components: &ItemComponents,
+        components: &DataComponents,
         registries: &RegistryCache,
         tag: &mut HashMap<String, nbtx::Value>,
     ) {
-        let Some(trim) = components.trim.as_ref() else {
+        let Some(trim) = components.get_trim() else {
             return;
         };
 
@@ -875,8 +845,8 @@ mod tests {
         #[test]
         fn test_apply_trim_emits_correct_material_and_pattern() {
             let registries = registries_with(5, "amethyst", 3, "civilization:frost_trim");
-            let mut components = ItemComponents::default();
-            components.trim = Some(ArmorTrim {
+            let mut components = DataComponents::new();
+            components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::RegistryId(5),
                 pattern: TrimPatternHolder::RegistryId(3),
             });
@@ -902,7 +872,7 @@ mod tests {
         #[test]
         fn test_apply_trim_noop_when_no_trim_component() {
             let registries = RegistryCache::new();
-            let components = ItemComponents::default();
+            let components = DataComponents::new();
             let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
             tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
 
@@ -917,12 +887,12 @@ mod tests {
         #[test]
         fn test_apply_trim_skips_custom_material_holder() {
             let registries = registries_with(5, "amethyst", 3, "coast");
-            let mut components = ItemComponents::default();
-            components.trim = Some(ArmorTrim {
+            let mut components = DataComponents::new();
+            components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::Custom(ProtoTrimMaterial {
                     asset_base: "custom_material".to_string(),
                     asset_overrides: vec![],
-                    description: vec![0],
+                    description: String::new(),
                 }),
                 pattern: TrimPatternHolder::RegistryId(3),
             });
@@ -937,12 +907,12 @@ mod tests {
         #[test]
         fn test_apply_trim_skips_custom_pattern_holder() {
             let registries = registries_with(5, "amethyst", 3, "coast");
-            let mut components = ItemComponents::default();
-            components.trim = Some(ArmorTrim {
+            let mut components = DataComponents::new();
+            components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::RegistryId(5),
                 pattern: TrimPatternHolder::Custom(ProtoTrimPattern {
                     asset_id: "custom_pattern".to_string(),
-                    description: vec![0],
+                    description: String::new(),
                     decal: false,
                 }),
             });
@@ -958,8 +928,8 @@ mod tests {
         #[test]
         fn test_apply_trim_skips_unresolvable_id() {
             let registries = registries_with(5, "amethyst", 3, "coast");
-            let mut components = ItemComponents::default();
-            components.trim = Some(ArmorTrim {
+            let mut components = DataComponents::new();
+            components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::RegistryId(999),
                 pattern: TrimPatternHolder::RegistryId(3),
             });
@@ -970,40 +940,6 @@ mod tests {
             assert!(!tag.contains_key("Trim"));
         }
 
-        /// End-to-end from a real wire-shaped `DataComponents` (as `ItemStackJava` would
-        /// eventually feed in once the wider component pipeline is wired - see this module's
-        /// `ArmorItem` doc comment) through `ItemComponents::from_data_components` to the final
-        /// Bedrock NBT compound.
-        #[test]
-        fn test_from_data_components_to_bedrock_nbt_end_to_end() {
-            use geyserite_protocol_java::data::{DataComponents};
-
-            let mut data = DataComponents::new();
-            data.set_trim(ArmorTrim {
-                material: TrimMaterialHolder::RegistryId(5),
-                pattern: TrimPatternHolder::RegistryId(3),
-            });
-
-            let components = ItemComponents::from_data_components(&data);
-            assert!(components.trim.is_some());
-
-            let registries = registries_with(5, "netherite", 3, "silence");
-            let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
-            ArmorItem::apply_trim_to_bedrock_nbt(&components, &registries, &mut tag);
-
-            let trim = match tag.get("Trim") {
-                Some(nbtx::Value::Compound(c)) => c,
-                other => panic!("expected Trim compound, got {other:?}"),
-            };
-            assert_eq!(
-                trim.get("Material"),
-                Some(&nbtx::Value::String("netherite".to_string()))
-            );
-            assert_eq!(
-                trim.get("Pattern"),
-                Some(&nbtx::Value::String("silence".to_string()))
-            );
-        }
     }
 
     mod potion_item {

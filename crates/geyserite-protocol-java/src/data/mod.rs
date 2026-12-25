@@ -8,6 +8,7 @@ mod builtin_sound;
 pub mod chunk;
 pub mod command;
 pub mod component;
+pub mod component_codec;
 mod effect;
 mod entity_type;
 pub mod level;
@@ -23,23 +24,15 @@ pub use chunk::{BitStorage, ChunkSection, DataPalette, PaletteType};
 pub use command::{
     CommandNode, CommandParser, CommandProperties, CommandType, StringParserType, SuggestionType,
 };
+pub use component_codec::{
+    read_data_component_patch, read_exact_component_matcher, read_item_stack_template,
+    read_trim_pattern_holder, read_untrusted_component_patch, write_data_component_patch,
+    write_item_stack_template,
+};
 pub use component::{
-    read_armor_trim,
-    read_data_component_patch, read_untrusted_component_patch,
-    read_instrument_holder,
-    read_jukebox_song_holder,
     // NBT reading (for callers that need the decoded value, not just to advance the buffer)
     read_nbt,
     write_nbt,
-    skip_component_value, write_data_component_patch,
-    skip_data_component_patch,
-    skip_item_stack_template,
-    // NBT skipping functions
-    skip_nbt,
-    skip_nbt_payload,
-    // Item stack skipping
-    read_container,
-    skip_optional_item_stack,
     ArmorTrim,
     AttackRange,
     AttributeModifierDisplay,

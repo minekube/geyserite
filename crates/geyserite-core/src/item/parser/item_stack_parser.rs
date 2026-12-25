@@ -4,12 +4,13 @@
 //!
 //! Only the components that change how the item looks are read.
 
-use bytes::{BufMut, BytesMut};
+use geyserite_protocol_java::data::component::{
+    BannerPattern, BannerPatternLayer, FireworkExplosion, Holder,
+};
 use geyserite_protocol_java::data::{
     CustomModelData, DataComponentType, DataComponentValue, DataComponents, Enchantment,
     ItemEnchantments, ItemStackTemplate, PotionContents, ProfileProperty, ResolvableProfile,
 };
-use geyserite_protocol_java::packet::{write_string, write_varint};
 use nbtx::Value;
 
 use crate::inventory::banner::DyeColor;
@@ -40,7 +41,7 @@ fn item_id(session: &GeyserSession, identifier: &str) -> i32 {
 }
 
 fn registry_id(session: &GeyserSession, registry: &str, key: &str) -> i32 {
-    session.registry_cache().read().resolvable_network_id(registry, &with_namespace(key))
+    session.registry_cache().read().network_id(registry, &with_namespace(key)).unwrap_or(-1)
 }
 
 fn dye_color(value: &Value) -> Option<DataComponentValue> {
@@ -61,26 +62,23 @@ fn ints(values: &[Value]) -> Vec<i32> {
 
 fn banner_patterns(session: &GeyserSession, value: &Value) -> Option<DataComponentValue> {
     let Value::List(layers) = value else { return None };
-    let mut bytes = BytesMut::new();
-    write_varint(&mut bytes, layers.len() as i32);
-    for layer in layers {
+    let layers = layers.iter().map(|layer| {
         let layer = as_compound(layer)?;
         // Patterns can be an ID or inline
-        match layer.get("pattern")? {
+        let pattern = match layer.get("pattern")? {
             Value::String(id) => {
-                write_varint(&mut bytes, registry_id(session, "minecraft:banner_pattern", id) + 1);
+                Holder::RegistryId(registry_id(session, "minecraft:banner_pattern", id))
             }
-            Value::Compound(inline) => {
-                write_varint(&mut bytes, 0);
-                write_string(&mut bytes, &with_namespace(inline.string("asset_id")));
-                write_string(&mut bytes, inline.string("translation_key"));
-            }
+            Value::Compound(inline) => Holder::Custom(BannerPattern {
+                asset_id: with_namespace(inline.string("asset_id")),
+                translation_key: inline.string("translation_key").to_string(),
+            }),
             _ => return None,
-        }
-        let color = DyeColor::from_java_identifier(layer.string("color"))?;
-        write_varint(&mut bytes, color.ordinal().into());
-    }
-    Some(DataComponentValue::Raw(bytes.to_vec()))
+        };
+        let color_id = DyeColor::from_java_identifier(layer.string("color"))?.ordinal().into();
+        Some(BannerPatternLayer { pattern, color_id })
+    });
+    Some(DataComponentValue::BannerPatterns(layers.collect::<Option<_>>()?))
 }
 
 fn enchantments(session: &GeyserSession, value: &Value) -> Option<DataComponentValue> {
@@ -91,22 +89,19 @@ fn enchantments(session: &GeyserSession, value: &Value) -> Option<DataComponentV
             Some(Enchantment { id: registry_id(session, "minecraft:enchantment", key), level: *level })
         })
         .collect::<Option<_>>()?;
-    Some(DataComponentValue::Enchantments(ItemEnchantments { enchantments, show_in_tooltip: true }))
+    Some(DataComponentValue::Enchantments(ItemEnchantments { enchantments }))
 }
 
 fn firework_explosion(value: &Value) -> Option<DataComponentValue> {
     let raw = as_compound(value)?;
     let shape = FireworkExplosionShape::from_java_identifier(raw.string("shape"))?;
-    let mut bytes = BytesMut::new();
-    write_varint(&mut bytes, shape as i32);
-    for key in ["colors", "fade_colors"] {
-        let colors = ints(raw.list(key));
-        write_varint(&mut bytes, colors.len() as i32);
-        colors.into_iter().for_each(|color| bytes.put_i32(color));
-    }
-    bytes.put_u8((raw.byte("has_trail") != 0).into());
-    bytes.put_u8((raw.byte("has_twinkle") != 0).into());
-    Some(DataComponentValue::Raw(bytes.to_vec()))
+    Some(DataComponentValue::FireworkExplosion(FireworkExplosion {
+        shape_id: shape as i32,
+        colors: ints(raw.list("colors")),
+        fade_colors: ints(raw.list("fade_colors")),
+        has_trail: raw.byte("has_trail") != 0,
+        has_twinkle: raw.byte("has_twinkle") != 0,
+    }))
 }
 
 fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
@@ -130,13 +125,11 @@ fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
 
 fn pot_decorations(session: &GeyserSession, value: &Value) -> Option<DataComponentValue> {
     let Value::List(items) = value else { return None };
-    let mut bytes = BytesMut::new();
-    write_varint(&mut bytes, items.len() as i32);
-    for item in items {
-        let Value::String(item) = item else { return None };
-        write_varint(&mut bytes, item_id(session, item));
-    }
-    Some(DataComponentValue::Raw(bytes.to_vec()))
+    let items = items.iter().map(|item| match item {
+        Value::String(item) => Some(item_id(session, item)),
+        _ => None,
+    });
+    Some(DataComponentValue::IntList(items.collect::<Option<_>>()?))
 }
 
 /// Ported from: `SkullBlockEntityTranslator.parseResolvableProfile`
@@ -156,7 +149,7 @@ pub fn parse_resolvable_profile(profile: &Compound) -> ResolvableProfile {
         .collect();
     // Only if all fields are present, then the profile is a static one
     let dynamic = uuid.is_none() || name.is_none() || !profile.contains_key("properties");
-    ResolvableProfile { name, uuid, properties, dynamic }
+    ResolvableProfile { name, uuid, properties, dynamic, ..Default::default() }
 }
 
 fn parse_data_component(
@@ -193,8 +186,8 @@ fn parse_data_component(
             let raw = as_compound(raw)?;
             let potion = Potion::from_java_identifier(&with_namespace(raw.string("potion")));
             Some(DataComponentValue::PotionContents(PotionContents {
-                potion_id: potion.map_or(-1, |potion| potion as i32),
                 custom_color: raw.long_or_none("custom_color").map_or(-1, |color| color as i32),
+                ..potion.map_or(PotionContents::new(-1), Potion::to_component)
             }))
         }
         DataComponentType::Profile => {

@@ -122,18 +122,11 @@ fn convert_equipment_slot(slot: EquipmentSlotJava) -> EquipmentSlot {
 /// Ported from: `GeyserItemStack.from(session, equipment.getItem())` in
 /// `JavaSetEquipmentTranslator.translate` (upstream). Java always passes the item's
 /// `DataComponentsPatch` (possibly `null`) straight through; here that patch is
-/// `item.data_components` (parsed by `read_data_component_patch` - see
-/// `geyserite-protocol-java/src/data/component.rs`), converted to the session-independent
-/// `ItemComponents` representation this port uses in place of Java's raw `DataComponents` map.
+/// `item.data_components`.
 fn convert_item_stack(item: &ItemStackJava) -> GeyserItemStack {
     if item.is_empty() {
         // Empty item stack - use item ID 0 (air) with count 0
         GeyserItemStack::new(0, 0)
-    } else if item.data_components.is_empty() {
-        // No component patch on the wire (matches Java's `getDataComponentsPatch() == null`) -
-        // keep the bare constructor so `has_non_base_components()` stays false, same as Java's
-        // `hasNonBaseComponents()` (`components != null`) would for a null patch.
-        GeyserItemStack::new(item.item_id, item.count)
     } else {
         GeyserItemStack::with_data_components(
             item.item_id,
@@ -208,7 +201,7 @@ mod tests {
     /// Rust), must have that name readable off the resulting `GeyserItemStack` after
     /// `convert_item_stack` - proving the whole chain (`read_optional_item_stack` ->
     /// `read_data_component_patch` -> `ItemStackJava.data_components` -> `convert_item_stack`
-    /// -> `ItemComponents::from_data_components` -> `GeyserItemStack::custom_name()`) actually
+    /// -> `GeyserItemStack::custom_name()`) actually
     /// threads real component data through, not just that it compiles.
     ///
     /// This is the exact bug PR #91 identified as blocking: without this fix,

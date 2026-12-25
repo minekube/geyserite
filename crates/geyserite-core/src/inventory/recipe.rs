@@ -9,10 +9,10 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
+use geyserite_protocol_java::data::DataComponents;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
-use super::item_stack::ItemComponents;
 use super::recipe_util;
 use crate::session::GeyserSession;
 
@@ -31,7 +31,7 @@ pub enum SlotDisplay {
     ItemStack {
         item_id: i32,
         count: i32,
-        components: Option<ItemComponents>,
+        components: Option<DataComponents>,
     },
     /// Tag-based ingredient (e.g., "minecraft:planks")
     Tag(String),

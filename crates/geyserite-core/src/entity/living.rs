@@ -460,7 +460,7 @@ impl LivingEntity {
     /// Based on Java's LivingEntity.setSaddle()
     pub fn set_saddle(&self, stack: GeyserItemStack) {
         // Check if item is equippable in saddle slot
-        let saddled = !stack.is_empty() && stack.is_equippable_in(EquipmentSlot::Saddle);
+        let saddled = !stack.is_empty() && stack.is_equippable_in(geyserite_protocol_java::data::EquipmentSlot::Saddle);
 
         // Store the item
         self.equipment.write().insert(EquipmentSlot::Saddle, stack);
@@ -945,7 +945,7 @@ fn item_to_item_data(item: &GeyserItemStack) -> bedrock_protocol_rs::packet::Ite
     }
 
     // Get damage value from components if present
-    let damage = item.components().and_then(|c| c.damage).unwrap_or(0) as u16;
+    let damage = item.damage() as u16;
 
     // Create basic item data
     // Note: For full translation with NBT, use ItemTranslator::translate_to_bedrock

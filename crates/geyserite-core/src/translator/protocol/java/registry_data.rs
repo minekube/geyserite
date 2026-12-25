@@ -48,6 +48,13 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
             packet.entries.len()
         );
 
+        if !JavaRegistries::DATA_DRIVEN.contains(&packet.registry_id.as_str()) {
+            tracing::debug!("Ignoring registry of type {}", packet.registry_id);
+            return;
+        }
+        let keys = packet.entries.iter().map(|entry| entry.id.clone()).collect();
+        session.registry_cache().write().load_keys(&packet.registry_id, keys);
+
         // Process registry data based on registry type
         // Different registries require different handling:
         match packet.registry_id.as_str() {
@@ -159,90 +166,8 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
-            "minecraft:world_clock" => {
-                // Registered in Java as `register(JavaRegistries.WORLD_CLOCK,
-                // RegistryReader.UNIT)` - a "unit" registry (see `RegistryUnit`): only the
-                // network ID <-> resource key mapping is needed, no per-entry data. Stored via
-                // the same id<->identifier map used for the variant-holder registries below
-                // (this isn't a "variant" registry, but the storage shape is identical).
-                // `JavaSetTimeTranslator` looks entries up by key via
-                // `RegistryCache::variant_registry_id` to resolve a dimension's `default_clock`
-                // to the clock ID keying `ClientboundSetTimePacket.clock_updates`.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
-            }
-            "minecraft:cat_variant"
-            | "minecraft:frog_variant"
-            | "minecraft:pig_variant"
-            | "minecraft:cow_variant"
-            | "minecraft:chicken_variant"
-            | "minecraft:zombie_nautilus_variant"
-            | "minecraft:banner_pattern" => {
-                // These are "data-driven variant" registries (see
-                // org/geysermc/geyser/entity/type/living/animal/VariantHolder.java). Java
-                // resolves them into a typed `BuiltInVariant` via a `RegistryReader`
-                // immediately; we just remember each entry's identifier by its network ID
-                // (its position in this packet's entry list) and resolve on demand in
-                // `crate::entity::variant::resolve_variant_ordinal`, since Cat/Frog/Pig/
-                // Cow/Chicken/ZombieNautilus variants are handled by free functions rather
-                // than per-species objects that could each own a resolved registry.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
-            }
-            "minecraft:wolf_sound_variant"
-            | "minecraft:cat_sound_variant"
-            | "minecraft:pig_sound_variant"
-            | "minecraft:cow_sound_variant"
-            | "minecraft:chicken_sound_variant" => {
-                // Registered in Java as `register(JavaRegistries.<X>_SOUND_VARIANT,
-                // RegistryReader.UNIT)` - "unit" registries (id<->key only, no data), same
-                // shape as `minecraft:world_clock` above. `wolf_sound_variant` predates this
-                // diamond-merge (`7ccf9d3a0..ee8e3d5c0`); `cat`/`pig`/`cow`/`chicken_sound_variant`
-                // were added by it (see `EntityDefinitions.java`'s new `.addTranslator(null) //
-                // Sound variant` entries for Chicken/Cow/Pig/Cat). Nothing in Java itself
-                // actually consumes this registry's contents yet (the corresponding entity
-                // metadata field is also a `null` skip-translator on the Java side), so storing
-                // it via the same id<->identifier map as the variant-holder registries below is
-                // sufficient to match Java's currently-inert behavior - no consumer to wire up.
-                let entries: Vec<_> = packet
-                    .entries
-                    .iter()
-                    .enumerate()
-                    .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                    .collect();
-
-                let mut cache = session.registry_cache().write();
-                cache.load_variant_registry(&packet.registry_id, entries);
-            }
-            "minecraft:wolf_variant" | "minecraft:painting_variant" => {
-                // These registries are logged but not yet stored
-                // Full implementation would add specific caches for each
-                for entry in &packet.entries {
-                    tracing::trace!("{} entry: {}", packet.registry_id, entry.id);
-                }
-            }
-            _ => {
-                // Unknown or new registry type
-                tracing::debug!(
-                    "Unknown registry type '{}' with {} entries",
-                    packet.registry_id,
-                    packet.entries.len()
-                );
-            }
+            // Of the others only the keys are needed
+            _ => {}
         }
     }
 }
@@ -751,63 +676,25 @@ mod tests {
         assert_eq!(dim.default_clock, None);
     }
 
-    #[test]
-    fn test_world_clock_registry_entries_loaded_via_variant_registry() {
-        // Exercises the same storage path `JavaRegistryDataTranslator::translate` uses for the
-        // `"minecraft:world_clock"` match arm (a "unit" registry - id<->key only, no data),
-        // without needing a live `GeyserSession`.
-        let entries = vec![
-            RegistryEntry { id: "minecraft:overworld".to_string(), data: None },
-            RegistryEntry { id: "minecraft:the_nether".to_string(), data: None },
-        ];
-        let mapped: Vec<_> = entries
-            .iter()
-            .enumerate()
-            .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-            .collect();
-
-        let mut cache = RegistryCache::new();
-        cache.load_variant_registry("minecraft:world_clock", mapped);
-
-        assert_eq!(
-            cache.variant_registry_id("minecraft:world_clock", "minecraft:overworld"),
-            Some(0)
-        );
-        assert_eq!(
-            cache.variant_registry_id("minecraft:world_clock", "minecraft:the_nether"),
-            Some(1)
-        );
-    }
-
-    #[test]
-    fn test_sound_variant_registries_loaded_via_variant_registry() {
-        // Exercises the same storage path as `test_world_clock_registry_entries_loaded_via_variant_registry`
-        // for the new "unit" registries added by upstream commit ee8e3d5c0 (26.1) -
-        // `cat`/`pig`/`cow`/`chicken_sound_variant` (plus the pre-existing `wolf_sound_variant`) -
-        // registered in Java as `register(JavaRegistries.<X>_SOUND_VARIANT, RegistryReader.UNIT)`.
-        for registry in [
-            "minecraft:wolf_sound_variant",
-            "minecraft:cat_sound_variant",
-            "minecraft:pig_sound_variant",
-            "minecraft:cow_sound_variant",
-            "minecraft:chicken_sound_variant",
-        ] {
-            let entries = vec![
-                RegistryEntry { id: "minecraft:default".to_string(), data: None },
-                RegistryEntry { id: "minecraft:other".to_string(), data: None },
-            ];
-            let mapped: Vec<_> = entries
-                .iter()
-                .enumerate()
-                .map(|(idx, entry)| (entry.id.clone(), idx as i32))
-                .collect();
-
-            let mut cache = RegistryCache::new();
-            cache.load_variant_registry(registry, mapped);
-
-            assert_eq!(cache.variant_registry_id(registry, "minecraft:default"), Some(0));
-            assert_eq!(cache.variant_registry_id(registry, "minecraft:other"), Some(1));
+    #[tokio::test]
+    async fn every_registry_keeps_its_keys() {
+        let session = GeyserSession::for_test().await;
+        let load = |registry: &str| {
+            let entries = ["minecraft:first", "minecraft:second"]
+                .map(|id| RegistryEntry { id: id.to_string(), data: None });
+            let packet =
+                ClientboundRegistryDataPacket { registry_id: registry.to_string(), entries: entries.into() };
+            JavaRegistryDataTranslator.translate(&session, packet);
+        };
+        for registry in JavaRegistries::DATA_DRIVEN {
+            load(registry);
+            let cache = session.registry_cache().read();
+            assert_eq!(cache.key(registry, 1), Some("minecraft:second"), "{registry}");
+            assert_eq!(cache.key(registry, 2), None);
+            assert_eq!(cache.network_id(registry, "minecraft:first"), Some(0));
         }
+        load("minecraft:unknown");
+        assert_eq!(session.registry_cache().read().key("minecraft:unknown", 0), None);
     }
 
     /// Builds a `minecraft:enchantment` registry entry with the same NBT shape a real server

@@ -37,7 +37,7 @@ pub use holder::{InventoryHolder, InventoryHolderRef};
 pub use instrument::{BedrockInstrument, GeyserInstrument};
 pub use inventory::{ContainerType, EnchantOptionField, EnchantOptionState, Inventory, MerchantState};
 pub use item::StoredItemMappings;
-pub use item_stack::{can_stack, Enchantment, GeyserItemStack, ItemComponents};
+pub use item_stack::{can_stack, GeyserItemStack};
 pub use player_inventory::PlayerInventory;
 pub use potion::Potion;
 pub use recipe::{

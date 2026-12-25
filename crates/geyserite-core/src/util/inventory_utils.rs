@@ -15,7 +15,7 @@ use crate::session::cache::tag_cache::TagCache;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::inventory::merchant_offers::open_merchant;
 use bedrock_protocol_rs::packet::InventorySlotPacket;
-use geyserite_protocol_java::data::ResourceKey;
+use geyserite_protocol_java::data::{DataComponentType, ResourceKey};
 
 /// Stores the last used recipe network ID.
 ///
@@ -236,7 +236,7 @@ pub fn accepts_as_input(
             // Amount check might be flimsy? (matches Java's own comment)
             item_stack.java_id() == *item_id
                 && item_stack.amount() >= *count
-                && item_stack.components() == components.as_ref()
+                && item_stack.component_patch() == components.as_ref()
         }
         SlotDisplay::Tag(tag) => {
             let key = ResourceKey::parse(tag);
@@ -247,15 +247,13 @@ pub fn accepts_as_input(
             component_id,
         } => {
             let has_component =
-                geyserite_protocol_java::data::DataComponentType::from_id(*component_id)
+                DataComponentType::from_id(*component_id)
                     .is_some_and(|component| item_stack.has_component(component));
             has_component && accepts_as_input(tag_cache, source, item_stack)
         }
         // The dye is an output transformation; inputs match the target display.
         SlotDisplay::Dyed { target, .. } => accepts_as_input(tag_cache, target, item_stack),
-        // Potion variants only differ in POTION_CONTENTS. This port's ItemComponents is the
-        // exact tracked projection of the patch used by ItemStack matching, so clone both
-        // displays and remove that component before reusing the normal ItemStack comparison.
+        // Potion variants only differ in their contents, so compare them without
         SlotDisplay::WithAnyPotion(display) => match display.as_ref() {
             SlotDisplay::ItemStack {
                 item_id,
@@ -263,15 +261,20 @@ pub fn accepts_as_input(
                 components,
             } => {
                 let mut expected = components.clone().unwrap_or_default();
-                expected.potion_contents = None;
-                let mut actual = item_stack.copy();
-                actual.components_mut().potion_contents = None;
+                expected.remove(DataComponentType::PotionContents);
+                let mut actual = item_stack.component_patch().cloned().unwrap_or_default();
+                actual.remove(DataComponentType::PotionContents);
+                let actual = GeyserItemStack::with_data_components(
+                    item_stack.java_id(),
+                    item_stack.amount(),
+                    actual,
+                );
                 accepts_as_input(
                     tag_cache,
                     &SlotDisplay::ItemStack {
                         item_id: *item_id,
                         count: *count,
-                        components: Some(expected),
+                        components: Some(expected).filter(|it| !it.is_empty()),
                     },
                     &actual,
                 )
@@ -527,9 +530,9 @@ mod tests {
         ));
 
         // Components must match too.
-        let mut components = crate::inventory::ItemComponents::default();
-        components.custom_name = Some("Named".to_string());
-        let named_stack = GeyserItemStack::with_components(5, 2, components.clone());
+        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        components.set_custom_name("Named".to_string());
+        let named_stack = GeyserItemStack::with_data_components(5, 2, components.clone());
         assert!(!accepts_as_input(&tags, &display, &named_stack));
 
         let display_with_components = SlotDisplay::ItemStack {
@@ -630,13 +633,13 @@ mod tests {
         ));
 
         // Component present, but wrong item id (source doesn't match).
-        let mut components = crate::inventory::ItemComponents::default();
-        components.custom_name = Some("Named".to_string());
-        let named_other_item = GeyserItemStack::with_components(6, 1, components.clone());
+        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        components.set_custom_name("Named".to_string());
+        let named_other_item = GeyserItemStack::with_data_components(6, 1, components.clone());
         assert!(!accepts_as_input(&tags, &display, &named_other_item));
 
         // Both the component and the source item id match.
-        let named_stack = GeyserItemStack::with_components(5, 1, components);
+        let named_stack = GeyserItemStack::with_data_components(5, 1, components);
         assert!(accepts_as_input(&tags, &display, &named_stack));
     }
 
@@ -647,9 +650,9 @@ mod tests {
             source: Box::new(SlotDisplay::Item(5)),
             component_id: 999_999,
         };
-        let mut components = crate::inventory::ItemComponents::default();
-        components.custom_name = Some("Named".to_string());
-        let stack = GeyserItemStack::with_components(5, 1, components);
+        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        components.set_custom_name("Named".to_string());
+        let stack = GeyserItemStack::with_data_components(5, 1, components);
         assert!(!accepts_as_input(&tags, &display, &stack));
     }
 
@@ -665,21 +668,21 @@ mod tests {
         };
         assert!(accepts_as_input(&tags, &dyed, &GeyserItemStack::new(2, 1)));
 
-        let mut required = crate::inventory::ItemComponents::default();
-        required.custom_name = Some("custom".to_string());
-        required.potion_contents = Some(geyserite_protocol_java::data::PotionContents::new(1));
+        let mut required = geyserite_protocol_java::data::DataComponents::new();
+        required.set_custom_name("custom".to_string());
+        required.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(1));
         let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack {
             item_id: 3,
             count: 1,
             components: Some(required),
         }));
-        let mut actual = crate::inventory::ItemComponents::default();
-        actual.custom_name = Some("custom".to_string());
-        actual.potion_contents = Some(geyserite_protocol_java::data::PotionContents::new(25));
+        let mut actual = geyserite_protocol_java::data::DataComponents::new();
+        actual.set_custom_name("custom".to_string());
+        actual.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(25));
         assert!(accepts_as_input(
             &tags,
             &with_any_potion,
-            &GeyserItemStack::with_components(3, 1, actual)
+            &GeyserItemStack::with_data_components(3, 1, actual)
         ));
     }
 

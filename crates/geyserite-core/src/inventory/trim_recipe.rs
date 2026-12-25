@@ -340,13 +340,15 @@ mod tests {
     #[test]
     fn material_providers_finds_redstones_registered_provider() {
         use crate::registry::populator::DataComponentRegistryPopulator;
+        use crate::session::cache::registry::JavaRegistries;
         use crate::session::cache::registry_cache::TrimMaterial;
         use crate::session::cache::{ComponentCache, RegistryCache};
 
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
-        let mut registries = RegistryCache::new();
+        let mut registries =
+            RegistryCache::with_key(JavaRegistries::TRIM_MATERIAL, "minecraft:redstone", 7);
         registries.load_trim_materials(vec![(
             "redstone".to_string(),
             7,

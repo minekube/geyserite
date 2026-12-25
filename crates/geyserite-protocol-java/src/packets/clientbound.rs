@@ -5312,22 +5312,15 @@ impl EquipmentSlotJava {
 
 /// Item stack from Java protocol
 ///
-/// Component data is parsed via [`crate::data::read_data_component_patch`], which decodes the
-/// subset of the 104 `DataComponentType`s that Geyserite currently has downstream logic for
-/// (see its doc comment for the exact list and rationale) into `data_components`, while every
-/// other component type is still correctly skipped byte-for-byte via
-/// [`crate::data::skip_component_value`] (all 104 types are handled there) so later components
-/// in the same patch - and the rest of the packet - parse correctly regardless of which types
-/// get decoded into values.
+/// Its components are those that differ from the default ones of the item, see
+/// [`crate::data::read_data_component_patch`].
 #[derive(Debug, Clone)]
 pub struct ItemStackJava {
     /// Item registry ID
     pub item_id: i32,
     /// Stack count
     pub count: i32,
-    /// The item's data component patch, as read from the wire. See
-    /// [`crate::data::read_data_component_patch`] for exactly which component types are
-    /// decoded into real values here versus merely skipped (and thus absent from this map).
+    /// The components that differ from the default ones of the item
     pub data_components: crate::data::DataComponents,
 }
 
@@ -5419,12 +5412,6 @@ impl MinecraftPacket for ClientboundSetEquipmentPacket {
 ///
 /// Ported from: `MinecraftTypes.readOptionalItemStack(ByteBuf, boolean untrusted = false)` in
 /// `upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java`.
-///
-/// Uses [`crate::data::read_data_component_patch`], which decodes the component types
-/// Geyserite currently has downstream logic for into real values while still correctly
-/// consuming every other component type's bytes (via the same [`crate::data::skip_component_value`]
-/// this used before it decoded anything) - see that function's doc comment for exactly which
-/// types are decoded.
 pub(crate) fn read_optional_item_stack(buf: &mut Bytes) -> Result<ItemStackJava> {
     read_item_stack(buf, crate::data::read_data_component_patch)
 }
@@ -8120,6 +8107,10 @@ pub struct ClientboundMerchantOffersPacket {
     pub can_restock: bool,
 }
 
+fn component_error(error: crate::data::ComponentReadError) -> crate::error::JavaProtocolError {
+    crate::error::JavaProtocolError::Decoding(format!("Failed to read item components: {error}"))
+}
+
 /// Read an item cost (item_id, count, skip components)
 ///
 /// ItemCost contains an "exact component matcher" which is a map of components
@@ -8127,16 +8118,7 @@ pub struct ClientboundMerchantOffersPacket {
 fn read_item_cost(buf: &mut Bytes) -> Result<TradeItemCost> {
     let item_id = read_varint(buf)?;
     let count = read_varint(buf)?;
-    // Skip exact component matcher - read count and skip each component
-    let component_count = read_varint(buf)? as usize;
-    for _ in 0..component_count {
-        let component_type = read_varint(buf)?;
-        // Use proper component skipping from data module
-        crate::data::skip_component_value(buf, component_type)
-            .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                "Failed to skip trade component {component_type}: {e}"
-            )))?;
-    }
+    crate::data::read_exact_component_matcher(buf).map_err(component_error)?;
     Ok(TradeItemCost { item_id, count })
 }
 
@@ -8916,34 +8898,7 @@ pub enum SlotDisplayData {
     Composite(Vec<SlotDisplayData>),
 }
 
-/// Holder for TrimPattern - either a registry reference or custom data
-///
-/// Ported from: Holder<ArmorTrim.TrimPattern> in MCProtocolLib
-///
-/// Also reused (via [`read_trim_pattern_holder`]) by `data::component`'s parsing of the
-/// `DataComponentTypes.TRIM` item component (`ArmorTrim.pattern()`) - both call sites read the
-/// exact same Java type (`Holder<ArmorTrim.TrimPattern>`), so this is the single Rust
-/// representation of it rather than two independently-maintained copies.
-#[derive(Debug, Clone, PartialEq)]
-pub enum TrimPatternHolder {
-    /// Reference to a registry entry by ID
-    RegistryId(i32),
-    /// Custom trim pattern with inline data
-    Custom(TrimPattern),
-}
-
-/// Custom trim pattern data
-///
-/// Ported from: ArmorTrim.TrimPattern in MCProtocolLib
-#[derive(Debug, Clone, PartialEq)]
-pub struct TrimPattern {
-    /// Asset ID (resource location like "minecraft:coast")
-    pub asset_id: String,
-    /// Description text component (NBT encoded, skipped during parsing)
-    pub description: Vec<u8>,
-    /// Whether this is a decal pattern
-    pub decal: bool,
-}
+pub use crate::data::component::{TrimPattern, TrimPatternHolder};
 
 impl MinecraftPacket for ClientboundRecipeBookAddPacket {
     fn serialize(&self, _buf: &mut BytesMut) {
@@ -9027,18 +8982,9 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
             Ok(SlotDisplayData::Item(item_id))
         }
         5 => {
-            // ITEM_STACK: reads with readItemStackTemplate (protocol 775 / 26.1)
-            // Format: item_id (VarInt), count (VarInt), DataComponentPatch - always present,
-            // no "empty" sentinel (unlike the old readOptionalItemStack format).
-            // Ported from: MinecraftTypes.readItemStackTemplate in MCProtocolLib
-            let item_id = read_varint(buf)?;
-            let count = read_varint(buf)?;
-            // Skip DataComponentPatch using the component module's skip function
-            crate::data::skip_data_component_patch(buf)
-                .map_err(|e| crate::error::JavaProtocolError::Decoding(
-                    format!("Failed to skip item stack components: {:?}", e)
-                ))?;
-            Ok(SlotDisplayData::ItemStack { item_id, count })
+            // ITEM_STACK
+            let stack = crate::data::read_item_stack_template(buf).map_err(component_error)?;
+            Ok(SlotDisplayData::ItemStack { item_id: stack.item_id, count: stack.count })
         }
         6 => {
             // TAG: resource location
@@ -9059,7 +9005,7 @@ fn read_slot_display(buf: &mut Bytes) -> Result<SlotDisplayData> {
             let material = Box::new(read_slot_display(buf)?);
             // Read Holder<TrimPattern>
             // Format: VarInt registryId (0 = custom with inline data, >0 = registry ID + 1)
-            let pattern = read_trim_pattern_holder(buf)?;
+            let pattern = crate::data::read_trim_pattern_holder(buf).map_err(component_error)?;
             Ok(SlotDisplayData::SmithingTrim { base, material, pattern })
         }
         9 => {
@@ -9172,48 +9118,6 @@ mod slot_display_775_tests {
         write_varint(&mut buf, 99);
         let mut frozen: Bytes = buf.freeze();
         assert!(read_slot_display(&mut frozen).is_err());
-    }
-}
-
-/// Read a Holder<TrimPattern> from the wire
-///
-/// Ported from: MinecraftTypes.readHolder with ItemTypes.readTrimPattern in MCProtocolLib
-///
-/// Format:
-/// - VarInt registryId: 0 = custom (inline data follows), >0 = registry ID (value - 1)
-/// - If custom: assetId (string), description (NBT component), decal (bool)
-pub(crate) fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
-    let registry_id = read_varint(buf)?;
-    if registry_id == 0 {
-        // Custom pattern with inline data
-        let asset_id = read_string(buf)?;
-        // Description is an NBT-encoded text component. `skip_nbt` only advances the
-        // cursor, so snapshot the buffer first and slice out exactly the bytes it
-        // consumed - `Bytes::clone`/`slice` are cheap (ref-counted, no copy).
-        let before_description = buf.clone();
-        let start_len = buf.len();
-        crate::data::skip_nbt(buf)
-            .map_err(|e| crate::error::JavaProtocolError::Decoding(
-                format!("Failed to skip trim pattern description: {:?}", e)
-            ))?;
-        let consumed = start_len - buf.len();
-        let description = before_description.slice(0..consumed).to_vec();
-
-        if !buf.has_remaining() {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "Trim pattern missing decal field".to_string()
-            ));
-        }
-        let decal = buf.get_u8() != 0;
-
-        Ok(TrimPatternHolder::Custom(TrimPattern {
-            asset_id,
-            description,
-            decal,
-        }))
-    } else {
-        // Registry reference (ID is registryId - 1)
-        Ok(TrimPatternHolder::RegistryId(registry_id - 1))
     }
 }
 
@@ -9407,15 +9311,8 @@ impl MinecraftPacket for ClientboundUpdateAdvancementsPacket {
                     .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to read description component: {:?}", e)))?;
                 let description = crate::data::NbtComponentSerializer::tag_component_to_json(&description_tag);
 
-                // Icon ItemStack - protocol 775 (26.1) switched this field from
-                // `MinecraftTypes.readOptionalItemStack` to `MinecraftTypes.readItemStackTemplate`
-                // (id-first, always present, no "empty" sentinel). We skip it since we just need
-                // to advance the buffer correctly.
-                let icon_item_id = {
-                    crate::data::skip_item_stack_template(buf)
-                        .map_err(|e| crate::error::JavaProtocolError::Decoding(format!("Failed to skip icon item: {:?}", e)))?;
-                    0 // We don't actually need the item ID
-                };
+                let icon_item_id =
+                    crate::data::read_item_stack_template(buf).map_err(component_error)?.item_id;
                 let frame_type = read_varint(buf)?;
                 let flags = buf.get_i32();
                 let background = if (flags & 0x1) != 0 { Some(read_string(buf)?) } else { None };

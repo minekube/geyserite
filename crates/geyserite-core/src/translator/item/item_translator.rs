@@ -14,11 +14,11 @@
 //! to the appropriate format for each platform.
 
 use std::collections::{BTreeMap, HashMap};
-use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::inventory::{GeyserItemStack, ItemComponents};
+use crate::inventory::GeyserItemStack;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::Rarity;
+use crate::level::block::java_block::JavaBlock;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
@@ -28,7 +28,9 @@ use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
 use crate::util::item_utils::ItemUtils;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
+use geyserite_protocol_java::data::{
+    DataComponentType, DataComponentValue, DataComponents, HolderSet,
+};
 
 /// Item translator for converting between Java and Bedrock item formats
 pub struct ItemTranslator;
@@ -100,7 +102,6 @@ impl ItemTranslator {
                 }
             }
         }
-        let components = ItemComponents::from_data_components(&gathered);
         let tooltip = tooltip_options::from_components(&gathered);
         if let Some(identifier) =
             item_details::bedrock_identifier(&mapping.java_identifier, &gathered)
@@ -124,7 +125,6 @@ impl ItemTranslator {
         translate_components_to_bedrock(
             session,
             mapping,
-            &components,
             &gathered,
             tooltip.as_ref(),
             item.component_patch(),
@@ -258,7 +258,6 @@ impl BedrockItemData {
 fn translate_components_to_bedrock(
     session: &GeyserSession,
     mapping: &ItemMapping,
-    components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
     patch: Option<&DataComponents>,
@@ -268,19 +267,14 @@ fn translate_components_to_bedrock(
     // Bedrock uses NBT for item metadata
 
     // Handle can_break blocks (adventure mode)
-    if let Some(ref blocks) = components.can_break {
-        result.can_break = blocks.clone();
-    }
+    result.can_break = can_modify(session, data_components, DataComponentType::CanBreak);
 
     // Handle can_place_on blocks (adventure mode)
-    if let Some(ref blocks) = components.can_place_on {
-        result.can_place = blocks.clone();
-    }
+    result.can_place = can_modify(session, data_components, DataComponentType::CanPlaceOn);
 
     let nbt = build_bedrock_nbt(
         session,
         mapping,
-        components,
         data_components,
         tooltip,
         patch,
@@ -288,6 +282,35 @@ fn translate_components_to_bedrock(
     if !nbt.is_empty() {
         result.nbt = Some(nbt);
     }
+}
+
+/// The names of the blocks that an item can break or be placed on in adventure mode. Bedrock has
+/// them outside of the user data.
+///
+/// Ported from: `ItemTranslator.getCanModify`, which only knows blocks that aren't given by a tag
+fn can_modify(
+    session: &GeyserSession,
+    components: &DataComponents,
+    component: DataComponentType,
+) -> Vec<String> {
+    let Some(DataComponentValue::AdventureModePredicate(predicate)) = components.get(component)
+    else {
+        return Vec::new();
+    };
+    let ids = predicate.predicates.iter().flat_map(|predicate| match &predicate.blocks {
+        Some(HolderSet::Direct(ids)) => ids.as_slice(),
+        _ => &[],
+    });
+    ids.filter_map(|id| JavaBlock::all().get(usize::try_from(*id).ok()?))
+        .map(|block| {
+            let state = block.states().next();
+            let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()).identifier);
+            match bedrock.as_deref().and_then(|it| it.strip_prefix("minecraft:")) {
+                Some(identifier) => identifier.to_string(),
+                None => block.id().to_string(),
+            }
+        })
+        .collect()
 }
 
 /// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
@@ -372,7 +395,6 @@ fn is_armor_trim_capable(java_identifier: &str) -> bool {
 fn build_bedrock_nbt(
     session: &GeyserSession,
     mapping: &ItemMapping,
-    components: &ItemComponents,
     data_components: &DataComponents,
     tooltip: &dyn TooltipOptions,
     patch: Option<&DataComponents>,
@@ -382,7 +404,7 @@ fn build_bedrock_nbt(
     let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
 
     let locale = session.locale();
-    let mut lore = translated_lore(components, tooltip, &locale);
+    let mut lore = translated_lore(data_components, tooltip, &locale);
 
     // Enchanted books carry theirs in a component of their own
     let mut enchantments: Vec<nbtx::Value> = Vec::new();
@@ -437,7 +459,7 @@ fn build_bedrock_nbt(
             lore.extend(attribute_lore(session, modifiers, &locale));
         }
     }
-    lore.extend(unbreakable_lore(components, tooltip, &locale));
+    lore.extend(unbreakable_lore(data_components, tooltip, &locale));
     if session.advanced_tooltips() && !tooltip_options::hide_tooltip(data_components) {
         lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
     }
@@ -473,14 +495,17 @@ fn build_bedrock_nbt(
     }
 
     // Unbreakable flag
-    if components.unbreakable == Some(true) {
+    if data_components.contains(DataComponentType::Unbreakable) {
         tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
     }
 
     insert_item_state(java_identifier, data_components, &mut tag);
 
     // Dyed color (for leather armor)
-    if let Some(color) = components.dyed_color {
+    if let Some(color) = data_components
+        .get_int(DataComponentType::DyedColor)
+        .filter(|_| DYEABLE.contains(&java_identifier))
+    {
         tag.insert("customColor".to_string(), nbtx::Value::Int(color));
     }
 
@@ -488,7 +513,7 @@ fn build_bedrock_nbt(
     // (or a subclass); see `is_armor_trim_capable`'s doc comment for the exact set.
     if is_armor_trim_capable(java_identifier) {
         let registries = session.registry_cache().read();
-        crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(components, &registries, &mut tag);
+        crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(data_components, &registries, &mut tag);
     }
 
     apply_book_components_to_bedrock_nbt(
@@ -504,6 +529,16 @@ fn build_bedrock_nbt(
 
     item_nbt_bytes(nbtx::Value::Compound(tag))
 }
+
+/// Ported from: the items of `DyeableArmorItem` and `WolfArmorItem`
+const DYEABLE: &[&str] = &[
+    "minecraft:leather_helmet",
+    "minecraft:leather_chestplate",
+    "minecraft:leather_leggings",
+    "minecraft:leather_boots",
+    "minecraft:leather_horse_armor",
+    "minecraft:wolf_armor",
+];
 
 /// Items that Bedrock already shows with a glint
 const GLINT_PRESENT: &[&str] = &[
@@ -541,19 +576,9 @@ fn insert_item_state(
         None => components.is_empty(),
     };
     if !is_default {
-        tag.insert("GeyserHash".to_string(), nbtx::Value::Int(components_hash(components)));
+        let hash = components.content_hash() as i32;
+        tag.insert("GeyserHash".to_string(), nbtx::Value::Int(hash));
     }
-}
-
-fn components_hash(components: &DataComponents) -> i32 {
-    let mut types: Vec<_> = components.component_types().collect();
-    types.sort_unstable_by_key(|component| *component as i32);
-    let mut hasher = DefaultHasher::new();
-    for component in types {
-        (component as i32).hash(&mut hasher);
-        format!("{:?}", components.get(component)).hash(&mut hasher);
-    }
-    hasher.finish() as i32
 }
 
 /// Ported from: `ItemTranslator.addAdvancedTooltips`
@@ -690,34 +715,28 @@ fn apply_book_components_to_bedrock_nbt(
 
 /// The line that Java shows below an unbreakable item.
 fn unbreakable_lore(
-    components: &ItemComponents,
+    components: &DataComponents,
     tooltip: &dyn TooltipOptions,
     locale: &str,
 ) -> Option<String> {
-    (components.unbreakable == Some(true)
+    (components.contains(DataComponentType::Unbreakable)
         && tooltip.show_in_tooltip(DataComponentType::Unbreakable))
     .then(|| convert_message(r#"{"color":"blue","translate":"item.unbreakable"}"#, locale))
 }
 
 /// Translate the lore of a Java item.
 fn translated_lore(
-    components: &ItemComponents,
+    components: &DataComponents,
     tooltip: &dyn TooltipOptions,
     locale: &str,
 ) -> Vec<String> {
-    if tooltip.show_in_tooltip(DataComponentType::Lore) {
-        components
-            .lore
-            .as_ref()
-            .map(|lines| {
-                lines
-                    .iter()
-                    .map(|line| convert_message(line, locale))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
+    match components.get(DataComponentType::Lore) {
+        Some(DataComponentValue::StringList(lines))
+            if tooltip.show_in_tooltip(DataComponentType::Lore) =>
+        {
+            lines.iter().map(|line| convert_message(line, locale)).collect()
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -1097,11 +1116,9 @@ mod tests {
     fn test_unbreakable_lore_honors_tooltip_display() {
         use geyserite_protocol_java::data::{DataComponentValue, TooltipDisplay};
 
-        let components = ItemComponents {
-            lore: Some(vec![r#"{"text":"Existing lore"}"#.to_string()]),
-            unbreakable: Some(true),
-            ..Default::default()
-        };
+        let mut components = DataComponents::new();
+        components.put(DataComponentType::Lore, DataComponentValue::StringList(vec![r#"{"text":"Existing lore"}"#.to_string()]));
+        components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
 
         let visible_data = DataComponents::new();
         let visible = tooltip_options::from_components(&visible_data);

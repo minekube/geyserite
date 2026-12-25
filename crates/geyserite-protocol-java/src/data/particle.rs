@@ -173,8 +173,7 @@ pub enum ParticleData {
         to_green: f32,
         to_blue: f32,
     },
-    /// Item stack (simplified - just slot data)
-    Item(Vec<u8>),
+    Item(crate::data::ItemStackTemplate),
     /// Entity effect color
     EntityEffect(i32),
     /// Sculk charge angle
@@ -318,18 +317,12 @@ impl Particle {
                 }
             }
             ParticleType::Item => {
-                // Item slot format: count VarInt, if > 0: item_id VarInt, then component patch
-                let count = read_varint(buf)?;
-                if count > 0 {
-                    // Has item - read item ID
-                    let _item_id = read_varint(buf)?;
-                    // Skip component data patch using the proper component skipper
-                    crate::data::skip_data_component_patch(buf)
-                        .map_err(|e| crate::error::JavaProtocolError::Decoding(format!(
-                            "Failed to skip particle item components: {e}"
-                        )))?;
-                }
-                ParticleData::Item(vec![])
+                let item = crate::data::read_item_stack_template(buf).map_err(|e| {
+                    crate::error::JavaProtocolError::Decoding(format!(
+                        "Failed to read the item of a particle: {e}"
+                    ))
+                })?;
+                ParticleData::Item(item)
             }
             _ => ParticleData::None,
         };
@@ -423,9 +416,8 @@ impl Particle {
                 buf.put_i32(*color);
                 write_varint(buf, *duration);
             }
-            ParticleData::Item(_) => {
-                // Write empty item slot
-                write_varint(buf, 0);
+            ParticleData::Item(item) => {
+                crate::data::write_item_stack_template(buf, item);
             }
         }
     }

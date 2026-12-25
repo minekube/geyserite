@@ -340,12 +340,9 @@ pub fn combinations(
 fn live_stack(
     item_id: i32,
     count: i32,
-    components: &Option<crate::inventory::ItemComponents>,
+    components: &Option<geyserite_protocol_java::data::DataComponents>,
 ) -> GeyserItemStack {
-    match components {
-        Some(components) => GeyserItemStack::with_components(item_id, count, components.clone()),
-        None => GeyserItemStack::new(item_id, count),
-    }
+    GeyserItemStack::with_data_components(item_id, count, components.clone().unwrap_or_default())
 }
 
 /// Reduces a `CompositeSlotDisplay`'s contents to a sorted array of plain Java item IDs, for
@@ -565,7 +562,7 @@ mod tests {
             SlotDisplay::ItemStack {
                 item_id: 2,
                 count: 1,
-                components: Some(crate::inventory::ItemComponents::default()),
+                components: Some(geyserite_protocol_java::data::DataComponents::new()),
             },
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
