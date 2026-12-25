@@ -1,16 +1,17 @@
+use std::collections::HashMap;
+
 use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket, TextPacket};
 use geyserite_api::{EventRegistrar, GeyserConnection};
+use geyserite_protocol_java::packets::ClientboundAwardStatsPacket;
 use parking_lot::Mutex;
 use uuid::Uuid;
 
 use super::*;
-use geyserite_protocol_java::packets::ClientboundAwardStatsPacket;
-use std::collections::HashMap;
-use crate::translator::protocol::java::JavaAwardStatsTranslator;
-use crate::translator::PacketTranslator;
-use crate::session::GeyserSession;
 use crate::extension::command::extension_command;
 use crate::extension::ExtensionDescription;
+use crate::session::GeyserSession;
+use crate::translator::protocol::java::JavaAwardStatsTranslator;
+use crate::translator::PacketTranslator;
 
 /// Someone that keeps every answer. With a UUID it is a player, but not one on this Geyser.
 #[derive(Default)]

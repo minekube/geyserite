@@ -285,8 +285,10 @@ mod tests {
     }
 
     #[test]
-    fn the_message_depends_on_who_is_outdated() {
-        assert_ne!(outdated_message(1), outdated_message(i32::MAX));
+    fn the_message_tells_who_has_to_update() {
+        GeyserLocale::load("en_US").unwrap();
+        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL - 1).starts_with("Outdated Bedrock client! "));
+        assert!(outdated_message(DEFAULT_BEDROCK_PROTOCOL + 1).starts_with("Outdated Geyser proxy! "));
     }
 
     #[tokio::test]
