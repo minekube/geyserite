@@ -9,87 +9,30 @@ use uuid::Uuid;
 
 use crate::session::GeyserSession;
 
+/// More entries than this go into several packets
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
 
-/// Player list action type (maps to Java's PlayerListPacket.Action)
-#[derive(Debug, Clone, Copy)]
-pub enum PlayerListActionType {
-    /// Add players to the list
-    Add,
-    /// Remove players from the list
-    Remove,
+pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<PlayerListEntry>) {
+    batch_send(session, entries, PlayerListAction::Add);
 }
 
-/// Sends a player list packet to the client with the given entries.
-/// If there are too many provided entries, multiple packets will be sent.
-///
-/// # Arguments
-/// * `session` - The Geyser session
-/// * `entries` - The list of player list packet entries to send
-/// * `action` - The action to perform with the player list
-pub fn batch_send_player_list_add(
-    session: &GeyserSession,
-    entries: Vec<PlayerListEntry>,
-) {
-    if entries.len() > MAX_PLAYER_LIST_PACKET_ENTRIES {
-        let batches =
-            entries.len() / MAX_PLAYER_LIST_PACKET_ENTRIES
-                + if entries.len() % MAX_PLAYER_LIST_PACKET_ENTRIES > 0 {
-                    1
-                } else {
-                    0
-                };
-
-        for i in 0..batches {
-            let start = i * MAX_PLAYER_LIST_PACKET_ENTRIES;
-            let end = std::cmp::min(start + MAX_PLAYER_LIST_PACKET_ENTRIES, entries.len());
-
-            let packet = PlayerListPacket {
-                action: PlayerListAction::Add(entries[start..end].to_vec()),
-            };
-            session.send_packet(&packet);
-        }
-    } else {
-        let packet = PlayerListPacket {
-            action: PlayerListAction::Add(entries),
-        };
-        session.send_packet(&packet);
-    }
+pub fn batch_send_player_list_remove(session: &GeyserSession, uuids: Vec<Uuid>) {
+    batch_send(session, uuids, PlayerListAction::Remove);
 }
 
-/// Sends a player list removal packet to the client with the given UUIDs.
-/// If there are too many provided UUIDs, multiple packets will be sent.
-///
-/// # Arguments
-/// * `session` - The Geyser session
-/// * `uuids` - The list of player UUIDs to remove
-pub fn batch_send_player_list_remove(
+/// Ported from: `PlayerListUtils.batchSendPlayerList`
+fn batch_send<T>(
     session: &GeyserSession,
-    uuids: Vec<Uuid>,
+    mut entries: Vec<T>,
+    action: fn(Vec<T>) -> PlayerListAction,
 ) {
-    if uuids.len() > MAX_PLAYER_LIST_PACKET_ENTRIES {
-        let batches =
-            uuids.len() / MAX_PLAYER_LIST_PACKET_ENTRIES
-                + if uuids.len() % MAX_PLAYER_LIST_PACKET_ENTRIES > 0 {
-                    1
-                } else {
-                    0
-                };
-
-        for i in 0..batches {
-            let start = i * MAX_PLAYER_LIST_PACKET_ENTRIES;
-            let end = std::cmp::min(start + MAX_PLAYER_LIST_PACKET_ENTRIES, uuids.len());
-
-            let packet = PlayerListPacket {
-                action: PlayerListAction::Remove(uuids[start..end].to_vec()),
-            };
-            session.send_packet(&packet);
+    loop {
+        let rest = entries.split_off(entries.len().min(MAX_PLAYER_LIST_PACKET_ENTRIES));
+        session.send_packet(&PlayerListPacket { action: action(entries) });
+        if rest.is_empty() {
+            return;
         }
-    } else {
-        let packet = PlayerListPacket {
-            action: PlayerListAction::Remove(uuids),
-        };
-        session.send_packet(&packet);
+        entries = rest;
     }
 }
 
@@ -225,4 +168,85 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     }
 
     String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::{AuthChainData, AuthPayloadKind, IdentityData};
+
+    fn entry(session: &GeyserSession, uuid: Uuid) -> PlayerListEntry {
+        build_entry_manually(session, uuid, "Alex", 7, PlayerListSkin::default(), LIGHT_GRAY_ARGB)
+    }
+
+    fn sent(session: &GeyserSession) -> Vec<PlayerListAction> {
+        session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect()
+    }
+
+    #[tokio::test]
+    async fn a_long_list_goes_out_in_parts() {
+        let session = GeyserSession::for_test().await;
+        for (count, sizes) in
+            [(1, &[1][..]), (1000, &[1000]), (1001, &[1000, 1]), (2500, &[1000, 1000, 500])]
+        {
+            let uuids: Vec<_> = (0..count).map(Uuid::from_u128).collect();
+            batch_send_player_list_remove(&session, uuids.clone());
+            let parts: Vec<_> = sent(&session)
+                .into_iter()
+                .map(|action| match action {
+                    PlayerListAction::Remove(part) => part,
+                    PlayerListAction::Add(_) => panic!("nobody is added"),
+                })
+                .collect();
+            assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), sizes);
+            assert_eq!(parts.concat(), uuids);
+        }
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_have_their_xuid() {
+        let session = GeyserSession::for_test().await;
+        // The UUIDs of Floodgate have the XUID in the lower half
+        let xuid = 2_535_412_345_678_901_u64;
+        let bedrock = entry(&session, Uuid::from_u128(xuid.into()));
+        assert_eq!(bedrock.xuid, xuid.to_string());
+        let java = Uuid::parse_str("853c80ef-3c37-49fd-aa49-938b674adae6").unwrap();
+        assert_eq!(entry(&session, java).xuid, "");
+        assert_eq!((entry(&session, java).uuid, entry(&session, java).entity_id), (java, 7));
+    }
+
+    /// Bedrock knows itself only by the UUID it logged in with
+    #[tokio::test]
+    async fn the_own_player_has_the_uuid_of_the_client() {
+        let session = GeyserSession::for_test().await;
+        let (java, bedrock) = (Uuid::from_u128(4 << 76 | 1), Uuid::from_u128(4 << 76 | 2));
+        session.set_auth_chain_data(AuthChainData {
+            payload_kind: AuthPayloadKind::CertificateChain,
+            identity: IdentityData {
+                xuid: "2535".to_string(),
+                uuid: bedrock,
+                ..Default::default()
+            },
+            xbox_authed: true,
+            chain: vec![],
+            token: None,
+            client_data_jwt: String::new(),
+        });
+        session.set_uuid(java);
+        let own = entry(&session, java);
+        assert_eq!((own.uuid, own.xuid.as_str()), (bedrock, "2535"));
+    }
+
+    /// Only the skin of a head or mannequin should arrive, not a player in the list
+    #[tokio::test]
+    async fn a_skin_without_a_player_leaves_the_list_again() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(5);
+        let head = for_skull_player_entity(uuid, "", 7, PlayerListSkin::default());
+        let added = PlayerListAction::Add(vec![head.clone()]);
+        send_skin_using_player_list(&session, head.clone(), uuid, true);
+        assert_eq!(sent(&session), [added.clone()]);
+        send_skin_using_player_list(&session, head, uuid, false);
+        assert_eq!(sent(&session), [added, PlayerListAction::Remove(vec![uuid])]);
+    }
 }
