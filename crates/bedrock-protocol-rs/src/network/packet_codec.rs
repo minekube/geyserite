@@ -12,9 +12,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
-use std::io::{Read, Write};
+use flate2::read::DeflateDecoder;
+use std::io::Read;
 
+use super::deflate::deflate;
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
@@ -137,17 +138,17 @@ impl PacketCodec {
         let size: usize = packets.iter().map(size_in_batch).sum();
         let mut batch = BytesMut::new();
 
-        // Big batches go into the compression piece by piece, so that they aren't there twice
+        // The packets go into the compression one by one, so that they aren't there twice
         if self.prefixed && self.compression == CompressionAlgorithm::Zlib && size >= self.compression_threshold {
-            let header = vec![CompressionAlgorithm::Zlib.header_byte()];
-            let mut encoder = DeflateEncoder::new(header, Compression::new(self.compression_level));
-            for packet in packets {
-                batch.clear();
-                batch.write_unsigned_var_int(packet.len() as u32);
-                encoder.write_all(&batch)?;
-                encoder.write_all(packet)?;
-            }
-            let mut compressed = encoder.finish()?;
+            packets.iter().for_each(|packet| batch.write_unsigned_var_int(packet.len() as u32));
+            let mut lengths = &batch[..];
+            let parts = packets.iter().flat_map(|packet| {
+                let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
+                lengths = others;
+                [length, &packet[..]]
+            });
+            let mut compressed = vec![CompressionAlgorithm::Zlib.header_byte()];
+            deflate(parts, size, self.compression_level, &mut compressed)?;
             compressed.shrink_to_fit();
             return Ok(compressed.into());
         }

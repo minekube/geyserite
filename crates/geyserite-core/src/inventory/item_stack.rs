@@ -12,6 +12,7 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::{
     default_components, default_components_for_item, resolvable_components,
@@ -39,9 +40,7 @@ pub struct GeyserItemStack {
     net_id: i32,
     /// The components that the server sent or that were changed since, on top of the default ones
     /// of the item
-    ///
-    /// Most slots are empty or have an item without any, and a player always has 47 of them.
-    components: Option<Box<DataComponents>>,
+    components: Option<DataComponents>,
     /// Bundle data (if this item is a bundle)
     bundle_data: Option<Box<BundleData>>,
 }
@@ -72,7 +71,7 @@ impl GeyserItemStack {
 
     /// Creates a stack with a component patch. Java has none for an empty one.
     pub fn with_data_components(java_id: i32, amount: i32, components: DataComponents) -> Self {
-        Self { components: Some(components).filter(|it| !it.is_empty()).map(Box::new), ..Self::new(java_id, amount) }
+        Self { components: Some(components).filter(|it| !it.is_empty()), ..Self::new(java_id, amount) }
     }
 
     /// A stack that Java describes in a recipe
@@ -167,7 +166,7 @@ impl GeyserItemStack {
     ///
     /// Ported from: `GeyserItemStack.getComponents`
     pub fn component_patch(&self) -> Option<&DataComponents> {
-        self.components.as_deref().filter(|_| !self.is_empty())
+        self.components.as_ref().filter(|_| !self.is_empty())
     }
 
     /// Ported from: `GeyserItemStack.getOrCreateComponents`
@@ -176,7 +175,7 @@ impl GeyserItemStack {
             // What is put in here is neither shown nor compared
             self.components = None;
         }
-        self.components.get_or_insert_with(Default::default)
+        self.components.get_or_insert_with(DataComponents::new)
     }
 
     /// Looks up a component in the patch, which may remove it, and then in the default components
@@ -227,6 +226,25 @@ impl GeyserItemStack {
         gathered
     }
 
+    /// One component of what [`Self::gather_components`] returns
+    fn gathered_component<'a>(
+        &'a self,
+        java_identifier: &str,
+        component_cache: &'a ComponentCache,
+        component_type: DataComponentType,
+    ) -> Option<&'a DataComponentValue> {
+        let resolved = component_cache.get_resolved_components(java_identifier);
+        for patch in [self.components.as_ref(), resolved].into_iter().flatten() {
+            if patch.is_removed(component_type) {
+                return None;
+            }
+            if let Some(value) = patch.get(component_type) {
+                return Some(value);
+            }
+        }
+        default_components_for_item(java_identifier)?.get(component_type)
+    }
+
     /// The patch wins over the default components, also if it removes one. The default ones that
     /// name an entry of a registry are missing if the server doesn't have the entry.
     ///
@@ -258,8 +276,7 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> bool {
-        self.gather_components(java_identifier, component_cache)
-            .contains(component_type)
+        self.gathered_component(java_identifier, component_cache, component_type).is_some()
     }
 
     /// Check if the item has any non-base components
@@ -372,7 +389,7 @@ impl GeyserItemStack {
             SlotDisplay::WithRemainder { .. }
             | SlotDisplay::AnyFuel
             | SlotDisplay::SmithingTrim { .. } => {
-                tracing::warn!("Unsure how to convert to ItemStack: {slot_display:?}");
+                tracing::warn!("Unsure how to convert to ItemStack: {}", brief(format_args!("{slot_display:?}")));
                 GeyserItemStack::EMPTY
             }
         }
@@ -404,7 +421,7 @@ impl GeyserItemStack {
         let mut hasher = DefaultHasher::new();
         self.java_id.hash(&mut hasher);
         self.amount.hash(&mut hasher);
-        self.components.as_deref().map(DataComponents::content_hash).hash(&mut hasher);
+        self.components.as_ref().map(DataComponents::content_hash).hash(&mut hasher);
 
         let hash = hasher.finish() as i32;
         if hash == 0 {
@@ -492,7 +509,7 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
-            bundle_data: self.bundle_data.as_ref().map(|data| Box::new(data.deep_copy())),
+            bundle_data: self.bundle_data.as_ref().map(|d| Box::new(d.deep_copy())),
         }
     }
 
@@ -538,7 +555,7 @@ impl GeyserItemStack {
         ItemStackTemplate {
             item_id: self.java_id(),
             count: self.amount(),
-            data_components: self.components.as_deref().cloned().unwrap_or_default(),
+            data_components: self.components.clone().unwrap_or_default(),
         }
     }
 
@@ -552,7 +569,7 @@ impl GeyserItemStack {
         ItemStackJava {
             item_id: self.java_id,
             count: amount,
-            data_components: self.components.as_deref().cloned().unwrap_or_default(),
+            data_components: self.components.clone().unwrap_or_default(),
         }
     }
 
@@ -651,18 +668,20 @@ mod tests {
         // over the session's resolved default.
         assert_eq!(gathered.get_int(DataComponentType::MaxStackSize), Some(16));
         assert!(gathered.get_provides_trim_material().is_none());
+        let one = |component| stack.get_component("minecraft:redstone", &cache, component);
+        assert_eq!(one(DataComponentType::MaxStackSize), Some(DataComponentValue::Int(16)));
+        assert_eq!(one(DataComponentType::ProvidesTrimMaterial), None);
+        assert_eq!(one(DataComponentType::Rarity), gathered.get(DataComponentType::Rarity).cloned());
 
         let base_stack = GeyserItemStack::new(id_of("minecraft:redstone"), 1);
-        assert!(matches!(
+        assert_eq!(
             base_stack.get_component(
                 "minecraft:redstone",
                 &cache,
                 DataComponentType::ProvidesTrimMaterial,
             ),
-            Some(DataComponentValue::ProvidesTrimMaterial(
-                TrimMaterialHolder::RegistryId(1)
-            ))
-        ));
+            Some(DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(1)))),
+        );
         assert!(base_stack.has_gathered_component(
             "minecraft:redstone",
             &cache,

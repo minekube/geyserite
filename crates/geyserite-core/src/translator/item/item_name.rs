@@ -273,7 +273,7 @@ mod tests {
             pages: vec![],
             resolved: true,
         };
-        with(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(content))
+        with(DataComponentType::WrittenBookContent, DataComponentValue::WrittenBookContent(Box::new(content)))
     }
 
     // Custom names: the client already applies the italic style, the color is always sent
@@ -411,7 +411,7 @@ mod tests {
     fn items_without_a_tooltip_have_an_empty_name() {
         let mut components = custom(json!("custom"), Some(Rarity::Epic));
         let display = TooltipDisplay { split_lines: false, hide_tooltip: true, hidden_components: vec![] };
-        components.put(DataComponentType::TooltipDisplay, DataComponentValue::TooltipDisplay(display));
+        components.put(DataComponentType::TooltipDisplay, DataComponentValue::TooltipDisplay(Box::new(display)));
         assert_name("", &components);
         // The box doesn't care about the tooltip of what is inside
         assert_shulker_line("§fcustom", &components);

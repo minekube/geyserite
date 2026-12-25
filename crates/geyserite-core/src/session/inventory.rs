@@ -770,7 +770,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
+        self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
@@ -954,7 +954,7 @@ mod tests {
         let target = GlobalPos { dimension: "minecraft:overworld".to_string(), x, y: 64, z: 0 };
         let tracker = LodestoneTracker { target: Some(target), tracked: true };
         let mut data_components = DataComponents::new();
-        let tracker = DataComponentValue::LodestoneTracker(tracker);
+        let tracker = DataComponentValue::LodestoneTracker(Box::new(tracker));
         data_components.put(DataComponentType::LodestoneTracker, tracker);
         ItemStackJava { item_id: mapping.java_id, count: 1, data_components }
     }
@@ -1059,7 +1059,7 @@ mod tests {
         let put = |amount, model: f32| {
             let mut components = DataComponents::new();
             let data = CustomModelData { floats: vec![model], ..Default::default() };
-            let data = DataComponentValue::CustomModelData(data);
+            let data = DataComponentValue::CustomModelData(Box::new(data));
             components.put(DataComponentType::CustomModelData, data);
             let item = GeyserItemStack::with_data_components(stick, amount, components);
             session.set_player_inventory_item(36, item);

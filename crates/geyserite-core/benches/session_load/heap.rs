@@ -9,8 +9,6 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, AtomicUsize, Orderin
 use std::sync::Mutex;
 use std::time::Duration;
 
-use geyserite_core::statistics::ProcessStatistics;
-
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 /// The same options as in the standalone version, but without its profiles
@@ -149,7 +147,7 @@ fn forget_owner(pointer: *mut u8) {
 }
 
 /// The functions of Geyserite whose allocations are still there, since [`OWNERS`] was set
-pub fn print_owners(sessions: usize) {
+pub fn print_owners() {
     OWNERS.store(false, Ordering::SeqCst);
     let samples = LIVE.lock().unwrap().take().map(|samples| samples.0).unwrap_or_default();
     let mut names = HashMap::<*mut c_void, Vec<String>>::new();
@@ -176,8 +174,10 @@ pub fn print_owners(sessions: usize) {
     }
     let mut sizes: Vec<_> = sizes.into_iter().collect();
     sizes.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+    let all: usize = sizes.iter().map(|(_, size)| size).sum();
+    println!("Only shares, as the call stacks are part of the heap of this run:");
     for (functions, size) in sizes.iter().take(60) {
-        println!("{:>8.1} KiB {functions}", *size as f64 / 1024.0 / sessions as f64);
+        println!("{:>5.1} % {functions}", *size as f64 * 100.0 / all as f64);
     }
 }
 
@@ -206,8 +206,6 @@ pub struct Usage {
     pub live_allocations: usize,
     /// How often something was allocated so far
     pub allocations: u64,
-    /// The memory of the process
-    pub resident: usize,
     /// The processor time of all threads
     pub cpu: Duration,
 }
@@ -225,7 +223,6 @@ pub fn usage() -> Usage {
         live: sum(|it| it.live.load(Ordering::Relaxed)) as usize,
         live_allocations: sum(|it| it.live_allocations.load(Ordering::Relaxed)) as usize,
         allocations: COUNTERS.iter().map(|it| it.allocations.load(Ordering::Relaxed)).sum(),
-        resident: ProcessStatistics::now().resident_bytes.unwrap_or_default() as usize,
         cpu: time(usage.ru_utime) + time(usage.ru_stime),
     }
 }

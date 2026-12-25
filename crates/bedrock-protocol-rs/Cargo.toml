@@ -40,7 +40,7 @@ rak-rs = { path = "../rak-rs" }
 tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt", "io-util"] }
 
 # Compression
-flate2 = "1.0"
+flate2.workspace = true
 snap = "1.1"
 
 # Logging

@@ -3,6 +3,7 @@
 //! The registries and tags are the real ones of a vanilla server. The recipes and commands are made
 //! up, but there are as many of them and they have the same shapes.
 
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 
 use bytes::BytesMut;
@@ -19,6 +20,8 @@ use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;
 use uuid::Uuid;
 
+use super::peer::START;
+use super::peer::Place;
 use super::traffic::{packet, spawn_as};
 
 /// The recipes that every player gets for the stonecutter
@@ -140,7 +143,8 @@ pub async fn log_in(session: &Arc<GeyserSession>, downstream: DownstreamSession,
 }
 
 /// What the server sends right after the configuration, before the world
-pub fn game(recipes: i32) -> Vec<RawPacket> {
+/// With `own_recipes` no two players know the same ones
+pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec<RawPacket> {
     let (_, dimensions) = REGISTRIES.iter().find(|(name, _)| *name == "minecraft:dimension_type").expect("a registry");
     let overworld = dimensions.iter().position(|name| name == "minecraft:overworld").expect("a dimension") as i32;
     let worlds = ["overworld", "the_nether", "the_end"].map(|name| format!("minecraft:{name}"));
@@ -167,10 +171,19 @@ pub fn game(recipes: i32) -> Vec<RawPacket> {
         online_mode: false,
         enforces_secure_chat: false,
     };
-    let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes)), packet(player_list()), packet(advancements())];
+    let mut packets = vec![packet(login), packet(stonecutter()), packet(commands()), packet(recipe_book(recipes, own_recipes.then_some(player as i32))), packet(player_list(player)), packet(advancements())];
     packets.push(packet(inventory()));
+    // Spawns the player
+    packets.push(packet(ClientboundPlayerPositionPacket {
+        id: 1,
+        position: Vec3d { x: place.position(START.0), y: START.1, z: START.2 },
+        delta_movement: Vec3d { x: 0.0, y: 0.0, z: 0.0 },
+        y_rot: 0.0,
+        x_rot: 0.0,
+        relatives: PositionFlags::new(0),
+    }));
     packets.extend((1..GROUP as i32).map(|player| {
-        spawn_as(FIRST_PLAYER + player, EntityType::Player, (f64::from(player), 65.0, 3.0), other_player(player))
+        spawn_as(FIRST_PLAYER + player, EntityType::Player, (place.position(f64::from(player)), 65.0, 3.0), other_player(player))
     }));
     packets
 }
@@ -200,7 +213,7 @@ fn stonecutter() -> ClientboundUpdateRecipesPacket {
     }
 }
 
-fn recipe_book(recipes: i32) -> ClientboundRecipeBookAddPacket {
+fn recipe_book(recipes: i32, player: Option<i32>) -> ClientboundRecipeBookAddPacket {
     let planks = || SlotDisplayData::Tag(HolderSet::Tag("minecraft:planks".into()));
     let display = |id: i32| match id % 5 {
         0 | 1 => RecipeDisplayData::Shaped {
@@ -240,7 +253,9 @@ fn recipe_book(recipes: i32) -> ClientboundRecipeBookAddPacket {
         notify: false,
         highlight: false,
     };
-    ClientboundRecipeBookAddPacket { entries: (0..recipes).map(entry).collect(), replace: true }
+    // Everybody lacks another few
+    let known = (0..recipes).filter(|id| player.is_none_or(|player| id % 50 != player % 50));
+    ClientboundRecipeBookAddPacket { entries: known.map(entry).collect(), replace: true }
 }
 
 /// Every command has two words to choose from, and one of them takes a text
@@ -260,23 +275,51 @@ fn commands() -> ClientboundCommandsPacket {
     ClientboundCommandsPacket { nodes, first_node_index: 0 }
 }
 
-/// The others of the group, with skins that Mojang has signed
-fn player_list() -> ClientboundPlayerInfoUpdatePacket {
-    let entry = |player: i32| PlayerListEntry {
-        name: Some(format!("Other{player}")),
-        properties: vec![GameProfileProperty {
-            name: "textures".into(),
-            value: "e30".repeat(140),
-            signature: Some("A".repeat(684)),
-        }],
-        listed: true,
-        latency: 20,
-        ..PlayerListEntry::new(other_player(player))
-    };
+fn skin_url(player: i32) -> String {
+    format!("textures.minecraft.net/texture/player{player}")
+}
+
+/// Puts the skins where Geyser keeps those that it downloaded, because there may be no internet
+pub fn save_skins(folder: &Path) {
+    use md5::{Digest, Md5};
+
+    let folder = folder.join("cache/images");
+    std::fs::create_dir_all(&folder).expect("a folder for the skins");
+    for player in 0..GROUP as i32 {
+        let hash = Md5::digest(format!("https://{}", skin_url(player)));
+        let name = uuid::Builder::from_md5_bytes(hash.into()).into_uuid();
+        let color = |x: u32, y: u32| image::Rgba([x as u8, y as u8, player as u8, u8::MAX]);
+        image::RgbaImage::from_fn(64, 64, color).save(folder.join(format!("{name}.png"))).expect("the skin is saved");
+    }
+}
+
+/// The player and the others of the group, with skins that Mojang has signed
+fn player_list(player: usize) -> ClientboundPlayerInfoUpdatePacket {
+    use base64::Engine;
     use PlayerListEntryAction as Action;
+
+    let entry = |id: Uuid, name: String, skin: i32| {
+        let textures = format!(
+            r#"{{"timestamp":1790000000000,"profileId":"{}","profileName":"{name}","signatureRequired":true,"textures":{{"SKIN":{{"url":"http://{}"}}}}}}"#,
+            id.simple(),
+            skin_url(skin),
+        );
+        PlayerListEntry {
+            name: Some(name),
+            properties: vec![GameProfileProperty {
+                name: "textures".into(),
+                value: base64::engine::general_purpose::STANDARD.encode(textures),
+                signature: Some("A".repeat(684)),
+            }],
+            listed: true,
+            latency: 20,
+            ..PlayerListEntry::new(id)
+        }
+    };
+    let others = (1..GROUP as i32).map(|other| entry(other_player(other), format!("Other{other}"), other));
     ClientboundPlayerInfoUpdatePacket {
         actions: Action::new(Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE),
-        entries: (1..GROUP as i32).map(entry).collect(),
+        entries: std::iter::once(entry(profile_id(player), format!("Player{player}"), 0)).chain(others).collect(),
     }
 }
 

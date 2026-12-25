@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
 use bytes::BytesMut;
-use geyserite_core::auth::ClientData;
+use geyserite_core::auth::SkinData;
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::network::java_handler::JavaPacketHandler;
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
@@ -38,7 +38,7 @@ use geyserite_protocol_java::packets::clientbound::{
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use uuid::Uuid;
 
-use peer::Peers;
+use peer::{Peers, Place};
 
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicUsize = AtomicUsize::new(0);
@@ -118,7 +118,7 @@ struct Player {
 
 impl Player {
     async fn join(listener: &mut Listener, peers: &Peers) -> Self {
-        peers.connect();
+        peers.connect(Place(0));
         let connection = listener.accept().await.expect("the client connects");
         peer::secure(&connection).await;
         let geyser = Geyser::instance();
@@ -317,7 +317,7 @@ fn packet<P: MinecraftPacket>(packet: P) -> RawPacket {
 }
 
 /// Has shades of a few colors, as if somebody drew it
-fn bedrock_skin(player: usize) -> ClientData {
+fn bedrock_skin(player: usize) -> SkinData {
     let player = if player % 2 == 0 { 0 } else { player };
     let pixel = |index: usize| {
         let (x, y) = (index % 128, index / 128);
@@ -326,11 +326,12 @@ fn bedrock_skin(player: usize) -> ClientData {
         let shade = random(player * 7 + index) % 4 * 6;
         [(area % 200 + shade) as u8, (area / 200 % 200 + shade) as u8, (area / 40_000 % 200 + shade) as u8, 255]
     };
-    let mut data = ClientData::default();
-    data.skin.skin_id = format!("skin {player}");
-    data.skin.skin_data = (0..128 * 128).flat_map(pixel).collect();
-    data.skin.geometry_data = include_str!("../../resources/bedrock/geometries/geo.json").into();
-    data
+    SkinData {
+        skin_id: format!("skin {player}"),
+        skin_data: (0..128 * 128).flat_map(pixel).collect(),
+        geometry_data: include_str!("../../resources/bedrock/geometries/geo.json").into(),
+        ..Default::default()
+    }
 }
 
 fn sidebar_line(tick: i32, line: i32) -> RawPacket {

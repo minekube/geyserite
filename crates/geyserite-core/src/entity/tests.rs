@@ -353,7 +353,7 @@ async fn a_rocket_knows_how_it_explodes() {
         has_twinkle: false,
     };
     let fireworks = Fireworks { flight_duration: 2, explosions: vec![explosion] };
-    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
     set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
     let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
     let Some(EntityDataValue::Nbt(tag)) = sent.get(entity_data_id::DISPLAY_FIREWORK) else {

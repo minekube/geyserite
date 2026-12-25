@@ -647,3 +647,16 @@ fn a_part_that_comes_late_costs_no_other_message() {
     }
     assert_eq!(pair.received.len(), 1500);
 }
+
+#[test]
+fn a_join_leaves_no_room_behind() {
+    let mut pair = Pair::new();
+    let parts = 40;
+    for _ in 0..300 {
+        pair.send(vec![0xfe; 1300 * parts]);
+    }
+    pair.run(20_000, |_, _| true);
+    assert_eq!(pair.received.len(), 300);
+    assert!(pair.server.transmits.capacity() <= IDLE_TRANSMITS * 2, "{}", pair.server.transmits.capacity());
+    assert!(pair.client.splits.is_empty() && pair.client.splits.capacity() <= IDLE_SPLITS * 2);
+}

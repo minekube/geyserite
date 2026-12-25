@@ -1335,11 +1335,11 @@ mod tests {
         let mut hidden = enchanted(&[(1, 2)]);
         hidden.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(geyserite_protocol_java::data::TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(geyserite_protocol_java::data::TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Enchantments],
-            }),
+            })),
         );
         let (lines, tag) = lore_and_tag(&registries, &hidden);
         assert!(lines.is_empty() && tag.contains_key("ench"));
@@ -1360,7 +1360,7 @@ mod tests {
             (ResourceKey::minecraft("curse"), curses),
         ]);
         let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
-        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags));
+        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags).into());
         let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
         let components = enchanted(&entries);
 
@@ -1458,11 +1458,11 @@ mod tests {
         let mut hidden_data = DataComponents::new();
         hidden_data.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable],
-            }),
+            })),
         );
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
@@ -1549,11 +1549,11 @@ mod tests {
 
         patch.put(
             DataComponentType::TooltipDisplay,
-            DataComponentValue::TooltipDisplay(TooltipDisplay {
+            DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::PotionContents],
                 split_lines: true,
-            }),
+            })),
         );
         assert_eq!(translate(&patch), None, "Bedrock has the right name");
     }

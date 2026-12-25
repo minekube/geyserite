@@ -52,3 +52,10 @@ pub fn peak(code: impl FnOnce()) -> isize {
     code();
     MOST_BYTES.get() - before
 }
+
+/// How many bytes are still in use after the code
+pub fn kept(code: impl FnOnce()) -> usize {
+    let before = BYTES.get();
+    code();
+    usize::try_from(BYTES.get() - before).expect("nothing from before is freed")
+}
