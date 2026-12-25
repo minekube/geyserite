@@ -10,10 +10,14 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::types::entity_data_id;
+use bedrock_protocol_rs::packet::{AttributeData as BedrockAttribute, UpdateAttributesPacket};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::RwLock;
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
+use crate::session::GeyserSession;
+use crate::util::dimension::java_to_bedrock;
 
 /// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
 ///
@@ -57,6 +61,19 @@ impl AttributeType {
             AttributeType::ExperienceLevel => "minecraft:player.level",
             // These don't have Bedrock equivalents
             _ => "",
+        }
+    }
+
+    fn to_bedrock(self, data: AttributeData) -> BedrockAttribute {
+        BedrockAttribute {
+            name: self.bedrock_name().to_string(),
+            minimum: data.min,
+            maximum: data.max,
+            value: data.current,
+            default_minimum: 0.0,
+            default_maximum: data.max,
+            default_value: self.default_value(),
+            modifiers: vec![],
         }
     }
 
@@ -117,8 +134,8 @@ pub struct SessionPlayerEntity {
     /// Player attributes (health, hunger, etc.)
     attributes: RwLock<HashMap<AttributeType, AttributeData>>,
 
-    /// Last death position (for compass)
-    last_death_position: RwLock<Option<Vec3f>>,
+    /// The air of the player before the last change
+    last_air_supply: AtomicI32,
 
     /// Current experience level
     experience_level: AtomicI32,
@@ -213,6 +230,7 @@ impl SessionPlayerEntity {
         // This allows player to be slowly pushed towards the closest space when stuck
         // inside a block instead of instantly moved out.
         base.set_flag(crate::entity::EntityFlag::PushTowardsClosestSpace, true);
+        base.set_flag(crate::entity::EntityFlag::Breathing, true);
 
         // Session player should hear their own sounds (don't set SILENT)
         // Ported from: SessionPlayerEntity.setClientSideSilent() which does nothing
@@ -225,9 +243,9 @@ impl SessionPlayerEntity {
         base.set_nametag_always_show(true);
 
         Self {
+            last_air_supply: AtomicI32::new(base.air_supply_max().into()),
             base,
             attributes: RwLock::new(attributes),
-            last_death_position: RwLock::new(None),
             experience_level: AtomicI32::new(0),
             experience_progress: RwLock::new(0.0),
             total_experience: AtomicI32::new(0),
@@ -400,14 +418,19 @@ impl SessionPlayerEntity {
 
     // Death position
 
-    /// Get last death position
-    pub fn last_death_position(&self) -> Option<Vec3f> {
-        *self.last_death_position.read()
-    }
-
-    /// Set last death position
-    pub fn set_last_death_position(&self, position: Option<Vec3f>) {
-        *self.last_death_position.write() = position;
+    /// Where the recovery compass points to
+    pub fn set_last_death_position(&self, position: Option<&GlobalPos>) {
+        let data = |id, value| self.base.set_entity_data(id, value);
+        if let Some(GlobalPos { dimension, position }) = position {
+            let BlockPos { x, y, z } = *position;
+            data(entity_data_id::PLAYER_LAST_DEATH_POS, EntityDataValue::Vector3i(x, y, z));
+            data(
+                entity_data_id::PLAYER_LAST_DEATH_DIMENSION,
+                EntityDataValue::Int(java_to_bedrock(dimension)),
+            );
+        }
+        let has_died = EntityDataValue::Byte(position.is_some().into());
+        data(entity_data_id::PLAYER_HAS_DIED, has_died);
     }
 
     // Vehicle
@@ -509,7 +532,7 @@ impl SessionPlayerEntity {
     }
 
     /// Reset all attributes to defaults
-    pub fn reset_attributes(&self) {
+    pub fn reset_attributes(&self, session: &GeyserSession) {
         let mut attrs = self.attributes.write();
         attrs.clear();
         attrs.insert(
@@ -528,14 +551,21 @@ impl SessionPlayerEntity {
             AttributeType::MovementSpeed,
             AttributeData::default_for(AttributeType::MovementSpeed),
         );
+        drop(attrs);
+        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
+        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
+    }
+
+    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
+        packet.attributes.push(it.to_bedrock(data));
+        session.send_packet(&packet);
     }
 
     /// Reset entity metadata
     ///
     /// Called on server switching / respawn to clear effects and visual state.
-    pub fn reset_metadata(&self) {
-        use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-
+    pub fn reset_metadata(&self, session: &GeyserSession) {
         // Reset base entity fields. Note: this is the local session player - their own nametag
         // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
         // below, for *other* players) there's no `username` to fall back to here.
@@ -543,7 +573,18 @@ impl SessionPlayerEntity {
         self.base.set_silent(false);
         // Reset entity flags to defaults
         self.base.reset_flags();
+        self.set_air_supply(self.base.air_supply_max().into());
+
+        // Absorption is metadata in java edition
+        self.attributes.write().remove(&AttributeType::Absorption);
+        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
+        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+
         // Reset effect display data
+        self.base.set_entity_data(
+            entity_data_id::FREEZING_EFFECT_STRENGTH,
+            EntityDataValue::Float(0.0),
+        );
         self.base
             .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
         self.base.set_entity_data(
@@ -564,23 +605,10 @@ impl SessionPlayerEntity {
     ///
     /// Sends entity metadata update to Bedrock client
     pub fn update_bedrock_metadata(&self, session: &crate::session::GeyserSession) {
-        if !self.base.is_valid() {
-            return;
+        if self.base.is_valid() && (self.base.is_metadata_dirty() || self.base.flags_dirty()) {
+            self.base.clear_metadata_dirty();
+            crate::entity::send_dirty_entity_data(session, self);
         }
-
-        // Check if we have any dirty metadata to send
-        if !self.base.flags_dirty() {
-            return;
-        }
-
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        // Build dirty metadata
-        let metadata = self.base.build_dirty_entity_data();
-
-        let packet = SetEntityDataPacket::new(self.geyser_id()).with_metadata(metadata);
-
-        session.send_packet(&packet);
     }
 
     /// Get the vehicle Geyser ID (alias for vehicle())
@@ -598,21 +626,9 @@ impl SessionPlayerEntity {
         let mut result = Vec::new();
 
         for (attr_type, data) in attrs.iter() {
-            let name = attr_type.bedrock_name();
-            if name.is_empty() {
-                continue;
+            if !attr_type.bedrock_name().is_empty() {
+                result.push(attr_type.to_bedrock(*data));
             }
-
-            result.push(ProtoAttr {
-                name: name.to_string(),
-                minimum: data.min,
-                maximum: data.max,
-                value: data.current,
-                default_minimum: 0.0,
-                default_maximum: data.max,
-                default_value: attr_type.default_value(),
-                modifiers: vec![],
-            });
         }
 
         // Add experience attributes
@@ -679,6 +695,15 @@ impl Entity for SessionPlayerEntity {
 
     fn bedrock_entity_type(&self) -> &str {
         "minecraft:player"
+    }
+
+    fn set_air_supply(&self, amount: i32) {
+        // Seemingly required to be sent as of Bedrock 1.21. Otherwise, bubbles will appear as empty
+        // Also, this changes how the air bubble graphics/sounds are presented. Breathing on means
+        // sound effects and the bubbles visually pop
+        let last = self.last_air_supply.swap(amount, Ordering::AcqRel);
+        self.base.set_flag(crate::entity::EntityFlag::Breathing, amount >= last);
+        self.base.set_air_supply(amount);
     }
 
     fn is_living_entity(&self) -> bool {

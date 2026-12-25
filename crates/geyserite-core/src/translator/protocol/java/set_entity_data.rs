@@ -302,7 +302,7 @@ fn translate_metadata(
         1 => {
             // Air supply (short)
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -424,7 +424,7 @@ fn translate_metadata_common(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -546,7 +546,7 @@ fn translate_metadata_for_player(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                player.base().set_air_supply(air as i16);
+                player.set_air_supply(air);
             }
         }
         // 2 (CustomName) / 3 (CustomNameVisible): no-op. Ported from Java's

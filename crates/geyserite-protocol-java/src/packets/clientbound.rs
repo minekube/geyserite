@@ -990,70 +990,42 @@ impl MinecraftPacket for ClientboundSetEntityMotionPacket {
 /// Game state packet ID: 68 (0x44)
 #[derive(Debug, Clone)]
 pub struct ClientboundRespawnPacket {
-    /// Dimension type (registry ID)
-    pub dimension_type: i32,
-    /// Dimension name (e.g., "minecraft:overworld")
-    pub dimension_name: String,
-    /// Hashed seed for biome noise
-    pub hashed_seed: i64,
-    /// Game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
-    pub game_mode: u8,
-    /// Previous game mode (-1 if none)
-    pub previous_game_mode: i8,
-    /// Is debug world
-    pub is_debug: bool,
-    /// Is flat/superflat world
-    pub is_flat: bool,
-    /// Data kept flags
-    pub data_kept: u8,
-    /// Portal cooldown in ticks
-    pub portal_cooldown: i32,
-    /// Sea level
-    pub sea_level: i32,
+    /// Dimension, game mode etc.
+    pub spawn_info: PlayerSpawnInfo,
+    pub keep_metadata: bool,
+    pub keep_attribute_modifiers: bool,
+}
+
+impl ClientboundRespawnPacket {
+    const KEEP_ATTRIBUTE_MODIFIERS: u8 = 1;
+    const KEEP_ENTITY_DATA: u8 = 2;
 }
 
 impl MinecraftPacket for ClientboundRespawnPacket {
     fn serialize(&self, buf: &mut BytesMut) {
-        write_varint(buf, self.dimension_type);
-        write_string(buf, &self.dimension_name);
-        buf.put_i64(self.hashed_seed);
-        buf.put_u8(self.game_mode);
-        buf.put_i8(self.previous_game_mode);
-        buf.put_u8(if self.is_debug { 1 } else { 0 });
-        buf.put_u8(if self.is_flat { 1 } else { 0 });
-        buf.put_u8(self.data_kept);
-        write_varint(buf, self.portal_cooldown);
-        write_varint(buf, self.sea_level);
+        self.spawn_info.serialize(buf);
+        let mut data_to_keep = 0;
+        if self.keep_metadata {
+            data_to_keep |= Self::KEEP_ENTITY_DATA;
+        }
+        if self.keep_attribute_modifiers {
+            data_to_keep |= Self::KEEP_ATTRIBUTE_MODIFIERS;
+        }
+        buf.put_u8(data_to_keep);
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let dimension_type = read_varint(buf)?;
-        let dimension_name = read_string(buf)?;
-        if buf.remaining() < 8 {
+        let spawn_info = PlayerSpawnInfo::deserialize(buf)?;
+        if !buf.has_remaining() {
             return Err(crate::error::JavaProtocolError::Decoding(
                 "Respawn packet too short".to_string(),
             ));
         }
-        let hashed_seed = buf.get_i64();
-        let game_mode = buf.get_u8();
-        let previous_game_mode = buf.get_i8();
-        let is_debug = buf.get_u8() != 0;
-        let is_flat = buf.get_u8() != 0;
-        let data_kept = buf.get_u8();
-        let portal_cooldown = read_varint(buf)?;
-        let sea_level = read_varint(buf)?;
-
+        let data_to_keep = buf.get_u8();
         Ok(Self {
-            dimension_type,
-            dimension_name,
-            hashed_seed,
-            game_mode,
-            previous_game_mode,
-            is_debug,
-            is_flat,
-            data_kept,
-            portal_cooldown,
-            sea_level,
+            spawn_info,
+            keep_metadata: data_to_keep & Self::KEEP_ENTITY_DATA != 0,
+            keep_attribute_modifiers: data_to_keep & Self::KEEP_ATTRIBUTE_MODIFIERS != 0,
         })
     }
 }
@@ -1467,6 +1439,24 @@ pub struct PlayerSpawnInfo {
 }
 
 impl PlayerSpawnInfo {
+    /// Ported from: `MinecraftTypes.writePlayerSpawnInfo`
+    pub fn serialize(&self, buf: &mut BytesMut) {
+        write_varint(buf, self.dimension);
+        write_string(buf, &self.world_name);
+        buf.put_i64(self.hashed_seed);
+        buf.put_i8(self.game_mode.id());
+        buf.put_i8(self.previous_gamemode.map_or(-1, |mode| mode.id()));
+        buf.put_u8(self.is_debug.into());
+        buf.put_u8(self.is_flat.into());
+        buf.put_u8(self.last_death_pos.is_some().into());
+        if let Some(death) = &self.last_death_pos {
+            write_string(buf, &death.dimension);
+            buf.put_i64(death.position.to_packed());
+        }
+        write_varint(buf, self.portal_cooldown);
+        write_varint(buf, self.sea_level);
+    }
+
     pub fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let dimension = read_varint(buf)?;
 

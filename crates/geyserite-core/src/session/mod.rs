@@ -12,6 +12,7 @@ mod manager;
 pub mod pending_auth;
 mod session;
 pub mod session_disconnect_listener;
+mod world;
 
 pub use manager::SessionManager;
 pub use pending_auth::{

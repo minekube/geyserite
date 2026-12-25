@@ -37,7 +37,12 @@ impl Identifier {
         if path.contains(':') {
             return Err(IdentifierError::ColonInPath);
         }
-        
+        // The rules of `net.kyori.adventure.key.Key`
+        let is_valid = |c: char| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-' | '.');
+        if !namespace.chars().all(is_valid) || !path.chars().all(|c| is_valid(c) || c == '/') {
+            return Err(IdentifierError::InvalidCharacter);
+        }
+
         Ok(Self { namespace, path })
     }
 
@@ -104,6 +109,8 @@ pub enum IdentifierError {
     EmptyPath,
     /// The path contained a colon character
     ColonInPath,
+    /// Only lowercase letters, digits, `_`, `-` and `.` are allowed, and `/` in the path
+    InvalidCharacter,
 }
 
 impl fmt::Display for IdentifierError {
@@ -112,6 +119,7 @@ impl fmt::Display for IdentifierError {
             IdentifierError::EmptyNamespace => write!(f, "namespace cannot be empty"),
             IdentifierError::EmptyPath => write!(f, "path cannot be empty"),
             IdentifierError::ColonInPath => write!(f, "path cannot contain ':'"),
+            IdentifierError::InvalidCharacter => write!(f, "identifier has an invalid character"),
         }
     }
 }
@@ -155,6 +163,10 @@ mod tests {
     #[test]
     fn test_parse_error() {
         assert!(Identifier::parse("a:b:c").is_err());
+        assert!(Identifier::parse("custom_1.x:some-item/a.b").is_ok());
+        for invalid in ["Stone", "with space", "my/space:item", "custom:ä"] {
+            assert_eq!(Identifier::parse(invalid), Err(IdentifierError::InvalidCharacter));
+        }
     }
 
     #[test]

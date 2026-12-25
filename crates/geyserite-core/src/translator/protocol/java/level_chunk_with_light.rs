@@ -132,8 +132,9 @@ fn translate_chunk(
     // As of 1.18.30, the amount of biomes read is dependent on how high Bedrock thinks the
     // dimension is
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
+    let dimension = session.dimension_type();
     let biome_id = |java_id| {
-        session.registry_cache().read().bedrock_biome_id(java_id, bedrock_dimension_id)
+        session.registry_cache().read().bedrock_biome_id(java_id, dimension.as_deref())
     };
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
         match usize::try_from(section_y - y_offset) {

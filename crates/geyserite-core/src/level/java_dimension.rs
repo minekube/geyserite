@@ -3,365 +3,157 @@
 //! Ported from: org/geysermc/geyser/level/JavaDimension.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/JavaDimension.java
 
-use nbtx::Value;
-use crate::session::cache::registry::RegistryEntryContext;
-use super::bedrock_dimension::{self, NETHER_IDENTIFIER};
+use geyserite_api::util::Identifier;
 
-/// Represents the information we store from the current Java dimension
-///
-/// Ported from: org/geysermc/geyser/level/JavaDimension.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/JavaDimension.java
-///
-/// NOTE: as of upstream commit ee8e3d5c0 (26.1), this is a `RegistryEntryContext`-based reader
-/// for the `minecraft:dimension_type` registry - matching Java's `RegistryCache.register(
-/// JavaRegistries.DIMENSION_TYPE, JavaDimension::read)`. In this port, `minecraft:dimension_type`
-/// registry data is actually parsed by the hand-rolled, independently-typed
-/// `crate::session::cache::DimensionType` / `parse_dimension_type` in
-/// `translator/protocol/java/registry_data.rs` (the struct the live session actually reads via
-/// `RegistryCache::dimension()`); this `JavaDimension` type is not currently wired into that
-/// path. It's kept in sync with the upstream Java record/reader here (including the `default_clock`
-/// field and `effects`->`skybox` rename below) for reference and in case a future refactor
-/// consolidates the two.
-#[derive(Debug, Clone)]
+use crate::level::bedrock_dimension::NETHER_IDENTIFIER;
+use crate::session::cache::registry::RegistryEntryContext;
+use crate::util::java_to_bedrock;
+use crate::util::nbt_map::{as_compound, NbtMapExt};
+
+/// The information we store from the current Java dimension
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JavaDimension {
-    /// Minimum Y coordinate
     pub min_y: i32,
-    /// Height of the dimension
     pub height: i32,
     /// Whether piglins and hoglins are safe from conversion in this dimension.
     /// This controls if they have the shaking effect applied in the dimension.
     pub piglin_safe: bool,
-    /// If this dimension is ultrawarm.
-    /// Used when calculating movement in lava for client-side vehicles.
+    /// Used when calculating movement in lava for client-side vehicles
     pub ultrawarm: bool,
-    /// The Bedrock dimension ID of this dimension.
-    /// As a Java dimension can be null in some login cases (e.g. GeyserConnect),
-    /// make sure the player is logged in before utilizing this field.
+    /// The Bedrock dimension this one is shown as
     pub bedrock_id: i32,
-    /// Whether this dimension behaves like the Nether
     pub is_nether_like: bool,
-    /// The resource key (e.g. `"minecraft:overworld"`) of this dimension's default clock, or
-    /// `None` if the dimension doesn't declare one.
-    ///
-    /// Added in upstream commit ee8e3d5c0 (26.1) as part of Minecraft's client-side clock
-    /// rework (arbitrary server-defined per-dimension clocks, not just the day-night cycle).
-    /// `JavaSetTimeTranslator` uses this to pick which entry of
-    /// `ClientboundSetTimePacket.getClockUpdates()` corresponds to "the" clock Bedrock should
-    /// display for the player's current dimension.
+    /// The clock that is shown in this dimension
     pub default_clock: Option<String>,
 }
 
 impl JavaDimension {
-    /// Read dimension information from a registry entry
-    ///
-    /// # Errors
-    /// Returns an error if the dimension data is invalid (minY or height not multiples of 16)
+    /// Fails if the heights don't consist of whole sections
     pub fn read(entry: &RegistryEntryContext) -> Result<Self, String> {
-        let dimension = entry.data();
-
-        // Extract compound data
-        let compound = dimension
-            .as_compound()
-            .ok_or_else(|| "Dimension data is not a compound".to_string())?;
-
-        let min_y = compound
-            .get("min_y")
-            .and_then(|v| v.as_int())
-            .copied()
-            .ok_or_else(|| "Missing min_y field".to_string())?;
-
-        let height = compound
-            .get("height")
-            .and_then(|v| v.as_int())
-            .copied()
-            .ok_or_else(|| "Missing height field".to_string())?;
-        // Logical height can be ignored probably - seems to be for artificial limits like the Nether.
-
-        // Set if piglins/hoglins should shake
-        let piglin_safe = compound
-            .get("piglin_safe")
-            .and_then(|v| match v {
-                Value::Byte(b) => Some(*b != 0),
-                _ => None,
-            })
-            .unwrap_or(false);
-
-        // Entities in lava move faster in ultrawarm dimensions
-        let ultrawarm = compound
-            .get("ultrawarm")
-            .and_then(|v| match v {
-                Value::Byte(b) => Some(*b != 0),
-                _ => None,
-            })
-            .unwrap_or(false);
-
-        // Note: coordinate_scale was removed in upstream f90c6642e
-        // 25w36a (1.21.9 / 1.21.111) changed world borders to be dimension based
-        // so the coordinate scale division is no longer needed
-
-        let is_nether_like;
-        // Cache the Bedrock version of this dimension, and base it off the ID - THE ID CAN CHANGE!!!
-        // https://github.com/GeyserMC/Geyser/issues/4837
-        let bedrock_id;
-        let id = entry.id();
-
-        // Parse namespace from the id string (format: "namespace:path")
-        let namespace = id.split(':').next().unwrap_or("minecraft");
-
-        if namespace == "minecraft" {
-            bedrock_id = java_to_bedrock(id);
-            is_nether_like = id == NETHER_IDENTIFIER;
-        } else {
-            // The "skybox" field gives us a clue on how this (custom) dimension is supposed to
-            // look like. As of upstream commit ee8e3d5c0 (26.1) this replaced the old "effects"
-            // field (a raw resource location like "minecraft:the_nether", matched directly
-            // against `NETHER_IDENTIFIER`) with an enum-like string ("none"/"end"/anything else)
-            // that maps to a skybox identifier - see `JavaDimension.java`'s `read()`.
-            let skybox = compound
-                .get("skybox")
-                .and_then(|v| v.as_string())
-                .map(|s| s.as_str())
-                .unwrap_or("");
-            let skybox_id = match skybox {
-                "none" => "minecraft:the_nether",
-                "end" => "minecraft:the_end",
-                _ => "minecraft:overworld",
-            };
-            bedrock_id = java_to_bedrock(skybox_id);
-            is_nether_like = skybox_id == NETHER_IDENTIFIER;
-        }
-
-        // The dimension's default clock (e.g. "minecraft:overworld"), used by
-        // `JavaSetTimeTranslator` to pick which `ClockNetworkState` entry in
-        // `ClientboundSetTimePacket.getClockUpdates()` applies to this dimension. Java parses
-        // this as a `Key` and treats an invalid/malformed key the same as absent
-        // (`MinecraftKey.nullableKey` catching `InvalidKeyException`); a plain resource-location
-        // string is sufficient here since this port's registry lookups key on strings directly.
-        let default_clock = compound
-            .get("default_clock")
-            .and_then(|v| v.as_string())
-            .filter(|s| !s.is_empty())
-            .cloned();
-
+        let empty = Default::default();
+        let dimension = as_compound(entry.data()).unwrap_or(&empty);
+        // Logical height can be ignored probably - seems to be for artificial limits like the Nether
+        let min_y = dimension.int("min_y");
+        let height = dimension.int("height");
         if min_y % 16 != 0 {
-            return Err("Minimum Y must be a multiple of 16!".to_string());
+            return Err(format!("Minimum Y must be a multiple of 16: {min_y}"));
         }
         if height % 16 != 0 {
-            return Err("Height must be a multiple of 16!".to_string());
+            return Err(format!("Height must be a multiple of 16: {height}"));
         }
 
-        Ok(JavaDimension {
+        // How a custom dimension is supposed to look like
+        let skybox = match dimension.string("skybox") {
+            "none" => NETHER_IDENTIFIER,
+            "end" => "minecraft:the_end",
+            _ => "minecraft:overworld",
+        };
+        // Based off the ID - THE ID CAN CHANGE!!! https://github.com/GeyserMC/Geyser/issues/4837
+        let id = entry.id();
+        let resembles = if id.starts_with("minecraft:") { id } else { skybox };
+
+        // The dimension a custom dimension resembles is also the one whose clock it should follow.
+        // Note that custom dimension types can also live in the minecraft namespace.
+        let default_clock = dimension
+            .get("default_clock")
+            .and_then(|clock| clock.as_string())
+            .and_then(|clock| Identifier::parse(clock).ok())
+            .map(|clock| clock.to_string())
+            .or_else(|| common_clock(resembles))
+            .or_else(|| common_clock(skybox));
+
+        Ok(Self {
             min_y,
             height,
-            piglin_safe,
-            ultrawarm,
-            bedrock_id,
-            is_nether_like,
+            piglin_safe: dimension.byte("piglin_safe") != 0,
+            ultrawarm: dimension.byte("ultrawarm") != 0,
+            bedrock_id: java_to_bedrock(resembles),
+            is_nether_like: resembles == NETHER_IDENTIFIER,
             default_clock,
         })
     }
 }
 
-/// Convert a Java dimension identifier to a Bedrock dimension ID
-///
-/// Ported from: org/geysermc/geyser/util/DimensionUtils.java#javaToBedrock(String)
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/DimensionUtils.java
-fn java_to_bedrock(java_dimension: &str) -> i32 {
-    match java_dimension {
-        NETHER_IDENTIFIER => bedrock_dimension::bedrock_nether_id(),
-        "minecraft:the_end" => bedrock_dimension::END_ID,
-        _ => bedrock_dimension::OVERWORLD_ID,
-    }
+/// The nether has no clock
+fn common_clock(dimension: &str) -> Option<String> {
+    matches!(dimension, "minecraft:overworld" | "minecraft:the_end").then(|| dimension.to_string())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geyserite_api::util::Identifier;
+    use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
     use geyserite_protocol_java::packets::clientbound::RegistryEntry;
+    use nbtx::Value;
     use std::collections::HashMap;
 
-    fn compound(fields: Vec<(&str, Value)>) -> Value {
-        Value::Compound(fields.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+    fn read(id: &str, data: &[(&str, Value)]) -> Result<JavaDimension, String> {
+        let data = data.iter().map(|(key, value)| (key.to_string(), value.clone())).collect();
+        let entry = RegistryEntry { id: id.to_string(), data: Some(Value::Compound(data)) };
+        JavaDimension::read(&RegistryEntryContext::new(&entry, &HashMap::new(), None))
     }
 
-    fn read_entry(id: &str, data: Value) -> Result<JavaDimension, String> {
-        let entry = RegistryEntry { id: id.to_string(), data: Some(data) };
-        let key_id_map: HashMap<Identifier, i32> = HashMap::new();
-        let context = RegistryEntryContext::new(&entry, &key_id_map, None);
-        JavaDimension::read(&context)
-    }
-
-    #[test]
-    fn test_vanilla_overworld_ignores_skybox_field() {
-        let dim = read_entry(
-            "minecraft:overworld",
-            compound(vec![
-                ("min_y", Value::Int(-64)),
-                ("height", Value::Int(384)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::OVERWORLD_ID);
-        assert!(!dim.is_nether_like);
-        assert_eq!(dim.default_clock, None);
+    fn text(value: &str) -> Value {
+        Value::String(value.to_string())
     }
 
     #[test]
-    fn test_vanilla_nether_is_nether_like() {
-        let dim = read_entry(
+    fn a_vanilla_dimension_is_known_by_its_id() {
+        let nether = read(
             "minecraft:the_nether",
-            compound(vec![
+            &[
                 ("min_y", Value::Int(0)),
                 ("height", Value::Int(256)),
                 ("piglin_safe", Value::Byte(1)),
                 ("ultrawarm", Value::Byte(1)),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::bedrock_nether_id());
-        assert!(dim.is_nether_like);
-    }
-
-    #[test]
-    fn test_custom_dimension_skybox_none_maps_to_nether() {
-        // Matches Java: `case "none" -> "minecraft:the_nether"`.
-        let dim = read_entry(
-            "custom:mydim",
-            compound(vec![
-                ("min_y", Value::Int(0)),
-                ("height", Value::Int(256)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-                ("skybox", Value::String("none".to_string())),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::bedrock_nether_id());
-        assert!(dim.is_nether_like);
-    }
-
-    #[test]
-    fn test_custom_dimension_skybox_end_maps_to_end() {
-        let dim = read_entry(
-            "custom:mydim",
-            compound(vec![
-                ("min_y", Value::Int(0)),
-                ("height", Value::Int(256)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-                ("skybox", Value::String("end".to_string())),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::END_ID);
-        assert!(!dim.is_nether_like);
-    }
-
-    #[test]
-    fn test_custom_dimension_unknown_skybox_defaults_to_overworld() {
-        // Matches Java: `default -> "minecraft:overworld"` (covers "overworld", missing field,
-        // and any other unrecognized value).
-        let dim = read_entry(
-            "custom:mydim",
-            compound(vec![
-                ("min_y", Value::Int(0)),
-                ("height", Value::Int(256)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-                ("skybox", Value::String("overworld".to_string())),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::OVERWORLD_ID);
-        assert!(!dim.is_nether_like);
-    }
-
-    #[test]
-    fn test_custom_dimension_missing_skybox_defaults_to_overworld() {
-        let dim = read_entry(
-            "custom:mydim",
-            compound(vec![
-                ("min_y", Value::Int(0)),
-                ("height", Value::Int(256)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.bedrock_id, bedrock_dimension::OVERWORLD_ID);
-    }
-
-    #[test]
-    fn test_default_clock_present() {
-        let dim = read_entry(
-            "minecraft:overworld",
-            compound(vec![
-                ("min_y", Value::Int(-64)),
-                ("height", Value::Int(384)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-                ("default_clock", Value::String("minecraft:overworld".to_string())),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.default_clock, Some("minecraft:overworld".to_string()));
-    }
-
-    #[test]
-    fn test_default_clock_missing_is_none() {
-        let dim = read_entry(
-            "minecraft:overworld",
-            compound(vec![
-                ("min_y", Value::Int(-64)),
-                ("height", Value::Int(384)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.default_clock, None);
-    }
-
-    #[test]
-    fn test_default_clock_empty_string_treated_as_absent() {
-        // Java treats an unparseable/invalid key the same as absent
-        // (`MinecraftKey.nullableKey` catching `InvalidKeyException`); an empty string can't be
-        // a valid resource key either, so this port folds it into `None` too.
-        let dim = read_entry(
-            "minecraft:overworld",
-            compound(vec![
-                ("min_y", Value::Int(-64)),
-                ("height", Value::Int(384)),
-                ("piglin_safe", Value::Byte(0)),
-                ("ultrawarm", Value::Byte(0)),
-                ("default_clock", Value::String(String::new())),
-            ]),
-        )
-        .expect("valid dimension");
-
-        assert_eq!(dim.default_clock, None);
-    }
-
-    #[test]
-    fn test_min_y_not_multiple_of_16_errors() {
-        let result = read_entry(
-            "minecraft:overworld",
-            compound(vec![
-                ("min_y", Value::Int(-63)),
-                ("height", Value::Int(384)),
-            ]),
+                ("skybox", text("none")),
+            ],
         );
-        assert!(result.is_err());
+        let expected = JavaDimension {
+            min_y: 0,
+            height: 256,
+            piglin_safe: true,
+            ultrawarm: true,
+            bedrock_id: DEFAULT_NETHER_ID,
+            is_nether_like: true,
+            default_clock: None,
+        };
+        assert_eq!(nether, Ok(expected));
+    }
+
+    #[test]
+    fn a_custom_dimension_looks_like_its_skybox() {
+        for (skybox, bedrock_id, clock) in [
+            ("none", DEFAULT_NETHER_ID, None),
+            ("end", END_ID, Some("minecraft:the_end")),
+            ("overworld", OVERWORLD_ID, Some("minecraft:overworld")),
+            ("", OVERWORLD_ID, Some("minecraft:overworld")),
+        ] {
+            let dimension = read("custom:dimension", &[("skybox", text(skybox))]).unwrap();
+            assert_eq!(dimension.bedrock_id, bedrock_id, "{skybox}");
+            assert_eq!(dimension.is_nether_like, bedrock_id == DEFAULT_NETHER_ID, "{skybox}");
+            assert_eq!(dimension.default_clock.as_deref(), clock, "{skybox}");
+        }
+    }
+
+    #[test]
+    fn the_declared_clock_wins_if_it_is_valid() {
+        let clock = |id, clock| {
+            read(id, &[("default_clock", text(clock)), ("skybox", text("end"))])
+                .unwrap()
+                .default_clock
+        };
+        assert_eq!(clock("minecraft:overworld", "custom:clock").as_deref(), Some("custom:clock"));
+        let overworld = clock("minecraft:overworld", "Not Valid!");
+        assert_eq!(overworld.as_deref(), Some("minecraft:overworld"));
+        // A custom dimension in the namespace of Minecraft
+        let custom = clock("minecraft:overworld_caves", "Not Valid!");
+        assert_eq!(custom.as_deref(), Some("minecraft:the_end"));
+    }
+
+    #[test]
+    fn heights_consist_of_whole_sections() {
+        assert!(read("minecraft:overworld", &[("min_y", Value::Int(-63))]).is_err());
+        assert!(read("minecraft:overworld", &[("height", Value::Int(100))]).is_err());
     }
 }
