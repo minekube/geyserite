@@ -238,16 +238,29 @@ mod tests {
         let mut packet = riding(&session, horse.as_ref(), &[]);
         packet.position.0 += 0.3;
         packet.rotation.1 = 45.0;
-        packet.vehicle_rotation = (0.0, 40.0);
+        packet.vehicle_rotation = (15.0, 40.0);
         let sent = tick(&session, packet);
         let ids: Vec<_> = sent.iter().map(|(id, _)| *id).collect();
         assert_eq!(ids, [MOVE_VEHICLE, ROTATION, TICK_END]);
         let expected = encoded(|buf| {
-            ServerboundMoveVehiclePacket::new(8.8_f32.into(), 64.0, 8.5, 40.0, 8.8, true).encode(buf);
+            ServerboundMoveVehiclePacket::new(8.8_f32.into(), 64.0, 8.5, 40.0, 15.0, true).encode(buf);
         });
         assert_eq!(sent[0].1, expected);
         assert_eq!(horse.position(), Vec3f::new(8.8, 64.0, 8.5));
         assert!((session.player_entity().position().x - 8.8).abs() < 1e-5);
+    }
+
+    #[tokio::test]
+    async fn the_server_does_not_hear_about_a_horse_that_rides_something() {
+        let (session, horse) = session_with(EntityType::Horse).await;
+        set_passengers(&session, &[PLAYER]);
+        let minecart = spawn(&session, 8, EntityType::Minecart, (8.5, 64.0, 8.5));
+        horse.base().set_vehicle(Some(minecart.geyser_id()));
+        let mut packet = riding(&session, horse.as_ref(), &[]);
+        packet.position.0 += 0.3;
+        let sent = tick(&session, packet);
+        assert!(!sent.iter().any(|(id, _)| *id == MOVE_VEHICLE), "{sent:?}");
+        assert_eq!(horse.position(), Vec3f::new(8.5, 64.0, 8.5));
     }
 
     #[tokio::test]
@@ -273,10 +286,10 @@ mod tests {
         set_passengers(&session, &[PLAYER]);
 
         let mut packet = riding(&session, boat.as_ref(), &[D::PaddleLeft]);
-        packet.vehicle_rotation = (0.0, 100.0);
+        packet.vehicle_rotation = (5.0, 100.0);
         let moves = tick(&session, packet);
         let expected = encoded(|buf| {
-            ServerboundMoveVehiclePacket::new(8.5, 64.0, 8.5, 10.0, 8.5, true).encode(buf);
+            ServerboundMoveVehiclePacket::new(8.5, 64.0, 8.5, 10.0, 5.0, true).encode(buf);
         });
         assert!(moves.contains(&(MOVE_VEHICLE, expected)), "{moves:?}");
 
