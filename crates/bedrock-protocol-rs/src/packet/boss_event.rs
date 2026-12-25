@@ -10,9 +10,8 @@
 //! Packet ID: 74
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Boss bar action type
@@ -152,20 +151,6 @@ impl BossEventPacket {
             player_unique_entity_id: player_id,
             ..Default::default()
         }
-    }
-}
-
-impl BedrockPacket for BossEventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::BossEvent
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

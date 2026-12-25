@@ -8,12 +8,13 @@
 //! invisible, etc.), health, custom names, and entity-specific data.
 
 use crate::entity::player::{show_skin_layers, SKIN_LAYERS_METADATA};
-use crate::entity::Entity;
+use crate::entity::{Entity, Pose};
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message_raw;
 use crate::translator::PacketTranslator;
 
 // Re-export protocol packet for java_handler
+use geyserite_protocol_java::packets::EntityMetadataValue;
 pub use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
 
 /// A single metadata entry from Java (internal representation)
@@ -28,8 +29,6 @@ pub struct EntityMetadata {
 impl EntityMetadata {
     /// Convert from protocol packet entry
     pub fn from_protocol(entry: &geyserite_protocol_java::packets::EntityMetadataEntry) -> Self {
-        use geyserite_protocol_java::packets::EntityMetadataValue;
-
         let metadata_type = match &entry.value {
             EntityMetadataValue::Byte(v) => MetadataType::Byte(*v),
             EntityMetadataValue::Int(v) => MetadataType::Int(*v),
@@ -122,11 +121,10 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         if session.is_session_player(packet.entity_id) {
             // Handle session player metadata
             let player = session.player_entity();
-            let entity_type = crate::entity::JavaEntityType::Player;
 
             for entry in &packet.metadata {
                 let metadata = EntityMetadata::from_protocol(entry);
-                translate_metadata_for_player(session, player, entity_type, &metadata);
+                translate_metadata_for_player(session, player, &metadata);
             }
 
             // Send updated metadata to Bedrock client
@@ -166,6 +164,8 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
         let entity_type = entity.java_entity_type();
         let is_player = entity.clone().as_player().is_some();
 
+        let old_height = entity.base().bounding_box_height();
+
         // Track whether health metadata (ID 9) was received
         let mut has_health_metadata = false;
 
@@ -186,6 +186,11 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             } else {
                 translate_metadata_common(session, &entity, &metadata);
             }
+        }
+
+        // A different size moves the seats
+        if entity.base().bounding_box_height() != old_height {
+            crate::entity::riding::update_seats(session, entity.as_ref());
         }
 
         // If health metadata was received, always send UpdateAttributesPacket
@@ -509,19 +514,15 @@ fn item_stack_from_metadata(
 fn translate_metadata_for_player(
     session: &GeyserSession,
     player: &crate::entity::SessionPlayerEntity,
-    entity_type: crate::entity::JavaEntityType,
     metadata: &EntityMetadata,
 ) {
     use crate::entity::EntityFlag;
-
-    // Handle session-dependent metadata for player
-    handle_session_dependent_metadata_for_player(session, player, entity_type, metadata);
 
     // Common metadata (all entities) - same as translate_metadata_common
     match metadata.id {
         0 => {
             if let MetadataType::Byte(flags) = &metadata.metadata_type {
-                player.base().set_from_java_flags(*flags);
+                player.set_java_flags(session, *flags);
             }
         }
         1 => {
@@ -548,19 +549,8 @@ fn translate_metadata_for_player(
         }
         6 => {
             if let MetadataType::Pose(pose) = metadata.metadata_type {
-                // Reset pose-related flags first
-                player.base().set_flag(EntityFlag::Sleeping, false);
-                player.base().set_flag(EntityFlag::Swimming, false);
-                player.base().set_flag(EntityFlag::Sneaking, false);
-                player.base().set_flag(EntityFlag::Gliding, false);
-
-                match pose {
-                    0 => {}
-                    1 => player.base().set_flag(EntityFlag::Gliding, true),
-                    2 => player.base().set_flag(EntityFlag::Sleeping, true),
-                    3 => player.base().set_flag(EntityFlag::Swimming, true),
-                    5 => player.base().set_flag(EntityFlag::Sneaking, true),
-                    _ => {}
+                if let Some(pose) = Pose::from_id(pose) {
+                    player.set_pose(session, pose);
                 }
             }
         }
@@ -588,6 +578,14 @@ fn translate_metadata_for_player(
                 if session.world_cache().has_cooldown(session, &active_item) {
                     player.base().set_flag(EntityFlag::Blocking, false);
                 }
+                // The client may already use an item we don't know of, then it has to hear that
+                // it doesn't
+                player.base().force_flag_update();
+            }
+        }
+        14 => {
+            if let MetadataType::Other(EntityMetadataValue::OptionalBlockPos(bed)) = metadata.metadata_type {
+                player.set_bed_position(session, bed.map(|it| (it.x, it.y, it.z)));
             }
         }
         // Player metadata follows Entity(0-7), LivingEntity(8-14),
@@ -673,7 +671,6 @@ fn update_shoulder_parrot(
         unique_entity_id: geyser_id as i64,
         runtime_entity_id: geyser_id,
         identifier: definition.identifier().to_string(),
-        entity_type: 0,
         position: (position.x, position.y, position.z),
         motion: (0.0, 0.0, 0.0),
         rotation: (player.base().pitch(), player.base().yaw()),
@@ -683,6 +680,7 @@ fn update_shoulder_parrot(
         metadata: parrot.base().build_entity_data(),
         properties: EntityProperties { int_properties, float_properties },
         entity_links: Vec::new(),
+        passenger_of_block_arguments: None,
     };
     session.send_packet(&packet);
     let link_type = if right { EntityLinkType::Passenger } else { EntityLinkType::Rider };
@@ -690,17 +688,6 @@ fn update_shoulder_parrot(
         player.geyser_id() as i64, geyser_id as i64, link_type,
     )));
     player.set_shoulder_parrot(right, Some(geyser_id));
-}
-
-/// Handle session-dependent metadata for session player
-fn handle_session_dependent_metadata_for_player(
-    _session: &GeyserSession,
-    _player: &crate::entity::SessionPlayerEntity,
-    _entity_type: crate::entity::JavaEntityType,
-    _metadata: &EntityMetadata,
-) {
-    // Player-specific session-dependent metadata could be handled here
-    // Currently the player entity type doesn't have special sound effects like Enderman
 }
 
 /// Ported from `LivingEntity.setLivingEntityFlags` and
@@ -1035,15 +1022,47 @@ impl Default for JavaSetEntityDataTranslator {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn test_entity_flags_parsing() {
-        // Test flag byte parsing
-        let flags: i8 = 0x01 | 0x02 | 0x08; // on fire, crouching, sprinting
+    use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+    use geyserite_protocol_java::packets::clientbound::{BlockPos, EntityMetadataEntry};
 
-        assert!((flags & 0x01) != 0); // on fire
-        assert!((flags & 0x02) != 0); // crouching
-        assert!((flags & 0x04) == 0); // NOT unused
-        assert!((flags & 0x08) != 0); // sprinting
-        assert!((flags & 0x10) == 0); // NOT swimming
+    use super::*;
+    use crate::entity::player::PLAYER_OFFSET;
+    use crate::entity::Vec3f;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::standing_player;
+
+    fn set_own_data(session: &GeyserSession, metadata: Vec<(u8, EntityMetadataValue)>) {
+        session.player_entity().base().set_entity_id(1);
+        let metadata =
+            metadata.into_iter().map(|(id, value)| EntityMetadataEntry { id, value }).collect();
+        let packet = ClientboundSetEntityDataPacket { entity_id: 1, metadata };
+        JavaSetEntityDataTranslator.translate(session, packet);
+    }
+
+    #[tokio::test]
+    async fn sleeping_players_lie_in_their_bed() {
+        const SLEEPING: i32 = 2;
+        let session = standing_player().await;
+        let player = session.player_entity();
+        let data = |id| player.base().build_entity_data().entries.get(&id).cloned();
+
+        let bed = Some(BlockPos { x: 3, y: 64, z: 4 });
+        let sleep = vec![
+            (6, EntityMetadataValue::Pose(SLEEPING)),
+            (14, EntityMetadataValue::OptionalBlockPos(bed)),
+        ];
+        set_own_data(&session, sleep);
+        assert_eq!(player.position(), Vec3f::new(3.5, 64.6875, 4.5));
+        assert_eq!(player.offset(), 0.2);
+        let position = EntityDataValue::Vector3i(3, 64, 4);
+        assert_eq!(data(entity_data_id::BED_POSITION), Some(position));
+        assert_eq!(data(entity_data_id::PLAYER_FLAGS), Some(EntityDataValue::Byte(2)));
+
+        let wake_up = vec![
+            (6, EntityMetadataValue::Pose(0)),
+            (14, EntityMetadataValue::OptionalBlockPos(None)),
+        ];
+        set_own_data(&session, wake_up);
+        assert_eq!(player.offset(), PLAYER_OFFSET);
+        assert_eq!(data(entity_data_id::PLAYER_FLAGS), Some(EntityDataValue::Byte(0)));
     }
 }

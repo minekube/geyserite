@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
-    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries,
-    EntityRegistries, ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry,
+    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries,
+    ParticleRegistries, SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
@@ -134,10 +134,8 @@ impl Registries {
         // immediately after `ItemRegistries::load()` rather than the unreachable optional
         // `populate()` coordinator.
         TagRegistryPopulator::populate();
-        EntityRegistries::load();
         SoundRegistries::load();
         ParticleRegistries::load();
-        EffectRegistries::load();
 
         // Load static and resolvable default item data components (`mappings/item_data_components.json`
         // and `mappings/resolvable_item_data_components.json`
@@ -207,12 +205,6 @@ impl Registries {
         &INSTANCE
     }
 
-    /// Get the entity registries
-    pub fn entities() -> &'static EntityRegistries {
-        static INSTANCE: EntityRegistries = EntityRegistries;
-        &INSTANCE
-    }
-
     /// Get the sound registries
     pub fn sounds() -> &'static SoundRegistries {
         static INSTANCE: SoundRegistries = SoundRegistries;
@@ -222,12 +214,6 @@ impl Registries {
     /// Get the particle registries
     pub fn particles() -> &'static ParticleRegistries {
         static INSTANCE: ParticleRegistries = ParticleRegistries;
-        &INSTANCE
-    }
-
-    /// Get the effect registries
-    pub fn effects() -> &'static EffectRegistries {
-        static INSTANCE: EffectRegistries = EffectRegistries;
         &INSTANCE
     }
 

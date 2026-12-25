@@ -26,6 +26,13 @@ pub fn wrap_degrees_f32(value: f32) -> f32 {
     wrap_degrees(value as f64) as f32
 }
 
+/// The double that is written like this float, `Double.parseDouble(Float.toString(value))` in Java.
+/// A cast keeps the exact value of the float instead, so 1.1 becomes 1.10000002384185791015625.
+pub fn decimal_f32_as_f64(value: f32) -> f64 {
+    // The decimal form of a float is always a valid double
+    value.to_string().parse().unwrap_or(value as f64)
+}
+
 /// Rotate velocity by pitch and then yaw.
 ///
 /// Ported exactly from Java Geyser's `MathUtils.xYRot`.
@@ -202,5 +209,13 @@ mod tests {
         assert_eq!(ceil(-1.5), -1);
         assert_eq!(ceil(1.0), 1);
         assert_eq!(ceil(-1.0), -1);
+    }
+    #[test]
+    fn decimal_f32_as_f64_keeps_the_decimal_digits() {
+        use crate::entity::player::PLAYER_OFFSET;
+
+        assert_eq!(decimal_f32_as_f64(PLAYER_OFFSET), 1.62001_f64);
+        assert_ne!(PLAYER_OFFSET as f64, 1.62001_f64);
+        assert_eq!(decimal_f32_as_f64(-60.000004_f32), -60.000004_f64);
     }
 }

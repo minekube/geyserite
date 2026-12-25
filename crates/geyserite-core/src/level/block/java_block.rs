@@ -51,8 +51,12 @@ pub struct JavaBlock {
     /// What the constructor of the subclass gets on top of the identifier
     #[serde(default)]
     argument: Option<String>,
+    #[serde(default)]
+    item: Option<String>,
     #[serde(skip)]
     first_state: i32,
+    #[serde(skip)]
+    registry_id: i32,
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -75,7 +79,8 @@ impl JavaBlock {
             let mut blocks: Vec<JavaBlock> =
                 serde_json::from_str(&json).expect("block_states.json is made by our tool");
             let mut next_state = 0;
-            for block in &mut blocks {
+            for (id, block) in (0..).zip(&mut blocks) {
+                block.registry_id = id;
                 block.first_state = next_state;
                 next_state += block.state_count();
             }
@@ -101,12 +106,36 @@ impl JavaBlock {
         &self.id
     }
 
+    /// Tags use it
+    pub fn registry_id(&self) -> i32 {
+        self.registry_id
+    }
+
     pub fn class(&self) -> BlockClass {
         self.class
     }
 
     pub fn block_entity_type(&self) -> Option<BlockEntityType> {
         self.block_entity_type
+    }
+
+    /// The item that places the block, without its namespace
+    fn item(&self) -> Option<&str> {
+        let item = self.item.as_deref().unwrap_or(&self.id);
+        (item != "air").then_some(item)
+    }
+
+    /// The identifier of the item that places the block
+    ///
+    /// Ported from: `Block.asItem`
+    pub fn item_identifier(&self) -> Option<String> {
+        Some(format!("minecraft:{}", self.item()?))
+    }
+
+    /// Java's `instanceof BlockItem`
+    pub fn is_block_item(identifier: &str) -> bool {
+        let id = identifier.strip_prefix("minecraft:").unwrap_or(identifier);
+        Self::all().iter().any(|block| block.item() == Some(id))
     }
 
     /// The color of a banner or a bed, 0 is white
@@ -290,5 +319,19 @@ mod tests {
         assert!(!block("minecraft:zombie_head").is_player_head());
         assert_eq!(block("oak_shelf").block_entity_type(), Some(BlockEntityType::Shelf));
         assert_eq!(block("stone").block_entity_type(), None);
+    }
+
+    #[test]
+    fn blocks_know_their_item() {
+        let item = |id| JavaBlock::by_identifier(id).unwrap().item_identifier();
+        assert_eq!(item("stone").as_deref(), Some("minecraft:stone"));
+        assert_eq!(item("tripwire").as_deref(), Some("minecraft:string"));
+        assert_eq!(item("water_cauldron").as_deref(), Some("minecraft:cauldron"));
+        assert_eq!(item("oak_wall_hanging_sign").as_deref(), Some("minecraft:oak_hanging_sign"));
+        assert_eq!(item("air"), None);
+        assert_eq!(item("potted_fern"), None);
+        assert!(JavaBlock::is_block_item("minecraft:powder_snow_bucket"));
+        assert!(!JavaBlock::is_block_item("minecraft:wheat"));
+        assert!(!JavaBlock::is_block_item("minecraft:air"));
     }
 }

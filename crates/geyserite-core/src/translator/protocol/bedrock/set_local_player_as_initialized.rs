@@ -93,7 +93,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
         // Only proceed with rest if logged in to Java server
         if session.is_logged_in() {
             // Bedrock 1.18+ workaround - boss bars need refresh after init
-            session.update_boss_bars();
+            session.boss_bar_cache().update_all(session);
 
             // Another Bedrock 1.18+ workaround - pending inventories
             // When a container was opened during login, it needs to be re-opened after init

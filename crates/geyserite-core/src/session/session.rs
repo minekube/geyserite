@@ -12,8 +12,16 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, 
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{CommandEnumData, UpdateSoftEnumPacket};
+use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
+use geyserite_protocol_java::packets::Statistic;
+use geyserite_protocol_java::packets::serverbound::{
+    PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
+    ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerAbilitiesPacket,
+    ServerboundPlayerActionPacket, ServerboundPlayerCommandPacket, ServerboundPlayerLoadedPacket,
+    ServerboundSpectatorActionPacket, ServerboundSwingPacket,
+};
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use std::sync::Weak;
 use tokio::task::AbortHandle;
@@ -21,6 +29,7 @@ use uuid::Uuid;
 
 use geyserite_api::{EventBus, GeyserConnection};
 
+use super::movement::MovementState;
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, DialogManager, EntityCache, EntityEffectCache,
@@ -28,61 +37,14 @@ use super::cache::{
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
-use crate::entity::{Entity, EntityFlag, SessionPlayerEntity};
+use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
+use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
 use crate::Geyser;
-use crate::entity::vehicle::{ClientVehicle, VehicleAttribute, VehicleController, VehicleEffect, VehicleKind};
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::translator::protocol::java::ServerLink;
-use crate::util::statistics::StatisticCategory;
-
-/// Tracks a pending teleport from the Java server that hasn't been confirmed by the Bedrock client.
-///
-/// Ported from: org/geysermc/geyser/session/cache/TeleportCache.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/TeleportCache.java
-///
-/// When the Java server sends a position/teleport packet, we immediately accept it (send
-/// AcceptTeleportation to Java), but then track it here until the Bedrock client confirms
-/// by sending a movement packet from the target position. All client movement is BLOCKED
-/// until the teleport is confirmed, matching Java Geyser's behavior.
-#[derive(Debug, Clone)]
-pub struct TeleportCache {
-    /// Original Java target position at feet level.
-    pub position: (f32, f32, f32),
-    /// Collision-adjusted Bedrock target position at eye level.
-    pub adjusted_position: (f32, f32, f32),
-    /// Original f64 position from the Java server (feet level) for exact echo back
-    pub java_position: (f64, f64, f64),
-    /// Velocity to restore after Bedrock processes a teleport.
-    pub velocity: (f32, f32, f32),
-    /// Target pitch
-    pub pitch: f32,
-    /// Target yaw
-    pub yaw: f32,
-    /// Java teleport ID
-    pub teleport_confirm_id: i32,
-    /// Whether velocity must be restored after the teleport.
-    pub teleport_type: TeleportType,
-    /// Number of movement packets received without confirmation
-    pub unconfirmed_for: u32,
-}
-
-/// How a pending Java teleport should handle player velocity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TeleportType {
-    Normal,
-    KeepVelocity,
-}
-
-/// Matches Java's `Double.parseDouble(Float.toString(value))` conversion.
-fn decimal_f32_as_f64(value: f32) -> f64 {
-    value
-        .to_string()
-        .parse()
-        .expect("every f32 decimal representation must parse as f64")
-}
 
 fn can_send_cached_forms(closing_inventory: bool, upstream_initialized: bool) -> bool {
     !closing_inventory && upstream_initialized
@@ -101,57 +63,6 @@ fn should_prepare_configuration_form(dialog_form: bool, is_configuration_phase: 
 /// connection that never had a real player identity.
 fn should_fire_disconnect_event(has_auth_chain_data: bool, has_client_data: bool) -> bool {
     has_auth_chain_data && has_client_data
-}
-
-impl TeleportCache {
-    const ERROR_X_AND_Z: f32 = 0.1;
-    const ERROR_Y: f32 = 0.1;
-    const RESEND_THRESHOLD: u32 = 20; // ~1 second at 20 packets/sec
-
-    pub fn new(
-        session: &GeyserSession,
-        position: crate::entity::Vec3f,
-        java_position: (f64, f64, f64),
-        velocity: crate::entity::Vec3f,
-        pitch: f32,
-        yaw: f32,
-        teleport_confirm_id: i32,
-        teleport_type: TeleportType,
-    ) -> Self {
-        let adjusted =
-            crate::level::physics::CollisionManager::adjust_position_for_bedrock(session, position);
-        let player_offset = crate::entity::player::PLAYER_OFFSET;
-        Self {
-            position: (position.x, position.y, position.z),
-            adjusted_position: (adjusted.x, adjusted.y + player_offset, adjusted.z),
-            java_position,
-            velocity: (velocity.x, velocity.y, velocity.z),
-            pitch,
-            yaw,
-            teleport_confirm_id,
-            teleport_type,
-            unconfirmed_for: 0,
-        }
-    }
-
-    /// Check if the given Bedrock client position is close enough to confirm the teleport
-    pub fn can_confirm(&self, position: (f32, f32, f32)) -> bool {
-        let dx = (self.adjusted_position.0 - position.0).abs();
-        let dy = (self.adjusted_position.1 - position.1).abs();
-        let dz = (self.adjusted_position.2 - position.2).abs();
-        dx < Self::ERROR_X_AND_Z && dy < Self::ERROR_Y && dz < Self::ERROR_X_AND_Z
-    }
-
-    /// Increment the counter and return true if we should resend the teleport
-    pub fn increment_and_should_resend(&mut self) -> bool {
-        self.unconfirmed_for += 1;
-        if self.unconfirmed_for >= Self::RESEND_THRESHOLD {
-            self.unconfirmed_for = 0;
-            true
-        } else {
-            false
-        }
-    }
 }
 
 /// Counter for generating unique Geyser session IDs
@@ -202,6 +113,14 @@ impl<'a> EntityRef<'a> {
         match self {
             EntityRef::SessionPlayer(p) => p.position(),
             EntityRef::Cached(e) => e.position(),
+        }
+    }
+
+    /// The position that Bedrock has for the entity
+    pub fn bedrock_position(&self, session: &GeyserSession) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => p.bedrock_position(session),
+            EntityRef::Cached(e) => e.bedrock_position(),
         }
     }
 
@@ -358,8 +277,11 @@ impl<'a> EntityRef<'a> {
         session: &GeyserSession,
     ) {
         match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player movement is handled differently
+            EntityRef::SessionPlayer(p) => {
+                let steps = |delta: f64| (delta / 4096.0) as f32;
+                let moved = Vec3f::new(steps(delta_x), steps(delta_y), steps(delta_z));
+                let position = p.position().add(moved);
+                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, false);
             }
             EntityRef::Cached(e) => e.move_relative(
                 delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground, session,
@@ -379,8 +301,8 @@ impl<'a> EntityRef<'a> {
         session: &GeyserSession,
     ) {
         match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player movement is handled differently
+            EntityRef::SessionPlayer(p) => {
+                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, teleported);
             }
             EntityRef::Cached(e) => e.move_absolute(
                 position, yaw, pitch, head_yaw, on_ground, teleported, session,
@@ -414,92 +336,27 @@ impl<'a> EntityRef<'a> {
         }
     }
 
-    /// Teleport entity to a new position
+    /// Moves it to a new position, the head looks where the body does
     pub fn teleport(
         &self,
         session: &GeyserSession,
-        position: vek::Vec3<f32>,
+        position: Vec3f,
         yaw: f32,
         pitch: f32,
         on_ground: bool,
     ) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                // Update session player position and rotation
-                p.base().set_position(crate::entity::Vec3f::new(
-                    position.x, position.y, position.z,
-                ));
-                p.base().set_rotation(yaw, pitch, yaw);
-                p.base().set_on_ground(on_ground);
-                // Send move packet for session player is handled elsewhere
-            }
-            EntityRef::Cached(e) => e.teleport(session, position, yaw, pitch, on_ground),
-        }
+        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
     }
 
-    /// Update rotation (for rotation-only updates)
-    pub fn update_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                p.base().set_rotation(yaw, pitch, yaw);
-                p.base().set_on_ground(on_ground);
-            }
-            EntityRef::Cached(e) => e.update_rotation(yaw, pitch, on_ground),
-        }
+    /// The yaw the entity has on Bedrock, where boats are turned
+    pub fn bedrock_yaw(&self, java_yaw: f32) -> f32 {
+        if self.as_entity().boat().is_some() { java_yaw + 90.0 } else { java_yaw }
     }
 
-    /// Update position and rotation
-    pub fn update_position_and_rotation(
-        &self,
-        dx: f64,
-        dy: f64,
-        dz: f64,
-        yaw: f32,
-        pitch: f32,
-        on_ground: bool,
-    ) -> crate::entity::Vec3f {
+    pub fn as_entity(&self) -> &dyn Entity {
         match self {
-            EntityRef::SessionPlayer(p) => {
-                let base = p.base();
-                let current = base.position();
-                let new_pos = crate::entity::Vec3f::new(
-                    current.x + dx as f32,
-                    current.y + dy as f32,
-                    current.z + dz as f32,
-                );
-                base.set_position(new_pos);
-                base.set_rotation(yaw, pitch, yaw);
-                base.set_on_ground(on_ground);
-                new_pos
-            }
-            EntityRef::Cached(e) => {
-                e.update_position_and_rotation(dx, dy, dz, yaw, pitch, on_ground)
-            }
-        }
-    }
-
-    /// Update position with deltas (for relative movement packets)
-    pub fn update_position(
-        &self,
-        dx: f64,
-        dy: f64,
-        dz: f64,
-        on_ground: bool,
-    ) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                let base = p.base();
-                let current = base.position();
-                let new_pos = crate::entity::Vec3f::new(
-                    current.x + dx as f32,
-                    current.y + dy as f32,
-                    current.z + dz as f32,
-                );
-                base.set_position(new_pos);
-                base.set_on_ground(on_ground);
-                new_pos
-            }
-            EntityRef::Cached(e) => e.update_position(dx, dy, dz, on_ground),
+            EntityRef::SessionPlayer(player) => *player,
+            EntityRef::Cached(entity) => entity.as_ref(),
         }
     }
 }
@@ -680,6 +537,8 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info, skin data)
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
+    pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
     /// The upstream connection to the Bedrock client
     /// Based on Java's `private final UpstreamSession upstream;`
@@ -731,6 +590,7 @@ pub struct GeyserSession {
     // Ticking state (from Java's tick-related fields)
     /// Tick rate (default 20.0 ticks per second)
     tick_rate: RwLock<f32>,
+    tick_rate_changed: tokio::sync::Notify,
     /// Whether the world tick is frozen
     ticking_frozen: AtomicBool,
     /// Step ticks - number of ticks to proceed when frozen
@@ -747,8 +607,6 @@ pub struct GeyserSession {
     client_ticks: AtomicU64,
     /// Tick when player last hit air (missed swing)
     last_air_hit_tick: AtomicU64,
-    /// Arm animation ticks remaining (0 = no animation)
-    arm_animation_ticks: AtomicU32,
 
     // Combat state (for cooldown display)
     /// Attack speed from player attributes (default 4.0)
@@ -834,7 +692,7 @@ pub struct GeyserSession {
     /// Tag cache (block/item tags from server)
     tag_cache: TagCache,
     /// Boss bar cache
-    boss_bar_cache: RwLock<BossBarCache>,
+    boss_bar_cache: BossBarCache,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
@@ -848,7 +706,7 @@ pub struct GeyserSession {
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
-    book_edit_cache: RwLock<BookEditCache>,
+    book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
@@ -922,7 +780,7 @@ pub struct GeyserSession {
     attached_firework_rockets: RwLock<Vec<u64>>,
 
     /// Player statistics
-    statistics: RwLock<HashMap<(StatisticCategory, i32), i32>>,
+    statistics: RwLock<HashMap<Statistic, i32>>,
     /// Whether the player is waiting for statistics (stats menu open)
     waiting_for_statistics: AtomicBool,
     /// Whether the player has accepted the code of conduct
@@ -997,6 +855,7 @@ pub struct GeyserSession {
     item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
 
     // ==================== Player State ====================
+    pub(super) movement: MovementState,
     /// Whether the player is sneaking
     /// Based on Java's `private boolean sneaking;`
     sneaking: AtomicBool,
@@ -1015,7 +874,7 @@ pub struct GeyserSession {
     /// The live equivalent of Java entities' `VehicleComponent` fields. Rust
     /// spawns generic cached entities, so the mounted component belongs to the
     /// session rather than a deleted per-species entity subclass.
-    mounted_vehicle: RwLock<Option<VehicleController>>,
+    pub(super) mounted_vehicle: RwLock<Option<VehicleController>>,
     /// Whether we should send sneak packet to dismount
     should_send_sneak: AtomicBool,
     /// Abort handle for the scheduled vehicle remount check
@@ -1025,8 +884,6 @@ pub struct GeyserSession {
     mount_vehicle_abort: RwLock<Option<AbortHandle>>,
     /// Currently mouseover entity (Geyser ID of entity being looked at)
     mouseover_entity: RwLock<Option<u64>>,
-    /// Form ID counter for server settings forms
-    form_id_counter: AtomicU32,
     /// Currently open form ID (if any)
     current_form_id: RwLock<Option<u32>>,
     /// Floodgate form ID bytes - stores (form_id, id_byte1, id_byte2)
@@ -1069,20 +926,6 @@ pub struct GeyserSession {
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
 
     // ==================== Teleport Confirmation ====================
-    /// Pending teleport from the Java server, waiting for Bedrock client confirmation.
-    /// While this is Some, all client movement is blocked (not forwarded to Java).
-    /// Ported from: Java's `private TeleportCache unconfirmedTeleport;`
-    unconfirmed_teleport: RwLock<Option<TeleportCache>>,
-
-    /// Whether the periodic tick sender background task is running.
-    /// Ported from: Java Geyser sends ClientTickEnd on every BedrockPlayerAuthInput (~20/sec).
-    /// Without periodic tick ends, the Java server's tick synchronization breaks and it
-    /// rejects all subsequent movement packets with silent teleport-backs.
-    tick_sender_running: AtomicBool,
-
-    /// Counter for position reminder rate-limiting (matches Java Geyser's shouldSendPositionReminder).
-    /// Incremented each tick; when it reaches 20, a position echo is sent and the counter resets.
-    position_reminder_counter: AtomicU32,
 
     // ==================== Debug/Capture ====================
     /// Packet recorder for debugging (optional, feature-gated)
@@ -1114,6 +957,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             closed: AtomicBool::new(false),
@@ -1135,12 +979,12 @@ impl GeyserSession {
             sent_spawn_packet: AtomicBool::new(false),
             reduced_debug_info: AtomicBool::new(false),
             tick_rate: RwLock::new(20.0),
+            tick_rate_changed: tokio::sync::Notify::new(),
             ticking_frozen: AtomicBool::new(false),
             step_ticks: AtomicI32::new(0),
             ticks: AtomicU64::new(0),
             client_ticks: AtomicU64::new(0),
             last_air_hit_tick: AtomicU64::new(0),
-            arm_animation_ticks: AtomicU32::new(1), // Start at 1 to allow initial swing
             attack_speed: RwLock::new(4.0),         // Default attack speed
             last_hit_time: AtomicI64::new(0),
             need_attack_cooldown_clear: AtomicBool::new(false),
@@ -1161,14 +1005,14 @@ impl GeyserSession {
             block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
-            boss_bar_cache: RwLock::new(BossBarCache::new()),
+            boss_bar_cache: BossBarCache::default(),
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
-            advancements_cache: AdvancementsCache::new(),
+            advancements_cache: AdvancementsCache::default(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
-            book_edit_cache: RwLock::new(BookEditCache::new()),
+            book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::with_config(
                 gameplay.max_visible_custom_skulls,
                 gameplay.cooldown_type,
@@ -1232,6 +1076,7 @@ impl GeyserSession {
                 }
                 mappings
             },
+            movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
             steering_left: AtomicBool::new(false),
@@ -1241,7 +1086,6 @@ impl GeyserSession {
             should_send_sneak: AtomicBool::new(false),
             mount_vehicle_abort: RwLock::new(None),
             mouseover_entity: RwLock::new(None),
-            form_id_counter: AtomicU32::new(1), // Start at 1
             current_form_id: RwLock::new(None),
             floodgate_form_id: RwLock::new(None),
             // Block interaction state
@@ -1255,9 +1099,6 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
-            unconfirmed_teleport: RwLock::new(None),
-            tick_sender_running: AtomicBool::new(false),
-            position_reminder_counter: AtomicU32::new(0),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
@@ -1374,10 +1215,11 @@ impl GeyserSession {
 
     /// Set client data from login
     pub fn set_client_data(&self, data: crate::auth::ClientData) {
+        self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load_geyser_locale(&locale);
+        crate::text::GeyserLocale::load(&locale);
         if tokio::runtime::Handle::try_current().is_ok() {
             tokio::spawn(async move {
                 if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
@@ -1411,25 +1253,49 @@ impl GeyserSession {
             .unwrap_or_default()
     }
 
-    /// The ids of the skin and the cape the player has brought from Bedrock
-    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
-        let client_data = self.client_data.read();
-        let skin = &client_data.as_ref()?.skin;
-        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    /// Drops what the client has proven its identity and its skin with. It's large, and nobody
+    /// needs it once the player is logged in.
+    ///
+    /// Ported from: `session.setToken(null)` and `getClientData().setOriginalString(null)`
+    pub fn forget_login_data(&self) {
+        if let Some(login) = self.auth_chain_data.write().as_mut() {
+            login.token = None;
+            login.chain = Vec::new();
+            login.client_data_jwt = String::new();
+        }
+    }
+
+    /// Sends the converted skin of this player to Floodgate, or once they have spawned if they
+    /// haven't yet. Before that a proxy may have no server for them, and drop the message.
+    pub fn send_floodgate_skin(&self, skin: crate::skin::ConvertedSkin) {
+        if self.is_closed() {
+            return;
+        }
+        // Stays locked, so that the player can't spawn unnoticed in between
+        let mut pending = self.pending_floodgate_skin.lock();
+        *pending = if self.is_spawned() {
+            self.send_skin_message(&skin);
+            None
+        } else {
+            Some(skin)
+        };
+    }
+
+    /// Sends the skin that waited for the player to spawn.
+    pub fn send_pending_floodgate_skin(&self) {
+        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+            self.send_skin_message(&skin);
+        }
+    }
+
+    fn send_skin_message(&self, skin: &crate::skin::ConvertedSkin) {
+        use crate::translator::protocol::java::custom_payload::channels;
+        self.send_downstream_plugin_message(channels::SKIN, &skin.to_floodgate_payload());
     }
 
     /// The version of the Bedrock client, as it calls itself
     pub fn bedrock_game_version(&self) -> String {
         self.client_data.read().as_ref().map(|data| data.game_version.clone()).unwrap_or_default()
-    }
-
-    /// Get the input mode from client data
-    pub fn input_mode(&self) -> crate::auth::InputMode {
-        self.client_data
-            .read()
-            .as_ref()
-            .map(|d| d.current_input_mode)
-            .unwrap_or_default()
     }
 
     /// Set the server links
@@ -1442,25 +1308,11 @@ impl GeyserSession {
         self.server_links.read().clone()
     }
 
-    /// Update player statistics
-    pub fn update_statistics(&self, stats: HashMap<(StatisticCategory, i32), i32>) {
-        let mut statistics = self.statistics.write();
-        for (key, value) in stats {
-            statistics.insert(key, value);
-        }
+    pub fn update_statistics(&self, statistics: HashMap<Statistic, i32>) {
+        self.statistics.write().extend(statistics);
     }
 
-    /// Get a statistic value
-    pub fn get_statistic(&self, category: StatisticCategory, stat_id: i32) -> i32 {
-        self.statistics
-            .read()
-            .get(&(category, stat_id))
-            .copied()
-            .unwrap_or(0)
-    }
-
-    /// Get all statistics
-    pub fn get_all_statistics(&self) -> HashMap<(StatisticCategory, i32), i32> {
+    pub fn statistics(&self) -> HashMap<Statistic, i32> {
         self.statistics.read().clone()
     }
 
@@ -1560,67 +1412,6 @@ impl GeyserSession {
     /// Mark the player as spawned
     pub fn set_spawned(&self, spawned: bool) {
         self.spawned.store(spawned, Ordering::Release);
-        if spawned {
-            self.start_tick_sender();
-        }
-    }
-
-    /// Start the periodic tick sender background task.
-    ///
-    /// Ported from: Java Geyser's BedrockPlayerAuthInputTranslator which sends
-    /// ServerboundClientTickEndPacket after every PlayerAuthInput (~20/sec).
-    /// Additionally, shouldSendPositionReminder() sends a position echo every ~1 second.
-    ///
-    /// Without this, the Java server's tick synchronization breaks during idle periods
-    /// (e.g., while digging) and it rejects all subsequent movement packets.
-    fn start_tick_sender(&self) {
-        if self.tick_sender_running.swap(true, Ordering::AcqRel) {
-            return; // Already running
-        }
-
-        let Some(session_arc) = self.get_arc() else {
-            tracing::warn!("Cannot start tick sender — no self reference");
-            self.tick_sender_running.store(false, Ordering::Release);
-            return;
-        };
-
-        tokio::spawn(async move {
-            let mut interval = tokio::time::interval(std::time::Duration::from_millis(50)); // 20 tps
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-
-            loop {
-                interval.tick().await;
-
-                if session_arc.is_closed() || !session_arc.is_spawned() {
-                    break;
-                }
-
-                // Check if downstream (Java server) is connected
-                let has_downstream = session_arc.downstream.read().is_some();
-                if !has_downstream {
-                    break;
-                }
-
-                // Send position reminder every ~1 second (20 ticks)
-                // Ported from: Java Geyser's InputCache.shouldSendPositionReminder()
-                let counter = session_arc
-                    .position_reminder_counter
-                    .fetch_add(1, Ordering::Relaxed);
-                // Position reminders are NOT sent here. Position is only forwarded
-                // when the Bedrock client actually sends a MovePlayer packet, paired
-                // with a ClientTickEnd in the movement handler. This tick sender only
-                // provides idle-tick ClientTickEnd to keep the server's tick counter going.
-                let _ = counter; // suppress unused warning
-
-                // Always send ClientTickEnd — this is critical for Java server tick synchronization
-                session_arc.send_client_tick_end();
-            }
-
-            session_arc
-                .tick_sender_running
-                .store(false, Ordering::Release);
-            tracing::debug!("Tick sender stopped");
-        });
     }
 
     /// Check if logged into Java server
@@ -1933,40 +1724,6 @@ impl GeyserSession {
         self.sneaking.store(sneaking, Ordering::Release);
     }
 
-    /// Start sneaking, activating an available shield when no swing animation is active.
-    pub fn start_sneaking(&self, update_metadata: bool) {
-        if self.arm_animation_ticks() >= 3 {
-            self.attempt_to_block();
-        }
-        self.set_sneaking_state(true, update_metadata);
-    }
-
-    /// Stop sneaking and release an active shield block.
-    pub fn stop_sneaking(&self, update_metadata: bool) {
-        self.disable_blocking();
-        self.set_sneaking_state(false, update_metadata);
-    }
-
-    fn set_sneaking_state(&self, sneaking: bool, update_metadata: bool) {
-        self.set_sneaking(sneaking);
-        self.player_entity
-            .base()
-            .set_flag(EntityFlag::Sneaking, sneaking);
-        if update_metadata {
-            self.player_entity.update_bedrock_metadata(self);
-        }
-
-        if let Some(geyser_id) = self.mouseover_entity() {
-            let entity = self
-                .entity_cache()
-                .read()
-                .get_entity_by_geyser_id(geyser_id);
-            if let Some(entity) = entity {
-                entity.update_interactive_tag(self);
-            }
-        }
-    }
-
     /// Check if player is sprinting
     pub fn sprinting(&self) -> bool {
         self.sprinting.load(Ordering::Acquire)
@@ -2016,34 +1773,30 @@ impl GeyserSession {
 
     /// Set whether the player is in a client-predicted vehicle
     pub fn set_in_client_predicted_vehicle(&self, value: bool) {
-        self.in_client_predicted_vehicle
-            .store(value, Ordering::Release);
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            vehicle.set_client_predicted(value);
-        }
+        self.in_client_predicted_vehicle.store(value, Ordering::Release);
     }
 
-    /// Construct the Java `VehicleComponent` equivalent when the session player
-    /// becomes the rider of a live `ClientVehicle` entity.
-    pub fn mount_client_vehicle(
-        &self,
-        kind: VehicleKind,
-        geyser_id: u64,
-        position: crate::entity::Vec3f,
-        width: f32,
-        height: f32,
-    ) {
-        let mut controller = VehicleController::new(kind, geyser_id, position, width, height);
-        controller.set_client_predicted(self.in_client_predicted_vehicle());
-        *self.mounted_vehicle.write() = Some(controller);
+    /// The player got on a vehicle that moves on our side
+    pub fn mount_client_vehicle(&self, kind: VehicleKind, vehicle: &dyn Entity) {
+        *self.mounted_vehicle.write() = Some(VehicleController::for_entity(kind, vehicle));
     }
 
     /// Remove the mounted component after Java confirms the dismount.
-    pub fn dismount_client_vehicle(&self, geyser_id: u64) {
-        let mut mounted = self.mounted_vehicle.write();
-        if mounted.as_ref().is_some_and(|vehicle| vehicle.vehicle_geyser_id() == geyser_id) {
-            *mounted = None;
+    pub fn dismount_client_vehicle(&self, vehicle: &dyn Entity) {
+        if self.mounted_vehicle_id() != Some(vehicle.geyser_id()) {
+            return;
         }
+        let kind = self.mounted_vehicle_kind();
+        *self.mounted_vehicle.write() = None;
+        // Otherwise it stays in its dash animation
+        if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
+            vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
+            crate::entity::send_dirty_entity_data(self, vehicle);
+        }
+    }
+
+    pub fn mounted_vehicle_id(&self) -> Option<u64> {
+        self.mounted_vehicle.read().as_ref().map(VehicleController::vehicle_geyser_id)
     }
 
     pub fn mounted_vehicle_kind(&self) -> Option<VehicleKind> {
@@ -2051,10 +1804,7 @@ impl GeyserSession {
     }
 
     pub fn should_simulate_vehicle(&self, geyser_id: u64) -> bool {
-        self.mounted_vehicle
-            .read()
-            .as_ref()
-            .is_some_and(|vehicle| vehicle.vehicle_geyser_id() == geyser_id && vehicle.should_simulate_movement())
+        self.simulated_vehicle().is_some_and(|vehicle| vehicle.geyser_id() == geyser_id)
     }
 
     pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: crate::entity::Vec3f) {
@@ -2065,75 +1815,27 @@ impl GeyserSession {
         }
     }
 
-    /// Java's client-predicted boat/horse path. This is deliberately separate
-    /// from `VehicleController::tick`: Java lets Bedrock simulate these two
-    /// kinds and forwards its predicted position rather than simulating a
-    /// second, competing local physics step.
-    pub fn handle_client_predicted_vehicle_move(
-        &self,
-        geyser_id: u64,
-        position: crate::entity::Vec3f,
-        vehicle_rotation: (f32, f32),
-    ) -> bool {
-        let kind = match self.mounted_vehicle.read().as_ref() {
-            Some(vehicle) if vehicle.vehicle_geyser_id() == geyser_id && vehicle.kind().is_client_predicted() => vehicle.kind(),
-            _ => return false,
-        };
-        let Some(entity) = self.entity_cache().read().get_entity_by_geyser_id(geyser_id) else { return false; };
-        let base = entity.base();
-        base.set_position(position);
-        base.set_rotation(vehicle_rotation.1, vehicle_rotation.0, vehicle_rotation.1);
-        self.sync_client_vehicle_position(geyser_id, position);
-        let yaw = if kind == VehicleKind::Boat { vehicle_rotation.1 - 90.0 } else { vehicle_rotation.1 };
-        self.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, yaw, vehicle_rotation.0, base.is_on_ground());
-        true
-    }
-
     pub fn set_vehicle_input(&self, input: (f32, f32)) {
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.set_input(input);
         }
     }
 
-    pub fn set_vehicle_jump_strength(&self, strength: f32) {
+    /// Lets the vehicle jump with a charge of 0 to 100
+    pub fn jump_with_vehicle(&self, strength: i32) {
+        self.send_horse_jump(strength);
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            vehicle.set_jump_strength(strength);
+            vehicle.jump(strength);
         }
     }
 
-    /// Process the Java horse/nautilus jump charge and emit the matching
-    /// `START_HORSE_JUMP` command on release.
-    pub fn update_vehicle_jump_input(&self, holding_jump: bool) {
-        let jump_strength = self
-            .mounted_vehicle
-            .write()
-            .as_mut()
-            .and_then(|vehicle| vehicle.update_jump_input(holding_jump));
-        if let Some(strength) = jump_strength {
-            self.send_horse_jump(strength);
-        }
-    }
-
-    pub fn set_vehicle_effect(&self, geyser_id: u64, effect: VehicleEffect, amplifier: i32) {
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            if vehicle.vehicle_geyser_id() == geyser_id {
-                vehicle.set_effect(effect, amplifier);
-            }
-        }
-    }
-
-    pub fn remove_vehicle_effect(&self, geyser_id: u64, effect: VehicleEffect) {
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            if vehicle.vehicle_geyser_id() == geyser_id {
-                vehicle.remove_effect(effect);
-            }
-        }
-    }
-
-    pub fn set_vehicle_attribute(&self, geyser_id: u64, attribute: VehicleAttribute, value: f64) {
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            if vehicle.vehicle_geyser_id() == geyser_id {
-                vehicle.set_attribute(attribute, value);
+    /// Attributes and effects count from when the server sends them, which is mostly before the
+    /// player gets on the vehicle
+    pub fn change_vehicle_trait(&self, vehicle: &dyn Entity, change: VehicleTrait) {
+        vehicle.base().remember_vehicle_trait(change);
+        if let Some(mounted) = self.mounted_vehicle.write().as_mut() {
+            if mounted.vehicle_geyser_id() == vehicle.geyser_id() {
+                mounted.apply(change);
             }
         }
     }
@@ -2209,6 +1911,7 @@ impl GeyserSession {
     pub fn cancel_dismount_check(&self) {
         if let Some(abort_handle) = self.mount_vehicle_abort.write().take() {
             abort_handle.abort();
+            self.set_should_send_sneak(false);
         }
     }
 
@@ -2218,34 +1921,9 @@ impl GeyserSession {
     /// The right paddle turns when steering left or moving forward.
     /// The left paddle turns when steering right or moving forward.
     pub fn send_paddle_boat(&self, right_paddle: bool, left_paddle: bool) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPaddleBoatPacket;
-
-        let packet = ServerboundPaddleBoatPacket::new(right_paddle, left_paddle);
-        self.send_java(ServerboundPaddleBoatPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send player input packet to Java server
-    ///
-    /// Ported from: Java's InputCache.processInputs() which sends ServerboundPlayerInputPacket
-    ///
-    /// This packet is sent when the player's input state changes (movement, jump, sneak, sprint).
-    /// Used for vehicle steering and movement input.
-    pub fn send_player_input(
-        &self,
-        forward: bool,
-        backward: bool,
-        left: bool,
-        right: bool,
-        jump: bool,
-        shift: bool,
-        sprint: bool,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerInputPacket;
-
-        let packet = ServerboundPlayerInputPacket::new(
-            forward, backward, left, right, jump, shift, sprint,
-        );
-        self.send_java(ServerboundPlayerInputPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundPaddleBoatPacket::PACKET_ID, |buf| {
+            ServerboundPaddleBoatPacket::new(right_paddle, left_paddle).encode(buf);
+        });
     }
 
     /// Check if should send sneak packet to dismount
@@ -2615,7 +2293,7 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, AuthoritativeMovementMode, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
+            AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
         };
@@ -2685,7 +2363,6 @@ impl GeyserSession {
             experiments_previously_toggled: false,
             bonus_chest_enabled: false,
             starting_with_map: false,
-            trusting_players: true, // Match Java Geyser
             default_player_permission: StartGamePlayerPermission::Member,
             server_chunk_tick_range: 4,
             behavior_pack_locked: false,
@@ -2708,15 +2385,10 @@ impl GeyserSession {
             level_name: "Geyserite".to_string(),
             premium_world_template_id: "00000000-0000-0000-0000-000000000000".to_string(),
             trial: false,
-            authoritative_movement_mode: AuthoritativeMovementMode::Server,
             rewind_history_size: 0,
             server_authoritative_block_breaking: true,
             current_tick: -1, // Match Java Geyser
             enchantment_seed: 0,
-            block_palette_nbt: self
-                .block_mappings()
-                .map(|m| m.block_palette_nbt.clone())
-                .unwrap_or_default(),
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
@@ -2736,7 +2408,7 @@ impl GeyserSession {
             inventories_server_authoritative: true,
             server_engine: String::new(),
             block_registry_checksum: 0,
-            world_template_id: [0u8; 16],
+            world_template_id: uuid::Uuid::nil(),
             client_side_generation_enabled: false,
             emote_chat_muted: false,
             // Our palettes and block packets carry runtime IDs, not hashes of the block states.
@@ -2922,7 +2594,7 @@ impl GeyserSession {
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
             CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemRegistryPacket, ItemVersion,
+            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
@@ -2943,7 +2615,7 @@ impl GeyserSession {
                 identifier: state.name.clone(),
                 runtime_id: state.id as i16,
                 component_based: state.component_based,
-                version: ItemVersion::from_ordinal(state.version),
+                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
                 component_data: state.components.clone(),
             })
             .collect();
@@ -2953,22 +2625,12 @@ impl GeyserSession {
                     .custom_item_registry()
                     .registered_for_protocol(self.protocol_version())
                     .into_iter()
-                    .map(|registered| ItemDefinition {
-                        identifier: registered.bedrock_identifier.to_string(),
-                        runtime_id: registered.runtime_id as i16,
-                        component_based: true,
-                        version: ItemVersion::DataDriven,
-                        component_data: crate::registry::populator::custom_item::CustomItemRegistry::bedrock_component_data(&registered, self.protocol_version()),
-                    }),
+                    .map(|registered| registered.bedrock_definition(self.protocol_version())),
             );
         }
-        // v2168's current client calls the ID-162 item-definition payload
-        // ItemRegistry and holds login state until it consumes it after StartGame.
-        if self.protocol_version() >= 2168 {
-            self.send_packet(&ItemRegistryPacket::with_items(item_definitions));
-        } else {
-            self.send_packet(&ItemComponentPacket::with_items(item_definitions));
-        }
+        let block_items = self.item_mappings().custom_block_items().items.values();
+        item_definitions.extend(block_items.map(|item| item.definition.clone()));
+        self.send_packet(&ItemComponentPacket { items: item_definitions });
         tracing::info!(
             "Sent current item registry with {} item definitions",
             bedrock_items.len()
@@ -3075,118 +2737,6 @@ impl GeyserSession {
         self.send_packet(&creative_content);
 
         tracing::debug!("Sent init packets: ItemComponent, BiomeDefinitionList, AvailableEntityIdentifiers, CameraPresets, CreativeContent");
-    }
-
-    /// Send adventure settings to the Bedrock client
-    ///
-    /// Based on Java's GeyserSession.sendAdventureSettings() method.
-    /// Sends UpdateAdventureSettingsPacket and UpdateAbilitiesPacket.
-    pub fn send_adventure_settings(&self) {
-        use bedrock_protocol_rs::packet::{
-            Ability, AbilityCommandPermission, AbilityLayer, AbilityLayerType,
-            AbilityPlayerPermission, UpdateAbilitiesPacket, UpdateAdventureSettingsPacket,
-        };
-
-        let game_mode = self.game_mode();
-        let op_level = self.op_permission_level();
-
-        // Set command permission if OP permission level is high enough
-        let command_permission = if op_level >= 2 {
-            AbilityCommandPermission::GameDirectors
-        } else {
-            AbilityCommandPermission::Any
-        };
-
-        // Required to make command blocks destroyable
-        let player_permission = if op_level >= 2 {
-            AbilityPlayerPermission::Operator
-        } else {
-            AbilityPlayerPermission::Member
-        };
-
-        // Update the noClip and worldImmutable values based on the current gamemode
-        let spectator = game_mode == 3; // SPECTATOR
-        let world_immutable = game_mode == 2 || spectator; // ADVENTURE or SPECTATOR
-
-        // Send UpdateAdventureSettingsPacket
-        let adventure_settings = UpdateAdventureSettingsPacket::new()
-            .with_immutable_world(world_immutable)
-            .with_auto_jump(true);
-        self.send_packet(&adventure_settings);
-
-        // Get speeds, with workaround for zero walkspeed (causes issues since 1.19.10)
-        let fly_speed = self.fly_speed();
-        let walk_speed = {
-            let ws = self.walk_speed();
-            if ws == 0.0 {
-                0.01
-            } else {
-                ws
-            }
-        };
-
-        // Create base ability layer
-        let mut base_layer = AbilityLayer::new(AbilityLayerType::Base);
-        base_layer.fly_speed = fly_speed;
-        base_layer.walk_speed = walk_speed;
-
-        // Default abilities everyone gets
-        base_layer.set_ability(Ability::Build, true, true);
-        base_layer.set_ability(Ability::Mine, true, true);
-        base_layer.set_ability(Ability::DoorsAndSwitches, true, true);
-        base_layer.set_ability(Ability::OpenContainers, true, true);
-        base_layer.set_ability(Ability::AttackPlayers, true, false);
-        base_layer.set_ability(Ability::AttackMobs, true, false);
-        base_layer.set_ability(Ability::FlySpeed, true, false);
-        base_layer.set_ability(Ability::WalkSpeed, true, false);
-
-        if self.can_fly() {
-            base_layer.set_ability(Ability::MayFly, true, true);
-        }
-
-        if game_mode == 1 {
-            // Creative
-            base_layer.set_ability(Ability::Instabuild, true, true);
-        }
-
-        if op_level >= 2 {
-            base_layer.set_ability(Ability::OperatorCommands, true, true);
-        }
-
-        if self.flying() || spectator {
-            base_layer.set_ability(Ability::Flying, true, true);
-        }
-
-        let mut update_abilities = UpdateAbilitiesPacket::new(self.geyser_id() as i64)
-            .with_player_permission(player_permission)
-            .with_command_permission(command_permission)
-            .add_layer(base_layer);
-
-        // Add spectator layer if needed
-        if spectator {
-            let mut spectator_layer = AbilityLayer::new(AbilityLayerType::Spectator);
-            spectator_layer.set_ability(Ability::Build, true, false);
-            spectator_layer.set_ability(Ability::Mine, true, false);
-            spectator_layer.set_ability(Ability::DoorsAndSwitches, true, false);
-            spectator_layer.set_ability(Ability::OpenContainers, true, false);
-            spectator_layer.set_ability(Ability::AttackPlayers, true, false);
-            spectator_layer.set_ability(Ability::AttackMobs, true, false);
-            spectator_layer.set_ability(Ability::Invulnerable, true, true);
-            spectator_layer.set_ability(Ability::Flying, true, true);
-            spectator_layer.set_ability(Ability::MayFly, true, false);
-            spectator_layer.set_ability(Ability::Instabuild, true, false);
-            spectator_layer.set_ability(Ability::NoClip, true, true);
-
-            update_abilities = update_abilities.add_layer(spectator_layer);
-        }
-
-        self.send_packet(&update_abilities);
-        tracing::debug!(
-            "Sent adventure settings (game_mode: {}, can_fly: {}, flying: {})",
-            game_mode,
-            self.can_fly(),
-            self.flying()
-        );
     }
 
     /// Send Java client settings to the server
@@ -3321,16 +2871,8 @@ impl GeyserSession {
     }
 
     /// Get access to the boss bar cache
-    pub fn boss_bar_cache(&self) -> &RwLock<BossBarCache> {
+    pub fn boss_bar_cache(&self) -> &BossBarCache {
         &self.boss_bar_cache
-    }
-
-    /// Update all boss bars (resend to client)
-    ///
-    /// Called after dimension change, respawn, or player initialization (Bedrock 1.18+ workaround).
-    /// Based on Java's EntityCache.updateBossBars()
-    pub fn update_boss_bars(&self) {
-        self.boss_bar_cache.read().update_all(self);
     }
 
     /// The objectives and teams of the Java server. Updates of a session wait for each other here.
@@ -3375,7 +2917,7 @@ impl GeyserSession {
     ///
     /// Based on Java's `getBookEditCache()` method.
     /// Used to rate-limit book edit packets to avoid server kicks.
-    pub fn book_edit_cache(&self) -> &RwLock<BookEditCache> {
+    pub fn book_edit_cache(&self) -> &BookEditCache {
         &self.book_edit_cache
     }
 
@@ -3450,16 +2992,12 @@ impl GeyserSession {
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
     /// This should be called from various places (move, equipment change, inventory transaction).
     pub fn check_book_edit_for_send(&self) {
-        use super::cache::PendingBookEdit;
+        self.book_edit_cache.check_for_send(self);
+    }
 
-        let pending = {
-            let mut cache = self.book_edit_cache.write();
-            cache.try_take_packet()
-        };
-
-        if let Some(PendingBookEdit { slot, pages, title }) = pending {
-            self.send_edit_book(slot, pages, title);
-        }
+    #[cfg(test)]
+    pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
+        self.item_mappings.insert(self.protocol_version(), mappings);
     }
 
     /// Get the item mappings for translating between Java and Bedrock items
@@ -3507,29 +3045,6 @@ impl GeyserSession {
     /// The player entity has Geyser ID 1 and represents the Bedrock client's player.
     pub fn player_entity(&self) -> &SessionPlayerEntity {
         &self.player_entity
-    }
-
-    /// Get the player's current eye height, based on their pose.
-    ///
-    /// Ported from: `GeyserSession.getEyeHeight()`. Java caches the player's `Pose` on the
-    /// session and derives eye height from that cached enum; this crate has no such cache, so
-    /// eye height is instead computed directly from the same underlying entity flags Java's
-    /// pose-setting logic derives `Pose` from (sneaking/swimming-or-gliding/sleeping).
-    ///
-    /// Java's `Pose.SPIN_ATTACK` (trident Riptide spin attack) is not covered - this crate does
-    /// not yet track that transient player state, and a player mid-spin-attack cannot initiate
-    /// block breaking in the first place, so the omission has no observable effect here.
-    pub fn eye_height(&self) -> f32 {
-        let base = self.player_entity.base();
-        if base.get_flag(EntityFlag::Sneaking) {
-            1.27
-        } else if base.get_flag(EntityFlag::Swimming) || base.get_flag(EntityFlag::Gliding) {
-            0.4
-        } else if base.get_flag(EntityFlag::Sleeping) {
-            0.2
-        } else {
-            crate::entity::player::PLAYER_OFFSET
-        }
     }
 
     /// Returns whether the session player's fishing bobber is currently cast.
@@ -3731,37 +3246,21 @@ impl GeyserSession {
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
         // Determine if game should update (not frozen, or has step ticks)
-        let game_should_update = if self.ticking_frozen.load(Ordering::Acquire) {
-            let step_ticks = self.step_ticks.load(Ordering::Acquire);
-            if step_ticks <= 0 {
-                false
-            } else {
-                // Decrement step ticks
-                self.step_ticks.fetch_sub(1, Ordering::AcqRel);
-                true
-            }
-        } else {
-            true
-        };
+        let stepping = self.step_ticks.load(Ordering::Acquire) > 0;
+        if stepping {
+            self.step_ticks.fetch_sub(1, Ordering::AcqRel);
+        }
+        let game_should_update = stepping || !self.ticking_frozen.load(Ordering::Acquire);
 
-        // Tick piston arms (always, regardless of frozen state). Java's
-        // PistonCache updates the PistonArm block entity each movement tick;
-        // take a snapshot so network emission never holds the cache lock.
-        let (active_pistons, final_pistons) = {
-            let mut piston_cache = self.piston_cache.write();
-            piston_cache.tick();
-            let final_pistons = piston_cache.take_final_blocks_to_place();
-            (piston_cache.active_pistons(), final_pistons)
-        };
-        for piston in &active_pistons {
-            crate::translator::protocol::java::block_event::send_piston_block_entity(self, piston);
-        }
-        for piston in &final_pistons {
-            crate::translator::protocol::java::block_event::place_final_piston_blocks(self, piston);
-        }
+        crate::translator::level::block::entity::piston::tick_pistons(self);
 
         // Tick world border resize animation (always)
         self.world_border.tick();
+        self.world_border.show(self);
+
+        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
+            vehicle.tick(self);
+        }
 
         // Tick all tickable entities (draw_tick always, tick only if game_should_update)
         // The entities may lock the cache themselves, for example to remove themselves
@@ -3774,14 +3273,6 @@ impl GeyserSession {
             }
         }
 
-        // Java's concrete client-vehicle entity ticks run once every session
-        // game tick. The generic Rust spawn path stores the same component here.
-        if game_should_update {
-            if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-                vehicle.tick(self);
-            }
-        }
-
         // Keep the spectator camera tracking its target.
         //
         // Ported from: the `EntitySpectateHelper.tick(this);` call in Java's
@@ -3789,10 +3280,7 @@ impl GeyserSession {
         // spectating entities on Bedrock").
         crate::entity::spectate::EntitySpectateHelper::tick(self);
 
-        // Tick arm animation
-        if game_should_update {
-            self.tick_arm_animation();
-        }
+        self.tick_arm_animation();
 
         // Tick bundle cache
         let current_tick = self.ticks() as i64;
@@ -3839,11 +3327,21 @@ impl GeyserSession {
         let tick_rate = tick_rate.clamp(1.0, 10000.0);
         *self.tick_rate.write() = tick_rate;
         self.ticking_frozen.store(frozen, Ordering::Release);
-        tracing::debug!(
-            "Updated ticking state: tick_rate={}, frozen={}",
-            tick_rate,
-            frozen
-        );
+        self.tick_rate_changed.notify_one();
+    }
+
+    /// Ticks the session as often as the server ticks, until the session is closed
+    pub async fn run_ticks(&self) {
+        let mut next = tokio::time::Instant::now();
+        while !self.is_closed() {
+            tokio::select! {
+                _ = tokio::time::sleep_until(next) => self.tick(),
+                // A new rate counts at once, not after the tick of the old one
+                _ = self.tick_rate_changed.notified() => next = tokio::time::Instant::now(),
+            }
+            let period = Duration::from_secs_f32(1.0 / self.tick_rate());
+            next = (next + period).max(tokio::time::Instant::now());
+        }
     }
 
     /// Set the number of step ticks
@@ -3930,13 +3428,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::Tip,
-            needs_translation: false,
-            source_name: String::new(),
             message: format!("geyseropt:{key}:{value}"),
-            parameters: vec![],
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -3998,35 +3491,6 @@ impl GeyserSession {
             .store(self.ticks(), Ordering::Release);
     }
 
-    /// Get the arm animation ticks remaining
-    ///
-    /// Based on Java's GeyserSession.getArmAnimationTicks() method.
-    /// Returns 0 if no arm animation is in progress.
-    pub fn arm_animation_ticks(&self) -> u32 {
-        self.arm_animation_ticks.load(Ordering::Acquire)
-    }
-
-    /// Activate arm animation ticking
-    ///
-    /// Based on Java's GeyserSession.activateArmAnimationTicking() method.
-    /// Resets arm animation ticks to 0, preventing immediate re-swings.
-    /// This prevents packet limiters from kicking players who swing rapidly.
-    pub fn activate_arm_animation_ticking(&self) {
-        self.arm_animation_ticks.store(0, Ordering::Release);
-    }
-
-    /// Tick arm animation
-    ///
-    /// Called each tick to restore arm animation capability.
-    /// Increments arm_animation_ticks back towards allowing swings.
-    pub fn tick_arm_animation(&self) {
-        let current = self.arm_animation_ticks.load(Ordering::Acquire);
-        if current < 3 {
-            self.arm_animation_ticks
-                .store(current + 1, Ordering::Release);
-        }
-    }
-
     /// Increment and return the block break sequence number
     ///
     /// Used for ServerboundPlayerActionPacket sequence field.
@@ -4035,71 +3499,62 @@ impl GeyserSession {
         self.block_break_sequence.fetch_add(1, Ordering::AcqRel)
     }
 
-    /// Send leave bed packet to Java server
-    ///
-    /// Sends ServerboundPlayerCommandPacket with LEAVE_BED action.
-    /// Called when player wakes up from a bed.
-    pub fn send_leave_bed(&self) {
-        use geyserite_protocol_java::packets::serverbound::{
-            PlayerState, ServerboundPlayerCommandPacket,
-        };
-
-        let entity_id = self.player_entity().base().entity_id();
-        let packet =
-            ServerboundPlayerCommandPacket::new(entity_id, PlayerState::LeaveBed);
-        self.send_java(ServerboundPlayerCommandPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     // ==================== Form System ====================
-
-    /// Get the next form ID and increment counter
-    ///
-    /// Based on Java's FormCache.addForm() which returns form ID.
-    /// Form IDs are used to track form submissions and responses.
-    pub fn next_form_id(&self) -> u32 {
-        self.form_id_counter.fetch_add(1, Ordering::AcqRel)
-    }
 
     /// Get the form cache
     pub fn form_cache(&self) -> &FormCache {
         &self.form_cache
     }
 
-    /// Resend all queued forms
+    /// Shows the forms that were waiting for the client.
     ///
-    /// Based on Java's FormCache.resendAllForms().
-    /// Called after player initialization (Bedrock 1.18+ workaround) to ensure
-    /// forms are properly displayed after the client finishes loading.
+    /// Ported from: `FormCache.resendAllForms()`
     pub fn resend_all_forms(&self) {
         use bedrock_protocol_rs::packet::ModalFormRequestPacket;
 
-        let forms_to_resend = self.form_cache.get_forms_to_resend();
-        for (form_id, form_json) in forms_to_resend {
-            let packet = ModalFormRequestPacket::new(form_id, form_json);
-            self.send_packet(&packet);
-            self.form_cache.mark_sent(form_id);
+        for (form_id, form_type, form_json) in self.form_cache.forms_to_send() {
+            self.send_packet(&ModalFormRequestPacket::new(form_id, form_json));
+            if form_type == super::cache::FormType::Simple {
+                self.load_form_images();
+            }
         }
     }
 
-    /// Close all open forms
-    ///
-    /// Based on Java's FormCache.closeForms() updated in 15a7df7ea.
-    /// Copies forms, clears the cache, sends close packet, then handles
-    /// each form's response with empty data (cancelled).
+    /// The client only loads the images of a form when something else on the screen changes.
+    fn load_form_images(&self) {
+        use bedrock_protocol_rs::packet::UpdateAttributesPacket;
+
+        const DELAY: std::time::Duration = std::time::Duration::from_millis(500);
+        /// Any number, but negative: the client answers with another one then.
+        const TIMESTAMP: i64 = -1234567890;
+
+        self.schedule_in_event_loop(DELAY, |session| {
+            let answered = Arc::downgrade(&session);
+            session.send_network_latency_stack_packet(TIMESTAMP, false, move || {
+                let Some(session) = answered.upgrade() else { return };
+                session.schedule_in_event_loop(DELAY, |session| {
+                    let player = session.player_entity();
+                    let mut packet = UpdateAttributesPacket::new(player.geyser_id());
+                    packet.attributes.push(player.experience_level_attribute());
+                    session.send_packet(&packet);
+                });
+            });
+        });
+    }
+
+    /// Ported from: `FormCache.closeForms()`
     pub fn close_forms(&self) {
         use bedrock_protocol_rs::packet::ClientboundCloseFormPacket;
 
-        if !self.form_cache.has_form_open() {
+        let forms = self.form_cache.take_forms();
+        if forms.is_empty() {
             return;
         }
-
-        // Drain all forms - handles them with cancelled response
-        // This copies forms out and clears the cache atomically
-        self.form_cache.close_all_forms();
-
-        // Send close packet to client
-        let close_packet = ClientboundCloseFormPacket::new();
-        self.send_packet(&close_packet);
+        // Before the handlers run, as they may already show the next form
+        self.send_packet(&ClientboundCloseFormPacket::new());
+        for form in forms {
+            form.close();
+        }
     }
 
     /// Send a simple form (list of buttons) to the client
@@ -4109,6 +3564,38 @@ impl GeyserSession {
     /// Returns the form ID that can be used to track the response.
     pub fn send_simple_form(&self, title: &str, content: &str, buttons: &[FormButton]) -> u32 {
         self.send_simple_form_with_handler(title, content, buttons, None)
+    }
+
+    /// Shows a form with buttons. `on_response` gets the one that the player clicked, or none if
+    /// they closed the form.
+    pub fn send_button_form(
+        &self,
+        title: &str,
+        content: &str,
+        buttons: &[FormButton],
+        on_response: impl Fn(&GeyserSession, Option<usize>) + Send + Sync + 'static,
+    ) {
+        use super::cache::FormResponse;
+
+        // The session has the form, so the form must not keep the session
+        let session = self.self_ref.read().clone();
+        let count = buttons.len();
+        let handler = move |response| {
+            let Some(session) = session.as_ref().and_then(|session| session.upgrade()) else {
+                return;
+            };
+            match response {
+                FormResponse::Cancelled => on_response(&session, None),
+                FormResponse::SimpleButton(button) => {
+                    let button = usize::try_from(button).ok().filter(|button| *button < count);
+                    if button.is_some() {
+                        on_response(&session, button);
+                    }
+                }
+                FormResponse::CustomData(_) | FormResponse::ModalChoice(_) => {}
+            }
+        };
+        self.send_simple_form_with_handler(title, content, buttons, Some(Box::new(handler)));
     }
 
     /// Send a simple form owned by a Java dialog without closing that dialog first.
@@ -4505,22 +3992,31 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with UPDATE action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_update(&self, tracking_id: i32, pos: &super::cache::LodestonePos) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
         // Convert Java dimension to Bedrock dimension ID
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
         // Build the NBT tag with position data
-        let tag = PositionTrackingDBServerBroadcastPacket::build_position_tag(
+        let tag = nbtx::Value::Compound(std::collections::HashMap::from([
+            ("dim".to_string(), nbtx::Value::Int(bedrock_dim)),
+            ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
+            ("version".to_string(), nbtx::Value::Byte(1)),
+            ("status".to_string(), nbtx::Value::Byte(0)),
+            ("pos".to_string(), nbtx::Value::List([pos.x, pos.y, pos.z].map(nbtx::Value::Int).to_vec())),
+        ]));
+        let tag = match nbtx::to_net_bytes(&tag) {
+            Ok(tag) => tag,
+            Err(error) => {
+                tracing::error!("Failed to write the position of a lodestone: {error}");
+                return;
+            }
+        };
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::Update,
             tracking_id,
-            bedrock_dim,
-            pos.x,
-            pos.y,
-            pos.z,
-        );
-
-        let packet = PositionTrackingDBServerBroadcastPacket::new_update(tracking_id, tag);
-        self.send_packet(&packet);
+            tag,
+        });
 
         tracing::debug!(
             "Sent lodestone update: id={}, pos=({}, {}, {}) in {} (bedrock_dim={})",
@@ -4538,10 +4034,13 @@ impl GeyserSession {
     /// Sends PositionTrackingDBServerBroadcastPacket with NOT_FOUND action.
     /// Based on Java's BedrockPositionTrackingDBClientRequestTranslator.
     pub fn send_lodestone_not_found(&self, tracking_id: i32) {
-        use bedrock_protocol_rs::packet::PositionTrackingDBServerBroadcastPacket;
+        use bedrock_protocol_rs::packet::{BroadcastAction, PositionTrackingDBServerBroadcastPacket};
 
-        let packet = PositionTrackingDBServerBroadcastPacket::new_not_found(tracking_id);
-        self.send_packet(&packet);
+        self.send_packet(&PositionTrackingDBServerBroadcastPacket {
+            action: BroadcastAction::NotFound,
+            tracking_id,
+            tag: Vec::new(),
+        });
 
         tracing::debug!("Sent lodestone not found: id={}", tracking_id);
     }
@@ -4570,13 +4069,8 @@ impl GeyserSession {
 
         let packet = TextPacket {
             text_type: TextType::System,
-            needs_translation: false,
-            source_name: String::new(),
             message: message.to_string(),
-            parameters: Vec::new(),
-            xuid: String::new(),
-            platform_chat_id: String::new(),
-            filtered_message: String::new(),
+            ..Default::default()
         };
         self.send_packet(&packet);
     }
@@ -4669,327 +4163,59 @@ impl GeyserSession {
         self.send_java_in_any_state(ServerboundCookieResponsePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
-    /// Send teleport confirmation to the Java server
+    /// Accepts a teleport of the Java server. It expects the position to be sent back as a movement.
     ///
-    /// Based on Java's ServerboundAcceptTeleportationPacket.
-    pub fn send_teleport_confirmation(&self, teleport_id: i32) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
-
-        let packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
-        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send teleport acceptance to the Java server (AcceptTeleportation only).
-    ///
-    /// Ported from: JavaPlayerPositionTranslator.acceptTeleport()
-    ///
-    /// Only sends AcceptTeleportation — NOT the MovePlayerPosRot echo.
-    /// The Java server clears `awaitingTeleport` on AcceptTeleportation, then waits
-    /// for the first movement packet to match `awaitingPositionFromClient` before
-    /// entering normal movement processing. The Bedrock client's confirming movement
-    /// (forwarded by confirm_teleport) serves as this position echo.
-    ///
-    /// This matches vanilla client behavior: AcceptTeleportation → movement at teleport pos.
-    pub fn send_teleport_acceptance(
-        &self,
-        teleport_id: i32,
-        x: f64,
-        y: f64,
-        z: f64,
-        yaw: f32,
-        pitch: f32,
-    ) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            // Send AcceptTeleportation
-            let accept_packet = ServerboundAcceptTeleportationPacket::new(teleport_id);
-            let mut buf = BytesMut::new();
-            accept_packet.encode(&mut buf);
-            let raw = RawPacket::new(
-                ServerboundAcceptTeleportationPacket::PACKET_ID,
-                buf.freeze(),
-            );
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send AcceptTeleportation: {}", e);
-                return;
-            }
-
-            tracing::debug!(
-                "[TELEPORT] Accepted id={} pos=({:.2}, {:.2}, {:.2})",
-                teleport_id,
-                x,
-                y,
-                z
-            );
-        } else {
-            tracing::warn!("Cannot send teleport acceptance - not connected to Java server");
-        }
-        // Drop the lock before sending position to avoid deadlock
-        drop(downstream);
-
-        // Send position echo immediately — Java Geyser sends BOTH AcceptTeleportation
-        // AND MovePlayerPosRot at once. The server needs the position echo to properly
-        // update lastGoodX/Y/Z and resume normal movement processing.
-        // Ported from: JavaPlayerPositionTranslator.acceptTeleport() — onGround=false, horizontalCollision=false
-        self.send_position_rotation(x, y, z, yaw, pitch, false);
-        // Send ClientTickEnd after the echo to close the "tick" containing the echo.
-        // This ensures the Paper server processes the echo as a complete tick before
-        // receiving the first forwarded movement in a new tick. Without this, both the
-        // echo and the first movement end up in the same server tick, which can cause
-        // movement validation failures.
-        self.send_client_tick_end();
-    }
-
-    /// Set a pending teleport that must be confirmed by the Bedrock client.
-    ///
-    /// Ported from: Java's `session.setUnconfirmedTeleport(new TeleportCache(...))`
-    /// While a teleport is pending, all client movement is blocked (not forwarded to Java).
-    pub fn set_unconfirmed_teleport(&self, cache: Option<TeleportCache>) {
-        *self.unconfirmed_teleport.write() = cache;
-    }
-
-    /// Compute the Java f64 position for a Bedrock movement at the given eye-level position.
-    ///
-    /// Each Bedrock float is converted through its shortest decimal representation before
-    /// becoming an f64. A direct cast preserves the f32's binary approximation instead and
-    /// can leave the player fractionally inside a wall.
-    ///
-    /// `bedrock_eye_pos` is the Bedrock client's eye-level position (f32).
-    /// `entity_offset` is the exact eye-to-feet offset sent by Bedrock.
-    /// Returns (x, y, z) at Java feet level in f64.
-    pub fn compute_java_position(
-        &self,
-        bedrock_eye_pos: (f32, f32, f32),
-        entity_offset: f32,
-    ) -> (f64, f64, f64) {
-        let x = decimal_f32_as_f64(bedrock_eye_pos.0);
-        let y = decimal_f32_as_f64(bedrock_eye_pos.1);
-        let z = decimal_f32_as_f64(bedrock_eye_pos.2);
-        let offset = decimal_f32_as_f64(entity_offset);
-        (x, y - offset, z)
-    }
-
-    /// Check if there's a pending teleport. If so, try to confirm it with the given
-    /// Bedrock client position. Returns true if movement should be BLOCKED.
-    ///
-    /// When the Bedrock client reaches the teleport position (within tolerance), this
-    /// sends a MovePlayerPosRot at the EXACT teleport position to Java. This serves as
-    /// the position echo that clears the server's `awaitingPositionFromClient`. The
-    /// confirming movement is consumed (blocked) so the next Bedrock movement becomes
-    /// the first "real" movement after teleport.
-    ///
-    /// Ported from: Java's `BedrockMovePlayerTranslator` check + `session.confirmTeleport()`
-    pub fn confirm_teleport(&self, bedrock_pos: (f32, f32, f32)) -> bool {
-        let mut teleport = self.unconfirmed_teleport.write();
-        if let Some(ref mut cache) = *teleport {
-            if cache.can_confirm(bedrock_pos) {
-                // Position matches — teleport confirmed by Bedrock client.
-                // The position echo was already sent immediately in send_teleport_acceptance(),
-                // so we just clear the cache.
-                let id = cache.teleport_confirm_id;
-
-                tracing::info!(
-                    "[TELEPORT] Confirmed id={} — client at ({:.2}, {:.2}, {:.2}) matches target",
-                    id,
-                    bedrock_pos.0,
-                    bedrock_pos.1,
-                    bedrock_pos.2,
-                );
-
-                // Clear the pending teleport
-                *teleport = None;
-                drop(teleport);
-
-                return true; // Consume this movement — next one will be forwarded normally
-            }
-
-            // Position doesn't match yet — block movement
-            if cache.unconfirmed_for == 0 {
-                tracing::info!(
-                    "[TELEPORT] Blocking movement — client at ({:.2}, {:.2}, {:.2}), teleport target ({:.2}, {:.2}, {:.2}), delta=({:.3}, {:.3}, {:.3})",
-                    bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
-                    cache.adjusted_position.0, cache.adjusted_position.1, cache.adjusted_position.2,
-                    (bedrock_pos.0 - cache.adjusted_position.0).abs(),
-                    (bedrock_pos.1 - cache.adjusted_position.1).abs(),
-                    (bedrock_pos.2 - cache.adjusted_position.2).abs()
-                );
-            }
-            if cache.increment_and_should_resend() {
-                tracing::info!(
-                    "[TELEPORT] Resending id={} to Bedrock — client still at ({:.2}, {:.2}, {:.2}), target ({:.2}, {:.2}, {:.2})",
-                    cache.teleport_confirm_id,
-                    bedrock_pos.0, bedrock_pos.1, bedrock_pos.2,
-                    cache.adjusted_position.0, cache.adjusted_position.1, cache.adjusted_position.2
-                );
-                let pos = cache.adjusted_position;
-                let pitch = cache.pitch;
-                let yaw = cache.yaw;
-                let velocity = cache.velocity;
-                let teleport_type = cache.teleport_type;
-                drop(teleport);
-                self.resend_teleport_to_bedrock(pos, pitch, yaw);
-                if teleport_type == TeleportType::KeepVelocity {
-                    use bedrock_protocol_rs::packet::SetEntityMotionPacket;
-                    use bedrock_protocol_rs::types::Vector3f;
-
-                    self.send_packet(&SetEntityMotionPacket::new(
-                        self.player_entity().geyser_id(),
-                        Vector3f::new(velocity.0, velocity.1, velocity.2),
-                    ));
-                }
-            }
-            return true; // Block movement
-        }
-        false // No pending teleport — allow movement
-    }
-
-    /// Resend a teleport to the Bedrock client (when it hasn't confirmed yet)
-    fn resend_teleport_to_bedrock(&self, pos: (f32, f32, f32), pitch: f32, yaw: f32) {
-        use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
-        use bedrock_protocol_rs::types::Vector3f;
-
-        let entity = self.player_entity();
-        let move_packet = MovePlayerPacket {
-            runtime_entity_id: entity.geyser_id(),
-            position: Vector3f::new(pos.0, pos.1, pos.2),
-            rotation: Vector3f::new(pitch, yaw, yaw),
-            mode: MoveMode::Teleport,
-            on_ground: entity.base().is_on_ground(),
-            riding_runtime_entity_id: 0,
-            teleportation_cause: TeleportationCause::Unknown,
-            entity_type: 0,
-            tick: 0,
-        };
-        self.send_packet(&move_packet);
+    /// Ported from: `JavaPlayerPositionTranslator.acceptTeleport`
+    pub fn accept_teleport(&self, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
+        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| {
+            ServerboundAcceptTeleportationPacket::new(id).encode(buf);
+        });
+        self.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
+            ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false).encode(buf);
+        });
     }
 
     /// Send chunk batch received acknowledgement to the Java server
     ///
     /// Based on Java's ServerboundChunkBatchReceivedPacket.
     pub fn send_chunk_batch_received(&self, chunks_per_tick: f32) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundChunkBatchReceivedPacket;
 
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundChunkBatchReceivedPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send chunk batch received: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send chunk batch received - not connected to Java server");
-        }
+        let packet = ServerboundChunkBatchReceivedPacket::new(chunks_per_tick);
+        self.send_java(ServerboundChunkBatchReceivedPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
-    /// Send player loaded acknowledgement to the Java server
-    ///
-    /// Based on Java's ServerboundPlayerLoadedPacket.
-    /// This is an empty packet sent after respawn/dimension change to tell
-    /// the server the client is ready for world data.
+    /// Tells the Java server that the client is ready for world data, after a respawn or dimension
+    /// change
     pub fn send_player_loaded(&self) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerLoadedPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundPlayerLoadedPacket::new();
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundPlayerLoadedPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send player loaded: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send player loaded - not connected to Java server");
-        }
+        self.send_java(ServerboundPlayerLoadedPacket::PACKET_ID, |buf| {
+            ServerboundPlayerLoadedPacket::new().encode(buf);
+        });
     }
 
-    /// Send a player command to the Java server
-    ///
-    /// Based on Java's ServerboundPlayerCommandPacket.
-    /// Used for sneaking, sprinting, leaving bed, etc.
-    pub fn send_player_command(
-        &self,
-        action: geyserite_protocol_java::packets::serverbound::PlayerState,
-    ) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerCommandPacket;
-
-        let downstream = self.downstream.read();
-        let entity_id = self.player_entity().entity_id();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundPlayerCommandPacket::new(entity_id, action);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send player command: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send player command - not connected to Java server");
-        }
+    /// Send a player command to the Java server, like sprinting or leaving a bed
+    pub fn send_player_command(&self, action: PlayerState) {
+        self.send_java(ServerboundPlayerCommandPacket::PACKET_ID, |buf| {
+            ServerboundPlayerCommandPacket::new(self.player_entity().entity_id(), action).encode(buf);
+        });
     }
 
-    fn send_horse_jump(&self, strength: i32) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::{PlayerState, ServerboundPlayerCommandPacket};
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundPlayerCommandPacket::with_data(
-                self.player_entity().entity_id(), PlayerState::StartHorseJump, strength,
-            );
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundPlayerCommandPacket::PACKET_ID, buf.freeze());
-            if let Err(error) = ds.send_packet(&raw) {
-                tracing::error!(%error, "Failed to send horse jump");
-            }
-        }
-    }
-
-    /// Send start sprinting command
-    pub fn send_player_command_start_sprinting(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartSprinting);
-    }
-
-    /// Send stop sprinting command
-    pub fn send_player_command_stop_sprinting(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StopSprinting);
-    }
-
-
-
-    /// Send start elytra flying command
-    pub fn send_player_command_start_elytra(&self) {
-        use geyserite_protocol_java::packets::serverbound::PlayerState;
-        self.send_player_command(PlayerState::StartElytraFlying);
+    /// Tells the Java server how strong a horse or nautilus jumps, 0 to 100
+    pub fn send_horse_jump(&self, strength: i32) {
+        self.send_java(ServerboundPlayerCommandPacket::PACKET_ID, |buf| {
+            ServerboundPlayerCommandPacket::with_data(
+                self.player_entity().entity_id(),
+                PlayerState::StartHorseJump,
+                strength,
+            ).encode(buf);
+        });
     }
 
     /// Send player abilities packet with flying state
     pub fn send_player_abilities_flying(&self, flying: bool) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerAbilitiesPacket;
-
-        let packet = ServerboundPlayerAbilitiesPacket::new(flying);
-        self.send_java(ServerboundPlayerAbilitiesPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send a swing arm packet (attack animation)
-    pub fn send_swing_arm(&self) {
-        self.send_swing_hand(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
+        self.send_java(ServerboundPlayerAbilitiesPacket::PACKET_ID, |buf| {
+            ServerboundPlayerAbilitiesPacket::new(flying).encode(buf);
+        });
     }
 
     /// Send a swing packet for the specified hand.
@@ -4998,10 +4224,9 @@ impl GeyserSession {
     /// interaction loop explicitly emits an off-hand swing after an off-hand
     /// `InteractionResult::Success`.
     pub fn send_swing_hand(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSwingPacket;
-
-        let packet = ServerboundSwingPacket::new(hand);
-        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| {
+            ServerboundSwingPacket::new(hand).encode(buf);
+        });
     }
 
     /// Send a player action packet for block digging
@@ -5017,11 +4242,9 @@ impl GeyserSession {
         face: geyserite_protocol_java::packets::serverbound::Direction,
         sequence: i32,
     ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundPlayerActionPacket;
-
-        let packet =
-            ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence);
-        self.send_java(ServerboundPlayerActionPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundPlayerActionPacket::PACKET_ID, |buf| {
+            ServerboundPlayerActionPacket::new(status, x, y, z, face, sequence).encode(buf);
+        });
     }
 
     /// Send an entity interact packet to the Java server
@@ -5048,22 +4271,14 @@ impl GeyserSession {
         &self,
         entity_id: i32,
         hand: geyserite_protocol_java::packets::serverbound::Hand,
-        location: (f64, f64, f64),
+        (x, y, z): (f64, f64, f64),
     ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundInteractPacket;
-
-        let sneaking = self.sneaking.load(std::sync::atomic::Ordering::Acquire);
-        let packet = ServerboundInteractPacket::interact_at(
-            entity_id, location.0, location.1, location.2, hand, sneaking,
-        );
-        self.send_java(ServerboundInteractPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundInteractPacket::PACKET_ID, |buf| {
+            ServerboundInteractPacket::interact_at(entity_id, x, y, z, hand, self.sneaking()).encode(buf);
+        });
     }
 
     /// Send the ordered packet sequence produced by one Bedrock entity interaction.
-    ///
-    /// All packets are written while holding one downstream lock so the main-hand,
-    /// off-hand, and optional off-hand swing order cannot be reordered by separately
-    /// scheduled async tasks.
     pub fn send_entity_interaction_sequence(
         &self,
         entity_id: i32,
@@ -5079,15 +4294,11 @@ impl GeyserSession {
         }
     }
 
-    /// Send Java's spectator action targeting an entity.
-    ///
-    /// Ported from the spectator branch of
-    /// `BedrockInventoryTransactionTranslator`'s item-use-on-entity handling.
-    pub fn send_spectator_entity_action(&self, entity_id: i32) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSpectatorActionPacket;
-
-        let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
-        self.send_java(ServerboundSpectatorActionPacket::PACKET_ID, |buf| packet.encode(buf));
+    /// Send what a spectator clicked on, `None` for a click into the air
+    pub fn send_spectator_entity_action(&self, entity_id: impl Into<Option<i32>>) {
+        self.send_java(ServerboundSpectatorActionPacket::PACKET_ID, |buf| {
+            ServerboundSpectatorActionPacket::new(entity_id.into()).encode(buf);
+        });
     }
 
     /// Send an entity attack packet to the Java server
@@ -5095,47 +4306,20 @@ impl GeyserSession {
     /// Based on Java's `ServerboundAttackPacket`, new in protocol 775 (26.1) - split out of the
     /// old `ServerboundInteractPacket`'s `ATTACK` action (see [`Self::send_entity_interact`]).
     pub fn send_entity_attack(&self, entity_id: i32) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundAttackPacket;
-
-        let packet = ServerboundAttackPacket::new(entity_id);
-        self.send_java(ServerboundAttackPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundAttackPacket::PACKET_ID, |buf| {
+            ServerboundAttackPacket::new(entity_id).encode(buf);
+        });
     }
 
-    /// Use an item in the player's hand
-    ///
-    /// Based on Java's GeyserSession.useItem() method.
-    /// Sends ServerboundUseItemPacket for using items in air (eat food, throw ender pearl, etc.)
-    pub fn use_item(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
-        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundUseItemPacket};
-
-        if self.player_entity.base().get_flag(EntityFlag::UsingItem) {
-            return;
+    /// Whether the player loaded a crossbow a moment ago. Only the first call returns `true`.
+    pub(super) fn take_just_charged_projectiles(&self) -> bool {
+        const GRACE_PERIOD_MILLIS: i64 = 450;
+        let charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
+        let just_charged = Self::current_time_millis().saturating_sub(charged) < GRACE_PERIOD_MILLIS;
+        if just_charged {
+            self.last_charged_projectiles_time.store(0, Ordering::Release);
         }
-
-        // Using a different item stops shield blocking on Java.
-        self.disable_blocking();
-
-        let last_charged = self.last_charged_projectiles_time.load(Ordering::Acquire);
-        if hand == Hand::MainHand && Self::current_time_millis().saturating_sub(last_charged) < 450
-        {
-            self.last_charged_projectiles_time
-                .store(0, Ordering::Release);
-            let held_slot = self.player_inventory.read().held_item_slot();
-            InventoryHolderRef::Player
-            .update_slot(self, (PlayerInventory::HOTBAR_START + held_slot) as i32);
-            return;
-        }
-
-        // Get player's rotation for the packet
-        let player = self.player_entity();
-        let yaw = player.base().yaw();
-        let pitch = player.base().pitch();
-
-        // Get next prediction sequence
-        let sequence = self.world_cache().next_prediction_sequence();
-
-        let packet = ServerboundUseItemPacket::new(hand, sequence, yaw, pitch);
-        self.send_java(ServerboundUseItemPacket::PACKET_ID, |buf| packet.encode(buf));
+        just_charged
     }
 
     /// Release the currently using item (e.g., release bow, stop eating)
@@ -5143,77 +4327,8 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.releaseItem() method.
     /// Sends ServerboundPlayerActionPacket with RELEASE_USE_ITEM action.
     pub fn release_item(&self) {
-        use geyserite_protocol_java::packets::serverbound::{
-            Direction, PlayerActionStatus, ServerboundPlayerActionPacket,
-        };
-
-        let packet = ServerboundPlayerActionPacket::new(
-            PlayerActionStatus::ReleaseUseItem,
-            0,
-            0,
-            0,
-            Direction::Down,
-            0,
-        );
-        self.send_java(ServerboundPlayerActionPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Stop shield blocking and notify the Java server.
-    ///
-    /// Returns whether blocking was active, matching Geyser's `disableBlocking()`.
-    fn disable_blocking(&self) -> bool {
-        if !self.player_entity.base().get_flag(EntityFlag::Blocking) {
-            return false;
-        }
-
-        self.release_item();
-        self.player_entity
-            .base()
-            .set_flag(EntityFlag::Blocking, false);
-        true
-    }
-
-    /// Try to activate a non-cooling-down shield in either hand.
-    pub fn attempt_to_block(&self) -> bool {
-        if self
-            .player_entity
-            .base()
-            .get_flag(EntityFlag::InScaffolding)
-        {
-            return false;
-        }
-
-        let (main_hand, off_hand) = {
-            let inventory = self.player_inventory.read();
-            (
-                inventory.item_in_hand().clone(),
-                inventory.offhand().clone(),
-            )
-        };
-
-        if self.is_shield(&main_hand) && !self.world_cache.has_cooldown(self, &main_hand) {
-            self.use_item(geyserite_protocol_java::packets::serverbound::Hand::MainHand);
-            self.player_entity
-                .base()
-                .set_flag(EntityFlag::Blocking, true);
-            return true;
-        }
-
-        if self.is_shield(&off_hand) && !self.world_cache.has_cooldown(self, &off_hand) {
-            self.use_item(geyserite_protocol_java::packets::serverbound::Hand::OffHand);
-            self.player_entity
-                .base()
-                .set_flag(EntityFlag::Blocking, true);
-            return true;
-        }
-
-        false
-    }
-
-    fn is_shield(&self, item: &crate::inventory::GeyserItemStack) -> bool {
-        self.item_mappings()
-            .get_mapping(item.java_id())
-            .is_some_and(|mapping| mapping.java_identifier == "minecraft:shield")
+        use geyserite_protocol_java::packets::serverbound::{Direction, PlayerActionStatus};
+        self.send_player_action(PlayerActionStatus::ReleaseUseItem, 0, 0, 0, Direction::Down, 0);
     }
 
     fn current_time_millis() -> i64 {
@@ -5343,17 +4458,6 @@ impl GeyserSession {
         session_manager.broadcast_emote(source_uuid, java_id, xuid, emote_id, duration);
     }
 
-    /// Send book edit to the Java server
-    ///
-    /// Sends ServerboundEditBookPacket to Java server.
-    /// If `title` is Some, this signs the book. If None, just saves edits.
-    pub fn send_edit_book(&self, slot: i32, pages: Vec<String>, title: Option<String>) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
-
-        let packet = ServerboundEditBookPacket::new(slot, pages, title);
-        self.send_java(ServerboundEditBookPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     /// Send rename item packet to the Java server
     ///
     /// Used when renaming an item in an anvil. The server validates the rename
@@ -5389,124 +4493,19 @@ impl GeyserSession {
         self.send_java(ServerboundChangeGameModePacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
-    /// Send a player position+rotation update to the Java server
-    ///
-    /// Based on Java's ServerboundMovePlayerPosRotPacket.
-    pub fn send_position_rotation(
-        &self,
-        x: f64,
-        y: f64,
-        z: f64,
-        yaw: f32,
-        pitch: f32,
-        on_ground: bool,
-    ) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet =
-                ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, on_ground, false);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundMovePlayerPosRotPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send position rotation: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send position rotation - not connected to Java server");
-        }
-    }
-
-    /// Send a client tick end marker to the Java server.
-    ///
-    /// Ported from: Java Geyser's BedrockPlayerAuthInputTranslator which sends
-    /// ServerboundClientTickEndPacket after every movement. The comment says:
-    /// "most modern anticheat will expect this to be in sync with the player
-    /// movement packet." Without this, Paper may reject movements.
-    pub fn send_client_tick_end(&self) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundClientTickEndPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundClientTickEndPacket::new();
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundClientTickEndPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send client tick end: {}", e);
-            }
-        }
-    }
-
-    /// Send a status-only update to the Java server (no position, no rotation)
-    ///
-    /// Tells the server the player's on_ground state without changing position.
-    pub fn send_status_only(&self, on_ground: bool) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerStatusOnlyPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundMovePlayerStatusOnlyPacket::new(on_ground, false);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(
-                ServerboundMovePlayerStatusOnlyPacket::PACKET_ID,
-                buf.freeze(),
-            );
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send status only: {}", e);
-            }
-        }
-    }
-
-    /// Send a player position update to the Java server (no rotation)
-    ///
-    /// Based on Java's ServerboundMovePlayerPosPacket.
-    pub fn send_position(&self, x: f64, y: f64, z: f64, on_ground: bool) {
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosPacket;
-
-        let downstream = self.downstream.read();
-        if let Some(ref ds) = *downstream {
-            let packet = ServerboundMovePlayerPosPacket::new(x, y, z, on_ground, false);
-            let mut buf = BytesMut::new();
-            packet.encode(&mut buf);
-            let raw = RawPacket::new(ServerboundMovePlayerPosPacket::PACKET_ID, buf.freeze());
-            if let Err(e) = ds.send_packet(&raw) {
-                tracing::error!("Failed to send position: {}", e);
-            }
-        } else {
-            tracing::warn!("Cannot send position - not connected to Java server");
-        }
-    }
-
-    /// Send a player rotation update to the Java server (no position)
-    ///
-    /// Based on Java's ServerboundMovePlayerRotPacket.
-    pub fn send_rotation(&self, yaw: f32, pitch: f32, on_ground: bool) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerRotPacket;
-
-        let packet = ServerboundMovePlayerRotPacket::new(yaw, pitch, on_ground, false);
-        self.send_java(ServerboundMovePlayerRotPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send a vehicle movement update to the Java server
-    ///
-    /// Sent when the player is riding a vehicle (boat, minecart, horse, etc.)
-    /// to update the vehicle's position.
+    /// Send where the vehicle of the player is
     pub fn send_vehicle_move(&self, x: f64, y: f64, z: f64, yaw: f32, pitch: f32, on_ground: bool) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
+        self.send_java(ServerboundMoveVehiclePacket::PACKET_ID, |buf| {
+            ServerboundMoveVehiclePacket::new(x, y, z, yaw, pitch, on_ground).encode(buf);
+        });
+    }
 
-        let packet = ServerboundMoveVehiclePacket::new(x, y, z, yaw, pitch, on_ground);
-        self.send_java(ServerboundMoveVehiclePacket::PACKET_ID, |buf| packet.encode(buf));
+    /// Tells the Java server that everything the client did in this tick was sent. Only sent at the
+    /// end of the input of the client, as servers expect it right after the movement.
+    pub fn send_client_tick_end(&self) {
+        self.send_java(ServerboundClientTickEndPacket::PACKET_ID, |buf| {
+            ServerboundClientTickEndPacket::new().encode(buf);
+        });
     }
 
     // ==================== Upstream (Bedrock Client) Packet Sending ====================
@@ -5533,7 +4532,7 @@ impl GeyserSession {
             return false;
         }
         let data_len = buf.len();
-        let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
         tracing::debug!(
             "[P→C] ID={} (0x{:02X}) Name={} Size={}",
             packet_id,
@@ -5556,7 +4555,7 @@ impl GeyserSession {
                 );
             }
             if let Some(recorder) = self.packet_recorder() {
-                let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
                 recorder.record_bedrock_egress(
                     packet_id,
                     packet_name,
@@ -5626,7 +4625,7 @@ impl GeyserSession {
         // Capture packet if recording enabled
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
-            let packet_name = crate::network::handler::packet_ids::packet_name(packet_id);
+            let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
             recorder.record_bedrock_egress(
                 packet_id,
                 packet_name,
@@ -5732,10 +4731,6 @@ impl GeyserSession {
             .sent_spawn_packet
             .load(std::sync::atomic::Ordering::SeqCst)
         {
-            tracing::info!(
-                "[QUEUE] StartGame already sent, sending packet {} immediately",
-                P::packet_id()
-            );
             self.send_packet(packet);
         } else {
             // Serialize the packet WITH packet ID header (same as send_packet)
@@ -5758,12 +4753,6 @@ impl GeyserSession {
                 tracing::error!("[QUEUE] Failed to serialize post-start-game packet: {}", e);
                 return;
             }
-
-            tracing::info!(
-                "[QUEUE] Queuing post-start-game packet: packet_id={} ({} bytes)",
-                packet_id,
-                buf.len()
-            );
 
             // Queue in UpstreamSession
             let mut upstream = self.upstream.write();
@@ -5846,8 +4835,7 @@ impl GeyserSession {
     /// Based on Java's `session.getLastRecipeNetId().incrementAndGet()`, used by
     /// `JavaContainerSetSlotTranslator` when synthesizing a recipe from live inventory contents.
     /// This is the *same* counter `last_recipe_net_id()`/`set_last_recipe_net_id()` expose
-    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`'s Rust ports) -
-    /// not `RecipeCache::next_net_id()`, which is a separate, currently-unused counter.
+    /// (shared with `JavaRecipeBookAddTranslator`/`JavaUpdateRecipesTranslator`).
     pub fn next_recipe_net_id(&self) -> i32 {
         self.last_recipe_net_id.fetch_add(1, Ordering::AcqRel) + 1
     }
@@ -6381,12 +5369,13 @@ impl GeyserSession {
     }
 
     /// Ported from: `FireworkEntity.sendElytraBoost(int)`.
-    fn send_firework_elytra_boost(&self, duration: u32) {
-        let packet = bedrock_protocol_rs::packet::MovementEffectPacket::glide_boost(
-            self.player_entity().geyser_id(),
+    fn send_firework_elytra_boost(&self, duration: i32) {
+        let packet = bedrock_protocol_rs::packet::MovementEffectPacket {
+            entity_runtime_id: self.player_entity().geyser_id(),
+            effect_type: bedrock_protocol_rs::packet::MovementEffectType::GlideBoost,
             duration,
-            self.client_ticks(),
-        );
+            tick: self.client_ticks(),
+        };
         self.send_packet(&packet);
     }
 
@@ -6541,56 +5530,6 @@ impl GeyserSession {
             0,
         );
         self.send_java(ServerboundSetJigsawBlockPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send a structure block update to the Java server
-    ///
-    /// Based on Java's ServerboundSetStructureBlockPacket.
-    #[allow(clippy::too_many_arguments)]
-    pub fn send_set_structure_block(
-        &self,
-        x: i32,
-        y: i32,
-        z: i32,
-        action: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockAction,
-        mode: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockMode,
-        name: String,
-        offset_x: i8,
-        offset_y: i8,
-        offset_z: i8,
-        size_x: u8,
-        size_y: u8,
-        size_z: u8,
-        mirror: geyserite_protocol_java::packets::serverbound::JavaStructureMirror,
-        rotation: geyserite_protocol_java::packets::serverbound::JavaStructureRotation,
-        integrity: f32,
-        seed: i64,
-        ignore_entities: bool,
-        show_bounding_box: bool,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
-
-        let packet = ServerboundSetStructureBlockPacket::new(
-            x,
-            y,
-            z,
-            action,
-            mode,
-            name,
-            offset_x,
-            offset_y,
-            offset_z,
-            size_x,
-            size_y,
-            size_z,
-            mirror,
-            rotation,
-            integrity,
-            seed,
-            ignore_entities,
-            show_bounding_box,
-        );
-        self.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a keep alive response to the Java server
@@ -6992,6 +5931,11 @@ impl GeyserSession {
 
         // Remove from session manager
         crate::geyser::Geyser::instance().session_manager().remove_session(self);
+        // Unless the same player is already back
+        let uuid = self.player_entity().base().uuid();
+        if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+            crate::skin::provider::remove_bedrock_skin(&uuid);
+        }
 
         // Fire disconnect event - only if Bedrock auth actually completed (matches Java's
         // `authData != null && clientData != null` guard in `disconnect()`, which can occur if
@@ -7170,18 +6114,9 @@ impl GeyserSession {
             .set_advanced_tooltips(enabled);
     }
 
-    /// Open the advancements menu
-    ///
-    /// Opens a form showing the player's advancement progress.
+    /// Shows the advancements that the player looked at last.
     pub fn open_advancements_menu(&self) {
-        // Build and send the advancements form
-        // The form shows completed and in-progress advancements
-        let advancements = self.advancements_cache.build_form();
-        self.send_simple_form(
-            "Advancements",
-            "Select an advancement category to view.",
-            &advancements,
-        );
+        self.advancements_cache.show(self);
     }
 
     /// Requests current gamerule values from the Java server, to show the settings-menu form.
@@ -7466,26 +6401,6 @@ mod atomic_handshake_capture_tests {
 }
 
 #[cfg(test)]
-mod bedrock_position_precision_tests {
-    use super::decimal_f32_as_f64;
-    use crate::entity::player::PLAYER_OFFSET;
-
-    #[test]
-    fn player_offset_matches_bedrock_26_23() {
-        assert_eq!(PLAYER_OFFSET, 1.62001_f32);
-        assert_eq!(decimal_f32_as_f64(PLAYER_OFFSET), 1.62001_f64);
-        assert_ne!(PLAYER_OFFSET as f64, 1.62001_f64);
-    }
-
-    #[test]
-    fn float_positions_are_promoted_through_decimal_text() {
-        let value = -60.000004_f32;
-        assert_eq!(decimal_f32_as_f64(value), -60.000004_f64);
-        assert_ne!(decimal_f32_as_f64(value), value as f64);
-    }
-}
-
-#[cfg(test)]
 mod form_send_lifecycle_tests {
     use super::{can_send_cached_forms, should_fire_disconnect_event, should_prepare_configuration_form};
 
@@ -7542,7 +6457,6 @@ mod session_state_label_tests {
 
 #[cfg(test)]
 mod entity_identifiers_tests {
-    use super::*;
     use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, VersionedPacket};
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;

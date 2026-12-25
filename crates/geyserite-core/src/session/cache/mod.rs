@@ -32,11 +32,9 @@ pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
-pub use advancements::{
-    AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
-};
+pub use advancements::AdvancementsCache;
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
-pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
+pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
@@ -47,7 +45,7 @@ pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::{item_tags, registry as tag_registry, TagCache};
+pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use vanilla_waypoint::VanillaWaypointStyle;
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
@@ -58,7 +56,7 @@ pub use registry::{
 };
 pub use registry_cache::{
     chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
-    JukeboxSong, RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
+    RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
@@ -69,7 +67,7 @@ pub use lodestone_cache::{LodestoneCache, LodestonePos};
 pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
 pub use item_frame_cache::ItemFrameCache;
 pub use block_entity_cache::BlockEntityCache;
-pub use input_cache::{InputCache, InputInteractionModel, InputMode};
+pub use input_cache::InputCache;
 
 // Remaining caches to port from Java Geyser when needed:
 // - InventoryCache (handled by open_inventory/player_inventory on GeyserSession)

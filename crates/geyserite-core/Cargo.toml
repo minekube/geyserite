@@ -92,4 +92,5 @@ flate2.workspace = true
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 serial_test = "3.0"
 tempfile = "3.24"
+tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true

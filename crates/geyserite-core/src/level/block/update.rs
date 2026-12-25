@@ -196,7 +196,7 @@ mod tests {
         let nbtx::Value::Compound(nbt) = nbt else { panic!() };
         assert_eq!(translate_skull(&session, &nbt, position, head("0")), Some(5000));
 
-        let mut sent = |java_id| {
+        let sent = |java_id| {
             update_block_client_side(&session, java_id, position);
             session.take_sent::<UpdateBlockPacket>()[0].definition_runtime_id
         };

@@ -30,7 +30,7 @@ impl PacketTranslator<ClientboundMoveEntityRotPacket> for JavaMoveEntityRotTrans
             0.0,
             0.0,
             0.0,
-            packet.yaw,
+            entity.bedrock_yaw(packet.yaw),
             packet.pitch,
             head_yaw,
             packet.on_ground,

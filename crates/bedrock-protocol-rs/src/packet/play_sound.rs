@@ -9,9 +9,8 @@
 //! Packet ID: 86
 
 use bytes::{BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 
 /// Packet ID: 86
@@ -20,7 +19,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 /// The position is encoded as a block position multiplied by 8 (fixed-point).
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/PlaySoundPacket.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct PlaySoundPacket {
     /// Sound identifier (e.g., "mob.zombie.say")
     pub sound: String,
@@ -39,20 +38,6 @@ pub struct PlaySoundPacket {
 
     /// Optional server-side sound instance handle, added in v975.
     pub server_sound_handle: Option<i64>,
-}
-
-impl BedrockPacket for PlaySoundPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlaySound
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for PlaySoundPacket {

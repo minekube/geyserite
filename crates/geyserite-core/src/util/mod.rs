@@ -40,6 +40,7 @@ pub mod settings_utils;
 pub mod sign;
 pub mod sound;
 pub mod statistics;
+pub mod structure_block_utils;
 pub mod system;
 pub mod throwing_bi_consumer;
 pub mod file_utils;

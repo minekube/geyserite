@@ -15,7 +15,9 @@ use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{AnvilInput, AnvilMaterial, AnvilResult};
 use crate::inventory::InventoryHolder;
 use crate::session::GeyserSession;
-use crate::translator::text::{convert_message, MessageTranslator};
+use crate::translator::text::{
+    convert_component_to_plain_text, convert_incoming_to_plain_text, convert_message,
+};
 
 pub fn translator() -> BlockTranslator {
     let block = BlockInventoryHolder::new(
@@ -68,22 +70,25 @@ fn special_request(
 ///
 /// Ported from: `AnvilContainer.checkForRename`
 pub fn rename(session: &GeyserSession, holder: &InventoryHolder, name: &str) -> String {
+    let locale = session.locale();
     let original = {
         let inventory = holder.inventory();
         inventory.set_anvil_rename_text(Some(name.to_string()));
         inventory.set_anvil_use_java_level_cost(false);
         inventory.get_item(0).custom_name().map(str::to_string)
     };
-    let plain_original =
-        original.as_deref().map(MessageTranslator::convert_to_plain_text).unwrap_or_default();
-    let plain_new = MessageTranslator::convert_incoming_to_plain_text(name);
+    let plain_original = original
+        .as_deref()
+        .map(|name| convert_component_to_plain_text(name, &locale))
+        .unwrap_or_default();
+    let plain_new = convert_incoming_to_plain_text(name);
 
     if plain_original == plain_new {
         // Restore formatting for item since we're not renaming. Java Edition sends the original
         // custom name then, or an empty string.
         session.send_rename_item(plain_original);
         original
-            .map(|name| convert_message(&name, &session.locale()))
+            .map(|name| convert_message(&name, &locale))
             .unwrap_or_default()
     } else {
         // Strip out formatting since Java Edition does not allow it. It sends a packet every time

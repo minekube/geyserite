@@ -20,9 +20,8 @@
 //! This implementation uses [AuthPayload] to represent both formats.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Authentication type for the player.
@@ -180,20 +179,6 @@ impl LoginPacket {
     }
 }
 
-impl BedrockPacket for LoginPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Login
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for LoginPacket {
     fn packet_id() -> u32 {
         Self::PACKET_ID
@@ -241,34 +226,14 @@ impl VersionedPacket for LoginPacket {
             return Err(ProtocolError::BufferUnderflow);
         }
 
-        // Auth chain data
-        if buf.remaining() < 4 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let auth_length = buf.get_i32_le() as usize;
-        if buf.remaining() < auth_length {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let auth_json = String::from_utf8(buf.copy_to_bytes(auth_length).to_vec())
-            .map_err(|_| ProtocolError::DeserializeError("Invalid UTF-8 in auth chain".to_string()))?;
-
-        // Parse auth payload based on version
+        let mut jwts = buf.split_to(payload_length);
+        let auth_json = read_bounded(&mut jwts, MAX_AUTH_PAYLOAD_LENGTH, "Auth payload")?;
         let auth_payload = if version >= V818_PROTOCOL_VERSION {
             read_auth_jwt_v818(&auth_json)?
         } else {
             read_auth_jwt_v291(&auth_json)?
         };
-
-        // Client data JWT
-        if buf.remaining() < 4 {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let client_length = buf.get_i32_le() as usize;
-        if buf.remaining() < client_length {
-            return Err(ProtocolError::BufferUnderflow);
-        }
-        let client_data_jwt = String::from_utf8(buf.copy_to_bytes(client_length).to_vec())
-            .map_err(|_| ProtocolError::DeserializeError("Invalid UTF-8 in client JWT".to_string()))?;
+        let client_data_jwt = read_bounded(&mut jwts, MAX_CLIENT_JWT_LENGTH, "Client data")?;
 
         Ok(Self {
             protocol_version,
@@ -276,6 +241,56 @@ impl VersionedPacket for LoginPacket {
             client_data_jwt,
         })
     }
+}
+
+// Ported from: org/cloudburstmc/protocol/bedrock/codec/LoginLimits.java
+
+/// Longest auth payload (the chain or token JSON) in bytes. Real ones are a few KB.
+const MAX_AUTH_PAYLOAD_LENGTH: usize = 128 * 1024;
+/// Longest client data JWT in bytes. Persona skins make real ones several hundred KB.
+const MAX_CLIENT_JWT_LENGTH: usize = 10 * 1024 * 1024;
+/// Deepest nesting of objects and arrays in the auth payload. Real ones nest two levels.
+const MAX_JSON_DEPTH: usize = 8;
+
+fn read_bounded(buf: &mut Bytes, max: usize, what: &str) -> Result<String, ProtocolError> {
+    if buf.remaining() < 4 {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    let length = buf.get_u32_le() as usize;
+    if length > max {
+        return Err(ProtocolError::DeserializeError(format!("{what} length {length} is out of bounds")));
+    }
+    if buf.remaining() < length {
+        return Err(ProtocolError::BufferUnderflow);
+    }
+    // Java replaces what is not UTF-8
+    Ok(String::from_utf8_lossy(&buf.split_to(length)).into_owned())
+}
+
+fn parse_json(json: &str) -> Result<serde_json::Value, ProtocolError> {
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut bytes = json.bytes();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'\\' if in_string => {
+                bytes.next();
+            }
+            b'"' => in_string = !in_string,
+            b'[' | b'{' if !in_string => {
+                depth += 1;
+                if depth > MAX_JSON_DEPTH {
+                    return Err(ProtocolError::DeserializeError(format!(
+                        "Login JSON nests deeper than {MAX_JSON_DEPTH} levels"
+                    )));
+                }
+            }
+            b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    serde_json::from_str(json)
+        .map_err(|e| ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {e}")))
 }
 
 // ============================================================================
@@ -299,9 +314,7 @@ fn write_auth_jwt_v291(payload: &AuthPayload) -> Result<String, ProtocolError> {
 
 /// Read auth JWT in v291 format: `{"chain": ["jwt1", "jwt2"]}`
 fn read_auth_jwt_v291(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
-    let json: serde_json::Value = serde_json::from_str(auth_json).map_err(|e| {
-        ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {}", e))
-    })?;
+    let json = parse_json(auth_json)?;
 
     let chain = json
         .get("chain")
@@ -376,9 +389,7 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
 
 /// Read auth JWT in v818 format.
 fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
-    let json: serde_json::Value = serde_json::from_str(auth_json).map_err(|e| {
-        ProtocolError::DeserializeError(format!("Failed to parse auth JSON: {}", e))
-    })?;
+    let json = parse_json(auth_json)?;
 
     // Current clients use AuthenticationType. gophertunnel's explicit
     // offline/legacy mode is a narrow compatibility exception: it negotiates
@@ -419,9 +430,7 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
 
     if let Some(cert_str) = json.get("Certificate").and_then(|v| v.as_str()) {
         if !cert_str.is_empty() {
-            let cert_json: serde_json::Value = serde_json::from_str(cert_str).map_err(|e| {
-                ProtocolError::DeserializeError(format!("Failed to parse Certificate JSON: {}", e))
-            })?;
+            let cert_json = parse_json(cert_str)?;
 
             let chain = cert_json
                 .get("chain")
@@ -575,6 +584,37 @@ mod tests {
             ProtocolError::DeserializeError(message)
                 if message == "Legacy v818 login fallback requires a certificate chain"
         ));
+    }
+
+    #[test]
+    fn too_long_and_too_deep_logins_are_refused() {
+        let decode = |version, auth_length: usize, auth: &str, client_length: usize| {
+            let mut jwts = BytesMut::new();
+            jwts.put_i32_le(auth_length as i32);
+            jwts.put_slice(auth.as_bytes());
+            jwts.put_i32_le(client_length as i32);
+            let mut buf = BytesMut::new();
+            buf.put_i32(version);
+            buf.write_unsigned_var_int(jwts.len() as u32);
+            buf.extend_from_slice(&jwts);
+            LoginPacket::deserialize(&mut buf.freeze(), version)
+        };
+        let refused = |version, auth: &str, client_length, message| {
+            let error = decode(version, auth.len(), auth, client_length).unwrap_err().to_string();
+            assert!(error.contains(message), "{error}");
+        };
+        let nested = |depth| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+        let chain = |depth| format!(r#"{{"a":"[[[[[[[[[[\"[[[[","b":{},"chain":["x.y.z"]}}"#, nested(depth));
+
+        decode(291, chain(7).len(), &chain(7), 0).unwrap();
+        refused(291, &chain(8), 0, "nests deeper");
+        refused(291, &chain(1), MAX_CLIENT_JWT_LENGTH + 1, "out of bounds");
+        let error = decode(818, MAX_AUTH_PAYLOAD_LENGTH + 1, "", 0).unwrap_err().to_string();
+        assert!(error.contains("out of bounds"), "{error}");
+        // The certificate is JSON in a string of the JSON
+        let outer = |chain| serde_json::json!({"AuthenticationType": 0, "Certificate": chain, "Token": ""}).to_string();
+        decode(818, outer(chain(7)).len(), &outer(chain(7)), 0).unwrap();
+        refused(818, &outer(chain(8)), 0, "nests deeper");
     }
 
     #[test]

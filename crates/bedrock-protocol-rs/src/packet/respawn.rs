@@ -10,9 +10,8 @@
 //! Packet ID: 45
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -98,20 +97,6 @@ impl RespawnPacket {
             state: RespawnState::ClientReady,
             runtime_entity_id,
         }
-    }
-}
-
-impl BedrockPacket for RespawnPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Respawn
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

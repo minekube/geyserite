@@ -50,7 +50,7 @@ fn player() -> Source {
 }
 
 fn registry(extensions: &[Arc<dyn Extension>], events: &GeyserEventBus, folder: &Path) -> CommandRegistry {
-    GeyserLocale::load_geyser_locale("en_US").unwrap();
+    GeyserLocale::load("en_US").unwrap();
     let registry = CommandRegistry::new(extensions, events, folder);
     registry.register_permissions(events);
     registry

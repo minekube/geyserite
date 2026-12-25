@@ -35,17 +35,14 @@ impl ItemUtils {
             return 0;
         }
 
-        let Some(components) = item.components() else {
-            return 0;
-        };
-
-        let Some(ref enchantments) = components.enchantments else {
+        let patch = item.component_patch();
+        let Some(enchantments) = patch.and_then(|patch| patch.get_enchantments()) else {
             return 0;
         };
 
         // Look up each enchantment and check if it matches the Bedrock enchantment
         let registry_cache = session.registry_cache().read();
-        for enchant in enchantments {
+        for enchant in &enchantments.enchantments {
             if let Some(enchantment_data) = registry_cache.enchantment_by_id(enchant.id) {
                 if enchantment_data.bedrock_enchantment == Some(bedrock_enchantment) {
                     return enchant.level;
@@ -74,16 +71,13 @@ impl ItemUtils {
             return false;
         }
 
-        let Some(components) = item_stack.components() else {
-            return false;
-        };
-
-        let Some(ref enchantments) = components.enchantments else {
+        let patch = item_stack.component_patch();
+        let Some(enchantments) = patch.and_then(|patch| patch.get_enchantments()) else {
             return false;
         };
 
         let registry_cache = session.registry_cache().read();
-        for enchant in enchantments {
+        for enchant in &enchantments.enchantments {
             if let Some(enchantment) = registry_cache.enchantment_by_id(enchant.id) {
                 if enchantment.effects().contains(&component) {
                     return true;

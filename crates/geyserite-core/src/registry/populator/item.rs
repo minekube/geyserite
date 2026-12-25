@@ -1159,7 +1159,7 @@ fn add_components(states: &mut [BedrockItemState], resource_version: &str) {
             _ => continue,
         };
         if texture.is_some() {
-            state.version = ItemVersion::DataDriven.ordinal();
+            state.version = ItemVersion::DataDriven as i32;
         }
         state.component_based = true;
         state.components = data_driven_components(state, max_stack_size, texture, swing);

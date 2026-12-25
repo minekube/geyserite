@@ -5,15 +5,14 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientboundCloseFormPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientboundCloseFormPacket.java
 //!
-//! Packet ID: 238 (since v686)
+//! Packet ID: 310 (since v686)
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::ProtocolError;
 
-/// Packet ID: 238
+/// Packet ID: 310
 ///
 /// Closes any open form/dialog on the client. This is a signal-only packet
 /// with no data fields.
@@ -24,23 +23,9 @@ use crate::types::ProtocolError;
 #[derive(Debug, Clone, Default)]
 pub struct ClientboundCloseFormPacket;
 
-impl BedrockPacket for ClientboundCloseFormPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for ClientboundCloseFormPacket {
     fn packet_id() -> u32 {
-        238
+        310
     }
 
     /// Signal-only packet with no data fields. Parameters intentionally unused.

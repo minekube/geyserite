@@ -5,15 +5,14 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/RefreshEntitlementsPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/RefreshEntitlementsPacket.java
 //!
-//! Packet ID: 199
+//! Packet ID: 305
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::ProtocolError;
 
-/// Packet ID: 199
+/// Packet ID: 305
 ///
 /// Triggers the client to refresh its entitlements (marketplace purchases,
 /// skin packs, texture packs, etc.). This is a signal-only packet with no data.
@@ -22,23 +21,9 @@ use crate::types::ProtocolError;
 #[derive(Debug, Clone, Default)]
 pub struct RefreshEntitlementsPacket;
 
-impl BedrockPacket for RefreshEntitlementsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for RefreshEntitlementsPacket {
     fn packet_id() -> u32 {
-        199
+        305
     }
 
     /// Signal-only packet with no data fields. Parameters intentionally unused.

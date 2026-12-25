@@ -58,19 +58,8 @@ async fn run_session_task(session: Arc<GeyserSession>, privacy_policy: Arc<Priva
     let addr = session.address();
     info!("Starting packet receive loop for {}", privacy_policy.address(addr));
 
-    // Spawn a tick loop (20 TPS = 50ms interval) for entity lerping and other periodic updates
     let tick_session = session.clone();
-    let tick_handle = tokio::spawn(async move {
-        let mut interval = tokio::time::interval(std::time::Duration::from_millis(50));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        loop {
-            interval.tick().await;
-            if tick_session.is_closed() {
-                break;
-            }
-            tick_session.tick();
-        }
-    });
+    let tick_handle = tokio::spawn(async move { tick_session.run_ticks().await });
 
     // Create the packet handler
     let mut handler = PacketHandler::new(session.clone());
