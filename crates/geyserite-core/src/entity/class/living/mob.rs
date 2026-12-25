@@ -37,7 +37,7 @@ impl EntityClass for MobEntity {
 
     fn set_leash_holder(&self, cx: Cx, holder: i64) {
         cx.base().set_leash_holder_bedrock_id(holder);
-        cx.put(entity_data_id::LEASH_HOLDER_EID, EntityDataValue::Long(holder));
+        cx.put(entity_data_id::LEASH_HOLDER, EntityDataValue::Long(holder));
     }
 
     fn test_interaction(&self, cx: Cx, hand: Hand) -> InteractiveTag {

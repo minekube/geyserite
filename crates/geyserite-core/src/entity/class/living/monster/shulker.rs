@@ -35,7 +35,7 @@ impl EntityClass for ShulkerEntity {
 
 impl ShulkerEntity {
     pub fn set_attached_face(&self, cx: Cx, face: Direction) {
-        cx.put_int(entity_data_id::SHULKER_ATTACH_FACE, face as i32);
+        cx.put_byte(entity_data_id::SHULKER_ATTACH_FACE, face as i8);
     }
 
     /// How far it is open

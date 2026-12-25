@@ -14,7 +14,8 @@ fn hex(text: &str) -> Vec<u8> {
 }
 
 /// These have a map or a JSON object in them. Java writes the entries in another order.
-const UNORDERED: [&str; 5] = ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket"];
+const UNORDERED: [&str; 6] =
+    ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket", "SubClientLoginPacket"];
 
 fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, String> {
     let codec = codec(version).ok_or("unknown version")?;
@@ -103,4 +104,22 @@ fn damaged_packets_do_not_panic() {
         }
     }
     assert!(panics.is_empty(), "{} packets panic\n{panics:#?}", panics.len());
+}
+
+/// What a Bedrock Dedicated Server sent, which Cloudburst's own tests read too.
+/// Ported from: org/cloudburstmc/protocol/bedrock/test/EventSerializationTest.java
+#[test]
+fn events_of_a_real_server() {
+    for (bytes, event) in [
+        ("b7feffffdf0120010b1328fe", "ComposterInteract { block_interaction_type: CompostItemPlace, item_id: -472 }"),
+        ("b7feffffdf0120010b1428fe", "ComposterInteract { block_interaction_type: RecoveredBonemeal, item_id: -472 }"),
+        ("b7feffffdf010a01050014000600", "CauldronUsed { color: 0, potion_id: 20, fill_level: 6 }"),
+        ("b7feffffdf011e010a0d6d01", "CauldronInteract { block_interaction_type: Filled, item_id: 365 }"),
+        ("b7feffffdf011e010a0e6b01", "CauldronInteract { block_interaction_type: Emptied, item_id: 363 }"),
+        ("b7feffffdf01020101affdffffdf01051a0007", "EntityInteract { interacted_entity_id: -30064770904, interaction_type: 5, legacy_entity_type_id: 13, variant: 0, palette_color: 7 }"),
+        ("fdffffffdf800120010b141801", "ComposterInteract { block_interaction_type: RecoveredBonemeal, item_id: 280 }"),
+    ] {
+        let read = check(2193, "EventPacket", 65, &hex(bytes)).unwrap();
+        assert!(read.contains(event), "{read}");
+    }
 }

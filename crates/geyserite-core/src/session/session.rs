@@ -114,6 +114,16 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
+/// Since 26.50 the client wants this before the start of the game. Java's jigsaws aren't sent, so all
+/// the lists are empty.
+fn no_jigsaw_structures() -> Vec<u8> {
+    use valence_nbt::{Compound, List, Value};
+
+    let lists = ["processors", "template_pools", "jigsaws", "structure_sets"];
+    let tag: Compound = lists.map(|name| (name.to_string(), Value::List(List::End))).into_iter().collect();
+    crate::registry::BlockRegistryPopulator::serialize_network_compound(&tag)
+}
+
 /// Represents a connected Bedrock client
 ///
 /// This is the main bridge between the Bedrock client and Java server.
@@ -464,7 +474,7 @@ pub struct GeyserSession {
     // ==================== Item Mappings ====================
     /// Item mappings for translating between Java and Bedrock items, keyed by
     /// the negotiated Bedrock protocol.
-    item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
+    item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
 
     erosion: Erosion,
 
@@ -681,7 +691,7 @@ impl GeyserSession {
                     tracing::warn!("Item mappings not yet populated, using empty mappings");
                     mappings.insert(
                         crate::registry::DEFAULT_BEDROCK_PROTOCOL,
-                        crate::translator::item::ItemMappings::new(),
+                        Arc::new(crate::translator::item::ItemMappings::new()),
                     );
                 }
                 mappings
@@ -1897,7 +1907,7 @@ impl GeyserSession {
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
             AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
-            GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
+            GameRulesChangedPacket, GameType, JigsawStructureDataPacket, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
             VoxelShapesPacket,
         };
@@ -1919,6 +1929,9 @@ impl GeyserSession {
 
         self.extend_overworld();
 
+        if self.protocol_version() >= 2193 {
+            self.send_packet(&JigsawStructureDataPacket { data: no_jigsaw_structures() });
+        }
         if self.protocol_version() >= 975 {
             self.send_packet(&VoxelShapesPacket::default());
         }
@@ -2510,7 +2523,7 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
-        self.item_mappings.insert(self.protocol_version(), mappings);
+        self.item_mappings.insert(self.protocol_version(), Arc::new(mappings));
     }
 
     /// Get the item mappings for translating between Java and Bedrock items
@@ -4744,8 +4757,8 @@ mod session_state_label_tests {
 #[cfg(test)]
 mod connect_tests {
     use bedrock_protocol_rs::packet::{
-        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAbilitiesPacket,
-        UpdateAttributesPacket, VoxelShapesPacket,
+        GameRuleValue, GameRulesChangedPacket, JigsawStructureDataPacket, SetCommandsEnabledPacket, StartGamePacket,
+        UpdateAbilitiesPacket, UpdateAttributesPacket, VoxelShapesPacket,
     };
 
     use super::*;
@@ -4837,6 +4850,32 @@ mod connect_tests {
         session.tick();
         session.tick();
         assert_eq!((session.ticks(), TICKED.load(Ordering::Relaxed)), (ticks + 2, 2));
+    }
+
+    #[tokio::test]
+    async fn the_game_starts_with_what_the_version_needs() {
+        crate::Geyser::init(crate::config::GeyserConfig::default(), None);
+        crate::registry::Registries::load();
+        for (version, jigsaws, data_driven_blocks) in [(2169, 0, 0), (2193, 1, 98), (2225, 1, 98), (2259, 1, 125)] {
+            let session = GeyserSession::for_test().await;
+            session.upstream().write().set_protocol_version(version);
+            session.connect();
+            assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), jigsaws, "v{version}");
+            assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
+            let start = session.take_sent::<StartGamePacket>().remove(0);
+            let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
+            assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    #[test]
+    fn there_are_no_jigsaw_structures() {
+        // A compound with four lists of the type end and the length 0
+        let data = no_jigsaw_structures();
+        assert_eq!(data[..2], [10, 0]);
+        let lists = [&b"\x07jigsaws"[..], b"\x0aprocessors", b"\x0estructure_sets", b"\x0etemplate_pools"];
+        let lists: Vec<u8> = lists.iter().flat_map(|name| [&[9], *name, &[0, 0]].concat()).collect();
+        assert_eq!(data[2..], [&lists[..], &[0]].concat());
     }
 }
 

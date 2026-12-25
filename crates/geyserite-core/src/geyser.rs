@@ -260,8 +260,8 @@ impl Geyser {
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for protocol in [924, 944, 975, 1001, 2168, 2169] {
-                custom_content::populate(&self.custom_item_registry, protocol);
+            for version in crate::network::SUPPORTED_PROTOCOLS {
+                custom_content::populate(&self.custom_item_registry, version.protocol);
             }
         }
 

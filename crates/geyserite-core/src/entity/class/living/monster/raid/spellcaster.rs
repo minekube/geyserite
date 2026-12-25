@@ -35,6 +35,6 @@ impl SpellcasterIllagerEntity {
             _ => None,
         };
         cx.set_flag(EntityFlag::Casting, particle_color.is_some());
-        cx.put_int(entity_data_id::EVOKER_SPELL_COLOR, particle_color.unwrap_or(0));
+        cx.put_int(entity_data_id::EVOKER_SPELL_CASTING_COLOR, particle_color.unwrap_or(0));
     }
 }

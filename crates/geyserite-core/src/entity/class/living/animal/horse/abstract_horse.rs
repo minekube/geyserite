@@ -169,7 +169,12 @@ impl Cx<'_> {
             (false, true) => EATING,
             (false, false) => 0,
         };
-        self.put_int(entity_data_id::HORSE_FLAGS, horse_flags);
+        // Bedrock 26.40 made it a long
+        if self.session.protocol_version() >= 2168 {
+            self.put_long(entity_data_id::HORSE_FLAGS, horse_flags.into());
+        } else {
+            self.put_int(entity_data_id::HORSE_FLAGS, horse_flags);
+        }
         if is_mouth_open {
             // Java doesn't send what it eats
             let wheat = self.session.item_mappings().get_by_identifier("minecraft:wheat");

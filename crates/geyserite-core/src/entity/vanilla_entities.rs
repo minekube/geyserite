@@ -55,7 +55,7 @@ pub(super) fn definitions() -> EntityDefinitions {
         .add_virtual(BYTE, |cx, flags| cx.class().set_living_entity_flags(cx, flags))
         .add_virtual(FLOAT, |cx, health| cx.class().set_health(cx, health))
         .add(PARTICLES, LivingEntity::set_particles)
-        .add_virtual(BOOLEAN, |cx, ambient| cx.put_byte(data::EFFECT_AMBIENT, ambient.into()))
+        .add_virtual(BOOLEAN, |cx, ambient| cx.put_byte(data::EFFECT_AMBIENCE, ambient.into()))
         .skip() // Arrow count
         .skip() // Stinger count
         .add_virtual(OPTIONAL_BLOCK_POS, |cx, position| cx.class().set_bed_position(cx, position));

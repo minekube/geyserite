@@ -30,6 +30,9 @@ const BEDROCK_V975: i32 = 975;
 const BEDROCK_V1001: i32 = 1001;
 const BEDROCK_V2168: i32 = 2168;
 const BEDROCK_V2169: i32 = 2169;
+const BEDROCK_V2193: i32 = 2193;
+const BEDROCK_V2225: i32 = 2225;
+const BEDROCK_V2259: i32 = 2259;
 
 /// One version-specific Bedrock item palette.
 ///
@@ -380,7 +383,7 @@ impl ItemMappingsBuilder {
                         .map_err(|e| format!("Bad block state of {}: {e}", item_json.id))?;
                     states_by_name
                         .get(name.as_str())
-                        .and_then(|blocks| blocks.iter().find(|block| block.states == states))
+                        .and_then(|blocks| blocks.iter().find(|block| *block.states == states))
                         .map(|block| block.runtime_id)
                 }
                 None => None,
@@ -522,7 +525,7 @@ impl ItemMappingsBuilder {
                 continue;
             }
             match &mut required {
-                None => required = Some(block.states.clone()),
+                None => required = Some(block.states.as_ref().clone()),
                 Some(required) => required.retain(|key, value| {
                     block.states.get(key).is_none_or(|other| other == value)
                 }),
@@ -1080,6 +1083,24 @@ const PALETTE_VERSIONS: &[PaletteVersion] = &[
         creative_resource_version: "26_40",
         remaps: &[],
     },
+    PaletteVersion {
+        resource_version: "26_50",
+        protocol_version: BEDROCK_V2193,
+        creative_resource_version: "26_50",
+        remaps: &[],
+    },
+    PaletteVersion {
+        resource_version: "26_60",
+        protocol_version: BEDROCK_V2225,
+        creative_resource_version: "26_60",
+        remaps: &[],
+    },
+    PaletteVersion {
+        resource_version: "26_70",
+        protocol_version: BEDROCK_V2259,
+        creative_resource_version: "26_70",
+        remaps: &[],
+    },
 ];
 
 /// The Bedrock item-state resource backing one palette. Runtime IDs are palette-specific: an
@@ -1239,28 +1260,29 @@ fn decode_block_state(
 /// deliberately independent from protocol negotiation: callers can register all mappings now
 /// while the network layer decides which of these protocols it actually accepts.
 pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, String> {
-    let palettes = PALETTE_VERSIONS;
-
     let items_json = crate::resources::text("mappings/items.json");
-    let mut mappings = Vec::with_capacity(palettes.len());
+    PALETTE_VERSIONS
+        .iter()
+        .map(|palette| {
+            let blocks = BlockRegistries::get_mappings(palette.protocol_version);
+            Ok((palette.protocol_version, item_mappings(palette, &items_json, blocks)?))
+        })
+        .collect()
+}
 
-    for palette in palettes {
-        let runtime_states_json = runtime_item_states_json(palette.resource_version);
-        let creative_items_json =
-            crate::resources::text(&format!("bedrock/creative_items.{}.json", palette.creative_resource_version));
+fn item_mappings(
+    palette: &PaletteVersion,
+    items_json: &str,
+    blocks: Option<Arc<BlockMappings>>,
+) -> Result<ItemMappings, String> {
+    let creative_items_json =
+        crate::resources::text(&format!("bedrock/creative_items.{}.json", palette.creative_resource_version));
 
-        let mut builder = ItemMappingsBuilder::new()
-            .with_blocks(BlockRegistries::get_mappings(palette.protocol_version));
-        builder.load_bedrock_states(&runtime_states_json)?;
-        builder.load_java_items(&items_json)?;
-        builder.load_creative_items(&creative_items_json)?;
-        mappings.push((
-            palette.protocol_version,
-            builder.build_with_remaps(palette.remaps),
-        ));
-    }
-
-    Ok(mappings)
+    let mut builder = ItemMappingsBuilder::new().with_blocks(blocks);
+    builder.load_bedrock_states(&runtime_item_states_json(palette.resource_version))?;
+    builder.load_java_items(items_json)?;
+    builder.load_creative_items(&creative_items_json)?;
+    Ok(builder.build_with_remaps(palette.remaps))
 }
 
 /// Populate item mappings for the currently negotiated default protocol.
@@ -1469,6 +1491,9 @@ mod tests {
             BEDROCK_V1001,
             BEDROCK_V2168,
             BEDROCK_V2169,
+            BEDROCK_V2193,
+            BEDROCK_V2225,
+            BEDROCK_V2259,
         ] {
             let palette = palettes.get(&protocol).expect("palette should exist");
             let announced: HashMap<i32, &str> = get_bedrock_item_definitions(protocol)
@@ -1499,6 +1524,35 @@ mod tests {
         }
     }
 
+    /// New versions add blocks and states, but no item of Java places another block because of that
+    #[test]
+    fn items_place_the_same_blocks_in_newer_versions() {
+        crate::registry::Registries::load();
+        let load = |protocol: i32| {
+            let palette = PALETTE_VERSIONS.iter().find(|palette| palette.protocol_version == protocol).unwrap();
+            let blocks = BlockRegistries::get_mappings(protocol).unwrap();
+            (item_mappings(palette, &crate::resources::text("mappings/items.json"), Some(blocks.clone())).unwrap(), blocks)
+        };
+        let block = |blocks: &BlockMappings, item: &ItemMapping| {
+            item.bedrock_block_runtime_id.map(|id| blocks.bedrock_blocks[id as usize].clone())
+        };
+        let (old_items, old_blocks) = load(BEDROCK_V2169);
+        for protocol in [BEDROCK_V2193, BEDROCK_V2225, BEDROCK_V2259] {
+            let (new_items, new_blocks) = load(protocol);
+            for old in old_items.iter() {
+                let new = new_items.get_by_identifier(&old.java_identifier).unwrap();
+                assert_eq!(new.bedrock_identifier, old.bedrock_identifier);
+                let (old_block, new_block) = (block(&old_blocks, old), block(&new_blocks, new));
+                assert_eq!(new_block.is_some(), old_block.is_some(), "v{protocol} {}", old.java_identifier);
+                let (Some(old_block), Some(new_block)) = (old_block, new_block) else { continue };
+                assert_eq!(new_block.identifier, old_block.identifier);
+                for (name, value) in old_block.states.iter() {
+                    assert_eq!(new_block.states.get(name), Some(value), "v{protocol} {} {name}", old.java_identifier);
+                }
+            }
+        }
+    }
+
     /// The shield is the one item whose wire format is longer than every other item's, and the
     /// creative inventory is the first place a session sends one. Both facts have to hold at
     /// once: the entry must carry the announced shield runtime ID, and it must be the only
@@ -1509,7 +1563,7 @@ mod tests {
             .expect("item palettes should load")
             .into_iter()
             .collect();
-        for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
+        for protocol in [BEDROCK_V2168, BEDROCK_V2169, BEDROCK_V2193, BEDROCK_V2225, BEDROCK_V2259] {
             let palette = palettes
                 .get(&protocol)
                 .expect("26.40 palette should exist");

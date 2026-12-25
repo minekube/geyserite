@@ -211,12 +211,12 @@ impl PacketHandler {
             ResourcePackResponse::HaveAllPacks => { session.send_packet(&ResourcePackStackPacket {
                 // Lets the player choose whether to download them
                 forced_to_accept: false,
-                behavior_packs: Vec::new(),
                 resource_packs: transfer.event.ordered_packs(),
                 game_version: "*".to_string(),
                 experiments: Vec::new(),
                 experiments_previously_toggled: false,
                 has_editor_packs: false,
+                editor_pack_types: Vec::new(),
             }); }
             ResourcePackResponse::Refused | ResourcePackResponse::None => session.disconnect(PACK_ERROR),
         }

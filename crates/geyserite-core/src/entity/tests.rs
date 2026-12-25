@@ -225,6 +225,37 @@ async fn a_horse_is_steered_as_long_as_it_has_a_saddle() {
 }
 
 #[tokio::test]
+async fn a_horse_that_is_fed_opens_its_mouth() {
+    const FLAGS: u8 = 18;
+    const TAMED_EATING_AND_MOUTH_OPEN: i8 = 0x02 | 0x10 | 0x40;
+    for (version, mouth_open) in [(1001, EntityDataValue::Int(0x80)), (2169, EntityDataValue::Long(0x80))] {
+        let session = session().await;
+        session.upstream().write().set_protocol_version(version);
+        spawn(&session, 5, EntityType::Horse as i32);
+        session.take_sent::<SetEntityDataPacket>();
+
+        set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(TAMED_EATING_AND_MOUTH_OPEN));
+        let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
+        assert_eq!(sent.get(entity_data_id::HORSE_FLAGS), Some(&mouth_open), "{version}");
+        assert_eq!(sent.get(entity_data_id::CONTAINER_TYPE), Some(&EntityDataValue::Byte(12)));
+        let particles = session.take_sent::<EntityEventPacket>().pop().unwrap();
+        assert_eq!(particles.event_type, EntityEventType::EatingItem);
+    }
+}
+
+#[tokio::test]
+async fn a_shulker_sticks_to_a_wall() {
+    const ATTACHED_FACE: u8 = 16;
+    let session = session().await;
+    spawn(&session, 5, EntityType::Shulker as i32);
+    session.take_sent::<SetEntityDataPacket>();
+
+    set_data(&session, 5, ATTACHED_FACE, EntityMetadataValue::Direction(Direction::East));
+    let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
+    assert_eq!(sent.get(entity_data_id::SHULKER_ATTACH_FACE), Some(&EntityDataValue::Byte(5)));
+}
+
+#[tokio::test]
 async fn an_item_frame_is_a_block_with_the_item_in_it() {
     const ITEM: u8 = 9;
     const ROTATION: u8 = 10;

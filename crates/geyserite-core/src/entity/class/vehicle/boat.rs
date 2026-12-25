@@ -84,7 +84,7 @@ impl EntityClass for BoatEntity {
 
     fn set_leash_holder(&self, cx: Cx, holder: i64) {
         cx.base().set_leash_holder_bedrock_id(holder);
-        cx.put_long(entity_data_id::LEASH_HOLDER_EID, holder);
+        cx.put_long(entity_data_id::LEASH_HOLDER, holder);
     }
 
     fn test_interaction(&self, cx: Cx, hand: Hand) -> InteractiveTag {

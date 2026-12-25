@@ -58,7 +58,7 @@ use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslat
 use crate::translator::PacketTranslator;
 
 const EMPTY: &str = r#"{"text":""}"#;
-const VERSION: i32 = 2169;
+const VERSION: i32 = crate::network::DEFAULT_BEDROCK_PROTOCOL;
 /// The entity id of the session's own player
 const SELF: i32 = 1;
 
