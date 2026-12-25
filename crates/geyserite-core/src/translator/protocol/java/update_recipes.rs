@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
 use bedrock_protocol_rs::packet::{
     CraftingDataPacket, CraftingDataType, InventorySlotPacket, ItemData, ItemDescriptorWithCount,
@@ -19,7 +19,7 @@ use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
 
 use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
-use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
+use crate::inventory::recipe_util::{from_item, RecipeBudget, CARTOGRAPHY_RECIPES};
 use crate::inventory::trim_recipe::trim_data;
 use crate::inventory::updater::container_id;
 use crate::inventory::GeyserItemStack;
@@ -43,6 +43,11 @@ const NETHERITE_UPGRADES: &[&str] = &[
     "minecraft:netherite_leggings",
     "minecraft:netherite_boots",
 ];
+
+/// Vanilla has 382 stonecutter recipes and about 100 potion mixes. The server only sends numbers that
+/// are multiplied with each other here.
+const MAX_STONECUTTER_RECIPES: usize = 50_000;
+const MAX_POTION_MIXES: usize = 10_000;
 
 /// Translator for Java update recipes packets
 pub struct JavaUpdateRecipesTranslator;
@@ -94,6 +99,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
         let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
+        let mut left = MAX_STONECUTTER_RECIPES;
         let registries = session.java_registries();
         for recipe in &packet.stonecutter_recipes {
             // Hardcoding the heck out of this until we see different examples of how this works.
@@ -101,12 +107,17 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 tracing::warn!("Ignoring stonecutter recipe for weird output: {recipe:?}");
                 continue;
             };
-            for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input) {
+            for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input).iter().take(left) {
                 raw_stonecutter_data.entry(ingredient).or_default().push(output);
+                left -= 1;
             }
+        }
+        if left == 0 {
+            tracing::debug!("The server sent too many stonecutter recipes, only using the first {MAX_STONECUTTER_RECIPES}");
         }
 
         let mut stonecutter_recipes = HashMap::new();
+        let mut budget = RecipeBudget::default();
         for (java_input, outputs) in raw_stonecutter_data {
             let descriptor = from_item(session, java_input);
             if descriptor.is_empty() {
@@ -135,6 +146,11 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
                 shapeless.tag = "stonecutter".to_string();
                 shapeless.net_id = net_id as u32;
                 shapeless.requirement = RecipeUnlockingRequirement::invalid();
+                if !budget.take(std::slice::from_ref(&shapeless)) {
+                    // Java counts this button as well
+                    button_id += 1;
+                    continue;
+                }
                 crafting_data_packet.crafting_data.push(shapeless);
 
                 // Save the button to press and the output for when it is crafted. Stonecutter
@@ -146,6 +162,7 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
             }
         }
 
+        budget.log_skipped();
         session.send_packet(&crafting_data_packet);
         session.recipe_cache().set_stonecutter_recipes(stonecutter_recipes);
         session.set_last_recipe_net_id(net_id);
@@ -183,9 +200,15 @@ fn potion_mixes(mappings: &ItemMappings, item_sets: &[(String, Vec<i32>)]) -> Ve
         return Vec::new();
     };
 
-    let items = |ids: &[i32]| -> Vec<_> { ids.iter().filter_map(|id| mappings.get_mapping(*id)).collect() };
-    let reagents = items(reagents);
-    items(inputs)
+    let items = |ids: &[i32]| -> Vec<_> {
+        let ids: IndexSet<i32> = ids.iter().copied().collect();
+        ids.into_iter().filter_map(|id| mappings.get_mapping(id)).collect()
+    };
+    let (inputs, reagents) = (items(inputs), items(reagents));
+    if inputs.len() * reagents.len() > MAX_POTION_MIXES {
+        tracing::debug!("{} times {} potion mixes are too many", inputs.len(), reagents.len());
+    }
+    inputs
         .into_iter()
         .flat_map(|input| reagents.iter().map(move |reagent| (input, *reagent)))
         .map(|(input, reagent)| PotionMixData {
@@ -196,6 +219,7 @@ fn potion_mixes(mappings: &ItemMappings, item_sets: &[(String, Vec<i32>)]) -> Ve
             output_id: output.bedrock_runtime_id,
             output_meta: output.bedrock_data,
         })
+        .take(MAX_POTION_MIXES)
         .collect()
 }
 
@@ -306,6 +330,33 @@ mod tests {
         // The next update takes the place of this one
         JavaUpdateRecipesTranslator.translate(&session, packet());
         assert!(cache.get_stonecutter_recipe(first).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_small_packet_does_not_become_gigabytes() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let translate = |item_sets, stonecutter_recipes| {
+            let packet = ClientboundUpdateRecipesPacket { item_sets, stonecutter_recipes };
+            JavaUpdateRecipesTranslator.translate(&session, packet);
+            session.take_sent::<CraftingDataPacket>().remove(0)
+        };
+        let set = |name: &str, items: Vec<i32>| (format!("minecraft:brewing_{name}"), items);
+        // The same items again are no other mix
+        let repeated = vec![set("input", [1, 2].repeat(10_000)), set("reagent", [3, 4, 5].repeat(10_000))];
+        assert_eq!(translate(repeated, Vec::new()).potion_mix_data.len(), 6);
+        let many = vec![set("input", (1..1000).collect()), set("reagent", (1..1000).collect())];
+        assert_eq!(translate(many, Vec::new()).potion_mix_data.len(), MAX_POTION_MIXES);
+
+        let recipe = StonecutterRecipeEntry {
+            input: HolderSet::Direct((1..=200).collect()),
+            result: SlotDisplay::ItemStack(ItemStackTemplate { item_id: 1, count: 1, data_components: Default::default() }),
+        };
+        let first = session.last_recipe_net_id();
+        let packet = ClientboundUpdateRecipesPacket { item_sets: Vec::new(), stonecutter_recipes: vec![recipe; 1000] };
+        JavaUpdateRecipesTranslator.translate(&session, packet);
+        let recipes = (session.last_recipe_net_id() - first) as usize;
+        assert!((10_000..=MAX_STONECUTTER_RECIPES + 20).contains(&recipes), "{recipes}");
     }
 
     #[tokio::test]

@@ -104,11 +104,10 @@ fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, Strin
         .collect()
 }
 
-/// Remembers a smithing recipe of the recipe book.
+/// A smithing recipe of the recipe book.
 ///
 /// Ported from: `TrimRecipes.addSmithingRecipe`
-pub fn add_smithing_recipe(
-    session: &GeyserSession,
+pub fn smithing_recipe(
     id: i32,
     net_id: i32,
     [template, base, addition]: [SlotDisplay; 3],
@@ -116,9 +115,7 @@ pub fn add_smithing_recipe(
 ) -> GeyserSmithingRecipe {
     let is_trim = matches!(result, SlotDisplay::SmithingTrim { .. });
     let output = (!is_trim).then_some(result);
-    let recipe = GeyserSmithingRecipe { id, net_id, template, base, addition, output };
-    session.recipe_cache().add_smithing_recipe(recipe.clone());
-    recipe
+    GeyserSmithingRecipe { id, net_id, template, base, addition, output }
 }
 
 /// Learns a recipe from the items in a smithing table and what Java makes from them. `None` if the

@@ -16,10 +16,10 @@ use bedrock_protocol_rs::packet::{
 };
 use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::SlotDisplayData as SlotDisplay;
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
-use super::recipe_util;
+use super::recipe_util::{self, RecipeBudget};
 use super::GeyserItemStack;
 use crate::registry::java::JavaRegistryProvider;
 use crate::session::GeyserSession;
@@ -240,17 +240,30 @@ impl GeyserSmithingRecipe {
                 (CraftingDataType::SmithingTransform, vec![output.to_item_data()])
             }
         };
-        let translate = |display| recipe_util::translate_to_input(session, display);
+        let translate = |display| {
+            let mut items = recipe_util::translate_to_input(session, display)?;
+            recipe_util::remove_repeated(&mut items);
+            Some(items)
+        };
         let (Some(bases), Some(templates), Some(additions)) =
             (translate(&self.base), translate(&self.template), translate(&self.addition))
         else {
             return Vec::new();
         };
 
+        // Vanilla has up to 30 pieces of armor, but one template and material
+        let max = recipe_util::MAX_COMBINATIONS.min(RecipeBudget::combinations(3, &outputs));
+        let combinations = templates.len().saturating_mul(bases.len()).saturating_mul(additions.len());
+        if combinations > max {
+            tracing::debug!("Leaving out {} of {combinations} combinations of a smithing recipe", combinations - max);
+        }
         let mut recipe_data = Vec::new();
         for template in &templates {
             for base in &bases {
                 for addition in &additions {
+                    if recipe_data.len() == max {
+                        return recipe_data;
+                    }
                     let i = recipe_data.len() as i32;
                     // Note: vanilla inputs use aux value of Short.MAX_VALUE
                     recipe_data.push(BedrockRecipeData {
@@ -329,6 +342,9 @@ pub struct RecipeCache {
     /// Smithing recipes (stored as list, not by ID)
     smithing_recipes: RwLock<Vec<GeyserSmithingRecipe>>,
 
+    /// For the recipes of the recipe book, which come in many packets
+    book_budget: Mutex<RecipeBudget>,
+
     /// Whether `JavaUpdateRecipesTranslator` has run at least once this connection.
     ///
     /// Ported from Java's `session.getStonecutterRecipes() != null` null-check
@@ -353,6 +369,7 @@ impl RecipeCache {
             crafting_recipes: RwLock::new(HashMap::new()),
             stonecutter_recipes: RwLock::new(HashMap::new()),
             smithing_recipes: RwLock::new(Vec::new()),
+            book_budget: Mutex::default(),
             has_received_recipes: AtomicBool::new(false),
             clean_recipes_required: AtomicBool::new(true),
         }
@@ -387,6 +404,11 @@ impl RecipeCache {
             .get(&java_id)
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// What is left for recipes of the recipe book
+    pub fn book_budget(&self) -> &Mutex<RecipeBudget> {
+        &self.book_budget
     }
 
     /// Add a crafting recipe
@@ -447,6 +469,7 @@ impl RecipeCache {
     /// Forgets the recipes that Java sends again with its recipe book after a recipe update, where
     /// the same recipe may have another id than before.
     pub fn clear_recipe_book(&self) {
+        *self.book_budget.lock() = RecipeBudget::default();
         self.java_to_bedrock_ids.write().clear();
         self.crafting_recipes.write().clear();
         self.smithing_recipes.write().clear();
@@ -460,6 +483,7 @@ impl RecipeCache {
     /// recipe net ID counter (that is handled separately by the caller, matching Java resetting
     /// `session.getLastRecipeNetId()` directly rather than through this cache).
     pub fn clear_registered_recipes(&self) {
+        *self.book_budget.lock() = RecipeBudget::default();
         self.java_to_bedrock_ids.write().clear();
         self.crafting_recipes.write().clear();
         self.stonecutter_recipes.write().clear();
