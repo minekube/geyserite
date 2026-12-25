@@ -331,6 +331,32 @@ async fn a_client_joins_talks_and_leaves() {
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
 }
 
+#[tokio::test]
+async fn a_client_that_sends_more_than_is_read_has_to_wait() {
+    const MESSAGES: usize = 1000;
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let client = super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap()).await.unwrap();
+    let connection = accept(&mut server).await;
+    let send = || async {
+        for _ in 0..MESSAGES {
+            client.send_raw(vec![7; 9000].into()).await.unwrap();
+        }
+    };
+    send().await;
+    let unread = || connection.nethernet_stats().unwrap().unread;
+    eventually("the queue is full", || unread() > super::MAX_UNREAD_BYTES).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(unread() < super::MAX_UNREAD_BYTES + 200_000, "{}", unread());
+    // Nothing is lost once somebody reads
+    for _ in 0..MESSAGES {
+        assert_eq!(timeout(SOON, connection.recv_raw()).await.unwrap().unwrap()[0].len(), 9000);
+    }
+    send().await;
+    eventually("the connection is given up", || connection.disconnect_reason().is_some()).await;
+    assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
+}
+
 /// A client who is this far away, in one direction.
 async fn join_from_afar(server: &mut NetherNetListener, delay: Duration) -> (Player, Connection) {
     let port = server.webrtc_port();

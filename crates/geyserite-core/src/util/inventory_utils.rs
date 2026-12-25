@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use crate::network::unhandled_packets::brief;
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPE_IDS;
 use crate::inventory::updater::container_id;
@@ -251,7 +252,7 @@ pub fn accepts_as_input(
             other => accepts_as_input(registries, other, item_stack),
         },
         SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
-            tracing::warn!("Unknown slot display type: {slot_display:?}");
+            tracing::warn!("Unknown slot display type: {}", brief(format_args!("{slot_display:?}")));
             false
         }
     }

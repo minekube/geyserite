@@ -15,7 +15,8 @@ const MAX_UNSENT: usize = 256 * 1024;
 const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
 
 /// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
-/// send away who doesn't answer it in time, which are 15 seconds for the one of Mojang.
+/// send away who doesn't answer it in time. That of Mojang waits for 15 seconds. Paper sends one every second, and
+/// waits for 30 seconds.
 const LONGEST_PAUSE: Duration = Duration::from_secs(10);
 
 const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
