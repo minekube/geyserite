@@ -28,9 +28,8 @@ struct CustomBlockRegistry {
     /// Java-state-identifier-keyed overrides registered through the event, queued until the Java
     /// block-state registry exists to resolve identifiers into IDs (Java's `BLOCK_STATE_OVERRIDES_QUEUE`).
     queued_state_overrides: HashMap<String, Arc<dyn CustomBlockState>>,
-    /// Non-vanilla overrides registered through the event. Kept for API parity and validation
-    /// only - consuming them requires a `GeyserNonVanillaCustomBlockData` producer, which
-    /// Standalone (no extension system) never has, matching `Stage::NonVanillaRegistration`.
+    /// For the blocks of modded servers. Not ported: extensions can define them, but the client
+    /// doesn't get them.
     non_vanilla_state_overrides: Vec<(Box<dyn JavaBlockState>, Arc<dyn CustomBlockState>)>,
     vanilla_state_overrides: HashMap<i32, Arc<dyn CustomBlockState>>,
     populated_stages: Vec<Stage>,
@@ -144,9 +143,6 @@ impl CustomBlockRegistryPopulator {
 
         match stage {
             Stage::Definition => {
-                // Standalone has no extension lifecycle callback other than Geyserite's own
-                // built-in mappings, but the event still fires exactly like Java's
-                // `populateBedrock()` so `BuiltInMappings::register_blocks` can subscribe to it.
                 *registry().write() = CustomBlockRegistry::default();
                 // `try_instance` rather than the panicking accessor: tests exercise this stage
                 // without a full Geyser instance, matching how this function is already only
@@ -157,9 +153,7 @@ impl CustomBlockRegistryPopulator {
                 }
             }
             Stage::VanillaRegistration => Self::populate_vanilla(),
-            // Non-vanilla Java block-state registrations require a Java server extension to
-            // supply GeyserNonVanillaCustomBlockData. Standalone has no such producer, but this
-            // stage must remain in sequence before the palette is assembled.
+            // Not ported: `populateNonVanilla`, the blocks of modded servers
             Stage::NonVanillaRegistration | Stage::CustomRegistration => {}
         }
         registry().write().populated_stages.push(stage);
@@ -244,13 +238,6 @@ impl CustomBlockRegistryPopulator {
     }
 
     /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_IDS.get().get(javaId)`.
-    ///
-    /// Always `false` in Standalone: `non_vanilla_state_overrides` is only ever populated by
-    /// `Stage::NonVanillaRegistration`, which requires a Java-server extension to supply
-    /// `GeyserNonVanillaCustomBlockData` (see `populate()`'s doc comment on that stage) - a
-    /// producer Standalone has no equivalent for. This mirrors real Geyser Standalone's own
-    /// behavior (same registration path, same missing producer), not a simplification unique to
-    /// this port.
     pub(crate) fn is_non_vanilla_block_id(java_id: i32) -> bool {
         registry()
             .read()

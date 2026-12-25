@@ -40,6 +40,7 @@ impl VersionedPacket for ResourcePacksReadyForValidationPacket {
         Self::PACKET_ID
     }
 
+    /// The packet has no fields in Java
     fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
         Ok(())
     }

@@ -9,8 +9,8 @@ pub mod geyser_holder_set;
 pub mod item_tag;
 pub mod tag;
 
-pub use block_tag::{BlockTag, ALL_BLOCK_TAGS};
+pub use block_tag::BlockTag;
 pub use dialog::DialogTag;
 pub use geyser_holder_set::GeyserHolderSet;
-pub use item_tag::{ItemTag, ALL_ITEM_TAGS};
+pub use item_tag::ItemTag;
 pub use tag::Tag;

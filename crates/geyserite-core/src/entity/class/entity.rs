@@ -20,6 +20,7 @@ use crate::util::{InteractionResult, InteractiveTag};
 pub struct Root;
 
 impl EntityClass for Root {
+    /// Like `Entity` in Java, it has no superclass
     fn parent(&self) -> Option<&dyn EntityClass> {
         None
     }

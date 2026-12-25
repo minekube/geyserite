@@ -14,7 +14,6 @@
 //! ## Registry Types
 //!
 //! - `MappedRegistry<K, V>`: Key-value mapping registry
-//! - `ListRegistry<T>`: List-based registry with index lookup
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
 mod biome;
@@ -22,13 +21,11 @@ mod block;
 pub mod custom_types;
 mod effect;
 mod item;
-mod list_registry;
 pub mod loader;
 pub mod mappings;
 mod particle;
 pub mod populator;
 mod registries;
-mod registry;
 mod sound;
 pub mod r#type;
 mod types;

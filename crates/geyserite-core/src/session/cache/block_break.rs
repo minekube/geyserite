@@ -662,10 +662,6 @@ impl BlockBreakHandler {
                 CustomBlockRegistryPopulator::is_non_vanilla_block_id(state);
             let block_state_override =
                 CustomBlockRegistryPopulator::has_vanilla_state_override(state);
-            // Non-vanilla custom items require a Java-side extension registering them; Standalone
-            // has none (see `is_non_vanilla_block_id`'s doc comment for the parallel block-side
-            // limitation) - never matches.
-            let non_vanilla_custom_item = false;
             let skull_block_override =
                 session.skull_cache().read().defined_block(position).is_some();
 
@@ -673,7 +669,6 @@ impl BlockBreakHandler {
                 is_non_vanilla_block
                     || block_state_override
                     || custom_item_matches
-                    || non_vanilla_custom_item
                     || skull_block_override,
             );
 

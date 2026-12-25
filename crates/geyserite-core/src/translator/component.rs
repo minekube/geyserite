@@ -314,7 +314,7 @@ impl<O: Output> Flattener<'_, O> {
                 Part::Text(text) => self.output.text(text),
                 Part::Argument(index) => match arguments.get(index) {
                     Some(argument) => self.flatten(argument, depth + 1, nested)?,
-                    // `MessageFormat` keeps the placeholder of an argument that doesn't exist
+                    // `MessageFormat` keeps the number of an argument that doesn't exist
                     None if index != usize::MAX => self.output.text(&format!("{{{index}}}")),
                     None => {}
                 },

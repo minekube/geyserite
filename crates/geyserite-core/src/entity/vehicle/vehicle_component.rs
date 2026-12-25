@@ -981,7 +981,7 @@ impl VehicleController {
         let (x, y, z) = self.center();
         let state = self.block(cx, (x, y, z));
         let Some(block) = state.block() else { return false };
-        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
+        let climbable = ResourceKey::parse(BlockTag::CLIMBABLE);
         if cx.session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
             return true;
         }

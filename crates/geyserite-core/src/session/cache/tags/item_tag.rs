@@ -1,360 +1,217 @@
-//! Item tags
+//! The names of the tags of items
 //!
 //! Ported from: org/geysermc/geyser/session/cache/tags/ItemTag.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/tags/ItemTag.java
-//!
-//! Lists vanilla item tags used for item categorization. Full port of the target commit's
-//! `ItemTag.java` (GeyserMC/Geyser@ee8e3d5c0, the 26.1 diamond merge) - unlike
-//! `session::cache::tags::block_tag`, which was already a partial catalog before this sync and
-//! is only synced incrementally here, this module had no existing Rust equivalent at all, so it
-//! is ported in full rather than added as another partial catalog. Follows the same lightweight
-//! string-based style as `block_tag` (not the `Tag<T>`/`JavaRegistryKey` machinery in `tag.rs`)
-//! for consistency with its sibling file; wiring either catalog into live tag-cache lookups is a
-//! separate task.
 
-/// Item tag reference
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ItemTag {
-    /// Tag name (e.g., "wool", "planks")
-    pub name: String,
-}
+pub struct ItemTag;
 
 impl ItemTag {
-    /// Create a new item tag
-    pub fn new(name: impl Into<String>) -> Self {
-        Self { name: name.into() }
-    }
-
-    /// Get the full identifier (minecraft:name)
-    pub fn identifier(&self) -> String {
-        format!("minecraft:{}", self.name)
-    }
-}
-
-impl ItemTag {
-    pub fn wool() -> Self { Self::new("wool") }
-    pub fn planks() -> Self { Self::new("planks") }
-    pub fn stone_bricks() -> Self { Self::new("stone_bricks") }
-    pub fn wooden_buttons() -> Self { Self::new("wooden_buttons") }
-    pub fn wool_carpets() -> Self { Self::new("wool_carpets") }
-    pub fn wooden_doors() -> Self { Self::new("wooden_doors") }
-    pub fn wooden_stairs() -> Self { Self::new("wooden_stairs") }
-    pub fn wooden_slabs() -> Self { Self::new("wooden_slabs") }
-    pub fn wooden_fences() -> Self { Self::new("wooden_fences") }
-    pub fn fence_gates() -> Self { Self::new("fence_gates") }
-    pub fn wooden_pressure_plates() -> Self { Self::new("wooden_pressure_plates") }
-    pub fn wooden_shelves() -> Self { Self::new("wooden_shelves") }
-    pub fn saplings() -> Self { Self::new("saplings") }
-    pub fn bamboo_blocks() -> Self { Self::new("bamboo_blocks") }
-    pub fn oak_logs() -> Self { Self::new("oak_logs") }
-    pub fn dark_oak_logs() -> Self { Self::new("dark_oak_logs") }
-    pub fn pale_oak_logs() -> Self { Self::new("pale_oak_logs") }
-    pub fn birch_logs() -> Self { Self::new("birch_logs") }
-    pub fn acacia_logs() -> Self { Self::new("acacia_logs") }
-    pub fn spruce_logs() -> Self { Self::new("spruce_logs") }
-    pub fn mangrove_logs() -> Self { Self::new("mangrove_logs") }
-    pub fn jungle_logs() -> Self { Self::new("jungle_logs") }
-    pub fn cherry_logs() -> Self { Self::new("cherry_logs") }
-    pub fn crimson_stems() -> Self { Self::new("crimson_stems") }
-    pub fn warped_stems() -> Self { Self::new("warped_stems") }
-    pub fn wart_blocks() -> Self { Self::new("wart_blocks") }
-    pub fn logs_that_burn() -> Self { Self::new("logs_that_burn") }
-    pub fn logs() -> Self { Self::new("logs") }
-    pub fn sand() -> Self { Self::new("sand") }
-    pub fn smelts_to_glass() -> Self { Self::new("smelts_to_glass") }
-    pub fn walls() -> Self { Self::new("walls") }
-    pub fn anvil() -> Self { Self::new("anvil") }
-    pub fn rails() -> Self { Self::new("rails") }
-    pub fn leaves() -> Self { Self::new("leaves") }
-    pub fn wooden_trapdoors() -> Self { Self::new("wooden_trapdoors") }
-    pub fn beds() -> Self { Self::new("beds") }
-    pub fn soul_fire_base_blocks() -> Self { Self::new("soul_fire_base_blocks") }
-    pub fn candles() -> Self { Self::new("candles") }
-    pub fn dampens_vibrations() -> Self { Self::new("dampens_vibrations") }
-    pub fn gold_ores() -> Self { Self::new("gold_ores") }
-    pub fn iron_ores() -> Self { Self::new("iron_ores") }
-    pub fn diamond_ores() -> Self { Self::new("diamond_ores") }
-    pub fn redstone_ores() -> Self { Self::new("redstone_ores") }
-    pub fn lapis_ores() -> Self { Self::new("lapis_ores") }
-    pub fn coal_ores() -> Self { Self::new("coal_ores") }
-    pub fn emerald_ores() -> Self { Self::new("emerald_ores") }
-    pub fn copper_ores() -> Self { Self::new("copper_ores") }
-    pub fn dirt() -> Self { Self::new("dirt") }
-    pub fn mud() -> Self { Self::new("mud") }
-    pub fn moss_blocks() -> Self { Self::new("moss_blocks") }
-    pub fn terracotta() -> Self { Self::new("terracotta") }
-    pub fn glazed_terracotta() -> Self { Self::new("glazed_terracotta") }
-    pub fn concrete() -> Self { Self::new("concrete") }
-    pub fn concrete_powders() -> Self { Self::new("concrete_powders") }
-    pub fn completes_find_tree_tutorial() -> Self { Self::new("completes_find_tree_tutorial") }
-    pub fn shulker_boxes() -> Self { Self::new("shulker_boxes") }
-    pub fn copper() -> Self { Self::new("copper") }
-    pub fn signs() -> Self { Self::new("signs") }
-    pub fn hanging_signs() -> Self { Self::new("hanging_signs") }
-    pub fn bee_food() -> Self { Self::new("bee_food") }
-    pub fn sulfur_cube_archetype_bouncy() -> Self { Self::new("sulfur_cube_archetype/bouncy") }
-    pub fn sulfur_cube_archetype_slow_bouncy() -> Self { Self::new("sulfur_cube_archetype/slow_bouncy") }
-    pub fn sulfur_cube_archetype_regular() -> Self { Self::new("sulfur_cube_archetype/regular") }
-    pub fn sulfur_cube_archetype_slow_flat() -> Self { Self::new("sulfur_cube_archetype/slow_flat") }
-    pub fn sulfur_cube_archetype_fast_flat() -> Self { Self::new("sulfur_cube_archetype/fast_flat") }
-    pub fn sulfur_cube_archetype_light() -> Self { Self::new("sulfur_cube_archetype/light") }
-    pub fn sulfur_cube_archetype_fast_sliding() -> Self { Self::new("sulfur_cube_archetype/fast_sliding") }
-    pub fn sulfur_cube_archetype_slow_sliding() -> Self { Self::new("sulfur_cube_archetype/slow_sliding") }
-    pub fn sulfur_cube_archetype_sticky() -> Self { Self::new("sulfur_cube_archetype/sticky") }
-    pub fn sulfur_cube_archetype_high_resistance() -> Self { Self::new("sulfur_cube_archetype/high_resistance") }
-    pub fn sulfur_cube_archetype_explosive() -> Self { Self::new("sulfur_cube_archetype/explosive") }
-    pub fn sulfur_cube_archetype_hot() -> Self { Self::new("sulfur_cube_archetype/hot") }
-    pub fn sulfur_cube_swallowable() -> Self { Self::new("sulfur_cube_swallowable") }
-    pub fn banners() -> Self { Self::new("banners") }
-    pub fn piglin_repellents() -> Self { Self::new("piglin_repellents") }
-    pub fn piglin_loved() -> Self { Self::new("piglin_loved") }
-    pub fn ignored_by_piglin_babies() -> Self { Self::new("ignored_by_piglin_babies") }
-    pub fn piglin_safe_armor() -> Self { Self::new("piglin_safe_armor") }
-    pub fn duplicates_allays() -> Self { Self::new("duplicates_allays") }
-    pub fn brewing_fuel() -> Self { Self::new("brewing_fuel") }
-    pub fn eggs() -> Self { Self::new("eggs") }
-    pub fn meat() -> Self { Self::new("meat") }
-    pub fn sniffer_food() -> Self { Self::new("sniffer_food") }
-    pub fn piglin_food() -> Self { Self::new("piglin_food") }
-    pub fn fox_food() -> Self { Self::new("fox_food") }
-    pub fn cow_food() -> Self { Self::new("cow_food") }
-    pub fn goat_food() -> Self { Self::new("goat_food") }
-    pub fn sheep_food() -> Self { Self::new("sheep_food") }
-    pub fn wolf_food() -> Self { Self::new("wolf_food") }
-    pub fn cat_food() -> Self { Self::new("cat_food") }
-    pub fn horse_food() -> Self { Self::new("horse_food") }
-    pub fn zombie_horse_food() -> Self { Self::new("zombie_horse_food") }
-    pub fn horse_tempt_items() -> Self { Self::new("horse_tempt_items") }
-    pub fn harnesses() -> Self { Self::new("harnesses") }
-    pub fn happy_ghast_food() -> Self { Self::new("happy_ghast_food") }
-    pub fn happy_ghast_tempt_items() -> Self { Self::new("happy_ghast_tempt_items") }
-    pub fn camel_food() -> Self { Self::new("camel_food") }
-    pub fn camel_husk_food() -> Self { Self::new("camel_husk_food") }
-    pub fn armadillo_food() -> Self { Self::new("armadillo_food") }
-    pub fn chicken_food() -> Self { Self::new("chicken_food") }
-    pub fn frog_food() -> Self { Self::new("frog_food") }
-    pub fn hoglin_food() -> Self { Self::new("hoglin_food") }
-    pub fn llama_food() -> Self { Self::new("llama_food") }
-    pub fn llama_tempt_items() -> Self { Self::new("llama_tempt_items") }
-    pub fn ocelot_food() -> Self { Self::new("ocelot_food") }
-    pub fn panda_food() -> Self { Self::new("panda_food") }
-    pub fn panda_eats_from_ground() -> Self { Self::new("panda_eats_from_ground") }
-    pub fn pig_food() -> Self { Self::new("pig_food") }
-    pub fn rabbit_food() -> Self { Self::new("rabbit_food") }
-    pub fn strider_food() -> Self { Self::new("strider_food") }
-    pub fn strider_tempt_items() -> Self { Self::new("strider_tempt_items") }
-    pub fn turtle_food() -> Self { Self::new("turtle_food") }
-    pub fn parrot_food() -> Self { Self::new("parrot_food") }
-    pub fn parrot_poisonous_food() -> Self { Self::new("parrot_poisonous_food") }
-    pub fn axolotl_food() -> Self { Self::new("axolotl_food") }
-    pub fn nautilus_bucket_food() -> Self { Self::new("nautilus_bucket_food") }
-    pub fn nautilus_food() -> Self { Self::new("nautilus_food") }
-    pub fn nautilus_taming_items() -> Self { Self::new("nautilus_taming_items") }
-    pub fn sulfur_cube_food() -> Self { Self::new("sulfur_cube_food") }
-    pub fn non_flammable_wood() -> Self { Self::new("non_flammable_wood") }
-    pub fn boats() -> Self { Self::new("boats") }
-    pub fn chest_boats() -> Self { Self::new("chest_boats") }
-    pub fn fishes() -> Self { Self::new("fishes") }
-    pub fn creeper_drop_music_discs() -> Self { Self::new("creeper_drop_music_discs") }
-    pub fn coals() -> Self { Self::new("coals") }
-    pub fn arrows() -> Self { Self::new("arrows") }
-    pub fn lectern_books() -> Self { Self::new("lectern_books") }
-    pub fn bookshelf_books() -> Self { Self::new("bookshelf_books") }
-    pub fn beacon_payment_items() -> Self { Self::new("beacon_payment_items") }
-    pub fn wooden_tool_materials() -> Self { Self::new("wooden_tool_materials") }
-    pub fn stone_tool_materials() -> Self { Self::new("stone_tool_materials") }
-    pub fn copper_tool_materials() -> Self { Self::new("copper_tool_materials") }
-    pub fn iron_tool_materials() -> Self { Self::new("iron_tool_materials") }
-    pub fn gold_tool_materials() -> Self { Self::new("gold_tool_materials") }
-    pub fn diamond_tool_materials() -> Self { Self::new("diamond_tool_materials") }
-    pub fn netherite_tool_materials() -> Self { Self::new("netherite_tool_materials") }
-    pub fn repairs_leather_armor() -> Self { Self::new("repairs_leather_armor") }
-    pub fn repairs_copper_armor() -> Self { Self::new("repairs_copper_armor") }
-    pub fn repairs_chain_armor() -> Self { Self::new("repairs_chain_armor") }
-    pub fn repairs_iron_armor() -> Self { Self::new("repairs_iron_armor") }
-    pub fn repairs_gold_armor() -> Self { Self::new("repairs_gold_armor") }
-    pub fn repairs_diamond_armor() -> Self { Self::new("repairs_diamond_armor") }
-    pub fn repairs_netherite_armor() -> Self { Self::new("repairs_netherite_armor") }
-    pub fn repairs_turtle_helmet() -> Self { Self::new("repairs_turtle_helmet") }
-    pub fn repairs_wolf_armor() -> Self { Self::new("repairs_wolf_armor") }
-    pub fn stone_crafting_materials() -> Self { Self::new("stone_crafting_materials") }
-    pub fn freeze_immune_wearables() -> Self { Self::new("freeze_immune_wearables") }
-    pub fn cluster_max_harvestables() -> Self { Self::new("cluster_max_harvestables") }
-    pub fn compasses() -> Self { Self::new("compasses") }
-    pub fn creeper_igniters() -> Self { Self::new("creeper_igniters") }
-    pub fn noteblock_top_instruments() -> Self { Self::new("noteblock_top_instruments") }
-    pub fn foot_armor() -> Self { Self::new("foot_armor") }
-    pub fn leg_armor() -> Self { Self::new("leg_armor") }
-    pub fn chest_armor() -> Self { Self::new("chest_armor") }
-    pub fn head_armor() -> Self { Self::new("head_armor") }
-    pub fn skulls() -> Self { Self::new("skulls") }
-    pub fn trimmable_armor() -> Self { Self::new("trimmable_armor") }
-    pub fn trim_materials() -> Self { Self::new("trim_materials") }
-    pub fn decorated_pot_sherds() -> Self { Self::new("decorated_pot_sherds") }
-    pub fn decorated_pot_ingredients() -> Self { Self::new("decorated_pot_ingredients") }
-    pub fn swords() -> Self { Self::new("swords") }
-    pub fn axes() -> Self { Self::new("axes") }
-    pub fn hoes() -> Self { Self::new("hoes") }
-    pub fn pickaxes() -> Self { Self::new("pickaxes") }
-    pub fn shovels() -> Self { Self::new("shovels") }
-    pub fn spears() -> Self { Self::new("spears") }
-    pub fn breaks_decorated_pots() -> Self { Self::new("breaks_decorated_pots") }
-    pub fn villager_plantable_seeds() -> Self { Self::new("villager_plantable_seeds") }
-    pub fn villager_picks_up() -> Self { Self::new("villager_picks_up") }
-    pub fn furnace_minecart_fuel() -> Self { Self::new("furnace_minecart_fuel") }
-    pub fn bundles() -> Self { Self::new("bundles") }
-    pub fn book_cloning_target() -> Self { Self::new("book_cloning_target") }
-    pub fn dyes() -> Self { Self::new("dyes") }
-    pub fn loom_dyes() -> Self { Self::new("loom_dyes") }
-    pub fn loom_patterns() -> Self { Self::new("loom_patterns") }
-    pub fn cauldron_can_remove_dye() -> Self { Self::new("cauldron_can_remove_dye") }
-    pub fn cat_collar_dyes() -> Self { Self::new("cat_collar_dyes") }
-    pub fn wolf_collar_dyes() -> Self { Self::new("wolf_collar_dyes") }
-    pub fn skeleton_preferred_weapons() -> Self { Self::new("skeleton_preferred_weapons") }
-    pub fn drowned_preferred_weapons() -> Self { Self::new("drowned_preferred_weapons") }
-    pub fn piglin_preferred_weapons() -> Self { Self::new("piglin_preferred_weapons") }
-    pub fn pillager_preferred_weapons() -> Self { Self::new("pillager_preferred_weapons") }
-    pub fn wither_skeleton_disliked_weapons() -> Self { Self::new("wither_skeleton_disliked_weapons") }
-    pub fn shearable_from_copper_golem() -> Self { Self::new("shearable_from_copper_golem") }
-    pub fn metal_nuggets() -> Self { Self::new("metal_nuggets") }
-    pub fn enchantable_foot_armor() -> Self { Self::new("enchantable/foot_armor") }
-    pub fn enchantable_leg_armor() -> Self { Self::new("enchantable/leg_armor") }
-    pub fn enchantable_chest_armor() -> Self { Self::new("enchantable/chest_armor") }
-    pub fn enchantable_head_armor() -> Self { Self::new("enchantable/head_armor") }
-    pub fn enchantable_armor() -> Self { Self::new("enchantable/armor") }
-    pub fn enchantable_melee_weapon() -> Self { Self::new("enchantable/melee_weapon") }
-    pub fn enchantable_sweeping() -> Self { Self::new("enchantable/sweeping") }
-    pub fn enchantable_fire_aspect() -> Self { Self::new("enchantable/fire_aspect") }
-    pub fn enchantable_sharp_weapon() -> Self { Self::new("enchantable/sharp_weapon") }
-    pub fn enchantable_weapon() -> Self { Self::new("enchantable/weapon") }
-    pub fn enchantable_mining() -> Self { Self::new("enchantable/mining") }
-    pub fn enchantable_mining_loot() -> Self { Self::new("enchantable/mining_loot") }
-    pub fn enchantable_fishing() -> Self { Self::new("enchantable/fishing") }
-    pub fn enchantable_trident() -> Self { Self::new("enchantable/trident") }
-    pub fn enchantable_lunge() -> Self { Self::new("enchantable/lunge") }
-    pub fn enchantable_durability() -> Self { Self::new("enchantable/durability") }
-    pub fn enchantable_bow() -> Self { Self::new("enchantable/bow") }
-    pub fn enchantable_equippable() -> Self { Self::new("enchantable/equippable") }
-    pub fn enchantable_crossbow() -> Self { Self::new("enchantable/crossbow") }
-    pub fn enchantable_vanishing() -> Self { Self::new("enchantable/vanishing") }
-    pub fn enchantable_mace() -> Self { Self::new("enchantable/mace") }
-    pub fn map_invisibility_equipment() -> Self { Self::new("map_invisibility_equipment") }
-    pub fn gaze_disguise_equipment() -> Self { Self::new("gaze_disguise_equipment") }
-}
-
-/// List of all standard item tag names
-pub const ALL_ITEM_TAGS: &[&str] = &[
-    "wool", "planks", "stone_bricks", "wooden_buttons",
-    "wool_carpets", "wooden_doors", "wooden_stairs", "wooden_slabs", "wooden_fences",
-    "fence_gates", "wooden_pressure_plates", "wooden_shelves", "saplings",
-    "bamboo_blocks", "oak_logs", "dark_oak_logs", "pale_oak_logs", "birch_logs", "acacia_logs",
-    "spruce_logs", "mangrove_logs", "jungle_logs", "cherry_logs", "crimson_stems",
-    "warped_stems", "wart_blocks", "logs_that_burn", "logs", "sand", "smelts_to_glass",
-    "walls", "anvil", "rails", "leaves", "wooden_trapdoors", "beds", "soul_fire_base_blocks", "candles",
-    "dampens_vibrations", "gold_ores", "iron_ores", "diamond_ores", "redstone_ores",
-    "lapis_ores", "coal_ores", "emerald_ores", "copper_ores", "dirt", "mud", "moss_blocks",
-    "terracotta", "glazed_terracotta", "concrete", "concrete_powders", "completes_find_tree_tutorial", "shulker_boxes",
-    "copper", "signs", "hanging_signs", "bee_food",
-    "sulfur_cube_archetype/bouncy", "sulfur_cube_archetype/slow_bouncy", "sulfur_cube_archetype/regular",
-    "sulfur_cube_archetype/slow_flat", "sulfur_cube_archetype/fast_flat", "sulfur_cube_archetype/light",
-    "sulfur_cube_archetype/fast_sliding", "sulfur_cube_archetype/slow_sliding", "sulfur_cube_archetype/sticky",
-    "sulfur_cube_archetype/high_resistance", "sulfur_cube_archetype/explosive", "sulfur_cube_archetype/hot",
-    "sulfur_cube_swallowable", "banners", "piglin_repellents", "piglin_loved",
-    "ignored_by_piglin_babies", "piglin_safe_armor", "duplicates_allays", "brewing_fuel", "eggs",
-    "meat", "sniffer_food", "piglin_food", "fox_food", "cow_food", "goat_food", "sheep_food",
-    "wolf_food", "cat_food", "horse_food", "zombie_horse_food", "horse_tempt_items", "harnesses",
-    "happy_ghast_food", "happy_ghast_tempt_items", "camel_food", "camel_husk_food",
-    "armadillo_food", "chicken_food", "frog_food", "hoglin_food", "llama_food",
-    "llama_tempt_items", "ocelot_food", "panda_food", "panda_eats_from_ground", "pig_food",
-    "rabbit_food", "strider_food", "strider_tempt_items", "turtle_food", "parrot_food",
-    "parrot_poisonous_food", "axolotl_food", "nautilus_bucket_food", "nautilus_food",
-    "nautilus_taming_items", "sulfur_cube_food", "non_flammable_wood", "boats", "chest_boats", "fishes",
-    "creeper_drop_music_discs", "coals", "arrows", "lectern_books", "bookshelf_books",
-    "beacon_payment_items", "wooden_tool_materials", "stone_tool_materials",
-    "copper_tool_materials", "iron_tool_materials", "gold_tool_materials",
-    "diamond_tool_materials", "netherite_tool_materials", "repairs_leather_armor",
-    "repairs_copper_armor", "repairs_chain_armor", "repairs_iron_armor", "repairs_gold_armor",
-    "repairs_diamond_armor", "repairs_netherite_armor", "repairs_turtle_helmet",
-    "repairs_wolf_armor", "stone_crafting_materials", "freeze_immune_wearables",
-    "cluster_max_harvestables", "compasses", "creeper_igniters", "noteblock_top_instruments",
-    "foot_armor", "leg_armor", "chest_armor", "head_armor", "skulls", "trimmable_armor",
-    "trim_materials", "decorated_pot_sherds", "decorated_pot_ingredients", "swords", "axes",
-    "hoes", "pickaxes", "shovels", "spears", "breaks_decorated_pots", "villager_plantable_seeds",
-    "villager_picks_up", "furnace_minecart_fuel", "bundles", "book_cloning_target", "dyes",
-    "loom_dyes", "loom_patterns", "cauldron_can_remove_dye", "cat_collar_dyes",
-    "wolf_collar_dyes", "skeleton_preferred_weapons", "drowned_preferred_weapons",
-    "piglin_preferred_weapons", "pillager_preferred_weapons",
-    "wither_skeleton_disliked_weapons", "shearable_from_copper_golem", "metal_nuggets",
-    "enchantable/foot_armor", "enchantable/leg_armor", "enchantable/chest_armor",
-    "enchantable/head_armor", "enchantable/armor", "enchantable/melee_weapon",
-    "enchantable/sweeping", "enchantable/fire_aspect", "enchantable/sharp_weapon",
-    "enchantable/weapon", "enchantable/mining", "enchantable/mining_loot",
-    "enchantable/fishing", "enchantable/trident", "enchantable/lunge", "enchantable/durability",
-    "enchantable/bow", "enchantable/equippable", "enchantable/crossbow",
-    "enchantable/vanishing", "enchantable/mace", "map_invisibility_equipment",
-    "gaze_disguise_equipment",
-];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_item_tag() {
-        let tag = ItemTag::wool();
-        assert_eq!(tag.name, "wool");
-        assert_eq!(tag.identifier(), "minecraft:wool");
-    }
-
-    #[test]
-    fn test_enchantable_tag_uses_slash_namespace() {
-        let tag = ItemTag::enchantable_mace();
-        assert_eq!(tag.name, "enchantable/mace");
-        assert_eq!(tag.identifier(), "minecraft:enchantable/mace");
-    }
-
-    /// Tags added in GeyserMC/Geyser@7ccf9d3a0..ee8e3d5c0's `ItemTag.java` diff (26.1 diamond
-    /// merge): `mud`/`moss_blocks`, the dye-related tags, and `metal_nuggets`.
-    #[test]
-    fn test_26_1_diamond_merge_tags() {
-        assert_eq!(ItemTag::mud().identifier(), "minecraft:mud");
-        assert_eq!(ItemTag::moss_blocks().identifier(), "minecraft:moss_blocks");
-        assert_eq!(ItemTag::dyes().identifier(), "minecraft:dyes");
-        assert_eq!(ItemTag::loom_dyes().identifier(), "minecraft:loom_dyes");
-        assert_eq!(ItemTag::loom_patterns().identifier(), "minecraft:loom_patterns");
-        assert_eq!(ItemTag::cauldron_can_remove_dye().identifier(), "minecraft:cauldron_can_remove_dye");
-        assert_eq!(ItemTag::cat_collar_dyes().identifier(), "minecraft:cat_collar_dyes");
-        assert_eq!(ItemTag::wolf_collar_dyes().identifier(), "minecraft:wolf_collar_dyes");
-        assert_eq!(ItemTag::metal_nuggets().identifier(), "minecraft:metal_nuggets");
-    }
-
-    /// Sulfur Cube tags and the new generic building-material tags from the 26.2 diamond merge.
-    #[test]
-    fn test_26_2_sulfur_cube_tags() {
-        assert_eq!(ItemTag::sulfur_cube_archetype_hot().identifier(), "minecraft:sulfur_cube_archetype/hot");
-        assert_eq!(ItemTag::sulfur_cube_swallowable().identifier(), "minecraft:sulfur_cube_swallowable");
-        assert_eq!(ItemTag::sulfur_cube_food().identifier(), "minecraft:sulfur_cube_food");
-        assert_eq!(ItemTag::concrete_powders().identifier(), "minecraft:concrete_powders");
-    }
-
-    /// `DYEABLE` was removed by the same Java diff (replaced by the more granular `dyes` /
-    /// `loom_dyes` / collar-dye tags above); confirms it's gone from the catalog.
-    #[test]
-    fn test_dyeable_tag_removed() {
-        assert!(!ALL_ITEM_TAGS.contains(&"dyeable"));
-    }
-
-    #[test]
-    fn test_all_tags_list_matches_accessors() {
-        // Matches the number of `= create(...)` constants in Java's ItemTag.java at
-        // GeyserMC/Geyser@fac896ef3.
-        assert_eq!(ALL_ITEM_TAGS.len(), 208);
-        assert!(ALL_ITEM_TAGS.contains(&"wool"));
-        assert!(ALL_ITEM_TAGS.contains(&"enchantable/mace"));
-        // No duplicate identifiers.
-        let mut sorted: Vec<&&str> = ALL_ITEM_TAGS.iter().collect();
-        sorted.sort();
-        sorted.dedup();
-        assert_eq!(sorted.len(), ALL_ITEM_TAGS.len());
-    }
+    pub const WOOL: &'static str = "minecraft:wool";
+    pub const PLANKS: &'static str = "minecraft:planks";
+    pub const STONE_BRICKS: &'static str = "minecraft:stone_bricks";
+    pub const WOODEN_BUTTONS: &'static str = "minecraft:wooden_buttons";
+    pub const WOOL_CARPETS: &'static str = "minecraft:wool_carpets";
+    pub const WOODEN_DOORS: &'static str = "minecraft:wooden_doors";
+    pub const WOODEN_STAIRS: &'static str = "minecraft:wooden_stairs";
+    pub const WOODEN_SLABS: &'static str = "minecraft:wooden_slabs";
+    pub const WOODEN_FENCES: &'static str = "minecraft:wooden_fences";
+    pub const FENCE_GATES: &'static str = "minecraft:fence_gates";
+    pub const WOODEN_PRESSURE_PLATES: &'static str = "minecraft:wooden_pressure_plates";
+    pub const WOODEN_SHELVES: &'static str = "minecraft:wooden_shelves";
+    pub const SAPLINGS: &'static str = "minecraft:saplings";
+    pub const BAMBOO_BLOCKS: &'static str = "minecraft:bamboo_blocks";
+    pub const OAK_LOGS: &'static str = "minecraft:oak_logs";
+    pub const DARK_OAK_LOGS: &'static str = "minecraft:dark_oak_logs";
+    pub const PALE_OAK_LOGS: &'static str = "minecraft:pale_oak_logs";
+    pub const BIRCH_LOGS: &'static str = "minecraft:birch_logs";
+    pub const ACACIA_LOGS: &'static str = "minecraft:acacia_logs";
+    pub const SPRUCE_LOGS: &'static str = "minecraft:spruce_logs";
+    pub const MANGROVE_LOGS: &'static str = "minecraft:mangrove_logs";
+    pub const JUNGLE_LOGS: &'static str = "minecraft:jungle_logs";
+    pub const CHERRY_LOGS: &'static str = "minecraft:cherry_logs";
+    pub const CRIMSON_STEMS: &'static str = "minecraft:crimson_stems";
+    pub const WARPED_STEMS: &'static str = "minecraft:warped_stems";
+    pub const WART_BLOCKS: &'static str = "minecraft:wart_blocks";
+    pub const LOGS_THAT_BURN: &'static str = "minecraft:logs_that_burn";
+    pub const LOGS: &'static str = "minecraft:logs";
+    pub const SAND: &'static str = "minecraft:sand";
+    pub const SMELTS_TO_GLASS: &'static str = "minecraft:smelts_to_glass";
+    pub const WALLS: &'static str = "minecraft:walls";
+    pub const ANVIL: &'static str = "minecraft:anvil";
+    pub const RAILS: &'static str = "minecraft:rails";
+    pub const LEAVES: &'static str = "minecraft:leaves";
+    pub const WOODEN_TRAPDOORS: &'static str = "minecraft:wooden_trapdoors";
+    pub const BEDS: &'static str = "minecraft:beds";
+    pub const SOUL_FIRE_BASE_BLOCKS: &'static str = "minecraft:soul_fire_base_blocks";
+    pub const CANDLES: &'static str = "minecraft:candles";
+    pub const DAMPENS_VIBRATIONS: &'static str = "minecraft:dampens_vibrations";
+    pub const GOLD_ORES: &'static str = "minecraft:gold_ores";
+    pub const IRON_ORES: &'static str = "minecraft:iron_ores";
+    pub const DIAMOND_ORES: &'static str = "minecraft:diamond_ores";
+    pub const REDSTONE_ORES: &'static str = "minecraft:redstone_ores";
+    pub const LAPIS_ORES: &'static str = "minecraft:lapis_ores";
+    pub const COAL_ORES: &'static str = "minecraft:coal_ores";
+    pub const EMERALD_ORES: &'static str = "minecraft:emerald_ores";
+    pub const COPPER_ORES: &'static str = "minecraft:copper_ores";
+    pub const DIRT: &'static str = "minecraft:dirt";
+    pub const MUD: &'static str = "minecraft:mud";
+    pub const MOSS_BLOCKS: &'static str = "minecraft:moss_blocks";
+    pub const TERRACOTTA: &'static str = "minecraft:terracotta";
+    pub const GLAZED_TERRACOTTA: &'static str = "minecraft:glazed_terracotta";
+    pub const CONCRETE: &'static str = "minecraft:concrete";
+    pub const CONCRETE_POWDERS: &'static str = "minecraft:concrete_powders";
+    pub const COMPLETES_FIND_TREE_TUTORIAL: &'static str = "minecraft:completes_find_tree_tutorial";
+    pub const SHULKER_BOXES: &'static str = "minecraft:shulker_boxes";
+    pub const COPPER: &'static str = "minecraft:copper";
+    pub const SIGNS: &'static str = "minecraft:signs";
+    pub const HANGING_SIGNS: &'static str = "minecraft:hanging_signs";
+    pub const BEE_FOOD: &'static str = "minecraft:bee_food";
+    pub const SULFUR_CUBE_ARCHETYPE_BOUNCY: &'static str = "minecraft:sulfur_cube_archetype/bouncy";
+    pub const SULFUR_CUBE_ARCHETYPE_SLOW_BOUNCY: &'static str = "minecraft:sulfur_cube_archetype/slow_bouncy";
+    pub const SULFUR_CUBE_ARCHETYPE_REGULAR: &'static str = "minecraft:sulfur_cube_archetype/regular";
+    pub const SULFUR_CUBE_ARCHETYPE_SLOW_FLAT: &'static str = "minecraft:sulfur_cube_archetype/slow_flat";
+    pub const SULFUR_CUBE_ARCHETYPE_FAST_FLAT: &'static str = "minecraft:sulfur_cube_archetype/fast_flat";
+    pub const SULFUR_CUBE_ARCHETYPE_LIGHT: &'static str = "minecraft:sulfur_cube_archetype/light";
+    pub const SULFUR_CUBE_ARCHETYPE_FAST_SLIDING: &'static str = "minecraft:sulfur_cube_archetype/fast_sliding";
+    pub const SULFUR_CUBE_ARCHETYPE_SLOW_SLIDING: &'static str = "minecraft:sulfur_cube_archetype/slow_sliding";
+    pub const SULFUR_CUBE_ARCHETYPE_STICKY: &'static str = "minecraft:sulfur_cube_archetype/sticky";
+    pub const SULFUR_CUBE_ARCHETYPE_HIGH_RESISTANCE: &'static str = "minecraft:sulfur_cube_archetype/high_resistance";
+    pub const SULFUR_CUBE_ARCHETYPE_EXPLOSIVE: &'static str = "minecraft:sulfur_cube_archetype/explosive";
+    pub const SULFUR_CUBE_ARCHETYPE_HOT: &'static str = "minecraft:sulfur_cube_archetype/hot";
+    pub const SULFUR_CUBE_SWALLOWABLE: &'static str = "minecraft:sulfur_cube_swallowable";
+    pub const BANNERS: &'static str = "minecraft:banners";
+    pub const PIGLIN_REPELLENTS: &'static str = "minecraft:piglin_repellents";
+    pub const PIGLIN_LOVED: &'static str = "minecraft:piglin_loved";
+    pub const IGNORED_BY_PIGLIN_BABIES: &'static str = "minecraft:ignored_by_piglin_babies";
+    pub const PIGLIN_SAFE_ARMOR: &'static str = "minecraft:piglin_safe_armor";
+    pub const DUPLICATES_ALLAYS: &'static str = "minecraft:duplicates_allays";
+    pub const BREWING_FUEL: &'static str = "minecraft:brewing_fuel";
+    pub const EGGS: &'static str = "minecraft:eggs";
+    pub const MEAT: &'static str = "minecraft:meat";
+    pub const SNIFFER_FOOD: &'static str = "minecraft:sniffer_food";
+    pub const PIGLIN_FOOD: &'static str = "minecraft:piglin_food";
+    pub const FOX_FOOD: &'static str = "minecraft:fox_food";
+    pub const COW_FOOD: &'static str = "minecraft:cow_food";
+    pub const GOAT_FOOD: &'static str = "minecraft:goat_food";
+    pub const SHEEP_FOOD: &'static str = "minecraft:sheep_food";
+    pub const WOLF_FOOD: &'static str = "minecraft:wolf_food";
+    pub const CAT_FOOD: &'static str = "minecraft:cat_food";
+    pub const HORSE_FOOD: &'static str = "minecraft:horse_food";
+    pub const ZOMBIE_HORSE_FOOD: &'static str = "minecraft:zombie_horse_food";
+    pub const HORSE_TEMPT_ITEMS: &'static str = "minecraft:horse_tempt_items";
+    pub const HARNESSES: &'static str = "minecraft:harnesses";
+    pub const HAPPY_GHAST_FOOD: &'static str = "minecraft:happy_ghast_food";
+    pub const HAPPY_GHAST_TEMPT_ITEMS: &'static str = "minecraft:happy_ghast_tempt_items";
+    pub const CAMEL_FOOD: &'static str = "minecraft:camel_food";
+    pub const CAMEL_HUSK_FOOD: &'static str = "minecraft:camel_husk_food";
+    pub const ARMADILLO_FOOD: &'static str = "minecraft:armadillo_food";
+    pub const CHICKEN_FOOD: &'static str = "minecraft:chicken_food";
+    pub const FROG_FOOD: &'static str = "minecraft:frog_food";
+    pub const HOGLIN_FOOD: &'static str = "minecraft:hoglin_food";
+    pub const LLAMA_FOOD: &'static str = "minecraft:llama_food";
+    pub const LLAMA_TEMPT_ITEMS: &'static str = "minecraft:llama_tempt_items";
+    pub const OCELOT_FOOD: &'static str = "minecraft:ocelot_food";
+    pub const PANDA_FOOD: &'static str = "minecraft:panda_food";
+    pub const PANDA_EATS_FROM_GROUND: &'static str = "minecraft:panda_eats_from_ground";
+    pub const PIG_FOOD: &'static str = "minecraft:pig_food";
+    pub const RABBIT_FOOD: &'static str = "minecraft:rabbit_food";
+    pub const STRIDER_FOOD: &'static str = "minecraft:strider_food";
+    pub const STRIDER_TEMPT_ITEMS: &'static str = "minecraft:strider_tempt_items";
+    pub const TURTLE_FOOD: &'static str = "minecraft:turtle_food";
+    pub const PARROT_FOOD: &'static str = "minecraft:parrot_food";
+    pub const PARROT_POISONOUS_FOOD: &'static str = "minecraft:parrot_poisonous_food";
+    pub const AXOLOTL_FOOD: &'static str = "minecraft:axolotl_food";
+    pub const NAUTILUS_BUCKET_FOOD: &'static str = "minecraft:nautilus_bucket_food";
+    pub const NAUTILUS_FOOD: &'static str = "minecraft:nautilus_food";
+    pub const NAUTILUS_TAMING_ITEMS: &'static str = "minecraft:nautilus_taming_items";
+    pub const SULFUR_CUBE_FOOD: &'static str = "minecraft:sulfur_cube_food";
+    pub const NON_FLAMMABLE_WOOD: &'static str = "minecraft:non_flammable_wood";
+    pub const BOATS: &'static str = "minecraft:boats";
+    pub const CHEST_BOATS: &'static str = "minecraft:chest_boats";
+    pub const FISHES: &'static str = "minecraft:fishes";
+    pub const CREEPER_DROP_MUSIC_DISCS: &'static str = "minecraft:creeper_drop_music_discs";
+    pub const COALS: &'static str = "minecraft:coals";
+    pub const ARROWS: &'static str = "minecraft:arrows";
+    pub const LECTERN_BOOKS: &'static str = "minecraft:lectern_books";
+    pub const BOOKSHELF_BOOKS: &'static str = "minecraft:bookshelf_books";
+    pub const BEACON_PAYMENT_ITEMS: &'static str = "minecraft:beacon_payment_items";
+    pub const WOODEN_TOOL_MATERIALS: &'static str = "minecraft:wooden_tool_materials";
+    pub const STONE_TOOL_MATERIALS: &'static str = "minecraft:stone_tool_materials";
+    pub const COPPER_TOOL_MATERIALS: &'static str = "minecraft:copper_tool_materials";
+    pub const IRON_TOOL_MATERIALS: &'static str = "minecraft:iron_tool_materials";
+    pub const GOLD_TOOL_MATERIALS: &'static str = "minecraft:gold_tool_materials";
+    pub const DIAMOND_TOOL_MATERIALS: &'static str = "minecraft:diamond_tool_materials";
+    pub const NETHERITE_TOOL_MATERIALS: &'static str = "minecraft:netherite_tool_materials";
+    pub const REPAIRS_LEATHER_ARMOR: &'static str = "minecraft:repairs_leather_armor";
+    pub const REPAIRS_COPPER_ARMOR: &'static str = "minecraft:repairs_copper_armor";
+    pub const REPAIRS_CHAIN_ARMOR: &'static str = "minecraft:repairs_chain_armor";
+    pub const REPAIRS_IRON_ARMOR: &'static str = "minecraft:repairs_iron_armor";
+    pub const REPAIRS_GOLD_ARMOR: &'static str = "minecraft:repairs_gold_armor";
+    pub const REPAIRS_DIAMOND_ARMOR: &'static str = "minecraft:repairs_diamond_armor";
+    pub const REPAIRS_NETHERITE_ARMOR: &'static str = "minecraft:repairs_netherite_armor";
+    pub const REPAIRS_TURTLE_HELMET: &'static str = "minecraft:repairs_turtle_helmet";
+    pub const REPAIRS_WOLF_ARMOR: &'static str = "minecraft:repairs_wolf_armor";
+    pub const STONE_CRAFTING_MATERIALS: &'static str = "minecraft:stone_crafting_materials";
+    pub const FREEZE_IMMUNE_WEARABLES: &'static str = "minecraft:freeze_immune_wearables";
+    pub const CLUSTER_MAX_HARVESTABLES: &'static str = "minecraft:cluster_max_harvestables";
+    pub const COMPASSES: &'static str = "minecraft:compasses";
+    pub const CREEPER_IGNITERS: &'static str = "minecraft:creeper_igniters";
+    pub const NOTEBLOCK_TOP_INSTRUMENTS: &'static str = "minecraft:noteblock_top_instruments";
+    pub const FOOT_ARMOR: &'static str = "minecraft:foot_armor";
+    pub const LEG_ARMOR: &'static str = "minecraft:leg_armor";
+    pub const CHEST_ARMOR: &'static str = "minecraft:chest_armor";
+    pub const HEAD_ARMOR: &'static str = "minecraft:head_armor";
+    pub const SKULLS: &'static str = "minecraft:skulls";
+    pub const TRIMMABLE_ARMOR: &'static str = "minecraft:trimmable_armor";
+    pub const TRIM_MATERIALS: &'static str = "minecraft:trim_materials";
+    pub const DECORATED_POT_SHERDS: &'static str = "minecraft:decorated_pot_sherds";
+    pub const DECORATED_POT_INGREDIENTS: &'static str = "minecraft:decorated_pot_ingredients";
+    pub const SWORDS: &'static str = "minecraft:swords";
+    pub const AXES: &'static str = "minecraft:axes";
+    pub const HOES: &'static str = "minecraft:hoes";
+    pub const PICKAXES: &'static str = "minecraft:pickaxes";
+    pub const SHOVELS: &'static str = "minecraft:shovels";
+    pub const SPEARS: &'static str = "minecraft:spears";
+    pub const BREAKS_DECORATED_POTS: &'static str = "minecraft:breaks_decorated_pots";
+    pub const VILLAGER_PLANTABLE_SEEDS: &'static str = "minecraft:villager_plantable_seeds";
+    pub const VILLAGER_PICKS_UP: &'static str = "minecraft:villager_picks_up";
+    pub const FURNACE_MINECART_FUEL: &'static str = "minecraft:furnace_minecart_fuel";
+    pub const BUNDLES: &'static str = "minecraft:bundles";
+    pub const BOOK_CLONING_TARGET: &'static str = "minecraft:book_cloning_target";
+    pub const DYES: &'static str = "minecraft:dyes";
+    pub const LOOM_DYES: &'static str = "minecraft:loom_dyes";
+    pub const LOOM_PATTERNS: &'static str = "minecraft:loom_patterns";
+    pub const CAULDRON_CAN_REMOVE_DYE: &'static str = "minecraft:cauldron_can_remove_dye";
+    pub const CAT_COLLAR_DYES: &'static str = "minecraft:cat_collar_dyes";
+    pub const WOLF_COLLAR_DYES: &'static str = "minecraft:wolf_collar_dyes";
+    pub const SKELETON_PREFERRED_WEAPONS: &'static str = "minecraft:skeleton_preferred_weapons";
+    pub const DROWNED_PREFERRED_WEAPONS: &'static str = "minecraft:drowned_preferred_weapons";
+    pub const PIGLIN_PREFERRED_WEAPONS: &'static str = "minecraft:piglin_preferred_weapons";
+    pub const PILLAGER_PREFERRED_WEAPONS: &'static str = "minecraft:pillager_preferred_weapons";
+    pub const WITHER_SKELETON_DISLIKED_WEAPONS: &'static str = "minecraft:wither_skeleton_disliked_weapons";
+    pub const SHEARABLE_FROM_COPPER_GOLEM: &'static str = "minecraft:shearable_from_copper_golem";
+    pub const METAL_NUGGETS: &'static str = "minecraft:metal_nuggets";
+    pub const ENCHANTABLE_FOOT_ARMOR: &'static str = "minecraft:enchantable/foot_armor";
+    pub const ENCHANTABLE_LEG_ARMOR: &'static str = "minecraft:enchantable/leg_armor";
+    pub const ENCHANTABLE_CHEST_ARMOR: &'static str = "minecraft:enchantable/chest_armor";
+    pub const ENCHANTABLE_HEAD_ARMOR: &'static str = "minecraft:enchantable/head_armor";
+    pub const ENCHANTABLE_ARMOR: &'static str = "minecraft:enchantable/armor";
+    pub const ENCHANTABLE_MELEE_WEAPON: &'static str = "minecraft:enchantable/melee_weapon";
+    pub const ENCHANTABLE_SWEEPING: &'static str = "minecraft:enchantable/sweeping";
+    pub const ENCHANTABLE_FIRE_ASPECT: &'static str = "minecraft:enchantable/fire_aspect";
+    pub const ENCHANTABLE_SHARP_WEAPON: &'static str = "minecraft:enchantable/sharp_weapon";
+    pub const ENCHANTABLE_WEAPON: &'static str = "minecraft:enchantable/weapon";
+    pub const ENCHANTABLE_MINING: &'static str = "minecraft:enchantable/mining";
+    pub const ENCHANTABLE_MINING_LOOT: &'static str = "minecraft:enchantable/mining_loot";
+    pub const ENCHANTABLE_FISHING: &'static str = "minecraft:enchantable/fishing";
+    pub const ENCHANTABLE_TRIDENT: &'static str = "minecraft:enchantable/trident";
+    pub const ENCHANTABLE_LUNGE: &'static str = "minecraft:enchantable/lunge";
+    pub const ENCHANTABLE_DURABILITY: &'static str = "minecraft:enchantable/durability";
+    pub const ENCHANTABLE_BOW: &'static str = "minecraft:enchantable/bow";
+    pub const ENCHANTABLE_EQUIPPABLE: &'static str = "minecraft:enchantable/equippable";
+    pub const ENCHANTABLE_CROSSBOW: &'static str = "minecraft:enchantable/crossbow";
+    pub const ENCHANTABLE_VANISHING: &'static str = "minecraft:enchantable/vanishing";
+    pub const ENCHANTABLE_MACE: &'static str = "minecraft:enchantable/mace";
+    pub const MAP_INVISIBILITY_EQUIPMENT: &'static str = "minecraft:map_invisibility_equipment";
+    pub const GAZE_DISGUISE_EQUIPMENT: &'static str = "minecraft:gaze_disguise_equipment";
 }

@@ -31,6 +31,7 @@ impl EntityClass for AbstractFishEntity {
         cx.set_flag(EntityFlag::HasGravity, false);
     }
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }

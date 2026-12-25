@@ -354,7 +354,7 @@ impl Comparator {
                         expected: Some(PacketSummary {
                             packet_id: 0,
                             packet_name: name.to_string(),
-                            direction: Direction::ClientToProxy, // Placeholder
+                            direction: Direction::ClientToProxy,
                             size_bytes: 0,
                         }),
                         actual: None,

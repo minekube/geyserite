@@ -38,11 +38,7 @@ pub struct TagRegistryPopulator;
 impl TagRegistryPopulator {
     /// Populates the tag registry for all supported protocol versions.
     ///
-    /// Ported from `TagRegistryPopulator.populate()`. Requires item mappings to already be
-    /// loaded (`ItemRegistries::load()`, called from `Registries::load()`, which always runs
-    /// before `Registries::populate()` calls this) - if they aren't, this logs a warning and
-    /// leaves the tag registry empty rather than panicking, matching this port's general
-    /// "degrade, don't crash" pattern for populate-time ordering issues.
+    /// Ported from: `TagRegistryPopulator.populate`. The items have to be loaded already.
     pub fn populate() {
         const PALETTES: [(i32, &str, &str); 9] = [
             (

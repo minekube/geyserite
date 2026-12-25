@@ -33,9 +33,11 @@ impl EntityClass for AbstractArrowEntity {
         }
     }
 
-    // The client turns arrows by itself, the rotation from the server would be wrong
+    // Empty in Java too. The client turns arrows by itself, the rotation from the server would be wrong.
     fn set_yaw(&self, _cx: Cx, _yaw: f32) {}
+    // As in Java
     fn set_pitch(&self, _cx: Cx, _pitch: f32) {}
+    // As in Java
     fn set_head_yaw(&self, _cx: Cx, _head_yaw: f32) {}
 
     fn gravity(&self, cx: Cx) -> f32 {

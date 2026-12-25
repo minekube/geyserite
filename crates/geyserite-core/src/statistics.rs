@@ -132,6 +132,7 @@ fn resident_bytes() -> Option<u64> {
     usage.map(|usage| usage.ri_phys_footprint)
 }
 
+/// No Java counterpart, and other systems have no simple way to ask
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn resident_bytes() -> Option<u64> {
     None

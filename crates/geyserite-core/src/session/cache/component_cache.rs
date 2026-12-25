@@ -2,22 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/session/cache/ComponentCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/ComponentCache.java
-//!
-//! # Lifecycle
-//!
-//! This is genuinely reachable through the real session lifecycle:
-//! - [`DataComponentRegistryPopulator::load_resolvable_components`] runs at real server startup
-//!   (`Registries::load()`, called from `Geyser::start()`/`reload_geyser()`).
-//! - [`ComponentCache::resolve_components`] runs once per real session, at the same point Java
-//!   does - `JavaFinishConfigurationTranslator`'s `session.getComponentCache().resolveComponents()`
-//!   call, ported to `translator::protocol::java::finish_configuration`'s `translate()` (see that
-//!   file). This is exercised by `finish_configuration.rs`'s existing tests and by
-//!   `e2e/auto-client/converge.sh --mock`, both of which drive a real session through the
-//!   configuration-to-play transition.
-//!
-//! - [`GeyserItemStack::gather_components`](crate::inventory::GeyserItemStack::gather_components)
-//!   consumes these full resolved maps in live item translation, after static item defaults and
-//!   before the Java stack patch, matching `Item.gatherComponents`.
 
 use std::collections::HashMap;
 

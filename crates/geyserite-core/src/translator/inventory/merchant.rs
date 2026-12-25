@@ -90,7 +90,7 @@ impl InventoryTranslator for MerchantTranslator {
     }
 
     fn open_inventory(&self, _: &GeyserSession, _: &InventoryHolder) {
-        // Handled in translator/protocol/java/inventory/merchant_offers.rs
+        // As in Java, the packet with the trades opens it
     }
 
     fn close_inventory(&self, session: &GeyserSession, holder: &InventoryHolder, _: bool) {
