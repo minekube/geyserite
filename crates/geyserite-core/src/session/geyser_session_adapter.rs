@@ -777,7 +777,7 @@ mod tests {
         server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::ENCRYPTION) }).await;
         server.left().await;
         ended(&session).await;
-        assert!(!kick_message(&session).is_empty());
+        assert!(kick_message(&session).contains("the server sent something invalid during the login"));
     }
 
     #[tokio::test]
