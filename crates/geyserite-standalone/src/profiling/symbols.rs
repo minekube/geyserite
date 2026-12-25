@@ -49,22 +49,28 @@ pub fn function(address: usize) -> Option<Vec<u8>> {
     Symbols::default().at(address).last()?.name.clone()
 }
 
-/// The functions with the highest weights as text, on their own and with all they call
+/// The functions with the highest weights as text: on their own, as the last ones of this project
+/// before a library takes over, and with all they call
 pub fn describe(report: &Report) -> String {
-    const SHOWN: usize = 60;
+    const SHOWN: usize = 100;
     const LONGEST_NAME: usize = 160;
 
-    let (mut own, mut with_calls) = (HashMap::<String, isize>::new(), HashMap::<String, isize>::new());
+    let is_ours = |name: &&String| {
+        let name = name.trim_start_matches(['<', '&']);
+        ["geyserite", "bedrock", "nbtx", "rak_rs"].iter().any(|it| name.starts_with(it))
+    };
+    let mut lists = [(); 3].map(|()| HashMap::<String, isize>::new());
     for (stack, weight) in &report.data {
         let names: Vec<_> = stack.frames.iter().flatten().map(Symbol::name).collect();
-        *own.entry(names.first().cloned().unwrap_or_default()).or_default() += weight;
+        *lists[0].entry(names.first().cloned().unwrap_or_default()).or_default() += weight;
+        *lists[1].entry(names.iter().find(is_ours).cloned().unwrap_or_default()).or_default() += weight;
         for name in names.into_iter().collect::<HashSet<_>>() {
-            *with_calls.entry(name).or_default() += weight;
+            *lists[2].entry(name).or_default() += weight;
         }
     }
     let all: isize = report.data.values().sum();
     let mut text = format!("{all} in all\n");
-    for (title, functions) in [("On their own", own), ("With all they call", with_calls)] {
+    for (title, functions) in ["On their own", "In this project", "With all they call"].iter().zip(lists) {
         text += &format!("{title}:\n");
         let mut functions: Vec<_> = functions.into_iter().collect();
         functions.sort_by_key(|(_, weight)| std::cmp::Reverse(*weight));
