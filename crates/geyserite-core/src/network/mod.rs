@@ -31,6 +31,7 @@ pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
 pub mod java_login_handler;
+pub mod nethernet_connection_stats;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;
