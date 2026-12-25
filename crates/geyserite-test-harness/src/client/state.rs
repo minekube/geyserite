@@ -299,7 +299,7 @@ impl ClientState {
                 }
                 stays
             });
-            MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id {
+            MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id && !self.is_item_frame(p.position) {
                 if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                     entity.position = p.position;
                     entity.yaw = p.rotation.y;
@@ -383,6 +383,12 @@ impl ClientState {
             self.problem(format!("{packet} is for the entity {runtime_id}, which {why}"));
         }
         self.entities.get_mut(&runtime_id)
+    }
+
+    /// They are blocks for Bedrock, but Geyser also passes their movements on, which the game ignores.
+    fn is_item_frame(&self, at: Vector3f) -> bool {
+        let block = self.block(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32);
+        matches!(block, Some("minecraft:frame" | "minecraft:glow_frame"))
     }
 
     fn check_entity(&mut self, packet: &str, runtime_id: u64) {

@@ -6,13 +6,14 @@
 mod entities;
 mod join;
 mod live;
+mod load;
 mod players;
 mod talk;
 mod world;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
@@ -29,7 +30,8 @@ macro_rules! scenarios {
 }
 
 const USAGE: &str = "Usage: cargo test -p geyserite-test-harness --test live -- [name...] [--list]
-Runs the scenarios with one of the names in theirs, or all.";
+Runs the scenarios with one of the names in theirs, or all but the long ones of load.";
+const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
@@ -60,13 +62,17 @@ async fn main() -> Result<ExitCode> {
         talk::commands,
         talk::dialogs,
         talk::transfer,
+        load::twenty_players,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
         bail!("unknown option {option}\n{USAGE}");
     }
-    let chosen: Vec<_> =
-        scenarios.iter().filter(|(name, _)| names.is_empty() || names.iter().any(|it| name.contains(&**it))).collect();
+    let is_long = |name: &str| name.starts_with("load::");
+    let is_chosen = |name: &str| {
+        if names.is_empty() { !is_long(name) } else { names.iter().any(|it| name.contains(&**it)) }
+    };
+    let chosen: Vec<_> = scenarios.iter().filter(|(name, _)| is_chosen(name)).collect();
     ensure!(!chosen.is_empty(), "no scenario is called {}\n{USAGE}", names.join(" or "));
     if !options.is_empty() {
         chosen.iter().for_each(|(name, _)| println!("{name}"));
@@ -89,7 +95,8 @@ async fn main() -> Result<ExitCode> {
         let mut failed = Vec::new();
         for (name, scenario) in chosen {
             let begun = Instant::now();
-            let problems = live.check(*scenario).await;
+            let longest = if is_long(name) { LONGEST + load::duration()? } else { LONGEST };
+            let problems = live.check(*scenario, longest).await;
             let seconds = begun.elapsed().as_secs_f32();
             if problems.is_empty() {
                 println!("ok      {name} ({seconds:.1} s)");

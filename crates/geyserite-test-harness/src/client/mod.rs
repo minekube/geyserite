@@ -16,7 +16,6 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::Vector3f;
 use bedrock_protocol_rs::BedrockPacket;
 use parking_lot::{Mutex, MutexGuard};
 use tokio::sync::{oneshot, watch};

@@ -35,14 +35,13 @@ impl Live {
     }
 
     /// Runs a scenario and returns everything that is wrong afterwards.
-    pub async fn check(&mut self, scenario: Scenario) -> Vec<String> {
-        const LONGEST: Duration = Duration::from_secs(90);
+    pub async fn check(&mut self, scenario: Scenario, longest: Duration) -> Vec<String> {
         let log_start = self.proxy.log_length();
         let mut problems = Vec::new();
-        match tokio::time::timeout(LONGEST, scenario(self)).await {
+        match tokio::time::timeout(longest, scenario(self)).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => problems.push(format!("{error:#}")),
-            Err(_) => problems.push(format!("not done after {LONGEST:?}")),
+            Err(_) => problems.push(format!("not done after {longest:?}")),
         }
         // A scenario that fails leaves its clients behind
         let failed = !problems.is_empty();
@@ -90,7 +89,11 @@ impl Live {
 
     /// Joins as a survival player with nothing, who stands on the ground at a place.
     pub async fn join_at(&self, name: &str, x: i32, z: i32) -> Result<Client> {
-        let client = self.join(name).await?;
+        self.join_at_with(name, &self.options(), x, z).await
+    }
+
+    pub async fn join_at_with(&self, name: &str, options: &Options, x: i32, z: i32) -> Result<Client> {
+        let client = self.join_with(name, options).await?;
         self.command(&format!("gamemode survival {name}")).await?;
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
