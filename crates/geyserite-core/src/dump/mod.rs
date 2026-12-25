@@ -13,7 +13,6 @@ use std::io;
 use std::net::{SocketAddr, UdpSocket};
 
 use chrono::{Local, SecondsFormat};
-use geyserite_api::ResourcePack;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 

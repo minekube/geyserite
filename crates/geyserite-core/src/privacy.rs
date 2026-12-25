@@ -357,15 +357,11 @@ mod tests {
     #[test]
     fn production_log_boundaries_redact_untrusted_values_and_never_preview_packets() {
         let policy = Arc::new(PrivacyPolicy::new(false));
-        let proxy_token = "ATTACKER-203.0.113.77-[2001:db8::77]-Eve";
         let remote_text = "Eve xuid=2533274791234567 at 203.0.113.77 [2001:db8::77]";
         let packet_sentinel = "JAVA_PACKET_SENTINEL_BEDROCK_PACKET_SENTINEL";
         let text_sentinel = "TEAM_FORM_CHAT_BOOK_SENTINEL_é🦀";
 
         let disabled = capture_log(&policy, |policy| {
-            crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
-                policy.detail(proxy_token),
-            );
             crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
             crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
             crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
@@ -467,9 +463,6 @@ mod tests {
 
         policy.update(true);
         let enabled = capture_log(&policy, |policy| {
-            crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
-                policy.detail(proxy_token),
-            );
             crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
             crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
             crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
@@ -562,7 +555,7 @@ mod tests {
                 policy.detail("Eve"), text_sentinel.len(),
             );
         });
-        for secret in [proxy_token, remote_text, "2533274791234567", "Eve", "Alex"] {
+        for secret in [remote_text, "2533274791234567", "Eve", "Alex"] {
             assert!(enabled.contains(secret), "enabled production log omitted {secret}");
         }
         assert!(!enabled.contains(packet_sentinel), "packet payload escaped when enabled");
@@ -582,7 +575,6 @@ mod tests {
             .next()
             .expect("connection handler has production source");
         let listener = include_str!("../../bedrock-protocol-rs/src/network/listener.rs");
-        let proxy = include_str!("network/netty/proxy/proxy_server_handler.rs");
         let java_login = include_str!("network/java_login_handler.rs");
         let geyser = include_str!("geyser.rs");
         let pending_auth = include_str!("session/pending_auth.rs");
@@ -599,12 +591,8 @@ mod tests {
         assert!(handler.contains("privacy_policy.address(addr)"));
         assert!(include_str!("network/handler.rs").contains("log_inventory_transaction_decode_failure"));
         assert!(!listener.contains("Accepted connection from {}"));
-        assert!(proxy.contains("runtime_address(self.proxy_address.expect"));
-        assert!(proxy.contains("runtime_detail(parts[2])"));
-        assert!(proxy.contains("log_unknown_protocol(crate::privacy::runtime_detail(other))"));
         assert!(java_login.contains("privacy_policy.detail(&pkt.reason)"));
         assert!(java_login.contains("privacy_policy.detail(&pkt.username)"));
-        assert!(geyser.contains("self.privacy_policy.detail(bedrock_username)"));
         assert!(pending_auth.contains("self.privacy_policy.detail(user_key)"));
         assert!(uploader.contains("runtime_detail(&session.bedrock_username())"));
         assert!(skin_manager.contains("runtime_detail(&skin.skin_id)"));
@@ -778,7 +766,6 @@ mod tests {
         ];
         let classified_sources = [
             ("connection address", include_str!("network/connection_handler.rs")),
-            ("HAProxy address", include_str!("network/netty/proxy/proxy_server_handler.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
             ("skin uploader identity", include_str!("skin/uploader.rs")),

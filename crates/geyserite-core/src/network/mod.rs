@@ -15,9 +15,7 @@
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
 //! - `connection_handler`: creates the sessions of new connections and reads their packets
-//! - `bedrock_listener`: BedrockListener - listener configuration trait
 
-pub mod bedrock_listener;
 mod bedrock_ping_handler;
 mod connection_handler;
 pub mod downstream;
@@ -26,14 +24,10 @@ pub mod java_config_handler;
 pub mod java_handler;
 pub mod java_login_handler;
 mod nethernet_server;
-pub mod netty;
 pub mod protocol;
-pub mod remote_server;
 mod server;
 pub mod upstream;
 
-pub use bedrock_listener::{BedrockListener, SimpleBedrockListener};
-pub use remote_server::{AuthType, DefaultRemoteServer, RemoteServer};
 pub use downstream::DownstreamSession;
 pub use handler::{PacketHandler, PacketResult, LoginState, packet_ids};
 pub use java_config_handler::JavaConfigHandler;

@@ -174,57 +174,31 @@ impl GeyserLocale {
         translations
     }
 
-    /// Unescape .properties file escape sequences
+    /// Resolves `\n`, `\uXXXX` and the like. A backslash before anything else just goes away.
     fn unescape_properties_value(value: &str) -> String {
         let mut result = String::with_capacity(value.len());
-        let mut chars = value.chars().peekable();
-
-        while let Some(c) = chars.next() {
-            if c == '\\' {
-                match chars.next() {
-                    Some('n') => result.push('\n'),
-                    Some('r') => result.push('\r'),
-                    Some('t') => result.push('\t'),
-                    Some('\\') => result.push('\\'),
-                    Some('=') => result.push('='),
-                    Some(':') => result.push(':'),
-                    Some(' ') => result.push(' '),
-                    Some('u') => {
-                        // Unicode escape: \uXXXX
-                        let mut hex = String::with_capacity(4);
-                        for _ in 0..4 {
-                            if let Some(&c) = chars.peek() {
-                                if c.is_ascii_hexdigit() {
-                                    hex.push(chars.next().unwrap());
-                                } else {
-                                    break;
-                                }
-                            }
-                        }
-                        if hex.len() == 4 {
-                            if let Ok(code) = u32::from_str_radix(&hex, 16) {
-                                if let Some(c) = char::from_u32(code) {
-                                    result.push(c);
-                                    continue;
-                                }
-                            }
-                        }
-                        // Invalid unicode escape, keep as-is
-                        result.push_str("\\u");
-                        result.push_str(&hex);
+        let mut rest = value.chars();
+        while let Some(character) = rest.next() {
+            if character != '\\' {
+                result.push(character);
+                continue;
+            }
+            match rest.next() {
+                Some('n') => result.push('\n'),
+                Some('r') => result.push('\r'),
+                Some('t') => result.push('\t'),
+                Some('f') => result.push('\u{c}'),
+                Some('u') => {
+                    let code = rest.as_str().get(..4).and_then(|code| u32::from_str_radix(code, 16).ok());
+                    if let Some(code) = code {
+                        result.push(char::from_u32(code).unwrap_or(char::REPLACEMENT_CHARACTER));
+                        rest.nth(3);
                     }
-                    Some(other) => {
-                        // Unknown escape, keep the backslash
-                        result.push('\\');
-                        result.push(other);
-                    }
-                    None => result.push('\\'),
                 }
-            } else {
-                result.push(c);
+                Some(other) => result.push(other),
+                None => {}
             }
         }
-
         result
     }
 
@@ -233,7 +207,7 @@ impl GeyserLocale {
     /// Handles special cases like Norwegian.
     pub fn format_locale(locale: &str) -> String {
         // Check for valid locale format (ll_CC where ll is language, CC is country)
-        if locale.len() != 5 || locale.chars().nth(2) != Some('_') {
+        if locale.len() != 5 || !locale.is_ascii() || locale.as_bytes()[2] != b'_' {
             return locale.to_string();
         }
 
@@ -288,6 +262,7 @@ geyser.test.escaped=Line 1\nLine 2
 
 ! Another comment style
 geyser.test.unicode=Hello \u0057orld
+geyser.test.needless=Stop\! It\'s http\://
 "#;
 
         let translations = GeyserLocale::parse_properties(content);
@@ -301,6 +276,7 @@ geyser.test.unicode=Hello \u0057orld
             translations.get("geyser.test.escaped").unwrap(),
             "Line 1\nLine 2"
         );
+        assert_eq!(translations.get("geyser.test.needless").unwrap(), "Stop! It's http://");
         assert_eq!(
             translations.get("geyser.test.unicode").unwrap(),
             "Hello World"

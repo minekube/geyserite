@@ -12,7 +12,6 @@ pub mod chunk;
 pub mod code_of_conduct;
 pub mod color_utils;
 pub mod cpu_utils;
-pub mod cidr;
 pub mod cooldown_utils;
 pub mod creative_category;
 pub mod dimension;

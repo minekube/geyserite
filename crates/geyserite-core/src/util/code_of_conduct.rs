@@ -101,8 +101,8 @@ mod tests {
     use geyserite_api::EventRegistrar;
     use std::sync::Arc;
 
-    fn player() -> Arc<GeyserSession> {
-        let session = Arc::new(GeyserSession::for_test());
+    async fn player() -> Arc<GeyserSession> {
+        let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         session.set_xuid("2535".to_owned());
         session
@@ -115,10 +115,10 @@ mod tests {
         assert_eq!(java_hash("😀"), 1_772_899);
     }
 
-    #[test]
-    fn remembers_over_a_restart() {
+    #[tokio::test]
+    async fn remembers_over_a_restart() {
         let folder = tempfile::tempdir().unwrap();
-        let (events, session) = (GeyserEventBus::new(), player());
+        let (events, session) = (GeyserEventBus::new(), player().await);
         let manager = CodeOfConductManager::load(folder.path());
         assert!(!manager.has_accepted(&events, &session, "Be nice"));
         manager.save_accepted(&events, &session, "Be nice");
@@ -129,10 +129,10 @@ mod tests {
         assert!(!manager.has_accepted(&events, &session, "Be nicer"));
     }
 
-    #[test]
-    fn extensions_can_do_it_instead() {
+    #[tokio::test]
+    async fn extensions_can_do_it_instead() {
         let folder = tempfile::tempdir().unwrap();
-        let (events, session) = (GeyserEventBus::new(), player());
+        let (events, session) = (GeyserEventBus::new(), player().await);
         events.subscribe(|event: &mut SessionAcceptCodeOfConductEvent| event.skip_saving());
         events.subscribe(|event: &mut ServerCodeOfConductEvent| {
             if event.code_of_conduct() == "Known" {

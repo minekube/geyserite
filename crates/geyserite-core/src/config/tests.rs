@@ -24,7 +24,7 @@ impl Files {
     /// A file of the tests of Java, in the folder of this test.
     fn copy(&self, name: &str) -> PathBuf {
         let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/config/testdata").join(name);
-        self.write(source.file_name().unwrap().to_str().unwrap(), &fs::read_to_string(source).unwrap())
+        self.write(source.file_name().unwrap().to_str().unwrap(), &fs::read_to_string(&source).unwrap())
     }
 
     fn write(&self, name: &str, text: &str) -> PathBuf {
@@ -88,7 +88,9 @@ fn migrates_the_default_of_version_4() {
     load(files.new_file());
     let written = fs::read_to_string(files.new_file()).unwrap();
     let uuid = load(files.new_file()).metrics_uuid.to_string();
-    assert_eq!(fs::read_to_string(file).unwrap(), written.replace(&uuid, &Uuid::nil().to_string()));
+    // The old file turned metrics on, and that is kept
+    let expected = written.replace(&uuid, &Uuid::nil().to_string()).replace("enable-metrics: false", "enable-metrics: true");
+    assert_eq!(fs::read_to_string(file).unwrap(), expected);
 }
 
 #[test]
