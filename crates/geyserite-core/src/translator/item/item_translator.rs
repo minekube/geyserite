@@ -26,7 +26,7 @@ use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::{convert_message, parse_component};
+use crate::translator::text::{convert_message, is_java_blank, parse_component};
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
@@ -180,16 +180,19 @@ impl ItemTranslator {
     /// Ported from: `ItemFrameEntity.setItemInFrame`
     pub fn item_frame_tag(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
         let mut tag = Self::item_tag(session, item);
-        let locale = session.locale();
-        let has_name = own_name(item.component_patch(), &locale).is_some()
-            || session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .is_some_and(|mapping| java_only_name(mapping, 'f', &locale).is_some());
+        let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        if let (false, Some(nbtx::Value::Compound(item_tag))) = (has_name, tag.get_mut("tag")) {
-            // Also removes the lore, which can't be seen in there
-            item_tag.remove("display");
+        let label = java_custom_name(item.component_patch());
+        // Without the lore, which can't be seen in there
+        let display = item_tag.remove("display");
+        if let Some(label) = label {
+            let mut display = match display {
+                Some(nbtx::Value::Compound(display)) => display,
+                _ => Compound::new(),
+            };
+            let name = convert_message(&label, &session.locale());
+            display.insert("Name".to_string(), nbtx::Value::String(name));
+            item_tag.insert("display".to_string(), nbtx::Value::Compound(display));
         }
         tag
     }
@@ -721,6 +724,18 @@ pub(super) fn custom_name(
         }
     }
     java_only_name(mapping, color, locale)
+}
+
+/// The name a player gave to the item, or the title of a written book
+///
+/// Ported from: `ItemTranslator.getJavaCustomName`
+fn java_custom_name(components: Option<&DataComponents>) -> Option<String> {
+    let components = components?;
+    if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
+        return Some(name.to_string());
+    }
+    let title = &components.get_written_book()?.title.raw;
+    (!is_java_blank(title)).then(|| serde_json::Value::from(title.as_str()).to_string())
 }
 
 /// The name a player gave to the item. Empty if it's hidden.
@@ -1296,6 +1311,7 @@ mod tests {
     #[tokio::test]
     async fn item_frames_only_know_the_names_of_players() {
         use crate::util::nbt_map::NbtMapExt;
+        use geyserite_protocol_java::data::component::{Filterable, WrittenBookContent};
 
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
@@ -1319,8 +1335,18 @@ mod tests {
         assert_eq!(name_of(&named).as_deref(), Some("§rWand"));
         let renamed = frame(id("minecraft:stick"), Some((DataComponentType::ItemName, "Wand")));
         assert_eq!(name_of(&renamed), None);
-        // Bedrock doesn't have it, so its name would be wrong
-        assert!(name_of(&frame(id("minecraft:spectral_arrow"), None)).is_some());
+        // Bedrock doesn't have it, but Java doesn't show a name for it either
+        assert_eq!(name_of(&frame(id("minecraft:spectral_arrow"), None)), None);
+
+        for (title, name) in [("My \"book\"", Some("§rMy \"book\"")), (" ", None)] {
+            let mut components = DataComponents::new();
+            components.set_written_book(WrittenBookContent {
+                title: Filterable::new(title.to_string()),
+                ..Default::default()
+            });
+            let book = GeyserItemStack::with_data_components(id("minecraft:written_book"), 1, components);
+            assert_eq!(name_of(&ItemTranslator::item_frame_tag(&session, &book)).as_deref(), name);
+        }
     }
 
     #[tokio::test]

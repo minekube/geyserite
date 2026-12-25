@@ -23,10 +23,10 @@ mod phase {
     pub const HOVERING: i32 = 10;
 }
 
-/// Width and height of the head, neck, body, left wing, right wing and the three parts of the tail.
+/// Width and height of the head, neck, body, the three parts of the tail, right wing and left wing.
 /// In Java, their ids come right after the one of the dragon.
 const PARTS: [(f32, f32); 8] =
-    [(1.0, 1.0), (3.0, 3.0), (5.0, 3.0), (4.0, 2.0), (4.0, 2.0), (2.0, 2.0), (2.0, 2.0), (2.0, 2.0)];
+    [(1.0, 1.0), (3.0, 3.0), (5.0, 3.0), (2.0, 2.0), (2.0, 2.0), (2.0, 2.0), (4.0, 2.0), (4.0, 2.0)];
 const HEAD: usize = 0;
 
 /// For how many ticks the dragon remembers where it was
@@ -190,11 +190,11 @@ impl EnderDragonEntity {
             in_front(6.5),
             in_front(5.5),
             Vec3f::new(facing.x * 0.5, 0.0, facing.z * -0.5),
-            Vec3f::new(wing.x * -4.5, 2.0, wing.z * -4.5),
-            Vec3f::new(wing.x * 4.5, 2.0, wing.z * 4.5),
             tail(0),
             tail(1),
             tail(2),
+            Vec3f::new(wing.x * 4.5, 2.0, wing.z * 4.5),
+            Vec3f::new(wing.x * -4.5, 2.0, wing.z * -4.5),
         ]
     }
 
@@ -319,5 +319,39 @@ impl EntityClass for EnderDragonPartEntity {
                 force_completion: false,
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::types::EntityDataValue;
+    use geyserite_protocol_java::data::EntityType;
+
+    use super::*;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+
+    /// Java says which part was hit with its id.
+    #[tokio::test]
+    async fn parts_have_the_ids_of_java() {
+        const DRAGON: i32 = 20;
+        let session = standing_player().await;
+        let dragon = spawn(&session, DRAGON, EntityType::EnderDragon, (0.0, 70.0, 0.0));
+        let cx = Cx::new(&session, dragon.as_ref());
+        cx.class().tick(cx);
+
+        let spawned = session.take_sent::<AddEntityPacket>();
+        let part = |id: i32| {
+            let part = session.entity_cache().read().get_entity_by_java_id(DRAGON + id).unwrap();
+            let spawned = spawned.iter().find(|packet| packet.runtime_entity_id == part.geyser_id()).unwrap();
+            let Some(EntityDataValue::Float(size)) = spawned.metadata.get(entity_data_id::WIDTH) else { panic!() };
+            let position = part.position();
+            let round = |value: f32| (value * 10.0).round() / 10.0;
+            (*size, round(position.x), round(position.y), round(position.z))
+        };
+        let [head, neck, body, near_tail, tail, far_tail, right_wing, left_wing] = std::array::from_fn(|i| part(i as i32 + 1));
+        assert_eq!([head, neck], [(1.0, 0.0, 70.0, -6.5), (3.0, 0.0, 70.0, -5.5)]);
+        assert_eq!(body, (5.0, 0.0, 70.0, -0.5));
+        assert_eq!([near_tail, tail, far_tail].map(|(size, _, y, z)| (size, y, z)), [(2.0, 71.5, 3.5), (2.0, 71.5, 5.5), (2.0, 71.5, 7.5)]);
+        assert_eq!([right_wing, left_wing], [(4.0, 4.5, 72.0, 0.0), (4.0, -4.5, 72.0, 0.0)]);
     }
 }
