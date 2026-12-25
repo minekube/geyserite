@@ -428,6 +428,11 @@ impl ClientState {
         Vector3f::new(self.position.x, self.position.y - EYES, self.position.z)
     }
 
+    pub fn knows_chunk_of_player(&self) -> bool {
+        let chunk = (self.position.x.floor() as i32 >> 4, self.position.z.floor() as i32 >> 4);
+        self.chunks.contains_key(&chunk)
+    }
+
     /// The name of a block, or nothing where no chunk is loaded
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<&str> {
         Some(self.palette.as_ref()?.name(self.block_id(x, y, z)?))

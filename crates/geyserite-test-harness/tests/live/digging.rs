@@ -2,7 +2,7 @@
 
 use anyhow::{ensure, Result};
 use bedrock_protocol_rs::packet::{level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerBlockActionData};
-use geyserite_test_harness::client::{Client, Keys, INVENTORY};
+use geyserite_test_harness::client::{Client, ClientState, Keys, INVENTORY};
 
 use crate::live::{Live, GROUND};
 use crate::movement::arrive;
@@ -65,9 +65,8 @@ pub async fn times(live: &Live) -> Result<()> {
     // The server does not believe somebody who is too fast, and the client sees the block again
     live.paper.run("effect clear Steve").await?;
     live.command(&format!("setblock {X} {GROUND} 2 minecraft:obsidian")).await?;
-    let is_there = |state: &geyserite_test_harness::client::ClientState| {
-        state.block(X, GROUND, 2) == Some("minecraft:obsidian")
-    };
+    // Geyser has an own block for it, since it takes longer to break in Java
+    let is_there = |state: &ClientState| state.block(X, GROUND, 2) == Some("geyser_custom:obsidian");
     steve.until("there is obsidian", is_there).await?;
     let since = steve.now();
     steve.break_block(X, GROUND, 2, 10);

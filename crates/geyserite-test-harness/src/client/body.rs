@@ -67,7 +67,7 @@ impl Body {
         }
         match state.block(at.0, at.1, at.2).unwrap_or("minecraft:air") {
             "minecraft:air" | "minecraft:water" | "minecraft:flowing_water" | "minecraft:bubble_column"
-            | "minecraft:powder_snow" | "minecraft:short_grass" | "minecraft:fire" => vec![],
+            | "minecraft:powder_snow" | "minecraft:short_grass" | "minecraft:fire" | "minecraft:golden_rail" => vec![],
             // The model of a ladder on the south side of a block
             "minecraft:ladder" => vec![[0.0, 0.0, 0.0, 1.0, 1.0, 0.1875]],
             "minecraft:soul_sand" => vec![[0.0, 0.0, 0.0, 1.0, 0.875, 1.0]],

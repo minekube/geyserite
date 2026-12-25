@@ -82,7 +82,7 @@ impl Client {
         for _ in 1..ticks {
             act(&[BlockContinueDestroy]);
         }
-        act(&[BlockPredictDestroy, BlockContinueDestroy]);
+        act(&[BlockContinueDestroy, BlockPredictDestroy]);
     }
 
     /// Takes a stack from a slot to the cursor and puts it into another one.

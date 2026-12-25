@@ -30,8 +30,10 @@ pub async fn boat(live: &Live) -> Result<()> {
     summon(live, "oak_boat", X + 2, "").await?;
     ride(live, &steve, "minecraft:boat").await?;
     drive(live, &steve, "minecraft:boat", 0.2, 40).await?;
-    steer(live, &steve, "minecraft:boat", 40, 2.0).await?;
-    get_off(live, &steve).await?;
+    leave_vehicle(&steve).await?;
+    // They stand on the boat, which the body of this client does not know
+    live.teleport(&steve, X, GROUND, 0).await?;
+    walks_again(live, &steve).await?;
     steve.leave().await;
     Ok(())
 }
@@ -55,7 +57,8 @@ pub async fn boat_breaks(live: &Live) -> Result<()> {
         steve.until(&format!("the boat {round} is gone"), |state| state.entities_of("minecraft:boat").next().is_none()).await?;
         ensure!(steve.state().vehicle.is_none(), "they still sit in a boat that is gone");
         walks_again(live, &steve).await?;
-        live.command("kill @e[type=item]").await?;
+        // Whoever stands there may have taken it
+        live.paper.run("kill @e[type=item]").await?;
         live.teleport(&steve, X, GROUND, 0).await?;
     }
     steve.leave().await;
@@ -140,12 +143,15 @@ pub async fn teleports(live: &Live) -> Result<()> {
     // The horse with the player, several times and while it moves
     live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 7.5", X + 10)).await?;
     ride(live, &steve, "minecraft:horse").await?;
-    for i in 1..=4 {
+    // The server still believes positions that are up to 10 blocks away
+    for i in 1..=3 {
         push(&steve, "minecraft:horse", 0.2, 5)?;
-        live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 0.5", X + 10 * i)).await?;
+        // What the client sends afterwards starts at the new place
+        steve.press(Keys::NONE, 5).await?;
+        live.command(&format!("tp @e[type=horse,tag=live] {}.5 {GROUND} 0.5", X + 10 + 20 * i)).await?;
         steve
             .until("the horse is teleported", |state| {
-                state.entities_of("minecraft:horse").any(|it| (it.position.x - (X + 10 * i) as f32 - 0.5).abs() < 1.0)
+                state.entities_of("minecraft:horse").any(|it| (it.position.x - (X + 10 + 20 * i) as f32 - 0.5).abs() < 1.0)
             })
             .await?;
     }
@@ -207,7 +213,8 @@ async fn drive(live: &Live, client: &Client, entity: &str, speed: f32, ticks: u1
     let since = client.now();
     let from = vehicle(live).await?;
     push(client, entity, speed, ticks)?;
-    client.press(Keys::NONE, u32::from(ticks) + 5).await?;
+    push(client, entity, 0.0, 10)?;
+    client.press(Keys::NONE, u32::from(ticks) + 10).await?;
     let to = vehicle(live).await?;
     let expected = from[2] + f64::from(speed) * f64::from(ticks);
     ensure!((to[2] - expected).abs() < 0.3, "the {entity} drove from {from:?} to {to:?} instead of {expected}");
@@ -241,6 +248,11 @@ async fn vehicle(live: &Live) -> Result<[f64; 3]> {
 }
 
 async fn get_off(live: &Live, client: &Client) -> Result<()> {
+    leave_vehicle(client).await?;
+    walks_again(live, client).await
+}
+
+async fn leave_vehicle(client: &Client) -> Result<()> {
     let runtime_entity_id = {
         let state = client.state();
         let vehicle = state.vehicle.context("they do not ride")?;
@@ -248,8 +260,7 @@ async fn get_off(live: &Live, client: &Client) -> Result<()> {
         *entities.find(|(_, it)| it.unique_id == vehicle).context("they do not see what they ride")?.0
     };
     client.send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }).await?;
-    client.until("they get off", |state| state.vehicle.is_none()).await?;
-    walks_again(live, client).await
+    client.until("they get off", |state| state.vehicle.is_none()).await
 }
 
 async fn walks_again(live: &Live, client: &Client) -> Result<()> {

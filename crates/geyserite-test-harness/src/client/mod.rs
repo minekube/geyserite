@@ -8,9 +8,10 @@ mod login;
 mod state;
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -63,6 +64,9 @@ impl Default for Version {
 pub const PATIENCE: Duration = Duration::from_secs(10);
 const JOIN_PATIENCE: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(50);
+/// Nobody answers at once. A server that gets the answer in the tick of the question behaves
+/// differently, for example it teleports somebody in a bed again.
+const PING: Duration = Duration::from_millis(50);
 /// Blocks a player walks in a tick
 const WALK_SPEED: f32 = 0.2;
 
@@ -100,10 +104,11 @@ struct Shared {
     /// Counts what changed the state
     changes: watch::Sender<u64>,
     /// What goes into the next inputs, one after the other
-    inputs: Mutex<std::collections::VecDeque<Change>>,
+    inputs: Mutex<VecDeque<Change>>,
     destination: Mutex<Option<(f32, f32)>>,
-    /// The answers a client keeps to itself
-    held_back: Mutex<Option<Vec<NetworkStackLatencyPacket>>>,
+    /// Answers to the proxy, and since when they are ready
+    answers: Mutex<VecDeque<(Instant, NetworkStackLatencyPacket)>>,
+    holds_answers_back: AtomicBool,
 }
 
 pub struct Client {
@@ -157,7 +162,8 @@ impl Client {
             changes: watch::Sender::new(0),
             inputs: Mutex::default(),
             destination: Mutex::default(),
-            held_back: Mutex::default(),
+            answers: Mutex::default(),
+            holds_answers_back: AtomicBool::new(false),
         });
         let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
@@ -282,13 +288,14 @@ impl Client {
 
     /// From now on the client does not answer when the proxy asks if it received something.
     pub fn hold_answers_back(&self) {
-        self.shared.held_back.lock().get_or_insert_default();
+        self.shared.holds_answers_back.store(true, Ordering::Relaxed);
     }
 
     /// Sends the answers after all.
     pub async fn answer(&self) -> Result<usize> {
-        let answers = self.shared.held_back.lock().take().unwrap_or_default();
-        for answer in &answers {
+        let answers = std::mem::take(&mut *self.shared.answers.lock());
+        self.shared.holds_answers_back.store(false, Ordering::Relaxed);
+        for (_, answer) in &answers {
             self.send(answer).await?;
         }
         Ok(answers.len())
@@ -416,6 +423,11 @@ impl Shared {
         let mut tick = 0;
         loop {
             interval.tick().await;
+            while let Some(answer) = self.next_answer() {
+                if self.connection.send(&answer).await.is_err() {
+                    return;
+                }
+            }
             let input = {
                 let mut state = self.state();
                 if state.ended.is_some() {
@@ -433,6 +445,13 @@ impl Shared {
             }
             self.changes.send_modify(|changes| *changes += 1);
         }
+    }
+
+    fn next_answer(&self) -> Option<NetworkStackLatencyPacket> {
+        if self.holds_answers_back.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.answers.lock().pop_front_if(|(since, _)| since.elapsed() >= PING).map(|(_, answer)| answer)
     }
 
     fn next_input(&self, state: &mut ClientState, tick: u64) -> PlayerAuthInputPacket {
@@ -454,7 +473,10 @@ impl Shared {
                 body.ticks = body.ticks.saturating_sub(1);
             }
         } else if let Some(mut body) = state.body.take() {
-            body.tick(state, &mut input);
+            // The game holds a player until the chunk with the floor is there
+            if state.knows_chunk_of_player() {
+                body.tick(state, &mut input);
+            }
             state.body = Some(body);
         } else {
             let mut destination = self.destination.lock();
@@ -589,16 +611,7 @@ impl Session {
         } else if let Some(packet) = as_packet::<NetworkStackLatencyPacket>(packet) {
             if packet.needs_response {
                 let answer = NetworkStackLatencyPacket { timestamp: packet.timestamp, needs_response: false };
-                let is_sent = match &mut *self.shared.held_back.lock() {
-                    Some(held_back) => {
-                        held_back.push(answer.clone());
-                        false
-                    }
-                    None => true,
-                };
-                if is_sent {
-                    connection.send(&answer).await?;
-                }
+                self.shared.answers.lock().push_back((Instant::now(), answer));
             }
         }
         Ok(())

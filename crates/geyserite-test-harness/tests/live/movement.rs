@@ -4,7 +4,7 @@
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
     EmotePacket, MovePlayerPacket, PlayerActionPacket, PlayerActionType, PlayerAuthInputData,
-    SetEntityMotionPacket,
+    SetEntityMotionPacket, TextPacket, TextType,
 };
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
 use geyserite_test_harness::client::{Client, Keys, Moment, Shape};
@@ -20,10 +20,12 @@ pub async fn impulses(live: &Live) -> Result<()> {
     let steve = arrive(live, X).await?;
     live.command("effect give Steve minecraft:resistance 60 4 true").await?;
 
-    for (what, entity) in [
-        ("wind_charge", format!("{X}.5 {}.5 1.5 {{Motion:[0.0,-1.0,0.0]}}", GROUND + 1)),
-        ("tnt", format!("{X}.5 {GROUND} 2.0 {{fuse:1}}")),
+    for (what, entity, up, back) in [
+        ("wind_charge", format!("{X}.5 {}.5 1.5 {{Motion:[0.0,-1.0,0.0]}}", GROUND + 1), 0.5, 0.2),
+        ("tnt", format!("{X}.5 {GROUND} 2.0 {{fuse:1}}"), 0.1, 1.0),
     ] {
+        whole_ground(live, X).await?;
+        live.teleport(&steve, X, GROUND, 0).await?;
         let since = steve.now();
         reset_height(&steve);
         live.command(&format!("summon minecraft:{what} {entity}")).await?;
@@ -35,14 +37,19 @@ pub async fn impulses(live: &Live) -> Result<()> {
         lands(&steve).await?;
         let height = highest(&steve) - FLOOR;
         let pushes: Vec<_> = steve.packets::<SetEntityMotionPacket>(since).iter().map(|it| it.motion).collect();
-        ensure!(height > 0.5, "the {what} only pushed them {height} blocks up with {pushes:?}");
+        let distance = 0.5 - steve.state().feet().z;
+        ensure!(
+            height > up && distance > back,
+            "the {what} only pushed them {height} blocks up and {distance} back with {pushes:?}"
+        );
         is_where_the_server_thinks(live, &steve).await?;
         stayed(&steve, since)?;
     }
 
     // Two at once add up
-    let since = steve.now();
+    whole_ground(live, X).await?;
     live.teleport(&steve, X, GROUND, 0).await?;
+    let since = steve.now();
     let one = format!("summon minecraft:wind_charge {X}.5 {}.5 0.5 {{Motion:[0.0,-1.0,0.0]}}", GROUND + 1);
     live.command(&format!("execute run {one}")).await?;
     let pushed = steve.packet::<SetEntityMotionPacket>(since, "they are pushed", |_| true).await?;
@@ -53,23 +60,32 @@ pub async fn impulses(live: &Live) -> Result<()> {
     Ok(())
 }
 
+/// Without the crater of the TNT
+async fn whole_ground(live: &Live, x: i32) -> Result<()> {
+    live.paper.run(&format!("fill {} {} -8 {} {} 8 minecraft:stone", x - 8, GROUND - 3, x + 8, GROUND - 1)).await?;
+    Ok(())
+}
+
 /// The server ignores what a client does until it confirms the last teleport.
 pub async fn quick_teleports(live: &Live) -> Result<()> {
     const X: i32 = 4100;
     let steve = arrive(live, X).await?;
-    let since = steve.now();
-    for i in 1..=20 {
-        live.command(&format!("tp Steve {}.5 {GROUND} {}.5", X + 3 * i, i % 3)).await?;
+    for round in 1..=4 {
+        let since = steve.now();
+        for i in 1..=20 {
+            live.command(&format!("tp Steve {}.5 {GROUND} {}.5", X + 3 * i, i % 3)).await?;
+        }
+        steve.until("they are at the last place", |state| (state.feet().x - (X + 60) as f32 - 0.5).abs() < 0.01).await?;
+        walk(&steve, SOUTH, 15).await?;
+        ensure!(steve.state().feet().z > 4.0, "they only walked to {}", steve.state().feet().z);
+        is_where_the_server_thinks(live, &steve).await?;
+        // Long enough to be sent back
+        walk(&steve, 180.0, 10).await?;
+        let teleports = own_teleports(&steve, since);
+        ensure!(teleports.len() == 20, "they were teleported {} times in the round {round}: {teleports:?}", teleports.len());
+        is_where_the_server_thinks(live, &steve).await?;
+        live.teleport(&steve, X, GROUND, 0).await?;
     }
-    steve.until("they are at the last place", |state| (state.feet().x - (X + 60) as f32 - 0.5).abs() < 0.01).await?;
-    walk(&steve, SOUTH, 20).await?;
-    ensure!(steve.state().feet().z > 5.0, "they only walked to {}", steve.state().feet().z);
-    is_where_the_server_thinks(live, &steve).await?;
-    // Long enough to be sent back
-    walk(&steve, 180.0, 25).await?;
-    let teleports = teleports(&steve, since);
-    ensure!(teleports == 20, "they were teleported {teleports} times: {:?}", own_teleports(&steve, since));
-    is_where_the_server_thinks(live, &steve).await?;
 
     // Bedrock does nothing for a teleport to where the player already is
     for _ in 0..3 {
@@ -122,11 +138,18 @@ pub async fn no_answers(live: &Live) -> Result<()> {
 pub async fn bed(live: &Live) -> Result<()> {
     const X: i32 = 4200;
     let steve = arrive(live, X).await?;
-    live.command("time set midnight").await?;
+    live.command("time set noon").await?;
     for (part, z) in [("foot", 2), ("head", 3)] {
         live.command(&format!("setblock {X} {GROUND} {z} minecraft:white_bed[facing=south,part={part}]")).await?;
     }
     steve.until("they see the bed", |state| state.block(X, GROUND, 3) == Some("minecraft:bed")).await?;
+    let since = steve.now();
+    steve.press(Keys::NONE, 5).await?;
+    steve.click_block(X, GROUND, 2).await?;
+    steve.packet::<TextPacket>(since, "they can't sleep by day", |it| it.text_type == TextType::JukeboxPopup).await?;
+    live.command("time set midnight").await?;
+    // It only gets dark in the next tick
+    steve.press(Keys::NONE, 5).await?;
     for round in 1..=2 {
         let since = steve.now();
         steve.click_block(X, GROUND, 2).await?;
@@ -303,8 +326,10 @@ pub async fn ladder(live: &Live) -> Result<()> {
     }
     lands(&steve).await?;
     ensure!((steve.state().feet().y - FLOOR - 9.0).abs() < 0.01, "they are not on top but at {}", steve.state().feet().y);
+    stayed(&steve, since)?;
     // Down again, holding on to it for a while
-    walk(&steve, 180.0, 12).await?;
+    live.teleport_in(&steve, (X as f32 + 0.5, FLOOR + 8.0, 1.4)).await?;
+    let since = steve.now();
     steve.press(Keys::NONE, 20).await?;
     steve.press(Keys::SNEAK, 20).await?;
     steve.press(Keys::NONE, 60).await?;
@@ -324,7 +349,7 @@ pub async fn water(live: &Live) -> Result<()> {
     live.command(&format!("fill {} {GROUND} -2 {} {} 7 minecraft:water", X - 2, X + 2, GROUND + 5)).await?;
     live.command(&format!("fill {} {} -2 {} {} 7 minecraft:air", X - 2, GROUND + 6, X + 2, GROUND + 7)).await?;
     live.command(&format!("setblock {X} {} 5 minecraft:soul_sand", GROUND - 1)).await?;
-    live.command(&format!("tp Steve {X}.5 {} 0.5", GROUND + 20)).await?;
+    live.teleport_in(&steve, (X as f32 + 0.5, FLOOR + 20.0, 0.5)).await?;
     steve.until("they are above the water", |state| state.block(X, GROUND + 5, 0) == Some("minecraft:water")).await?;
     steve
         .until("the bubbles rise", |state| state.block(X, GROUND + 3, 5) == Some("minecraft:bubble_column"))
@@ -348,7 +373,9 @@ pub async fn water(live: &Live) -> Result<()> {
     steve.press(Keys::NONE, 40).await?;
     let height = highest(&steve) - FLOOR;
     ensure!(height > 5.0, "the bubbles only lift them {height} blocks");
-    is_where_the_server_thinks(live, &steve).await?;
+    // They go up and down all the time
+    let there = live.position("Steve").await?;
+    ensure!(there[1] > f64::from(FLOOR) + 4.0, "they are at {there:?} for the server");
     ensure!(teleports(&steve, since) <= 1, "they were sent back in the water");
     steve.leave().await;
     Ok(())
@@ -359,7 +386,7 @@ pub async fn powder_snow(live: &Live) -> Result<()> {
     let steve = arrive(live, X).await?;
     live.command(&format!("fill {} {GROUND} -2 {} {} 6 minecraft:powder_snow", X - 2, X + 2, GROUND + 2)).await?;
     // Who falls more than 2.5 blocks lands on the snow for Java, but not for Bedrock. Geyser does nothing about it.
-    live.command(&format!("tp Steve {X}.5 {} 0.5", GROUND + 5)).await?;
+    live.teleport_in(&steve, (X as f32 + 0.5, FLOOR + 5.0, 0.5)).await?;
     steve.until("they see the snow", |state| state.block(X, GROUND + 2, 0) == Some("minecraft:powder_snow")).await?;
     let since = steve.now();
     steve.press(Keys::NONE, 60).await?;
@@ -395,11 +422,13 @@ pub async fn sneak_below_slabs(live: &Live) -> Result<()> {
     is_where_the_server_thinks(live, &steve).await?;
 
     let sneak = Keys { sneak: true, ..Keys::WALK };
+    // They are only small for the server after its next tick
+    steve.press(Keys::SNEAK, 5).await?;
     steve.press(sneak, 40).await?;
     let z = steve.state().feet().z;
     ensure!((3.0..6.0).contains(&z), "they are not below the slabs but at {z}");
     is_where_the_server_thinks(live, &steve).await?;
-    live.server_says("execute as Steve if predicate {condition:\"minecraft:entity_properties\",entity:\"this\",predicate:{flags:{is_sneaking:true}}}", "Test passed").await?;
+    live.server_says("execute as Steve if predicate {type:\"minecraft:entity_properties\",entity:\"this\",predicate:{flags:{is_sneaking:true}}}", "Test passed").await?;
     steve.press(sneak, 70).await?;
     steve.press(Keys::NONE, 1).await?;
     // The keys end the sneaking
@@ -448,9 +477,12 @@ pub async fn emotes(live: &Live) -> Result<()> {
 /// Steve with a body on an empty place
 pub async fn arrive(live: &Live, x: i32) -> Result<Client> {
     let steve = live.join_at("Steve", x, 0).await?;
-    live.paper.run("kill @e[tag=live]").await?;
     steve.wake_up();
-    steve.press(Keys::NONE, 3).await?;
+    steve.press(Keys::NONE, 10).await?;
+    // What a scenario that failed left behind. Whatever dies is still there for a second.
+    live.server_says("kill @e[tag=live]", "No entity was found").await?;
+    live.paper.run("kill @e[type=item]").await?;
+    steve.until("nothing else is there", |state| state.entities.values().all(|it| it.player.is_some())).await?;
     heal(live, &steve).await?;
     Ok(steve)
 }

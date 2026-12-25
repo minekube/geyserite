@@ -106,7 +106,7 @@ impl Live {
     /// Lets the server teleport somebody into the middle of a block, and waits until they are there.
     pub async fn teleport(&self, client: &Client, x: i32, y: i32, z: i32) -> Result<()> {
         let (to_x, to_z) = (x as f32 + 0.5, z as f32 + 0.5);
-        self.command(&format!("tp {} {to_x} {y} {to_z}", client.name())).await?;
+        self.teleport_in(client, (to_x, y as f32, to_z)).await?;
         client
             .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
                 let at = state.feet();

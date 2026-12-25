@@ -30,7 +30,7 @@ One command proves without a human that players can really play. Clients in Rust
 through the proxy, over RakNet and NetherNet, and check everything they receive:
 
 ```bash
-cargo test -p geyserite-test-harness --test live                  # all scenarios, about two minutes
+cargo test -p geyserite-test-harness --test live                  # all scenarios, about six minutes
 cargo test -p geyserite-test-harness --test live -- chest horse   # only those with these in their names
 cargo test -p geyserite-test-harness --test live -- load          # twenty players for three minutes
 cargo test -p geyserite-test-harness --test live -- --list
@@ -46,6 +46,9 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
+| `movement::` | Players with a body that fall, walk, climb, swim, glide and sneak: explosions, quick teleports, a client that never confirms one, beds, blocks with another shape on Java, emotes. The server never puts them back |
+| `digging::` | Blocks break as fast as on Java with effects and below water, others see the cracks, and a client that is too fast gets the block back |
+| `vehicles::` | Riding a horse, boat, pig and minecart, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
