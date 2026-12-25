@@ -11,6 +11,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::{CameraEase, CameraEaseData, CameraInstructionPacket, CameraSetInstruction};
 use bedrock_protocol_rs::types::{entity_data_id, trig_math, EntityDataValue, Vector2f, Vector3f};
 
+use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityFlag};
 use crate::session::camera::SPECTATOR;
 use crate::session::GeyserSession;
@@ -80,7 +81,7 @@ impl EntitySpectateHelper {
         session.set_spectate_mode(SpectateMode::FirstPerson);
         if let Some(previous) = previous {
             if !Arc::ptr_eq(&previous, &target) {
-                previous.send_spectate_invisible(session, false);
+                hide(session, &previous, false);
             }
         }
         set_self_hidden(session, true);
@@ -100,7 +101,7 @@ impl EntitySpectateHelper {
         session.set_spectated_entity(None);
         session.set_spectate_mode(SpectateMode::FirstPerson);
         if target.is_valid() {
-            target.send_spectate_invisible(session, false);
+            hide(session, &target, false);
         }
         set_self_hidden(session, false);
         session.camera_view().on_spectating_stopped();
@@ -144,8 +145,13 @@ impl EntitySpectateHelper {
 ///
 /// Ported from: Java's `EntitySpectateHelper.apply(GeyserSession, Entity, SpectateMode)`.
 fn apply(session: &GeyserSession, target: &Arc<dyn Entity>, mode: SpectateMode) {
-    target.send_spectate_invisible(session, mode == SpectateMode::FirstPerson);
+    hide(session, target, mode == SpectateMode::FirstPerson);
     send_camera(session, target, mode);
+}
+
+fn hide(session: &GeyserSession, target: &Arc<dyn Entity>, hidden: bool) {
+    let cx = Cx::new(session, target.as_ref());
+    cx.class().send_spectate_invisible(cx, hidden);
 }
 
 /// Toggles the spectator's own player model's `Invisible` flag (hiding it from other clients'

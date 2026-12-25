@@ -28,20 +28,6 @@ pub trait SessionLoadResourcePacksEvent: Event {
     /// An unmodifiable list of resource packs
     fn resource_packs(&self) -> Vec<&dyn ResourcePack>;
 
-    /// Registers a resource pack to be sent to the client.
-    /// This is a legacy method, use `register_with_options` instead.
-    ///
-    /// # Parameters
-    /// - `pack`: The resource pack that will be sent to the client
-    ///
-    /// # Returns
-    /// true if registration was successful
-    ///
-    /// # Deprecated
-    /// Use `register_with_options` instead
-    #[deprecated(note = "Use register_with_options instead")]
-    fn register(&mut self, pack: Box<dyn ResourcePack>) -> bool;
-
     /// Registers a resource pack to be sent to the client, optionally alongside
     /// specific options specifying how it will be applied by the client.
     ///
@@ -51,7 +37,7 @@ pub trait SessionLoadResourcePacksEvent: Event {
     ///
     /// # Errors
     /// Returns an error if an issue occurred during pack registration
-    fn register_with_options(
+    fn register(
         &mut self,
         pack: Box<dyn ResourcePack>,
         options: Vec<Box<dyn ResourcePackOption>>,

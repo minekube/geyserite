@@ -21,10 +21,7 @@ pub struct GeyserStandaloneBootstrap {
 
 impl GeyserStandaloneBootstrap {
     pub fn new(arguments: &Arguments, logger: GeyserStandaloneLogger, stop: Arc<Notify>) -> Self {
-        let loader = ConfigLoader::new(&arguments.config)
-            .environment(std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))))
-            .arguments(arguments.overrides.iter().cloned());
-        Self { loader, logger, stop }
+        Self { loader: config_loader(arguments), logger, stop }
     }
 }
 
@@ -52,6 +49,12 @@ impl GeyserBootstrap for GeyserStandaloneBootstrap {
     fn stop(&self) {
         self.stop.notify_one();
     }
+}
+
+pub fn config_loader(arguments: &Arguments) -> ConfigLoader {
+    ConfigLoader::new(&arguments.config)
+        .environment(std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?))))
+        .arguments(arguments.overrides.iter().cloned())
 }
 
 /// The folder a file is in.

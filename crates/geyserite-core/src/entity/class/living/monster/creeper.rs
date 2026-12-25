@@ -22,7 +22,7 @@ impl EntityClass for CreeperEntity {
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
         if cx.is_in_tag(item, &ItemTag::CREEPER_IGNITERS) {
-            InteractiveTag::IgniteCreeper
+            InteractiveTag::Creeper
         } else {
             self.parent.test_mob_interaction(cx, hand, item)
         }

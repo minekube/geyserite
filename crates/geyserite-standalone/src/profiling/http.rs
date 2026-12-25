@@ -1,5 +1,5 @@
-//! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/cpu?seconds=30` and
-//! `/cpu.pb?seconds=30`
+//! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/cpu?seconds=30`,
+//! `/cpu.txt?seconds=30` and `/cpu.pb?seconds=30`
 
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -122,8 +122,9 @@ fn respond(request: &Request, folder: &Path) -> anyhow::Result<Response> {
         "/stats" => (OK, "text/plain", statistics().into_bytes()),
         "/heap" => (OK, SVG, heap::flamegraph(folder)?),
         "/cpu" => (OK, SVG, record()?.flamegraph),
+        "/cpu.txt" => (OK, "text/plain", cpu::functions(Duration::from_secs(seconds))?.into_bytes()),
         "/cpu.pb" => (OK, "application/octet-stream", record()?.pprof),
-        _ => return refuse("404 Not Found", "There are /stats, /heap, /cpu and /cpu.pb"),
+        _ => return refuse("404 Not Found", "There are /stats, /heap, /cpu, /cpu.txt and /cpu.pb"),
     })
 }
 

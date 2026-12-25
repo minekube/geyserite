@@ -224,12 +224,12 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
         .skip() // Interpolation duration of the transformation
         .skip() // Interpolation duration of the position and rotation
         .add(VECTOR3, DisplayBaseEntity::set_translation)
-        .skip() // Scale
-        .skip() // Left rotation
-        .skip() // Right rotation
-        .skip() // Billboard
+        .add(VECTOR3, DisplayBaseEntity::set_scale)
+        .add(QUATERNION, DisplayBaseEntity::set_left_rotation)
+        .add(QUATERNION, DisplayBaseEntity::set_right_rotation)
+        .add(BYTE, DisplayBaseEntity::set_billboard)
         .skip() // Brightness
-        .skip() // View range
+        .add(FLOAT, DisplayBaseEntity::set_view_distance)
         .skip() // Shadow radius
         .skip() // Shadow strength
         .skip() // Width
@@ -241,10 +241,10 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
             .class::<TextDisplayEntity>()
             .identifier(ARMOR_STAND)
             .add(COMPONENT, TextDisplayEntity::set_text)
-            .skip() // Line width
-            .skip() // Background color
-            .skip() // Text opacity
-            .skip(), // Flags
+            .add(INT, TextDisplayEntity::set_line_width)
+            .add(INT, TextDisplayEntity::set_background_color)
+            .add(BYTE, TextDisplayEntity::set_text_opacity)
+            .add(BYTE, TextDisplayEntity::set_style_flags),
     );
     entities.add(
         Type::Interaction,

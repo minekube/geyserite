@@ -32,9 +32,6 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
         let placed = !session.erosion().is_active()
             && session.get_block_at(pos.x, pos.y, pos.z) != java_block_state;
 
-        // Matches Java's `session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());`
-        // - clears any unverified prediction for this position, applies the "currently broken
-        // position" hack, then updates the block.
         session.world_cache().update_server_correct_block_state(
             session,
             (pos.x, pos.y, pos.z),

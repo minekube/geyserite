@@ -1,5 +1,7 @@
 //! What custom items and custom blocks add to the items of a Bedrock version: the custom content
 //! of `ItemRegistryPopulator.populate`
+//!
+//! Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -158,6 +160,7 @@ fn add_non_vanilla_items(
             java_id,
             bedrock_runtime_id: runtime_id,
             bedrock_identifier: definition.bedrock_identifier().to_string(),
+            vanilla_bedrock_identifier: definition.bedrock_identifier().to_string(),
             java_identifier: identifier.clone(),
             is_block: false,
             is_entity_placer: false,
@@ -293,7 +296,7 @@ fn skull_item(
     let mut builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier.clone(), head);
     builder.geyser_component(&block_placer(), GeyserBlockPlacer::new(bedrock_identifier, true))?;
     builder.display_name("item.player_head.name".to_string());
-    builder.bedrock_options(options);
+    builder.bedrock_options(options)?;
     let definition = Box::new(builder).build().map_err(|error| error.to_string())?;
 
     let mapping = mappings.get_by_identifier(PLAYER_HEAD).ok_or("There are no player heads")?;
@@ -511,7 +514,7 @@ mod tests {
         // Added first, but the items are in the order of their Java IDs
         let mut coin = new("mymod:coin", "mypack:coin", COIN);
         coin.translation_string(Some("item.mymod.coin".to_string()));
-        coin.bedrock_options(options(CreativeCategory::Items, "nothing"));
+        coin.bedrock_options(options(CreativeCategory::Items, "nothing")).unwrap();
         add_component(&mut coin, &java::max_stack_size(), 16).unwrap();
         registry.register_non_vanilla(Box::new(coin).build_non_vanilla().unwrap()).unwrap();
 
@@ -521,7 +524,7 @@ mod tests {
         registry.register_non_vanilla(Box::new(broken).build_non_vanilla().unwrap()).unwrap();
 
         let mut pickaxe = new("mymod:pickaxe", "mymod:pickaxe", PICKAXE);
-        pickaxe.bedrock_options(options(CreativeCategory::Equipment, "itemGroup.name.pickaxe"));
+        pickaxe.bedrock_options(options(CreativeCategory::Equipment, "itemGroup.name.pickaxe")).unwrap();
         add_component(&mut pickaxe, &java::max_damage(), 100).unwrap();
         let cooldown = java::JavaUseCooldown::new(2.0, None).unwrap();
         add_component(&mut pickaxe, &java::use_cooldown(), cooldown).unwrap();
@@ -689,6 +692,18 @@ mod tests {
         let overrides = BTreeMap::from([("minecraft:stone".to_string(), stone)]);
         let items = add_blocks(PROTOCOL, 20_000, &blocks, overrides, &mut mappings, &mut creative);
         mappings.set_custom_block_items(items);
+
+        // A custom item for stone still places the vanilla one
+        let identifier = |name| Identifier::parse(name).unwrap();
+        let item = GeyserCustomItemDefinitionBuilder::new(identifier("a:b"), identifier("a:b"));
+        let item = Box::new(item).build().unwrap();
+        let mapping = mappings.get_by_identifier("minecraft:stone").unwrap();
+        assert_eq!(mapping.bedrock_identifier, "geyser_custom:stone");
+        let context = CustomItemContext::new(item, mapping, 30_000, PROTOCOL).unwrap();
+        let definition = context.item_definition().component_data;
+        let has = |text: &[u8]| definition.windows(text.len()).any(|part| part == text);
+        assert!(has(b"minecraft:block_placer") && has(b"minecraft:stone"));
+        assert!(!has(b"geyser_custom:stone"));
 
         // The stone took the place of the vanilla one, the lamp comes last
         let stone_entry = |runtime_id| {

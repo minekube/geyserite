@@ -1,8 +1,11 @@
 //! What clients of older Bedrock versions get instead of blocks, items and entities that are too
 //! new for them
 //!
+//! Ported from: org/geysermc/geyser/registry/populator/conversion/BlockRemapper.java
 //! Ported from: org/geysermc/geyser/registry/populator/conversion/ConversionHelper.java
 //! Ported from: org/geysermc/geyser/registry/populator/conversion/ConversionHelpers.java
+//! Ported from: org/geysermc/geyser/registry/populator/conversion/ItemRemapper.java
+//! Ported from: org/geysermc/geyser/registry/populator/conversion/JavaItemRemapper.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/populator/conversion
 //!
 //! The helper of a version starts with what the helper of the next newer version, its parent,

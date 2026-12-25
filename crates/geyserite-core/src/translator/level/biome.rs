@@ -1,235 +1,160 @@
-//! Biome translator
+//! Converts the biomes of a chunk
 //!
 //! Ported from: org/geysermc/geyser/translator/level/BiomeTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/level/BiomeTranslator.java
-//!
-//! Converts Java biome data to Bedrock format for chunk sections.
+
+use std::collections::HashMap;
 
 use geyserite_protocol_java::data::chunk::{DataPalette, Palette};
 
 use crate::level::chunk::bitarray::BitArrayVersion;
-use crate::level::chunk::BlockStorage;
+use crate::level::chunk::{BlockStorage, BLOCK_STORAGE_SIZE};
+use crate::level::{JavaBiome, JavaDimension};
+use crate::registry::java::JavaRegistry;
+use crate::registry::BiomeIdentifiers;
 
-/// Biome translator for converting Java biome data to Bedrock format
-pub struct BiomeTranslator;
+/// Gives the Bedrock biomes for the biomes of a Java server
+pub struct BiomeTranslator<'a> {
+    java_biomes: &'a JavaRegistry<JavaBiome>,
+    /// The custom biomes that the client knows, by the id of the Java biome
+    custom_ids: &'a HashMap<i32, i32>,
+    /// A vanilla biome that fits to the dimension
+    fallback: i32,
+}
 
-impl BiomeTranslator {
-    /// Convert Java biome palette to Bedrock block storage format
+impl<'a> BiomeTranslator<'a> {
+    pub fn new(
+        java_biomes: &'a JavaRegistry<JavaBiome>,
+        custom_ids: &'a HashMap<i32, i32>,
+        dimension: Option<&JavaDimension>,
+    ) -> Self {
+        Self { java_biomes, custom_ids, fallback: BiomeIdentifiers::fallback_biome_id(dimension) }
+    }
+
+    fn bedrock_id(&self, java_id: i32) -> i32 {
+        let Some(biome) = self.java_biomes.get(java_id) else { return self.fallback };
+        match self.custom_ids.get(&java_id) {
+            Some(custom_id) => *custom_id,
+            None if biome.bedrock_id == BiomeIdentifiers::UNKNOWN_BIOME => self.fallback,
+            None => biome.bedrock_id,
+        }
+    }
+
+    /// Bedrock has the biomes of a section in the same format as its blocks
     ///
-    /// As of 1.17.10+: Bedrock expects the same format as a chunk section
-    /// but filled with biome IDs instead of block IDs.
-    /// As of 1.18+: This is the same as Java Edition format.
-    ///
-    /// # Arguments
-    /// * `biome_data` - Java biome palette data
-    /// * `biome_lookup` - Function to convert Java biome registry ID to Bedrock biome ID
-    pub fn to_bedrock_biome<F>(biome_data: &DataPalette, biome_lookup: F) -> BlockStorage
-    where
-        F: Fn(i32) -> i32,
-    {
-        let palette = biome_data.palette();
+    /// Ported from: `BiomeTranslator.toNewBedrockBiome`
+    pub fn to_bedrock(&self, biomes: &DataPalette) -> BlockStorage {
+        let palette = biomes.palette();
+        let only = |id| {
+            let bedrock_id = self.bedrock_id(palette.id_to_state(id));
+            BlockStorage::with_version(bedrock_id, BitArrayVersion::V0)
+        };
+        let Some(storage) = biomes.storage() else { return only(0) };
 
-        match palette {
-            Palette::Singleton(p) => {
-                // Single biome for entire section - very efficient
-                let java_biome_id = p.state();
-                let bedrock_biome_id = biome_lookup(java_biome_id);
-                BlockStorage::with_version(bedrock_biome_id, BitArrayVersion::V0)
-            }
-            Palette::List(p) => {
-                Self::convert_palette_biome(biome_data, p.states(), &biome_lookup)
-            }
-            Palette::Map(p) => {
-                Self::convert_palette_biome(biome_data, p.states(), &biome_lookup)
-            }
-            Palette::Global(_) => {
-                // Global palette - iterate through all biome positions
-                Self::convert_global_biome(biome_data, &biome_lookup)
-            }
-        }
-    }
-
-    /// Convert a palette-based biome data to Bedrock format
-    fn convert_palette_biome<F>(
-        biome_data: &DataPalette,
-        java_palette: &[i32],
-        biome_lookup: &F,
-    ) -> BlockStorage
-    where
-        F: Fn(i32) -> i32,
-    {
-        let storage = biome_data.storage();
-
-        // Fast-path: if all 64 biome cells use the same palette index, use a singleton
-        // instead of computing the full 4096-entry BitArray. Purely a performance
-        // optimization - a singleton and a fully-expanded-but-uniform `BlockStorage` decode
-        // to the same biome data on the Bedrock client.
-        //
-        // Ported from: commit 79aab691d ("Add biome uniform-section fast-path (#6312)").
-        if let Some(java_storage) = storage {
-            let first_idx = java_storage.get(0);
-            let all_same = (1..64).all(|i| java_storage.get(i) == first_idx);
-            if all_same {
-                let java_id = java_palette.get(first_idx as usize).copied().unwrap_or(0);
-                let bedrock_biome_id = biome_lookup(java_id);
-                return BlockStorage::with_version(bedrock_biome_id, BitArrayVersion::V0);
-            }
-        }
-
-        // Prevent resizing by allocating appropriate bit array size
-        let bits_per_entry = storage.map(|s| s.bits_per_entry()).unwrap_or(0);
-        let bit_array = BitArrayVersion::for_bits_ceil(bits_per_entry)
-            .unwrap_or(BitArrayVersion::V0)
-            .create_array(4096);
-
-        let mut bedrock_palette = Vec::with_capacity(java_palette.len());
-        for &java_id in java_palette {
-            bedrock_palette.push(biome_lookup(java_id));
-        }
-
-        let mut bedrock_storage = BlockStorage::from_parts(bit_array, bedrock_palette);
-
-        // Each biome section is 4x4x4 entries, but Bedrock expects full 16x16x16
-        // Expand 64 biome entries to 4096 block positions
-        if let Some(java_storage) = storage {
-            for i in 0..64 {
-                let idx = java_storage.get(i);
-                let x = i & 3;
-                let y = (i >> 4) & 3;
-                let z = (i >> 2) & 3;
-
-                // Convert 4x4x4 biome coordinates to 16x16x16 block coordinates
-                // Each biome covers a 4x4x4 region
-                Self::multiply_id_to_storage(&mut bedrock_storage, idx as u32, x, y, z);
-            }
-        }
-
-        bedrock_storage
-    }
-
-    /// Convert global palette biome data to Bedrock format
-    fn convert_global_biome<F>(biome_data: &DataPalette, biome_lookup: &F) -> BlockStorage
-    where
-        F: Fn(i32) -> i32,
-    {
-        let mut storage = BlockStorage::new(0);
-
-        // Each biome section is 4x4x4 entries (64 total)
-        for i in 0..64 {
-            let x = i & 3;
-            let y = (i >> 4) & 3;
-            let z = (i >> 2) & 3;
-
-            // Get Java biome ID at this position
-            let java_id = biome_data.get(x, y, z);
-            let bedrock_id = biome_lookup(java_id);
-
-            // Get or create palette index for this biome (implicitly done in multiply_id_to_storage_by_id)
-            let _idx = storage.id_for(bedrock_id);
-
-            // Expand to 16x16x16 block positions
-            // Implementation note: storage.bit_array() must be called each time
-            // as the palette may grow and change the bit array
-            Self::multiply_id_to_storage_by_id(&mut storage, bedrock_id, x, y, z);
-        }
-
-        storage
-    }
-
-    /// Expand a biome ID at 4x4x4 position to all 4x4x4 block positions
-    fn multiply_id_to_storage(storage: &mut BlockStorage, idx: u32, x: usize, y: usize, z: usize) {
-        // Each biome coordinate covers 4 blocks
-        for block_x in (x << 2)..((x << 2) + 4) {
-            for block_z in (z << 2)..((z << 2) + 4) {
-                for block_y in (y << 2)..((y << 2) + 4) {
-                    // Bedrock block position: (x << 8) | (z << 4) | y
-                    let block_pos = (block_x << 8) | (block_z << 4) | block_y;
-                    storage.bit_array_mut().set(block_pos, idx);
+        let java_ids = match palette {
+            Palette::Singleton(_) => return only(0),
+            Palette::List(states) => states,
+            Palette::Global => {
+                let mut bedrock = BlockStorage::new(0);
+                for index in 0..BLOCK_STORAGE_SIZE {
+                    bedrock.set_full_block(bedrock_index(index), self.bedrock_id(storage.get(index)));
                 }
+                return bedrock;
             }
+        };
+        let first = storage.get(0);
+        if (1..BLOCK_STORAGE_SIZE).all(|index| storage.get(index) == first) {
+            return only(first);
         }
-    }
-
-    /// Expand a biome ID at 4x4x4 position using id_for (for global palette)
-    fn multiply_id_to_storage_by_id(storage: &mut BlockStorage, biome_id: i32, x: usize, y: usize, z: usize) {
-        let idx = storage.id_for(biome_id);
-        // Each biome coordinate covers 4 blocks
-        for block_x in (x << 2)..((x << 2) + 4) {
-            for block_z in (z << 2)..((z << 2) + 4) {
-                for block_y in (y << 2)..((y << 2) + 4) {
-                    // Bedrock block position: (x << 8) | (z << 4) | y
-                    let block_pos = (block_x << 8) | (block_z << 4) | block_y;
-                    storage.bit_array_mut().set(block_pos, idx);
-                }
-            }
+        let mut indices = BitArrayVersion::for_bits_ceil(storage.bits_per_entry())
+            .expect("a palette has at most 8 bits per entry")
+            .create_array(BLOCK_STORAGE_SIZE);
+        for index in 0..BLOCK_STORAGE_SIZE {
+            indices.set(bedrock_index(index), storage.get(index) as u32);
         }
+        BlockStorage::from_parts(indices, java_ids.iter().map(|id| self.bedrock_id(*id)).collect())
     }
 }
 
-/// Default biome lookup that returns the Java ID directly
-/// (Use this when no biome mapping is available)
-#[allow(dead_code)]
-pub fn identity_biome_lookup(java_id: i32) -> i32 {
-    java_id
+/// Java counts x, then z, then y, but Bedrock y, then z, then x
+fn bedrock_index(java_index: usize) -> usize {
+    let (x, z, y) = (java_index & 15, (java_index >> 4) & 15, java_index >> 8);
+    (x << 8) | (z << 4) | y
 }
 
 #[cfg(test)]
 mod tests {
+    use geyserite_protocol_java::data::chunk::BitStorage;
+    use geyserite_protocol_java::data::PaletteType;
+
     use super::*;
-    use geyserite_protocol_java::data::chunk::palettes::SingletonPalette;
 
-    #[test]
-    fn test_uniform_list_palette_biome_takes_singleton_fast_path() {
-        // A `List`-typed Java palette (not a Java-side `Singleton` palette) whose bit storage
-        // happens to have all 64 entries pointing at the same palette index (index 0, the
-        // default `BitStorage::new` fill value) should still produce a singleton `BlockStorage`
-        // via the fast-path, matching commit 79aab691d ("Add biome uniform-section fast-path").
-        use crate::level::chunk::BlockStorage as BedrockBlockStorage;
-        use geyserite_protocol_java::data::chunk::{BitStorage, ListPalette};
+    const UNKNOWN: i32 = BiomeIdentifiers::UNKNOWN_BIOME;
 
-        let storage = BitStorage::new(2, 64); // all entries default to index 0
-        let list_palette = ListPalette::with_states(2, vec![42, 43, 44]);
-        let palette = Palette::List(list_palette);
-        let biome_data = DataPalette::new(palette, Some(storage), geyserite_protocol_java::data::PaletteType::Biome, 64);
+    fn registry(bedrock_ids: &[i32]) -> JavaRegistry<JavaBiome> {
+        let keys: Vec<_> = (0..bedrock_ids.len()).map(|id| format!("test:{id}")).collect();
+        let biome =
+            |bedrock_id: &i32| JavaBiome { bedrock_id: *bedrock_id, temperature: 0.0, downfall: 0.0, has_precipitation: false };
+        keys.iter().map(String::as_str).zip(bedrock_ids.iter().map(biome)).collect()
+    }
 
-        let result = BiomeTranslator::to_bedrock_biome(&biome_data, identity_biome_lookup);
-
-        let expected = BedrockBlockStorage::with_version(42, BitArrayVersion::V0);
-        assert_eq!(result.palette(), expected.palette());
-        assert_eq!(result.palette().len(), 1);
-        assert_eq!(result.palette()[0], 42);
+    fn section(palette: Palette, bits: u8, biomes: &[((usize, usize, usize), i32)]) -> DataPalette {
+        let mut storage = BitStorage::new(bits, BLOCK_STORAGE_SIZE);
+        for ((x, y, z), id) in biomes {
+            storage.set((y << 8) | (z << 4) | x, *id);
+        }
+        DataPalette::new(palette, Some(storage), PaletteType::Biome, 1 << bits)
     }
 
     #[test]
-    fn test_non_uniform_list_palette_biome_expands_fully() {
-        // Sanity check the fast-path's negative case: when entries differ, the full 4096-entry
-        // expansion still runs (palette should contain both distinct biome ids).
-        use geyserite_protocol_java::data::chunk::{BitStorage, ListPalette};
+    fn every_block_has_its_biome() {
+        BiomeIdentifiers::load();
+        let java_biomes = registry(&[10, 11, 12, 13]);
+        let custom_ids = HashMap::new();
+        let translator = BiomeTranslator::new(&java_biomes, &custom_ids, None);
+        let blocks = [((1, 0, 0), 1), ((15, 2, 7), 1), ((0, 15, 3), 1)];
+        let as_global = blocks.map(|(position, _)| (position, 3));
+        let list = section(Palette::List(vec![0, 3]), 1, &blocks);
+        let global = section(Palette::Global, 9, &as_global);
+        for biomes in [list, global] {
+            let bedrock = translator.to_bedrock(&biomes);
+            for (x, y, z) in positions() {
+                let expected = if blocks.iter().any(|(position, _)| *position == (x, y, z)) { 13 } else { 10 };
+                assert_eq!(bedrock.get_full_block((x << 8) | (z << 4) | y), expected, "{x} {y} {z}");
+            }
+        }
+    }
 
-        let mut storage = BitStorage::new(2, 64);
-        storage.set(1, 1); // one entry differs from the rest (still index 0)
-        let list_palette = ListPalette::with_states(2, vec![42, 43]);
-        let palette = Palette::List(list_palette);
-        let biome_data = DataPalette::new(palette, Some(storage), geyserite_protocol_java::data::PaletteType::Biome, 64);
-
-        let result = BiomeTranslator::to_bedrock_biome(&biome_data, identity_biome_lookup);
-
-        assert_eq!(result.palette().len(), 2);
-        assert!(result.palette().contains(&42));
-        assert!(result.palette().contains(&43));
+    fn positions() -> impl Iterator<Item = (usize, usize, usize)> {
+        (0..BLOCK_STORAGE_SIZE).map(|i| (i % 16, i / 16 % 16, i / 256))
     }
 
     #[test]
-    fn test_singleton_biome() {
-        // Create a singleton palette (all same biome)
-        let palette = Palette::Singleton(SingletonPalette::new(1));
-        let biome_data = DataPalette::new(palette, None, geyserite_protocol_java::data::PaletteType::Biome, 64);
+    fn a_section_with_one_biome_is_short() {
+        BiomeIdentifiers::load();
+        let java_biomes = registry(&[10, 11]);
+        let custom_ids = HashMap::new();
+        let translator = BiomeTranslator::new(&java_biomes, &custom_ids, None);
+        let singleton = Palette::Singleton(1);
+        let singleton = DataPalette::new(singleton, None, PaletteType::Biome, 2);
+        // The other biome of the palette isn't used
+        let list = section(Palette::List(vec![1, 0]), 1, &[]);
+        for biomes in [singleton, list] {
+            let bedrock = translator.to_bedrock(&biomes);
+            assert_eq!(bedrock.palette(), [11]);
+            assert_eq!(bedrock.bit_array().version(), BitArrayVersion::V0);
+        }
+    }
 
-        // Convert with identity lookup
-        let result = BiomeTranslator::to_bedrock_biome(&biome_data, identity_biome_lookup);
-
-        // Should be V0 (singleton) storage
-        assert_eq!(result.palette().len(), 1);
-        assert_eq!(result.palette()[0], 1);
+    #[test]
+    fn custom_biomes_come_first_and_unknown_ones_fit_to_the_dimension() {
+        BiomeIdentifiers::load();
+        let java_biomes = registry(&[10, 11, UNKNOWN, UNKNOWN]);
+        // The last one isn't in the registry
+        let custom_ids = HashMap::from([(1, 30000), (2, 30001), (7, 30002)]);
+        let translator = BiomeTranslator::new(&java_biomes, &custom_ids, None);
+        let ocean = BiomeIdentifiers::get_bedrock_id("minecraft:ocean");
+        let ids = [0, 1, 2, 3, 7, -1].map(|id| translator.bedrock_id(id));
+        assert_eq!(ids, [10, 30000, 30001, ocean, ocean, ocean]);
     }
 }

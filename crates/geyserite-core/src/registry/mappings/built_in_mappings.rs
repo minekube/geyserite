@@ -53,7 +53,7 @@ impl BuiltInMappings {
 
         let mut definition_builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier, model);
         definition_builder.display_name("item.minecartFurnace.name".to_string());
-        definition_builder.bedrock_options(Box::new(options_builder));
+        definition_builder.bedrock_options(Box::new(options_builder)).expect("valid options");
 
         let definition = Box::new(definition_builder)
             .build()
@@ -356,24 +356,23 @@ impl BuiltInMappings {
                 .count();
             let fallback_outside = outside_count > 3;
 
+            // Lit like the vanilla block, a cube without these looks the same from all sides
+            let material = |outside| {
+                MaterialInstance::builder()
+                    .texture(Some(if outside { outside_texture } else { inside_texture }.to_string()))
+                    .ambient_occlusion_exponent(1.0)
+                    .expect("1 is allowed")
+                    .face_dimming(true)
+                    .build()
+            };
             let mut builder = GeyserCustomBlockComponents::builder()
                 .geometry(GeometryComponent::builder().identifier("minecraft:geometry.full_block".to_string()).build())
-                .material_instance(
-                    "*".to_string(),
-                    MaterialInstance::builder()
-                        .texture(Some(if fallback_outside { outside_texture.to_string() } else { inside_texture.to_string() }))
-                        .build(),
-                );
+                .material_instance("*".to_string(), material(fallback_outside));
 
             for (name, value) in state.properties() {
                 let outside = matches!(value, PropertyValue::Boolean(value) if *value != 0);
                 if outside != fallback_outside {
-                    builder = builder.material_instance(
-                        name.clone(),
-                        MaterialInstance::builder()
-                            .texture(Some(if outside { outside_texture.to_string() } else { inside_texture.to_string() }))
-                            .build(),
-                    );
+                    builder = builder.material_instance(name.clone(), material(outside));
                 }
             }
 
@@ -412,7 +411,7 @@ mod tests {
             &Identifier::parse("geysermc:furnace_minecart").unwrap()
         );
         assert_eq!(definitions[0].display_name(), "item.minecartFurnace.name");
-        assert_eq!(definitions[0].bedrock_options().icon(), Some("minecart_furnace"));
+        assert_eq!(definitions[0].icon(), "minecart_furnace");
         assert_eq!(definitions[0].bedrock_options().creative_category(), CreativeCategory::Items);
         assert_eq!(
             definitions[0].bedrock_options().creative_group(),
@@ -557,6 +556,9 @@ mod tests {
         assert_eq!(components.material_instances().len(), 2);
         assert_eq!(components.material_instances().get("*").unwrap().texture(), Some("inside"));
         assert_eq!(components.material_instances().get("up").unwrap().texture(), Some("outside"));
+        for material in components.material_instances().values() {
+            assert!(material.face_dimming() && material.ambient_occlusion_exponent() == 1.0);
+        }
     }
 
     #[test]

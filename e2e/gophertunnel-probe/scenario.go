@@ -336,7 +336,51 @@ func assertSpawnContract(rec *Recorder) error {
 	return nil
 }
 
-func drainSpawnPackets(conn *minecraft.Conn, rec *Recorder, timeout time.Duration) error {
+// answeringConn answers when the server measures the latency, as a real client
+// does. gophertunnel leaves that to its user. Geyserite only tells the Java
+// server that the player teleported after this answer, and the server ignores
+// every movement until then.
+type answeringConn struct {
+	*minecraft.Conn
+	answered int
+}
+
+func (conn *answeringConn) ReadPacket() (packet.Packet, error) {
+	pk, err := conn.Conn.ReadPacket()
+	if err != nil {
+		return nil, err
+	}
+	if answer := answerTo(pk); answer != nil {
+		if err := conn.WritePacket(answer); err != nil {
+			return nil, err
+		}
+		conn.answered++
+	}
+	return pk, nil
+}
+
+// answerTo returns what a client sends back at once, or nil.
+func answerTo(pk packet.Packet) packet.Packet {
+	ping, ok := pk.(*packet.NetworkStackLatency)
+	if !ok || !ping.NeedsResponse {
+		return nil
+	}
+	return &packet.NetworkStackLatency{Timestamp: ping.Timestamp}
+}
+
+// confirmSpawnTeleport reads until the first latency packet is answered. It
+// follows the teleport that puts the player into the world.
+func (conn *answeringConn) confirmSpawnTeleport(timeout time.Duration) error {
+	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+	for conn.answered == 0 {
+		if _, err := conn.ReadPacket(); err != nil {
+			return errors.New("no latency packet followed the teleport into the world")
+		}
+	}
+	return nil
+}
+
+func drainSpawnPackets(conn *answeringConn, rec *Recorder, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		if rec.InternalCount("ChunkRadiusUpdated") > 0 && rec.InternalCount("LevelChunk") > 0 {
@@ -361,9 +405,12 @@ func drainSpawnPackets(conn *minecraft.Conn, rec *Recorder, timeout time.Duratio
 // marker command.  The observer validates arrival on Paper without recording
 // player-identifying data.  Position is taken from StartGame and is never
 // written into an artifact.
-func runBasicActions(conn *minecraft.Conn, nonce string) error {
+func runBasicActions(conn *answeringConn, nonce string) error {
 	command, markerNonce, err := markerCommandWithNonce(nonce)
 	if err != nil {
+		return err
+	}
+	if err := conn.confirmSpawnTeleport(5 * time.Second); err != nil {
 		return err
 	}
 	game := conn.GameData()

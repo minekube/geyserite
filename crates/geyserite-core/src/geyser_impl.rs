@@ -1,5 +1,7 @@
 //! What code without a session needs of Geyser. Tests run it without starting Geyser, and get the
 //! default config and the working directory then.
+//!
+//! Ported from: org/geysermc/geyser/GeyserImpl.java
 
 use std::path::PathBuf;
 use std::sync::Arc;

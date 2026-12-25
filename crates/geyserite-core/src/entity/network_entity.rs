@@ -10,7 +10,8 @@ use parking_lot::RwLock;
 use uuid::Uuid;
 
 use super::class::living::RabbitEntity;
-use super::class::{Cx, DisplayBaseEntity, EntityClass, Rotation};
+use super::class::projectile::FishingHookEntity;
+use super::class::{Cx, EntityClass, Rotation};
 use super::{Entity, EntityBase, EntityDefinition, Vec3f};
 use crate::session::GeyserSession;
 
@@ -126,12 +127,8 @@ impl Entity for NetworkEntity {
     }
 
     fn bedrock_position(&self) -> Vec3f {
-        let position = self.base.position().up(self.bedrock_offset());
-        // Java moves the text, and not the entity
-        match self.class.find::<DisplayBaseEntity>() {
-            Some(display) => position.add(display.translation()),
-            None => position,
-        }
+        let position = self.position().up(self.bedrock_offset());
+        self.class.find::<FishingHookEntity>().map_or(position, |hook| hook.above_lava(position))
     }
 
     fn standard_display_name(&self, locale: &str) -> String {

@@ -16,6 +16,8 @@ pub struct Arguments {
     pub overrides: Vec<(String, String)>,
     /// Where tests want to read how the connection to the Java server went
     pub downstream_lifecycle_diagnostic: Option<PathBuf>,
+    /// Only asks the one that runs already whether it takes players
+    pub health: bool,
 }
 
 /// Why the program ends before it starts.
@@ -29,7 +31,7 @@ impl Arguments {
     /// Ported from: `GeyserStandaloneBootstrap.main`
     pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, Exit> {
         let mut parsed =
-            Self { config: "config.yml".into(), overrides: Vec::new(), downstream_lifecycle_diagnostic: None };
+            Self { config: "config.yml".into(), overrides: Vec::new(), downstream_lifecycle_diagnostic: None, health: false };
         let mut arguments = arguments.into_iter();
         while let Some(argument) = arguments.next() {
             let text = argument.to_string_lossy();
@@ -42,6 +44,7 @@ impl Arguments {
                 "--gui" | "gui" | "--nogui" | "nogui" => {}
                 "--help" | "-h" => return Err(Exit::Asked(help())),
                 "--version" | "-V" => return Err(Exit::Asked(format!("geyserite {}", env!("CARGO_PKG_VERSION")))),
+                "--health" => parsed.health = true,
                 "--debug" | "-d" => parsed.overrides.push(("debug-mode".to_owned(), "true".to_owned())),
                 "--config" | "-c" => {
                     parsed.config = value
@@ -89,6 +92,7 @@ fn help() -> String {
     -h, --help                 {}
     -V, --version              Show the version
     -d, --debug                Log debug messages
+    --health                   Succeed if the Geyserite that already runs with this config takes players
     --[option]=[value]         Override an option of the config, such as --bedrock.port=19133
     --bedrock-port [port]      The same as --bedrock.port=[port]
     --remote-address [address] The same as --java.address=[address]
@@ -125,6 +129,13 @@ mod tests {
         let expected = [("bedrock.port", "19133"), ("java.address", "example.org"), ("debug-mode", "true")]
             .map(|(option, value)| (option.to_owned(), value.to_owned()));
         assert_eq!(overrides(&["--bedrock-port", "19133", "--remote-address=example.org", "-d"]), expected);
+    }
+
+    #[test]
+    fn asks_for_the_health_of_a_config() {
+        assert!(!parse(&[]).unwrap().health);
+        let parsed = parse(&["--health", "--config=b.yml"]).unwrap();
+        assert!(parsed.health && parsed.config == PathBuf::from("b.yml"));
     }
 
     #[test]

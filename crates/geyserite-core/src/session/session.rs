@@ -17,8 +17,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bedrock_protocol_rs::Connection;
 use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
-    PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
-    ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
+    PlayerState, ServerboundAttackPacket, ServerboundClientTickEndPacket, ServerboundInteractPacket,
     ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerAbilitiesPacket,
     ServerboundPlayerActionPacket, ServerboundPlayerCommandPacket, ServerboundPlayerLoadedPacket,
     ServerboundPunchPacket, ServerboundSpectatorActionPacket,
@@ -38,14 +37,14 @@ use super::movement::MovementState;
 use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, CustomBiomeCache, EntityCache, EntityEffectCache,
     FormCache, JavaRegistryTagCache, LodestoneCache, PistonCache, PreferencesCache,
     SkullCache, StructureBlockCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind, VehicleTrait};
+use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -345,6 +344,8 @@ pub struct GeyserSession {
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
     component_cache: RwLock<ComponentCache>,
+    /// Bedrock biomes for the Java biomes that extensions defined some for
+    custom_biome_cache: CustomBiomeCache,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
     /// Bundle cache for managing bundle item contents
@@ -511,7 +512,7 @@ pub struct GeyserSession {
     /// The live equivalent of Java entities' `VehicleComponent` fields. Rust
     /// spawns generic cached entities, so the mounted component belongs to the
     /// session rather than a deleted per-species entity subclass.
-    pub(super) mounted_vehicle: RwLock<Option<VehicleController>>,
+    pub(super) mounted_vehicle: RwLock<Option<Box<VehicleController>>>,
     /// Whether we should send sneak packet to dismount
     should_send_sneak: AtomicBool,
     /// Abort handle for the scheduled vehicle remount check
@@ -651,6 +652,7 @@ impl GeyserSession {
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             advanced_tooltips: AtomicBool::new(false),
             component_cache: RwLock::new(ComponentCache::new()),
+            custom_biome_cache: CustomBiomeCache::default(),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
@@ -1053,11 +1055,7 @@ impl GeyserSession {
 
     /// Get the Bedrock player's username (display name from auth chain)
     ///
-    /// Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-    /// (rather than an empty string) when called before login completes (`authData == null` in
-    /// Java) - matches commit 009098b92 ("Handle pre-login packet errors (#6317)"), which added
-    /// this fallback after a pre-login packet handling error tried to log the username before
-    /// authentication had set it.
+    /// Ported from: `GeyserSession.bedrockUsername`, which also has a text for logs from before the login
     pub fn bedrock_username(&self) -> String {
         self.auth_chain_data
             .read()
@@ -1427,14 +1425,24 @@ impl GeyserSession {
 
     /// The player got on a vehicle that moves on our side
     pub fn mount_client_vehicle(&self, kind: VehicleKind, vehicle: &dyn Entity) {
-        let controller = VehicleController::for_entity(kind, vehicle);
+        let parked = vehicle.base().parked_vehicle().lock().take();
+        let mut controller = parked.unwrap_or_else(|| Box::new(VehicleController::for_entity(kind, vehicle)));
+        controller.mount(vehicle);
         let player = self.player_entity().base();
         if let Some(distance) = controller.camera_distance() {
             player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(0));
             player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(181.0));
             set_camera_distance(player, distance, distance);
         }
-        *self.mounted_vehicle.write() = Some(controller);
+        let previous = self.mounted_vehicle.write().replace(controller);
+        // The server may tell about the new one before it tells that the player left the old one
+        let previous = previous.and_then(|it| {
+            let entity = self.entity_cache().read().get_entity_by_geyser_id(it.vehicle_geyser_id());
+            entity.zip(Some(it))
+        });
+        if let Some((entity, controller)) = previous {
+            *entity.base().parked_vehicle().lock() = Some(controller);
+        }
     }
 
     /// Remove the mounted component after Java confirms the dismount.
@@ -1444,7 +1452,8 @@ impl GeyserSession {
         }
         let kind = self.mounted_vehicle_kind();
         let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
-        *self.mounted_vehicle.write() = None;
+        let controller = self.mounted_vehicle.write().take();
+        *vehicle.base().parked_vehicle().lock() = controller;
         if let Some(distance) = camera_distance {
             // What Java has for everything else
             set_camera_distance(self.player_entity().base(), 4.0, distance);
@@ -1457,11 +1466,11 @@ impl GeyserSession {
     }
 
     pub fn mounted_vehicle_id(&self) -> Option<u64> {
-        self.mounted_vehicle.read().as_ref().map(VehicleController::vehicle_geyser_id)
+        self.mounted_vehicle.read().as_deref().map(VehicleController::vehicle_geyser_id)
     }
 
     pub fn mounted_vehicle_kind(&self) -> Option<VehicleKind> {
-        self.mounted_vehicle.read().as_ref().map(VehicleController::kind)
+        self.mounted_vehicle.read().as_deref().map(VehicleController::kind)
     }
 
     pub fn should_simulate_vehicle(&self, geyser_id: u64) -> bool {
@@ -1486,11 +1495,6 @@ impl GeyserSession {
         }
     }
 
-    /// Makes the vehicle faster for some ticks, if the player rides it.
-    pub fn boost_vehicle(&self, geyser_id: u64, ticks: i32) {
-        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_boost(ticks));
-    }
-
     /// Counts how long the vehicle is still faster, if the player steers it.
     pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
         if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
@@ -1503,11 +1507,6 @@ impl GeyserSession {
         self.change_mounted_vehicle(vehicle.geyser_id(), |vehicle| vehicle.resize(width, height));
     }
 
-    /// Starts the cooldown of a dash, if the player rides the vehicle.
-    pub fn start_vehicle_dash(&self, geyser_id: u64) {
-        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_dash(self.ticks()));
-    }
-
     fn change_mounted_vehicle(&self, geyser_id: u64, change: impl FnOnce(&mut VehicleController)) {
         let mut vehicle = self.mounted_vehicle.write();
         if let Some(vehicle) = vehicle.as_mut().filter(|it| it.vehicle_geyser_id() == geyser_id) {
@@ -1515,11 +1514,15 @@ impl GeyserSession {
         }
     }
 
-    /// Attributes and effects count from when the server sends them, which is mostly before the
-    /// player gets on the vehicle
-    pub fn change_vehicle_trait(&self, vehicle: &dyn Entity, change: VehicleTrait) {
-        vehicle.base().remember_vehicle_trait(change);
-        self.change_mounted_vehicle(vehicle.geyser_id(), |mounted| mounted.apply(change));
+    /// Changes what is known about a vehicle, whether the player rides it or not. The server sends most
+    /// of it before the player gets on.
+    pub fn change_vehicle(&self, vehicle: &dyn Entity, change: impl FnOnce(&mut VehicleController)) {
+        let Some(kind) = VehicleKind::from_java_type(vehicle.java_entity_type()) else { return };
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) {
+            return self.change_mounted_vehicle(vehicle.geyser_id(), change);
+        }
+        let mut parked = vehicle.base().parked_vehicle().lock();
+        change(parked.get_or_insert_with(|| Box::new(VehicleController::for_entity(kind, vehicle))));
     }
 
     /// Schedule a dismount check
@@ -1552,7 +1555,7 @@ impl GeyserSession {
             };
             session.execute_in_event_loop(move |session| {
                 // Check if player is still on the vehicle
-                let current_vehicle_id = session.player_entity().vehicle_geyser_id();
+                let current_vehicle_id = session.player_entity().vehicle();
                 if current_vehicle_id != Some(vehicle_geyser_id) {
                     // Player successfully dismounted or changed vehicles
                     return;
@@ -2186,7 +2189,6 @@ impl GeyserSession {
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
         use crate::registry::populator::get_bedrock_item_definitions;
-        use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
             CreativeContentPacket, ItemComponentPacket,
@@ -2227,12 +2229,8 @@ impl GeyserSession {
         // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
         crate::util::chunk::send_empty_chunk(self, 0, 0, false);
 
-        // BiomeDefinitionListPacket - biome definitions for the client
-        // v800+ uses binary format serialized from stripped_biome_definitions.json
-        // Ported from: GeyserSession.connect() - biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get())
-        let biome_data = BiomeDefinitions::get_serialized_v800();
-        let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
-        self.send_packet(&biome_list);
+        let biomes = self.custom_biome_cache.login_definitions();
+        self.send_packet(&BiomeDefinitionListPacket::with_biomes(biomes));
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
         let entity_identifier_data = Geyser::current_entity_definitions()
@@ -2408,6 +2406,11 @@ impl GeyserSession {
         self.translator_failures.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// How often the player switched to another server so far
+    pub fn reconfig_count(&self) -> u32 {
+        self.reconfig_count.load(Ordering::Acquire)
+    }
+
     pub fn increase_reconfig_count(&self) {
         self.reconfig_count.fetch_add(1, Ordering::AcqRel);
     }
@@ -2428,6 +2431,10 @@ impl GeyserSession {
 
     pub fn set_emulate_post_1_18_logic(&self, emulate: bool) {
         self.emulate_post_1_18_logic.store(emulate, Ordering::Release);
+    }
+
+    pub fn custom_biome_cache(&self) -> &CustomBiomeCache {
+        &self.custom_biome_cache
     }
 
     /// Get access to the boss bar cache
@@ -3252,18 +3259,6 @@ impl GeyserSession {
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
         self.send_java_packet(&packet);
-    }
-
-    /// Accepts a teleport of the Java server. It expects the position to be sent back as a movement.
-    ///
-    /// Ported from: `JavaPlayerPositionTranslator.acceptTeleport`
-    pub fn accept_teleport(&self, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
-        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| {
-            ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch }.encode(buf);
-        });
-        self.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
-            ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false).encode(buf);
-        });
     }
 
     /// Send chunk batch received acknowledgement to the Java server
@@ -4923,30 +4918,38 @@ mod entity_identifiers_tests {
     }
 }
 
+/// Lets clients connect over RakNet
+#[cfg(test)]
+pub(crate) async fn listener_for_test() -> bedrock_protocol_rs::network::Listener {
+    use bedrock_protocol_rs::network::nethernet::ServerStatus;
+    use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
+
+    let config = RakNetConfig {
+        transport: ListenerConfig::default(),
+        broadcast_port: 0,
+        status: Box::new(|_| ServerStatus {
+            motd: String::new(),
+            sub_motd: String::new(),
+            protocol: 0,
+            version: String::new(),
+            players: 0,
+            max_players: 0,
+            self_signed_auth: false,
+        }),
+        accepts: Box::new(|_, _| true),
+    };
+    Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap()
+}
+
 #[cfg(test)]
 mod ping_tests {
-    use bedrock_protocol_rs::network::nethernet::ServerStatus;
-    use bedrock_protocol_rs::network::{testing::slow_path, Listener, ListenerConfig, RakNetConfig};
+    use bedrock_protocol_rs::network::testing::slow_path;
 
     use super::*;
 
     #[tokio::test]
     async fn the_ping_is_the_one_of_the_connection_while_the_player_is_in_the_world() {
-        let config = RakNetConfig {
-            transport: ListenerConfig::default(),
-            broadcast_port: 0,
-            status: Box::new(|_| ServerStatus {
-                motd: String::new(),
-                sub_motd: String::new(),
-                protocol: 0,
-                version: String::new(),
-                players: 0,
-                max_players: 0,
-                self_signed_auth: false,
-            }),
-            accepts: Box::new(|_, _| true),
-        };
-        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+        let mut listener = listener_for_test().await;
         let path = slow_path(listener.address(), Duration::from_millis(30)).await;
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(path), listener.accept());

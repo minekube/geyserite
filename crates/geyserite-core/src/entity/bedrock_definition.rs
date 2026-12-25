@@ -4,6 +4,14 @@
 //! - org/geysermc/geyser/entity/BedrockEntityDefinition.java
 //! - org/geysermc/geyser/entity/CustomBedrockEntityDefinition.java
 //! - org/geysermc/geyser/entity/BedrockEntityDefinitions.java
+//! - org/geysermc/geyser/entity/properties/GeyserEntityProperties.java
+//! - org/geysermc/geyser/entity/properties/type/AbstractEnumProperty.java
+//! - org/geysermc/geyser/entity/properties/type/BooleanProperty.java
+//! - org/geysermc/geyser/entity/properties/type/EnumProperty.java
+//! - org/geysermc/geyser/entity/properties/type/FloatProperty.java
+//! - org/geysermc/geyser/entity/properties/type/IntProperty.java
+//! - org/geysermc/geyser/entity/properties/type/PropertyType.java
+//! - org/geysermc/geyser/entity/properties/type/StringEnumProperty.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity
 
 use std::{
@@ -175,10 +183,12 @@ impl BedrockEntityDefinitionRegistry {
                 property.identifier().clone(),
             ));
         }
+        validate_property(&property)?;
         let existing = self
             .get(entity_identifier)
             .ok_or_else(|| DefinitionRegistrationError::UnknownDefinition(entity_identifier.clone()))?;
         let existing_properties = existing.properties();
+        // Java compares one too late and lets a 33rd property in
         if existing_properties.len() >= 32 {
             return Err(DefinitionRegistrationError::TooManyProperties(
                 entity_identifier.clone(),
@@ -252,6 +262,42 @@ impl BedrockEntityDefinitionRegistry {
     pub fn player_property_data(&self) -> Option<Result<Vec<u8>, String>> {
         properties_nbt(self.get(&Identifier::minecraft("player").ok()?)?.as_ref())
     }
+}
+
+/// What the Bedrock client accepts as a property
+fn validate_property(property: &EntityPropertyDescriptor) -> Result<(), DefinitionRegistrationError> {
+    // An identifier allows more characters than the name of a property
+    let name = property.identifier().to_string();
+    let valid_char = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_.:-".contains(c);
+    if !name.contains(':') || !name.chars().all(valid_char) {
+        return Err(DefinitionRegistrationError::InvalidPropertyName(property.identifier().clone()));
+    }
+    match property {
+        EntityPropertyDescriptor::Int { min, max, .. } if *min < -1_000_000 || *max > 1_000_000 => {
+            tracing::warn!(
+                "Using int entity properties with min / max values larger than +- 1 million is not recommended!"
+            );
+        }
+        EntityPropertyDescriptor::Enum { values, .. } => {
+            if values.len() > 16 {
+                return Err(DefinitionRegistrationError::TooManyEnumValues(property.identifier().clone()));
+            }
+            if let Some(value) = values.iter().find(|value| !valid_enum_value(value)) {
+                return Err(DefinitionRegistrationError::InvalidEnumValue(
+                    property.identifier().clone(),
+                    value.clone(),
+                ));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn valid_enum_value(value: &str) -> bool {
+    value.len() <= 32
+        && value.starts_with(|c: char| c.is_ascii_alphabetic())
+        && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 fn properties_nbt(definition: &dyn GeyserEntityDefinition) -> Option<Result<Vec<u8>, String>> {
@@ -381,6 +427,9 @@ pub enum DefinitionRegistrationError {
     VanillaProperty(Identifier),
     DuplicateProperty(Identifier),
     TooManyProperties(Identifier),
+    InvalidPropertyName(Identifier),
+    TooManyEnumValues(Identifier),
+    InvalidEnumValue(Identifier, String),
     Frozen,
 }
 
@@ -411,6 +460,17 @@ impl std::fmt::Display for DefinitionRegistrationError {
             Self::TooManyProperties(identifier) => {
                 write!(formatter, "entity definition has more than 32 properties: {identifier}")
             }
+            Self::InvalidPropertyName(identifier) => {
+                write!(formatter, "entity property name may only contain a-z, 0-9, '_', '.', ':' and '-': {identifier}")
+            }
+            Self::TooManyEnumValues(identifier) => {
+                write!(formatter, "enum property {identifier} has more than 16 values")
+            }
+            Self::InvalidEnumValue(identifier, value) => write!(
+                formatter,
+                "enum property {identifier} has the value {value}, but values start with a letter, \
+                 contain only letters, digits and underscores and have at most 32 characters"
+            ),
             Self::Frozen => write!(formatter, "entity definitions are frozen after startup"),
         }
     }
@@ -498,6 +558,46 @@ mod tests {
             },
         )
         .is_err());
+    }
+
+    #[test]
+    fn properties_the_client_cannot_read_are_rejected() {
+        let registry = BedrockEntityDefinitionRegistry::new();
+        let entity = Identifier::parse("test:checked").unwrap();
+        let definition = CustomEntityDefinition::new_unregistered(entity.clone()).unwrap();
+        registry.register_custom(Arc::new(definition)).unwrap();
+        let register = |name: &str, values: Vec<String>| {
+            registry.register_property(
+                &entity,
+                EntityPropertyDescriptor::Enum {
+                    identifier: Identifier::parse(name).unwrap(),
+                    default: values[0].clone(),
+                    values,
+                },
+            )
+        };
+        let numbered = |count: usize| (0..count).map(|i| format!("Value_{i}")).collect::<Vec<_>>();
+
+        assert!(register("test:sixteen", numbered(16)).is_ok());
+        assert!(matches!(
+            register("test:seventeen", numbered(17)),
+            Err(DefinitionRegistrationError::TooManyEnumValues(_))
+        ));
+        for value in ["", "1st", "with space", "a-b", &"x".repeat(33)] {
+            assert!(matches!(
+                register("test:value", vec![value.to_string()]),
+                Err(DefinitionRegistrationError::InvalidEnumValue(..))
+            ));
+        }
+        assert!(register("test:longest", vec!["x".repeat(32)]).is_ok());
+        assert!(matches!(
+            register("test:with/slash", numbered(1)),
+            Err(DefinitionRegistrationError::InvalidPropertyName(_))
+        ));
+        assert!(matches!(
+            register("test:sixteen", numbered(1)),
+            Err(DefinitionRegistrationError::DuplicateProperty(_))
+        ));
     }
 
     #[test]

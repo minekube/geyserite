@@ -64,7 +64,7 @@ const CRITICAL_SPAWN_PACKETS: &[&str] = &[
     "BiomeDefinitionList",  // 8. Biome definitions
     "AvailableEntityIdentifiers", // 9. Entity type registry
     "CameraPresets",        // 10. Camera system
-    "CreativeContent",      // 11. Creative inventory (or placeholder)
+    "CreativeContent",      // 11. Creative inventory
     "LevelChunk",           // 12. World data - client needs chunks!
 ];
 

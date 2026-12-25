@@ -92,7 +92,21 @@ async fn any_passengers_hide_player_name() {
 }
 
 #[tokio::test]
-async fn any_passengers_hide_armor_stand_name() {
+async fn team_visibility_overrides_passengers() {
+    let t = Test::new().await;
+    t.spawn_player_silently("eclipseisoffline", 2);
+    t.spawn_armor_stand(3);
+    t.team("team1", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["eclipseisoffline"]);
+    t.expect_data(2);
+    t.passengers(2, &[3]);
+    t.expect_other::<SetEntityLinkPacket>();
+    t.expect_data(3);
+    // Java checks the team visibility before passengers, so the name stays
+    t.expect_none();
+}
+
+#[tokio::test]
+async fn passengers_dont_hide_armor_stand_name() {
     let t = Test::new().await;
     t.spawn_armor_stand(2);
     t.spawn_armor_stand(3);
@@ -101,26 +115,20 @@ async fn any_passengers_hide_armor_stand_name() {
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
-    t.expect(data(2, &[(NAME, string(""))]));
+    // Java only checks if the custom name is visible for armor stands, so the name stays
+    t.expect_none();
 }
 
 #[tokio::test]
-async fn no_passengers_shows_armor_stand_name() {
+async fn armor_stand_vehicle_shows_new_name() {
     let t = Test::new().await;
     t.spawn_armor_stand(2);
     t.spawn_armor_stand(3);
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
-    // Since the vehicle has no custom name, no new name should be sent
-    t.expect_none();
-    // Since it's a vehicle, the custom name should not be sent
     t.custom_name(2, "apples are gud");
-    t.expect(data(2, &[(NAME, string(""))]));
-    // No longer a vehicle, now the name is sent
-    t.passengers(2, &[]);
-    t.expect_other::<SetEntityLinkPacket>();
-    t.expect_data(3);
+    // The custom name is sent, even though the armor stand is a vehicle
     t.expect(data(2, &[(NAME, string("apples are gud"))]));
 }
 

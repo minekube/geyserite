@@ -1,4 +1,6 @@
 //! What the process uses at the moment. The numbers say nothing about a single player.
+//!
+//! No Java counterpart: Geyser can be measured with the tools of the JVM.
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -132,6 +134,7 @@ fn resident_bytes() -> Option<u64> {
     usage.map(|usage| usage.ri_phys_footprint)
 }
 
+/// No Java counterpart, and other systems have no simple way to ask
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn resident_bytes() -> Option<u64> {
     None

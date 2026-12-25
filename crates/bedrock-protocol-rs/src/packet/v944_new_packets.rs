@@ -8,7 +8,10 @@
 //! `ClientboundAttributeLayerSyncPacket` (345) payload is implemented in
 //! `clientbound_attribute_layer_sync.rs`.
 //!
-//! Ported from: org/cloudburstmc/protocol/bedrock/packet/{ResourcePacksReadyForValidationPacket,LocatorBarPacket,PartyChangedPacket,ServerboundDataDrivenScreenClosedPacket}.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePacksReadyForValidationPacket.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/LocatorBarPacket.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/PartyChangedPacket.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/packet/ServerboundDataDrivenScreenClosedPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/tree/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
@@ -40,6 +43,7 @@ impl VersionedPacket for ResourcePacksReadyForValidationPacket {
         Self::PACKET_ID
     }
 
+    /// The packet has no fields in Java
     fn serialize(&self, _buf: &mut BytesMut, _version: i32) -> Result<(), ProtocolError> {
         Ok(())
     }

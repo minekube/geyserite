@@ -111,7 +111,7 @@ impl EntityClass for MinecartEntity {
     }
 
     fn does_jump_dismount(&self, _cx: Cx) -> bool {
-        // Players with a touchscreen could not leave it otherwise
+        // As in Java. Players with a touchscreen could not leave it otherwise.
         false
     }
 

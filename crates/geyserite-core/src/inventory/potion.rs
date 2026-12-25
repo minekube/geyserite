@@ -62,6 +62,8 @@ pub enum Potion {
     Weaving = 44,
     Oozing = 45,
     Infestation = 46,
+    Freezing = 47,
+    LongFreezing = 48,
 }
 
 /// Arrow particle colors (Java RGB values)
@@ -91,31 +93,14 @@ pub mod arrow_particle_colors {
     pub const WEAVING: i32 = 7891290;
     pub const OOZING: i32 = 10092451;
     pub const INFESTATION: i32 = 9214860;
+    pub const FREEZING: i32 = 10415854;
 }
 
 impl Potion {
     /// All potion variants, in the exact declaration order of upstream `Potion.java`.
     ///
-    /// This order is load-bearing, not cosmetic: [`Potion::from_java_id`]/[`Potion::to_component`]
-    /// index into (resp. search) this array by **Java enum ordinal** (`Potion.getByJavaId` does
-    /// `VALUES[javaId]`, `Potion.toComponent` does `this.ordinal()`), and that ordinal is what
-    /// `PotionContents.getPotionId()` carries on the wire. An earlier version of this array was
-    /// ordered roughly by `bedrockId` instead (e.g. `Luck` placed third, right after `Mundane`,
-    /// because `Luck`'s Bedrock id happens to be 2) and was missing `Oozing`/`Infestation`
-    /// entirely - that made `from_java_id`/`to_component` resolve the wrong potion for every id
-    /// from `Thick` (Java ordinal 2, was misread as `Luck`) onward. `bedrock_id()` itself was
-    /// already correct (the enum discriminants below already match Java's `bedrockId` constructor
-    /// argument) - only this array's *order* needed fixing to match Java's real ordinal
-    /// declaration order:
-    /// `WATER, MUNDANE, THICK, AWKWARD, NIGHT_VISION, LONG_NIGHT_VISION, INVISIBILITY,
-    /// LONG_INVISIBILITY, LEAPING, LONG_LEAPING, STRONG_LEAPING, FIRE_RESISTANCE,
-    /// LONG_FIRE_RESISTANCE, SWIFTNESS, LONG_SWIFTNESS, STRONG_SWIFTNESS, SLOWNESS, LONG_SLOWNESS,
-    /// STRONG_SLOWNESS, TURTLE_MASTER, LONG_TURTLE_MASTER, STRONG_TURTLE_MASTER, WATER_BREATHING,
-    /// LONG_WATER_BREATHING, HEALING, STRONG_HEALING, HARMING, STRONG_HARMING, POISON, LONG_POISON,
-    /// STRONG_POISON, REGENERATION, LONG_REGENERATION, STRONG_REGENERATION, STRENGTH,
-    /// LONG_STRENGTH, STRONG_STRENGTH, WEAKNESS, LONG_WEAKNESS, LUCK, SLOW_FALLING,
-    /// LONG_SLOW_FALLING, WIND_CHARGING, WEAVING, OOZING, INFESTATION` (46 entries).
-    pub const VALUES: [Potion; 46] = [
+    /// The position is the ID of the potion in [`PotionContents`].
+    pub const VALUES: [Potion; 48] = [
         Potion::Water,
         Potion::Mundane,
         Potion::Thick,
@@ -162,6 +147,8 @@ impl Potion {
         Potion::Weaving,
         Potion::Oozing,
         Potion::Infestation,
+        Potion::Freezing,
+        Potion::LongFreezing,
     ];
 
     /// Get the Bedrock ID for this potion
@@ -204,6 +191,7 @@ impl Potion {
             Potion::Weaving => WEAVING,
             Potion::Oozing => OOZING,
             Potion::Infestation => INFESTATION,
+            Potion::Freezing | Potion::LongFreezing => FREEZING,
         }
     }
 
@@ -256,6 +244,8 @@ impl Potion {
             Potion::Weaving => "minecraft:weaving",
             Potion::Oozing => "minecraft:oozing",
             Potion::Infestation => "minecraft:infestation",
+            Potion::Freezing => "minecraft:freezing",
+            Potion::LongFreezing => "minecraft:long_freezing",
         }
     }
 
@@ -366,19 +356,11 @@ mod tests {
     }
 
     #[test]
-    fn test_values_has_all_46_java_potions() {
-        // Java's Potion enum declares exactly 46 constants.
-        assert_eq!(Potion::VALUES.len(), 46);
-    }
-
-    #[test]
     fn test_from_java_id_matches_java_ordinal_declaration_order() {
         // These indices are the exact ordinal position of each constant in upstream
         // `Potion.java`'s declaration - NOT the bedrockId. THICK is ordinal 2 (declared third:
         // WATER, MUNDANE, THICK) even though its bedrockId is 3; LUCK is ordinal 39 (declared
-        // second-to-last) even though its bedrockId is 2. A prior, buggy `VALUES` ordering
-        // returned `Luck` for `from_java_id(2)` here - this test guards against that
-        // regression.
+        // near the end) even though its bedrockId is 2.
         assert_eq!(Potion::from_java_id(0), Some(Potion::Water));
         assert_eq!(Potion::from_java_id(1), Some(Potion::Mundane));
         assert_eq!(Potion::from_java_id(2), Some(Potion::Thick));
@@ -388,7 +370,8 @@ mod tests {
         assert_eq!(Potion::from_java_id(39), Some(Potion::Luck));
         assert_eq!(Potion::from_java_id(44), Some(Potion::Oozing));
         assert_eq!(Potion::from_java_id(45), Some(Potion::Infestation));
-        assert_eq!(Potion::from_java_id(46), None);
+        assert_eq!(Potion::from_java_id(47), Some(Potion::LongFreezing));
+        assert_eq!(Potion::from_java_id(48), None);
         assert_eq!(Potion::from_java_id(-1), None);
     }
 

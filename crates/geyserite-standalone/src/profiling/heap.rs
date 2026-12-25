@@ -1,10 +1,9 @@
 //! What is allocated right now, by the functions that allocated it, from the samples of jemalloc
 
-use std::collections::HashMap;
-use std::ffi::{c_void, CString};
+use std::ffi::CString;
 use std::path::Path;
 
-use pprof::{Frames, Report, Symbol};
+use super::symbols;
 
 pub fn allocated_bytes() -> Option<usize> {
     // The numbers are the ones of the last epoch
@@ -22,10 +21,7 @@ pub fn flamegraph(folder: &Path) -> anyhow::Result<Vec<u8>> {
         .map_err(|error| anyhow::anyhow!("The heap could not be read: {error}"))?;
     let stacks = parse(&std::fs::read_to_string(file.path())?)?;
 
-    let mut report = Report { data: HashMap::new(), timing: Default::default() };
-    for (addresses, bytes) in stacks {
-        *report.data.entry(resolve(&addresses)).or_default() += bytes as isize;
-    }
+    let report = symbols::report("heap", stacks.into_iter().map(|(stack, bytes)| (stack, bytes as isize)));
     let mut options = pprof::flamegraph::Options::default();
     options.title = "Allocated memory".into();
     options.count_name = "bytes".into();
@@ -68,28 +64,6 @@ fn parse(dump: &str) -> anyhow::Result<Vec<(Vec<usize>, f64)>> {
     Ok(stacks)
 }
 
-fn resolve(addresses: &[usize]) -> Frames {
-    let frame = |address: &usize| {
-        let mut symbols = Vec::new();
-        // They are where the calls return to, which can already be the next function
-        backtrace::resolve((address - 1) as *mut c_void, |symbol| {
-            symbols.push(Symbol {
-                name: symbol.name().map(|name| name.as_bytes().to_vec()),
-                addr: None,
-                lineno: None,
-                filename: None,
-            });
-        });
-        symbols
-    };
-    Frames {
-        frames: addresses.iter().map(frame).filter(|symbols| !symbols.is_empty()).collect(),
-        thread_name: "heap".into(),
-        thread_id: 0,
-        sample_timestamp: std::time::UNIX_EPOCH,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,7 +83,8 @@ mod tests {
 
     #[inline(never)]
     fn allocate_for_the_heap_profile() -> Vec<Vec<u8>> {
-        (0..4096).map(|_| std::hint::black_box(vec![1; 4096])).collect()
+        // A function that ends with a call is no longer on the stack during that call
+        std::hint::black_box((0..4096).map(|_| std::hint::black_box(vec![1; 4096])).collect())
     }
 
     #[test]

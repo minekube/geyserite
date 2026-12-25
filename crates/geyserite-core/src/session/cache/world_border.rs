@@ -3,43 +3,8 @@
 //! Ported from: org/geysermc/geyser/session/cache/WorldBorder.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/WorldBorder.java
 //!
-//! Stores and manages the world border state for a session, and (since upstream commit
-//! b84ab9cb4, "Proper world border collision and minor visual fixes (#6385)", part of the
-//! 26.2 diamond merge) spawns/moves/despawns invisible `COLLIDABLE`-flagged armor-stand
-//! placeholder entities near the player when close to the border, so the Bedrock client's own
-//! physics engine collides with them naturally.
-//!
-//! Refactored in cb3e60fa3 to use lerp progress/duration instead of old/new diameter + speed.
-//! Fixed in 264c4f1a4 to call update() when setting static size.
-//! Fixed in c1fb7f789 to properly reset moving world border variables.
-//!
-//! ## History: server-side push-back was replaced by client-side collision (b84ab9cb4)
-//!
-//! Prior to b84ab9cb4, Java kept players inside the border with a two-argument
-//! `isPassingIntoBorderBoundaries(Vector3f, boolean adjustPosition)` overload: when
-//! `adjustPosition` was true, it teleported the player straight back inside the border after
-//! detecting a crossing - a server-side, after-the-fact position correction ("push-back").
-//! b84ab9cb4 **deleted that overload outright** and replaced its only call site
-//! (`BedrockMovePlayer.translate()`, gating whether a movement packet gets forwarded to the
-//! Java server) with an unconditional forward plus a new
-//! `spawnOrMoveBorderCollision(Vector3f)` call - the player's Bedrock-side physics now collides
-//! with a real (client-visible, server-untracked) entity instead of being snapped back by the
-//! server. **That push-back mechanism no longer exists in current Java at all** - an earlier
-//! "KNOWN GAP" note here (describing it as still-needed, from this repo's PR #45-era
-//! investigation) predates b84ab9cb4 and is stale; do not port it.
-//!
-//! What *is* ported here, matching current Java exactly:
-//! - [`WorldBorder::spawn_or_move_border_collision`] - `WorldBorder.spawnOrMoveBorderCollision()`.
-//!   Called unconditionally from the Bedrock `PlayerAuthInput` dispatch path
-//!   (`crate::translator::protocol::bedrock::move_player`) on every packet once the player has spawned.
-//! - [`WorldBorder::clear_collision`] - `WorldBorder.clearCollision()`. Called from the
-//!   respawn/dimension-change entity cleanup path
-//!   (`crate::translator::protocol::java::respawn`, the live equivalent of
-//!   `EntityCache.removeAllEntities()` via `DimensionUtils.switchDimension()`) to drop the
-//!   placeholder entities' references before the client implicitly clears all entities on
-//!   dimension change.
-//! - `moveBorderCollision`/`buildCollisionEntity` -> [`WorldBorder::move_border_collision`] /
-//!   [`WorldBorder::build_collision_entity`] (private helpers of the above).
+//! The client collides with invisible entities that this spawns next to a player close to the
+//! border. They aren't in the entity cache, as the Java server doesn't know them.
 
 use std::sync::Arc;
 
@@ -56,22 +21,23 @@ use crate::entity::{
 };
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
+use crate::util::math::clamp;
 use crate::util::nbt_map::Compound;
 
 /// Default world border size (practically infinite)
 const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
 
-/// Range (in blocks, on each axis independently) within which a border-collision placeholder
-/// entity is kept spawned near the player.
+/// Range (in blocks, on each axis independently) within which a collision entity is kept
+/// spawned near the player.
 ///
-/// Ported from: `WorldBorder.WORLD_BORDER_COLLISION_RANGE` (upstream commit b84ab9cb4).
+/// Ported from: `WorldBorder.WORLD_BORDER_COLLISION_RANGE`.
 const WORLD_BORDER_COLLISION_RANGE: f64 = 30.0;
 
-/// Vertical offset (in blocks, downward) applied to a collision placeholder entity's position
+/// Vertical offset (in blocks, downward) applied to the position of a collision entity
 /// relative to the player, so the player can't clip through it while falling (the entity's
 /// bounding box extends upward from its feet).
 ///
-/// Ported from: `WorldBorder.BORDER_COLLISION_Y_DISTANCE` (upstream commit b84ab9cb4).
+/// Ported from: `WorldBorder.BORDER_COLLISION_Y_DISTANCE`.
 const BORDER_COLLISION_Y_DISTANCE: f32 = 10.0;
 
 /// From this distance on the wall is always shown, even without warning blocks
@@ -138,20 +104,9 @@ pub struct WorldBorder {
     /// Whether the player sees the red fog of the warning area
     fog_shown: AtomicBool,
 
-    /// Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the X
-    /// axis (west/east), spawned near the player when close enough to that edge.
-    ///
-    /// Ported from: `WorldBorder.xCollisionEntity` (upstream commit b84ab9cb4). Never
-    /// registered in `EntityCache`'s maps, matching Java's `Entity.spawnEntity()` /
-    /// `despawnEntity()` (called directly here, not via `EntityCache.spawnEntity()`) - these
-    /// placeholders are purely session-local Bedrock-side objects the Java server never knows
-    /// about.
+    /// What the player collides with at the west or east edge
     x_collision_entity: RwLock<Option<Arc<NetworkEntity>>>,
-    /// Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the Z
-    /// axis (north/south), spawned near the player when close enough to that edge.
-    ///
-    /// Ported from: `WorldBorder.zCollisionEntity` (upstream commit b84ab9cb4). See
-    /// [`Self::x_collision_entity`] for the registration-bypass note.
+    /// What the player collides with at the north or south edge
     z_collision_entity: RwLock<Option<Arc<NetworkEntity>>>,
 }
 
@@ -256,10 +211,10 @@ impl WorldBorder {
         let center_z = *self.center_z.read();
 
         // Clamp boundaries to absolute limits
-        *self.min_x.write() = (center_x - radius).clamp(absolute_min, absolute_max);
-        *self.min_z.write() = (center_z - radius).clamp(absolute_min, absolute_max);
-        *self.max_x.write() = (center_x + radius).clamp(absolute_min, absolute_max);
-        *self.max_z.write() = (center_z + radius).clamp(absolute_min, absolute_max);
+        *self.min_x.write() = clamp(center_x - radius, absolute_min, absolute_max);
+        *self.min_z.write() = clamp(center_z - radius, absolute_min, absolute_max);
+        *self.max_x.write() = clamp(center_x + radius, absolute_min, absolute_max);
+        *self.max_z.write() = clamp(center_z + radius, absolute_min, absolute_max);
 
         // Update warning boundaries
         let warning = self.warning_blocks.load(Ordering::Acquire) as f64;
@@ -316,7 +271,7 @@ impl WorldBorder {
             } else if room < COLLISION_TOLERANCE {
                 Some(0.0)
             } else {
-                Some(movement.clamp(-room, room))
+                Some(clamp(movement, -room, room))
             }
         };
         let limited_x = limit_axis(x, bounding_box.min_x(), bounding_box.max_x(), min_x, max_x);
@@ -489,13 +444,6 @@ impl WorldBorder {
         self.update_boundaries();
     }
 
-    // ==================== Border collision placeholder entities ====================
-    //
-    // Ported from: `WorldBorder`'s collision-entity section (upstream commit b84ab9cb4,
-    // "Proper world border collision and minor visual fixes (#6385)"). See the module doc
-    // comment for the full picture (what replaced the old push-back approach, and what remains
-    // a separate unported gap).
-
     /// The closest distance from `(x, z)` to any of the four border edges.
     ///
     /// Ported from: `WorldBorder.getDistanceToBorder(double, double)`.
@@ -544,7 +492,7 @@ impl WorldBorder {
         self.is_inside_border_zone_at(position.x as f64, position.z as f64, bb_max)
     }
 
-    /// Whether an X-axis collision placeholder should be spawned for a player at X coordinate
+    /// Whether an X-axis collision entity should be spawned for a player at X coordinate
     /// `x` - true whenever the player is *not* comfortably inside both border edges by more
     /// than [`WORLD_BORDER_COLLISION_RANGE`]. Pure decision logic extracted from
     /// [`Self::spawn_or_move_border_collision`] for unit testing.
@@ -559,28 +507,17 @@ impl WorldBorder {
             && z < *self.max_z.read() - WORLD_BORDER_COLLISION_RANGE)
     }
 
-    /// Drops this session's border-collision placeholder entity references without sending a
-    /// despawn packet.
+    /// Forgets the collision entities without a packet, as the client removes all entities when the
+    /// dimension changes.
     ///
-    /// Matches Java exactly: `WorldBorder.clearCollision()` only nulls the two entity
-    /// references - it does *not* send `RemoveEntityPacket`s for them. That's safe because
-    /// these placeholders are never registered in `EntityCache`'s maps (see
-    /// [`Self::x_collision_entity`]'s doc), so the generic "remove every cached entity" loop
-    /// that runs alongside this call on the Java side (`EntityCache.removeAllEntities()`, ported
-    /// as `GeyserSession::remove_all_entities`) would
-    /// never have found them anyway - the Bedrock client implicitly clears *all* entities on
-    /// `ChangeDimensionPacket`/respawn, so the stale placeholders vanish client-side regardless.
-    ///
-    /// Ported from: `WorldBorder.clearCollision()`. Called from
-    /// `crate::translator::protocol::java::respawn` on dimension change, matching Java's
-    /// `EntityCache.removeAllEntities()` (invoked by `DimensionUtils.switchDimension()`).
+    /// Ported from: `WorldBorder.clearCollision`
     pub fn clear_collision(&self) {
         *self.x_collision_entity.write() = None;
         *self.z_collision_entity.write() = None;
     }
 
-    /// Spawns, despawns, and moves the invisible collision placeholder entities to track the
-    /// player's position near the border, so the Bedrock client's own physics collides with
+    /// Spawns, despawns, and moves the invisible collision entities to track the player's
+    /// position near the border, so the Bedrock client's own physics collides with
     /// them when the player gets close to an edge.
     ///
     /// `player_position` is the player's *feet*-level position (matches Java's call site:
@@ -655,7 +592,7 @@ impl WorldBorder {
         self.move_border_collision(session, player_position);
     }
 
-    /// Removes the X collision placeholder's hitbox (sets it uncollidable and zeroes its
+    /// Removes the hitbox of the X collision entity (sets it uncollidable and zeroes its
     /// width/height) when it's no longer needed, rather than leaving a stale full-size hitbox
     /// behind.
     ///
@@ -686,7 +623,7 @@ impl WorldBorder {
         }
     }
 
-    /// Moves the border collision placeholder entities to track the player's position.
+    /// Moves the collision entities to track the player's position.
     ///
     /// Ported from: `WorldBorder.moveBorderCollision(Vector3f)`.
     fn move_border_collision(&self, session: &GeyserSession, player_position: Vec3f) {
@@ -790,9 +727,7 @@ impl WorldBorder {
         }
     }
 
-    /// Builds and spawns a fresh border collision placeholder entity, sending its
-    /// `AddEntityPacket` directly (bypassing `EntityCache` - see [`Self::x_collision_entity`]'s
-    /// doc for why).
+    /// Spawns a collision entity
     ///
     /// Ported from: `WorldBorder.buildCollisionEntity()`.
     fn build_collision_entity(&self, session: &GeyserSession) -> Arc<NetworkEntity> {
@@ -802,8 +737,7 @@ impl WorldBorder {
         let cx = Cx::new(session, entity.as_ref());
         cx.set_flag(EntityFlag::Collidable, true);
         cx.set_flag(EntityFlag::Invisible, true);
-        // These values should be safe? (Java's own comment - HEIGHT/WIDTH make the placeholder
-        // a large-enough wall to reliably catch the player's movement.)
+        // Large enough to catch the player
         cx.base().set_bounding_box_height(25.0);
         cx.base().set_bounding_box_width(10.0);
         cx.put_nbt(entity_data_id::HITBOX, Compound::new());
@@ -839,10 +773,6 @@ fn distance(a: Vec3f, b: Vec3f) -> f32 {
     ((a.x - b.x).powi(2) + (a.y - b.y).powi(2) + (a.z - b.z).powi(2)).sqrt()
 }
 
-/// Despawns a border collision placeholder entity, sending its `RemoveEntityPacket` directly
-/// (bypassing `EntityCache` - it was never registered there either, see
-/// [`WorldBorder::x_collision_entity`]'s doc).
-///
 /// Ported from: `Entity.despawnEntity()`, as called by `WorldBorder.spawnOrMoveBorderCollision`.
 fn despawn_collision_entity(session: &GeyserSession, entity: &NetworkEntity) {
     let cx = Cx::new(session, entity);
@@ -857,19 +787,6 @@ impl Default for WorldBorder {
 
 #[cfg(test)]
 mod collision_tests {
-    //! Unit tests for the border-collision placeholder entity mechanism (upstream b84ab9cb4).
-    //!
-    //! The distance-threshold/zone decisions (`can_spawn_x_collision`/`can_spawn_z_collision`,
-    //! `get_distance_to_border`, `is_within_bounds`, `is_inside_border_zone_at`) are pure
-    //! functions of border state, so they're tested directly here.
-    //!
-    //! `spawn_or_move_border_collision`/`move_border_collision`/`build_collision_entity`
-    //! themselves need a real `GeyserSession` (to allocate a geyser id, read the player entity,
-    //! and send packets) and aren't unit-tested here, matching this codebase's established
-    //! convention (see e.g. `waypoint_cache.rs`'s test module) of unit-testing the
-    //! session-independent decision logic and leaving session-dependent packet flows to
-    //! integration/e2e coverage (`e2e/auto-client/converge.sh`).
-
     use bedrock_protocol_rs::packet::AddEntityPacket;
     use bedrock_protocol_rs::types::EntityDataValue;
 
@@ -893,6 +810,15 @@ mod collision_tests {
         border.set_center(0.0, 0.0);
         border.create_static(size);
         border
+    }
+
+    #[test]
+    fn a_limit_that_makes_no_sense_is_taken_like_in_java() {
+        let border = WorldBorder::new();
+        border.set_absolute_max_size(-10);
+        assert_eq!(border.boundaries(), (10.0, 10.0, -10.0, -10.0));
+        let player = BoundingBox::new(0.0, 0.0, 0.0, 0.6, 1.8, 0.6);
+        border.correct_movement(&player, (f64::NAN, 0.0, 1.0));
     }
 
     #[tokio::test]

@@ -1,6 +1,8 @@
 //! Network types and configuration
 //!
-//! Ported from: org/geysermc/geyser/api/network/
+//! Ported from: org/geysermc/geyser/api/network/AuthType.java
+//! Ported from: org/geysermc/geyser/api/network/BedrockListener.java
+//! Ported from: org/geysermc/geyser/api/network/RemoteServer.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/network
 
 mod channel;

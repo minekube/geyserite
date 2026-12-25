@@ -1,6 +1,7 @@
 //! Client data parsing from Bedrock login
 //!
 //! Ported from: org/geysermc/geyser/session/auth/BedrockClientData.java
+//! Ported from: org/geysermc/floodgate/util/DeviceOs.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/BedrockClientData.java
 //!
 //! The client data JWT contains device info, skin data, and player preferences.
@@ -102,22 +103,22 @@ impl DeviceOS {
         }
     }
 
-    /// Get display name for this OS
+    /// The name for statistics and dumps, `toString` in Java
     pub fn display_name(&self) -> &'static str {
         match self {
             DeviceOS::Unknown => "Unknown",
             DeviceOS::Android => "Android",
             DeviceOS::iOS => "iOS",
             DeviceOS::OSX => "macOS",
-            DeviceOS::FireOS => "Fire OS",
+            DeviceOS::FireOS => "Amazon",
             DeviceOS::GearVR => "Gear VR",
             DeviceOS::Hololens => "Hololens",
-            DeviceOS::Win10 => "Windows 10",
-            DeviceOS::Win32 => "Windows",
+            DeviceOS::Win10 => "Windows",
+            DeviceOS::Win32 => "Windows x86",
             DeviceOS::Dedicated => "Dedicated",
-            DeviceOS::TVOS => "tvOS",
+            DeviceOS::TVOS => "Apple TV",
             DeviceOS::PlayStation => "PlayStation",
-            DeviceOS::NintendoSwitch => "Nintendo Switch",
+            DeviceOS::NintendoSwitch => "Switch",
             DeviceOS::Xbox => "Xbox",
             DeviceOS::WindowsPhone => "Windows Phone",
             DeviceOS::Linux => "Linux",
@@ -584,8 +585,8 @@ mod tests {
 
     #[test]
     fn test_device_os_display_name() {
-        assert_eq!(DeviceOS::Win10.display_name(), "Windows 10");
-        assert_eq!(DeviceOS::NintendoSwitch.display_name(), "Nintendo Switch");
+        assert_eq!(DeviceOS::Win10.display_name(), "Windows");
+        assert_eq!(DeviceOS::NintendoSwitch.display_name(), "Switch");
         assert_eq!(DeviceOS::PlayStation.display_name(), "PlayStation");
     }
 }

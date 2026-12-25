@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api
 
 pub mod bedrock;
+pub mod biome;
 pub mod block;
 pub mod command;
 pub mod connection;
@@ -24,6 +25,9 @@ pub mod waypoint;
 mod test_support;
 
 pub use bedrock::*;
+pub use biome::custom::{
+    CustomBiomeAppearance, CustomBiomeDefinition, CustomBiomeError, CustomBiomePrecipitation, CustomBiomePrecipitationType,
+};
 pub use command::*;
 pub use connection::*;
 pub use event::*;
@@ -76,5 +80,5 @@ pub use item::custom::v2::{
     install_custom_item_definition_provider, non_vanilla_custom_item_definition_builder,
     CustomItemBedrockOptions, CustomItemBedrockOptionsBuilder, CustomItemDefinition,
     CustomItemDefinitionBuilder, CustomItemDefinitionError, CustomItemDefinitionProvider,
-    NonVanillaCustomItemDefinition, NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
+    CustomItemIcons, NonVanillaCustomItemDefinition, NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
 };
