@@ -98,7 +98,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         let mut add_all = || {
             for node in context.children(root, nodes) {
                 let node = node?;
-                context.spend(node.get_name().len())?;
+                context.spend(BYTES_PER_PARAMETER + node.get_name().len())?;
                 // Make sure we don't have duplicated commands (happens if there is more than 1 root node)
                 let name = node.get_name().to_lowercase();
                 if !known_aliases.insert(name.clone()) {
@@ -167,8 +167,9 @@ impl BedrockCommandInfo {
         CommandInfo { name: self.names[0].clone(), description: self.description.clone() }
     }
 
+    /// Help is never merged with other commands, so it doesn't have to be looked for in the names
     fn is_help(&self) -> bool {
-        self.names.iter().any(|name| name == "help")
+        self.names[0] == "help"
     }
 
     /// Merging help causes Bedrock to fall back to its own help command.
@@ -280,9 +281,9 @@ const MAX_DEPTH: usize = 200;
 /// Arguments can be shared, so a few of them can make billions of ways to use a command, for example
 /// 40 times two arguments that both go on with the next two. Java has no limit for this, but there it
 /// ends with an `OutOfMemoryError` that only loses the packet, and here with the whole process.
-/// Vanilla needs 0.6 MiB of it, and a server with 2,000 more commands of plugins 1.4 MiB.
+/// Vanilla needs 0.6 MiB of it, and a server with 2,000 more commands of plugins 1.7 MiB.
 const MAX_BYTES: usize = 8 << 20;
-/// A parameter with its place in the lists
+/// A command or parameter with its place in the lists
 const BYTES_PER_PARAMETER: usize = 128;
 /// The enum of a literal
 const BYTES_PER_LITERAL: usize = 256;
@@ -376,14 +377,15 @@ impl<'a> CommandBuilderContext<'a> {
     }
 
     /// All parameters of a type share their values
-    fn kind(&self, parser: CommandParser, properties: &CommandProperties) -> ParamKind {
+    fn kind(&self, parser: CommandParser, properties: &CommandProperties) -> Result<ParamKind, TooComplex> {
         let registry = match properties {
             CommandProperties::Resource { registry_key } => registry_key.as_str(),
             _ => "",
         };
+        self.spend(registry.len())?;
         let key = (parser, registry.to_string());
         let mut kinds = self.kinds.borrow_mut();
-        kinds.entry(key).or_insert_with(|| self.load_kind(parser, registry)).clone()
+        Ok(kinds.entry(key).or_insert_with(|| self.load_kind(parser, registry)).clone())
     }
 
     /// The names of everything in a registry
@@ -514,7 +516,7 @@ impl<'a> ParamInfo<'a> {
             };
 
             let mut data = CommandParamData { name, optional, ..Default::default() };
-            match context.kind(parser, &node.properties) {
+            match context.kind(parser, &node.properties)? {
                 ParamKind::Enum(values) => data.enum_data = Some(values),
                 ParamKind::Type(param_type) => {
                     data.param_type = param_type;
@@ -659,7 +661,7 @@ mod tests {
             (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
             (CommandParser::Resource, resource("minecraft:entity_type"), ["text_display", "poplar_boat"]),
         ] {
-            let ParamKind::Enum(found) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
+            let Ok(ParamKind::Enum(found)) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
             let values = &found.values;
             assert!(values.len() > 150, "{}", values.len());
             for name in names {
@@ -812,6 +814,38 @@ mod tests {
         let context = CommandBuilderContext::new(None);
         let used = peak(|| assert_eq!(is_compatible(&context, &ring, &ring[0], &ring[1], 0), Err(TooComplex)));
         assert!(used < 10_000, "{used}");
+    }
+
+    #[test]
+    fn a_long_registry_key_has_its_price() {
+        let arguments = |registry_key: String| {
+            let mut argument = argument("a", CommandParser::Resource, &[]);
+            argument.properties = CommandProperties::Resource { registry_key };
+            let nodes = [literal("give", &[1; 1000]), argument];
+            overloads(&CommandBuilderContext::new(None), &nodes[0], &nodes).map(|overloads| overloads.len())
+        };
+        assert_eq!(arguments("minecraft:item".to_string()), Ok(1000));
+        // Is copied and hashed for each of them
+        assert_eq!(arguments("a".repeat(32_767)), Err(TooComplex));
+    }
+
+    #[tokio::test]
+    async fn many_commands_take_little_time() {
+        let session = GeyserSession::for_test().await;
+        let sent = |count: usize| {
+            let names = (0..count).map(|index| literal(&format!("{index:x}"), &[]));
+            let root = CommandNode { child_indices: (1..=count as i32).collect(), ..CommandNode::default() };
+            let nodes = [root].into_iter().chain(names).collect();
+            let start = std::time::Instant::now();
+            JavaCommandsTranslator.translate(&session, ClientboundCommandsPacket { nodes, first_node_index: 0 });
+            assert!(start.elapsed().as_secs() < 5, "{:?}", start.elapsed());
+            session.take_sent::<AvailableCommandsPacket>().pop()
+        };
+        let commands = sent(50_000).unwrap().commands;
+        let names = commands.iter().filter_map(|command| command.aliases.as_ref()).map(|aliases| aliases.values.len());
+        assert!(names.max().unwrap() > 49_000);
+        // Each of them takes memory
+        assert!(sent(100_000).is_none());
     }
 
     #[test]
