@@ -1,6 +1,7 @@
 //! The Java components that a mappings file gives to a custom item
 //!
 //! Ported from: org/geysermc/geyser/registry/mappings/components/DataComponentReaders.java
+//! Ported from: org/geysermc/geyser/registry/mappings/components/DataComponentReader.java
 //! Ported from: org/geysermc/geyser/registry/mappings/components/readers/AttackRangeReader.java
 //! Ported from: org/geysermc/geyser/registry/mappings/components/readers/BooleanComponentReader.java
 //! Ported from: org/geysermc/geyser/registry/mappings/components/readers/ConsumableReader.java
