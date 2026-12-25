@@ -620,6 +620,52 @@ pub(crate) mod tests {
         assert!(!glides(), "landed");
     }
 
+    /// Bedrock sees an elytra in every glider for the chest. Elsewhere they only help an elytra that
+    /// can't glide itself.
+    #[tokio::test]
+    async fn every_glider_on_the_chest_glides() {
+        use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents};
+        const HELMET: usize = 5;
+        const CHEST: usize = 6;
+        let session = standing_player().await;
+        let item = |name: &str, glides: bool, damage: i32| {
+            let id = session.item_mappings().get_by_identifier(name).unwrap().java_id;
+            let mut item = crate::inventory::GeyserItemStack::new(id, 1);
+            let mut components = DataComponents::new();
+            components.put(DataComponentType::Damage, DataComponentValue::Int(damage));
+            if glides {
+                components.put(DataComponentType::Glider, DataComponentValue::Unit);
+            } else {
+                components.mark_removed(DataComponentType::Glider);
+            }
+            *item.components_mut() = components;
+            item
+        };
+        let glides = |helmet, chest| {
+            session.player_inventory().write().set_item(HELMET, helmet);
+            session.player_inventory().write().set_item(CHEST, chest);
+            session.player_entity().base().set_on_ground(false);
+            session.player_entity().can_start_gliding(&session)
+        };
+        let (helmet, chestplate, elytra) =
+            ("minecraft:diamond_helmet", "minecraft:diamond_chestplate", "minecraft:elytra");
+        for (helmet_glides, chest, chest_glides, damage, expected) in [
+            (false, elytra, true, 0, true),
+            (false, elytra, true, 431, false),
+            (false, elytra, false, 0, false),
+            (true, elytra, false, 0, true),
+            (false, chestplate, true, 0, true),
+            (false, chestplate, false, 0, false),
+            (true, chestplate, false, 0, false),
+        ] {
+            assert_eq!(
+                glides(item(helmet, helmet_glides, 0), item(chest, chest_glides, damage)),
+                expected,
+                "{chest} {chest_glides} {damage} {helmet_glides}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn levitating_players_do_not_glide() {
         let session = standing_player().await;
