@@ -458,7 +458,7 @@ fn plain(unique_id: i64, identifier: &str, position: Vector3f) -> SeenEntity {
 /// An update only has what changed
 fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
     known.entries.extend(update.entries.iter().map(|(id, value)| (*id, value.clone())));
-    if update.flags != 0 {
+    if !update.flags.is_empty() {
         known.flags = update.flags;
     }
 }
