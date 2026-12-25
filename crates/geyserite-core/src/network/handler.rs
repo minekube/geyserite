@@ -1215,31 +1215,8 @@ impl PacketHandler {
                 filtered_title_text: String::new(),
             });
         }
-        // Java Geyser doesn't do this, but the client times out while it loads without an answer
-        if !session.is_logging_in() && !session.is_spawned() {
-            self.echo_position(packet.tick);
-        }
         BedrockPlayerAuthInputTranslator.translate(session, packet);
         PacketResult::Handled
-    }
-
-    fn echo_position(&self, tick: u64) {
-        use bedrock_protocol_rs::packet::{MoveMode, MovePlayerPacket, TeleportationCause};
-        use bedrock_protocol_rs::types::Vector3f;
-
-        let player = self.session.player_entity();
-        let base = player.base();
-        self.session.send_packet(&MovePlayerPacket {
-            runtime_entity_id: player.geyser_id(),
-            position: player.bedrock_position(&self.session).into(),
-            rotation: Vector3f::new(base.pitch(), base.yaw(), base.head_yaw()),
-            mode: MoveMode::Normal,
-            on_ground: true,
-            riding_runtime_entity_id: 0,
-            teleportation_cause: TeleportationCause::Unknown,
-            entity_type: 0,
-            tick,
-        });
     }
 
     /// Handle SetLocalPlayerAsInitialized packet
