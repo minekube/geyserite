@@ -69,7 +69,7 @@ pub(super) fn advertisable(address: IpAddr) -> bool {
 }
 
 /// Reads an IP literal, never a name. An IPv4-mapped IPv6 address becomes the IPv4 one.
-pub(super) fn parse_ip(value: &str) -> Option<IpAddr> {
+pub(in crate::network) fn parse_ip(value: &str) -> Option<IpAddr> {
     value.parse().ok().map(|address: IpAddr| address.to_canonical())
 }
 

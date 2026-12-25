@@ -16,6 +16,7 @@ mod error;
 mod ip_range_set;
 mod packet_codec;
 mod encryption;
+pub mod external_signaling;
 pub mod nethernet;
 
 pub use connection::Connection;

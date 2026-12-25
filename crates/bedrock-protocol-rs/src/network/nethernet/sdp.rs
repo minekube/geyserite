@@ -331,7 +331,7 @@ fn translated_candidates(
 }
 
 /// An address as Java writes it, which leaves IPv6 zeros in place.
-fn expanded(address: IpAddr) -> String {
+pub(in crate::network) fn expanded(address: IpAddr) -> String {
     match address {
         IpAddr::V4(address) => address.to_string(),
         IpAddr::V6(address) => address.segments().map(|segment| format!("{segment:x}")).join(":"),

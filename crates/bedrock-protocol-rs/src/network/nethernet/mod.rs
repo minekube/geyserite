@@ -33,7 +33,9 @@ pub use status::ServerStatus;
 pub use stun::{Discovered, StunServers};
 pub use tls::Https;
 
+pub(super) use endpoint::parse_ip;
 pub(super) use peer::NetherNetChannel;
+pub(super) use sdp::expanded;
 
 const RELIABLE_CHANNEL_LABEL: &str = "ReliableDataChannel";
 const UNRELIABLE_CHANNEL_LABEL: &str = "UnreliableDataChannel";
@@ -43,7 +45,7 @@ const MAX_SEGMENT_PAYLOAD: usize = 10_000 - 1;
 /// What the countdown byte can number.
 const MAX_SEGMENTS: usize = 256;
 /// The largest SCTP message this side takes, announced in the answer.
-const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
+pub(super) const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
 /// The largest message put together from segments.
 const MAX_RECEIVED_MESSAGE_SIZE: usize = 8 * 1024 * 1024;
 /// How much may wait to be sent to one client before its connection is given up.
