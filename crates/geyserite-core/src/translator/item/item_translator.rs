@@ -851,7 +851,7 @@ fn attribute_modifier_text(
         AttributeModifierOperation::Add => {
             if name == "knockback_resistance" { amount *= 10.0; }
             if entry.id == "minecraft:base_attack_damage" || entry.id == "base_attack_damage" {
-                amount += session.player_entity().attributes().get(&crate::entity::AttributeType::AttackDamage).map(|a| a.current as f64).unwrap_or(1.0);
+                amount += f64::from(session.player_entity().attribute_value(crate::entity::GeyserAttributeType::AttackDamage));
                 base = true;
             } else if entry.id == "minecraft:base_attack_speed" || entry.id == "base_attack_speed" {
                 amount += session.attack_speed(); base = true;

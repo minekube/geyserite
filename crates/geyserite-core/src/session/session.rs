@@ -4322,12 +4322,13 @@ impl GeyserSession {
     /// This is a workaround for a Bedrock bug where form images don't load properly.
     /// Based on BedrockNetworkStackLatencyTranslator from Java Geyser.
     pub fn schedule_url_image_fix(&self) {
-        use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
+        use crate::entity::{BedrockAttribute, GeyserAttributeType};
 
         self.schedule_in_event_loop(Duration::from_millis(500), |session| {
-            let level = session.player_entity().experience_level() as f32;
-            let attribute = AttributeData::new("minecraft:player.level", 0.0, 24791.0, level, 0.0);
-            session.send_packet(&UpdateAttributesPacket::new(session.player_entity().geyser_id()).add_attribute(attribute));
+            let player = session.player_entity();
+            let level = GeyserAttributeType::ExperienceLevel;
+            let attribute = BedrockAttribute::from_type(level, player.attribute_value(level));
+            player.send_attributes(&session, attribute.as_slice());
         });
     }
 

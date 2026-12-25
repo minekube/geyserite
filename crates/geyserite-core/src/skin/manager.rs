@@ -80,7 +80,7 @@ pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinDa
     let avatar = avatar.clone();
     // Slight delay ensures skins are actually shown
     session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
-        let listed = avatar.is_listed(&session);
+        let listed = avatar.is_listed();
         player_list_utils::send_skin_using_player_list(&session, entry, avatar.uuid, listed);
     });
 }

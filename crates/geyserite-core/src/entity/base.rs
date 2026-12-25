@@ -668,6 +668,10 @@ impl EntityBase {
         self.extra_entity_data.put(id, value);
     }
 
+    pub fn forget_entity_data(&self, id: u32) {
+        self.extra_entity_data.forget(id);
+    }
+
     /// Get an entity data value
     pub fn get_entity_data(&self, id: u32) -> Option<EntityDataValue> {
         self.extra_entity_data.get(id)
