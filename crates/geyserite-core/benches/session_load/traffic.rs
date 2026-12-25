@@ -17,6 +17,7 @@ use geyserite_protocol_java::packets::clientbound::{
     ScoreboardPosition,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
+use uuid::Uuid;
 
 const SECTIONS: i32 = 24;
 const BLOCKS: usize = 4096;
@@ -78,7 +79,9 @@ pub fn tick(tick: i32, mobs: i32) -> Vec<RawPacket> {
     packets.extend(block_updates(tick));
     if tick % 5 == 0 {
         packets.extend(scores(tick));
-        // Mobs come and go
+    }
+    // Mobs come and go
+    if tick % 5 == 0 && mobs > 0 {
         let entity_id = FIRST_ENTITY + tick / 5 % mobs;
         packets.push(packet(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] }));
         packets.push(spawn(entity_id));
@@ -97,7 +100,7 @@ pub fn stress(tick: i32, player_id: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
     match tick % 40 {
         0 => {
-            packets.push(spawn_as(BOAT, EntityType::OakBoat, (8.5, 65.0, 8.5)));
+            packets.push(spawn_as(BOAT, EntityType::OakBoat, (8.5, 65.0, 8.5), Uuid::from_u128(BOAT as u128)));
             packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![player_id] }));
         }
         20 => packets.push(packet(ClientboundSetPassengersPacket { entity_id: BOAT, passenger_ids: vec![] })),
@@ -132,13 +135,13 @@ fn entities(mobs: i32) -> std::ops::Range<i32> {
 fn spawn(entity_id: i32) -> RawPacket {
     let types = [EntityType::Zombie, EntityType::Cow, EntityType::Skeleton, EntityType::Villager];
     let position = (f64::from(entity_id % 16), 65.0, f64::from(entity_id / 16 % 16));
-    spawn_as(entity_id, types[entity_id as usize % types.len()], position)
+    spawn_as(entity_id, types[entity_id as usize % types.len()], position, Uuid::from_u128(entity_id as u128))
 }
 
-fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f64)) -> RawPacket {
+pub fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f64), uuid: Uuid) -> RawPacket {
     packet(ClientboundAddEntityPacket {
         entity_id,
-        uuid: uuid::Uuid::from_u128(entity_id as u128),
+        uuid,
         entity_type: entity_type as i32,
         x,
         y,

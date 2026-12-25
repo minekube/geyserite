@@ -567,6 +567,17 @@ pub struct GeyserSession {
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
+    /// The last field, so that the items of the player are gone when this is dropped
+    _forget_items: ForgetItems,
+}
+
+/// Forgets the components of items that no other player has when a session ends.
+struct ForgetItems;
+
+impl Drop for ForgetItems {
+    fn drop(&mut self) {
+        geyserite_protocol_java::data::forget_unused_components();
+    }
 }
 
 impl GeyserSession {
@@ -741,6 +752,7 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            _forget_items: ForgetItems,
             #[cfg(test)]
             permissions_for_test: Default::default(),
         }
