@@ -188,6 +188,14 @@ pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_
     );
 }
 
+/// Whether the server may only compress packets that are as big as it said, `false` by default. Java
+/// Geyser has the system property `Geyser.ValidateDecompression` for it.
+const VALIDATE_DECOMPRESSION: &str = "GEYSER_VALIDATE_DECOMPRESSION";
+
+fn reading_codec(validate: Option<String>) -> PacketCodec {
+    PacketCodec::new().validate_decompression(validate.is_some_and(|value| value.eq_ignore_ascii_case("true")))
+}
+
 /// Why no more packets come from the server
 #[derive(Debug)]
 pub enum ReadError {
@@ -293,7 +301,7 @@ impl DownstreamSession {
         tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
             reader,
-            codec: PacketCodec::new(),
+            codec: reading_codec(std::env::var(VALIDATE_DECOMPRESSION).ok()),
             buffer: BytesMut::with_capacity(BUFFER),
             is_large: false,
             connected,
@@ -488,6 +496,18 @@ mod tests {
         assert!(!session.close());
         assert!(session.send_packet(&packet(4, b"late")).is_err());
         assert!(matches!(reader.read().await, Err(ReadError::Closed)));
+    }
+
+    #[test]
+    fn packets_below_the_threshold_are_checked_on_request() {
+        let mut server = PacketCodec::new();
+        server.enable_compression(0);
+        let sent = server.encode(&packet(1, b"small")).unwrap();
+        for (value, accepted) in [(None, true), (Some("false"), true), (Some("True"), false)] {
+            let mut codec = reading_codec(value.map(str::to_owned));
+            codec.enable_compression(256);
+            assert_eq!(codec.decode(&mut BytesMut::from(&sent[..])).is_ok(), accepted, "{value:?}");
+        }
     }
 
     #[tokio::test]
