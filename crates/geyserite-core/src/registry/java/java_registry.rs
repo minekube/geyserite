@@ -21,18 +21,21 @@ pub struct RegistryUnit;
 /// The keys of a registry in the order of their ids. A key is a text like `minecraft:stone`.
 #[derive(Debug, Default)]
 pub struct Keys {
-    keys: Vec<Arc<str>>,
+    /// Has gaps if a mod chose the ids
+    keys: Vec<Option<Arc<str>>>,
     ids: HashMap<Arc<str>, i32>,
 }
 
 impl Keys {
-    fn push(&mut self, key: &str) {
+    fn insert(&mut self, id: usize, key: &str) {
         let key: Arc<str> = with_namespace(key).into();
-        let id = self.keys.len() as i32;
-        self.keys.push(key.clone());
+        if id >= self.keys.len() {
+            self.keys.resize(id + 1, None);
+        }
+        self.keys[id] = Some(key.clone());
         match self.ids.entry(key) {
             Entry::Vacant(entry) => {
-                entry.insert(id);
+                entry.insert(id as i32);
             }
             // It keeps its place, because the entries after it have the ids that the server means
             Entry::Occupied(entry) => tracing::error!("A registry has {} twice", entry.key()),
@@ -45,14 +48,15 @@ impl Keys {
     }
 
     pub fn key(&self, id: i32) -> Option<&str> {
-        self.keys.get(usize::try_from(id).ok()?).map(|key| &**key)
+        self.keys.get(usize::try_from(id).ok()?)?.as_deref()
     }
 
     /// All keys in the order of their ids
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.keys.iter().map(|key| &**key)
+        self.keys.iter().flatten().map(|key| &**key)
     }
 
+    /// How many ids there are, with the gaps
     pub fn len(&self) -> usize {
         self.keys.len()
     }
@@ -88,8 +92,19 @@ impl<T> JavaRegistry<T> {
     /// Adds an entry whose value is not known yet. The values are read once all registries have
     /// their entries, because an entry can mention those of other registries.
     pub(super) fn register(&mut self, key: &str) {
-        self.keys.push(key);
+        self.keys.insert(self.values.len(), key);
         self.values.push(OnceLock::new());
+    }
+
+    /// Adds an entry with the id that a mod chose for it. Entries that are there already stay.
+    pub(super) fn insert(&mut self, id: i32, key: &str, value: T) {
+        let Ok(index) = usize::try_from(id) else { return };
+        if self.keys.key(id).is_some() {
+            return;
+        }
+        self.keys.insert(index, key);
+        self.values.resize_with(self.keys.len(), OnceLock::new);
+        self.bind(index, value);
     }
 
     /// Gives an entry its value, which it keeps
@@ -108,17 +123,17 @@ impl<T> JavaRegistry<T> {
 
     /// All entries that have a value, in the order of their ids
     pub fn entries(&self) -> impl Iterator<Item = (i32, &str, &T)> {
-        let entries = (0..).zip(self.keys.keys()).zip(&self.values);
-        entries.filter_map(|((id, key), value)| Some((id, key, value.get()?)))
+        let entries = (0..).zip(&self.keys.keys).zip(&self.values);
+        entries.filter_map(|((id, key), value)| Some((id, key.as_deref()?, value.get()?)))
     }
 }
 
 impl<'a, T> FromIterator<(&'a str, T)> for JavaRegistry<T> {
     fn from_iter<I: IntoIterator<Item = (&'a str, T)>>(entries: I) -> Self {
         let mut registry = Self::default();
-        for (key, value) in entries {
-            registry.keys.push(key);
-            registry.values.push(OnceLock::from(value));
+        for (id, (key, value)) in entries.into_iter().enumerate() {
+            registry.register(key);
+            registry.bind(id, value);
         }
         registry
     }
@@ -150,6 +165,18 @@ mod tests {
         registry.bind(1, "value");
         registry.bind(1, "too late");
         assert_eq!(registry.entries().collect::<Vec<_>>(), [(1, "minecraft:second", &"value")]);
+    }
+
+    #[test]
+    fn mods_choose_the_ids_of_their_entries() {
+        let mut registry: JavaRegistry<i32> = [("first", 1)].into_iter().collect();
+        registry.insert(0, "mod:taken", 2);
+        registry.insert(-1, "mod:negative", 3);
+        registry.insert(3, "mod:last", 4);
+        let entries = [(0, "minecraft:first", &1), (3, "mod:last", &4)];
+        assert_eq!(registry.entries().collect::<Vec<_>>(), entries);
+        assert_eq!(registry.keys().collect::<Vec<_>>(), ["minecraft:first", "mod:last"]);
+        assert_eq!((registry.key(2), registry.get(2), registry.len()), (None, None, 4));
     }
 
     #[test]

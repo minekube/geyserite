@@ -41,6 +41,15 @@ impl EntityApiView {
         Self { session: session.weak(), entity, is_own_player: false }
     }
 
+    /// The passengers, the vehicle and the owner of a parrot are only known by their id.
+    pub fn by_geyser_id(session: &GeyserSession, geyser_id: u64) -> Option<Arc<Self>> {
+        if geyser_id == session.player_entity().geyser_id() {
+            return Some(Arc::new(Self::own_player(session)));
+        }
+        let entity = session.entity_cache().read().get_entity_by_geyser_id(geyser_id)?;
+        Some(Arc::new(Self::other(session, entity)))
+    }
+
     /// The entity, if it isn't the player of the session
     pub(crate) fn as_cached(&self) -> Option<&Arc<dyn Entity>> {
         (!self.is_own_player).then_some(&self.entity)
@@ -58,15 +67,6 @@ impl EntityApiView {
     fn mark_dirty(&self, session: &GeyserSession) {
         session.entity_cache().read().mark_dirty(self.entity.clone());
     }
-}
-
-/// The passengers and the vehicle are kept as ids.
-fn by_geyser_id(session: &GeyserSession, geyser_id: u64) -> Option<Arc<dyn GeyserEntity>> {
-    if geyser_id == session.player_entity().geyser_id() {
-        return Some(Arc::new(EntityApiView::own_player(session)));
-    }
-    let entity = session.entity_cache().read().get_entity_by_geyser_id(geyser_id)?;
-    Some(Arc::new(EntityApiView::other(session, entity)))
 }
 
 impl GeyserEntity for EntityApiView {
@@ -93,12 +93,17 @@ impl GeyserEntity for EntityApiView {
 
     fn vehicle(&self) -> Option<Arc<dyn GeyserEntity>> {
         let session = self.session().ok()?;
-        by_geyser_id(&session, self.entity.base().vehicle()?)
+        let vehicle = Self::by_geyser_id(&session, self.entity.base().vehicle()?)?;
+        Some(vehicle)
     }
 
     fn passengers(&self) -> Vec<Arc<dyn GeyserEntity>> {
         let Ok(session) = self.session() else { return Vec::new() };
-        self.entity.base().passengers().into_iter().filter_map(|id| by_geyser_id(&session, id)).collect()
+        let mut passengers: Vec<Arc<dyn GeyserEntity>> = Vec::new();
+        for id in self.entity.base().passengers() {
+            passengers.extend(Self::by_geyser_id(&session, id).map(|passenger| passenger as _));
+        }
+        passengers
     }
 
     fn data_value(&self, data_type: &Identifier) -> Result<Option<GeyserEntityDataValue>, String> {

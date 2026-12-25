@@ -88,7 +88,7 @@ pub fn wrap_sign_text(text: &str, hanging: bool) -> [String; 4] {
                 // Apply wrapped word to new line
                 if let Some(w) = word {
                     for wc in w.chars() {
-                        width_count += get_character_width(wc);
+                        width_count += get_character_width(wc) * wc.len_utf16() as i32;
                     }
                     current_line.push_str(&w);
                 }
@@ -157,6 +157,14 @@ mod tests {
         // Emojis are two characters in Java
         let lines = wrap_sign_text(&"😀".repeat(8), false);
         assert_eq!(lines[..2], ["😀".repeat(7), "😀".to_string()]);
+    }
+
+    #[test]
+    fn test_wrapped_words_with_emojis_keep_their_width() {
+        // Five emojis move to the second line, and count there with their 12 pixels each
+        let text = format!("aaa {}", "😀".repeat(8));
+        let lines = wrap_sign_text(&text, false);
+        assert_eq!(lines[..3], ["aaa".to_string(), "😀".repeat(7), "😀".to_string()]);
     }
 
     #[test]

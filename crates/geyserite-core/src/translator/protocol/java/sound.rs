@@ -28,7 +28,7 @@ impl PacketTranslator<ClientboundSoundPacket> for JavaSoundTranslator {
 
         play_sound(
             session,
-            &packet.sound,
+            &packet.sound.name(),
             position,
             packet.volume,
             packet.pitch,

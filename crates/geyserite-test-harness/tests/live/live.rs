@@ -1,0 +1,162 @@
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{bail, ensure, Result};
+use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use geyserite_test_harness::{Geyserite, Paper};
+use tokio::time::{sleep, Instant};
+
+use crate::Scenario;
+
+/// The height of the feet of somebody who stands on the grass of the flat world
+pub const GROUND: i32 = -60;
+
+/// The server, the proxy and everybody who joined in a scenario
+pub struct Live {
+    pub paper: Paper,
+    pub proxy: Geyserite,
+    joined: Mutex<Vec<Watch>>,
+}
+
+impl Live {
+    pub async fn new(paper: Paper, proxy: Geyserite) -> Result<Self> {
+        let live = Self { paper, proxy, joined: Mutex::default() };
+        // Only what a scenario does may change the world
+        for command in [
+            "gamerule minecraft:spawn_mobs false",
+            "gamerule minecraft:advance_time false",
+            "gamerule minecraft:advance_weather false",
+            "gamerule minecraft:random_tick_speed 0",
+            "time set noon",
+        ] {
+            live.command(command).await?;
+        }
+        Ok(live)
+    }
+
+    /// Runs a scenario and returns everything that is wrong afterwards.
+    pub async fn check(&mut self, scenario: Scenario, longest: Duration) -> Vec<String> {
+        let log_start = self.proxy.log_length();
+        let mut problems = Vec::new();
+        match tokio::time::timeout(longest, scenario(self)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => problems.push(format!("{error:#}")),
+            Err(_) => problems.push(format!("not done after {longest:?}")),
+        }
+        // A scenario that fails leaves its clients behind
+        let failed = !problems.is_empty();
+        let joined = std::mem::take(self.joined.get_mut().unwrap());
+        for watch in joined.iter().filter(|_| failed) {
+            watch.close().await;
+        }
+        if let Err(error) = self.nobody_is_online().await {
+            problems.push(format!("{error:#}"));
+        }
+        for watch in joined {
+            problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
+        }
+        let log = self.proxy.log_since(log_start);
+        problems.extend(log.into_iter().filter(|line| is_error(line)).map(|line| format!("proxy: {line}")));
+        if !matches!(self.proxy.is_running(), Ok(true)) {
+            problems.push("the proxy does not run anymore".to_owned());
+        }
+        problems
+    }
+
+    pub async fn stop(mut self) -> Result<()> {
+        self.proxy.stop().await
+    }
+
+    pub fn options(&self) -> Options {
+        Options {
+            server: self.proxy.address,
+            transport: Transport::RakNet,
+            version: NEWEST,
+            keeps_history: true,
+            downloads_packs: false,
+        }
+    }
+
+    pub async fn join(&self, name: &str) -> Result<Client> {
+        self.join_with(name, &self.options()).await
+    }
+
+    pub async fn join_with(&self, name: &str, options: &Options) -> Result<Client> {
+        let client = Client::join(Player::new(name), options).await?;
+        self.joined.lock().unwrap().push(client.watch());
+        Ok(client)
+    }
+
+    /// Joins as a survival player with nothing, who stands on the ground at a place.
+    pub async fn join_at(&self, name: &str, x: i32, z: i32) -> Result<Client> {
+        self.join_at_with(name, &self.options(), x, z).await
+    }
+
+    pub async fn join_at_with(&self, name: &str, options: &Options, x: i32, z: i32) -> Result<Client> {
+        let client = self.join_with(name, options).await?;
+        self.command(&format!("gamemode survival {name}")).await?;
+        self.paper.run(&format!("deop {name}")).await?;
+        self.paper.run(&format!("clear {name}")).await?;
+        self.paper.run(&format!("effect clear {name}")).await?;
+        self.teleport(&client, x, GROUND, z).await?;
+        Ok(client)
+    }
+
+    /// Lets the server teleport somebody into the middle of a block, and waits until they are there.
+    pub async fn teleport(&self, client: &Client, x: i32, y: i32, z: i32) -> Result<()> {
+        let (to_x, to_z) = (x as f32 + 0.5, z as f32 + 0.5);
+        self.command(&format!("tp {} {to_x} {y} {to_z}", client.name())).await?;
+        client
+            .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
+                let at = state.feet();
+                (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
+                    && state.block(x, y - 1, z).is_some()
+            })
+            .await
+    }
+
+    pub async fn join_to_vanish(&self, name: &str) -> Result<LostClient> {
+        let client = LostClient::join(Player::new(name), &self.options()).await?;
+        self.joined.lock().unwrap().push(client.watch());
+        Ok(client)
+    }
+
+    /// Runs a command on the server that has to work.
+    pub async fn command(&self, command: &str) -> Result<String> {
+        let answer = self.paper.run(command).await?;
+        for failure in [
+            "Unknown or incomplete",
+            "Incorrect argument",
+            "<--[HERE]",
+            "No entity was found",
+            "No player was found",
+            "is not loaded",
+        ] {
+            ensure!(!answer.contains(failure), "the server does not run \"{command}\": {answer}");
+        }
+        Ok(answer)
+    }
+
+    /// Asks the server until its answer contains something.
+    pub async fn server_says(&self, command: &str, expected: &str) -> Result<()> {
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let answer = self.paper.run(command).await?;
+            if answer.contains(expected) {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                bail!("the server answers \"{answer}\" to \"{command}\" and not \"{expected}\"");
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    pub async fn nobody_is_online(&self) -> Result<()> {
+        self.server_says("list", "There are 0 of").await
+    }
+}
+
+fn is_error(line: &str) -> bool {
+    line.contains(" ERROR] ") || line.contains("panicked at")
+}

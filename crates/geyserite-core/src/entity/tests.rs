@@ -47,9 +47,9 @@ const ZOMBIE_VILLAGER: i32 = EntityType::ZombieVillager as i32;
 const TOOLSMITH: i32 = 13;
 const NITWIT: i32 = 11;
 
-async fn session() -> GeyserSession {
+async fn session() -> Arc<GeyserSession> {
     crate::registry::Registries::load();
-    let session = GeyserSession::for_test().await;
+    let session = GeyserSession::shared_for_test().await;
     session.player_entity().base().set_valid(true);
     session
 }
@@ -447,6 +447,28 @@ async fn the_inventory_of_a_mount_has_room_for_its_chest() {
     let (saddle, armor) = (Value::Int(0), Value::Int(1));
     assert_eq!(open(5, EntityType::Horse), (2, vec![saddle.clone(), armor]));
     assert_eq!(open(6, EntityType::Donkey), (17, vec![saddle]));
+}
+
+#[tokio::test]
+async fn the_player_is_heard_at_the_target_of_a_teleport() {
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+    use crate::session::cache::{TeleportCache, TeleportType};
+
+    const SADDLE_BREAK: i8 = 68;
+    let session = session().await;
+    let player = session.player_entity();
+    player.set_position(&session, Vec3f::new(1.0, 64.0, 3.0));
+    let heard_at = || {
+        let packet = ClientboundEntityEventPacket { entity_id: player.entity_id(), event_id: SADDLE_BREAK };
+        JavaEntityEventTranslator.translate(&session, packet);
+        session.take_sent::<LevelSoundEventPacket>().pop().unwrap().position
+    };
+    let at = |x| Vec3f::new(x, 64.0, 3.0).up(player.offset()).into();
+    assert_eq!(heard_at(), at(1.0));
+    session.set_unconfirmed_teleport(Some(TeleportCache::new(
+        &session, Vec3f::new(5.0, 64.0, 3.0), Vec3f::zero(), 0.0, 0.0, 1, TeleportType::KeepVelocity,
+    )));
+    assert_eq!(heard_at(), at(5.0));
 }
 
 #[tokio::test]

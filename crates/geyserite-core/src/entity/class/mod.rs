@@ -19,7 +19,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
-use super::definitions::property_identifier;
+use super::definitions::vanilla_identifier;
 use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::registry::java::RegistryUnit;
@@ -295,7 +295,7 @@ impl<'a> Cx<'a> {
 
     /// Sets a property of Bedrock, which the definition of the entity has to declare.
     pub fn set_property(self, name: &str, value: EntityPropertyValue) {
-        if let Err(error) = self.base().update_entity_property(&property_identifier(name), Some(value)) {
+        if let Err(error) = self.base().update_entity_property(&vanilla_identifier(name), Some(value)) {
             tracing::debug!("Can't set the property {name} of {}: {error}", self.java_type().name());
         }
     }
@@ -326,10 +326,20 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Where Bedrock has the entity. The player is already at the target of a teleport.
+    pub fn bedrock_position(self) -> Vec3f {
+        let player = self.session.player_entity();
+        if self.base().geyser_id() == player.geyser_id() {
+            player.bedrock_position(self.session)
+        } else {
+            self.entity.bedrock_position()
+        }
+    }
+
     pub fn play_sound(self, sound: &str, volume: f32, pitch: f32) {
         self.session.send_packet(&PlaySoundPacket {
             sound: sound.to_string(),
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             volume,
             pitch,
             ..Default::default()

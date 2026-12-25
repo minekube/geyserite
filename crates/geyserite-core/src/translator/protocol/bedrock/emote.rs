@@ -31,7 +31,8 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
             geyser.session_manager().sessions().iter().map(|entry| entry.value().clone()).collect();
         for other in others {
             if !std::ptr::eq(other.as_ref(), session) && !other.is_closed() {
-                play_emote(&other, java_id, &xuid, &packet.emote_id, event.silent());
+                let (xuid, emote_id, silent) = (xuid.clone(), packet.emote_id.clone(), event.silent());
+                other.ensure_in_event_loop(move |other| play_emote(other, java_id, &xuid, &emote_id, silent));
             }
         }
     }
@@ -69,7 +70,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_players_are_shown_with_an_emote() {
-        let session = GeyserSession::for_test().await;
+        let session = GeyserSession::shared_for_test().await;
         let player = PlayerEntity::new(70, uuid::Uuid::from_u128(7), Some("Alex".to_string()), None);
         player.base().set_entity_id(7);
         assert!(session.entity_cache().read().cache_entity(Arc::new(player)));

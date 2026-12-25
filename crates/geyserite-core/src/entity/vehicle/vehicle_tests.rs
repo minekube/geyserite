@@ -12,7 +12,7 @@ use crate::level::java_dimension::JavaDimension;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
 
 /// The player steers a vehicle at this place. The ground is at 64.
-async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (GeyserSession, Arc<dyn Entity>) {
+async fn riding(kind: EntityType, position: (f64, f64, f64)) -> (Arc<GeyserSession>, Arc<dyn Entity>) {
     let session = standing_player().await;
     let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
     let stick = match kind {

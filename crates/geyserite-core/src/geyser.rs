@@ -39,6 +39,7 @@ use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
+use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::populator::{custom_biome, custom_content, custom_skull};
 use crate::registry::Registries;
 use crate::scoreboard::ScoreboardUpdater;
@@ -145,7 +146,7 @@ impl Geyser {
         geyser
     }
 
-    fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
+    pub(crate) fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
         let pending_logins = PendingMicrosoftAuthentication::new(config.pending_authentication_timeout);
         Self {
             event_bus: Arc::new(GeyserEventBus::new()),
@@ -257,6 +258,24 @@ impl Geyser {
         self.event_bus.fire(&mut GeyserDefineEntityPropertiesEvent::new(self.entity_definitions.clone()));
         self.entity_definitions.freeze();
 
+        self.load_registries().await;
+
+        // English is the fallback for every player, whatever the default locale is
+        let config_folder = self.config_folder();
+        crate::skin::provided::load(config_folder);
+        if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
+            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
+        }
+        tokio::spawn(async move {
+            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
+                warn!(%error, "Unable to download the Minecraft translations");
+            }
+        });
+    }
+
+    /// Loads the blocks, items and everything else both games have, with what extensions and the
+    /// mappings files add
+    pub async fn load_registries(&self) {
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomBlocksEvent| BuiltInMappings::register_blocks(event));
         self.event_bus.subscribe(|event: &mut GeyserDefineCustomItemsEvent| BuiltInMappings::register_items(event));
 
@@ -274,18 +293,7 @@ impl Geyser {
                 custom_content::populate(&self.custom_item_registry, protocol, index == 0);
             }
         }
-
-        // English is the fallback for every player, whatever the default locale is
-        let config_folder = self.config_folder();
-        crate::skin::provided::load(config_folder);
-        if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
-            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
-        }
-        tokio::spawn(async move {
-            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
-                warn!(%error, "Unable to download the Minecraft translations");
-            }
-        });
+        BuiltInJavaRegistries::freeze();
     }
 
     /// The part of the start that a reload repeats.
@@ -514,7 +522,14 @@ impl Geyser {
 
     /// How NetherNet runs, if it does.
     pub fn nethernet(&self) -> Option<NetherNetInfo> {
-        self.running.lock().as_ref()?.server.nethernet().cloned()
+        self.running.lock().as_ref().map(|running| running.server.nethernet().clone())
+    }
+
+    /// Someone joined or left, which server lists show.
+    pub(crate) fn players_changed(&self) {
+        if let Some(nethernet) = self.nethernet() {
+            nethernet.external.players_changed();
+        }
     }
 
     /// The commands, once Geyser is started.

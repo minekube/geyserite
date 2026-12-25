@@ -584,7 +584,6 @@ pub fn can_stack(item1: &GeyserItemStack, item2: &GeyserItemStack) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
     use crate::registry::populator::DataComponentRegistryPopulator;
     use geyserite_protocol_java::data::{HolderSet, ResourceKey};
 
@@ -788,7 +787,7 @@ mod tests {
     }
 
     fn id_of(identifier: &str) -> i32 {
-        JAVA_ITEM_ID_ORDER.iter().position(|it| *it == identifier).unwrap() as i32
+        JavaRegistryProvider::default().registry(JavaRegistries::ITEM).id(identifier).unwrap()
     }
 
     #[test]

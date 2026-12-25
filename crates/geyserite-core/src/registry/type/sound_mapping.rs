@@ -1,115 +1,53 @@
-//! Sound mapping for Java to Bedrock translation
+//! What Bedrock plays for a sound of Java
 //!
 //! Ported from: org/geysermc/geyser/registry/type/SoundMapping.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/type/SoundMapping.java
 
-/// Maps Java sound events to Bedrock sound identifiers
-#[derive(Debug, Clone)]
+use serde_json::Value;
+
+/// An entry of `sounds.json`
+#[derive(Debug, Clone, PartialEq)]
 pub struct SoundMapping {
-    /// Java sound identifier
-    pub java: String,
-    /// Bedrock sound identifier (None if empty)
-    pub bedrock: Option<String>,
-    /// Playsound command identifier (None if empty)
-    pub playsound: Option<String>,
-    /// Extra data for the sound event
-    pub extra_data: i32,
-    /// Sound identifier (defaults to ":" if empty)
-    pub identifier: String,
-    /// Whether this is a level event
-    pub level_event: bool,
-    /// Pitch adjustment
-    pub pitch_adjust: f32,
+    /// The name for a `PlaySoundPacket`
+    pub sound: String,
+    /// The volume and the pitch of the server are multiplied with these
+    pub volume: f32,
+    pub pitch: f32,
 }
 
 impl SoundMapping {
-    /// Create a new sound mapping with normalization
-    ///
-    /// Empty or null strings are normalized:
-    /// - bedrock: empty -> None
-    /// - playsound: empty -> None
-    /// - identifier: empty -> ":"
-    pub fn new(
-        java: String,
-        bedrock: Option<String>,
-        playsound: Option<String>,
-        extra_data: i32,
-        identifier: Option<String>,
-        level_event: bool,
-        pitch_adjust: f32,
-    ) -> Self {
-        Self {
-            java,
-            bedrock: bedrock.filter(|s| !s.is_empty()),
-            playsound: playsound.filter(|s| !s.is_empty()),
-            extra_data,
-            identifier: identifier
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| ":".to_string()),
-            level_event,
-            pitch_adjust,
+    pub fn new(sound: impl Into<String>) -> Self {
+        Self { sound: sound.into(), volume: 1.0, pitch: 1.0 }
+    }
+
+    /// `None` if this is neither the name of a sound nor an object with one
+    pub fn read(json: &Value) -> Option<Self> {
+        if let Some(sound) = json.as_str() {
+            return Some(Self::new(sound));
         }
+        let factor = |key| json.get(key).map_or(Some(1.0), |factor| Some(factor.as_f64()? as f32));
+        Some(Self {
+            sound: json.get("play_sound")?.as_str()?.to_string(),
+            volume: factor("volume")?,
+            pitch: factor("pitch")?,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
     #[test]
-    fn test_sound_mapping_with_values() {
-        let mapping = SoundMapping::new(
-            "minecraft:block.stone.break".to_string(),
-            Some("dig.stone".to_string()),
-            Some("break.stone".to_string()),
-            5,
-            Some("stone".to_string()),
-            false,
-            1.0,
-        );
-
-        assert_eq!(mapping.java, "minecraft:block.stone.break");
-        assert_eq!(mapping.bedrock, Some("dig.stone".to_string()));
-        assert_eq!(mapping.playsound, Some("break.stone".to_string()));
-        assert_eq!(mapping.extra_data, 5);
-        assert_eq!(mapping.identifier, "stone");
-        assert!(!mapping.level_event);
-        assert_eq!(mapping.pitch_adjust, 1.0);
-    }
-
-    #[test]
-    fn test_sound_mapping_empty_strings() {
-        let mapping = SoundMapping::new(
-            "minecraft:test".to_string(),
-            Some("".to_string()),
-            Some("".to_string()),
-            0,
-            Some("".to_string()),
-            true,
-            1.5,
-        );
-
-        assert_eq!(mapping.java, "minecraft:test");
-        assert_eq!(mapping.bedrock, None);
-        assert_eq!(mapping.playsound, None);
-        assert_eq!(mapping.identifier, ":");
-        assert!(mapping.level_event);
-    }
-
-    #[test]
-    fn test_sound_mapping_none_values() {
-        let mapping = SoundMapping::new(
-            "minecraft:test".to_string(),
-            None,
-            None,
-            0,
-            None,
-            false,
-            1.0,
-        );
-
-        assert_eq!(mapping.bedrock, None);
-        assert_eq!(mapping.playsound, None);
-        assert_eq!(mapping.identifier, ":");
+    fn a_sound_is_a_name_or_an_object() {
+        assert_eq!(SoundMapping::read(&json!("mob.pig.death")), Some(SoundMapping::new("mob.pig.death")));
+        let fuse = |volume, pitch| Some(SoundMapping { sound: "random.fuse".to_string(), volume, pitch });
+        assert_eq!(SoundMapping::read(&json!({"play_sound": "random.fuse", "pitch": 0.5})), fuse(1.0, 0.5));
+        assert_eq!(SoundMapping::read(&json!({"play_sound": "random.fuse", "volume": 2})), fuse(2.0, 1.0));
+        for bad in [json!(3), json!({"pitch": 0.5}), json!({"play_sound": "a", "pitch": "high"})] {
+            assert_eq!(SoundMapping::read(&bad), None, "{bad}");
+        }
     }
 }

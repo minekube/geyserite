@@ -24,7 +24,6 @@ pub struct JavaOpenBookTranslator;
 
 impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
     fn translate(&self, session: &GeyserSession, _: ClientboundOpenBookPacket) {
-        let _turn = session.inventory_turn();
         let book = session.player_inventory().read().item_in_hand().clone();
         // Don't spawn a fake lectern for books already opened "normally" by the client.
         if session.take_current_book(&book) {
