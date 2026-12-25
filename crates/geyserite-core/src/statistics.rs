@@ -6,6 +6,7 @@ use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use crate::memory::{self, MemoryStatus};
 use crate::Geyser;
 
 static TICKS: TickTimes = TickTimes::new();
@@ -48,6 +49,8 @@ pub(crate) fn record_tick(duration: Duration) {
 pub struct ProcessStatistics {
     /// `None` if the system doesn't tell
     pub resident_bytes: Option<u64>,
+    /// `None` if nothing limits the memory
+    pub memory: Option<MemoryStatus>,
     /// Since the start of the process
     pub processor_time: Duration,
     pub sessions: usize,
@@ -56,6 +59,10 @@ pub struct ProcessStatistics {
     pub entities: usize,
     /// Packets that wait to be sent to the Bedrock clients
     pub queued_to_clients: usize,
+    /// The bytes that the clients don't have yet
+    pub queued_bytes_to_clients: usize,
+    /// The bytes that wait to be translated, mostly of the packets of the Java servers
+    pub waiting_bytes: usize,
     /// Packets that wait to be sent to the Java servers
     pub queued_to_servers: usize,
     /// Since the numbers were asked for the last time
@@ -68,6 +75,7 @@ impl ProcessStatistics {
         let (average_tick, slowest_tick) = TICKS.take();
         let mut statistics = Self {
             resident_bytes: resident_bytes(),
+            memory: memory::status(),
             processor_time: processor_time(),
             average_tick,
             slowest_tick,
@@ -81,6 +89,8 @@ impl ProcessStatistics {
             statistics.chunks += session.chunk_cache().read().len();
             statistics.entities += session.entity_cache().read().len();
             statistics.queued_to_clients += session.upstream().read().queued();
+            statistics.queued_bytes_to_clients += session.upstream().read().unsent_bytes();
+            statistics.waiting_bytes += session.event_loop().waiting_bytes();
             statistics.queued_to_servers +=
                 session.downstream().read().as_ref().map_or(0, |downstream| downstream.queued());
         }
@@ -93,11 +103,22 @@ impl fmt::Display for ProcessStatistics {
         if let Some(bytes) = self.resident_bytes {
             writeln!(f, "Resident memory: {:.1} MiB", bytes as f64 / (1024.0 * 1024.0))?;
         }
+        let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
+        if let Some(MemoryStatus { limit, used, refuses, disconnects }) = self.memory {
+            let what = match (disconnects, refuses) {
+                (true, _) => "players with much waiting data have to leave",
+                (false, true) => "nobody new can join",
+                (false, false) => "players can join",
+            };
+            writeln!(f, "Memory limit: {:.1} of {:.1} MiB in use, {what}", mib(used as usize), mib(limit as usize))?;
+        }
         writeln!(f, "Processor time: {:.1} s", self.processor_time.as_secs_f64())?;
         writeln!(f, "Sessions: {} ({} pending)", self.sessions, self.pending_sessions)?;
         writeln!(f, "Cached chunks: {}", self.chunks)?;
         writeln!(f, "Entities: {}", self.entities)?;
         writeln!(f, "Packets waiting for clients: {}", self.queued_to_clients)?;
+        writeln!(f, "Waiting for clients: {:.2} MiB", mib(self.queued_bytes_to_clients))?;
+        writeln!(f, "Waiting to be translated: {:.2} MiB", mib(self.waiting_bytes))?;
         writeln!(f, "Packets waiting for servers: {}", self.queued_to_servers)?;
         writeln!(
             f,
@@ -109,7 +130,7 @@ impl fmt::Display for ProcessStatistics {
 }
 
 #[cfg(target_os = "linux")]
-fn resident_bytes() -> Option<u64> {
+pub(crate) fn resident_bytes() -> Option<u64> {
     let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
     let pages: u64 = statm.split(' ').nth(1)?.parse().ok()?;
     // SAFETY: only reads a constant of the system
@@ -120,7 +141,7 @@ fn resident_bytes() -> Option<u64> {
 /// The footprint, which is what the activity monitor shows. macOS counts pages as resident that
 /// were given back long ago.
 #[cfg(target_os = "macos")]
-fn resident_bytes() -> Option<u64> {
+pub(crate) fn resident_bytes() -> Option<u64> {
     let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v4>::zeroed();
     // SAFETY: the buffer has the size of the version that is asked for
     let usage = unsafe {
@@ -136,7 +157,7 @@ fn resident_bytes() -> Option<u64> {
 
 /// No Java counterpart, and other systems have no simple way to ask
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn resident_bytes() -> Option<u64> {
+pub(crate) fn resident_bytes() -> Option<u64> {
     None
 }
 

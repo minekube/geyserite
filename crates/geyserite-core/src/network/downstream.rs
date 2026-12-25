@@ -388,9 +388,14 @@ impl DownstreamSession {
         self.queued.packets.load(Ordering::Relaxed)
     }
 
+    /// How many bytes these packets need
+    pub fn queued_bytes(&self) -> usize {
+        self.queued.bytes.load(Ordering::Relaxed)
+    }
+
     /// Whether so much waits for the server that nothing should make us send more. Not if nobody writes anymore.
     pub fn is_behind(&self) -> bool {
-        (self.queued() > MAX_QUEUED || self.queued.bytes.load(Ordering::Relaxed) > MAX_QUEUED_BYTES)
+        (self.queued() > MAX_QUEUED || self.queued_bytes() > MAX_QUEUED_BYTES)
             && !self.is_closed()
             && !self.outgoing.is_closed()
     }

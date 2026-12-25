@@ -27,6 +27,7 @@ pub mod input;
 pub mod inventory;
 pub mod item;
 pub mod level;
+pub mod memory;
 pub mod network;
 pub mod pack;
 pub mod permissions;
