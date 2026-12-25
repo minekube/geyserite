@@ -983,6 +983,18 @@ impl GeyserSession {
             .collect()
     }
 
+    /// Waits until a packet of this type is sent to the client. Returns the last one.
+    #[cfg(test)]
+    pub(crate) async fn wait_for_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> P {
+        for _ in 0..200 {
+            if let Some(packet) = self.take_sent::<P>().pop() {
+                return packet;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("nothing was sent");
+    }
+
     /// Get the Geyser session ID
     pub fn geyser_id(&self) -> u64 {
         self.geyser_id
