@@ -21,7 +21,8 @@ use nbtx::Value;
 use uuid::Uuid;
 
 use super::peer::START;
-use super::traffic::{packet, spawn_as, Place};
+use super::peer::Place;
+use super::traffic::{packet, spawn_as};
 
 /// The recipes that every player gets for the stonecutter
 const STONECUTTER_RECIPES: i32 = 382;

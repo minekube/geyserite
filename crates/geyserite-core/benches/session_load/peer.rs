@@ -12,9 +12,22 @@ use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
 use bytes::{Bytes, BytesMut};
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
 
-use super::traffic::Place;
-
 const ARGUMENT: &str = "--peer-of-port";
+
+/// Where a player is, as the first of the chunks around them. It only differs in x.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Place(pub i32);
+
+impl Place {
+    /// The block with this x in the first chunk
+    pub fn block(self, x: i32) -> i32 {
+        self.0 * 16 + x
+    }
+
+    pub fn position(self, x: f64) -> f64 {
+        f64::from(self.block(0)) + x
+    }
+}
 
 /// Compresses and encrypts from now on, as after the login. Both sides know the key.
 pub async fn secure(connection: &Connection) {

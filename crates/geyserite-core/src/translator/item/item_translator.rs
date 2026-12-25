@@ -1360,7 +1360,7 @@ mod tests {
             (ResourceKey::minecraft("curse"), curses),
         ]);
         let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
-        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags));
+        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags).into());
         let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
         let components = enchanted(&entries);
 
