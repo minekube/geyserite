@@ -22,6 +22,7 @@ mod block;
 pub mod custom_types;
 mod effect;
 mod item;
+pub mod java;
 mod list_registry;
 pub mod loader;
 pub mod mappings;

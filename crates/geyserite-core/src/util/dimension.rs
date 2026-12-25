@@ -76,7 +76,7 @@ pub fn fast_switch_dimension(session: &GeyserSession, bedrock_dimension: i32) {
 }
 
 fn change_dimension(session: &GeyserSession, bedrock_dimension: i32) {
-    if session.server_render_distance() > 32 && !session.tag_cache().emulate_post_1_13_logic() {
+    if session.server_render_distance() > 32 && !session.emulate_post_1_13_logic() {
         // The server-sided view distance wasn't a thing until Minecraft Java 1.14
         // So ViaVersion compensates by sending a "view distance" of 64
         // That's fine, except when the actual view distance sent from the server is five chunks

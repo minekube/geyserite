@@ -107,6 +107,15 @@ impl OperatorIdentity {
         }
     }
 
+    /// What a player signs an offer with. The claims are the ones of the player's token.
+    #[cfg(any(test, feature = "test-utils"))]
+    pub(super) fn of_player(key: SigningKey, claims: &Claims) -> Self {
+        let payload = serde_json::to_vec(claims).expect("a JSON object serializes");
+        let (header, signature) = sign(&key, &payload);
+        let token = format!("{header}.{}.{signature}", URL_SAFE_NO_PAD.encode(payload));
+        Self { key, domain: "client".to_owned(), token }
+    }
+
     /// Loads the identity from a PEM private key, creating a new one there on first use.
     ///
     /// The file is readable only by its owner and never replaced once it exists, because clients
@@ -392,16 +401,29 @@ fn canonical_fingerprints(sdp: &str) -> Result<String, String> {
 ///
 /// On RakNet the encryption handshake does this: only the holder of the chain's key can read what
 /// follows. NetherNet skips that handshake, so without this check a stolen chain could be replayed.
-pub(crate) struct TransportIdentityBinding(Mutex<Option<IdentityPublicKey>>);
+pub(crate) struct TransportIdentityBinding(Mutex<Option<IsPlayer>>);
+
+/// Whether a login key is the one of the player who opened the transport.
+type IsPlayer = Box<dyn Fn(&IdentityPublicKey) -> bool + Send>;
 
 impl TransportIdentityBinding {
-    pub fn new(key: IdentityPublicKey) -> Self {
-        Self(Mutex::new(Some(key)))
+    pub fn new(is_player: impl Fn(&IdentityPublicKey) -> bool + Send + 'static) -> Self {
+        Self(Mutex::new(Some(Box::new(is_player))))
+    }
+
+    /// For a player who showed the key itself.
+    pub fn to_player(expected: IdentityPublicKey) -> Self {
+        Self::new(move |key| *key == expected)
+    }
+
+    /// Whether nobody logged in yet.
+    pub fn is_pending(&self) -> bool {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_some()
     }
 
     /// Spends the binding on one login, whatever the outcome. Returns why it must be refused.
     pub fn mismatch(&self, identity_public_key: &str) -> Result<(), &'static str> {
-        let expected = self
+        let is_player = self
             .0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -409,7 +431,7 @@ impl TransportIdentityBinding {
             .ok_or("the transport identity binding has already been consumed")?;
         let key = IdentityPublicKey::from_base64(identity_public_key)
             .ok_or("the transport or login identity key is invalid")?;
-        if key == expected {
+        if is_player(&key) {
             Ok(())
         } else {
             Err("the login key does not match the admitted transport identity")
@@ -425,13 +447,7 @@ pub(super) mod tests {
 
     /// An offer as a player's own client signs it.
     pub(in super::super) fn player_offer(sdp: &str, key: &SigningKey, claims: Value) -> String {
-        let payload = claims.to_string();
-        let (header, signature) = sign(key, payload.as_bytes());
-        let identity = OperatorIdentity {
-            key: key.clone(),
-            domain: "test".to_owned(),
-            token: format!("{header}.{}.{signature}", URL_SAFE_NO_PAD.encode(payload)),
-        };
+        let identity = OperatorIdentity::of_player(key.clone(), claims.as_object().unwrap());
         identity.with_assertion(sdp).unwrap()
     }
 
@@ -507,14 +523,16 @@ pub(super) mod tests {
         let key = OperatorIdentity::generate("a").public_key();
         let other = OperatorIdentity::generate("b").public_key();
 
-        let binding = TransportIdentityBinding::new(key);
+        let binding = TransportIdentityBinding::to_player(key);
+        assert!(binding.is_pending());
         assert_eq!(binding.mismatch(&key.to_base64()), Ok(()));
+        assert!(!binding.is_pending());
         assert!(binding.mismatch(&key.to_base64()).unwrap_err().contains("already been consumed"));
 
-        let binding = TransportIdentityBinding::new(key);
+        let binding = TransportIdentityBinding::to_player(key);
         assert!(binding.mismatch(&other.to_base64()).unwrap_err().contains("does not match"));
         assert!(binding.mismatch(&key.to_base64()).is_err(), "a refused login spends it as well");
-        assert!(TransportIdentityBinding::new(key).mismatch("bm90IGEga2V5").is_err());
+        assert!(TransportIdentityBinding::to_player(key).mismatch("bm90IGEga2V5").is_err());
     }
 
     #[test]

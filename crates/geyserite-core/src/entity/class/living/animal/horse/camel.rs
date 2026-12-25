@@ -6,8 +6,10 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::super::{Cx, EntityClass};
 use super::AbstractHorseEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::vehicle::{should_simulate, VehicleTrait};
 use crate::entity::{EntityFlag, Pose};
+use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]
 pub struct CamelEntity {
@@ -28,8 +30,8 @@ impl EntityClass for CamelEntity {
         cx.set_eating_flags(flags);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("camel_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::CAMEL_FOOD)
     }
 
     fn set_pose(&self, cx: Cx, pose: Pose) {
@@ -75,7 +77,7 @@ pub struct CamelHuskEntity {
 impl EntityClass for CamelHuskEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("camel_husk_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::CAMEL_HUSK_FOOD)
     }
 }

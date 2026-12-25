@@ -32,14 +32,14 @@ use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
-use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
+use super::dialog::{BuiltInDialog, Dialog, DialogManager};
 use super::movement::MovementState;
-use super::cache::tags::DialogTag;
+use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
-    FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
-    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    FormCache, JavaRegistryTagCache, LodestoneCache, PistonCache, PreferencesCache,
+    SkullCache, StructureBlockCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
@@ -51,6 +51,7 @@ use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 
@@ -132,6 +133,9 @@ fn no_jigsaw_structures() -> Vec<u8> {
     let tag: Compound = lists.map(|name| (name.to_string(), Value::List(List::End))).into_iter().collect();
     crate::registry::populator::network_nbt::to_network_nbt(&tag)
 }
+
+/// What to do when the client answers a [`GeyserSession::send_network_latency_stack_packet`]
+type LatencyPing = Box<dyn FnOnce(&GeyserSession) + Send + Sync>;
 
 /// Represents a connected Bedrock client
 ///
@@ -319,8 +323,12 @@ pub struct GeyserSession {
     block_break_handler: BlockBreakHandler,
     /// World border cache
     world_border: WorldBorder,
-    /// Tag cache (block/item tags from server)
-    tag_cache: TagCache,
+    /// The registries and tags that the server sent
+    java_registry_cache: JavaRegistryTagCache,
+    /// How often the server has started a configuration
+    reconfig_count: AtomicU32,
+    /// How many packets couldn't be translated
+    translator_failures: AtomicU32,
     /// Boss bar cache
     boss_bar_cache: BossBarCache,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
@@ -340,8 +348,6 @@ pub struct GeyserSession {
     preferences_cache: RwLock<PreferencesCache>,
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
-    /// Registry cache for server-sent registries (dimensions, biomes, etc.)
-    registry_cache: RwLock<RegistryCache>,
     component_cache: RwLock<ComponentCache>,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
@@ -380,12 +386,14 @@ pub struct GeyserSession {
     ///
     /// Ported from: `GeyserSession.inventoryHolder`
     pub(super) current_inventory: RwLock<Option<InventoryHolderRef>>,
-    /// Held by whoever works with the inventories, see [`Self::inventory_turn`]
-    pub(super) inventory_turn: parking_lot::ReentrantMutex<()>,
     /// Whether clicks of the client are answered by the server with a state id.
     ///
     /// Ported from: `GeyserSession.emulatePost1_16Logic`
     pub(super) emulate_post_1_16_logic: AtomicBool,
+    /// Whether to work around that the server is Minecraft Java 1.13 or older
+    emulate_post_1_13_logic: AtomicBool,
+    /// Whether the server is Minecraft Java 1.18 or newer. ViaVersion hides that from us.
+    emulate_post_1_18_logic: AtomicBool,
     /// The written book the player used last. If the server opens it, Bedrock already did.
     ///
     /// Ported from: `GeyserSession.currentBook`
@@ -416,10 +424,6 @@ pub struct GeyserSession {
     waiting_for_statistics: AtomicBool,
     /// Whether the player has accepted the code of conduct
     accepted_code_of_conduct: AtomicBool,
-
-    /// Current ping (latency) in milliseconds to the Bedrock client
-    /// Updated from NetworkStackLatencyPacket responses
-    ping: AtomicI64,
 
     // ==================== Recipe System ====================
     /// Last recipe network ID (incremented for each recipe sent)
@@ -462,7 +466,7 @@ pub struct GeyserSession {
     /// Based on Java's `private final Queue<Runnable> latencyPingCache = new ConcurrentLinkedQueue<>();`
     /// (Changed from Queue<Long> to Queue<Runnable> in upstream commit 531221321)
     /// Only used if forward_player_ping config is enabled.
-    latency_ping_cache: RwLock<std::collections::VecDeque<Box<dyn FnOnce() + Send + Sync>>>,
+    latency_ping_cache: RwLock<std::collections::VecDeque<LatencyPing>>,
 
     // ==================== Queued Immediately Packets ====================
     /// Queued packets to be sent immediately at the end of each tick.
@@ -488,6 +492,7 @@ pub struct GeyserSession {
     item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
 
     erosion: Erosion,
+    pub(super) event_loop: super::event_loop::EventLoop,
 
     // ==================== Player State ====================
     pub(super) movement: MovementState,
@@ -636,7 +641,9 @@ impl GeyserSession {
             world_cache: WorldCache::new(),
             block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
-            tag_cache: TagCache::new(),
+            java_registry_cache: JavaRegistryTagCache::default(),
+            reconfig_count: AtomicU32::new(0),
+            translator_failures: AtomicU32::new(0),
             boss_bar_cache: BossBarCache::default(),
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
@@ -647,7 +654,6 @@ impl GeyserSession {
             book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             advanced_tooltips: AtomicBool::new(false),
-            registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
@@ -663,8 +669,9 @@ impl GeyserSession {
             restricted_commands: RwLock::new(Vec::new()),
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
-            inventory_turn: parking_lot::ReentrantMutex::new(()),
+            emulate_post_1_13_logic: AtomicBool::new(true),
             emulate_post_1_16_logic: AtomicBool::new(true),
+            emulate_post_1_18_logic: AtomicBool::new(true),
             current_book: Mutex::new(None),
             closing_inventory: AtomicBool::new(false),
             pending_bedrock_inventory_id: AtomicI32::new(-1),
@@ -674,7 +681,6 @@ impl GeyserSession {
             statistics: RwLock::new(HashMap::new()),
             waiting_for_statistics: AtomicBool::new(false),
             accepted_code_of_conduct: AtomicBool::new(false),
-            ping: AtomicI64::new(0),
             // Java: `new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1)`. Net IDs 1-4 are
             // reserved for the fixed `CARTOGRAPHY_RECIPES` set (see
             // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
@@ -709,6 +715,7 @@ impl GeyserSession {
                 mappings
             },
             erosion: Erosion::default(),
+            event_loop: Default::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -739,11 +746,17 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
+        Self::on_connection_for_test(Connection::for_test().await)
+    }
+
+    /// A session of a client that really is connected
+    #[cfg(test)]
+    pub(crate) fn on_connection_for_test(connection: Connection) -> Self {
         static ITEMS: std::sync::Once = std::sync::Once::new();
         ITEMS.call_once(crate::registry::ItemRegistries::load);
         crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
-            Connection::for_test().await,
+            connection,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
@@ -882,9 +895,9 @@ impl GeyserSession {
 
         let locale = self.locale();
         crate::text::GeyserLocale::load(&locale);
-        if tokio::runtime::Handle::try_current().is_ok() {
+        if let Some(geyser) = crate::geyser::Geyser::try_instance() {
             tokio::spawn(async move {
-                if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
+                if let Err(error) = crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await {
                     tracing::warn!(%error, "Unable to load the translations for {locale}");
                 }
             });
@@ -1213,7 +1226,7 @@ impl GeyserSession {
 
         let packet = ChunkRadiusUpdatedPacket::new(render_distance);
         self.send_packet(&packet);
-        tracing::info!("Sent ChunkRadiusUpdated with radius: {}", render_distance);
+        tracing::debug!("Sent ChunkRadiusUpdated with radius: {}", render_distance);
     }
 
     /// Get last chunk position (chunk coordinates)
@@ -1544,37 +1557,38 @@ impl GeyserSession {
             let Some(session) = session_weak.upgrade() else {
                 return;
             };
+            session.execute_in_event_loop(move |session| {
+                // Check if player is still on the vehicle
+                let current_vehicle_id = session.player_entity().vehicle_geyser_id();
+                if current_vehicle_id != Some(vehicle_geyser_id) {
+                    // Player successfully dismounted or changed vehicles
+                    return;
+                }
 
-            // Check if player is still on the vehicle
-            let current_vehicle_id = session.player_entity().vehicle_geyser_id();
-            if current_vehicle_id != Some(vehicle_geyser_id) {
-                // Player successfully dismounted or changed vehicles
-                return;
-            }
+                // Server didn't acknowledge the dismount - re-mount the player client-side
+                tracing::debug!(
+                    "Server didn't acknowledge dismount from vehicle {}, re-mounting",
+                    vehicle_geyser_id
+                );
 
-            // Server didn't acknowledge the dismount - re-mount the player client-side
-            tracing::debug!(
-                "Server didn't acknowledge dismount from vehicle {}, re-mounting",
-                vehicle_geyser_id
-            );
+                use bedrock_protocol_rs::packet::{
+                    EntityLinkData, EntityLinkType, SetEntityLinkPacket,
+                };
 
-            use bedrock_protocol_rs::packet::{
-                EntityLinkData, EntityLinkType, SetEntityLinkPacket,
-            };
+                // Create entity link to re-mount (PASSENGER type for multi-seat, immediate=true)
+                let mut link_data = EntityLinkData::new(
+                    vehicle_geyser_id as i64,
+                    player_geyser_id as i64,
+                    EntityLinkType::Passenger,
+                );
+                link_data.immediate = true;
+                link_data.rider_initiated = false;
 
-            // Create entity link to re-mount (PASSENGER type for multi-seat, immediate=true)
-            let mut link_data = EntityLinkData::new(
-                vehicle_geyser_id as i64,
-                player_geyser_id as i64,
-                EntityLinkType::Passenger,
-            );
-            link_data.immediate = true;
-            link_data.rider_initiated = false;
+                let packet = SetEntityLinkPacket::new(link_data);
 
-            let packet = SetEntityLinkPacket::new(link_data);
-
-            // Use the session's send_packet method which handles serialization and framing
-            session.send_packet(&packet);
+                // Use the session's send_packet method which handles serialization and framing
+                session.send_packet(&packet);
+            });
         });
 
         // Store the abort handle
@@ -2432,9 +2446,42 @@ impl GeyserSession {
         &self.world_border
     }
 
-    /// Get the tag cache
-    pub fn tag_cache(&self) -> &TagCache {
-        &self.tag_cache
+    /// The registries and tags of the server as they are now. What the server sends later doesn't
+    /// change it, so use the same ones for things that belong together.
+    pub fn java_registries(&self) -> JavaRegistryProvider {
+        self.java_registry_cache.get()
+    }
+
+    /// Takes what the server says about its registries
+    pub fn java_registry_cache(&self) -> &JavaRegistryTagCache {
+        &self.java_registry_cache
+    }
+
+    /// Counts a packet that couldn't be translated, and gives how many there are now
+    pub fn increment_translator_failures(&self) -> u32 {
+        self.translator_failures.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    pub fn increase_reconfig_count(&self) {
+        self.reconfig_count.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Whether the server is newer than Minecraft Java 1.13, which ViaVersion hides from us
+    pub fn emulate_post_1_13_logic(&self) -> bool {
+        self.emulate_post_1_13_logic.load(Ordering::Acquire)
+    }
+
+    pub fn set_emulate_post_1_13_logic(&self, emulate: bool) {
+        self.emulate_post_1_13_logic.store(emulate, Ordering::Release);
+    }
+
+    /// Whether the server is Minecraft Java 1.18 or newer
+    pub fn emulate_post_1_18_logic(&self) -> bool {
+        self.emulate_post_1_18_logic.load(Ordering::Acquire)
+    }
+
+    pub fn set_emulate_post_1_18_logic(&self, emulate: bool) {
+        self.emulate_post_1_18_logic.store(emulate, Ordering::Release);
     }
 
     /// Get access to the boss bar cache
@@ -2494,14 +2541,6 @@ impl GeyserSession {
     /// Stores client preferences for coordinates, skulls, cooldowns, etc.
     pub fn preferences_cache(&self) -> &RwLock<PreferencesCache> {
         &self.preferences_cache
-    }
-
-    /// Get access to the registry cache
-    ///
-    /// Based on Java's `getRegistryCache()` method.
-    /// Stores server-sent registry data (dimensions, biomes, damage types, etc.)
-    pub fn registry_cache(&self) -> &RwLock<RegistryCache> {
-        &self.registry_cache
     }
 
     /// Get access to the resolved default item data components cache.
@@ -2716,7 +2755,7 @@ impl GeyserSession {
         let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
 
         self.send_packet(&packet);
-        tracing::info!(
+        tracing::debug!(
             "Sent SetEntityDataPacket for player entity (geyser_id={})",
             geyser_id
         );
@@ -2792,9 +2831,13 @@ impl GeyserSession {
             loop {
                 interval.tick().await;
                 let Some(session) = session.upgrade() else { return };
-                let start = std::time::Instant::now();
-                session.tick();
-                crate::statistics::record_tick(start.elapsed());
+                session.execute_in_event_loop(|session| {
+                    if !session.is_closed() {
+                        let start = std::time::Instant::now();
+                        session.tick();
+                        crate::statistics::record_tick(start.elapsed());
+                    }
+                });
             }
         });
         *task = Some(ticking.abort_handle());
@@ -2858,6 +2901,7 @@ impl GeyserSession {
         // spectating entities on Bedrock").
         crate::entity::spectate::EntitySpectateHelper::tick(self);
 
+        self.world_cache().tick(self.ticks());
         self.tick_arm_animation();
 
         // Tick bundle cache
@@ -3437,7 +3481,7 @@ impl GeyserSession {
     ) {
         use geyserite_protocol_java::packets::serverbound::ServerboundUseItemOnPacket;
 
-        tracing::info!(
+        tracing::debug!(
             "[USE_ITEM_ON] at ({}, {}, {}) face={:?} hand={:?}",
             x,
             y,
@@ -3616,7 +3660,7 @@ impl GeyserSession {
         #[cfg(feature = "packet-capture")]
         {
             if packet_id == 119 {
-                tracing::info!(
+                tracing::debug!(
                     "Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}",
                     self.packet_recorder().is_some()
                 );
@@ -3630,7 +3674,7 @@ impl GeyserSession {
                     &data,
                 );
                 if packet_id == 119 {
-                    tracing::info!("Captured AvailableEntityIdentifiers packet to recorder");
+                    tracing::debug!("Captured AvailableEntityIdentifiers packet to recorder");
                 }
             }
         }
@@ -3933,9 +3977,13 @@ impl GeyserSession {
         &self.dialog_manager
     }
 
+    fn dialogs_with_tag(&self, tag: &Tag<Arc<Dialog>>) -> Vec<Arc<Dialog>> {
+        self.java_registries().tag(tag).cloned().collect()
+    }
+
     /// Opens what the server adds to the pause menu
     pub fn open_pause_screen_additions(&self) {
-        let additions = dialogs_with_tag(self, DialogTag::PAUSE_SCREEN_ADDITIONS);
+        let additions = self.dialogs_with_tag(&DialogTag::PAUSE_SCREEN_ADDITIONS);
         match additions.as_slice() {
             [] if self.server_links().is_empty() => {}
             [] => self.dialog_manager.open_by_key(self, BuiltInDialog::SERVER_LINKS),
@@ -3945,7 +3993,7 @@ impl GeyserSession {
     }
 
     pub fn open_quick_actions(&self) {
-        let actions = dialogs_with_tag(self, DialogTag::QUICK_ACTIONS);
+        let actions = self.dialogs_with_tag(&DialogTag::QUICK_ACTIONS);
         match actions.as_slice() {
             [] => {}
             [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
@@ -3971,31 +4019,16 @@ impl GeyserSession {
         ensure_event_loop: bool,
         callback: F,
     ) where
-        F: FnOnce() + Send + Sync + 'static,
+        F: FnOnce(&GeyserSession) + Send + Sync + 'static,
     {
         use bedrock_protocol_rs::packet::NetworkStackLatencyPacket;
 
-        // Add the callback to the queue
-        if ensure_event_loop {
-            // Wrap callback to ensure it runs via schedule_in_event_loop
-            // We use a minimal delay to just ensure it runs in the Tokio context
-            let session = self.get_arc();
-            let cb = move || {
-                if let Some(sess) = session {
-                    sess.schedule_in_event_loop(std::time::Duration::ZERO, move |_| {
-                        callback();
-                    });
-                } else {
-                    // Fallback: run directly if no session arc
-                    callback();
-                }
-            };
-            self.latency_ping_cache.write().push_back(Box::new(cb));
+        let ping: LatencyPing = if ensure_event_loop {
+            Box::new(|session| session.ensure_in_event_loop(callback))
         } else {
-            self.latency_ping_cache
-                .write()
-                .push_back(Box::new(callback));
-        }
+            Box::new(callback)
+        };
+        self.latency_ping_cache.write().push_back(ping);
 
         // Send the latency packet to Bedrock client
         let latency_packet = NetworkStackLatencyPacket {
@@ -4009,7 +4042,7 @@ impl GeyserSession {
     ///
     /// Based on Java's `getLatencyPingCache().poll()` method.
     /// Returns None if the cache is empty.
-    pub fn poll_latency_ping(&self) -> Option<Box<dyn FnOnce() + Send + Sync>> {
+    pub fn poll_latency_ping(&self) -> Option<LatencyPing> {
         self.latency_ping_cache.write().pop_front()
     }
 
@@ -4486,10 +4519,12 @@ impl GeyserSession {
         tokio::spawn(async move {
             tokio::time::sleep(delay).await;
 
-            // Only run if session is still open
-            if !session_arc.is_closed() {
-                erosion::run(&session_arc.clone(), || task(session_arc));
-            }
+            session_arc.clone().execute_in_event_loop(move |session| {
+                // Only run if session is still open
+                if !session.is_closed() {
+                    task(session_arc);
+                }
+            });
         });
     }
 
@@ -4567,16 +4602,16 @@ impl GeyserSession {
             .unwrap_or_else(|| self.player_uuid())
     }
 
-    /// Get the current ping (latency) in milliseconds
+    /// How many milliseconds the way to the client and back takes. Zero while that is unknown, before
+    /// the client is in the world, and once it left.
     ///
-    /// This is updated when NetworkStackLatencyPacket responses are received.
-    pub fn ping(&self) -> i64 {
-        self.ping.load(Ordering::Acquire)
-    }
-
-    /// Set the current ping (latency) in milliseconds
-    pub fn set_ping(&self, ping: i64) {
-        self.ping.store(ping, Ordering::Release);
+    /// Ported from: `GeyserSession.ping()`.
+    pub fn ping(&self) -> u128 {
+        let upstream = self.upstream.read();
+        if !upstream.is_initialized() || upstream.is_closed() {
+            return 0;
+        }
+        upstream.connection().ping().as_millis()
     }
 
     /// Request to swap items between main hand and offhand
@@ -4949,5 +4984,47 @@ mod entity_identifiers_tests {
 
         // Packet ID 119 should be serialized as VarInt = 0x77
         assert_eq!(buf[0], 0x77, "First byte should be packet ID 119 (0x77)");
+    }
+}
+
+#[cfg(test)]
+mod ping_tests {
+    use bedrock_protocol_rs::network::nethernet::ServerStatus;
+    use bedrock_protocol_rs::network::{testing::slow_path, Listener, ListenerConfig, RakNetConfig};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_ping_is_the_one_of_the_connection_while_the_player_is_in_the_world() {
+        let config = RakNetConfig {
+            transport: ListenerConfig::default(),
+            broadcast_port: 0,
+            status: Box::new(|_| ServerStatus {
+                motd: String::new(),
+                sub_motd: String::new(),
+                protocol: 0,
+                version: String::new(),
+                players: 0,
+                max_players: 0,
+                self_signed_auth: false,
+            }),
+            accepts: Box::new(|_, _| true),
+        };
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+        let path = slow_path(listener.address(), Duration::from_millis(30)).await;
+        let client = rak_rs::Client::default();
+        let (client, connection) = tokio::join!(client.connect(path), listener.accept());
+        let _client = client.unwrap();
+        let session = GeyserSession::on_connection_for_test(connection.unwrap());
+        let connection = session.upstream().read().connection();
+        while connection.ping().is_zero() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        assert_eq!(session.ping(), 0, "not in the world yet");
+        session.set_upstream_initialized(true);
+        assert!((60..1000).contains(&session.ping()), "{}", session.ping());
+        session.upstream().write().close();
+        assert_eq!(session.ping(), 0, "gone");
     }
 }

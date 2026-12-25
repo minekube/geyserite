@@ -3,9 +3,21 @@
 //! Ported from: org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/item/GeyserNonVanillaCustomItemData.java
 
+use super::custom_v2::GeyserNonVanillaCustomItemDefinitionBuilder;
 use super::geyser_custom_item_data::GeyserCustomItemData;
+use geyserite_api::item::custom::v2::add_component;
+use geyserite_api::item::custom::v2::component::geyser::{
+    self, GeyserBlockPlacer, GeyserChargeable,
+};
+use geyserite_api::item::custom::v2::component::java::{
+    self, ConsumeAnimation, EquipmentSlot, JavaConsumable, JavaEquippable, JavaFoodProperties,
+};
 use geyserite_api::item::custom::{
     CustomItemData, CustomItemOptions, CustomRenderOffsets, NonVanillaCustomItemData,
+};
+use geyserite_api::{
+    CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier, IdentifierError,
+    NonVanillaCustomItemDefinitionBuilder,
 };
 use std::collections::HashSet;
 
@@ -40,6 +52,56 @@ impl GeyserNonVanillaCustomItemData {
     /// Create a builder for GeyserNonVanillaCustomItemData
     pub fn builder() -> Builder {
         Builder::new()
+    }
+
+    /// The same item in the current API
+    pub fn to_definition(&self) -> Result<GeyserNonVanillaCustomItemDefinitionBuilder, String> {
+        let identifier = |identifier: &str| {
+            Identifier::parse(identifier).map_err(|error: IdentifierError| error.to_string())
+        };
+        let item = identifier(&self.identifier)?;
+        let mut options = self.base.bedrock_options()?;
+        options.protection_value(self.protection_value);
+
+        let mut definition =
+            GeyserNonVanillaCustomItemDefinitionBuilder::new(item.clone(), item, self.java_id);
+        definition.display_name(self.base.display_name().to_string());
+        definition.bedrock_options(Box::new(options));
+        definition.translation_string(self.translation_string.clone());
+        add_component(&mut definition, &java::max_stack_size(), self.stack_size)?;
+        add_component(&mut definition, &java::max_damage(), self.max_damage)?;
+        add_component(&mut definition, &geyser::attack_damage(), self.attack_damage)?;
+
+        let slot = match self.armor_type.as_deref() {
+            _ if self.is_hat => Some(EquipmentSlot::Head),
+            Some("helmet") => Some(EquipmentSlot::Head),
+            Some("chestplate") => Some(EquipmentSlot::Chest),
+            Some("leggings") => Some(EquipmentSlot::Legs),
+            Some("boots") => Some(EquipmentSlot::Feet),
+            _ => None,
+        };
+        if let Some(slot) = slot {
+            add_component(&mut definition, &java::equippable(), JavaEquippable { slot })?;
+        }
+        if self.is_edible {
+            let consumable = JavaConsumable::new(1.6, ConsumeAnimation::Eat)?;
+            add_component(&mut definition, &java::consumable(), consumable)?;
+            if self.can_always_eat {
+                add_component(&mut definition, &java::food(), JavaFoodProperties::new(0, 0.0, true)?)?;
+            }
+        }
+        if let (true, Some(tool)) = (self.is_chargeable, self.tool_type.as_deref()) {
+            let is_bow = tool == "bow";
+            let max_draw_duration = if is_bow { 1.0 } else { 0.0 };
+            let chargeable =
+                GeyserChargeable::new(max_draw_duration, is_bow, vec![identifier("arrow")?])?;
+            add_component(&mut definition, &geyser::chargeable(), chargeable)?;
+        }
+        if let Some(block) = &self.block {
+            let placer = GeyserBlockPlacer::new(identifier(block)?, false);
+            add_component(&mut definition, &geyser::block_placer(), placer)?;
+        }
+        Ok(definition)
     }
 }
 
@@ -422,5 +484,59 @@ impl Builder {
 impl Default for Builder {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::registry::populator::custom_item_context::CustomItemContext;
+    use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+    use geyserite_protocol_java::data::DataComponentType;
+
+    /// What the client gets about an item
+    fn sent(builder: &mut Builder) -> String {
+        builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
+        let definition = builder.build().unwrap().to_definition().unwrap();
+        let definition = Box::new(definition).build_non_vanilla().unwrap();
+        assert_eq!((definition.java_id(), definition.identifier().to_string()), (7000, "mymod:test".to_string()));
+        let context = CustomItemContext::non_vanilla(definition, 9, DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        assert_eq!(context.number(DataComponentType::MaxStackSize), Some(builder.stack_size));
+        String::from_utf8_lossy(&context.item_definition().component_data).into_owned()
+    }
+
+    #[test]
+    fn old_items_become_new_ones() {
+        let plain = sent(&mut Builder::new());
+        for part in ["minecraft:wearable", "minecraft:food", "minecraft:shooter", "minecraft:block_placer"] {
+            assert!(!plain.contains(part), "{part}");
+        }
+        for (armor, slot) in [
+            ("helmet", "slot.armor.head"),
+            ("chestplate", "slot.armor.chest"),
+            ("leggings", "slot.armor.legs"),
+            ("boots", "slot.armor.feet"),
+        ] {
+            assert!(sent(Builder::new().stack_size(1).armor_type(Some(armor.to_string()))).contains(slot));
+        }
+        // A hat is always worn on the head
+        let hat = sent(Builder::new().hat(true).armor_type(Some("boots".to_string())));
+        assert!(hat.contains("slot.armor.head") && !hat.contains("slot.armor.feet"));
+
+        assert!(sent(Builder::new().edible(true).can_always_eat(true)).contains("minecraft:food"));
+        let bow = sent(Builder::new().chargeable(true).tool_type(Some("bow".to_string())));
+        assert!(bow.contains("minecraft:shooter") && bow.contains("minecraft:arrow"));
+        // Without a tool it isn't known how it shoots
+        assert!(!sent(Builder::new().chargeable(true)).contains("minecraft:shooter"));
+        let block = sent(Builder::new().block(Some("mymod:crate".to_string())));
+        assert!(block.contains("minecraft:block_placer") && block.contains("mymod:crate"));
+    }
+
+    #[test]
+    fn wrong_identifiers_are_an_error() {
+        let mut builder = Builder::new();
+        builder.name("test".to_string()).identifier("mymod:test".to_string()).java_id(7000);
+        let item = builder.block(Some("My Block".to_string())).build().unwrap();
+        assert!(item.to_definition().is_err());
     }
 }

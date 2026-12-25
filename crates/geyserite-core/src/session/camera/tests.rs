@@ -26,9 +26,7 @@ use crate::entity::class::projectile::{FishingHookEntity, ItemEntity, WitherSkul
 use crate::entity::class::{Cx, PaintingEntity, Rotation};
 use crate::entity::{Entity, JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::geyser::Geyser;
-use crate::session::cache::registry::JavaRegistries;
-use crate::translator::protocol::java::registry_data::{ClientboundRegistryDataPacket, JavaRegistryDataTranslator, RegistryEntry};
-use crate::translator::PacketTranslator;
+use crate::registry::java::JavaRegistries;
 
 const POSITION: ApiVector3f = ApiVector3f::new(1.0, 70.0, 2.0);
 const UP: ApiVector3f = ApiVector3f::new(0.0, 1.0, 0.0);
@@ -167,7 +165,7 @@ fn preset_name(session: &GeyserSession) -> Option<String> {
 
 /// The client answers all latency packets. Returns how many there were.
 fn reply_to_latency(session: &GeyserSession) -> usize {
-    std::iter::from_fn(|| session.poll_latency_ping()).map(|reply| reply()).count()
+    std::iter::from_fn(|| session.poll_latency_ping()).map(|reply| reply(session)).count()
 }
 
 fn on_input(session: &GeyserSession) {
@@ -858,11 +856,7 @@ async fn an_entity_respawned_on_the_client_is_bound_again() {
 #[tokio::test]
 async fn entities_that_respawn_themselves_are_bound_again() {
     let session = session().await;
-    let painting = RegistryEntry { id: "minecraft:pond".to_string(), data: None };
-    JavaRegistryDataTranslator.translate(&session, ClientboundRegistryDataPacket {
-        registry_id: JavaRegistries::PAINTING_VARIANT.to_string(),
-        entries: vec![painting],
-    });
+    session.java_registry_cache().set_for_test(&[(JavaRegistries::PAINTING_VARIANT.name, &[("pond", None)])]);
     let item = |identifier| ItemStackJava {
         item_id: session.item_mappings().get_by_identifier(identifier).unwrap().java_id,
         count: 1,

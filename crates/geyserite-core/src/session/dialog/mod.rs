@@ -11,7 +11,7 @@ mod manager;
 mod tests;
 
 pub use built_in::BuiltInDialog;
-pub use dialog::dialogs_with_tag;
+pub use dialog::Dialog;
 pub use manager::DialogManager;
 
 use crate::translator::text::component_from_nbt_tag;

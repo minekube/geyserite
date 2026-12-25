@@ -6,25 +6,13 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::super::{Cx, EntityClass, Field, Rotation};
 use super::tameable_entity::sit_or_stand;
 use super::TameableEntity;
+use crate::entity::class::{variants, FoodTag};
 use crate::entity::{EntityFlag, Vec3f};
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
-/// The index is the number on Bedrock
-const VARIANTS: [&str; 11] = [
-    "white",
-    "black",
-    "red",
-    "siamese",
-    "british_shorthair",
-    "calico",
-    "persian",
-    "ragdoll",
-    "tabby",
-    "all_black",
-    "jellie",
-];
-const BLACK: usize = 1;
 const RED_COLLAR: i8 = 14;
 
 pub struct CatEntity {
@@ -43,7 +31,7 @@ impl EntityClass for CatEntity {
 
     fn initialize_metadata(&self, cx: Cx) {
         self.parent.initialize_metadata(cx);
-        cx.put_int(entity_data_id::VARIANT, BLACK as i32);
+        cx.put_int(entity_data_id::VARIANT, variants::BLACK_CAT as i32);
     }
 
     fn update_rotation(&self, cx: Cx, yaw: f32, pitch: f32, on_ground: bool) {
@@ -65,8 +53,8 @@ impl EntityClass for CatEntity {
         self.update_collar_color(cx);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("cat_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::CAT_FOOD)
     }
 
     fn test_mob_interaction(&self, cx: Cx, _hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
@@ -90,7 +78,9 @@ impl EntityClass for CatEntity {
 
 impl CatEntity {
     pub fn set_variant(&self, cx: Cx, variant: i32) {
-        cx.put_int(entity_data_id::VARIANT, cx.variant("cat_variant", variant, &VARIANTS, BLACK) as i32);
+        if let Some(variant) = cx.variant(JavaRegistries::CAT_VARIANT, variant) {
+            cx.put_int(entity_data_id::VARIANT, variant as i32);
+        }
     }
 
     pub fn set_resting(&self, cx: Cx, resting: bool) {

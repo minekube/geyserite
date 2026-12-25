@@ -12,7 +12,7 @@ use bedrock_protocol_rs::packet::{
     MovePlayerPacket, SetEntityLinkPacket, TeleportationCause, UpdateAbilitiesPacket, BUILD_PLATFORM_UNKNOWN,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-use geyserite_api::{EventBus, ServerAttachParrotsEvent};
+use geyserite_api::{EventBus, GeyserEntity, ServerAttachParrotsEvent};
 use geyserite_protocol_java::data::ResolvableProfile;
 
 use super::living::LivingEntity;
@@ -24,6 +24,7 @@ use crate::entity::{
 use crate::geyser::Geyser;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
+use crate::session::SessionConnection;
 use crate::skin::manager::{profile_textures, request_and_handle_skin_and_cape, resolve_profile};
 use crate::skin::{Avatar, Textures};
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
@@ -310,20 +311,22 @@ const LINK_DELAY: Duration = Duration::from_millis(500);
 fn spawn_parrot(cx: Cx, variant: i32, is_right: bool) -> Option<Arc<NetworkEntity>> {
     let definition = ENTITY_DEFINITIONS.get(JavaEntityType::Parrot)?;
     let mut context = SpawnContext::inherited(definition, cx.base(), cx.base().position());
+    let player = EntityApiView::by_geyser_id(cx.session, cx.entity.geyser_id())?;
     let mut event = ServerAttachParrotsEvent::new(
-        cx.entity.entity_id(),
-        cx.entity.geyser_id(),
+        Box::new(SessionConnection::new(cx.session.get_arc()?)),
+        player,
         variant,
         is_right,
         context.bedrock_definition,
     );
     Geyser::instance().event_bus().fire(&mut event);
-    context.bedrock_definition = event.definition()?.clone();
+    context.bedrock_definition = event.definition().filter(|_| !event.is_cancelled())?.clone();
 
     let entity = NetworkEntity::new(cx.session, context);
     let parrot = Cx::new(cx.session, entity.as_ref());
     parrot.put_int(entity_data_id::VARIANT, variant);
-    event.invoke_pre_spawn_consumers(&EntityApiView::other(cx.session, entity.clone()));
+    let view: Arc<dyn GeyserEntity> = Arc::new(EntityApiView::other(cx.session, entity.clone()));
+    event.invoke_pre_spawn_consumers(&view);
     parrot.class().spawn(parrot);
 
     let to_the_side = if is_right { -0.4 } else { 0.4 };

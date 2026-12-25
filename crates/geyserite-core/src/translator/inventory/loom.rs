@@ -18,10 +18,9 @@ use crate::inventory::ContainerSlotType::{LoomDye, LoomInput, LoomMaterial, Loom
 use crate::inventory::{
     BannerPattern, DyeColor, GeyserItemStack, InventoryHolder, InventoryHolderRef, SlotType,
 };
-use geyserite_protocol_java::data::ResourceKey;
-use crate::session::cache::registry::JavaRegistries;
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::BannerPatternTag;
 use crate::session::GeyserSession;
-
 
 pub fn translator() -> BlockTranslator {
     let block = BlockInventoryHolder::new(
@@ -76,11 +75,8 @@ fn press_button(
         return Err(Rejected::Invalid);
     };
     let button = java_pattern_id(session, requested).and_then(|id| {
-        let no_items_required = session.tag_cache().get_raw(
-            &ResourceKey::minecraft("banner_pattern"),
-            &ResourceKey::minecraft("no_item_required"),
-        );
-        no_items_required.iter().position(|pattern| *pattern == id)
+        let registries = session.java_registries();
+        registries.raw_tag(&BannerPatternTag::NO_ITEM_REQUIRED).iter().position(|pattern| *pattern == id)
     });
     let button = button.ok_or(Rejected::Invalid)?;
     session.send_container_button_click(holder.java_id(), button as i32);
@@ -102,8 +98,7 @@ fn press_button(
 }
 
 fn java_pattern_id(session: &GeyserSession, pattern: BannerPattern) -> Option<i32> {
-    let registries = session.registry_cache().read();
-    registries.network_id(JavaRegistries::BANNER_PATTERN, pattern.java_identifier())
+    session.java_registries().registry(JavaRegistries::BANNER_PATTERN).id(pattern.java_identifier())
 }
 
 /// The pattern and the color that the client added to the banner

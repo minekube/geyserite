@@ -107,6 +107,12 @@ pub trait NonVanillaCustomItemDefinition: CustomItemDefinition {
     fn translation_string(&self) -> Option<&str>;
 }
 
+impl std::fmt::Debug for dyn NonVanillaCustomItemDefinition {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", NonVanillaCustomItemDefinition::identifier(self))
+    }
+}
+
 pub trait NonVanillaCustomItemDefinitionBuilder: CustomItemDefinitionBuilder {
     fn translation_string(&mut self, translation_string: Option<String>) -> &mut dyn NonVanillaCustomItemDefinitionBuilder;
     fn build_non_vanilla(self: Box<Self>) -> Result<Arc<dyn NonVanillaCustomItemDefinition>, CustomItemDefinitionError>;

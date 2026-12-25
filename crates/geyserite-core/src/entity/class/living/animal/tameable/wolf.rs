@@ -7,16 +7,16 @@ use super::super::super::super::{Cx, EntityClass, Field};
 use super::super::super::LivingEntity;
 use super::tameable_entity::sit_or_stand;
 use super::TameableEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, EquipmentSlot};
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 pub const SOUND_VARIANT: &str = "sound_variant";
 pub const SOUND_VARIANTS: [&str; 7] = ["default", "big", "cute", "grumpy", "mad", "puglin", "sad"];
 
-/// The index is the number on Bedrock
-const VARIANTS: [&str; 9] =
-    ["pale", "ashen", "black", "chestnut", "rusty", "snowy", "spotted", "striped", "woods"];
 const RED_COLLAR: i8 = 14;
 
 pub struct WolfEntity {
@@ -46,8 +46,8 @@ impl EntityClass for WolfEntity {
         }
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("wolf_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::WOLF_FOOD)
     }
 
     fn can_be_leashed(&self, cx: Cx) -> bool {
@@ -112,7 +112,9 @@ impl WolfEntity {
     }
 
     pub fn set_variant(&self, cx: Cx, variant: i32) {
-        cx.put_int(entity_data_id::VARIANT, cx.variant("wolf_variant", variant, &VARIANTS, 0) as i32);
+        if let Some(variant) = cx.variant(JavaRegistries::WOLF_VARIANT, variant) {
+            cx.put_int(entity_data_id::VARIANT, variant as i32);
+        }
     }
 
     fn update_collar_color(&self, cx: Cx) {

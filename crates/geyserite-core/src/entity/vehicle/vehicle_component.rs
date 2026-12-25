@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
-use geyserite_protocol_java::data::ResourceKey;
 
 use crate::entity::class::living::{HappyGhastEntity, StriderEntity};
 use crate::entity::class::{Cx, Rotation};
@@ -981,8 +980,7 @@ impl VehicleController {
         let (x, y, z) = self.center();
         let state = self.block(cx, (x, y, z));
         let Some(block) = state.block() else { return false };
-        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
-        if cx.session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
+        if cx.session.java_registries().is(&BlockTag::CLIMBABLE, block.registry_id()) {
             return true;
         }
         // An open trapdoor continues the ladder below it

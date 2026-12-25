@@ -12,6 +12,7 @@ mod bedrock_only;
 mod brushable;
 mod campfire;
 mod command_block;
+mod decorated_pot;
 mod double_chest;
 mod end_gateway;
 mod jigsaw;
@@ -31,6 +32,7 @@ pub use geyserite_protocol_java::data::BlockEntityType;
 
 pub use bedrock_only::{bedrock_only_tag, has_bedrock_only_tag, piston_tag};
 pub(crate) use bedrock_only::block_state_nbt;
+pub use decorated_pot::{pot_decorations, read_decorated_pot_pattern};
 pub(crate) use double_chest::pair_position;
 pub use sign::SignBlockEntityTranslator;
 #[cfg(test)]
@@ -127,7 +129,7 @@ fn translator(block_entity_type: BlockEntityType) -> &'static dyn BlockEntityTra
         }
         BlockEntityType::CommandBlock => &command_block::CommandBlockBlockEntityTranslator,
         BlockEntityType::CopperGolemStatue => &simple::CopperBlockEntityTranslator,
-        BlockEntityType::DecoratedPot => &simple::DecoratedPotBlockEntityTranslator,
+        BlockEntityType::DecoratedPot => &decorated_pot::DecoratedPotBlockEntityTranslator,
         BlockEntityType::EndGateway => &end_gateway::EndGatewayBlockEntityTranslator,
         BlockEntityType::HangingSign => {
             &SignBlockEntityTranslator { width_max: HANGING_SIGN_WIDTH_MAX }

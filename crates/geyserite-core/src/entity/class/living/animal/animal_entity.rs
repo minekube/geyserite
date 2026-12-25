@@ -41,6 +41,6 @@ impl EntityClass for AnimalEntity {
 
 impl Cx<'_> {
     pub fn can_eat(self, item: &GeyserItemStack) -> bool {
-        self.class().food_tag(self).is_some_and(|tag| self.is_in_tag(item, tag))
+        self.class().food_tag(self).is_some_and(|tag| self.is_in_tag(item, &tag))
     }
 }

@@ -64,7 +64,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
 
         // Mark upstream as initialized
         session.set_upstream_initialized(true);
-        tracing::info!("Bedrock client initialized");
+        tracing::debug!("Bedrock client initialized");
 
         if session.remote_server().auth_type == AuthType::Online && !session.is_logged_in() {
             let name = session.bedrock_username();
@@ -93,7 +93,9 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
             if let (Some(geyser), Some(session)) = (Geyser::try_instance(), session.get_arc()) {
                 let mut event = SessionJoinEvent::new(Box::new(SessionConnection::new(session)));
                 geyser.event_bus().fire(&mut event);
+                geyser.players_changed();
             }
+            session.upstream().read().joined_game();
 
             // Send PlayerLoaded packet to Java server to complete login handshake
             session.send_player_loaded();

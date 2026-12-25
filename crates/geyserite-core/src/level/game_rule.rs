@@ -119,15 +119,9 @@ impl GameRule {
         Self { name, category, value: GameRuleType::Int { min, max, default } }
     }
 
-    /// `None` for one that Geyser doesn't know
-    pub fn from_key(key: &str) -> Option<&'static Self> {
-        let name = key.strip_prefix("minecraft:")?;
-        GAME_RULES.iter().find(|rule| rule.name == name)
-    }
-
-    /// The position in the registry of the game rules
-    pub fn id(&self) -> i32 {
-        GAME_RULES.iter().position(|rule| rule.name == self.name).expect("a known rule") as i32
+    /// In the order of their ids
+    pub fn all() -> &'static [Self] {
+        &GAME_RULES
     }
 
     pub fn key(&self) -> String {
@@ -145,7 +139,7 @@ mod tests {
     use super::*;
 
     fn int(name: &str) -> (i32, i32, i32) {
-        match GameRule::from_key(&format!("minecraft:{name}")).unwrap().value {
+        match GAME_RULES.iter().find(|rule| rule.name == name).unwrap().value {
             GameRuleType::Int { min, max, default } => (min, max, default),
             GameRuleType::Bool { .. } => panic!("{name} is no number"),
         }

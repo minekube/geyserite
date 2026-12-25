@@ -7,6 +7,7 @@ use super::super::super::{Cx, EntityClass, Field};
 use super::MonsterEntity;
 use crate::entity::EntityFlag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 #[derive(Default)]
@@ -20,7 +21,7 @@ impl EntityClass for CreeperEntity {
     inherit!();
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
-        if cx.is_in_tag(item, "creeper_igniters") {
+        if cx.is_in_tag(item, &ItemTag::CREEPER_IGNITERS) {
             InteractiveTag::IgniteCreeper
         } else {
             self.parent.test_mob_interaction(cx, hand, item)
@@ -28,7 +29,7 @@ impl EntityClass for CreeperEntity {
     }
 
     fn mob_interact(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractionResult {
-        if cx.is_in_tag(item, "creeper_igniters") {
+        if cx.is_in_tag(item, &ItemTag::CREEPER_IGNITERS) {
             cx.play_sound_event(sound_events::IGNITE);
             InteractionResult::Success
         } else {

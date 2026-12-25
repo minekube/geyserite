@@ -13,12 +13,13 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 use geyserite_protocol_java::packets::common::GameMode;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
+use nbtx::Value;
 
 use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator};
 use crate::entity::{EntityFlag, Vec3f};
 use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
-use crate::level::JavaDimension;
 use crate::network::api::define_event;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -26,27 +27,20 @@ const OVERWORLD: i32 = 0;
 const NETHER: i32 = 1;
 const SECOND_OVERWORLD: i32 = 2;
 
-fn dimension(bedrock_id: i32, min_y: i32, height: i32) -> JavaDimension {
-    JavaDimension {
-        min_y,
-        height,
-        piglin_safe: false,
-        ultrawarm: false,
-        bedrock_id,
-        is_nether_like: bedrock_id == DEFAULT_NETHER_ID,
-        default_clock: None,
-    }
-}
-
 /// A session of a player in the overworld
 async fn session() -> GeyserSession {
     let session = GeyserSession::for_test().await;
-    session.registry_cache().write().load_dimensions(vec![
-        ("minecraft:overworld".to_string(), dimension(OVERWORLD_ID, -64, 384)),
-        ("minecraft:the_nether".to_string(), dimension(DEFAULT_NETHER_ID, 0, 256)),
-        ("custom:overworld".to_string(), dimension(OVERWORLD_ID, 0, 128)),
-    ]);
-    let overworld = session.registry_cache().read().dimension_by_id(OVERWORLD).unwrap();
+    let own_overworld = [("min_y", Value::Int(0)), ("height", Value::Int(128))];
+    let own_overworld = own_overworld.map(|(key, value)| (key.to_string(), value)).into();
+    session.java_registry_cache().set_for_test(&[(
+        JavaRegistries::DIMENSION_TYPE.name,
+        &[
+            ("minecraft:overworld", None),
+            ("minecraft:the_nether", None),
+            ("custom:overworld", Some(Value::Compound(own_overworld))),
+        ],
+    )]);
+    let overworld = session.dimension_type_by_id(OVERWORLD).unwrap();
     session.set_dimension_type(overworld);
     session.set_world_name("minecraft:overworld".to_string());
     session.set_spawned(true);

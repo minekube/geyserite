@@ -7,6 +7,8 @@ use geyserite_api::EntityPropertyValue;
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
 use crate::entity::EntityFlag;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 pub const HAS_NECTAR: &str = "has_nectar";
 
@@ -18,8 +20,8 @@ pub struct BeeEntity {
 impl EntityClass for BeeEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("bee_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::BEE_FOOD)
     }
 }
 

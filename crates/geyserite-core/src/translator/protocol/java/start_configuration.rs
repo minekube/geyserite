@@ -29,8 +29,13 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         // Reset code of conduct being accepted
         session.set_accepted_code_of_conduct(false);
 
+        session.increase_reconfig_count();
+
         let position = session.player_entity().base().position();
         let (x, z) = (position.x.floor() as i32, position.z.floor() as i32);
         chunk::send_empty_chunks(session, x, z, session.server_render_distance(), false);
+
+        // The server sends new ones
+        session.java_registry_cache().clear();
     }
 }

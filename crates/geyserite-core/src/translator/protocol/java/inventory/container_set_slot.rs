@@ -22,7 +22,6 @@ pub struct JavaContainerSetSlotTranslator;
 
 impl PacketTranslator<ClientboundContainerSetSlotPacket> for JavaContainerSetSlotTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundContainerSetSlotPacket) {
-        let _turn = session.inventory_turn();
         let Some(holder) = session.get_inventory(packet.container_id) else {
             return;
         };
@@ -77,8 +76,6 @@ fn update_crafting_grid(
 
     let holder = holder.clone();
     session.schedule_container_output_check(move |session: Arc<GeyserSession>| {
-        let _turn = session.inventory_turn();
-
         let grid_dimensions: i32 = if grid_size == 4 { 2 } else { 3 };
         let offset: i32 = if grid_size == 4 { 28 } else { 32 };
 
@@ -114,7 +111,7 @@ fn update_crafting_grid(
 
         if inventory_utils::get_valid_recipe(
             session.recipe_cache(),
-            session.tag_cache(),
+            &session.java_registries(),
             Some(&item),
             &inventory_getter,
             grid_dimensions,
@@ -209,8 +206,6 @@ pub(super) fn update_smithing_table_output(
 
     let holder = holder.clone();
     session.schedule_container_output_check(move |session: Arc<GeyserSession>| {
-        let _turn = session.inventory_turn();
-
         let template = holder.item(&session, smithing::TEMPLATE);
         // Technically we should probably also do this for custom items, but last I checked
         // Bedrock doesn't even support that.
@@ -226,11 +221,12 @@ pub(super) fn update_smithing_table_output(
         let input = holder.item(&session, smithing::INPUT);
         let material = holder.item(&session, smithing::MATERIAL);
 
+        let registries = session.java_registries();
         for recipe in session.recipe_cache().smithing_recipes() {
-            if inventory_utils::accepts_as_input(session.tag_cache(), &recipe.output, &output_item)
-                && inventory_utils::accepts_as_input(session.tag_cache(), &recipe.base, &input)
-                && inventory_utils::accepts_as_input(session.tag_cache(), &recipe.addition, &material)
-                && inventory_utils::accepts_as_input(session.tag_cache(), &recipe.template, &template)
+            if inventory_utils::accepts_as_input(&registries, &recipe.output, &output_item)
+                && inventory_utils::accepts_as_input(&registries, &recipe.base, &input)
+                && inventory_utils::accepts_as_input(&registries, &recipe.addition, &material)
+                && inventory_utils::accepts_as_input(&registries, &recipe.template, &template)
             {
                 // The client already recognizes this item.
                 return;

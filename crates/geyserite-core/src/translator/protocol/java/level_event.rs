@@ -14,10 +14,11 @@ use bedrock_protocol_rs::types::{LevelEvent, ParticleType, Vector3f, Vector3i};
 use geyserite_protocol_java::data::level::LevelEventType;
 use nbtx::Value;
 
+use crate::registry::java::JavaRegistries;
 use crate::registry::{sound_level_event, ParticleEventType};
-use crate::session::cache::registry::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::translator::text::convert_message;
 use crate::util::sound::{play_sound_event, translate_play_sound};
 
 pub use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
@@ -216,16 +217,11 @@ fn translate_effect(
 }
 
 fn play_jukebox_song(session: &GeyserSession, packet: &ClientboundLevelEventPacket, pos: Vector3f) {
-    let (song, is_vanilla) = {
-        let registries = session.registry_cache().read();
-        let Some(song) = registries.jukebox_song_by_id(packet.data).cloned() else { return };
-        let key = registries.key(JavaRegistries::JUKEBOX_SONG, packet.data);
-        (song, key.is_some_and(|key| key.starts_with("minecraft:")))
-    };
-    if song.sound_event.is_empty() {
-        return;
-    }
-    let mut sound = translate_play_sound(&song.sound_event, pos, 4.0, 1.0);
+    let registries = session.java_registries();
+    let songs = registries.registry(JavaRegistries::JUKEBOX_SONG);
+    let Some(song) = songs.get(packet.data) else { return };
+    let Some(sound_event) = &song.sound_event else { return };
+    let mut sound = translate_play_sound(sound_event, pos, 4.0, 1.0);
     if session.protocol_version() >= 2193 {
         let id = session.world_cache().add_playing_record(packet.x, packet.y, packet.z);
         sound.server_sound_handle = Some(id);
@@ -240,12 +236,12 @@ fn play_jukebox_song(session: &GeyserSession, packet: &ClientboundLevelEventPack
         session.world_cache().add_active_record(packet.x, packet.y, packet.z, sound.sound);
     }
     // Bedrock shows the names of its own songs
-    if !is_vanilla {
+    if songs.key(packet.data).is_some_and(|key| !key.starts_with("minecraft:")) {
         session.send_packet(&TextPacket {
             text_type: TextType::JukeboxPopup,
             needs_translation: true,
             message: "record.nowPlaying".to_string(),
-            parameters: vec![song.description],
+            parameters: vec![convert_message(&song.description, &session.locale())],
             ..Default::default()
         });
     }
@@ -306,7 +302,6 @@ mod tests {
     use bedrock_protocol_rs::packet::VersionedPacket;
 
     use super::*;
-    use crate::level::JukeboxSong;
 
     fn send<P: VersionedPacket>(session: &GeyserSession, event: LevelEventType, data: i32) -> Vec<P> {
         let packet = ClientboundLevelEventPacket {
@@ -400,14 +395,16 @@ mod tests {
 
     async fn session_with_records() -> GeyserSession {
         let session = GeyserSession::for_test().await;
-        let song = |sound: &str| JukeboxSong::new(sound.to_string(), "A song".to_string());
-        let keys = ["minecraft:cat", "custom:song", "custom:silent"].map(str::to_string);
-        let songs = [song("minecraft:music_disc.cat"), song("custom:song"), song("")];
-        {
-            let mut registries = session.registry_cache().write();
-            registries.load_keys(JavaRegistries::JUKEBOX_SONG, keys.to_vec());
-            registries.load_jukebox_songs((0..).zip(keys).zip(songs).map(|((id, key), song)| (key, id, song)).collect());
-        }
+        let song = |fields: &[(&str, &str)]| {
+            let fields = fields.iter().map(|(key, value)| (key.to_string(), Value::String(value.to_string())));
+            Some(Value::Compound(fields.collect()))
+        };
+        let songs = [
+            ("cat", None),
+            ("custom:song", song(&[("sound_event", "custom:song"), ("description", "A song")])),
+            ("custom:silent", song(&[("description", "Nothing")])),
+        ];
+        session.java_registry_cache().set_for_test(&[(JavaRegistries::JUKEBOX_SONG.name, &songs)]);
         session
     }
 
@@ -449,7 +446,7 @@ mod tests {
         let session = session_with_records().await;
         let sent: Vec<TextPacket> = send(&session, PLAY, 1);
         assert_eq!((sent[0].text_type, sent[0].needs_translation), (TextType::JukeboxPopup, true));
-        assert_eq!((sent[0].message.as_str(), &sent[0].parameters[0][..]), ("record.nowPlaying", "A song"));
+        assert_eq!((sent[0].message.as_str(), &sent[0].parameters[0][..]), ("record.nowPlaying", "§rA song"));
         assert!(send::<TextPacket>(&session, PLAY, 0).is_empty());
         // Without a sound there is no song, and 77 isn't one at all
         for id in [2, 77] {

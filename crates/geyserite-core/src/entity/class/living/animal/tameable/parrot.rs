@@ -7,6 +7,7 @@ use super::tameable_entity::sit_or_stand;
 use super::TameableEntity;
 use crate::entity::EntityFlag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 #[derive(Default)]
@@ -44,5 +45,5 @@ impl ParrotEntity {
 
 /// Seeds tame it, and cookies kill it
 fn can_be_fed(cx: Cx, item: &GeyserItemStack) -> bool {
-    !cx.flag(EntityFlag::Tamed) && cx.is_in_tag(item, "parrot_food") || cx.is_in_tag(item, "parrot_poisonous_food")
+    !cx.flag(EntityFlag::Tamed) && cx.is_in_tag(item, &ItemTag::PARROT_FOOD) || cx.is_in_tag(item, &ItemTag::PARROT_POISONOUS_FOOD)
 }

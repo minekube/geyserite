@@ -7,6 +7,7 @@ use crate::inventory::enchantment::BedrockEnchantment;
 use crate::inventory::GeyserItemStack;
 use crate::item::enchantment_component::EnchantmentComponent;
 use crate::item::r#type::FishingRodItem;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 
 /// Utility functions for item operations
@@ -41,9 +42,9 @@ impl ItemUtils {
         };
 
         // Look up each enchantment and check if it matches the Bedrock enchantment
-        let registry_cache = session.registry_cache().read();
+        let registries = session.java_registries();
         for enchant in &enchantments.enchantments {
-            if let Some(enchantment_data) = registry_cache.enchantment_by_id(enchant.id) {
+            if let Some(enchantment_data) = registries.registry(JavaRegistries::ENCHANTMENT).get(enchant.id) {
                 if enchantment_data.bedrock_enchantment == Some(bedrock_enchantment) {
                     return enchant.level;
                 }
@@ -76,10 +77,10 @@ impl ItemUtils {
             return false;
         };
 
-        let registry_cache = session.registry_cache().read();
+        let registries = session.java_registries();
         for enchant in &enchantments.enchantments {
-            if let Some(enchantment) = registry_cache.enchantment_by_id(enchant.id) {
-                if enchantment.effects().contains(&component) {
+            if let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(enchant.id) {
+                if enchantment.effects.contains(&component) {
                     return true;
                 }
             }

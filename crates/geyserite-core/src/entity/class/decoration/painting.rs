@@ -9,6 +9,7 @@ use geyserite_protocol_java::packets::clientbound::{Direction, PaintingVariantHo
 use super::super::{Cx, EntityClass, Field, Root};
 use crate::entity::Vec3f;
 use crate::level::PaintingType;
+use crate::registry::java::JavaRegistries;
 
 /// How far a painting is away from the middle of its block
 const OFFSET: f32 = 0.46875;
@@ -67,7 +68,8 @@ impl PaintingEntity {
             return;
         };
         cx.class().despawn(cx);
-        let Some(painting) = cx.session.registry_cache().read().painting_type(variant) else {
+        let registries = cx.session.java_registries();
+        let Some(painting) = registries.registry(JavaRegistries::PAINTING_VARIANT).get(variant).copied() else {
             return;
         };
         let direction = self.direction.get();
@@ -92,7 +94,7 @@ impl PaintingEntity {
 fn bedrock_position(cx: Cx, painting: PaintingType, direction: Direction) -> Vec3f {
     let mut position = cx.base().position();
     // ViaVersion already does this for older servers
-    if cx.session.tag_cache().emulate_post_1_18_logic() {
+    if cx.session.emulate_post_1_18_logic() {
         position = position.add(Vec3f::new(0.5, 0.5, 0.5));
     }
     // The middle of an even number of blocks is between two of them, except for three

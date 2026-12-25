@@ -7,57 +7,27 @@ use std::borrow::Cow;
 
 use bedrock_protocol_rs::packet::{LevelSoundEventPacket, PlaySoundPacket, SoundAttachOptions};
 use bedrock_protocol_rs::types::Vector3f;
+use nbtx::Value;
 
 use crate::registry::r#type::SoundMapping;
 use crate::registry::SoundRegistries;
 use crate::session::{EntityRef, GeyserSession};
+use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::with_namespace;
 
-/// Read a sound event identifier from NBT data
+/// Reads the `sound_event` in the data of a registry entry, which is a text or has a `sound_id`
 ///
-/// The sound event can be either:
-/// - A string directly (the sound ID)
-/// - An NBT map with a "sound_id" string field
-///
-/// Returns an empty string if the sound event cannot be read.
-///
-/// Ported from: SoundUtils.readSoundEvent() in Java
-pub fn read_sound_event(data: &nbtx::Value, context: &str) -> String {
-    use nbtx::Value;
-
-    // Look for "sound_event" field in the NBT data
-    let sound_event = match data {
-        Value::Compound(map) => map.get("sound_event"),
-        _ => {
-            tracing::debug!("Expected compound NBT for sound event in {}", context);
-            return String::new();
-        }
+/// Ported from: `SoundUtils.readSoundEvent`
+pub fn read_sound_event(data: &Compound, context: &str) -> Option<String> {
+    let sound = match data.get("sound_event") {
+        Some(Value::String(sound)) => Some(sound.as_str()),
+        Some(Value::Compound(sound)) => sound.string_or_none("sound_id"),
+        _ => None,
     };
-
-    match sound_event {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Compound(map)) => {
-            // Get sound_id from the nested compound
-            if let Some(Value::String(sound_id)) = map.get("sound_id") {
-                sound_id.clone()
-            } else {
-                tracing::debug!("Sound event for {} had no sound_id string", context);
-                String::new()
-            }
-        }
-        Some(other) => {
-            tracing::debug!(
-                "Sound event for {} was of an unexpected type! Expected string or NBT map, got {:?}",
-                context,
-                other
-            );
-            String::new()
-        }
-        None => {
-            tracing::debug!("No sound_event field found for {}", context);
-            String::new()
-        }
+    if sound.is_none() {
+        tracing::debug!("Unable to read the sound event of {context}");
     }
+    sound.map(|sound| with_namespace(sound).into_owned())
 }
 
 /// What Bedrock plays for a sound of Java. Custom sounds have the same name in the resource pack.

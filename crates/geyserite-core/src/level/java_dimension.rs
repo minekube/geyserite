@@ -6,9 +6,9 @@
 use geyserite_api::util::Identifier;
 
 use crate::level::bedrock_dimension::NETHER_IDENTIFIER;
-use crate::session::cache::registry::RegistryEntryContext;
+use crate::registry::java::reader::Context;
 use crate::util::java_to_bedrock;
-use crate::util::nbt_map::{as_compound, NbtMapExt};
+use crate::util::nbt_map::NbtMapExt;
 
 /// The information we store from the current Java dimension
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,9 +29,8 @@ pub struct JavaDimension {
 
 impl JavaDimension {
     /// Fails if the heights don't consist of whole sections
-    pub fn read(entry: &RegistryEntryContext) -> Result<Self, String> {
-        let empty = Default::default();
-        let dimension = as_compound(entry.data()).unwrap_or(&empty);
+    pub fn read(id: &str, context: &Context) -> Result<Self, String> {
+        let dimension = context.data_as_map()?;
         // Logical height can be ignored probably - seems to be for artificial limits like the Nether
         let min_y = dimension.int("min_y");
         let height = dimension.int("height");
@@ -49,7 +48,6 @@ impl JavaDimension {
             _ => "minecraft:overworld",
         };
         // Based off the ID - THE ID CAN CHANGE!!! https://github.com/GeyserMC/Geyser/issues/4837
-        let id = entry.id();
         let resembles = if id.starts_with("minecraft:") { id } else { skybox };
 
         // The dimension a custom dimension resembles is also the one whose clock it should follow.
@@ -83,14 +81,14 @@ fn common_clock(dimension: &str) -> Option<String> {
 mod tests {
     use super::*;
     use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
-    use geyserite_protocol_java::packets::clientbound::RegistryEntry;
+    use crate::registry::java::JavaRegistryProvider;
     use nbtx::Value;
-    use std::collections::HashMap;
 
     fn read(id: &str, data: &[(&str, Value)]) -> Result<JavaDimension, String> {
         let data = data.iter().map(|(key, value)| (key.to_string(), value.clone())).collect();
-        let entry = RegistryEntry { id: id.to_string(), data: Some(Value::Compound(data)) };
-        JavaDimension::read(&RegistryEntryContext::new(&entry, &HashMap::new(), None))
+        let registries = JavaRegistryProvider::default();
+        let data = Value::Compound(data);
+        JavaDimension::read(id, &Context { registries: &registries, key: Some(id), data: Some(&data) })
     }
 
     fn text(value: &str) -> Value {

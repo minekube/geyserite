@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use super::component::CustomBlockComponents;
 use super::custom_block_permutation::CustomBlockPermutation;
+use super::nonvanilla::NonVanillaCustomBlockData;
 use super::property::CustomBlockProperty;
 use crate::util::CreativeCategory;
 
@@ -52,6 +53,11 @@ pub trait CustomBlockData: Send + Sync {
 
     /// Gets a builder for a custom block state
     fn block_state_builder(&self) -> Box<dyn CustomBlockStateBuilder>;
+
+    /// Java's `instanceof NonVanillaCustomBlockData`
+    fn as_non_vanilla(&self) -> Option<&dyn NonVanillaCustomBlockData> {
+        None
+    }
 }
 
 /// Custom block state interface for storing state with properties

@@ -24,6 +24,7 @@ use geyserite_protocol_java::MINECRAFT_CODEC;
 use tracing::warn;
 
 use super::java_packet::read;
+use super::unhandled_packets::log_unhandled_java;
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
@@ -164,6 +165,10 @@ impl JavaPacketHandler {
         Self { session }
     }
 
+    pub fn session(&self) -> &GeyserSession {
+        &self.session
+    }
+
     /// Handle a received raw packet from the Java server
     ///
     /// Decodes the packet and dispatches to the appropriate translator.
@@ -226,8 +231,6 @@ impl JavaPacketHandler {
             self.handle_change_difficulty(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchFinishedPacket>() {
             self.handle_chunk_batch_finished(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundChunkBatchStartPacket>() {
-            self.handle_chunk_batch_start(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSystemChatPacket>() {
             self.handle_system_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundDisconnectPacket>() {
@@ -436,8 +439,7 @@ impl JavaPacketHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameRuleValuesPacket>() {
             self.handle_game_rule_values(&mut data);
         } else {
-            // Unknown or unhandled packet
-            tracing::debug!("[JAVA HANDLER] Unhandled Java packet ID: 0x{:02X} ({})", id, id);
+            log_unhandled_java(ProtocolState::Game, id);
         }
     }
 
@@ -705,15 +707,6 @@ impl JavaPacketHandler {
                 JavaChunkBatchFinishedTranslator.translate(&self.session, pkt);
             }
             Err(e) => warn!("Failed to decode ChunkBatchFinished packet: {}", e),
-        }
-    }
-
-    fn handle_chunk_batch_start(&self, data: &mut Bytes) {
-        match read::<ClientboundChunkBatchStartPacket>(data) {
-            Ok(_pkt) => {
-                tracing::debug!("[CHUNK BATCH] Batch started");
-            }
-            Err(e) => warn!("Failed to decode ChunkBatchStart packet: {}", e),
         }
     }
 

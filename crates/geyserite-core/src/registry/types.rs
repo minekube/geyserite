@@ -36,10 +36,6 @@ pub struct ItemMapping {
     pub bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
-    /// Whether the client doesn't have this item and gets another one, with the name of this item
-    ///
-    /// Ported from: `ItemMapping.hasTranslation`
-    pub java_only: bool,
     /// Whether this is a block item
     pub is_block: bool,
     /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
@@ -61,6 +57,8 @@ pub struct ItemMapping {
     /// several legacy block-item variants a single Bedrock identifier represents. Almost
     /// always `0` for modern (post-flattening) items.
     pub bedrock_data: i32,
+    /// The key of the name, for items that Bedrock has no name for
+    pub translation_string: Option<String>,
 }
 
 /// A Bedrock event selected by `particles.json`.

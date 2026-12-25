@@ -13,8 +13,9 @@ use geyserite_protocol_java::JavaProtocolError;
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::session::cache::{chat_style, ChatDecoration, ChatDecorationParameter};
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
+use crate::text::chat_decoration::{chat_style, ChatDecoration, Parameter};
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::component;
 use crate::util::get_character_width;
@@ -498,19 +499,17 @@ pub fn handle_chat_packet(
     };
     let component = match chat_type {
         ChatTypeHolder::Id(id) => {
-            let registries = session.registry_cache().read();
-            registries
-                .chat_type_by_id(*id)
-                .map(|chat_type| chat_type.chat.decorate(message, sender_name, target_name))
+            let registries = session.java_registries();
+            let chat_type = registries.registry(JavaRegistries::CHAT_TYPE).get(*id);
+            let decoration = chat_type.and_then(Option::as_ref);
+            decoration.map(|chat| chat.decorate(message, sender_name, target_name))
         }
         ChatTypeHolder::Custom(chat_type) => {
             let chat = &chat_type.chat;
             let parameters = chat.parameters.iter();
             let decoration = ChatDecoration {
                 translation_key: chat.translation_key.clone(),
-                parameters: parameters
-                    .filter_map(|name| ChatDecorationParameter::from_str(name))
-                    .collect(),
+                parameters: parameters.filter_map(|name| Parameter::by_name(name)).collect(),
                 style: chat_style(&chat.style),
             };
             Some(decoration.decorate(message, sender_name, target_name))
@@ -699,8 +698,8 @@ mod tests {
 
     #[test]
     fn chat_types_decorate_the_message() {
-        use ChatDecorationParameter::{Content, Sender, Target};
-        let decorate = |key: &str, parameters: &[ChatDecorationParameter], style: &str| {
+        use Parameter::{Content, Sender, Target};
+        let decorate = |key: &str, parameters: &[Parameter], style: &str| {
             let decoration = ChatDecoration {
                 translation_key: key.to_string(),
                 parameters: parameters.to_vec(),

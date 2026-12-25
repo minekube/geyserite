@@ -19,9 +19,11 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
-use super::definitions::property_identifier;
+use super::definitions::vanilla_identifier;
 use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::RegistryUnit;
+use crate::session::cache::tags::Tag;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::update_attributes::JavaAttribute;
 use crate::util::{InteractionResult, InteractiveTag};
@@ -35,11 +37,14 @@ mod items;
 pub mod living;
 mod player;
 pub mod projectile;
+pub mod variants;
 pub mod vehicle;
 
 pub use decoration::*;
 pub use entity::Root;
 pub use player::{AvatarEntity, MannequinEntity, PlayerClass, SessionPlayerClass};
+
+pub type FoodTag = Tag<RegistryUnit>;
 
 /// The entity a method works on, and the session that sees it.
 #[derive(Clone, Copy)]
@@ -184,7 +189,7 @@ entity_methods! {
     fn adult_size(_cx) -> f32 { 1.0 }
     fn baby_size(_cx) -> f32 { 0.5 }
     /// The items the animal eats
-    fn food_tag(_cx) -> Option<&'static str> { None }
+    fn food_tag(_cx) -> Option<FoodTag> { None }
 }
 
 impl dyn EntityClass {
@@ -290,7 +295,7 @@ impl<'a> Cx<'a> {
 
     /// Sets a property of Bedrock, which the definition of the entity has to declare.
     pub fn set_property(self, name: &str, value: EntityPropertyValue) {
-        if let Err(error) = self.base().update_entity_property(&property_identifier(name), Some(value)) {
+        if let Err(error) = self.base().update_entity_property(&vanilla_identifier(name), Some(value)) {
             tracing::debug!("Can't set the property {name} of {}: {error}", self.java_type().name());
         }
     }

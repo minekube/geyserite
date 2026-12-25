@@ -3,6 +3,8 @@
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
 use crate::entity::EntityFlag;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]
 pub struct TurtleEntity {
@@ -12,8 +14,8 @@ pub struct TurtleEntity {
 impl EntityClass for TurtleEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("turtle_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::TURTLE_FOOD)
     }
 
     fn adult_size(&self, _cx: Cx) -> f32 {

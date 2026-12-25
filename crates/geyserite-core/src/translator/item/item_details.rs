@@ -32,20 +32,20 @@ use geyserite_protocol_java::data::{
 };
 use nbtx::Value;
 
-use super::item_translator::{custom_name, is_potion, ItemTranslator};
+use super::item_translator::{custom_name, gray_unless_colored, is_potion, ItemTranslator};
 use super::CustomItemTranslator;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
-use crate::inventory::{BannerPattern, GeyserInstrument, GeyserItemStack, Potion};
+use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::tooltip_options::TooltipOptions;
 use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::registry::custom_types::CustomSkull;
 use crate::registry::BlockRegistries;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::GeyserSession;
 use crate::skin::manager::{profile_textures, resolve_profile_now};
 use crate::text::MinecraftLocale;
+use crate::translator::level::block::entity::pot_decorations;
 use crate::translator::text::convert_message;
 
 type Compound = HashMap<String, Value>;
@@ -73,8 +73,7 @@ pub fn bedrock_identifier(java_identifier: &str, components: &DataComponents) ->
 ///
 /// Ported from: `Item.translateToBedrock` of the items that do something in it
 pub fn data_value(
-    registries: &RegistryCache,
-    locale: &str,
+    registries: &JavaRegistryProvider,
     java_identifier: &str,
     components: &DataComponents,
 ) -> Option<i16> {
@@ -93,8 +92,7 @@ pub fn data_value(
         }
         "minecraft:goat_horn" => {
             let instrument = components.get_instrument()?;
-            let id = GeyserInstrument::resolve_component(registries, locale, instrument)
-                .bedrock_id();
+            let id = GeyserInstrument::from_component(registries, instrument)?.bedrock_id();
             (id >= 0).then_some(id as i16)
         }
         identifier if is_potion(identifier) => Some(potion()?.bedrock_id()),
@@ -154,13 +152,8 @@ pub fn apply(
             if let Some(DataComponentValue::PotDecorations(pot)) =
                 components.get(DataComponentType::PotDecorations)
             {
-                let sherds = [&pot.back, &pot.left, &pot.right, &pot.front].map(|face| {
-                    let item = face.as_ref();
-                    let mapping = item.and_then(|it| session.item_mappings().get_mapping(it.item_id));
-                    let identifier = mapping.map_or("minecraft:brick", |it| &it.bedrock_identifier);
-                    Value::String(identifier.to_string())
-                });
-                tag.insert("sherds".into(), Value::List(sherds.to_vec()));
+                let components = session.component_cache().read();
+                tag.insert("sherds".into(), pot_decorations(&session.java_registries(), &components, pot));
             }
         }
         "minecraft:filled_map" => {
@@ -199,20 +192,20 @@ pub fn apply(
             let instrument = components
                 .get_instrument()
                 .filter(|_| tooltip.show_in_tooltip(DataComponentType::Instrument))
-                .map(|instrument| GeyserInstrument::from_component(session, instrument));
+                .and_then(|instrument| GeyserInstrument::from_component(&session.java_registries(), instrument));
             if let Some(instrument) = instrument.filter(|it| it.bedrock_instrument.is_none()) {
-                lore.push(instrument.description);
+                lore.push(gray_unless_colored(&instrument.description, &locale));
             }
         }
         "minecraft:shield" => {
-            banner_patterns(&session.registry_cache().read(), components, tag);
+            banner_patterns(&session.java_registries(), components, tag);
             // Shield pattern backing color
             if let Some(color) = components.get_int(DataComponentType::BaseColor) {
                 tag.insert("Base".into(), Value::Int(15 - color));
             }
         }
         banner if banner.ends_with("_banner") => {
-            banner_patterns(&session.registry_cache().read(), components, tag);
+            banner_patterns(&session.java_registries(), components, tag);
         }
         shulker_box if shulker_box.ends_with("shulker_box") => {
             let slots = match components.get(DataComponentType::Container) {
@@ -356,7 +349,7 @@ fn shulker_box_item(
 }
 
 /// Ported from: `BannerItem.convertBannerPattern`
-fn banner_patterns(registries: &RegistryCache, components: &DataComponents, tag: &mut Compound) {
+fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponents, tag: &mut Compound) {
     let Some(DataComponentValue::BannerPatterns(layers)) =
         components.get(DataComponentType::BannerPatterns)
     else {
@@ -366,12 +359,10 @@ fn banner_patterns(registries: &RegistryCache, components: &DataComponents, tag:
         .iter()
         .map(|layer| {
             let pattern = match layer.pattern {
-                Holder::RegistryId(id) => {
-                    registries.key(JavaRegistries::BANNER_PATTERN, id)
-                }
+                Holder::RegistryId(id) => registries.registry(JavaRegistries::BANNER_PATTERN).get(id),
                 Holder::Custom(_) => None,
             };
-            (pattern.and_then(BannerPattern::from_java_identifier), layer.color_id)
+            (pattern.copied(), layer.color_id)
         })
         .collect();
     let ominous = layers.len() == OMINOUS_BANNER_PATTERN.len()
@@ -532,7 +523,7 @@ mod tests {
     }
 
     fn data(java_identifier: &str, components: &DataComponents) -> Option<i16> {
-        data_value(&RegistryCache::new(), "en_us", java_identifier, components)
+        data_value(&JavaRegistryProvider::default(), java_identifier, components)
     }
 
     #[test]
@@ -628,11 +619,11 @@ mod tests {
             DataComponentValue::BannerPatterns(vec![layer]),
         );
         let mut tag = Compound::new();
-        banner_patterns(&RegistryCache::new(), &components, &mut tag);
+        banner_patterns(&JavaRegistryProvider::default(), &components, &mut tag);
         assert_eq!(tag["Patterns"], Value::List(vec![]));
 
         let mut tag = Compound::new();
-        banner_patterns(&RegistryCache::new(), &DataComponents::new(), &mut tag);
+        banner_patterns(&JavaRegistryProvider::default(), &DataComponents::new(), &mut tag);
         assert!(tag.is_empty());
     }
 }

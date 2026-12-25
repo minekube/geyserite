@@ -10,8 +10,8 @@ use super::display_slot::SlotContext;
 use crate::entity::{send_dirty_entity_data, PlayerEntity};
 use crate::scoreboard::display::score::BelownameDisplayScore;
 use crate::scoreboard::{Objective, ScoreReference, UpdateType};
-use crate::session::cache::chat_style;
 use crate::session::GeyserSession;
+use crate::text::chat_decoration::chat_style;
 use crate::text::RESET;
 use crate::translator::text::{convert_message, convert_message_raw};
 

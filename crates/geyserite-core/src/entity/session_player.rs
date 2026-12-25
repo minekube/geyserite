@@ -10,7 +10,7 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, Effect, EquipmentSlot, ResourceKey,
+    DataComponentType, DataComponentValue, Effect, EquipmentSlot,
 };
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::Mutex;
@@ -24,7 +24,7 @@ use crate::input::InputLocksFlag;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::BlockState;
 use crate::level::physics::CollisionManager;
-use crate::session::cache::tags::block_tag::BlockTag;
+use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
 use crate::util::dimension::java_to_bedrock;
 
@@ -377,8 +377,7 @@ impl SessionPlayerEntity {
         let (x, y, z) = self.position().block();
         let state = session.block_at((x, y, z));
         let Some(block) = state.block() else { return false };
-        let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
-        if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
+        if session.java_registries().is(&BlockTag::CLIMBABLE, block.registry_id()) {
             return true;
         }
         // An open trapdoor continues the ladder below it

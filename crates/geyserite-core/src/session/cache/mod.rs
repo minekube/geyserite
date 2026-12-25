@@ -18,10 +18,8 @@ pub mod input_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
-pub mod registry_cache;
 pub mod skull_cache;
 pub mod structure_block;
-pub mod tag_cache;
 pub mod tags;
 pub mod teleport_cache;
 pub mod waypoint_cache;
@@ -38,18 +36,10 @@ pub use effect_cache::EntityEffectCache;
 
 pub use entity_cache::EntityCache;
 pub use structure_block::StructureBlockCache;
-pub use tag_cache::{registry as tag_registry, TagCache};
 pub use teleport_cache::{TeleportCache, TeleportType};
 pub use waypoint_cache::{WaypointCache, WaypointColor, WaypointOperation};
 pub use preferences::{CooldownType, PreferencesCache};
-pub use registry::{
-    JavaRegistry, JavaRegistryKey, JavaRegistryProvider, RegistryEntryContext, RegistryLookup,
-    RegistryCacheLookup, SimpleJavaRegistry, Tag,
-};
-pub use registry_cache::{
-    chat_style, BiomeData, ChatDecoration, ChatDecorationParameter, ChatType, DamageType,
-    RegistryCache, RegistryEntryData, RegistryUnit, TrimMaterial, TrimPattern,
-};
+pub use registry::JavaRegistryTagCache;
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
 pub use skull_cache::SkullCache;

@@ -20,6 +20,7 @@ use super::{
     SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
+use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
@@ -121,6 +122,10 @@ impl Registries {
     fn load_all() {
         tracing::debug!("Loading registries...");
 
+        // What Java has built in, everything else builds on it
+        DataComponentRegistryPopulator::populate();
+        DataComponentRegistryPopulator::load_resolvable_components();
+
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
 
@@ -130,6 +135,7 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
+        BuiltInJavaRegistries::freeze();
         // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
         // immediately after `ItemRegistries::load()` rather than the unreachable optional
         // `populate()` coordinator.
@@ -137,9 +143,6 @@ impl Registries {
         SoundRegistries::load();
         super::particle::load_particles();
         crate::level::BedrockMapIcon::load();
-
-        DataComponentRegistryPopulator::populate();
-        DataComponentRegistryPopulator::load_resolvable_components();
 
         tracing::debug!("Registries loaded successfully");
     }

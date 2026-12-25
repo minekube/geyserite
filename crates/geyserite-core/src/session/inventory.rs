@@ -38,6 +38,7 @@ use crate::inventory::{
     InventoryHolderRef,
 };
 use crate::item::hashing::hash_stack;
+use crate::session::cache::tags::ItemTag;
 use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
@@ -77,14 +78,6 @@ fn send_bundle_slot(
 
 impl GeyserSession {
     // The inventories
-
-    /// Lets nobody else work with the inventories until the guard is dropped.
-    ///
-    /// Java handles the packets of both sides on the same thread. Here the server might change
-    /// a slot in the middle of a request of the client.
-    pub fn inventory_turn(&self) -> parking_lot::ReentrantMutexGuard<'_, ()> {
-        self.inventory_turn.lock()
-    }
 
     /// The inventory that is open, which may be the player's own
     pub fn current_inventory(&self) -> Option<InventoryHolderRef> {
@@ -147,7 +140,7 @@ impl GeyserSession {
 
     /// Unpacks what a bundle contains, so that each item can have a net id
     fn initialize_bundle(&self, stack: &mut GeyserItemStack) {
-        if stack.is_empty() || !self.tag_cache().is_bundle(stack.java_id()) {
+        if stack.is_empty() || !self.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
             return;
         }
         let contents = stack
@@ -382,7 +375,6 @@ impl GeyserSession {
     where
         F: for<'a> FnOnce(&'a WindowView<'a>) -> PlanResult<'a>,
     {
-        let _turn = self.inventory_turn();
         let source = self.window_view(holder);
         let view = WindowView::new(self, source.holder.slots(), source.items, source.cursor);
         let mut request = plan(&view)?;
@@ -455,7 +447,7 @@ impl GeyserSession {
         self.show_bundle_effects(&planned.bundle_effects);
 
         let (action_type, action_param) = planned.click.action();
-        let registries = self.registry_cache().read();
+        let registries = self.java_registries();
         let packet = ServerboundContainerClickPacket {
             container_id: window_id,
             state_id: planned.state_id,
@@ -469,7 +461,6 @@ impl GeyserSession {
                 .collect(),
             carried_item: hash_stack(&registries, &planned.carried_item),
         };
-        drop(registries);
         self.send_java(ServerboundContainerClickPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
@@ -562,7 +553,6 @@ impl GeyserSession {
 
     /// Ported from: `InventoryTranslator.translateRequests`
     pub fn translate_requests(&self, holder: &InventoryHolderRef, requests: &[ItemStackRequest]) {
-        let _turn = self.inventory_turn();
         let mut refresh = false;
         let mut entries = Vec::with_capacity(requests.len());
         for request in requests {
@@ -696,7 +686,7 @@ impl RequestInfo for GeyserSession {
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
-            GeyserItemStack::from_slot_display(self.tag_cache(), self.item_mappings(), display);
+            GeyserItemStack::from_slot_display(&self.java_registries(), self.item_mappings(), display);
         self.initialize_bundle(&mut item);
         item
     }

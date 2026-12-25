@@ -1,0 +1,3 @@
+settings:
+  # All players come from the address of the proxy, one right after the other
+  connection-throttle: -1

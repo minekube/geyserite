@@ -35,7 +35,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         player.base().set_entity_id(packet.entity_id);
 
         let spawn_info = packet.spawn_info;
-        let new_dimension = session.registry_cache().read().dimension_by_id(spawn_info.dimension);
+        let new_dimension = session.dimension_type_by_id(spawn_info.dimension);
         let Some(new_dimension) = new_dimension else {
             tracing::error!("The server uses the unknown dimension type {}", spawn_info.dimension);
             return;

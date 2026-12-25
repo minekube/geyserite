@@ -10,7 +10,7 @@ pub mod sound_mapping;
 pub mod util_mappings;
 
 pub use geyser_mapping_item::GeyserMappingItem;
-pub use non_vanilla_item_registration::NonVanillaItemRegistration;
+pub use non_vanilla_item_registration::NonVanillaItem;
 pub use palette_item::PaletteItem;
 pub use sound_mapping::SoundMapping;
 pub use util_mappings::{UtilMappings, UtilMappingsLoader};

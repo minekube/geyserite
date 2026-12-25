@@ -135,7 +135,7 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
     )));
 
     let render_distance = session.server_render_distance();
-    if render_distance > 32 && !session.tag_cache().emulate_post_1_13_logic() {
+    if render_distance > 32 && !session.emulate_post_1_13_logic() {
         // See `util::dimension` for an explanation
         session.send_packet(&ChunkRadiusUpdatedPacket::new(render_distance));
         session.set_last_chunk_position(None);

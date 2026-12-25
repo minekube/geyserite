@@ -18,6 +18,7 @@ use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
 use crate::inventory::ContainerSlotType::{EnchantingInput, EnchantingMaterial};
 use crate::inventory::{BedrockEnchantment, EnchantOptionField, EnchantOptionState, InventoryHolder};
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 
 pub fn translator() -> BlockTranslator {
@@ -41,7 +42,9 @@ fn update_property(session: &GeyserSession, holder: &InventoryHolder, key: i32, 
     let (option, field, value) = match key {
         0..=2 => (key, EnchantOptionField::XpCost, value),
         4..=6 => {
-            let bedrock = session.registry_cache().read().bedrock_enchantment_id(value);
+            let registries = session.java_registries();
+            let enchantment = registries.registry(JavaRegistries::ENCHANTMENT).get(value);
+            let bedrock = enchantment.map_or(-1, |enchantment| enchantment.bedrock_id());
             (key - 4, EnchantOptionField::BedrockEnchantIndex, bedrock)
         }
         7..=9 => (key - 7, EnchantOptionField::Level, value),

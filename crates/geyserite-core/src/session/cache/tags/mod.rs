@@ -1,16 +1,32 @@
-//! Tag definitions for blocks, items, etc.
-//!
-//! Ported from: org/geysermc/geyser/session/cache/tags/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session/cache/tags
+//! The tags that vanilla has, and sets of registry entries that may be a tag
 
-pub mod block_tag;
-pub mod dialog;
-pub mod geyser_holder_set;
-pub mod item_tag;
-pub mod tag;
+/// Defines a constant for each tag of a registry
+macro_rules! tags {
+    ($tags:ident: $type:ty, $registry:ident; $($name:ident = $key:literal,)*) => {
+        pub struct $tags;
 
-pub use block_tag::{BlockTag, ALL_BLOCK_TAGS};
-pub use dialog::DialogTag;
+        impl $tags {
+            #[cfg(test)]
+            pub const ALL: &'static [super::Tag<$type>] = &[$(Self::$name),*];
+
+            $(pub const $name: super::Tag<$type> =
+                super::Tag::new(JavaRegistries::$registry, concat!("minecraft:", $key));)*
+        }
+    };
+}
+
+mod banner_pattern_tag;
+mod block_tag;
+mod dialog_tag;
+mod enchantment_tag;
+mod geyser_holder_set;
+mod item_tag;
+mod tag;
+
+pub use banner_pattern_tag::BannerPatternTag;
+pub use block_tag::BlockTag;
+pub use dialog_tag::DialogTag;
+pub use enchantment_tag::EnchantmentTag;
 pub use geyser_holder_set::GeyserHolderSet;
-pub use item_tag::{ItemTag, ALL_ITEM_TAGS};
+pub use item_tag::ItemTag;
 pub use tag::Tag;

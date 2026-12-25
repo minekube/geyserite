@@ -41,7 +41,7 @@ fn item_id(session: &GeyserSession, identifier: &str) -> i32 {
 }
 
 fn registry_id(session: &GeyserSession, registry: &str, key: &str) -> i32 {
-    session.registry_cache().read().network_id(registry, &with_namespace(key)).unwrap_or(-1)
+    session.java_registries().keys(registry).and_then(|keys| keys.id(key)).unwrap_or(-1)
 }
 
 fn dye_color(value: &Value) -> Option<DataComponentValue> {

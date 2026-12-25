@@ -11,7 +11,7 @@ use bedrock_protocol_rs::packet::{
     RequestNetworkSettingsPacket, ServerToClientHandshakePacket,
 };
 use geyserite_api::{DefineNetworkChannelsState, EventBus, SessionInitializeEvent};
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use super::api::define_network_channels;
 use super::handler::{LoginState, PacketHandler, PacketResult};
@@ -155,7 +155,7 @@ impl PacketHandler {
     async fn log_in(&self, packet: LoginPacket) -> Result<(), LoginError> {
         let session = &self.session;
         let (chain, client_data) = check_login(session, packet).await?;
-        info!(xbox_authenticated = chain.xbox_authed, "Bedrock player login accepted");
+        debug!(xbox_authenticated = chain.xbox_authed, "Bedrock player login accepted");
         let identity_key = chain.identity.identity_public_key.clone().unwrap_or_default();
         session.set_auth_chain_data(chain);
         session.set_client_data(client_data);
