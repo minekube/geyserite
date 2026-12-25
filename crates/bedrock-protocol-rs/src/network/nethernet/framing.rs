@@ -111,7 +111,8 @@ impl MessageAssembler {
         if remaining != 0 {
             return Ok(None);
         }
-        let message = self.assembly.split().freeze();
+        // Without its buffer, which would stay as big as the largest message
+        let message = std::mem::take(&mut self.assembly).freeze();
         // Nothing but bare headers is no message
         Ok((!message.is_empty()).then_some(message))
     }
@@ -125,7 +126,7 @@ impl MessageAssembler {
     }
 
     fn clear(&mut self) {
-        self.assembly.clear();
+        self.assembly = BytesMut::new();
         self.expected = None;
         self.dropping = false;
     }
@@ -177,6 +178,22 @@ mod tests {
             &[&[2, b'a'], &[1, b'b', b'c'], &[0, b'd'], &[0, b'e']],
         );
         assert_eq!(messages, [Bytes::from("abcd"), Bytes::from("e")]);
+    }
+
+    #[test]
+    fn a_large_message_leaves_no_buffer_behind() {
+        for reliable in [true, false] {
+            let mut assembler = MessageAssembler::new(reliable);
+            let message = vec![7; 1_000_000];
+            let joined = segments(&message).find_map(|segment| assembler.decode(&segment).unwrap());
+            assert_eq!(joined.unwrap(), message);
+            assert_eq!(assembler.assembly.capacity(), 0);
+        }
+        // Neither does one that never ends
+        let mut assembler = MessageAssembler::new(true);
+        assert!(assembler.decode(&[vec![9], vec![7; 200_000]].concat()).unwrap().is_none());
+        assert!(assembler.decode(&[9, 7]).is_err());
+        assert_eq!(assembler.assembly.capacity(), 0);
     }
 
     #[test]
