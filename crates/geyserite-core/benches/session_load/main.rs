@@ -8,6 +8,7 @@
 //! because only the check of who the player is is left out.
 
 mod heap;
+mod log;
 mod login;
 mod peer;
 mod profiling;
@@ -111,8 +112,8 @@ fn main() {
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
     // What the logs cost counts, but not the terminal
-    let log = std::fs::File::create("/dev/null").expect("/dev/null");
-    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_writer(log).init();
+    let log = std::sync::Mutex::new(log::Log::create());
+    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_ansi(false).with_writer(log).init();
 
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     runtime.block_on(run(options));
@@ -164,6 +165,11 @@ async fn run(options: Options) {
     }
     drop(world);
     let loading = heap::usage().cpu - start.cpu - generating;
+    let chunks = (options.view_distance * 2 + 1).pow(2) as usize;
+    for player in &players {
+        assert_eq!(player.session.chunk_cache().read().len(), chunks, "a chunk was sent but isn't there");
+    }
+    log::assert_no_problems();
     println!("loading the world               {:>10.0} ms of a core per player", millis(loading) / players.len() as f64);
     settle().await;
     let in_world = heap::usage();
@@ -185,6 +191,7 @@ async fn run(options: Options) {
     if options.owners {
         heap::print_owners(options.sessions);
     }
+    log::assert_no_problems();
     println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
     println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 }
@@ -389,9 +396,19 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     println!("session ticks: {:?} to {:?}, open sessions: {}", ticks.iter().min(), ticks.iter().max(), players.iter().filter(|it| !it.session.is_closed()).count());
 }
 
-/// Waits until what was queued is sent
+/// Waits until what was queued is sent, which frees it
 async fn settle() {
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut before = usize::MAX;
+    for _ in 0..60 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let live = heap::usage().live;
+        // The buffers of the connections always change a little
+        if live + 64 * 1024 > before {
+            return;
+        }
+        before = live;
+    }
+    panic!("the clients don't get their packets");
 }
 
 fn millis(duration: Duration) -> f64 {

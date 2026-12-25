@@ -281,10 +281,10 @@ fn write_section(data: &mut BytesMut, seed: i32, palette_size: usize) {
     }
     storage.data().iter().for_each(|word| data.put_i64(*word));
 
-    // Two biomes
+    // Two biomes, one for every block
     data.put_u8(1);
     write_varint(data, 2);
     write_varint(data, 0);
     write_varint(data, 1);
-    data.put_i64(0x0F0F_0F0F_00FF_00FF);
+    (0..BLOCKS / 64).for_each(|_| data.put_i64(0x0F0F_0F0F_00FF_00FF));
 }
