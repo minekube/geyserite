@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use std::time::Duration;
 
 use hashbrown::HashMap;
 use parking_lot::Mutex;
@@ -22,15 +21,9 @@ pub const AIR_BLOCK_STATE: i32 = 0;
 /// More changes of a chunk than this are packed, at first
 const MAXIMUM_CHANGES: usize = 32;
 
-/// Every chunk is packed after this many steps if it has changes, and not all of them at once
-const PACKING_STEPS: u64 = 48;
-const PACKING_STEP: Duration = Duration::from_secs(5);
-
 pub struct ChunkCache {
     chunks: HashMap<(i32, i32), CachedChunk>,
     recent: Mutex<RecentSections>,
-    /// The step until which the chunks with changes were packed
-    packed_until: u64,
     min_y: i32,
     height_y: i32,
 }
@@ -58,15 +51,6 @@ impl Default for Changes {
 impl CachedChunk {
     fn change(&self, index: u32) -> Option<i32> {
         self.changes.as_ref()?.blocks.get(&index).copied()
-    }
-
-    fn pack_changes(&mut self, recent: &mut RecentSections) {
-        let Some(changes) = self.changes.as_mut().filter(|changes| !changes.blocks.is_empty()) else { return };
-        let packed = self.packed.with_changes(&std::mem::take(&mut changes.blocks));
-        if changes.maximum == MAXIMUM_CHANGES {
-            self.changes = None;
-        }
-        recent.forget(&std::mem::replace(&mut self.packed, packed));
     }
 }
 
@@ -131,7 +115,7 @@ impl Default for ChunkCache {
 impl ChunkCache {
     pub fn new() -> Self {
         let BedrockDimension { min_y, height, .. } = BedrockDimension::OVERWORLD;
-        Self { chunks: HashMap::new(), recent: Mutex::default(), packed_until: 0, min_y, height_y: height }
+        Self { chunks: HashMap::new(), recent: Mutex::default(), min_y, height_y: height }
     }
 
     /// How many chunks are cached
@@ -226,7 +210,8 @@ impl ChunkCache {
         let Some(chunk) = self.chunks.get_mut(&(x, z)) else { return };
         if let Some(changes) = chunk.changes.as_mut().filter(|it| it.blocks.len() > it.maximum) {
             changes.maximum *= 2;
-            chunk.pack_changes(self.recent.get_mut());
+            let packed = chunk.packed.with_changes(&std::mem::take(&mut changes.blocks));
+            self.recent.get_mut().forget(&std::mem::replace(&mut chunk.packed, packed));
         }
     }
 
@@ -241,24 +226,9 @@ impl ChunkCache {
         })
     }
 
-    /// Gives the memory back that nobody needs anymore, to be called every few seconds. The time has to
-    /// be the same one for all players.
-    pub fn clean_up(&mut self, time: Duration) {
-        self.recent.get_mut().forget_unread();
-
-        // Players who came at different times have got different blocks and different changes. All of
-        // them pack a chunk at the same time, so that it is the same one again afterwards.
-        let step = time.as_secs() / PACKING_STEP.as_secs();
-        let last_step = std::mem::replace(&mut self.packed_until, step);
-        let is_due = |(x, z): (i32, i32)| {
-            let first = (x.wrapping_mul(7) ^ z.wrapping_mul(13)).rem_euclid(PACKING_STEPS as i32) as u64;
-            (last_step.max(step.saturating_sub(PACKING_STEPS))..step).any(|it| it % PACKING_STEPS == first)
-        };
-        for (position, chunk) in &mut self.chunks {
-            if chunk.changes.is_some() && is_due(*position) {
-                chunk.pack_changes(self.recent.get_mut());
-            }
-        }
+    /// Gives the memory of the sections back that nobody has read since the last call
+    pub fn forget_unread_sections(&self) {
+        self.recent.lock().forget_unread();
     }
 
     pub fn remove_chunk(&mut self, x: i32, z: i32) {
@@ -461,7 +431,7 @@ mod tests {
 
     #[test]
     fn many_sections_can_be_read_in_every_tick() {
-        let mut cache = cache_with_mixed_sections(&[2]);
+        let cache = cache_with_mixed_sections(&[2]);
         let read = |cache: &ChunkCache| {
             (0..24).for_each(|section| assert_eq!(cache.get_block_at(0, section * 16 - 64, 0), 2));
             let recent = cache.recent.lock();
@@ -470,21 +440,21 @@ mod tests {
         let first = read(&cache);
         assert_eq!(first.len(), 24);
         for _ in 0..10 {
-            cache.clean_up(Duration::ZERO);
+            cache.forget_unread_sections();
             assert_eq!(read(&cache), first, "a section was unpacked again");
         }
     }
 
     #[test]
     fn sections_that_nobody_reads_are_packed_again() {
-        let mut cache = cache_with_mixed_sections(&[3]);
+        let cache = cache_with_mixed_sections(&[3]);
         assert_eq!([-64, 0].map(|y| cache.get_block_at(0, y, 0)), [3, 3]);
         let unpacked: Vec<_> = cache.recent.lock().sections.iter().map(|it| Arc::downgrade(&it.section)).collect();
-        cache.clean_up(Duration::ZERO);
+        cache.forget_unread_sections();
         assert_eq!(cache.get_block_at(0, 0, 0), 3);
-        cache.clean_up(Duration::ZERO);
+        cache.forget_unread_sections();
         assert_eq!(unpacked.iter().map(|it| it.strong_count()).collect::<Vec<_>>(), [0, 1]);
-        cache.clean_up(Duration::ZERO);
+        cache.forget_unread_sections();
         assert_eq!(unpacked[1].strong_count(), 0);
         assert_eq!(cache.recent.lock().sections.capacity(), 0);
     }
@@ -496,39 +466,6 @@ mod tests {
         for (x, section) in (0..10).flat_map(|x| (0..24).map(move |section| (x, section))) {
             assert_eq!(cache.get_block_at(x * 16, section * 16 - 64, 0), 100 + x);
             assert!(cache.recent.lock().sections.len() <= RecentSections::MAXIMUM);
-        }
-    }
-
-    #[test]
-    fn players_who_came_at_different_times_share_their_chunks_again() {
-        let mut world = DataPalette::create_for_block_state(1, 30_000);
-        world.set(0, 0, 0, 200);
-        let mut caches = Vec::new();
-        for (time, x) in (0..5).zip(1..) {
-            // Everybody gets the world as it is then, and all the changes after that
-            let mut cache = ChunkCache::new();
-            cache.set_min_y(0);
-            cache.set_height_y(16);
-            cache.clean_up(Duration::from_secs(time));
-            cache.add_to_cache(0, 0, PackedChunk::new(std::slice::from_ref(&world)));
-            caches.push(cache);
-            world.set(x as usize, 0, 0, 7);
-            caches.iter_mut().for_each(|cache| cache.update_block(x, 0, 0, 7));
-        }
-        let different = |caches: &[ChunkCache]| {
-            let mut chunks: Vec<_> = caches.iter().map(|cache| Arc::as_ptr(&cache.chunks[&(0, 0)].packed)).collect();
-            chunks.sort();
-            chunks.dedup();
-            chunks.len()
-        };
-        assert_eq!(different(&caches), 5);
-        // Not all of them are called at the same moment
-        for (cache, late) in caches.iter_mut().zip(0..) {
-            cache.clean_up(Duration::from_secs(late) + PACKING_STEP * PACKING_STEPS as u32);
-        }
-        assert_eq!(different(&caches), 1);
-        for (cache, x) in caches.iter().flat_map(|cache| (0..7).map(move |x| (cache, x))) {
-            assert_eq!(cache.get_block_at(x, 0, 0), world.get(x as usize, 0, 0));
         }
     }
 }
