@@ -305,6 +305,7 @@ impl BlockRegistries {
             block_palette_nbt: Vec::new(),
             custom_block_properties: Vec::new(),
             custom_states: HashMap::new(),
+            item_frames: HashMap::new(),
         };
 
         Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::new(default_mappings));

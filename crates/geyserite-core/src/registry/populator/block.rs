@@ -1127,6 +1127,7 @@ impl BlockRegistryPopulator {
 
             // Create BlockMappings
             let block_mappings = BlockMappings {
+                item_frames: item_frames(&bedrock_blocks),
                 custom_states,
                 java_to_bedrock,
                 bedrock_air: air_block,
@@ -1777,6 +1778,28 @@ fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
     }
 }
 
+/// The frames that hold neither a map nor a photo
+fn item_frames(blocks: &[BedrockBlock]) -> HashMap<(bool, i32), u32> {
+    let off = |block: &BedrockBlock, state: &str| {
+        matches!(block.states.get(state), Some(BedrockBlockStateValue::Byte(0)))
+    };
+    let mut frames = HashMap::new();
+    for block in blocks {
+        let glow = match block.identifier.as_str() {
+            "minecraft:frame" => false,
+            "minecraft:glow_frame" => true,
+            _ => continue,
+        };
+        if !off(block, "item_frame_map_bit") || !off(block, "item_frame_photo_bit") {
+            continue;
+        }
+        if let Some(BedrockBlockStateValue::Int(facing)) = block.states.get("facing_direction") {
+            frames.insert((glow, *facing), block.runtime_id as u32);
+        }
+    }
+    frames
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1916,6 +1939,24 @@ mod tests {
             }
         } else {
             println!("Note: block_palette.nbt not found, skipping test");
+        }
+    }
+
+    #[test]
+    fn every_direction_has_its_item_frame() {
+        use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+        use geyserite_protocol_java::packets::clientbound::Direction;
+
+        crate::registry::Registries::load();
+        let blocks = BlockRegistries::blocks().get(DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        let mut found = std::collections::HashSet::new();
+        for glow in [false, true] {
+            for facing in (0..6).filter_map(Direction::from_id) {
+                let id = blocks.item_frame(glow, facing).unwrap();
+                let block = &blocks.bedrock_blocks[id as usize];
+                assert_eq!(block.identifier == "minecraft:glow_frame", glow);
+                assert!(found.insert(id));
+            }
         }
     }
 

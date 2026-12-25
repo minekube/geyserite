@@ -182,20 +182,8 @@ fn item_tag(session: &GeyserSession, item: &GeyserItemStack, count: i32) -> Valu
     if item.is_empty() {
         return Value::Compound(HashMap::new());
     }
-    let data = ItemTranslator::translate_to_bedrock(session, item);
-    let mut tag = HashMap::from([
-        ("Count".to_string(), Value::Byte(count as i8)),
-        ("Damage".to_string(), Value::Short(data.damage)),
-        ("Name".to_string(), Value::String(data.identifier.clone())),
-    ]);
-    if let Some(nbt) = data.nbt.as_deref().filter(|nbt| !nbt.is_empty()) {
-        match nbtx::from_le_bytes::<Value, _>(&mut &*nbt) {
-            Ok(nbt) => {
-                tag.insert("tag".to_string(), nbt);
-            }
-            Err(error) => tracing::warn!("Failed to decode the NBT of a traded item: {error}"),
-        }
-    }
+    let mut tag = ItemTranslator::item_tag(session, item);
+    tag.insert("Count".to_string(), Value::Byte(count as i8));
     Value::Compound(tag)
 }
 

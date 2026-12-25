@@ -28,6 +28,7 @@ use crate::translator::item::potion_text::{effect_info, potion_name};
 use crate::translator::text::convert_message;
 use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
 use crate::util::item_utils::ItemUtils;
+use crate::util::nbt_map::Compound;
 use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
 use geyserite_api::Identifier;
 use geyserite_protocol_java::data::{
@@ -141,6 +142,49 @@ impl ItemTranslator {
     ) -> GeyserItemStack {
         let registries = session.registry_cache().read();
         super::java_item::item_data_to_java(session.item_mappings(), &registries, item)
+    }
+
+    /// An item as it is written into other NBT
+    pub fn item_tag(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
+        let data = Self::translate_to_bedrock(session, item);
+        let mappings = session.item_mappings();
+        let name = match mappings.get_mapping(item.java_id()) {
+            // Always the item of the mappings, even if it is shown as another one, like a compass
+            // that points to a lodestone. Only custom items have their own name.
+            Some(mapping) if mappings.get_bedrock_definition(&data.identifier).is_some() => {
+                mapping.bedrock_identifier.clone()
+            }
+            _ => data.identifier,
+        };
+        let mut tag = Compound::from([
+            ("Count".to_string(), nbtx::Value::Byte(data.count as i8)),
+            ("Damage".to_string(), nbtx::Value::Short(data.damage)),
+            ("Name".to_string(), nbtx::Value::String(name)),
+        ]);
+        let nbt = data.nbt.filter(|nbt| !nbt.is_empty());
+        if let Some(nbt) = nbt.and_then(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice()).ok()) {
+            tag.insert("tag".to_string(), nbt);
+        }
+        tag
+    }
+
+    /// The item as it is written in the data of an item frame
+    ///
+    /// Ported from: `ItemFrameEntity.setItemInFrame`
+    pub fn item_frame_tag(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
+        let mut tag = Self::item_tag(session, item);
+        let locale = session.locale();
+        let has_name = own_name(item.component_patch(), &locale).is_some()
+            || session
+                .item_mappings()
+                .get_mapping(item.java_id())
+                .is_some_and(|mapping| java_only_name(mapping, 'f', &locale).is_some());
+        // A frame shows any name its item has, but on Java only the ones that players gave it
+        if let (false, Some(nbtx::Value::Compound(item_tag))) = (has_name, tag.get_mut("tag")) {
+            // Also removes the lore, which can't be seen in there
+            item_tag.remove("display");
+        }
+        tag
     }
 
     /// Translate multiple items (inventory contents)
@@ -654,13 +698,10 @@ pub(super) fn custom_name(
     include_all: bool,
     locale: &str,
 ) -> Option<String> {
+    if let Some(name) = own_name(components, locale) {
+        return Some(name);
+    }
     if let Some(components) = components {
-        if tooltip_options::hide_tooltip(components) {
-            return Some(String::new());
-        }
-        if let Some(name) = components.get_text_component(DataComponentType::CustomName) {
-            return Some(convert_message(name, locale));
-        }
         let potion = components
             .get_potion_contents()
             .filter(|_| is_potion(&mapping.java_identifier))
@@ -676,7 +717,21 @@ pub(super) fn custom_name(
             return Some(format!("§r§{color}{}", convert_message(name, locale)));
         }
     }
-    // Bedrock doesn't have a name for these
+    java_only_name(mapping, color, locale)
+}
+
+/// The name a player gave to the item. Empty if it's hidden.
+fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String> {
+    let components = components?;
+    if tooltip_options::hide_tooltip(components) {
+        return Some(String::new());
+    }
+    let name = components.get_text_component(DataComponentType::CustomName)?;
+    Some(convert_message(name, locale))
+}
+
+/// The name of an item that Bedrock doesn't have
+fn java_only_name(mapping: &ItemMapping, color: char, locale: &str) -> Option<String> {
     JAVA_ONLY.contains(&mapping.java_identifier.as_str()).then(|| {
         let kind = if mapping.is_block { "block" } else { "item" };
         let key = format!("{kind}.{}", mapping.java_identifier.replace(':', "."));
@@ -876,19 +931,6 @@ const JAVA_ONLY: [&str; 7] = [
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
-///
-/// # Two `ItemMappings` types
-///
-/// There is also a `registry::type::item_mappings::ItemMappings` type with builder
-/// methods (`creative_items()` / `creative_item_groups()`) that mirror Java's
-/// `ItemMappings` (which is a `@Builder`-based Lombok value type holding the full set of
-/// registry data for one Bedrock protocol version). That type is currently **not**
-/// constructed or used anywhere in this crate - it's dead scaffolding. This is the type
-/// `GeyserSession::item_mappings()` actually returns and the one populated at startup by
-/// [`crate::registry::populator::item::populate_item_mappings`], so the creative-item
-/// fields below (`creative_items` / `creative_item_groups`) were added directly here
-/// rather than resurrecting the parallel type - one live source of truth beats bridging
-/// two structs that represent the same data.
 #[derive(Debug, Clone)]
 pub struct ItemMappings {
     /// Java ID -> ItemMapping
@@ -1174,6 +1216,36 @@ mod tests {
         let hidden = tooltip_options::from_components(&hidden_data);
         assert!(translated_lore(&components, hidden.as_ref(), "en_us").is_empty());
         assert_eq!(unbreakable_lore(&components, hidden.as_ref(), "en_us"), None);
+    }
+
+    #[tokio::test]
+    async fn item_frames_only_know_the_names_of_players() {
+        use crate::util::nbt_map::NbtMapExt;
+
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let frame = |id: i32, component: Option<(DataComponentType, &str)>| {
+            let mut components = DataComponents::new();
+            if let Some((component, text)) = component {
+                let text = DataComponentValue::TextComponent(format!("\"{text}\""));
+                components.put(component, text);
+            }
+            let item = GeyserItemStack::with_data_components(id, 3, components);
+            ItemTranslator::item_frame_tag(&session, &item)
+        };
+        let name_of = |tag: &Compound| {
+            let display = tag.compound("tag")?.compound("display")?;
+            Some(display.string("Name").to_string())
+        };
+
+        let named = frame(id("minecraft:stick"), Some((DataComponentType::CustomName, "Wand")));
+        assert_eq!((named.string("Name"), named.byte("Count")), ("minecraft:stick", 3));
+        assert_eq!(name_of(&named).as_deref(), Some("§rWand"));
+        let renamed = frame(id("minecraft:stick"), Some((DataComponentType::ItemName, "Wand")));
+        assert_eq!(name_of(&renamed), None);
+        // Bedrock doesn't have it, so its name would be wrong
+        assert!(name_of(&frame(id("minecraft:spectral_arrow"), None)).is_some());
     }
 
     #[tokio::test]
