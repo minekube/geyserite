@@ -136,6 +136,7 @@ impl Registries {
         TagRegistryPopulator::populate();
         SoundRegistries::load();
         super::particle::load_particles();
+        crate::level::BedrockMapIcon::load();
 
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
