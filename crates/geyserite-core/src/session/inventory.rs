@@ -411,12 +411,19 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.sendDownstreamPacket`
     pub fn send_java_packet<P: MinecraftPacket + 'static>(&self, packet: &P) {
-        let Some(state) = self.java_state() else {
-            tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
-            return;
+        let send = |state| {
+            if let Some(packet) = self.write_java_packet(state, packet) {
+                self.send_raw_java(packet);
+            }
         };
-        if let Some(packet) = self.write_java_packet(state, packet) {
-            self.send_raw_java(packet);
+        // Not locked meanwhile, as sending needs it too
+        let downstream = self.downstream().read().clone();
+        match (downstream, self.java_state()) {
+            (Some(downstream), _) => downstream.in_state(send),
+            (None, Some(state)) => send(state),
+            (None, None) => {
+                tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
+            }
         }
     }
 
