@@ -30,6 +30,13 @@ const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A large packet is only written once the transport has no more than this to send
 const MAX_UNSENT_BEFORE_LARGE: usize = 256 * 1024;
 
+/// If more than this waits behind a large packet it is written at once. The others are written already, so
+/// they need more memory while they wait than the large one saves.
+const MAX_BEHIND_LARGE: usize = 64 * 1024;
+
+/// How long a large packet waits at most. The limits of the transport end a client that never gets on.
+const LARGE_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// How many large packets exist at a time in the whole process. Each only exists until it is
 /// compressed, which never waits for a client.
 static LARGE_PACKETS: Semaphore = Semaphore::const_new(2);
@@ -122,17 +129,19 @@ async fn next_batch(
     (batch, next)
 }
 
-/// Waits while the client is behind with what it got before
-async fn wait_for_client(connection: &Connection) {
+/// Waits while the client is behind with what it got before, as long as that saves memory
+async fn wait_for_client(connection: &Connection, closed: &AtomicBool, queued: &Queued, timeout: Duration) {
     let is_behind = || {
         connection.unsent_bytes() > MAX_UNSENT_BEFORE_LARGE
+            && queued.bytes.load(Ordering::Relaxed) <= MAX_BEHIND_LARGE
+            && !closed.load(Ordering::Acquire)
     };
     let waiting = async {
         while is_behind() && !connection.is_closed_async().await {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     };
-    waiting.await;
+    let _ = tokio::time::timeout(timeout, waiting).await;
 }
 
 /// Sends the packets until the queue ends
@@ -147,7 +156,7 @@ async fn send_packets(
     let mut next = None;
     while open {
         let batch;
-        let ready_for_large = async || wait_for_client(&connection).await;
+        let ready_for_large = async || wait_for_client(&connection, &closed, &queued, LARGE_TIMEOUT).await;
         (batch, next) = next_batch(next, &mut outgoing, max_size, ready_for_large).await;
         open = !matches!(next, Some(Outgoing::Close)) && batch.taken > 0;
         // A large packet may have failed
@@ -243,7 +252,7 @@ impl UpstreamSession {
     }
 
     /// Queues a packet that needs a lot of memory. It is written when it is its turn, and only if the client
-    /// keeps up.
+    /// keeps up or others already wait behind it.
     pub fn send_large(&self, write: impl FnOnce() -> Option<Bytes> + Send + 'static) -> bool {
         self.queue(Outgoing::Large(Box::new(write)))
     }
@@ -462,6 +471,42 @@ mod tests {
             }
         };
         tokio::time::timeout(Duration::from_secs(5), sent).await.expect("it still waits");
+    }
+
+    /// Nobody answers, and a large packet waits for that
+    async fn stuck_client() -> UpstreamSession {
+        let upstream = UpstreamSession::new(Connection::for_test().await, 0);
+        assert!(upstream.send_large(|| Some(noise(0))));
+        sent(&upstream).await;
+        assert!(upstream.send_large(|| Some(noise(1))));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(upstream.queued(), 1);
+        upstream
+    }
+
+    #[tokio::test]
+    async fn chunks_do_not_wait_behind_a_large_packet() {
+        let upstream = stuck_client().await;
+        for _ in 0..10 {
+            assert!(upstream.send(Bytes::from(vec![5; 20_000])));
+        }
+        sent(&upstream).await;
+        assert_eq!(upstream.queued.bytes.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn closing_does_not_wait_for_a_client_that_is_stuck() {
+        let upstream = stuck_client().await;
+        assert!(upstream.close());
+        sent(&upstream).await;
+    }
+
+    #[tokio::test]
+    async fn a_large_packet_only_waits_for_some_time() {
+        let upstream = stuck_client().await;
+        let waiting = wait_for_client(&upstream.connection, &upstream.closed, &upstream.queued, Duration::from_millis(50));
+        tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("it waits forever");
+        assert!(upstream.connection.unsent_bytes() > MAX_UNSENT_BEFORE_LARGE, "it had a reason to wait");
     }
 
     /// A client over RakNet, and what sends to it. The connection ends with the listener.
