@@ -224,6 +224,10 @@ fn unescape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    use crate::command::{CommandRegistry, DEFAULT_ROOT_COMMAND};
+    use crate::event::GeyserEventBus;
     use crate::permissions::Permissions;
 
     /// All Rust files below a folder
@@ -238,15 +242,25 @@ mod tests {
         }
     }
 
-    /// Permissions look like texts, too
-    fn is_permission(key: &str) -> bool {
-        key == Permissions::SERVER_SETTINGS || key.starts_with("geyser.command.") || key.starts_with("geyser.extension.")
+    /// Permissions look like texts, too. Some texts even start like those of the commands.
+    fn permissions() -> impl Fn(&str) -> bool {
+        let folder = tempfile::tempdir().unwrap();
+        let registry = CommandRegistry::new(Vec::new(), &[], &GeyserEventBus::new(), folder.path());
+        let commands = registry.commands(DEFAULT_ROOT_COMMAND).iter().map(|command| command.permission.clone());
+        let mut known: HashSet<String> = commands.collect();
+        // This command is only there with extensions, which have permissions of their own
+        known.extend(["geyser.command.extensions", Permissions::SERVER_SETTINGS].map(str::to_owned));
+        move |key| {
+            known.contains(key) || ["geyser.command.exthelp.", "geyser.extension."].iter().any(|start| key.starts_with(start))
+        }
     }
 
     /// Players see the key of a text that is missing, which happens when the translations are too old.
     #[test]
     fn every_text_we_name_exists() {
         let english = read_translations(ENGLISH);
+        let is_permission = permissions();
+        assert!(is_permission("geyser.command.list") && !is_permission("geyser.command.not_found"));
         let string = regex::Regex::new(r#""(?:[^"\\]|\\.)*""#).unwrap();
         let key = regex::Regex::new(r"\bgeyser(?:\.[\w{}]+){2,}").unwrap();
         let mut files = Vec::new();
