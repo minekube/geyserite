@@ -6,7 +6,7 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use parking_lot::{Mutex, RwLock};
@@ -209,11 +209,6 @@ pub struct EntityBase {
 
     /// What is known about this vehicle while the player does not ride it
     parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
-
-    /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
-    /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
-    /// set-entity-link translator and consulted by base entity interactions.
-    leash_holder_bedrock_id: AtomicI64,
 }
 
 struct State {
@@ -235,21 +230,6 @@ struct State {
     /// Rotation: head yaw (where the head is looking)
     head_yaw: f32,
 
-    /// Entity nametag (display name)
-    ///
-    /// The final, already-team-styled string sent to the Bedrock client as
-    /// `EntityDataTypes.NAME`. Do not set this directly - go through the `Entity` trait's
-    /// `apply_nametag`/`set_custom_name`/`set_custom_name_visible`/`update_nametag` methods,
-    /// which apply team styling and fall back to the entity's standard display name correctly.
-    /// Matches the same "do not call this setter directly" warning on Java's `Entity.nametag`.
-    nametag: Box<str>,
-
-    /// The entity's custom name (`EntityDataTypes.CUSTOM_NAME`/Java's `customName` field), if any.
-    ///
-    /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
-    /// entity's standard type name is used as a fallback wherever custom names would go).
-    custom_name: Option<Box<str>>,
-
     /// Bedrock entity flags, one bit each
     flags: u128,
 
@@ -266,9 +246,6 @@ struct State {
     /// How much higher the position of the entity is on Bedrock
     offset: f32,
 
-    /// The offset an extension wants instead
-    offset_override: Option<f32>,
-
     /// Air supply (EntityDataTypes.AIR_SUPPLY = 7)
     air_supply: i16,
 
@@ -278,6 +255,30 @@ struct State {
     /// Freezing effect strength 0.0-1.0 (EntityDataTypes.FREEZING_EFFECT_STRENGTH = 120)
     freezing_effect_strength: f32,
 
+    rare: Option<Box<Rare>>,
+}
+
+/// What most entities don't have
+#[derive(Default)]
+struct Rare {
+    /// Entity nametag (display name)
+    ///
+    /// The final, already-team-styled string sent to the Bedrock client as
+    /// `EntityDataTypes.NAME`. Do not set this directly - go through the `Entity` trait's
+    /// `apply_nametag`/`set_custom_name`/`set_custom_name_visible`/`update_nametag` methods,
+    /// which apply team styling and fall back to the entity's standard display name correctly.
+    /// Matches the same "do not call this setter directly" warning on Java's `Entity.nametag`.
+    nametag: Box<str>,
+
+    /// The entity's custom name (`EntityDataTypes.CUSTOM_NAME`/Java's `customName` field), if any.
+    ///
+    /// Ported from: Java's `Entity.customName`. `None` means no custom name has been set (the
+    /// entity's standard type name is used as a fallback wherever custom names would go).
+    custom_name: Option<Box<str>>,
+
+    /// The offset an extension wants instead
+    offset_override: Option<f32>,
+
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
     vehicle: Option<u64>,
@@ -286,6 +287,20 @@ struct State {
     /// Tracked for proper dismount handling - we need to know previous passengers
     /// to send EntityLinkType::Remove when they dismount.
     passengers: Box<[u64]>,
+
+    /// Bedrock runtime ID of this mob's current leash holder, if it has one. Java's
+    /// `MobEntity.leashHolderBedrockId` is updated by the set-entity-link translator and consulted by
+    /// base entity interactions.
+    leash_holder_bedrock_id: Option<i64>,
+}
+
+impl State {
+    /// Changes something that most entities don't have. Nothing is allocated to store a default value.
+    fn change_rare(&mut self, is_default: bool, change: impl FnOnce(&mut Rare)) {
+        if !is_default || self.rare.is_some() {
+            change(self.rare.get_or_insert_with(Box::default));
+        }
+    }
 }
 
 impl std::fmt::Debug for EntityBase {
@@ -335,20 +350,16 @@ impl EntityBase {
                 yaw: 0.0,
                 pitch: 0.0,
                 head_yaw: 0.0,
-                nametag: Box::default(),
-                custom_name: None,
                 flags: DEFAULT_FLAGS,
                 scale: DEFAULT_SCALE,
                 attribute_scale: DEFAULT_SCALE,
                 bounding_box_width: DEFAULT_WIDTH,
                 bounding_box_height: DEFAULT_HEIGHT,
                 offset: 0.0,
-                offset_override: None,
                 air_supply: DEFAULT_AIR_SUPPLY,
                 air_supply_max: DEFAULT_AIR_SUPPLY,
                 freezing_effect_strength: 0.0,
-                vehicle: None,
-                passengers: Box::default(),
+                rare: None,
             }),
             on_ground: AtomicBool::new(false),
             valid: AtomicBool::new(false),
@@ -360,7 +371,6 @@ impl EntityBase {
             nametag_always_show: AtomicBool::new(false),
             extra_entity_data: crate::entity::GeyserEntityDataManager::new(),
             parked_vehicle: Mutex::default(),
-            leash_holder_bedrock_id: AtomicI64::new(-1),
         }
     }
 
@@ -430,7 +440,7 @@ impl EntityBase {
     }
 
     pub fn nametag(&self) -> String {
-        self.state.read().nametag.to_string()
+        self.state.read().rare.as_ref().map(|rare| rare.nametag.to_string()).unwrap_or_default()
     }
 
     /// Get the entity's custom name, if any.
@@ -438,7 +448,7 @@ impl EntityBase {
     /// Ported from: Java's `Entity.customName` field (there is no direct getter in Java -
     /// callers go through `getDisplayName()`/the `Entity` trait's `display_name()`).
     pub fn custom_name(&self) -> Option<String> {
-        self.state.read().custom_name.as_deref().map(str::to_string)
+        self.state.read().rare.as_ref()?.custom_name.as_deref().map(str::to_string)
     }
 
     /// Whether the custom name (or standard type name fallback) should always be shown.
@@ -454,12 +464,12 @@ impl EntityBase {
 
     /// Get the vehicle this entity is riding (Geyser ID)
     pub fn vehicle(&self) -> Option<u64> {
-        self.state.read().vehicle
+        self.state.read().rare.as_ref()?.vehicle
     }
 
     /// Set the vehicle this entity is riding
     pub fn set_vehicle(&self, vehicle_id: Option<u64>) {
-        self.state.write().vehicle = vehicle_id;
+        self.state.write().change_rare(vehicle_id.is_none(), |rare| rare.vehicle = vehicle_id);
     }
 
     pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
@@ -468,23 +478,23 @@ impl EntityBase {
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
     pub fn leash_holder_bedrock_id(&self) -> i64 {
-        self.leash_holder_bedrock_id.load(Ordering::Acquire)
+        self.state.read().rare.as_ref().and_then(|rare| rare.leash_holder_bedrock_id).unwrap_or(-1)
     }
 
     /// Update this mob's Bedrock leash-holder runtime ID.
     pub fn set_leash_holder_bedrock_id(&self, holder_id: i64) {
-        self.leash_holder_bedrock_id
-            .store(holder_id, Ordering::Release);
+        let holder_id = Some(holder_id).filter(|holder_id| *holder_id != -1);
+        self.state.write().change_rare(holder_id.is_none(), |rare| rare.leash_holder_bedrock_id = holder_id);
     }
 
     /// Get the list of passengers riding this entity (Geyser IDs)
     pub fn passengers(&self) -> Vec<u64> {
-        self.state.read().passengers.to_vec()
+        self.state.read().rare.as_ref().map(|rare| rare.passengers.to_vec()).unwrap_or_default()
     }
 
     /// Set the list of passengers riding this entity
     pub fn set_passengers(&self, passengers: Vec<u64>) {
-        self.state.write().passengers = passengers.into();
+        self.state.write().change_rare(passengers.is_empty(), |rare| rare.passengers = passengers.into());
     }
 
     // Setters
@@ -526,7 +536,7 @@ impl EntityBase {
     }
 
     pub fn set_nametag(&self, nametag: String) {
-        self.state.write().nametag = nametag.into();
+        self.state.write().change_rare(nametag.is_empty(), |rare| rare.nametag = nametag.into());
     }
 
     /// Set the raw custom name value.
@@ -535,7 +545,8 @@ impl EntityBase {
     /// `Entity` trait's `set_custom_name()`, which ports Java's `Entity.setCustomName()` and
     /// calls this internally.
     pub fn set_custom_name_raw(&self, custom_name: Option<String>) {
-        self.state.write().custom_name = custom_name.map(String::into_boxed_str);
+        let custom_name = custom_name.map(String::into_boxed_str);
+        self.state.write().change_rare(custom_name.is_none(), |rare| rare.custom_name = custom_name);
     }
 
     /// Set the raw custom-name-visible flag.
@@ -607,15 +618,15 @@ impl EntityBase {
 
     pub fn offset(&self) -> f32 {
         let state = self.state.read();
-        state.offset_override.unwrap_or(state.offset)
+        state.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(state.offset)
     }
 
     pub fn offset_override(&self) -> Option<f32> {
-        self.state.read().offset_override
+        self.state.read().rare.as_ref()?.offset_override
     }
 
     pub fn set_offset_override(&self, offset: Option<f32>) {
-        self.state.write().offset_override = offset;
+        self.state.write().change_rare(offset.is_none(), |rare| rare.offset_override = offset);
     }
 
     pub fn set_offset(&self, offset: f32) {
