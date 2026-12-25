@@ -60,7 +60,7 @@ impl ItemTranslator {
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
-            tracing::warn!("No item mapping for java_id={}", item.java_id());
+            tracing::debug!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::AIR;
         }
         let mapping = mapping.unwrap();
@@ -1363,7 +1363,6 @@ mod tests {
     }
 
     fn state_of(java_identifier: &str, patch: DataComponents) -> HashMap<String, nbtx::Value> {
-        crate::registry::populator::DataComponentRegistryPopulator::populate();
         let mut components =
             default_components_for_item(java_identifier).cloned().unwrap_or_default();
         patch.apply_patch_to(&mut components);

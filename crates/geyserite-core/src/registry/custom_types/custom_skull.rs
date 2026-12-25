@@ -92,7 +92,7 @@ fn floor_bits(rotation: i32) -> (i32, i32) {
     ((5 + rotation) % 7, (5 + rotation) / 7)
 }
 
-/// The properties as they are written in the keys of `BlockMappings.custom_states`
+/// The properties as `BlockMappings::custom_state_id` finds them
 fn state(a: i32, b: i32) -> String {
     format!("{BITS_A}={a},{BITS_B}={b}")
 }

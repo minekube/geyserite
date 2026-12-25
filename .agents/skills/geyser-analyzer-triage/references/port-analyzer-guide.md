@@ -36,7 +36,7 @@ that is only in the history of a submodule (removed, or newer than the pin) is l
 
 ## Java files without a port
 
-`dependencies.json` lists the files that Standalone reaches and no header names: `readyToPort` if
+`dependencies.json` lists the files that belong to Standalone (all but `OUT_OF_SCOPE`) and no header names: `readyToPort` if
 all their dependencies are ported, `blocked` if not. For each of them:
 
 1. Read the Java file. If its behavior is missing in Rust, port it.
@@ -47,7 +47,7 @@ all their dependencies are ported, `blocked` if not. For each of them:
 ```bash
 jq '.readyToPort | sort_by(-.priority) | .[] | [.javaFile, .priority]' output/dependencies.json
 jq '.notPorted' output/dependencies.json
-jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.inHistory | not)))' output/porting.json
+jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.why == "unknown" or .why == "removed")))' output/porting.json
 ```
 
 ## Comments (`actionable.json`)
@@ -66,7 +66,7 @@ value, or if its comment says what Java does.
 Functions that do nothing, return a constant or only panic. The severity is high for `None`,
 `Ok(())`, empty values, empty bodies and panics, and medium for `false`, `0` and similar. It is low
 for the default body of a trait method, and if the comment of the function says what Java does or
-that there is no Java counterpart.
+that there is no Java counterpart. `todo!` and `unimplemented!` are always high.
 
 Such a comment has to be true: read the Java method first, then write what it does. A comment that
 only makes a finding low is a lie in the code.
@@ -74,8 +74,8 @@ only makes a finding low is a lie in the code.
 ## What `--check` fails on
 
 - comments of severity high or medium, and stubs of severity high
-- `todo!` and `unimplemented!` without a message
+- `todo!` and `unimplemented!`, also with a message
 - Java files without a port or a reason
-- missing headers, headers with a path that no upstream has, files that are never compiled
+- missing headers in the crates that are ports, headers with a path that no upstream has, files that are never compiled
 
 Everything else is in the reports to be looked at.

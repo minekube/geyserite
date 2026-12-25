@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { checkForPortedHeader, findOrphanFiles, findRustOnlyReason, findTestFiles } from "../src/analyzer/header-checker.js";
-import { extractPortedFromHeaders, JavaFiles } from "../ported-from-parser.js";
+import { extractPortedFromHeaders, JavaFiles, readJavaHistory } from "../ported-from-parser.js";
 
 const core = "/repo/crates/geyserite-core";
 const check = (content: string, file = "src/a.rs") => checkForPortedHeader(content, `${core}/${file}`, "/repo");
@@ -11,12 +11,16 @@ describe("checkForPortedHeader", () => {
     expect(check("//! No Java counterpart: Java gets this from Netty.")).toBeNull();
     expect(check("//! No Java counterpart:\nuse a;")).not.toBeNull();
     expect(check("//! Does something")).not.toBeNull();
-    expect(check("\n".repeat(40) + "//! Ported from: org/A.java")).not.toBeNull();
+    expect(check("struct A;\n" + "\n".repeat(40) + "/// Ported from: org/B.java\nstruct B;")).toBeNull();
   });
 
-  test("only checks files of geyserite-core that can have behavior", () => {
-    expect(check("", "src/mod.rs")).toBeNull();
+  test("checks the files of every crate that can have behavior of Java", () => {
+    expect(check("mod a;", "src/mod.rs")).toBeNull();
+    expect(check("#[cfg(test)]\nmod tests { fn a() {} }", "src/mod.rs")).toBeNull();
+    expect(check("fn a() {}", "src/mod.rs")).not.toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/bedrock-protocol-rs/src/a.rs", "/repo")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/geyserite-test-harness/src/a.rs", "/repo")).toBeNull();
   });
 });
 
@@ -94,4 +98,9 @@ test("JavaFiles knows the files that are generated from templates", () => {
   expect(files.resolve("org/math/Vector3i.java")).toBe("org/math/Vector3i.java");
   expect(files.resolve("org/math/Vector3f.java")).toBeNull();
   expect(files.resolve("org/math/GenericMath.java")).toBe("org/math/GenericMath.java");
+});
+
+test("readJavaHistory takes the newest commit that touched a file", () => {
+  const log = ["D\ta/Old.java", "A\tb/Old.java", "", "M\ta/Old.java", "A\ta/Back.java", "D\ta/Back.java"].join("\n");
+  expect(readJavaHistory(log)).toEqual({ existing: ["b/Old.java", "a/Back.java"], removed: ["a/Old.java"] });
 });

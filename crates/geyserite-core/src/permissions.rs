@@ -18,14 +18,6 @@ impl Permissions {
     pub const SERVER_SETTINGS: &'static str = "geyser.settings.server";
 
     /// Get all registered permissions with their defaults
-    ///
-    /// Note: `geyser.settings.gamerules` was removed upstream when the gamerule
-    /// editing UI moved from the general settings form (which never actually
-    /// applied edits - see `crate::util::settings_utils` for why) to a
-    /// dedicated `/geyser gamerule` command backed by new Java protocol
-    /// packets. Porting that replacement is deferred (see that same comment),
-    /// so this permission is removed here too rather than left pointing at a
-    /// feature that no longer exists.
     pub fn all_permissions() -> &'static HashMap<String, TriState> {
         static PERMISSIONS: OnceLock<HashMap<String, TriState>> = OnceLock::new();
         PERMISSIONS.get_or_init(|| {

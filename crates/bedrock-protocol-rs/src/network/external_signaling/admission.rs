@@ -248,7 +248,7 @@ impl AdmissionKeys {
         let bound_to = bound_to(header, &self.audience, remote_ufrag);
         let cipher = Aes256Gcm::new(&key.sealing_key(&self.audience).into());
         let sealed = Payload { msg: sealed, aad: bound_to.as_bytes() };
-        let claims = Claims::read(&cipher.decrypt(Nonce::from_slice(nonce), sealed).ok()?)?;
+        let claims = Claims::read(&cipher.decrypt(&Nonce::try_from(nonce).ok()?, sealed).ok()?)?;
         if claims.expires_at <= now || claims.expires_at - now > MAX_TTL_MILLIS {
             return None;
         }
@@ -300,7 +300,7 @@ pub(super) mod issuing {
             let bound_to = bound_to(&header, audience, remote_ufrag);
             let cipher = Aes256Gcm::new(&self.sealing_key(audience).into());
             let sealed = Payload { msg: plain, aad: bound_to.as_bytes() };
-            let sealed = cipher.encrypt(Nonce::from_slice(&nonce), sealed).unwrap();
+            let sealed = cipher.encrypt(&nonce.into(), sealed).unwrap();
             let ufrag = header + &STANDARD_NO_PAD.encode([&nonce[..], &sealed].concat());
             Credentials { password: self.ice_password(audience, &ufrag), ufrag }
         }

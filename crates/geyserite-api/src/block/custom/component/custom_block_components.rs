@@ -21,8 +21,7 @@ pub trait CustomBlockComponents: Send + Sync {
 
     /// Gets every collision box component (minecraft:collision_box).
     ///
-    /// Bedrock permits up to sixteen boxes. `collision_box` is retained for
-    /// compatibility with callers that only need the first non-empty box.
+    /// Bedrock permits up to sixteen boxes.
     fn collision_boxes(&self) -> &[BoxComponent];
 
     /// Gets the display name component (minecraft:display_name)

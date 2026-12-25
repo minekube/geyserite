@@ -192,7 +192,7 @@ impl PlayerInventory {
         slot + Self::HOTBAR_START
     }
 
-    /// Get the Java inventory ID (always 0 for player)
+    /// The Java inventory ID, which is always 0 for the player, as in Java
     pub fn java_id(&self) -> i32 {
         0
     }

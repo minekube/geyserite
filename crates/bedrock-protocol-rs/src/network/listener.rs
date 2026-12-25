@@ -191,6 +191,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reads_who_sent_a_packet_apart_from_its_id() {
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
+        let client = Client::default();
+        let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, server) = (client.unwrap(), server.unwrap());
+        // Packet 1 of the first player, of the second one, and for the second one
+        let batch = b"\xfe\x02\x01\x07\x03\x81\x08\x08\x03\x81\x20\x09";
+        client.send(Bytes::from_static(batch), Reliability::ReliableOrdered).unwrap();
+        assert_eq!(server.recv().await.unwrap(), [(1, Bytes::from_static(b"\x07")), (1, Bytes::from_static(b"\x08"))]);
+    }
+
+    #[tokio::test]
     async fn measures_how_long_the_way_to_the_client_takes() {
         let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config(0)).await.unwrap();
         let path = slow_path(listener.address(), Duration::from_millis(30)).await;

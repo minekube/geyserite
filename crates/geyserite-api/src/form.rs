@@ -1,6 +1,6 @@
 //! Windows with buttons or fields that a player can fill in
 //!
-//! Java Geyser and its extensions use the library Cumulus for these.
+//! No Java counterpart: Java Geyser and its extensions use the library Cumulus for these.
 
 use std::sync::Arc;
 

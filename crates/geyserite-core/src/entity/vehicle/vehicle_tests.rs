@@ -543,3 +543,37 @@ async fn a_direct_change_to_another_vehicle_leaves_the_old_one() {
         }
     }
 }
+
+/// Otherwise the server says far away from the center of the world that the vehicle moved wrongly
+#[tokio::test]
+async fn a_vehicle_is_exactly_where_the_server_put_it() {
+    use crate::translator::protocol::java::entity_position_sync::JavaEntityPositionSyncTranslator;
+    use crate::translator::protocol::java::move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
+    use crate::translator::PacketTranslator;
+    use geyserite_protocol_java::packets::{ClientboundEntityPositionSyncPacket, SyncedPosition};
+
+    const FAR: [f64; 3] = [1_000_000.3, 64.1, -1_000_000.7];
+    let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 8.5)).await;
+    let feet = || {
+        let bounding_box = session.with_mounted_vehicle(|it| it.component().bounding_box).unwrap();
+        [bounding_box.middle_x(), bounding_box.min_y(), bounding_box.middle_z()]
+    };
+    let [x, y, z] = FAR;
+    JavaMoveVehicleTranslator.translate(&session, ClientboundMoveVehiclePacket { x, y, z, y_rot: 0.0, x_rot: 0.0 });
+    let is_exact = |feet: [f64; 3]| (0..3).all(|i| (feet[i] - FAR[i]).abs() < 1e-9);
+    assert!(is_exact(feet()), "{:?}", feet());
+
+    // Without the stick the server moves the pig
+    session.player_inventory().write().set_item(36, GeyserItemStack::EMPTY);
+    session.sync_client_vehicle_position(pig.geyser_id(), [0.0; 3]);
+    let packet = ClientboundEntityPositionSyncPacket {
+        id: pig.entity_id(),
+        position: SyncedPosition::End(FAR),
+        yaw: 0.0,
+        pitch: 0.0,
+        head_yaw: 0.0,
+        on_ground: true,
+    };
+    JavaEntityPositionSyncTranslator.translate(&session, packet);
+    assert!(is_exact(feet()), "{:?}", feet());
+}

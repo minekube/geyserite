@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use bedrock_protocol_rs::network::nethernet::{NetherNetListener, WebRtcPort};
+use bedrock_protocol_rs::network::nethernet::{AddressSource, NetherNetListener, WebRtcPort};
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -245,7 +245,7 @@ fn admits_nethernet(geyser: &Geyser, attempts: &AtomicU32, connection: &Connecti
     let Some((signaled, reported)) = connection.nethernet_addresses() else {
         return false; // Not a NetherNet connection
     };
-    if signaled.address != reported.address {
+    if signaled.source != AddressSource::Unknown && signaled.address != reported.address {
         let privacy_policy = geyser.privacy_policy();
         let address = privacy_policy.address(signaled.address);
         let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
@@ -276,7 +276,8 @@ impl Accepting {
                     if listener.admits(self.geyser, &self.attempts, &connection) {
                         init_session(self.geyser, connection, &self.outcomes);
                     } else {
-                        connection.close().await;
+                        // This takes a moment over NetherNet, and others want to join
+                        tokio::spawn(async move { connection.close().await });
                     }
                 }
                 Err(ConnectionError::Closed) => {
@@ -354,8 +355,9 @@ mod tests {
     /// Holds a port that built-in signaling needs. Its number is free for the UDP socket of the players.
     fn take_signaling_port() -> std::net::TcpListener {
         loop {
-            let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            if std::net::UdpSocket::bind(taken.local_addr().unwrap()).is_ok() {
+            // One that was free for UDP just now is not given out again right away
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            if let Ok(taken) = std::net::TcpListener::bind(udp.local_addr().unwrap()) {
                 return taken;
             }
         }

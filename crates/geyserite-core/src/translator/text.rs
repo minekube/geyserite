@@ -105,11 +105,9 @@ pub fn convert_nbt_message(tag: Option<&nbtx::Value>, locale: &str) -> Result<St
 ///
 /// Ported from: `MessageTranslator.convertLenientNbtMessage(Object, String)`
 pub fn convert_lenient_nbt_message(tag: Option<&nbtx::Value>, locale: &str) -> String {
-    // `String.isBlank` doesn't know the spaces that don't break
-    let is_blank = |c| is_java_space(c) && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}');
     match tag {
         None => String::new(),
-        Some(nbtx::Value::String(text)) if text.chars().all(is_blank) => text.clone(),
+        Some(nbtx::Value::String(text)) if text.chars().all(is_java_whitespace) => text.clone(),
         Some(nbtx::Value::List(list)) if list.is_empty() => String::new(),
         tag => convert_nbt_message(tag, locale).unwrap_or_else(|error| {
             tracing::debug!("Failed to translate a message in NBT: {error}");
@@ -165,6 +163,11 @@ impl TextTranslator for LocaleTranslator<'_> {
 /// Whether Java counts a character as a whitespace or space
 fn is_java_space(c: char) -> bool {
     matches!(c, '\u{1c}'..='\u{1f}') || c.is_whitespace() && c != '\u{85}'
+}
+
+/// Whether Java counts a character as a whitespace, which the spaces that don't break aren't
+fn is_java_whitespace(c: char) -> bool {
+    is_java_space(c) && !matches!(c, '\u{a0}' | '\u{2007}' | '\u{202f}')
 }
 
 /// Whether a text is empty or has only whitespaces and spaces, also those that don't break.
@@ -469,13 +472,6 @@ pub(crate) fn is_named_color(color: &str) -> bool {
     }
 }
 
-/// Converts a Java message like [`convert_message`] for item tooltips, where it's gray.
-///
-/// Ported from: `MessageTranslator.convertMessageForTooltip(Component, String)`
-pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
-    format!("{RESET}{}{}", chat_color::GRAY, convert_message_raw(message, locale))
-}
-
 /// The text of a message that is either a component in JSON or a text in the legacy format.
 ///
 /// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
@@ -657,7 +653,7 @@ pub fn normalize_space(string: &str) -> String {
     let mut start_whitespaces = true;
 
     for c in string.chars() {
-        let is_whitespace = c.is_whitespace();
+        let is_whitespace = is_java_whitespace(c);
         if is_whitespace {
             if whitespace_count == 0 && !start_whitespaces {
                 result.push(' ');
@@ -684,7 +680,7 @@ pub fn normalize_space(string: &str) -> String {
         result.pop();
     }
 
-    result.trim().to_string()
+    result.trim_matches(|c| c <= ' ').to_string()
 }
 
 /// Whether a message is longer than Java allows, which the player is told.
@@ -773,6 +769,7 @@ mod tests {
         assert_eq!(normalize_space("   "), "");
         assert_eq!(normalize_space(""), "");
         assert_eq!(normalize_space("Hello\u{00A0}World"), "Hello World");
+        assert_eq!(normalize_space("a\u{a0}\u{a0} b\u{a0}"), "a   b");
         assert_eq!(normalize_space("  \t  Hello  \n  World  \t  "), "Hello World");
     }
 
