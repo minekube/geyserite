@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/network
 //!
 //! This module contains:
+//! - `api`: lets extensions handle and send plugin messages and packets
 //! - `server`: GeyserServer - accepts Bedrock connections over NetherNet, and RakNet if configured
 //! - `raknet_server`: the RakNet listener as configured
 //! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
@@ -24,6 +25,7 @@
 //! - `connection_handler`: ConnectionHandler - spawns session tasks for new connections
 //! - `bedrock_listener`: BedrockListener - listener configuration trait
 
+pub mod api;
 pub mod bedrock_listener;
 mod bedrock_login;
 mod bedrock_ping_handler;

@@ -1,8 +1,12 @@
 //! What the client gets if the player changes the world, dies, or if the weather changes
 
+use std::sync::Arc;
+
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, VarIntRead};
 use bytes::Bytes;
+use geyserite_api::network::message::{ByteBufMessageBuffer, HandlerState, Message};
+use geyserite_api::{BoxError, DefineNetworkChannelsState, NetworkChannel};
 use geyserite_protocol_java::packets::clientbound::{
     BlockPos, ClientboundGameEventPacket, ClientboundLoginPacket, ClientboundRespawnPacket, GlobalPos,
     PlayerSpawnInfo,
@@ -14,6 +18,7 @@ use super::{JavaGameEventTranslator, JavaLoginTranslator, JavaRespawnTranslator}
 use crate::entity::{EntityFlag, Vec3f};
 use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
 use crate::level::JavaDimension;
+use crate::network::api::define_event;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -159,10 +164,22 @@ async fn the_compass_points_to_the_last_death() {
     assert_eq!(value(entity_data_id::PLAYER_HAS_DIED), Some(EntityDataValue::Byte(1)));
 }
 
+/// A plugin message of an extension
+struct Text;
+
+impl Message for Text {
+    fn encode(&self, _: &mut ByteBufMessageBuffer) -> Result<(), BoxError> {
+        Ok(())
+    }
+}
+
 #[tokio::test]
 async fn another_server_clears_the_world_of_the_previous_one() {
-    let session = session().await;
+    let session = Arc::new(session().await);
     session.set_sent_spawn_packet(true);
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    let channel = NetworkChannel::of::<Text>("extension", "channel").unwrap();
+    event.define(&channel, |_| Ok(Text)).clientbound(|_| Ok(HandlerState::Unhandled)).register().unwrap();
     let packet = ClientboundLoginPacket {
         entity_id: 42,
         is_hardcore: false,
@@ -188,7 +205,10 @@ async fn another_server_clears_the_world_of_the_previous_one() {
     let messages = session.sent_java_packets.lock();
     let messages: Vec<_> =
         messages.iter().filter(|it| it.0 == ServerboundCustomPayloadPacket::PACKET_ID).collect();
-    assert_eq!(messages, [&(ServerboundCustomPayloadPacket::PACKET_ID, register.into())]);
+    // ... and which plugin messages extensions want
+    let extension = [&[18], &b"minecraft:registerextension:channel"[..]].concat();
+    let messages: Vec<_> = messages.iter().map(|(_, data)| &data[..]).collect();
+    assert_eq!(messages, [register, extension]);
 
     assert_eq!(changed_dimensions(&packets), [DEFAULT_NETHER_ID, OVERWORLD_ID]);
     let game_types = all::<SetPlayerGameTypePacket>(&packets, SetPlayerGameTypePacket::PACKET_ID);

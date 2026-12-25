@@ -8,6 +8,7 @@ use geyserite_api::AuthType;
 
 use crate::erosion::{self, packet::PLUGIN_MESSAGE};
 use crate::geyser::Geyser;
+use crate::network::api::log_failure;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -37,7 +38,16 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
         // Nobody but Floodgate is trusted with these channels
         if Geyser::current_config().remote.auth_type == AuthType::Floodgate {
             handle_floodgate_message(session, &packet.channel, &packet.data);
+        } else {
+            handle_network_channels(session, &packet.channel, &packet.data);
         }
+    }
+}
+
+/// Hands the message to extensions that registered the channel
+fn handle_network_channels(session: &GeyserSession, channel: &str, data: &[u8]) {
+    if let Err(error) = session.network().handle_custom_payload(channel, data) {
+        log_failure(&error);
     }
 }
 
@@ -80,7 +90,7 @@ fn handle_floodgate_message(session: &GeyserSession, channel: &str, data: &[u8])
             }
             session.send_packet(&UnknownPacket::with_payload(u32::from(id), payload.to_vec()));
         }
-        _ => {}
+        _ => handle_network_channels(session, channel, data),
     }
 }
 

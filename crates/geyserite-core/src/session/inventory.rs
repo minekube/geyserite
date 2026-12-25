@@ -357,22 +357,9 @@ impl GeyserSession {
     }
 
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        let downstream = self.downstream.read();
-        let Some(downstream) = downstream.as_ref() else {
-            #[cfg(test)]
-            {
-                let mut buf = BytesMut::new();
-                encode(&mut buf);
-                self.sent_java_packets.lock().push((packet_id, buf.freeze()));
-            }
-            tracing::debug!("Not sending packet {packet_id:#x}: there is no connection to a server");
-            return;
-        };
         let mut buf = BytesMut::new();
         encode(&mut buf);
-        if let Err(error) = downstream.send_packet(&RawPacket::new(packet_id, buf.freeze())) {
-            tracing::warn!("Failed to send packet {packet_id:#x} to the Java server: {error}");
-        }
+        self.send_raw_java(RawPacket::new(packet_id, buf.freeze()));
     }
 
     /// The state of the connection to the Java server, `None` without one

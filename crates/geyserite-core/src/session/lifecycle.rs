@@ -8,7 +8,10 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
-use geyserite_api::{EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use geyserite_api::{
+    DefineNetworkChannelsState, EventBus, GeyserConnection, Network, RemoteServer, SessionDisconnectEvent,
+    SessionLoginEvent,
+};
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -16,6 +19,7 @@ use super::pending_auth::AuthenticationTask;
 use super::{geyser_session_adapter, session_disconnect_listener, GeyserSession};
 use crate::auth::microsoft::{JavaAuthManager, MicrosoftAuthError};
 use crate::geyser::Geyser;
+use crate::network::api::define_network_channels;
 use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::{convert_component_to_plain_text, convert_message};
@@ -39,6 +43,10 @@ pub struct SessionConnection {
 impl SessionConnection {
     pub fn new(session: Arc<GeyserSession>) -> Self {
         Self { xuid: session.xuid(), name: session.bedrock_username(), session }
+    }
+
+    pub(crate) fn session(&self) -> &GeyserSession {
+        &self.session
     }
 }
 
@@ -69,6 +77,10 @@ impl GeyserConnection for SessionConnection {
 
     fn send_message(&self, message: &str) {
         self.session.send_message(message);
+    }
+
+    fn network(&self) -> &dyn Network {
+        self
     }
 }
 
@@ -228,6 +240,7 @@ impl GeyserSession {
             self.disconnect(event.disconnect_reason().unwrap_or("disconnect.disconnected"));
             return;
         }
+        define_network_channels(&session, DefineNetworkChannelsState::Authenticated);
         *self.cookies.write() = event.cookies().clone();
         *self.remote_server.write() = event.remote_server().clone();
 
