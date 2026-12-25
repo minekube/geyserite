@@ -20,6 +20,7 @@ pub mod item_stack;
 pub mod player_inventory;
 pub mod potion;
 pub mod recipe;
+pub mod recipe_cache;
 pub mod recipe_util;
 pub mod slot;
 pub mod trim_recipe;
@@ -41,7 +42,8 @@ pub use player_inventory::PlayerInventory;
 pub use potion::Potion;
 pub use recipe::{
     FurnaceRecipeType, GeyserShapedRecipe, GeyserShapelessRecipe,
-    GeyserSmithingRecipe, GeyserStonecutterData, RecipeCache, RecipeData,
+    GeyserSmithingRecipe, GeyserStonecutterData, RecipeData,
     SlotDisplay,
 };
+pub use recipe_cache::RecipeCache;
 pub use slot::{BedrockContainerSlot, ContainerSlotType, SlotType};

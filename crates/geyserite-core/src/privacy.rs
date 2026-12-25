@@ -2,13 +2,18 @@
 //!
 //! No Java counterpart: Geyser has just the setting `log-player-ip-addresses`.
 
-use std::fmt;
+use std::backtrace::{Backtrace, BacktraceStatus};
+use std::fmt::{self, Write as _};
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::panic;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use once_cell::sync::OnceCell;
+
+use crate::panic_output::PanicOutput;
+use crate::text::Limited;
 
 /// The intentionally non-identifying replacement for a player's sensitive detail.
 pub(crate) const WITHHELD: &str = "<player details withheld>";
@@ -59,18 +64,31 @@ pub(crate) fn install_panic_hook(policy: Arc<PrivacyPolicy>) {
     static PANIC_POLICY: OnceCell<Arc<PrivacyPolicy>> = OnceCell::new();
 
     if PANIC_POLICY.set(policy).is_ok() {
-        let previous = panic::take_hook();
+        let output = PanicOutput::start(|text| {
+            // Nobody is there to read it if this fails
+            let _ = writeln!(std::io::stderr(), "{text}");
+        });
         panic::set_hook(Box::new(move |panic_info| {
             let policy = PANIC_POLICY
                 .get()
                 .expect("panic policy is installed before hook execution");
-            if policy.allows_player_details() {
-                previous(panic_info);
+            let mut text = Limited::default();
+            // Writing to it cannot fail
+            let _ = if policy.allows_player_details() {
+                let thread = std::thread::current();
+                write!(text, "Thread '{}' {panic_info}", thread.name().unwrap_or("?"))
             } else {
-                // Panic payloads and locations can contain untrusted packet data, including
-                // player addresses and identities. Keep this deliberately bounded.
-                eprintln!("Geyserite task panicked; player details withheld");
+                // The message can have data of players in it, the place in the source never does
+                let place = panic_info.location().map(|place| format!(" at {place}")).unwrap_or_default();
+                write!(text, "Geyserite task panicked{place}; player details withheld")
+            };
+            let mut text = text.finish();
+            // Only if RUST_BACKTRACE asks for it. It has no data of players in it.
+            let backtrace = Backtrace::capture();
+            if backtrace.status() == BacktraceStatus::Captured {
+                let _ = write!(text, "\n{backtrace}");
             }
+            output.print(text);
         }));
     }
 }
@@ -193,7 +211,7 @@ impl fmt::Display for RuntimePlayerAddress {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{self, Write};
     use std::process::Command;
@@ -226,6 +244,11 @@ mod tests {
     }
 
     fn capture_log(policy: &Arc<PrivacyPolicy>, emit: impl FnOnce(&Arc<PrivacyPolicy>)) -> String {
+        logged(|| emit(policy))
+    }
+
+    /// Everything that is logged in the meantime
+    pub(crate) fn logged(emit: impl FnOnce()) -> String {
         let output = Arc::new(Mutex::new(Vec::new()));
         let subscriber = tracing_subscriber::fmt()
             .with_ansi(false)
@@ -234,7 +257,7 @@ mod tests {
             .with_writer(LogBuffer(Arc::clone(&output)))
             .finish();
 
-        tracing::subscriber::with_default(subscriber, || emit(policy));
+        tracing::subscriber::with_default(subscriber, emit);
 
         let bytes = output.lock().expect("log buffer lock").clone();
         String::from_utf8(bytes).expect("tracing output is UTF-8")
@@ -717,6 +740,7 @@ mod tests {
     fn panic_hook_redacts_child_stderr() {
         let stderr = panic_child_stderr("disabled");
 
+        assert!(stderr.contains("Geyserite task panicked at crates/geyserite-core/src/privacy.rs:"), "{stderr}");
         assert!(stderr.contains("player details withheld"));
         assert!(!stderr.contains("203.0.113.42"));
         assert!(!stderr.contains("2533274791234567"));
@@ -730,5 +754,29 @@ mod tests {
         assert!(stderr.contains("203.0.113.42:19132"));
         assert!(stderr.contains("2533274791234567"));
         assert!(stderr.contains("Alex"));
+        assert!(stderr.contains("' panicked at crates/geyserite-core/src/privacy.rs:"), "{stderr}");
+    }
+
+    /// Whoever started the program may be gone
+    #[cfg(unix)]
+    #[test]
+    fn a_panic_without_a_reader_does_not_end_the_program() {
+        if std::env::var_os("GEYSERITE_PANIC_WITHOUT_READER").is_some() {
+            install_panic_hook(Arc::new(PrivacyPolicy::new(true)));
+            for _ in 0..2 {
+                std::thread::spawn(|| panic!("on purpose")).join().unwrap_err();
+            }
+            std::process::exit(7);
+        }
+        let (reader, writer) = std::os::unix::net::UnixStream::pair().unwrap();
+        drop(reader);
+        let status = Command::new(std::env::current_exe().unwrap())
+            .args(["privacy::tests::a_panic_without_a_reader_does_not_end_the_program", "--exact", "--nocapture"])
+            .env("GEYSERITE_PANIC_WITHOUT_READER", "1")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::os::fd::OwnedFd::from(writer))
+            .status()
+            .unwrap();
+        assert_eq!(status.code(), Some(7), "{status}");
     }
 }

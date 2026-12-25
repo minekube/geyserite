@@ -293,7 +293,9 @@ impl ServerboundPunchPacket {
 }
 
 impl MinecraftPacket for ServerboundPunchPacket {
-    fn serialize(&self, _: &mut BytesMut) {}
+    fn serialize(&self, _: &mut BytesMut) {
+        // The packet has no fields in Java
+    }
 
     fn deserialize(_: &mut Bytes) -> Result<Self> {
         Ok(Self)

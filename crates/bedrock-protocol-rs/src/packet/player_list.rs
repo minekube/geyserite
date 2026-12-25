@@ -67,6 +67,33 @@ impl PlayerListPacket {
     }
 }
 
+/// Writes the body of a packet that adds these entries, which only have to exist one at a time.
+/// They hold the pixels of a skin, so many of them need a lot of memory.
+pub fn write_added_entries<E: std::borrow::Borrow<PlayerListEntry>>(
+    entries: impl ExactSizeIterator<Item = E>,
+    buf: &mut BytesMut,
+    version: i32,
+) -> ProtocolResult<()> {
+    if version >= 2168 {
+        buf.write_unsigned_var_int(entries.len() as u32);
+        for entry in entries {
+            buf.write_unsigned_var_int(1);
+            buf.put_u8(ADD);
+            entry.borrow().write(buf, version)?;
+        }
+        return Ok(());
+    }
+    buf.put_u8(ADD);
+    buf.write_unsigned_var_int(entries.len() as u32);
+    let mut trusted = Vec::with_capacity(entries.len());
+    for entry in entries {
+        entry.borrow().write(buf, version)?;
+        trusted.push(entry.borrow().trusted_skin);
+    }
+    trusted.into_iter().for_each(|trusted| buf.write_bool(trusted));
+    Ok(())
+}
+
 const ADD: u8 = 0;
 const REMOVE: u8 = 1;
 
@@ -76,27 +103,13 @@ impl VersionedPacket for PlayerListPacket {
     }
 
     fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 2168 {
-            return match &self.action {
-                PlayerListAction::Add(entries) => write_list(buf, entries, |buf, entry| {
-                    buf.write_unsigned_var_int(1);
-                    buf.put_u8(ADD);
-                    entry.write(buf, version)
-                }),
-                PlayerListAction::Remove(uuids) => write_list(buf, uuids, |buf, uuid| {
-                    buf.write_unsigned_var_int(0);
-                    buf.put_u8(REMOVE);
-                    uuid.write(buf, version)
-                }),
-            };
-        }
         match &self.action {
-            PlayerListAction::Add(entries) => {
-                buf.put_u8(ADD);
-                entries.write(buf, version)?;
-                entries.iter().for_each(|entry| buf.write_bool(entry.trusted_skin));
-                Ok(())
-            }
+            PlayerListAction::Add(entries) => write_added_entries(entries.iter(), buf, version),
+            PlayerListAction::Remove(uuids) if version >= 2168 => write_list(buf, uuids, |buf, uuid| {
+                buf.write_unsigned_var_int(0);
+                buf.put_u8(REMOVE);
+                uuid.write(buf, version)
+            }),
             PlayerListAction::Remove(uuids) => {
                 buf.put_u8(REMOVE);
                 uuids.write(buf, version)

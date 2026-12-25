@@ -12,7 +12,7 @@ use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
 use geyserite_protocol_java::packet::{read_string, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
+    ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
     ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
     ClientboundStartConfigurationPacket, ClientboundTransferPacket,
 };
@@ -370,11 +370,14 @@ static LAST_OF_GAME: LazyLock<[Option<i32>; 3]> = LazyLock::new(|| {
     ]
 });
 
-static OF_THE_CONNECTION: LazyLock<[Option<i32>; 4]> = LazyLock::new(|| {
+/// Java also answers a batch of chunks at once. Here that waits until the chunks were handled, as the
+/// server then sends the next ones, and all of them would wait in memory.
+///
+/// Ported from: `MinecraftPacket.shouldRunOnGameThread` of MCProtocolLib
+static OF_THE_CONNECTION: LazyLock<[Option<i32>; 3]> = LazyLock::new(|| {
     [
         game_id::<ClientboundKeepAlivePacket>(),
         game_id::<ClientboundChunkBatchStartPacket>(),
-        game_id::<ClientboundChunkBatchFinishedPacket>(),
         game_id::<ClientboundLowDiskSpaceWarningPacket>(),
     ]
 });
@@ -439,6 +442,7 @@ mod tests {
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
     };
     use geyserite_protocol_java::codec::PacketCodec;
+    use geyserite_protocol_java::packets::clientbound::ClientboundChunkBatchFinishedPacket;
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -706,6 +710,24 @@ mod tests {
         server.left().await;
         ended(&session).await;
         assert_eq!(kick_message(&session), "Enough");
+    }
+
+    #[tokio::test]
+    async fn the_next_chunks_come_after_these_are_handled() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        session.start_event_loop();
+        let game = Arc::new(JavaPacketHandler::new(session.clone()));
+        let batch_finished = RawPacket::new(game_id::<ClientboundChunkBatchFinishedPacket>().unwrap(), vec![1].into());
+        // It has to wait, as there is only one thread
+        session.execute_in_event_loop(|session| {
+            assert!(session.sent_java_packets.lock().is_empty());
+            session.set_world_name("a chunk".into());
+        });
+        handle_game_packet(&session, &game, batch_finished).await;
+        assert!(session.sent_java_packets.lock().is_empty());
+        session.wait_for_event_loop().await;
+        assert_eq!(session.world_name(), "a chunk");
+        assert_eq!(session.sent_java_packets.lock().len(), 1);
     }
 
     #[tokio::test]

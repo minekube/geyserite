@@ -105,10 +105,7 @@ impl SessionSkinApplyEvent {
             r#"{{"geometry" :{{"default" :"{}"}}}}"#,
             geometry_name
         );
-        self.skin_data.geometry = SkinGeometry {
-            geometry_name: geometry_json,
-            geometry_data: geometry_data.to_string(),
-        };
+        self.skin_data.geometry = SkinGeometry::new(geometry_json, geometry_data);
     }
 }
 

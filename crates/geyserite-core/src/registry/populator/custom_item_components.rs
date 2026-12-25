@@ -9,7 +9,7 @@ use geyserite_api::{
     OffsetXYZ, OldCustomItem,
 };
 use geyserite_protocol_java::data::component::{
-    AttackRange, Consumable, EquipmentSlot, Equippable, KineticWeaponCondition,
+    AttackRange, EquipmentSlot, Equippable, KineticWeaponCondition,
 };
 use geyserite_protocol_java::data::{
     AttributeModifierOperation, AttributeType, DataComponentType, DataComponentValue,
@@ -292,7 +292,7 @@ impl CustomItemContext<'_> {
 
         // Tridents need it for their animation in third person
         let consume = match component!(self, Consumable) {
-            Some(Consumable { consume_seconds, animation, .. }) => Some((*consume_seconds, *animation)),
+            Some(consumable) => Some((consumable.consume_seconds, consumable.animation)),
             None if vanilla == "minecraft:trident" => Some((DEFAULT_ITEM_USE_DURATION, TRIDENT)),
             None => None,
         };

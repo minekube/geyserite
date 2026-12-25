@@ -28,8 +28,11 @@ pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod memory;
+#[cfg(test)]
+mod memory_tests;
 pub mod network;
 pub mod pack;
+mod panic_output;
 pub mod permissions;
 pub mod ping;
 pub(crate) mod privacy;

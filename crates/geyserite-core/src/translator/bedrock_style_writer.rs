@@ -6,7 +6,7 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/text/BedrockStyleWriter.java
 
-use serde_json::{Map, Value};
+use super::component_node::{Fields, Node};
 
 use super::component::{decoration, Output, DECORATIONS};
 use super::text::{color_to_code, COLOR_ESCAPE, RESET};
@@ -147,9 +147,9 @@ impl BedrockStyleWriter {
 }
 
 impl Output for BedrockStyleWriter {
-    fn push_style(&mut self, component: &Map<String, Value>) {
+    fn push_style(&mut self, component: &Fields) {
         let mut style = self.styles.last().copied().unwrap_or_default();
-        let color = component.get("color").and_then(Value::as_str).and_then(color_to_code);
+        let color = component.get("color").and_then(Node::as_str).and_then(color_to_code);
         style.color = color.or(style.color);
         for (key, active) in
             [("obfuscated", &mut style.obfuscated), ("bold", &mut style.bold), ("italic", &mut style.italic)]
@@ -195,6 +195,8 @@ impl Output for BedrockStyleWriter {
 /// Ported from: `BedrockStyleWriterTest`
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
     use crate::translator::text::convert_message_after_client_style;
 

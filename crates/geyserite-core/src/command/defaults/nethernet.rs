@@ -78,6 +78,9 @@ fn execute(context: &CommandContext) {
         },
         "diagnostics" => match external.client() {
             Some(client) => {
+                if let Some(diagnostics) = client.diagnostics() {
+                    source.send_message(&diagnostics.to_string());
+                }
                 source.send_message(&json!({ "droppedGameOutcomeEvents": external.dropped_outcomes() }).to_string());
                 let source = source.clone();
                 tokio::spawn(async move {

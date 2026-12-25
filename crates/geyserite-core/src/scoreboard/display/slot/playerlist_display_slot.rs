@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::ScoreInfo;
 
 use super::display_slot::SlotContext;
-use crate::entity::PlayerEntity;
+use crate::entity::PlayerListing;
 use crate::scoreboard::display::score::PlayerlistDisplayScore;
 use crate::scoreboard::{Ids, ScoreReference, UpdateType};
 use crate::session::GeyserSession;
@@ -25,9 +25,9 @@ impl PlayerlistDisplaySlot {
         let mut slot = Self::default();
         let session = context.session;
         slot.player_registered(context, &session.username(), session.player_entity().geyser_id());
-        let players = session.entity_cache().read().all_player_entities();
+        let players = session.entity_cache().read().all_players();
         for player in players {
-            slot.player_registered(context, &player.username().unwrap_or_default(), player.geyser_id());
+            slot.player_registered(context, player.username().unwrap_or_default(), player.geyser_id());
         }
         slot
     }
@@ -73,9 +73,9 @@ impl PlayerlistDisplaySlot {
 
     pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>, ids: &mut Ids) {
         // Names don't have to be unique
-        let players = session.entity_cache().read().get_players_by_name(reference.name());
+        let players = session.entity_cache().read().player_ids_by_name(reference.name());
         let own_id = (session.username() == reference.name()).then(|| session.player_entity().geyser_id());
-        for id in players.iter().map(|player| player.geyser_id()).chain(own_id) {
+        for id in players.into_iter().chain(own_id) {
             self.scores.insert(id, PlayerlistDisplayScore::new(ids.next_display(), id, reference.clone()));
         }
     }
@@ -87,7 +87,7 @@ impl PlayerlistDisplaySlot {
         }
     }
 
-    pub fn player_removed(&mut self, player: &PlayerEntity) {
+    pub fn player_removed(&mut self, player: &PlayerListing) {
         self.removed_scores.extend(self.scores.remove(&player.geyser_id()));
     }
 }

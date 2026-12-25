@@ -1,6 +1,7 @@
 //! Upstream packet handler - handles packets from Bedrock clients
 //!
 //! Ported from: org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/LoggingPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
 //!
 //! Everything after the login: first the resource packs, then the packets of the game.

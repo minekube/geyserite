@@ -16,7 +16,7 @@ use geyserite_protocol_java::packets::clientbound::{
 
 use super::display::slot::{DisplaySlot, SlotContext, SlotHandle};
 use super::{Objective, Team};
-use crate::entity::{Entity, PlayerEntity};
+use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 
@@ -49,9 +49,9 @@ pub struct Scoreboard {
     objective_slots: BTreeMap<ScoreboardPosition, DisplaySlot>,
     /// Slots that Bedrock still displays, but that have to go with the next update
     removed_slots: Vec<SlotHandle>,
-    teams: BTreeMap<String, Arc<Team>>,
+    teams: BTreeMap<Box<str>, Arc<Team>>,
     /// A name is in one team at a time, whatever the teams themselves were told last
-    pub(super) player_to_team: HashMap<String, Arc<Team>>,
+    pub(super) player_to_team: HashMap<Arc<str>, Arc<Team>>,
     last_sidebar_color: Option<TeamColor>,
     last_sidebar_id: Option<String>,
 }
@@ -185,7 +185,7 @@ impl Scoreboard {
             return false;
         }
         let team = Team::register(self, session, players, prefix, suffix, visibility, color);
-        self.teams.insert(name.to_string(), team);
+        self.teams.insert(name.into(), team);
 
         // The client accepts this even if it doesn't know the enum
         if Geyser::try_instance().is_none_or(|geyser| geyser.config().advanced.add_team_suggestions) {
@@ -215,7 +215,7 @@ impl Scoreboard {
     }
 
     pub fn team_names(&self) -> Vec<String> {
-        self.teams.keys().cloned().collect()
+        self.teams.keys().map(|name| name.to_string()).collect()
     }
 
     /// Tells the sidebars that these names moved to another team.
@@ -291,7 +291,17 @@ impl Scoreboard {
     }
 
     /// A player was added to the player list. They don't have to be spawned.
-    pub fn player_registered(&mut self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+    pub fn player_registered(&mut self, session: &GeyserSession, player: &PlayerListing) {
+        self.for_slots(session, |slot, context| slot.player_registered(context, player));
+    }
+
+    /// A player of the player list is about to be spawned for the first time. Only now there is a
+    /// name for a text to be below of.
+    pub fn player_entity_created(&mut self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
+        self.for_slots(session, |slot, context| slot.player_entity_created(context, player));
+    }
+
+    fn for_slots(&mut self, session: &GeyserSession, action: impl Fn(&mut DisplaySlot, &mut SlotContext)) {
         for slot in self.objective_slots.values_mut() {
             let Some(objective) = self.objectives.get(slot.objective()) else { continue };
             let mut context = SlotContext {
@@ -300,11 +310,11 @@ impl Scoreboard {
                 ids: &mut self.ids,
                 player_to_team: &self.player_to_team,
             };
-            slot.player_registered(&mut context, player);
+            action(slot, &mut context);
         }
     }
 
-    pub fn player_removed(&mut self, player: &PlayerEntity) {
+    pub fn player_removed(&mut self, player: &PlayerListing) {
         for slot in self.objective_slots.values_mut() {
             slot.player_removed(player);
         }
