@@ -285,3 +285,18 @@ fn wrong_lengths_are_read_like_in_java() {
         assert!(read(&[array, 0xFE, 0xFF, 0xFF, 0xFF, 0x0F]).is_err());
     }
 }
+
+#[test]
+fn nesting_ends_before_the_stack_does() {
+    let nested = |depth: usize| {
+        let mut bytes = [10, 0].repeat(depth);
+        bytes.extend(vec![0; depth]);
+        from_net_bytes::<Value, _>(&mut bytes.as_slice())
+    };
+    assert!(nested(512).is_ok());
+    assert!(nested(513).is_err());
+    assert!(nested(1_000_000).is_err());
+
+    let lists = [&[10, 0, 9, 0][..], &[9, 2].repeat(1_000_000)].concat();
+    assert!(from_net_bytes::<Value, _>(&mut lists.as_slice()).is_err());
+}

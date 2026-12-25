@@ -582,3 +582,58 @@ async fn refuses_settings_that_leave_players_outside() {
     .await;
     assert!(refused.contains("own media endpoint"), "{refused}");
 }
+
+/// These run where every player's datagrams arrive, so a panic would end the game of all of them
+#[test]
+fn no_datagram_or_offer_panics() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+    use str0m::ice::StunMessage;
+    use str0m::IceCreds;
+
+    let creds = |ufrag: usize| IceCreds { ufrag: "a".repeat(ufrag), pass: "password".to_owned() };
+    let (_, _, names) = super::names::LongNames::shorten(creds(200), creds(20));
+    let names = names.unwrap();
+    let offer = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-ufrag:abcd\r\na=ice-pwd:secret\r\n\
+                 a=fingerprint:sha-256 AB:CD\r\na=setup:actpass\r\na=candidate:1 1 UDP 5 192.0.2.1 5000 typ relay\r\n";
+    let mut random = StdRng::seed_from_u64(1);
+    for round in 0..200_000 {
+        // A binding request or its answer, with attributes whose lengths can be wrong
+        let mut message = vec![random.gen_range(0..2), if random.gen() { 1 } else { random.gen() }, 0, 0, 0x21, 0x12, 0xA4, 0x42];
+        message.extend(random.gen::<[u8; 12]>());
+        for _ in 0..random.gen_range(0..5) {
+            let kinds = [0x0001, 0x0006, 0x0008, 0x0009, 0x0020, 0x0024, 0x0025, 0x8028, 0x8029, 0x802A, random.gen::<u16>()];
+            let kind = kinds[random.gen_range(0..kinds.len())];
+            let length = random.gen_range(0..32u16);
+            message.extend(kind.to_be_bytes());
+            message.extend(if random.gen_ratio(1, 10) { random.gen::<u16>() } else { length }.to_be_bytes());
+            message.extend((0..length.next_multiple_of(4)).map(|_| random.gen::<u8>()));
+        }
+        let length = (message.len() - 20) as u16;
+        message[2..4].copy_from_slice(&length.to_be_bytes());
+        message.truncate(if random.gen_ratio(1, 10) { random.gen_range(0..=message.len()) } else { message.len() });
+        if let Ok(parsed) = StunMessage::parse(&message) {
+            parsed.is_binding_request();
+            parsed.split_username();
+        }
+        names.arriving(&message);
+        names.leaving(&message);
+        super::stun::message::answered(&message);
+        super::stun::message::mapped(&message);
+
+        if round % 10 == 0 {
+            let mut broken = offer.as_bytes().to_vec();
+            for _ in 0..random.gen_range(1..5) {
+                let index = random.gen_range(0..broken.len());
+                broken[index] = random.gen_range(b' '..=b'~');
+            }
+            let broken = String::from_utf8(broken).unwrap();
+            if let Ok(offer) = super::sdp::Offer::parse(&broken) {
+                offer.candidates.iter().for_each(|candidate| _ = str0m::Candidate::from_sdp_string(candidate));
+            }
+            let from = "192.0.2.1".parse().unwrap();
+            super::sdp::inferred_peer_candidates(&broken, from);
+            super::sdp::with_added_endpoints(&broken, &["192.0.2.2:1".parse().unwrap()]);
+            super::sdp::has_routable_host_candidate(&broken);
+        }
+    }
+}

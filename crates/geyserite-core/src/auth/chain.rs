@@ -253,7 +253,7 @@ fn split_connection_request(data: &str) -> Result<(String, String), AuthError> {
     let mut escape_next = false;
     let mut json_end = 0;
 
-    for (i, ch) in data.chars().enumerate() {
+    for (i, ch) in data.char_indices() {
         if escape_next {
             escape_next = false;
             continue;
@@ -710,6 +710,12 @@ fn parse_ec_public_key(key_b64: &str) -> Result<p384::PublicKey, AuthError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_is_not_ascii_splits_a_login_too() {
+        let split = split_connection_request(r#"{"name":"äöü"}jwt"#).unwrap();
+        assert_eq!(split, (r#"{"name":"äöü"}"#.to_owned(), "jwt".to_owned()));
+    }
 
     fn public_key_b64(key: &SigningKey) -> String {
         let public = p384::PublicKey::from_sec1_bytes(

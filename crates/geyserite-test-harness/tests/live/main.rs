@@ -11,13 +11,13 @@ mod players;
 mod talk;
 mod world;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::{Geyserite, Paper};
+use geyserite_test_harness::{proxy_binary, Geyserite, Paper};
 
 use live::Live;
 
@@ -122,22 +122,4 @@ async fn main() -> Result<ExitCode> {
     let failed = result?;
     println!("{} failed, {:.0} s", failed.len(), started.elapsed().as_secs_f32());
     Ok(if failed.is_empty() { ExitCode::SUCCESS } else { ExitCode::FAILURE })
-}
-
-/// The proxy of this checkout, built like the tests, or the one of `GEYSERITE_BIN`
-fn proxy_binary() -> Result<PathBuf> {
-    if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
-        return Ok(binary.into());
-    }
-    let mut build = std::process::Command::new(env!("CARGO"));
-    build.args(["build", "-p", "geyserite-standalone"]);
-    if !cfg!(debug_assertions) {
-        build.arg("--release");
-    }
-    build.current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    ensure!(build.status()?.success(), "the proxy can not be built");
-    // The tests are in <target>/<profile>/deps
-    let tests = std::env::current_exe()?;
-    let profile = tests.ancestors().nth(2).context("the tests are not in a target directory")?;
-    Ok(profile.join("geyserite"))
 }
