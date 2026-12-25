@@ -25,11 +25,13 @@ use valence_nbt as vnbt;
 
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::property::ChestType;
+use crate::level::block::types::BlockState;
 use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
+use crate::translator::collision::BlockCollision;
 use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMapping, BlockMappings};
 
 /// Global storage for blocks.nbt data (used during Bedrock registration)
@@ -237,35 +239,19 @@ impl BlockRegistryPopulator {
             }
         };
 
-        let Some(identifiers) = JAVA_ID_TO_IDENTIFIER.get() else {
-            tracing::error!("Cannot load collisions before Java block identifiers");
-            return;
-        };
-        let identifiers = identifiers.read();
         let mut collisions = HashMap::new();
-
         for (java_state_id, collision_index) in indices.into_iter().enumerate() {
-            // Java reserves collision index zero for blocks without collision.
-            if collision_index == 0 {
-                continue;
-            }
+            let java_state_id = java_state_id as i32;
             let Some(boxes) = collision_shapes.get(collision_index as usize) else {
                 tracing::error!(
                     "Collision index {collision_index} for Java block state {java_state_id} is out of range"
                 );
                 return;
             };
-
-            let mut collision = crate::translator::collision::BlockCollision::new(boxes.clone());
-            // `@CollisionRemapper(regex = "^chest$")` selects only the vanilla chest.
-            // Its Bedrock collision is 0.95 high versus Java's 0.875, a 0.075 difference.
-            if identifiers
-                .get(&(java_state_id as i32))
-                .is_some_and(|identifier| identifier == "minecraft:chest")
-            {
-                collision = collision.with_push_up_for_teleport(0.075);
+            let state = BlockState::from_java_id(java_state_id);
+            if let Some(collision) = BlockCollision::for_state(state, boxes) {
+                collisions.insert(java_state_id, collision);
             }
-            collisions.insert(java_state_id as i32, collision);
         }
 
         let loaded = collisions.len();
@@ -1827,7 +1813,7 @@ mod tests {
         assert!(indices.len() > 29_000, "expected every Java block state");
         assert!(shapes.len() > 100, "expected shared collision shapes");
 
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -1883,7 +1869,7 @@ mod tests {
     #[test]
     fn test_full_block_registry_population() {
         // Initialize the registries
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // Check Java blocks were loaded
         let java_blocks_count = BlockRegistries::java_blocks().len();
@@ -1907,7 +1893,7 @@ mod tests {
     #[test]
     fn test_lectern_has_book_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
         // ("firstBlockRuntimeId": 20784, "lastBlockRuntimeId": 20799 - 16 states: 4 facings x
@@ -1960,7 +1946,7 @@ mod tests {
     #[test]
     fn test_chest_type_and_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `HORIZONTAL_FACING`/`CHEST_TYPE`/`WATERLOGGED` ordering per every `ChestBlock`'s
         // builder chain in `Blocks.java` (facing outermost, then chest_type, then
@@ -2071,7 +2057,7 @@ mod tests {
     #[test]
     fn test_shulker_box_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         let mappings = BlockRegistries::get_default_mappings()
             .expect("block mappings must be loaded for this test");
@@ -2274,7 +2260,7 @@ mod tests {
     /// confirming these are pure base-offset shifts, not structural changes to these blocks.
     #[test]
     fn test_door_trapdoor_button_lever_comparator_derivation() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
         // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
@@ -2352,7 +2338,7 @@ mod tests {
     /// registered rather than one palette being reused for every protocol.
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let java_identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -2390,7 +2376,7 @@ mod tests {
     /// disconnect after spawn on a palette hash/content mismatch.
     #[test]
     fn test_26_40_block_palettes_are_registered_natively_not_via_fallback() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
             assert!(

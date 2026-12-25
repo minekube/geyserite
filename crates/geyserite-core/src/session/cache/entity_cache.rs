@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
 use crate::session::GeyserSession;
+use crate::translator::protocol::java::set_passengers::remove_passengers;
 use crate::util::player_list_utils::{
     batch_send_player_list_remove, should_limit_player_list_entries,
 };
@@ -493,11 +494,7 @@ impl GeyserSession {
         if self.spectated_entity().is_some_and(|spectated| Arc::ptr_eq(&spectated, entity)) {
             EntitySpectateHelper::stop(self);
         }
-        // A later teleport for this entity is meant for the player who sat on it
-        let player = self.player_entity();
-        if entity.base().passengers().contains(&player.geyser_id()) {
-            player.set_removed_player_vehicle_id(Some(entity.entity_id()));
-        }
+        remove_passengers(self, entity.as_ref());
         match entity.java_entity_type() {
             Some(JavaEntityType::FishingBobber) => self.remove_local_fishing_hook(entity.entity_id()),
             // Stops the elytra boost if this was the last rocket

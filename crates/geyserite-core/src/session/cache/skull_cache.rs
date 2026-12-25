@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use crate::config::GameplayConfig;
 use crate::entity::base::Vec3f;
-use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::skull::SkullPlayerEntity;
 use crate::level::block::java_block::wall_skull_degrees;
 use crate::level::block::types::BlockState;
@@ -167,8 +166,7 @@ impl SkullCache {
         if !self.culling_enabled {
             return;
         }
-        let mut player_position = session.player_entity().base().position();
-        player_position.y -= PLAYER_OFFSET;
+        let player_position = session.player_entity().base().position();
         // Small movements make no difference
         if self.last_player_position.is_some_and(|last| moved_squared(last, player_position) < 4.0) {
             return;
@@ -286,6 +284,7 @@ pub(crate) mod tests {
     use geyserite_protocol_java::data::component::ProfileProperty;
 
     use super::*;
+    use crate::entity::player::PLAYER_OFFSET;
     use crate::level::block::java_block::state;
     use bedrock_protocol_rs::Connection;
     use crate::registry::custom_types::CustomSkull;
@@ -340,6 +339,7 @@ pub(crate) mod tests {
                 signature: None,
             }],
             dynamic: false,
+            ..Default::default()
         }
     }
 
@@ -353,7 +353,7 @@ pub(crate) mod tests {
     }
 
     fn walk_to(cache: &mut SkullCache, session: &GeyserSession, x: f32) {
-        let position = Vec3f::new(x, 64.0 + PLAYER_OFFSET, 0.5);
+        let position = Vec3f::new(x, 64.0, 0.5);
         session.player_entity().base().set_position(position);
         cache.update_visible_skulls(session);
     }

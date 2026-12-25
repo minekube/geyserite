@@ -13,6 +13,7 @@ use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::{Animation, ClientboundAnimatePacket};
 
+use crate::entity::Pose;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -122,6 +123,8 @@ impl PacketTranslator<ClientboundAnimatePacket> for JavaAnimateTranslator {
                 session.send_packet(&particle_packet);
             }
             Animation::LeaveBed => {
+                // Otherwise the offset of a sleeping player stays
+                session.player_entity().set_pose(session, Pose::Standing);
                 let animate_packet = AnimatePacket {
                     action: AnimateAction::WakeUp,
                     runtime_entity_id: geyser_id,

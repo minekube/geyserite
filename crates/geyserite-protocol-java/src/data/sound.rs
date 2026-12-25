@@ -5,9 +5,11 @@
 
 use bytes::{Buf, Bytes, BytesMut, BufMut};
 
-use crate::error::Result;
+use crate::error::{JavaProtocolError, Result};
 use crate::data::builtin_sound_name;
-use crate::packet::{read_string, read_varint, write_string, write_varint};
+use crate::packet::{
+    read_enum, read_nullable, read_string, read_varint, write_nullable, write_string, write_varint,
+};
 
 /// Sound category for volume control
 ///
@@ -47,10 +49,7 @@ impl SoundCategory {
     }
 
     pub fn read(buf: &mut Bytes) -> Result<Self> {
-        let id = read_varint(buf)?;
-        Self::from_id(id).ok_or_else(|| {
-            crate::error::JavaProtocolError::Decoding(format!("Invalid sound category: {id}"))
-        })
+        read_enum(buf, "sound category", Self::from_id)
     }
 
     pub fn write(&self, buf: &mut BytesMut) {
@@ -106,24 +105,13 @@ impl Sound {
     /// - If id == 0: Custom sound follows (identifier + optional fixed range)
     /// - If id > 0: Builtin sound with id-1 as the sound ID
     pub fn read(buf: &mut Bytes) -> Result<Self> {
-        let id = read_varint(buf)?;
-        if id == 0 {
-            // Custom sound
-            let name = read_string(buf)?;
-            let has_range = if buf.has_remaining() {
-                buf.get_u8() != 0
-            } else {
-                false
-            };
-            let range = if has_range && buf.remaining() >= 4 {
-                Some(buf.get_f32())
-            } else {
-                None
-            };
-            Ok(Sound::Custom { name, range })
-        } else {
-            // Builtin sound (id is 1-indexed, so subtract 1)
-            Ok(Sound::Builtin(id - 1))
+        match read_varint(buf)? {
+            0 => Ok(Sound::Custom {
+                name: read_string(buf)?,
+                range: read_nullable(buf, |buf| Ok(buf.try_get_f32()?))?,
+            }),
+            id if builtin_sound_name(id - 1).is_some() => Ok(Sound::Builtin(id - 1)),
+            id => Err(JavaProtocolError::Decoding(format!("Unknown sound {}", id - 1))),
         }
     }
 
@@ -136,12 +124,7 @@ impl Sound {
             Sound::Custom { name, range } => {
                 write_varint(buf, 0);
                 write_string(buf, name);
-                if let Some(r) = range {
-                    buf.put_u8(1);
-                    buf.put_f32(*r);
-                } else {
-                    buf.put_u8(0);
-                }
+                write_nullable(buf, *range, |buf, range| buf.put_f32(range));
             }
         }
     }
@@ -156,6 +139,19 @@ mod tests {
         assert_eq!(Sound::Builtin(0).name(), "entity.allay.ambient_with_item");
         assert_eq!(Sound::Builtin(699).builtin_name(), Some("entity.generic.explode"));
         assert_eq!(Sound::Builtin(1968).builtin_name(), None);
+    }
+
+    #[test]
+    fn sounds_are_read_as_java_writes_them() {
+        let read = |bytes: &[u8]| Sound::read(&mut Bytes::copy_from_slice(bytes));
+        assert_eq!(read(&[1]).unwrap(), Sound::Builtin(0));
+        let custom = |range| Sound::Custom { name: "a:b".to_string(), range };
+        assert_eq!(read(b"\0\x03a:b\0").unwrap(), custom(None));
+        assert_eq!(read(b"\0\x03a:b\x01\x41\0\0\0").unwrap(), custom(Some(8.0)));
+        assert!(read(b"\0\x03a:b").is_err(), "whether there is a range is missing");
+        assert!(read(b"\0\x03a:b\x01\x41").is_err(), "the range is cut off");
+        assert!(read(&[0xB1, 0x0F]).is_err(), "1968 is no sound");
+        assert!(SoundCategory::read(&mut Bytes::from_static(&[11])).is_err());
     }
 
     #[test]

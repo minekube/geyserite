@@ -35,10 +35,6 @@ impl VehicleKind {
         })
     }
 
-    pub fn is_client_predicted(self) -> bool {
-        matches!(self, Self::Boat | Self::Horse)
-    }
-
     pub fn is_horse_family(self) -> bool {
         matches!(self, Self::Horse | Self::Camel | Self::Nautilus)
     }
@@ -48,15 +44,13 @@ impl VehicleKind {
 /// implements this for the generic live entity representation.
 pub trait ClientVehicle {
     fn vehicle_kind(&self) -> VehicleKind;
-    fn vehicle_speed(&self) -> f32;
-    fn should_simulate_movement(&self) -> bool;
 
     fn can_walk_on_lava(&self) -> bool {
         matches!(self.vehicle_kind(), VehicleKind::Strider)
     }
 
     fn can_climb(&self) -> bool {
-        true
+        !matches!(self.vehicle_kind(), VehicleKind::Camel)
     }
 }
 

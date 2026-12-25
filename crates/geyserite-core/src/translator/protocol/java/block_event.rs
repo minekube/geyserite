@@ -102,15 +102,10 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
 
         // Interpret event based on block ID (matching MCProtocolLib logic)
         if block_id == NOTE_BLOCK {
-            // Note block plays a note - event data is the note value
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: 0,
-                event_data: raw_value as i32,
-            };
-            session.send_packet(&block_event);
+            // The event doesn't tell the note, but the block does
+            let state = session.chunk_cache().read().get_block_at(x, y, z);
+            let note = BlockState::from_java_id(state).number("note").unwrap_or_default();
+            session.send_packet(&BlockEventPacket { x, y, z, event_type: 0, event_data: note });
         } else if block_id == STICKY_PISTON || block_id == PISTON {
             // Piston extending/retracting
             let extending = raw_type == 0; // 0 = extending, 1 = retracting
@@ -178,15 +173,7 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
                 x, y, z, animation, sherds
             );
         } else {
-            // Generic block event - pass through type and value directly
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: raw_type as i32,
-                event_data: raw_value as i32,
-            };
-            session.send_packet(&block_event);
+            tracing::debug!("Unhandled block event {raw_type} of block {block_id}: {raw_value}");
         }
     }
 }
@@ -276,7 +263,7 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
         .block_mappings()
         .map(|mappings| mappings.bedrock_moving_block().runtime_id as u32)
         .unwrap_or_default();
-    let mut player_box = active_player_box(session);
+    let mut player_box = session.active_bounding_box();
     if piston.direction == PistonDirection::Up {
         // Java catches a player falling onto an upward-moving piston even when
         // the current player box is well above the source block.
@@ -310,19 +297,6 @@ fn create_moving_blocks(session: &GeyserSession, piston: &PistonState) {
     }
 }
 
-fn active_player_box(session: &GeyserSession) -> crate::level::physics::BoundingBox {
-    let player = session.player_entity().base();
-    let position = player.position();
-    crate::level::physics::BoundingBox::new(
-        position.x as f64,
-        position.y as f64 + player.bounding_box_height() as f64 / 2.0,
-        position.z as f64,
-        player.bounding_box_width() as f64,
-        player.bounding_box_height() as f64,
-        player.bounding_box_width() as f64,
-    )
-}
-
 /// Java `PistonBlockEntity#placeFinalBlocks`. The source snapshot is used for
 /// collision/animation only; final cells are read from the current server
 /// block cache just as Java asks its `WorldManager` at placement time.
@@ -330,7 +304,7 @@ pub(crate) fn place_final_piston_blocks(
     session: &GeyserSession,
     piston: &PistonState,
 ) {
-    let player_box = active_player_box(session);
+    let player_box = session.active_bounding_box();
     let movement = piston.get_movement();
     for &(x, y, z) in piston.attached_blocks.keys() {
         let target = (x + movement.0, y + movement.1, z + movement.2);
@@ -348,55 +322,9 @@ pub(crate) fn place_final_piston_blocks(
         if !crate::level::physics::BoundingBox::for_block(target.0, target.1, target.2)
             .intersects(&player_box)
         {
-            // Java constructs `PISTON_HEAD[SHORT=false,FACING=orientation]`
-            // instead of replaying the moving snapshot. Resolve that exact
-            // state from the decoded Java/Bedrock mapping; a server update at
-            // the target remains the safe fallback during incomplete startup.
-            let server_state = piston_head_state(piston.direction).unwrap_or_else(|| {
-                session.chunk_cache().read().get_block_at(target.0, target.1, target.2)
-            });
-            update_block(session, server_state, (target.0, target.1, target.2));
+            update_block(session, piston.piston_head().java_id(), (target.0, target.1, target.2));
         }
     }
-}
-
-fn piston_head_state(direction: PistonDirection) -> Option<i32> {
-    use crate::registry::{BedrockBlockStateValue, BlockRegistries};
-    let expected_facing = match direction {
-        PistonDirection::Down => 0,
-        PistonDirection::Up => 1,
-        PistonDirection::North => 2,
-        PistonDirection::South => 3,
-        PistonDirection::West => 4,
-        PistonDirection::East => 5,
-    };
-    let mappings = BlockRegistries::get_default_mappings()?;
-    BlockRegistries::java_state_identifiers()
-        .iter_keys()
-        .into_iter()
-        .find(|state| {
-            if BlockRegistries::java_state_identifiers().get(state).as_deref()
-                != Some("minecraft:piston_head")
-            {
-                return false;
-            }
-            let properties = &mappings.get_bedrock_block(*state).states;
-            let facing_matches = match properties.get("facing_direction") {
-                Some(BedrockBlockStateValue::Byte(value)) => *value as i32 == expected_facing,
-                Some(BedrockBlockStateValue::Int(value)) => *value == expected_facing,
-                _ => false,
-            };
-            // `PISTON_HEAD.defaultBlockState().with(SHORT, false)`. Protocol
-            // palettes that omit the bit are already the non-short form; when
-            // it is represented explicitly, zero is Java's `false` value.
-            let not_short = match properties.get("short") {
-                Some(BedrockBlockStateValue::Byte(value)) => *value == 0,
-                Some(BedrockBlockStateValue::Int(value)) => *value == 0,
-                None => true,
-                _ => false,
-            };
-            facing_matches && not_short
-        })
 }
 
 /// Finds the bounded group moved by a standalone Java piston event.
@@ -596,6 +524,38 @@ mod tests {
         assert_eq!(Direction::West.to_bell_direction(), 1);
         assert_eq!(Direction::North.to_bell_direction(), 2);
         assert_eq!(Direction::East.to_bell_direction(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_note_block_plays_the_note_it_is_tuned_to() {
+        use bedrock_protocol_rs::packet::{BlockEventPacket, VersionedPacket};
+        use bedrock_protocol_rs::types::VarIntRead;
+
+        let session = GeyserSession::for_test().await;
+        let note_block = crate::level::block::java_block::state("note_block", &[("note", "17")]);
+        {
+            let mut chunks = session.chunk_cache().write();
+            chunks.set_min_y(0);
+            chunks.set_height_y(16);
+            let states = crate::level::block::java_block::JavaBlock::total_states();
+            let section = geyserite_protocol_java::data::DataPalette::create_for_block_state(0, states);
+            chunks.add_to_cache(0, 0, vec![section]);
+            chunks.update_block(3, 4, 5, note_block.java_id());
+        }
+        let packet = ClientboundBlockEventPacket {
+            position: BlockPos::new(3, 4, 5),
+            raw_type: 0,
+            raw_value: 0,
+            block_id: block_ids::NOTE_BLOCK,
+        };
+        JavaBlockEventTranslator.translate(&session, packet);
+
+        let mut sent = session.sent_packets.lock().remove(0);
+        sent.read_unsigned_var_int().unwrap();
+        let version = crate::network::DEFAULT_BEDROCK_PROTOCOL;
+        let event = BlockEventPacket::deserialize(&mut sent, version).unwrap();
+        assert_eq!((event.x, event.y, event.z), (3, 4, 5));
+        assert_eq!((event.event_type, event.event_data), (0, 17));
     }
 
     #[test]

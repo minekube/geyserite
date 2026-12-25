@@ -68,7 +68,7 @@ pub enum EntityDataValue {
     Int(i32),
     Float(f32),
     String(String),
-    /// NBT data stored as raw bytes
+    /// The bytes of a tag in the format for the network
     Nbt(Vec<u8>),
     Vector3i(i32, i32, i32),
     Long(i64),
@@ -100,9 +100,6 @@ impl EntityDataValue {
             Self::Float(v) => buf.put_f32_le(*v),
             Self::String(v) => buf.write_string(v),
             Self::Nbt(v) => {
-                // NBT is serialized via ItemData format in CloudburstMC
-                // For simplicity, we write raw bytes prefixed with 0 (air item)
-                // This matches how simple NBT data is serialized
                 buf.extend_from_slice(v);
             }
             Self::Vector3i(x, y, z) => {
@@ -142,13 +139,7 @@ impl EntityDataValue {
                 Ok(Self::Float(buf.get_f32_le()))
             }
             EntityDataFormat::String => Ok(Self::String(buf.read_string()?)),
-            EntityDataFormat::Nbt => {
-                // NBT data is embedded in ItemData format
-                // For deserialization, we read raw NBT compound
-                // Read as raw bytes until end marker (NBT parsing handled separately)
-                let nbt_data = read_nbt_compound_raw(buf)?;
-                Ok(Self::Nbt(nbt_data))
-            }
+            EntityDataFormat::Nbt => Ok(Self::Nbt(read_nbt_compound_raw(buf)?)),
             EntityDataFormat::Vector3i => {
                 let x = buf.read_var_int()?;
                 let y = buf.read_var_int()?;
@@ -170,32 +161,13 @@ impl EntityDataValue {
     }
 }
 
-/// Read raw NBT compound data (simplified - reads until TAG_END)
-///
-/// This is a simplified NBT reader that preserves raw bytes for roundtrip serialization.
-/// NBT parsing is delegated to the application layer via the nbtx crate when needed.
+/// Reads a tag in the format for the network
 fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
-    if buf.remaining() < 1 {
-        return Err(ProtocolError::BufferUnderflow);
-    }
-
-    // Read the item header (network ID)
-    let mut result = Vec::new();
-    let network_id = buf.read_var_int()?;
-
-    // Write network ID back to result for roundtrip
-    let mut temp = BytesMut::new();
-    temp.write_var_int(network_id);
-    result.extend_from_slice(&temp);
-
-    if network_id == 0 {
-        // Air item - no more data
-        return Ok(result);
-    }
-
-    // Non-air items have additional ItemData structure.
-    // The complete ItemData parsing is handled by the inventory/item modules.
-    Ok(result)
+    let mut rest = &buf[..];
+    let _: nbtx::Value = nbtx::from_net_bytes(&mut rest)
+        .map_err(|error| ProtocolError::NbtError(error.to_string()))?;
+    let length = buf.len() - rest.len();
+    Ok(buf.split_to(length).to_vec())
 }
 
 /// Entity flag bits
@@ -384,6 +356,28 @@ pub mod entity_data_id {
     pub const FLAGS_2: u32 = 92;
     /// Entity flags from 128 on (Long) - added in v975
     pub const FLAGS_3: u32 = 139;
+    /// Health of a boat or minecart (Int)
+    pub const STRUCTURAL_INTEGRITY: u32 = 1;
+    /// Which way a hit boat or minecart rocks (Int)
+    pub const HURT_DIRECTION: u32 = 12;
+    /// How long the left paddle of a boat moves (Float)
+    pub const ROW_TIME_LEFT: u32 = 13;
+    /// How long the right paddle of a boat moves (Float)
+    pub const ROW_TIME_RIGHT: u32 = 14;
+    /// State of a player, 2 while they sleep (Byte)
+    pub const PLAYER_FLAGS: u32 = 26;
+    /// The bed a player sleeps in (Vector3i)
+    pub const BED_POSITION: u32 = 28;
+    /// Whether the seat turns its rider (Byte)
+    pub const SEAT_HAS_ROTATION: u32 = 59;
+    /// How much the seat turns its rider (Float) - added in v428
+    pub const SEAT_ROTATION_OFFSET_DEGREES: u32 = 60;
+    /// How long a boat is over a bubble column (Int)
+    pub const BOAT_BUBBLE_TIME: u32 = 87;
+    /// Whether the entity swims by itself (Byte) - added in v407
+    pub const IS_BUOYANT: u32 = 119;
+    /// How the entity swims, as JSON (String) - added in v407
+    pub const BUOYANCY_DATA: u32 = 121;
     /// Entity variant (Int) - used for mobs with visual variations
     pub const VARIANT: u32 = 2;
     /// Entity color (Byte) - used for dyed entities like sheep, shulker
