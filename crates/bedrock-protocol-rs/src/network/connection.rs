@@ -13,7 +13,7 @@ use tracing::{debug, info, trace, warn};
 
 use super::encryption::BedrockEncryption;
 use super::error::ConnectionError;
-use super::nethernet::NetherNetChannel;
+use super::nethernet::{NetherNetChannel, NetherNetStats, SourcedAddress};
 use super::packet_codec::PacketCodec;
 use crate::packet::VersionedPacket;
 use crate::types::{VarIntRead, VarIntWrite};
@@ -218,7 +218,7 @@ impl OutboundFrameSink for Transport {
 /// Wraps a RakNet or NetherNet connection with packet codec and Bedrock-specific handling.
 pub struct Connection {
     transport: Arc<Transport>,
-    /// Client address
+    /// Client address, over RakNet
     address: SocketAddr,
     /// Packet codec for compression/decompression
     codec: Arc<Mutex<PacketCodec>>,
@@ -261,7 +261,7 @@ impl Connection {
 
     /// Create a Connection from a NetherNet client whose data channels are open
     pub(super) fn from_nethernet(channel: NetherNetChannel) -> Self {
-        let address = channel.remote();
+        let address = channel.reported().address;
         Self::from_transport(Arc::new(Transport::NetherNet(channel)), address, None)
     }
 
@@ -350,12 +350,32 @@ impl Connection {
 
     /// Get the client's socket address
     pub fn address(&self) -> SocketAddr {
-        self.address
+        *self.get_socket_addr()
     }
 
     /// Alias for address() to match old API
     pub fn get_socket_addr(&self) -> &SocketAddr {
-        &self.address
+        match &*self.transport {
+            Transport::RakNet(_) => &self.address,
+            // Changes when the client gets off its TURN relay
+            Transport::NetherNet(channel) => &channel.reported().address,
+        }
+    }
+
+    /// Where a NetherNet client signaled from, and where it counts as being.
+    pub fn nethernet_addresses(&self) -> Option<(SourcedAddress, SourcedAddress)> {
+        match &*self.transport {
+            Transport::RakNet(_) => None,
+            Transport::NetherNet(channel) => Some((channel.signaled(), *channel.reported())),
+        }
+    }
+
+    /// How a NetherNet connection is doing.
+    pub fn nethernet_stats(&self) -> Option<NetherNetStats> {
+        match &*self.transport {
+            Transport::RakNet(_) => None,
+            Transport::NetherNet(channel) => Some(channel.stats()),
+        }
     }
 
     /// Check if the connection is closed
