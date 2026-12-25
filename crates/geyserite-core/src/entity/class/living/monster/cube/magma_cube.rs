@@ -18,6 +18,7 @@ impl EntityClass for MagmaCubeEntity {
         true
     }
 
+    /// The smallest ones are no babies in Java
     fn is_baby(&self, _cx: Cx) -> bool {
         false
     }

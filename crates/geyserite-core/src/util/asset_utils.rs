@@ -14,6 +14,7 @@ use serde::Deserialize;
 use sha1::{Digest, Sha1};
 
 use crate::text::MinecraftLocale;
+use crate::util::web_utils::WebUtils;
 
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
 const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";
@@ -99,7 +100,9 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
     let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
     if !current || files.iter().any(|(_, path)| !path.exists()) {
         tracing::info!("Downloading the English translations and default skins of Minecraft {MINECRAFT_VERSION}");
-        let mut jar = zip::ZipArchive::new(std::io::Cursor::new(get(&client.url).await?))?;
+        let jar_file = config_folder.join("tmp_locale.jar");
+        WebUtils::download_file(&client.url, &jar_file).await?;
+        let mut jar = zip::ZipArchive::new(std::fs::File::open(&jar_file)?)?;
         for (name, path) in &files {
             let mut content = Vec::new();
             jar.by_name(name)?.read_to_end(&mut content)?;
@@ -110,6 +113,8 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
         }
         std::fs::create_dir_all(config_folder.join("cache"))?;
         std::fs::write(hash_file, &client.sha1)?;
+        drop(jar);
+        std::fs::remove_file(jar_file)?;
     }
     crate::skin::provided::load(config_folder);
     MinecraftLocale::load_deprecations_from_path(&deprecated)?;

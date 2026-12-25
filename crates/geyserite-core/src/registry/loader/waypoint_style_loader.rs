@@ -8,20 +8,14 @@ use std::sync::Arc;
 
 use geyserite_api::{CustomWaypointStyle, Identifier};
 
-use super::RegistryLoader;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
 
 /// Loads all `waypoint_styles` entries from standalone custom-mapping files.
 pub struct WaypointStyleLoader;
 
-impl
-    RegistryLoader<
-        MappingsType<Identifier, Arc<dyn CustomWaypointStyle>>,
-        HashMap<Identifier, Arc<dyn CustomWaypointStyle>>,
-    > for WaypointStyleLoader
-{
-    fn load(
+impl WaypointStyleLoader {
+    pub fn load(
         &self,
         input: MappingsType<Identifier, Arc<dyn CustomWaypointStyle>>,
     ) -> HashMap<Identifier, Arc<dyn CustomWaypointStyle>> {

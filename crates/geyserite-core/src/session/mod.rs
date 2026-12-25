@@ -3,7 +3,6 @@
 //! Ported from: org/geysermc/geyser/session/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/session
 
-pub mod auth;
 pub mod cache;
 pub(crate) mod camera;
 mod connection;
@@ -28,6 +27,8 @@ pub use pending_auth::{AuthenticationTask, PendingMicrosoftAuthentication};
 // MsaDeviceCode is now in auth::microsoft
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{EntityRef, GeyserSession};
+#[cfg(test)]
+pub(crate) use session::listener_for_test;
 #[cfg(test)]
 pub(crate) use session::{log_command_delivery, log_sent_chat_message};
 

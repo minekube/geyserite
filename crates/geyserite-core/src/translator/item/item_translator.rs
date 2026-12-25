@@ -3,11 +3,10 @@
 //! Ported from: org/geysermc/geyser/translator/item/ItemTranslator.java
 //! Ported from: org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //! Ported from: org/geysermc/geyser/item/type/Item.java
-//! Ported from: org/geysermc/geyser/item/type/DyeableArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
-//! Ported from: org/geysermc/geyser/item/type/WolfArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
+//! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.
@@ -18,16 +17,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
+use crate::item::r#type::armor_item::translate_trim;
 use crate::item::tooltip_options::{self, TooltipOptions};
-use crate::item::Rarity;
-use crate::registry::java::JavaRegistries;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
-use crate::text::MinecraftLocale;
+use crate::session::cache::tags::EnchantmentTag;
 use crate::translator::item::{item_details, CustomItemTranslator};
-use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::{convert_message, parse_component};
+use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
+use crate::translator::item::potion_text::effect_info;
+use crate::translator::text::{convert_legacy_message, convert_message, parse_component};
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
@@ -36,8 +36,9 @@ use crate::util::nbt_map::Compound;
 use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
 use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, HolderSet,
+    DataComponentType, DataComponentValue, DataComponents, Enchantment, HolderSet, ItemEnchantments,
 };
+use serde_json::json;
 
 /// Item translator for converting between Java and Bedrock item formats
 pub struct ItemTranslator;
@@ -131,6 +132,27 @@ impl ItemTranslator {
         result
     }
 
+    /// The runtime id of the item that the client sees
+    ///
+    /// Ported from: `ItemTranslator.getBedrockItemDefinition`
+    pub fn bedrock_definition(session: &GeyserSession, item: &GeyserItemStack) -> i32 {
+        let mappings = session.item_mappings();
+        let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
+            return BedrockItemData::AIR.runtime_id;
+        };
+        let components =
+            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+        if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, mapping) {
+            return custom.runtime_id;
+        }
+        if let Some(block) = custom_block_item(mappings, mapping, &components) {
+            return i32::from(block.definition.runtime_id);
+        }
+        item_details::bedrock_identifier(&mapping.java_identifier, &components)
+            .and_then(|identifier| mappings.get_bedrock_definition(&identifier))
+            .unwrap_or(mapping.bedrock_runtime_id)
+    }
+
     /// Whether a custom item takes the place of this tool
     ///
     /// Ported from: `BlockBreakHandler.handleStartBreak`
@@ -182,16 +204,19 @@ impl ItemTranslator {
     /// Ported from: `ItemFrameEntity.setItemInFrame`
     pub fn item_frame_tag(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
         let mut tag = Self::item_tag(session, item);
-        let locale = session.locale();
-        let has_name = own_name(item.component_patch(), &locale).is_some()
-            || session
-                .item_mappings()
-                .get_mapping(item.java_id())
-                .is_some_and(|mapping| java_only_name(mapping, 'f', &locale).is_some());
+        let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        if let (false, Some(nbtx::Value::Compound(item_tag))) = (has_name, tag.get_mut("tag")) {
-            // Also removes the lore, which can't be seen in there
-            item_tag.remove("display");
+        let label = java_custom_name(item.component_patch());
+        // Without the lore, which can't be seen in there
+        let display = item_tag.remove("display");
+        if let Some(label) = label {
+            let mut display = match display {
+                Some(nbtx::Value::Compound(display)) => display,
+                _ => Compound::new(),
+            };
+            let name = convert_message(&label.to_string(), &session.locale());
+            display.insert("Name".to_string(), nbtx::Value::String(name));
+            item_tag.insert("display".to_string(), nbtx::Value::Compound(display));
         }
         tag
     }
@@ -386,67 +411,16 @@ fn can_modify(
         .collect()
 }
 
-/// The set of Java item identifiers that are registered as `ArmorItem` (or a subclass of it) in
-/// upstream `Items.java` - i.e. the items whose `translateComponentsToBedrock` reads
-/// `DataComponentTypes.TRIM` (see `ArmorItem.java`).
+/// Armor that players wear, which can have a trim
 ///
-/// This is a **literal, exhaustive port** of every `register(new ArmorItem(...))` /
-/// `register(new DyeableArmorItem(...))` call in
-/// `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/item/Items.java` - not a
-/// name/suffix heuristic. Verified against that file directly (`grep -nE
-/// "helmet|chestplate|leggings|boots|horse_armor"`) to make sure nothing was missed or wrongly
-/// included:
-/// - `turtle_helmet` and all metal-tier helmet/chestplate/leggings/boots (copper, chainmail,
-///   iron, diamond, golden, netherite) are `ArmorItem`.
-/// - `leather_{helmet,chestplate,leggings,boots}` and `leather_horse_armor` are
-///   `DyeableArmorItem`, which `extends ArmorItem` without overriding
-///   `translateComponentsToBedrock` beyond calling `super` first - so they inherit the trim
-///   behavior too.
-/// - `wolf_armor` is deliberately excluded: `WolfArmorItem extends Item` directly (not
-///   `ArmorItem`), so Java never reads a trim component for it.
-/// - `copper_horse_armor`/`iron_horse_armor`/`golden_horse_armor`/`diamond_horse_armor`/
-///   `netherite_horse_armor` are deliberately excluded: they're plain `Item`, not
-///   `DyeableArmorItem` (only the leather variant is).
-///
-/// This is a scoped-down substitute for real polymorphic `Item` dispatch (which does not exist
-/// in this codebase for any item type yet - see `ArmorItem`'s doc comment in
-/// `crate::item::types` for the full story of why). If that dispatch is ever built, this
-/// function (and its one call site here) can be deleted in favor of a real virtual
-/// `translate_components_to_bedrock` call.
-fn is_armor_trim_capable(java_identifier: &str) -> bool {
-    const ARMOR_TRIM_CAPABLE_ITEMS: &[&str] = &[
-        "minecraft:turtle_helmet",
-        "minecraft:leather_helmet",
-        "minecraft:leather_chestplate",
-        "minecraft:leather_leggings",
-        "minecraft:leather_boots",
-        "minecraft:leather_horse_armor",
-        "minecraft:copper_helmet",
-        "minecraft:copper_chestplate",
-        "minecraft:copper_leggings",
-        "minecraft:copper_boots",
-        "minecraft:chainmail_helmet",
-        "minecraft:chainmail_chestplate",
-        "minecraft:chainmail_leggings",
-        "minecraft:chainmail_boots",
-        "minecraft:iron_helmet",
-        "minecraft:iron_chestplate",
-        "minecraft:iron_leggings",
-        "minecraft:iron_boots",
-        "minecraft:diamond_helmet",
-        "minecraft:diamond_chestplate",
-        "minecraft:diamond_leggings",
-        "minecraft:diamond_boots",
-        "minecraft:golden_helmet",
-        "minecraft:golden_chestplate",
-        "minecraft:golden_leggings",
-        "minecraft:golden_boots",
-        "minecraft:netherite_helmet",
-        "minecraft:netherite_chestplate",
-        "minecraft:netherite_leggings",
-        "minecraft:netherite_boots",
-    ];
-    ARMOR_TRIM_CAPABLE_ITEMS.contains(&java_identifier)
+/// Ported from: the items of `ArmorItem`
+fn is_armor(java_identifier: &str) -> bool {
+    const MATERIALS: [&str; 7] = ["leather", "copper", "chainmail", "iron", "diamond", "golden", "netherite"];
+    let name = java_identifier.strip_prefix("minecraft:").unwrap_or_default();
+    name == "turtle_helmet"
+        || name.split_once('_').is_some_and(|(material, piece)| {
+            MATERIALS.contains(&material) && ["helmet", "chestplate", "leggings", "boots"].contains(&piece)
+        })
 }
 
 /// Build Bedrock NBT from Java components
@@ -463,8 +437,8 @@ fn is_armor_trim_capable(java_identifier: &str) -> bool {
 ///   - Int "Damage" (how much of the durability is used up)
 ///   - Int "RepairCost" (anvil repair cost)
 ///   - Int "GeyserHash" (keeps items apart that only differ in what Bedrock can't show)
-///   - Int "customColor" (dyed leather armor color)
-///   - Compound "Trim" (armor trim material/pattern, `ArmorItem`-capable items only)
+///   - Int "customColor" (the color of a dyed item)
+///   - Compound "Trim" (armor trim material/pattern)
 fn build_bedrock_nbt(
     session: &GeyserSession,
     mapping: &ItemMapping,
@@ -473,47 +447,10 @@ fn build_bedrock_nbt(
     patch: Option<&DataComponents>,
 ) -> Vec<u8> {
     let java_identifier = mapping.java_identifier.as_str();
-
-    let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
-
+    let registries = session.java_registries();
     let locale = session.locale();
-    let mut lore = translated_lore(data_components, tooltip, &locale);
-
-    // Enchanted books carry theirs in a component of their own
-    let mut enchantments: Vec<nbtx::Value> = Vec::new();
-    let mut glint = false;
-    for source in [DataComponentType::Enchantments, DataComponentType::StoredEnchantments] {
-        if source == DataComponentType::StoredEnchantments
-            && java_identifier != "minecraft:enchanted_book"
-        {
-            continue;
-        }
-        let Some(DataComponentValue::Enchantments(found)) = data_components.get(source) else {
-            continue;
-        };
-        let registries = session.java_registries();
-        for entry in &found.enchantments {
-            let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
-                tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
-                continue;
-            };
-            if let Some(bedrock) = enchantment.bedrock_enchantment {
-                enchantments.push(nbtx::Value::Compound(HashMap::from([
-                    ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
-                    ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
-                ])));
-            } else {
-                // Bedrock doesn't know it, so it becomes a line of lore
-                let name = gray_unless_colored(enchantment.description.as_deref().unwrap_or(r#""""#), &locale);
-                let level = MinecraftLocale::get_locale_string(
-                    &format!("enchantment.level.{}", entry.level),
-                    &locale,
-                );
-                lore.insert(0, format!("{name} {level}"));
-                glint = true;
-            }
-        }
-    }
+    let mut tag = HashMap::new();
+    let mut lore = translate_item(&registries, java_identifier, data_components, tooltip, &locale, &mut tag);
 
     item_details::apply(
         session,
@@ -534,20 +471,17 @@ fn build_bedrock_nbt(
         lore.extend(advanced_tooltip(java_identifier, data_components, &locale));
     }
 
-    let rarity = Rarity::from_id(data_components.get_int(DataComponentType::Rarity).unwrap_or(0));
     let mut display: HashMap<String, nbtx::Value> = HashMap::new();
-    let head_name = || {
-        (java_identifier == "minecraft:player_head")
-            .then(|| item_details::head_name(data_components, &locale))
-            .flatten()
-    };
-    let mut name = custom_name(patch, mapping, rarity.color(), false, &locale);
-    if let (Some(name), Some(contents)) = (&mut name, data_components.get_potion_contents()) {
-        if tooltip.show_in_tooltip(DataComponentType::PotionContents) {
-            name.push_str(&effect_info(contents, &locale));
+    if let Some(mut name) = custom_name(patch, data_components, mapping, &locale) {
+        if let Some(contents) = data_components.get_potion_contents() {
+            if tooltip.show_in_tooltip(DataComponentType::PotionContents) {
+                let duration_scale = match data_components.get(DataComponentType::PotionDurationScale) {
+                    Some(DataComponentValue::Float(scale)) => *scale,
+                    _ => 1.0,
+                };
+                name.push_str(&effect_info(contents, duration_scale, session.tick_rate(), &locale));
+            }
         }
-    }
-    if let Some(name) = name.or_else(head_name) {
         display.insert("Name".to_string(), nbtx::Value::String(name));
     }
     if !lore.is_empty() {
@@ -565,36 +499,18 @@ fn build_bedrock_nbt(
         data_components.get(DataComponentType::EnchantmentGlintOverride),
         Some(DataComponentValue::Bool(true))
     ) && !GLINT_PRESENT.contains(&java_identifier);
-    if !enchantments.is_empty() || glint || glint_override {
-        tag.insert("ench".to_string(), nbtx::Value::List(enchantments));
+    if glint_override {
+        add_glint(&mut tag);
     }
 
-    // Unbreakable flag
-    if data_components.contains(DataComponentType::Unbreakable) {
-        tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
-    }
-
-    insert_item_state(java_identifier, data_components, &mut tag);
-
-    // Dyed color (for leather armor)
-    if let Some(color) = data_components
-        .get_int(DataComponentType::DyedColor)
-        .filter(|_| DYEABLE.contains(&java_identifier))
-    {
-        tag.insert("customColor".to_string(), nbtx::Value::Int(color));
-    }
-
-    // Armor trim (smithing template result) - only for items Java registers as `ArmorItem`
-    // (or a subclass); see `is_armor_trim_capable`'s doc comment for the exact set.
-    if is_armor_trim_capable(java_identifier) {
-        let registries = session.java_registries();
-        crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(data_components, &registries, &mut tag);
+    if is_armor(java_identifier) {
+        translate_trim(data_components, &registries, &mut tag);
     }
 
     apply_book_components_to_bedrock_nbt(
         java_identifier,
         data_components,
-        &session.locale(),
+        &locale,
         &mut tag,
     );
 
@@ -605,15 +521,105 @@ fn build_bedrock_nbt(
     item_nbt_bytes(nbtx::Value::Compound(tag))
 }
 
-/// Ported from: the items of `DyeableArmorItem` and `WolfArmorItem`
-const DYEABLE: &[&str] = &[
-    "minecraft:leather_helmet",
-    "minecraft:leather_chestplate",
-    "minecraft:leather_leggings",
-    "minecraft:leather_boots",
-    "minecraft:leather_horse_armor",
-    "minecraft:wolf_armor",
-];
+/// Adds what all kinds of items can have, and returns their lore.
+///
+/// Ported from: `Item.translateComponentsToBedrock`, `EnchantedBookItem.translateComponentsToBedrock`
+fn translate_item(
+    registries: &JavaRegistryProvider,
+    java_identifier: &str,
+    components: &DataComponents,
+    tooltip: &dyn TooltipOptions,
+    locale: &str,
+    tag: &mut Compound,
+) -> Vec<String> {
+    let mut lore = translated_lore(components, tooltip, locale);
+    let mut insert_enchantments = |component| {
+        if let Some(DataComponentValue::Enchantments(enchantments)) = components.get(component) {
+            let shown = tooltip.show_in_tooltip(component);
+            translate_enchantments(registries, enchantments, shown, locale, tag, &mut lore);
+        }
+    };
+    insert_enchantments(DataComponentType::Enchantments);
+    if java_identifier == "minecraft:enchanted_book" {
+        insert_enchantments(DataComponentType::StoredEnchantments);
+    }
+    if components.contains(DataComponentType::Unbreakable) {
+        tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
+    }
+    if let Some(color) = components.get_int(DataComponentType::DyedColor) {
+        tag.insert("customColor".to_string(), nbtx::Value::Int(color));
+    }
+    insert_item_state(java_identifier, components, tag);
+    lore
+}
+
+/// Lists the enchantments that Bedrock has, and adds lines to the lore for all others.
+///
+/// Ported from: `Item.translateEnchantments`, `Item.remapEnchantment`
+fn translate_enchantments(
+    registries: &JavaRegistryProvider,
+    ItemEnchantments { enchantments }: &ItemEnchantments,
+    shown: bool,
+    locale: &str,
+    tag: &mut Compound,
+    lore: &mut Vec<String>,
+) {
+    let mut sorted: Vec<_> = enchantments.iter().collect();
+    if sorted.len() > 1 {
+        // Those in the tag come first, in its order
+        let order = registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER);
+        let position = |id: i32| order.iter().position(|other| *other == id);
+        sorted.retain(|entry| entry.level > 0 || position(entry.id).is_none());
+        sorted.sort_by_key(|entry| position(entry.id).unwrap_or(usize::MAX));
+    }
+
+    let mut bedrock_enchantments = Vec::new();
+    let mut java_only_lines = Vec::new();
+    for entry in sorted {
+        let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
+            tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
+            continue;
+        };
+        if let Some(bedrock) = enchantment.bedrock_enchantment {
+            bedrock_enchantments.push(nbtx::Value::Compound(HashMap::from([
+                ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
+                ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
+            ])));
+        } else {
+            add_glint(tag);
+            if shown {
+                java_only_lines.push(lore_line(enchantment_name(registries, entry, enchantment), locale));
+            }
+        }
+    }
+    if !bedrock_enchantments.is_empty() {
+        tag.insert("ench".to_string(), nbtx::Value::List(bedrock_enchantments));
+    }
+    lore.splice(0..0, java_only_lines);
+}
+
+/// An empty list makes Bedrock show the glint
+fn add_glint(tag: &mut Compound) {
+    tag.entry("ench".to_string()).or_insert_with(|| nbtx::Value::List(Vec::new()));
+}
+
+/// The name has the level, unless there is only one
+///
+/// Ported from: `Item.enchantmentName`
+fn enchantment_name(
+    registries: &JavaRegistryProvider,
+    Enchantment { id, level }: &Enchantment,
+    enchantment: &crate::item::Enchantment,
+) -> serde_json::Value {
+    let color = if registries.is(&EnchantmentTag::CURSE, *id) { "red" } else { "gray" };
+    let description = parse_component(enchantment.description.as_deref().unwrap_or_default());
+    let mut name = with_fallback_style(description, &[("color", color.into())]);
+    if *level != 1 || enchantment.max_level != 1 {
+        let level = json!({"text": " ", "extra": [{"translate": format!("enchantment.level.{level}")}]});
+        append(&mut name, level);
+    }
+    name.into()
+}
 
 /// Ported from: the items of `PotionItem`
 pub(super) fn is_potion(java_identifier: &str) -> bool {
@@ -635,7 +641,7 @@ const GLINT_PRESENT: &[&str] = &[
 fn insert_item_state(
     java_identifier: &str,
     components: &DataComponents,
-    tag: &mut HashMap<String, nbtx::Value>,
+    tag: &mut Compound,
 ) {
     if let Some(damage) = components.get_int(DataComponentType::Damage) {
         let damage = ItemUtils::get_correct_bedrock_durability(java_identifier, damage);
@@ -693,56 +699,6 @@ fn advanced_tooltip(
     lore
 }
 
-/// The name to show, or `None` if the client's own is right.
-///
-/// `include_all` adds the titles of books, which the client doesn't know inside of shulker boxes.
-///
-/// Ported from: `ItemTranslator.getCustomName`
-pub(super) fn custom_name(
-    components: Option<&DataComponents>,
-    mapping: &ItemMapping,
-    color: char,
-    include_all: bool,
-    locale: &str,
-) -> Option<String> {
-    if let Some(name) = own_name(components, locale) {
-        return Some(name);
-    }
-    if let Some(components) = components {
-        let potion = components
-            .get_potion_contents()
-            .filter(|_| is_potion(&mapping.java_identifier))
-            .and_then(|contents| potion_name(contents, &mapping.java_identifier, locale));
-        if let Some(name) = potion {
-            return Some(format!("§r§{color}{name}"));
-        }
-        if let Some(book) = components.get_written_book().filter(|_| include_all) {
-            return Some(format!("§r§{color}{}", book.title.raw));
-        }
-        // The reset keeps Bedrock from showing it in italics
-        if let Some(name) = components.get_text_component(DataComponentType::ItemName) {
-            return Some(format!("§r§{color}{}", convert_message(name, locale)));
-        }
-    }
-    java_only_name(mapping, color, locale)
-}
-
-/// The name a player gave to the item. Empty if it's hidden.
-fn own_name(components: Option<&DataComponents>, locale: &str) -> Option<String> {
-    let components = components?;
-    if tooltip_options::hide_tooltip(components) {
-        return Some(String::new());
-    }
-    let name = components.get_text_component(DataComponentType::CustomName)?;
-    Some(convert_message(name, locale))
-}
-
-/// The name of an item that Bedrock doesn't have
-fn java_only_name(mapping: &ItemMapping, color: char, locale: &str) -> Option<String> {
-    let key = mapping.translation_string.as_deref()?;
-    Some(format!("§r§{color}{}", MinecraftLocale::get_locale_string(key, locale)))
-}
-
 /// The user data of a Bedrock item
 pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
     nbtx::to_le_bytes(&tag).unwrap_or_else(|e| {
@@ -751,61 +707,60 @@ pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
     })
 }
 
-/// Port `WritableBookItem` and `WrittenBookItem` component translation.
+/// Plugins can create books that are larger than any edition can write. The client sends the whole
+/// item back at times, and gets disconnected if that is too much. So it gets no more than it could
+/// write itself, the server keeps the complete book.
+///
+/// See <https://github.com/GeyserMC/Geyser/issues/6098>
+const MAXIMUM_BEDROCK_PAGE_COUNT: usize = 50;
+pub const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
+/// The title and the author count as well. This is far more than any edition can write.
+const MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH: usize = 256;
+
+/// The start of a text, `maximum` counts UTF-16 code units as Java does
+///
+/// Ported from: `WrittenBookItem.boundedText`
+fn bounded_text(text: &str, maximum: usize) -> String {
+    let mut length = 0;
+    let fits = |c: &char| {
+        length += c.len_utf16();
+        length <= maximum
+    };
+    text.chars().take_while(fits).collect()
+}
+
+/// Ported from: `WritableBookItem.translateComponentsToBedrock`, `WrittenBookItem.translateComponentsToBedrock`
 fn apply_book_components_to_bedrock_nbt(
     java_identifier: &str,
     data_components: &DataComponents,
     locale: &str,
-    tag: &mut HashMap<String, nbtx::Value>,
+    tag: &mut Compound,
 ) {
-    // Bedrock stores each page as a compound containing text and photoname, while Java stores
-    // filterable strings/text components.
-    if java_identifier == "minecraft:writable_book" {
-        if let Some(book) = data_components.get_writable_book() {
-            let pages = book
-                .pages
-                .iter()
-                .map(|page| {
-                    nbtx::Value::Compound(HashMap::from([
-                        ("photoname".to_string(), nbtx::Value::String(String::new())),
-                        (
-                            "text".to_string(),
-                            nbtx::Value::String(crate::translator::text::convert_legacy_message(
-                                &page.raw, locale,
-                            )),
-                        ),
-                    ]))
-                })
-                .collect();
-            tag.insert("pages".to_string(), nbtx::Value::List(pages));
-        }
+    let string = |text: &str| nbtx::Value::String(text.to_string());
+    let page = |text: String| {
+        let text = bounded_text(&text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+        nbtx::Value::Compound(HashMap::from([
+            ("photoname".to_string(), string("")),
+            ("text".to_string(), nbtx::Value::String(text)),
+        ]))
+    };
+    let pages = if java_identifier == "minecraft:writable_book" {
+        let Some(book) = data_components.get_writable_book() else { return };
+        // These have no components, but there can be format codes in the text
+        let pages = book.pages.iter().take(MAXIMUM_BEDROCK_PAGE_COUNT);
+        pages.map(|it| page(convert_legacy_message(&it.raw))).collect()
     } else if java_identifier == "minecraft:written_book" {
-        if let Some(book) = data_components.get_written_book() {
-            let pages = book
-                .pages
-                .iter()
-                .map(|page| {
-                    nbtx::Value::Compound(HashMap::from([
-                        ("photoname".to_string(), nbtx::Value::String(String::new())),
-                        (
-                            "text".to_string(),
-                            nbtx::Value::String(convert_message(&page.raw, locale)),
-                        ),
-                    ]))
-                })
-                .collect();
-            tag.insert("pages".to_string(), nbtx::Value::List(pages));
-            tag.insert(
-                "title".to_string(),
-                nbtx::Value::String(book.title.raw.clone()),
-            );
-            tag.insert(
-                "author".to_string(),
-                nbtx::Value::String(book.author.clone()),
-            );
-            tag.insert("generation".to_string(), nbtx::Value::Int(book.generation));
-        }
-    }
+        let Some(book) = data_components.get_written_book() else { return };
+        let bounded = |text: &str| nbtx::Value::String(bounded_text(text, MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH));
+        tag.insert("title".to_string(), bounded(&book.title.raw));
+        tag.insert("author".to_string(), bounded(&book.author));
+        tag.insert("generation".to_string(), nbtx::Value::Int(book.generation));
+        let pages = book.pages.iter().take(MAXIMUM_BEDROCK_PAGE_COUNT);
+        pages.map(|it| page(convert_message(&it.raw, locale))).collect()
+    } else {
+        return;
+    };
+    tag.insert("pages".to_string(), nbtx::Value::List(pages));
 }
 
 /// The line that Java shows below an unbreakable item.
@@ -819,7 +774,7 @@ fn unbreakable_lore(
     .then(|| convert_message(r#"{"color":"blue","translate":"item.unbreakable"}"#, locale))
 }
 
-/// Translate the lore of a Java item.
+/// The lore, which is dark purple and italic unless a line has its own style
 fn translated_lore(
     components: &DataComponents,
     tooltip: &dyn TooltipOptions,
@@ -829,20 +784,12 @@ fn translated_lore(
         Some(DataComponentValue::StringList(lines))
             if tooltip.show_in_tooltip(DataComponentType::Lore) =>
         {
-            lines.iter().map(|line| convert_message(line, locale)).collect()
+            let style = [("color", "dark_purple".into()), ("italic", true.into())];
+            let line = |line: &String| lore_line(with_fallback_style(parse_component(line), &style).into(), locale);
+            lines.iter().map(line).collect()
         }
         _ => Vec::new(),
     }
-}
-
-/// A line of lore out of a component in JSON
-pub(super) fn gray_unless_colored(component: &str, locale: &str) -> String {
-    let mut line = match parse_component(component) {
-        serde_json::Value::Object(component) => component,
-        text => serde_json::Map::from_iter([("text".to_string(), "".into()), ("extra".to_string(), vec![text].into())]),
-    };
-    line.entry("color").or_insert_with(|| "gray".into());
-    convert_message(&serde_json::Value::Object(line).to_string(), locale)
 }
 
 /// Port of Java `ItemTranslator.addAttributeLore`/`attributeToLore`.
@@ -873,7 +820,7 @@ fn attribute_lore(
     let mut result = Vec::new();
     for (index, (_, slot_name)) in SLOTS.iter().enumerate() {
         let Some(entries) = by_slot.get(&index) else { continue };
-        result.push(convert_message(&format!(r#"{{"color":"gray","extra":[{{"text":"\\n"}},{{"translate":"item.modifiers.{slot_name}"}}],"text":""}}"#), locale));
+        result.push(convert_message(&format!(r#"{{"color":"gray","extra":[{{"text":"\n"}},{{"translate":"item.modifiers.{slot_name}"}}],"text":""}}"#), locale));
         result.extend(entries.iter().cloned());
     }
     result
@@ -881,24 +828,8 @@ fn attribute_lore(
 
 /// A line that replaces the one of an attribute, which is white unless the component says otherwise
 fn override_line(component: &str) -> serde_json::Value {
-    let as_object = |component| match component {
-        serde_json::Value::Object(component) => component,
-        // A text without any style
-        text => serde_json::Map::from_iter([("text".to_string(), text)]),
-    };
-    let mut line = match parse_component(component) {
-        // The style of the first component is the one of all others
-        serde_json::Value::Array(mut components) if !components.is_empty() => {
-            let mut first = as_object(components.remove(0));
-            let extra = first.entry("extra").or_insert_with(|| serde_json::json!([]));
-            extra.as_array_mut().into_iter().for_each(|extra| extra.append(&mut components));
-            first
-        }
-        component => as_object(component),
-    };
-    line.entry("color").or_insert_with(|| "white".into());
-    line.entry("italic").or_insert_with(|| false.into());
-    line.into()
+    let style = [("color", "white".into()), ("italic", false.into())];
+    with_fallback_style(parse_component(component), &style).into()
 }
 
 fn slot_order(slot: geyserite_protocol_java::data::EquipmentSlotGroup) -> usize {
@@ -982,14 +913,6 @@ pub struct ItemMappings {
 }
 
 impl ItemMappings {
-    /// The Java identifiers of all items, in the order of their ids
-    pub fn java_identifiers(&self) -> Vec<String> {
-        let mut entries: Vec<_> =
-            self.identifier_to_java.iter().map(|(identifier, id)| (*id, identifier)).collect();
-        entries.sort_unstable();
-        entries.into_iter().map(|(_, identifier)| identifier.clone()).collect()
-    }
-
     /// Create empty mappings
     pub fn new() -> Self {
         Self {
@@ -1131,6 +1054,9 @@ impl ItemMappings {
                 }
             })
             .filter(|mapping| mapping.translation_string.is_none() || self.is_non_vanilla(mapping.java_id))
+            // Java gives players the furnace instead of the hopper minecart they took, unless custom
+            // content is turned off
+            .filter(|mapping| mapping.java_identifier != "minecraft:furnace_minecart")
             .min_by_key(|mapping| mapping.java_id)
     }
 
@@ -1216,6 +1142,39 @@ mod tests {
         assert_eq!(override_line("a")["italic"], false);
     }
 
+    #[tokio::test]
+    async fn attributes_are_listed_below_the_slot_they_count_for() {
+        use geyserite_protocol_java::data::{
+            AttributeModifierDisplay, AttributeModifierOperation, AttributeType, EquipmentSlotGroup,
+            ItemAttributeModifierEntry, ItemAttributeModifiers,
+        };
+        let modifier = |attribute: AttributeType, id: &str, amount, slot| ItemAttributeModifierEntry {
+            attribute: attribute as i32,
+            id: id.to_string(),
+            amount,
+            operation: AttributeModifierOperation::Add,
+            slot,
+            display: AttributeModifierDisplay::Default,
+        };
+        let modifiers = ItemAttributeModifiers {
+            modifiers: vec![
+                modifier(AttributeType::Armor, "armor", 3.0, EquipmentSlotGroup::Head),
+                modifier(AttributeType::AttackDamage, "minecraft:base_attack_damage", 6.0, EquipmentSlotGroup::MainHand),
+            ],
+        };
+        // An unknown language shows the keys
+        let lore = attribute_lore(&GeyserSession::for_test().await, &modifiers, "none");
+        assert_eq!(
+            lore,
+            [
+                "§r§7\n§7item.modifiers.mainhand",
+                "§r§27 attribute.name.attack_damage",
+                "§r§7\n§7item.modifiers.head",
+                "§r§9+3 attribute.name.armor",
+            ]
+        );
+    }
+
     #[test]
     fn test_air_item() {
         assert!(BedrockItemData::AIR.is_empty());
@@ -1228,24 +1187,179 @@ mod tests {
     }
 
     #[test]
-    fn test_is_armor_trim_capable() {
-        // ArmorItem / DyeableArmorItem in upstream Items.java.
-        assert!(is_armor_trim_capable("minecraft:turtle_helmet"));
-        assert!(is_armor_trim_capable("minecraft:leather_chestplate"));
-        assert!(is_armor_trim_capable("minecraft:leather_horse_armor"));
-        assert!(is_armor_trim_capable("minecraft:iron_helmet"));
-        assert!(is_armor_trim_capable("minecraft:netherite_boots"));
-        assert!(is_armor_trim_capable("minecraft:diamond_leggings"));
+    fn only_armor_of_players_has_trims() {
+        for armor in ["turtle_helmet", "leather_chestplate", "copper_helmet", "netherite_boots"] {
+            assert!(is_armor(&format!("minecraft:{armor}")), "{armor}");
+        }
+        for other in ["leather_horse_armor", "wolf_armor", "diamond_sword", "carved_pumpkin", "turtle_boots_"] {
+            assert!(!is_armor(&format!("minecraft:{other}")), "{other}");
+        }
+    }
 
-        // Explicitly NOT ArmorItem: WolfArmorItem extends Item directly, and the non-leather
-        // horse armors are plain Item (only leather_horse_armor is DyeableArmorItem).
-        assert!(!is_armor_trim_capable("minecraft:wolf_armor"));
-        assert!(!is_armor_trim_capable("minecraft:iron_horse_armor"));
-        assert!(!is_armor_trim_capable("minecraft:diamond_horse_armor"));
+    fn text(text: &str) -> nbtx::Value {
+        nbtx::Value::String(text.to_string())
+    }
 
-        // Unrelated items.
-        assert!(!is_armor_trim_capable("minecraft:diamond_sword"));
-        assert!(!is_armor_trim_capable("minecraft:carved_pumpkin"));
+    /// The registry has `Breach` with the ID 1 and the given maximum level, which is a curse if
+    /// that is 1, then `Second`, `First` and `Untagged`, and an enchantment of Bedrock with the ID 5
+    fn enchantments(breach: nbtx::Value, max_level: i32) -> JavaRegistryProvider {
+        use crate::session::cache::registry::JavaRegistryTagCache;
+        use geyserite_protocol_java::data::ResourceKey;
+
+        let enchantment = |description: nbtx::Value, max_level| {
+            Some(nbtx::Value::Compound(HashMap::from([
+                ("description".to_string(), description),
+                ("max_level".to_string(), nbtx::Value::Int(max_level)),
+                ("anvil_cost".to_string(), nbtx::Value::Int(1)),
+                ("supported_items".to_string(), nbtx::Value::List(Vec::new())),
+            ])))
+        };
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&[(
+            JavaRegistries::ENCHANTMENT.name,
+            &[
+                ("test:unused", enchantment(text("Unused"), 1)),
+                ("test:breach", enchantment(breach, max_level)),
+                ("test:second", enchantment(text("Second"), 1)),
+                ("test:first", enchantment(text("First"), 1)),
+                ("test:untagged", enchantment(text("Untagged"), 1)),
+                ("minecraft:sharpness", enchantment(text("Sharpness"), 5)),
+            ],
+        )]);
+        let curses = if max_level == 1 { vec![1] } else { vec![] };
+        let tags = HashMap::from([
+            (ResourceKey::minecraft("tooltip_order"), vec![3, 2]),
+            (ResourceKey::minecraft("curse"), curses),
+        ]);
+        cache.load_tags(HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]));
+        cache.get()
+    }
+
+    /// Ported from: `ItemNameStyleTest.lore`
+    fn lore_and_tag(registries: &JavaRegistryProvider, components: &DataComponents) -> (Vec<String>, Compound) {
+        let mut tag = Compound::new();
+        let tooltip = tooltip_options::from_components(components);
+        let lore =
+            translate_item(registries, "minecraft:test", components, tooltip.as_ref(), "en_us", &mut tag);
+        (lore, tag)
+    }
+
+    fn enchanted(entries: &[(i32, i32)]) -> DataComponents {
+        let enchantments = entries.iter().map(|(id, level)| Enchantment { id: *id, level: *level }).collect();
+        let mut components = DataComponents::new();
+        components.put(
+            DataComponentType::Enchantments,
+            DataComponentValue::Enchantments(ItemEnchantments { enchantments }),
+        );
+        components
+    }
+
+    fn put_lore(components: &mut DataComponents, lines: &[serde_json::Value]) {
+        let lines = lines.iter().map(serde_json::Value::to_string).collect();
+        components.put(DataComponentType::Lore, DataComponentValue::StringList(lines));
+    }
+
+    /// Ported from: `ItemNameStyleTest`
+    #[test]
+    fn lore_only_has_the_codes_that_the_client_does_not_add() {
+        let lore = |lines: &[serde_json::Value]| {
+            let mut components = DataComponents::new();
+            put_lore(&mut components, lines);
+            lore_and_tag(&JavaRegistryProvider::default(), &components).0
+        };
+        let line = |line: serde_json::Value| lore(&[line]).remove(0);
+        assert_eq!(line(json!({"text": "lore"})), "lore");
+        assert_eq!(line(json!({"text": "lore", "color": "red"})), "§clore");
+        assert_eq!(line(json!({"text": "lore", "bold": true})), "§llore");
+        assert_eq!(line(json!({"text": "lore", "italic": false})), "§r§5lore");
+        let colored =
+            json!({"text": "custom", "extra": [{"text": "Lore", "color": "green"}, {"text": "Test"}]});
+        assert_eq!(line(colored), "custom§aLore§5Test");
+        let bold = json!({"text": "a", "extra": [{"text": "b", "bold": true}, {"text": "c"}]});
+        assert_eq!(line(bold), "a§lb§r§5§oc");
+        assert_eq!(lore(&[json!("a"), json!(""), json!("b")]), ["a", "", "b"]);
+        let rawtext = r#"{"rawtext":[{"text":"x"}]}"#;
+        assert_eq!(line(json!({"text": rawtext})), format!("§5{rawtext}"));
+    }
+
+    /// Ported from: `ItemNameStyleTest`
+    #[test]
+    fn enchantments_that_bedrock_does_not_have_are_lines_of_the_lore() {
+        crate::text::MinecraftLocale::load_locale_from_string(
+            "zz_enchantments",
+            r#"{"enchantment.level.1":"I","enchantment.level.2":"II"}"#,
+        )
+        .unwrap();
+        let lore = |breach: nbtx::Value, max_level, level| {
+            let components = enchanted(&[(1, level)]);
+            let tooltip = tooltip_options::from_components(&components);
+            let registries = enchantments(breach, max_level);
+            translate_item(
+                &registries,
+                "minecraft:test",
+                &components,
+                tooltip.as_ref(),
+                "zz_enchantments",
+                &mut Compound::new(),
+            )
+        };
+        assert_eq!(lore(text("Breach"), 4, 2), ["§r§7Breach II"]);
+        assert_eq!(lore(text("Breach"), 4, 1), ["§r§7Breach I"]);
+        assert_eq!(lore(text("Curse of Test"), 1, 1), ["§r§cCurse of Test"]);
+        let green = HashMap::from([
+            ("text".to_string(), text("Breach")),
+            ("color".to_string(), text("green")),
+        ]);
+        assert_eq!(lore(nbtx::Value::Compound(green), 4, 2), ["§r§aBreach II"]);
+
+        let registries = enchantments(text("Breach"), 4);
+        let (lines, tag) = lore_and_tag(&registries, &enchanted(&[(2, 1), (3, 1), (4, 1)]));
+        assert_eq!(lines, ["§r§7First", "§r§7Second", "§r§7Untagged"]);
+        assert_eq!(tag["ench"], nbtx::Value::List(Vec::new()), "it still glints");
+
+        let mut components = enchanted(&[(4, 1), (5, 3)]);
+        put_lore(&mut components, &[json!("lore")]);
+        let (lines, tag) = lore_and_tag(&registries, &components);
+        assert_eq!(lines, ["§r§7Untagged", "lore"]);
+        let sharpness = HashMap::from([
+            ("id".to_string(), nbtx::Value::Short(9)),
+            ("lvl".to_string(), nbtx::Value::Short(3)),
+        ]);
+        assert_eq!(tag["ench"], nbtx::Value::List(vec![nbtx::Value::Compound(sharpness)]));
+
+        let mut hidden = enchanted(&[(1, 2)]);
+        hidden.put(
+            DataComponentType::TooltipDisplay,
+            DataComponentValue::TooltipDisplay(geyserite_protocol_java::data::TooltipDisplay {
+                split_lines: true,
+                hide_tooltip: false,
+                hidden_components: vec![DataComponentType::Enchantments],
+            }),
+        );
+        let (lines, tag) = lore_and_tag(&registries, &hidden);
+        assert!(lines.is_empty() && tag.contains_key("ench"));
+    }
+
+    #[test]
+    fn enchanted_books_show_what_they_store_and_every_item_can_be_dyed() {
+        let mut components = enchanted(&[]);
+        components.put(
+            DataComponentType::StoredEnchantments,
+            DataComponentValue::Enchantments(ItemEnchantments {
+                enchantments: vec![Enchantment { id: 5, level: 2 }],
+            }),
+        );
+        components.put(DataComponentType::DyedColor, DataComponentValue::Int(0x102030));
+        let registries = enchantments(text("Breach"), 4);
+        let translate = |java_identifier: &str| {
+            let mut tag = Compound::new();
+            let tooltip = tooltip_options::from_components(&components);
+            translate_item(&registries, java_identifier, &components, tooltip.as_ref(), "en_us", &mut tag);
+            assert_eq!(tag["customColor"], nbtx::Value::Int(0x102030));
+            tag.contains_key("ench")
+        };
+        assert!(translate("minecraft:enchanted_book"));
+        assert!(!translate("minecraft:stick"));
     }
 
     fn state_of(java_identifier: &str, patch: DataComponents) -> HashMap<String, nbtx::Value> {
@@ -1299,7 +1413,7 @@ mod tests {
         let visible_data = DataComponents::new();
         let visible = tooltip_options::from_components(&visible_data);
         let lore = translated_lore(&components, visible.as_ref(), "en_us");
-        assert_eq!(lore, ["§rExisting lore"]);
+        assert_eq!(lore, ["Existing lore"]);
         let line = unbreakable_lore(&components, visible.as_ref(), "en_us").unwrap();
         assert!(line.starts_with("§r§9") && line.ends_with("item.unbreakable"), "{line}");
 
@@ -1320,6 +1434,7 @@ mod tests {
     #[tokio::test]
     async fn item_frames_only_know_the_names_of_players() {
         use crate::util::nbt_map::NbtMapExt;
+        use geyserite_protocol_java::data::component::{Filterable, WrittenBookContent};
 
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
@@ -1343,8 +1458,18 @@ mod tests {
         assert_eq!(name_of(&named).as_deref(), Some("§rWand"));
         let renamed = frame(id("minecraft:stick"), Some((DataComponentType::ItemName, "Wand")));
         assert_eq!(name_of(&renamed), None);
-        // Bedrock doesn't have it, so its name would be wrong
-        assert!(name_of(&frame(id("minecraft:spectral_arrow"), None)).is_some());
+        // Bedrock doesn't have it, but Java doesn't show a name for it either
+        assert_eq!(name_of(&frame(id("minecraft:spectral_arrow"), None)), None);
+
+        for (title, name) in [("My \"book\"", Some("§rMy \"book\"")), (" ", None)] {
+            let mut components = DataComponents::new();
+            components.set_written_book(WrittenBookContent {
+                title: Filterable::new(title.to_string()),
+                ..Default::default()
+            });
+            let book = GeyserItemStack::with_data_components(id("minecraft:written_book"), 1, components);
+            assert_eq!(name_of(&ItemTranslator::item_frame_tag(&session, &book)).as_deref(), name);
+        }
     }
 
     #[tokio::test]
@@ -1375,11 +1500,11 @@ mod tests {
             assert_eq!(item.damage, Potion::Healing.bedrock_id());
             let tag = nbtx::from_le_bytes(&mut item.nbt.unwrap().as_slice()).unwrap();
             let nbtx::Value::Compound(mut tag) = tag else { panic!("{tag:?}") };
-            let Some(nbtx::Value::Compound(display)) = tag.remove("display") else { panic!("{tag:?}") };
+            let nbtx::Value::Compound(display) = tag.remove("display")? else { panic!("{tag:?}") };
             let nbtx::Value::String(name) = &display["Name"] else { panic!("{display:?}") };
-            name.clone()
+            Some(name.clone())
         };
-        let name = translate(&patch);
+        let name = translate(&patch).unwrap();
         let (name, effects) = name.split_once('\n').unwrap();
         assert!(name.starts_with("§r§f") && name.ends_with("item.minecraft.splash_potion.effect.healing"));
         assert!(effects.contains("§c") && effects.ends_with("effect.minecraft.poison"), "{effects}");
@@ -1392,7 +1517,7 @@ mod tests {
                 split_lines: true,
             }),
         );
-        assert!(!translate(&patch).contains('\n'));
+        assert_eq!(translate(&patch), None, "Bedrock has the right name");
     }
 
     #[test]
@@ -1468,5 +1593,45 @@ mod tests {
             page.get("text"),
             Some(&nbtx::Value::String("§rHello".to_string()))
         );
+    }
+
+    /// A client that gets more is disconnected as soon as it sends the item back
+    #[test]
+    fn books_are_no_larger_than_what_bedrock_can_write() {
+        use geyserite_protocol_java::data::component::{Filterable, WritableBookContent, WrittenBookContent};
+
+        // Two code units each, so one doesn't fit completely
+        let long = format!("a{}", "🙂".repeat(300));
+        let length = |value: &nbtx::Value| match value {
+            nbtx::Value::String(text) => text.encode_utf16().count(),
+            other => panic!("{other:?}"),
+        };
+        let check_pages = |tag: &Compound| {
+            let nbtx::Value::List(pages) = &tag["pages"] else { panic!("{tag:?}") };
+            assert_eq!(pages.len(), 50);
+            for page in pages {
+                let nbtx::Value::Compound(page) = page else { panic!("{page:?}") };
+                assert!((255..=256).contains(&length(&page["text"])));
+            }
+        };
+        let pages = vec![Filterable::new(long.clone()); 100];
+
+        let mut components = DataComponents::new();
+        components.set_writable_book(WritableBookContent { pages: pages.clone() });
+        let mut tag = Compound::new();
+        apply_book_components_to_bedrock_nbt("minecraft:writable_book", &components, "en_us", &mut tag);
+        check_pages(&tag);
+
+        components.set_written_book(WrittenBookContent {
+            title: Filterable::new(long.clone()),
+            author: long,
+            generation: 0,
+            pages,
+            resolved: true,
+        });
+        let mut tag = Compound::new();
+        apply_book_components_to_bedrock_nbt("minecraft:written_book", &components, "en_us", &mut tag);
+        check_pages(&tag);
+        assert_eq!((length(&tag["title"]), length(&tag["author"])), (255, 255));
     }
 }

@@ -115,7 +115,7 @@ impl TestHarness {
             .map(|s| s.port())
             .ok_or_else(|| HarnessError::ConfigError("Mock Java server not initialized".to_string()))?;
 
-        // Create a temporary config file with correct ports
+        // The config with the ports of this run
         let config_dir = std::env::temp_dir().join("geyserite-test");
         std::fs::create_dir_all(&config_dir)
             .map_err(|e| HarnessError::ConfigError(format!("Failed to create config dir: {}", e)))?;

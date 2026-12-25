@@ -356,9 +356,7 @@ pub mod entity_data_id {
     /// which only re-declares the same union and changes `HORSE_FLAGS`'s wire format).
     pub const DISPLAY_FIREWORK: u32 = 16;
     /// Custom block a minecart displays inside itself (Int, block runtime ID) - index 16,
-    /// see [`DISPLAY_FIREWORK`] docs above. Used by Geyser's `MinecartEntity` for
-    /// furnace/command-block/spawner minecarts; not yet wired in this crate's entity
-    /// translators (a pre-existing gap, not introduced by v2168).
+    /// see [`DISPLAY_FIREWORK`] docs above.
     pub const DISPLAY_BLOCK_STATE: u32 = 16;
     /// Eating and open mouth of a horse, index 16 like [`DISPLAY_FIREWORK`] (Int, Long since 2168)
     pub const HORSE_FLAGS: u32 = 16;
@@ -450,11 +448,8 @@ pub mod entity_data_id {
     pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 116;
     /// Nearby cured discount time stamp (Int)
     pub const NEARBY_CURED_DISCOUNT_TIME_STAMP: u32 = 117;
-    /// Custom hitbox override (NBT compound) - overrides the collision box implied by
-    /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
-    /// Used by `WorldBorder`'s invisible collision placeholder
-    /// entities (an empty compound just opts an entity into hitbox-based collision without
-    /// overriding its dimensions).
+    /// A hitbox (NBT compound) instead of the one WIDTH and HEIGHT describe. An empty one lets
+    /// players collide with the entity.
     pub const HITBOX: u32 = 118;
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;

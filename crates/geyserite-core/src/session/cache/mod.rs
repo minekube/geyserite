@@ -19,6 +19,7 @@ pub mod input_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
+pub mod shared_section;
 pub mod skull_cache;
 pub mod structure_block;
 pub mod tags;
@@ -28,7 +29,7 @@ pub mod world_border;
 pub mod world_cache;
 
 pub use advancements::AdvancementsCache;
-pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
+pub use block_break::{BlockBreakHandler, DestructionProgress, Direction as BlockBreakDirection};
 pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
 pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};

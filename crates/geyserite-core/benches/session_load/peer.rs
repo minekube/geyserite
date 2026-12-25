@@ -7,13 +7,19 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
-use bedrock_protocol_rs::types::VarIntWrite;
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Bytes, BytesMut};
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
-use rak_rs::{Client, Reliability};
 
 const ARGUMENT: &str = "--peer-of-port";
+
+/// Compresses and encrypts from now on, as after the login. Both sides know the key.
+pub async fn secure(connection: &Connection) {
+    connection.set_protocol_version(DEFAULT_BEDROCK_PROTOCOL);
+    connection.enable_compression(1, 6).await;
+    connection.enable_encryption([7; 32]).await.expect("the connection is open");
+}
 
 pub struct Peers {
     input: Mutex<ChildStdin>,
@@ -69,6 +75,7 @@ pub fn server_port_from_args() -> Option<u16> {
 }
 
 pub fn run(port: u16) {
+    use_all_processors();
     let java = TcpListener::bind("127.0.0.1:0").expect("a port");
     println!("{}", java.local_addr().expect("an address"));
     std::thread::spawn(move || {
@@ -95,43 +102,46 @@ pub fn run(port: u16) {
     std::process::exit(0);
 }
 
+/// The first process can be limited to one of them, which the clients would then need as well
+fn use_all_processors() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: a zeroed set of processors is valid, and the system only reads it. If the system
+    // refuses, everything stays as it was.
+    unsafe {
+        let mut processors: libc::cpu_set_t = std::mem::zeroed();
+        (0..libc::CPU_SETSIZE as usize).for_each(|processor| libc::CPU_SET(processor, &mut processors));
+        libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &processors);
+    }
+}
+
 async fn client(port: u16, playing: Arc<AtomicBool>) {
     let server = SocketAddr::from(([127, 0, 0, 1], port));
-    let connection = Client::default().connect(server).await.expect("the client connects");
+    let connection = Arc::new(Connection::connect_raknet(server).await.expect("the client connects"));
+    secure(&connection).await;
+    let receiver = connection.clone();
+    tokio::spawn(async move { while receiver.recv_raw().await.is_ok() {} });
     let mut interval = tokio::time::interval(Duration::from_millis(50));
-    let mut tick = 0;
-    loop {
-        tokio::select! {
-            packet = connection.recv() => if packet.is_none() { return },
-            _ = interval.tick() => if playing.load(Ordering::Relaxed) {
-                tick += 1;
-                connection.send(player_input(tick), Reliability::ReliableOrdered).expect("the client is connected");
-            },
+    for tick in 0.. {
+        interval.tick().await;
+        if playing.load(Ordering::Relaxed) && connection.send(&player_input(tick)).await.is_err() {
+            return;
         }
     }
 }
 
-fn player_input(tick: u64) -> Bytes {
-    let mut body = BytesMut::new();
-    body.write_unsigned_var_int(PlayerAuthInputPacket::packet_id());
-    body.extend_from_slice(&player_input_body(tick));
-    let mut batch = BytesMut::new();
-    batch.put_u8(0xFE);
-    batch.write_unsigned_var_int(body.len() as u32);
-    batch.extend_from_slice(&body);
-    batch.freeze()
-}
-
 /// The player runs in circles on the surface
-pub fn player_input_body(tick: u64) -> Bytes {
+fn player_input(tick: u64) -> PlayerAuthInputPacket {
     let angle = tick as f32 / 20.0;
-    let packet = PlayerAuthInputPacket {
+    PlayerAuthInputPacket {
         position: (8.0 + angle.cos() * 4.0, 66.62, 8.0 + angle.sin() * 4.0),
         rotation: (0.0, angle, angle),
         tick,
         ..PlayerAuthInputPacket::new()
-    };
+    }
+}
+
+pub fn player_input_body(tick: u64) -> Bytes {
     let mut body = BytesMut::new();
-    packet.serialize(&mut body, DEFAULT_BEDROCK_PROTOCOL).expect("a valid packet");
+    player_input(tick).serialize(&mut body, DEFAULT_BEDROCK_PROTOCOL).expect("a valid packet");
     body.freeze()
 }

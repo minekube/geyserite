@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
+use crate::inventory::recipe_util::CARTOGRAPHY_RECIPE_IDS;
 use crate::inventory::updater::container_id;
 use crate::inventory::{GeyserItemStack, Inventory, InventoryHolderRef};
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
@@ -16,6 +17,11 @@ use crate::session::GeyserSession;
 use crate::translator::protocol::java::inventory::merchant_offers::open_merchant;
 use bedrock_protocol_rs::packet::InventorySlotPacket;
 use geyserite_protocol_java::data::DataComponentType;
+
+/// Since 1.16.200 (and for server-authoritative inventories), each recipe needs a unique net id,
+/// or else the client crashes. The ids up to this one belong to the cartography recipes, which are
+/// always sent.
+pub const LAST_RECIPE_NET_ID: i32 = CARTOGRAPHY_RECIPE_IDS.len() as i32;
 
 /// An arbitrary, negative long used to delay the opening of virtual inventories
 /// until the client is likely ready for it.
@@ -163,6 +169,9 @@ pub fn close_inventory(session: &GeyserSession, holder: Option<&InventoryHolderR
         }
         holder.close(session, confirm);
         session.forget_bundles_of(holder);
+        if let Some(container) = holder.container() {
+            session.forget_lodestones_of(container);
+        }
         tracing::debug!(
             "Closed inventory: java_id={}, bedrock_id={}, waiting_on_confirm={}",
             holder.java_id(),
@@ -360,15 +369,6 @@ pub fn get_valid_recipe(
                     }
                 }
             }
-            RecipeData::Smithing(_) => {
-                // `session.getCraftingRecipes()` (and therefore `RecipeCache::crafting_recipes`)
-                // never contains smithing recipes in upstream Java either - those live in the
-                // separate `session.getSmithingRecipes()` list (`RecipeCache::smithing_recipes`),
-                // matched directly by `updateSmithingTableOutput` rather than through this
-                // function. Kept defensive rather than unreachable!() in case that invariant
-                // ever changes.
-                continue;
-            }
         }
         return Some(recipe);
     }
@@ -411,12 +411,19 @@ mod tests {
 
     use super::*;
     use crate::inventory::recipe::{
-        GeyserShapedRecipe, GeyserShapelessRecipe, GeyserSmithingRecipe,
+        GeyserShapedRecipe, GeyserShapelessRecipe,
     };
 
     #[test]
     fn test_magic_constant() {
         assert_eq!(MAGIC_VIRTUAL_INVENTORY_HACK, -9876543210);
+    }
+
+    /// Ported from: org/geysermc/geyser/inventory/recipe/RecipeNetIdTest.java
+    #[test]
+    fn cartography_recipes_take_the_first_net_ids() {
+        let ids: Vec<_> = crate::inventory::recipe_util::CARTOGRAPHY_RECIPES.iter().map(|recipe| recipe.net_id as i32).collect();
+        assert_eq!(ids, (1..=LAST_RECIPE_NET_ID).collect::<Vec<_>>());
     }
 
     // ==================== accepts_as_input ====================
@@ -801,27 +808,5 @@ mod tests {
         assert!(
             get_valid_recipe(&cache, &registries, Some(&other_output), &inv, 2, 0, 1, 0, 2).is_none()
         );
-    }
-
-    #[test]
-    fn test_get_valid_recipe_ignores_smithing_recipes_in_crafting_cache() {
-        // Defensive: even if a `Smithing` variant somehow ended up in the crafting-recipe
-        // cache (it never should - see the doc comment on `get_valid_recipe`), matching must
-        // skip it rather than panic.
-        let cache = RecipeCache::new();
-        let registries = JavaRegistryProvider::default();
-        let recipe = GeyserSmithingRecipe::new(
-            0,
-            0,
-            SlotDisplay::Item(1),
-            SlotDisplay::Item(2),
-            SlotDisplay::Item(3),
-            SlotDisplay::Item(100),
-        );
-        cache.add_crafting_recipe(1, RecipeData::Smithing(recipe));
-
-        let inv = grid(vec![(1, GeyserItemStack::new(1, 1))]);
-        let result = get_valid_recipe(&cache, &registries, None, inv, 2, 0, 1, 0, 1);
-        assert!(result.is_none());
     }
 }

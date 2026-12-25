@@ -39,7 +39,8 @@ pub struct Version {
 }
 
 /// Every version the proxy supports, the oldest first
-pub const VERSIONS: [Version; 5] = [
+pub const VERSIONS: [Version; 6] = [
+    Version { protocol: 2168, codec: 2169, name: "26.40", palette: "26_40" },
     Version { protocol: 2168, codec: 2168, name: "26.44", palette: "26_40" },
     Version { protocol: 2169, codec: 2169, name: "26.45", palette: "26_40" },
     Version { protocol: 2193, codec: 2193, name: "26.52", palette: "26_50" },
@@ -325,7 +326,10 @@ impl LostClient {
         self.client.watch()
     }
 
-    pub fn vanish(self) {}
+    pub fn vanish(self) {
+        // Dropping it is enough, see below
+        drop(self);
+    }
 }
 
 impl Drop for LostClient {

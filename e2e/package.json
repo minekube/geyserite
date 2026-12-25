@@ -6,7 +6,6 @@
   "private": true,
   "scripts": {
     "test": "bun test",
-    "test:connection": "bun test tests/connection.test.ts",
     "test:floodgate": "bun test tests/floodgate.test.ts",
     "docker:up": "docker compose up -d",
     "docker:down": "docker compose down",
@@ -16,7 +15,6 @@
     "paper:status": "./scripts/native-paper.sh status",
     "paper:clean": "./scripts/native-paper.sh clean",
     "paper:logs": "tail -f /tmp/geyserite-e2e-paper/server.log",
-    "geyserite:build": "cargo build -p geyserite-standalone --release --manifest-path ../Cargo.toml",
     "geyserite:run": "cargo run -p geyserite-standalone --manifest-path ../Cargo.toml -- --config fixtures/config/test-config.yml"
   },
   "devDependencies": {
@@ -24,13 +22,5 @@
   },
   "peerDependencies": {
     "typescript": "^5.9.0"
-  },
-  "dependencies": {
-    "@types/node": "^25.0.3",
-    "bedrock-protocol": "^3.52.0",
-    "jsp-raknet": "^2.2.0"
-  },
-  "overrides": {
-    "raknet-native": "npm:jsp-raknet@^2.2.0"
   }
 }

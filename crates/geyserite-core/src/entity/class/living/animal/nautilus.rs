@@ -84,7 +84,7 @@ impl AbstractNautilusEntity {
     pub fn set_dashing(&self, cx: Cx, is_dashing: bool) {
         if is_dashing {
             cx.set_flag(EntityFlag::HasDashCooldown, true);
-            cx.session.start_vehicle_dash(cx.entity.geyser_id());
+            cx.session.change_vehicle(cx.entity, |it| it.start_dash(cx.session.ticks()));
         }
     }
 }

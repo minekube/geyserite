@@ -1,7 +1,8 @@
 //! Client data parsing from Bedrock login
 //!
-//! Ported from: org/geysermc/geyser/session/auth/ClientData.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/ClientData.java
+//! Ported from: org/geysermc/geyser/session/auth/BedrockClientData.java
+//! Ported from: org/geysermc/floodgate/util/DeviceOs.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/BedrockClientData.java
 //!
 //! The client data JWT contains device info, skin data, and player preferences.
 
@@ -28,7 +29,7 @@ pub struct ClientData {
     pub device_id: String,
     /// Game version string
     pub game_version: String,
-    /// Language code (e.g., "en_US")
+    /// The language, always in the form `en_US`
     pub language_code: String,
     /// Input mode (touch, keyboard, controller)
     pub current_input_mode: InputMode,
@@ -102,22 +103,22 @@ impl DeviceOS {
         }
     }
 
-    /// Get display name for this OS
+    /// The name for statistics and dumps, `toString` in Java
     pub fn display_name(&self) -> &'static str {
         match self {
             DeviceOS::Unknown => "Unknown",
             DeviceOS::Android => "Android",
             DeviceOS::iOS => "iOS",
             DeviceOS::OSX => "macOS",
-            DeviceOS::FireOS => "Fire OS",
+            DeviceOS::FireOS => "Amazon",
             DeviceOS::GearVR => "Gear VR",
             DeviceOS::Hololens => "Hololens",
-            DeviceOS::Win10 => "Windows 10",
-            DeviceOS::Win32 => "Windows",
+            DeviceOS::Win10 => "Windows",
+            DeviceOS::Win32 => "Windows x86",
             DeviceOS::Dedicated => "Dedicated",
-            DeviceOS::TVOS => "tvOS",
+            DeviceOS::TVOS => "Apple TV",
             DeviceOS::PlayStation => "PlayStation",
-            DeviceOS::NintendoSwitch => "Nintendo Switch",
+            DeviceOS::NintendoSwitch => "Switch",
             DeviceOS::Xbox => "Xbox",
             DeviceOS::WindowsPhone => "Windows Phone",
             DeviceOS::Linux => "Linux",
@@ -458,7 +459,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         device_model: payload.device_model.unwrap_or_default(),
         device_id: payload.device_id.unwrap_or_default(),
         game_version: payload.game_version.unwrap_or_default(),
-        language_code: payload.language_code.unwrap_or_default(),
+        language_code: payload.language_code.filter(|code| is_language_code(code)).unwrap_or_else(|| "en_US".to_owned()),
         current_input_mode: InputMode::from_i32(payload.current_input_mode),
         default_input_mode: InputMode::from_i32(payload.default_input_mode),
         ui_profile: UIProfile::from_i32(payload.ui_profile),
@@ -473,6 +474,12 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
             .zip(payload.waterdog_xuid.filter(|xuid| !xuid.trim().is_empty()))
             .map(|(ip, xuid)| WaterdogIdentity { ip, xuid }),
     })
+}
+
+/// Whether the code looks like the ones Bedrock sends, such as `en_US`
+fn is_language_code(code: &str) -> bool {
+    let is_part = |part: &str| matches!(part.len(), 2 | 3) && part.bytes().all(|letter| letter.is_ascii_alphabetic());
+    code.split_once('_').is_some_and(|(language, country)| is_part(language) && is_part(country))
 }
 
 /// Decode base64 skin data
@@ -521,6 +528,18 @@ mod tests {
     }
 
     #[test]
+    fn only_the_name_of_a_language_is_one() {
+        let language = |code: &str| parse_client_data(&jwt(&format!(r#"{{"LanguageCode":"{code}"}}"#))).unwrap().language_code;
+        for code in ["de_DE", "nb_NO", "fil_PHL"] {
+            assert_eq!(language(code), code);
+        }
+        for code in ["", "de", "de_", "d_DE", "de_DE_1", "../en_US", "en_US/x", "de-DE", "e1_US"] {
+            assert_eq!(language(code), "en_US", "{code}");
+        }
+        assert_eq!(parse_client_data(&jwt("{}")).unwrap().language_code, "en_US");
+    }
+
+    #[test]
     fn waterdog_needs_an_address_and_an_xuid() {
         let waterdog = |fields: &str| parse_client_data(&jwt(fields)).unwrap().waterdog;
         let identity = WaterdogIdentity { ip: [1, 2, 3, 4].into(), xuid: "123".to_string() };
@@ -566,8 +585,8 @@ mod tests {
 
     #[test]
     fn test_device_os_display_name() {
-        assert_eq!(DeviceOS::Win10.display_name(), "Windows 10");
-        assert_eq!(DeviceOS::NintendoSwitch.display_name(), "Nintendo Switch");
+        assert_eq!(DeviceOS::Win10.display_name(), "Windows");
+        assert_eq!(DeviceOS::NintendoSwitch.display_name(), "Switch");
         assert_eq!(DeviceOS::PlayStation.display_name(), "PlayStation");
     }
 }

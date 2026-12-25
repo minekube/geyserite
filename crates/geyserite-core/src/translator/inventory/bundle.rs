@@ -104,7 +104,7 @@ fn place_into_bundle<'a>(
         if count != fitting_amount(window, contents(&cursor), &item) {
             return Err(Rejected::Invalid);
         }
-        request.plan.add(Click::LeftBundleFromCursor, source_slot);
+        request.plan.add(Click::LeftBundleFromCursor, source_slot)?;
         return Ok(request);
     }
 
@@ -117,17 +117,17 @@ fn place_into_bundle<'a>(
     // Java only knows adding the item on the cursor, so an item of a slot is picked up first.
     let source_slot = (!is_cursor(source)).then(|| window.java_slot(source));
     if let Some(slot) = source_slot {
-        request.plan.add(Click::Left, slot);
+        request.plan.add(Click::Left, slot)?;
     }
     let amount = fitting_amount(window, contents(&bundle), request.plan.cursor());
     if count != amount {
         return Err(Rejected::Invalid);
     }
-    request.plan.add(Click::LeftBundle, bundle_slot);
+    request.plan.add(Click::LeftBundle, bundle_slot)?;
     if let Some(slot) = source_slot {
         if !request.plan.cursor().is_empty() {
             // Return what did not fit
-            request.plan.add(Click::Left, slot);
+            request.plan.add(Click::Left, slot)?;
         }
     }
     Ok(request)
@@ -150,7 +150,7 @@ fn take_from_bundle<'a>(
         if source.stack_network_id != first.net_id() || !window.item(slot).is_empty() {
             return Err(Rejected::Invalid);
         }
-        request.plan.add(Click::RightBundle, slot);
+        request.plan.add(Click::RightBundle, slot)?;
         return Ok(request);
     }
 
@@ -168,7 +168,7 @@ fn take_from_bundle<'a>(
         return Err(Rejected::Invalid);
     }
     request.plan.set_desired_bundle_slot(index);
-    request.plan.add(Click::RightBundle, bundle_slot);
+    request.plan.add(Click::RightBundle, bundle_slot)?;
 
     if !is_cursor(destination) {
         let slot = window.java_slot(destination);
@@ -176,7 +176,7 @@ fn take_from_bundle<'a>(
         if !existing.is_empty() && !can_stack(item, &existing) {
             return Err(Rejected::Invalid);
         }
-        request.plan.add(Click::Left, slot);
+        request.plan.add(Click::Left, slot)?;
     }
     Ok(request)
 }

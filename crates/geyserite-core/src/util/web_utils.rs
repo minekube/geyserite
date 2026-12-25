@@ -203,9 +203,11 @@ impl WebUtils {
 
     /// Download a file from URL and save to path
     ///
-    /// Based on Java's WebUtils.downloadFile()
+    /// Based on Java's WebUtils.downloadFile(). The file is never in memory as a whole.
     pub async fn download_file(url: &str, path: &Path) -> WebResult<()> {
-        let bytes = Self::download_bytes(url).await?;
+        let mut response =
+            get_client().get(url).send().await.map_err(|error| Self::map_reqwest_error(error, url))?;
+        Self::check_response(&response, url)?;
 
         // Ensure parent directory exists
         if let Some(parent) = path.parent() {
@@ -218,7 +220,11 @@ impl WebUtils {
         }
 
         let mut file = File::create(path)?;
-        file.write_all(&bytes)?;
+        while let Some(part) =
+            response.chunk().await.map_err(|error| Self::map_reqwest_error(error, url))?
+        {
+            file.write_all(&part)?;
+        }
 
         Ok(())
     }
@@ -313,7 +319,7 @@ impl WebUtils {
             .map_err(|e| format!("Failed to create cache directory: {}", e))?;
 
         let client = get_client();
-        let response = client
+        let mut response = client
             .get(url)
             .send()
             .await
@@ -408,26 +414,27 @@ impl WebUtils {
 
         let download_path = cache_dir.join(format!("{}_{}.zip", url_hash, timestamp));
 
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("Failed to download pack from {}: {}", url, e))?;
+        // Never in memory as a whole, as a pack can be larger than what a small container has
+        let mut file = File::create(&download_path)
+            .map_err(|e| format!("Failed to create pack file: {}", e))?;
+        let mut size = 0;
+        while let Some(part) =
+            response.chunk().await.map_err(|e| format!("Failed to download pack from {}: {}", url, e))?
+        {
+            file.write_all(&part).map_err(|e| format!("Failed to write pack file: {}", e))?;
+            size += part.len();
+        }
 
         // Verify size
-        if bytes.len() != content_length {
+        if size != content_length {
+            let _ = fs::remove_file(&download_path);
             return Err(format!(
                 "Size mismatch with resource pack at url: {}. Downloaded pack has {} bytes, expected {} bytes!",
                 url,
-                bytes.len(),
+                size,
                 content_length
             ));
         }
-
-        // Write file
-        let mut file = File::create(&download_path)
-            .map_err(|e| format!("Failed to create pack file: {}", e))?;
-        file.write_all(&bytes)
-            .map_err(|e| format!("Failed to write pack file: {}", e))?;
 
         // Check if this is a zip containing a zip (some servers do this)
         let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
@@ -620,6 +627,34 @@ mod tests {
         let url = format!("http://{}/", taken.local_addr().unwrap());
         let error = WebUtils::post_json(&url, String::new()).await.unwrap_err();
         assert!(matches!(error, PostError::Connect(ConnectError::Unreachable(_))), "{error:?}");
+    }
+
+    #[tokio::test]
+    async fn writes_downloads_to_a_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let content: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("new").join("file");
+        let answers = async {
+            for status in ["200 OK", "404 Not Found"] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                stream.read(&mut [0; 4096]).await.unwrap();
+                let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", content.len());
+                stream.write_all(head.as_bytes()).await.unwrap();
+                // Who gets an error doesn't read the rest
+                let _ = stream.write_all(&content).await;
+            }
+        };
+        let downloads = async {
+            WebUtils::download_file(&url, &path).await.unwrap();
+            assert!(WebUtils::download_file(&url, &folder.path().join("missing")).await.is_err());
+        };
+        tokio::join!(answers, downloads);
+        assert_eq!(fs::read(&path).unwrap(), content);
+        assert!(!folder.path().join("missing").exists());
     }
 
     #[test]

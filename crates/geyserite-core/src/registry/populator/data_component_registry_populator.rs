@@ -2,6 +2,9 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/populator/DataComponentRegistryPopulator.java
+//!
+//! What an item has without the server saying so. Some of it depends on registries of the server and
+//! is resolved when a player joins.
 
 use std::{collections::HashMap, sync::OnceLock};
 

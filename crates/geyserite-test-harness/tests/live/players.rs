@@ -118,11 +118,9 @@ pub async fn come_and_go(live: &Live) -> Result<()> {
     }
     alex.leave().await;
     for client in [&steve, &kai] {
-        client
-            .until("Alex is gone", |state| {
-                state.player("Alex").is_none() && state.players.values().all(|player| player.name != "Alex")
-            })
-            .await?;
+        client.until("Alex is gone", |state| state.player("Alex").is_none()).await?;
+        let is_unlisted = |state: &ClientState| state.players.values().all(|player| player.name != "Alex");
+        client.until("Alex is no longer in the player list", is_unlisted).await?;
         ensure!(client.state().player(if client.name() == "Kai" { "Steve" } else { "Kai" }).is_some());
     }
     let alex = live.join_at("Alex", 302, 0).await?;

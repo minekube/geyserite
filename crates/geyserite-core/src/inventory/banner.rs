@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use once_cell::sync::Lazy;
 
 use crate::util::nbt_map::{as_compound, NbtMapExt};
+use crate::util::MinecraftKey;
 
 /// Banner pattern enum
 ///
@@ -506,7 +507,7 @@ pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
     true
 }
 
-/// The patterns of a banner in the format of Bedrock. The ones it doesn't know are left out.
+/// The patterns of a banner in the format of Bedrock. The ones it doesn't know become a plain layer.
 ///
 /// Ported from: `BannerItem.convertBannerPattern`
 pub fn convert_banner_patterns_from_nbt(java_patterns: &[nbtx::Value]) -> Vec<nbtx::Value> {
@@ -514,7 +515,9 @@ pub fn convert_banner_patterns_from_nbt(java_patterns: &[nbtx::Value]) -> Vec<nb
         .iter()
         .filter_map(as_compound)
         .filter_map(|layer| {
-            let pattern = BannerPattern::from_java_identifier(layer.string("pattern"))?;
+            // ViaVersion 1.20.4 -> 1.20.5 can send it without the namespace
+            let pattern = MinecraftKey::parse(layer.string("pattern")).as_string();
+            let pattern = BannerPattern::from_java_identifier(&pattern).unwrap_or(BannerPattern::Base);
             let color = DyeColor::from_java_identifier(layer.string("color"))?;
             let pattern = nbtx::Value::String(pattern.bedrock_identifier().into());
             let color = nbtx::Value::Int(15 - i32::from(color.ordinal()));

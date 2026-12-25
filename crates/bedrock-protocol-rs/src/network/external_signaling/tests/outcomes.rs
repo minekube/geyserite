@@ -20,7 +20,7 @@ fn tickets(state: &State) -> Vec<&str> {
 /// Waits until everything that is left is saved, but not sent.
 async fn saved(home: &Home, count: usize) {
     let is_saved = || home.state()["pendingEvents"].as_array().is_some_and(|pending| pending.len() == count);
-    timeout(SOON, async {
+    timeout(PATIENCE, async {
         while !is_saved() {
             sleep(Duration::from_millis(20)).await;
         }

@@ -49,27 +49,6 @@ pub enum VehicleAttribute {
     CameraDistance,
 }
 
-/// Something the server changes about a vehicle
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum VehicleTrait {
-    Attribute(VehicleAttribute, f64),
-    /// With the amplifier, or without if it ended
-    Effect(VehicleEffect, Option<i32>),
-    /// When a camel last sat down or stood up in the time of the world. Negative if it sits.
-    LastPoseTick(i64),
-}
-
-impl VehicleTrait {
-    pub fn is_same_kind(self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Attribute(a, _), Self::Attribute(b, _)) => a == b,
-            (Self::Effect(a, _), Self::Effect(b, _)) => a == b,
-            (Self::LastPoseTick(_), Self::LastPoseTick(_)) => true,
-            _ => false,
-        }
-    }
-}
-
 /// State shared by all Java `VehicleComponent<T>` specializations.
 #[derive(Debug, Clone)]
 pub struct VehicleComponent {
@@ -226,10 +205,9 @@ impl VehicleContext {
     }
 }
 
-/// The state formerly stored by concrete Java `BoatEntity`, `PigEntity`,
-/// `AbstractHorseEntity`, `CamelEntity`, `AbstractNautilusEntity`, and
-/// `HappyGhastEntity` classes. Exactly one instance exists while the session
-/// player rides a supported vehicle.
+/// Everything that is known about a vehicle the client can steer. It belongs to its entity, and the
+/// session has it while the player rides. What the server sends before, or a cooldown that runs, still
+/// counts when the player gets on.
 #[derive(Debug, Clone)]
 pub struct VehicleController {
     kind: VehicleKind,
@@ -280,20 +258,20 @@ impl VehicleController {
             JavaEntityType::SkeletonHorse => controller.water_drag = 0.96,
             _ => {}
         }
-        for change in base.vehicle_traits() {
-            controller.apply(change);
-        }
         controller
     }
 
-    pub fn apply(&mut self, change: VehicleTrait) {
-        match change {
-            VehicleTrait::Attribute(attribute, value) => self.set_attribute(attribute, value),
-            VehicleTrait::Effect(effect, Some(amplifier)) => self.set_effect(effect, amplifier),
-            VehicleTrait::Effect(effect, None) => self.remove_effect(effect),
-            VehicleTrait::LastPoseTick(tick) => self.camel.last_pose_tick = tick,
-        }
+    /// The player gets on it
+    pub fn mount(&mut self, vehicle: &dyn Entity) {
+        let base = vehicle.base();
+        self.resize(base.bounding_box_width(), base.bounding_box_height());
+        self.component.move_absolute(base.position());
+        self.input = (0.0, 0.0);
+        self.jump_strength = 0.0;
     }
+
+    /// When a camel last sat down or stood up in the time of the world. Negative if it sits.
+    pub fn set_last_pose_tick(&mut self, tick: i64) { self.camel.last_pose_tick = tick; }
 
     pub fn kind(&self) -> VehicleKind { self.kind }
     pub fn vehicle_geyser_id(&self) -> u64 { self.vehicle_geyser_id }
@@ -311,6 +289,7 @@ impl VehicleController {
 
     pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
     pub fn tick_boost(&mut self) { self.boostable.tick_boost(); }
+    pub fn is_boosting(&self) -> bool { self.boostable.is_boosting() }
 
     /// The feet stay where they are
     pub fn resize(&mut self, width: f32, height: f32) {
@@ -1108,10 +1087,18 @@ impl ClientVehicle for VehicleController {
     fn vehicle_kind(&self) -> VehicleKind { self.kind }
 }
 
-/// Whether we move a vehicle, because the client does not do that itself
+/// Whether we move a vehicle, because the client does not do that itself. One that rides something
+/// goes where that goes, and the server doesn't accept moves for it.
 ///
 /// Ported from: `ClientVehicle.shouldSimulateMovement`
 pub fn should_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
+    vehicle.base().vehicle().is_none() && can_simulate(session, vehicle)
+}
+
+/// Whether the player controls the vehicle and the client does not move it itself
+///
+/// Ported from: `ClientVehicle.canSimulateMovement`
+fn can_simulate(session: &GeyserSession, vehicle: &dyn Entity) -> bool {
     let Some(kind) = VehicleKind::from_java_type(vehicle.java_entity_type()) else {
         return false;
     };

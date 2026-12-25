@@ -1,7 +1,8 @@
 //! Which packets a client may send, and which of them nobody has to read
 //!
-//! Ported from: org/geysermc/geyser/network/CodecProcessor.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/CodecProcessor.java
+//! Ported from: org/geysermc/geyser/network/bedrock/CodecProcessor.java
+//! Ported from: org/geysermc/geyser/network/bedrock/IllegalPacketException.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/CodecProcessor.java
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::types::{ProtocolError, ProtocolResult, VarIntRead};
@@ -29,7 +30,10 @@ const ILLEGAL: [u32; 15] = [
 ];
 
 /// Packets that nobody needs. They aren't read, so they can't be broken, either.
-const IGNORED: [u32; 20] = [
+///
+/// Extensions get them before this, so partnered servers don't have to turn on the ones they use, as
+/// they do in Java with `Geyser.PartneredServerPackets`.
+const IGNORED: [u32; 21] = [
     4,   // ClientToServerHandshake
     32,  // MobArmorEquipment
     37,  // EntityFall
@@ -50,6 +54,7 @@ const IGNORED: [u32; 20] = [
     152, // EmoteList
     305, // RefreshEntitlements
     342, // PartyChanged
+    356, // ServerboundMatchmakingCancel
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,6 +119,11 @@ mod tests {
     use bytes::BytesMut;
 
     use super::*;
+    use crate::network::protocol::SUPPORTED_PROTOCOLS;
+
+    fn versions() -> impl Iterator<Item = i32> {
+        SUPPORTED_PROTOCOLS.iter().map(|supported| supported.protocol)
+    }
 
     #[test]
     fn a_client_may_not_send_every_packet() {
@@ -124,9 +134,10 @@ mod tests {
             (49, ClientPacket::WrongDirection), // InventoryContent
             (93, ClientPacket::Ignored),        // PlayerSkin
             (144, ClientPacket::Readable),      // PlayerAuthInput
+            (356, ClientPacket::Ignored),       // ServerboundMatchmakingCancel
             (9999, ClientPacket::Ignored),      // Nobody knows it
         ];
-        for version in [0, 2168, 2169, 2193, 2225, 2259] {
+        for version in versions().chain([0]) {
             for (id, expected) in packets {
                 assert_eq!(check(id, version), expected, "{id} of {version}");
             }
@@ -144,7 +155,7 @@ mod tests {
             block_runtime_id: 1234,
             ..ItemData::AIR
         };
-        for version in [2168, 2169, 2193, 2225, 2259] {
+        for version in versions() {
             for item in [&item, &ItemData::AIR] {
                 let packet = MobEquipmentPacket::new(300, item.clone())
                     .with_inventory_slot(7)

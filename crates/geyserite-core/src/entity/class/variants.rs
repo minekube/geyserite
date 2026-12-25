@@ -1,6 +1,13 @@
 //! The variants of animals that Bedrock has. The server gives each of them an ID in a registry.
 //!
 //! The indexes of these names are the values of the registries, see `JavaRegistries`.
+//!
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/VariantHolder.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/TemperatureVariantAnimal.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/FrogEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/nautilus/ZombieNautilusEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/tameable/CatEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/tameable/WolfEntity.java
 
 use super::Cx;
 use crate::registry::java::JavaRegistryKey;

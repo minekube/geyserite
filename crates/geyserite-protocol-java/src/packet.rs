@@ -296,8 +296,8 @@ pub(crate) fn read_list_max<B: Buf, T>(
     if length > max {
         return Err(decoding(format!("List of {length}, but the limit is {max}")));
     }
-    // Every element has at least one byte, so a wrong length can't reserve much memory
-    let mut list = Vec::with_capacity(length.min(buf.remaining()));
+    // A wrong length can't reserve much memory
+    let mut list = Vec::with_capacity(length.min(buf.remaining()).min(1024));
     for _ in 0..length {
         list.push(read(buf)?);
     }

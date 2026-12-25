@@ -47,7 +47,7 @@ impl SessionLoadResourcePacksEventImpl {
     }
 
     #[cfg(test)]
-    fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
+    pub(crate) fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
         Self {
             connection: None,
             session: None,
