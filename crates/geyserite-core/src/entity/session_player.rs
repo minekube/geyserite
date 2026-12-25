@@ -216,7 +216,7 @@ impl SessionPlayerEntity {
         self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
     }
 
-    fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
+    pub(crate) fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
         let mut packet = UpdateAttributesPacket::new(self.geyser_id());
         packet.attributes.push(it.to_bedrock(data));
         session.send_packet(&packet);

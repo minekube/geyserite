@@ -54,7 +54,6 @@ use crate::translator::protocol::java::{
     JavaExplodeTranslator,
     JavaForgetLevelChunkTranslator, JavaLevelChunkWithLightTranslator,
     JavaGameEventTranslator,
-    JavaHurtAnimationTranslator,
     JavaInitializeBorderTranslator,
     JavaKeepAliveTranslator,
     JavaLoginTranslator,
@@ -110,6 +109,9 @@ use crate::translator::protocol::java::{
     JavaSelectAdvancementsTabTranslator,
     JavaTakeItemEntityTranslator,
     JavaTeleportEntityTranslator,
+    JavaServerLinksTranslator,
+    JavaCookieRequestTranslator,
+    JavaStoreCookieTranslator,
     JavaTickingStateTranslator,
     JavaTickingStepTranslator,
     JavaTrackedWaypointTranslator,
@@ -235,6 +237,12 @@ impl JavaPacketHandler {
             self.handle_level_chunk_with_light(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundGameEventPacket>() {
             self.handle_game_event(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundServerLinksPacket>() {
+            self.handle_server_links(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCookieRequestPacket>() {
+            self.handle_cookie_request(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundStoreCookiePacket>() {
+            self.handle_store_cookie(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStatePacket>() {
             self.handle_ticking_state(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundTickingStepPacket>() {
@@ -309,8 +317,6 @@ impl JavaPacketHandler {
             self.handle_disguised_chat(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundEntityEventPacket>() {
             self.handle_entity_event(&mut data);
-        } else if Some(id) == registry.get_clientbound_id::<ClientboundHurtAnimationPacket>() {
-            self.handle_hurt_animation(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundDamageEventPacket>() {
             self.handle_damage_event(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPlayerCombatKillPacket>() {
@@ -497,6 +503,27 @@ impl JavaPacketHandler {
         match ClientboundGameEventPacket::deserialize(data) {
             Ok(pkt) => JavaGameEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode GameEvent packet: {}", e),
+        }
+    }
+
+    fn handle_server_links(&self, data: &mut Bytes) {
+        match ClientboundServerLinksPacket::deserialize(data) {
+            Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
+        }
+    }
+
+    fn handle_cookie_request(&self, data: &mut Bytes) {
+        match ClientboundCookieRequestPacket::deserialize(data) {
+            Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode CookieRequest packet: {}", e),
+        }
+    }
+
+    fn handle_store_cookie(&self, data: &mut Bytes) {
+        match ClientboundStoreCookiePacket::deserialize(data) {
+            Ok(pkt) => JavaStoreCookieTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode StoreCookie packet: {}", e),
         }
     }
 
@@ -792,13 +819,6 @@ impl JavaPacketHandler {
         match ClientboundEntityEventPacket::deserialize(data) {
             Ok(pkt) => JavaEntityEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode EntityEvent packet: {}", e),
-        }
-    }
-
-    fn handle_hurt_animation(&self, data: &mut Bytes) {
-        match ClientboundHurtAnimationPacket::deserialize(data) {
-            Ok(pkt) => JavaHurtAnimationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode HurtAnimation packet: {}", e),
         }
     }
 

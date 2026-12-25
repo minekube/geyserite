@@ -68,6 +68,7 @@ use bedrock_protocol_rs::packet::{
     SetPlayerInventoryOptionsPacket,
     SetTitlePacket,
     ShowCreditsPacket,
+    RequestPermissionsPacket,
     StructureBlockUpdatePacket,
     StructureTemplateDataRequestPacket,
     // Game packets
@@ -95,7 +96,7 @@ use crate::translator::protocol::bedrock::{
     BedrockModalFormResponseTranslator, BedrockNetworkStackLatencyTranslator,
     BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator, BedrockPlayerAuthInputTranslator,
     BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
-    BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
+    BedrockRequestPermissionsTranslator, BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
     BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
     BedrockSetPlayerGameTypeTranslator, BedrockSetPlayerInventoryOptionsTranslator,
     BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
@@ -160,6 +161,7 @@ pub mod packet_ids {
     pub const FILTER_TEXT: u32 = 163;
     pub const ITEM_STACK_REQUEST: u32 = 147;
     pub const EMOTE: u32 = 138;
+    pub const REQUEST_PERMISSIONS: u32 = 185;
     pub const TOGGLE_CRAFTER_SLOT_REQUEST: u32 = 306;
     pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 307;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
@@ -1310,6 +1312,7 @@ impl PacketHandler {
             packet_ids::COMMAND_BLOCK_UPDATE => if let Ok(packet) = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet)); },
             packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, packet); },
             packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); },
+            packet_ids::REQUEST_PERMISSIONS => if let Ok(packet) = RequestPermissionsPacket::deserialize(&mut data, self.protocol_version) { BedrockRequestPermissionsTranslator.translate(&self.session, packet); },
             _ => {
                 // Unhandled packet type
                 debug!("Unhandled Bedrock packet ID: {}", packet_id);
@@ -2194,6 +2197,7 @@ mod dispatch_wiring_tests {
         assert_eq!(packet_ids::ENTITY_PICK_REQUEST, EntityPickRequestPacket::packet_id());
         assert_eq!(packet_ids::BOOK_EDIT, BookEditPacket::packet_id());
         assert_eq!(packet_ids::COMMAND_BLOCK_UPDATE, CommandBlockUpdatePacket::packet_id());
+        assert_eq!(packet_ids::REQUEST_PERMISSIONS, RequestPermissionsPacket::packet_id());
         assert_eq!(packet_ids::STRUCTURE_BLOCK_UPDATE, StructureBlockUpdatePacket::packet_id());
         assert_eq!(packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST, StructureTemplateDataRequestPacket::packet_id());
     }

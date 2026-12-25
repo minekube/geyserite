@@ -11,11 +11,11 @@ use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use crate::level::{GameRule, GameRuleType, GeyserWorldManager};
+use crate::level::GeyserWorldManager;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
-use crate::level::block::update::update_block;
+use crate::level::block::update::{update_block, update_block_client_side};
 
 /// The title times of Java Edition 1.18.2
 const DEFAULT_TITLE_TIMES: [i32; 3] = [10, 70, 20];
@@ -87,12 +87,6 @@ pub struct WorldCache {
     /// upstream commit ee8e3d5c0 / 26.1 - same boolean semantics, clarified name).
     should_client_tick_clock: AtomicBool,
 
-    /// Game rule values (boolean rules)
-    game_rules_bool: RwLock<HashMap<GameRule, bool>>,
-
-    /// Game rule values (integer rules)
-    game_rules_int: RwLock<HashMap<GameRule, i32>>,
-
     /// Counts the scoreboard packets, to update Bedrock less often if there are a lot of them
     scoreboard_session: ScoreboardSession,
 }
@@ -126,21 +120,6 @@ impl Difficulty {
 impl WorldCache {
     /// Create a new world cache with default values
     pub fn new() -> Self {
-        // Initialize game rules with defaults
-        let mut game_rules_bool = HashMap::new();
-        let mut game_rules_int = HashMap::new();
-
-        for rule in GameRule::VALUES {
-            match rule.rule_type() {
-                GameRuleType::Boolean => {
-                    game_rules_bool.insert(*rule, rule.default_bool());
-                }
-                GameRuleType::Integer => {
-                    game_rules_int.insert(*rule, rule.default_int());
-                }
-            }
-        }
-
         Self {
             title_times_need_reset: AtomicBool::new(false),
             true_title_times: Mutex::new(DEFAULT_TITLE_TIMES),
@@ -155,8 +134,6 @@ impl WorldCache {
             partial_time_tick: RwLock::new(0.0),
             clock_rate: RwLock::new(0.0),
             should_client_tick_clock: AtomicBool::new(true),
-            game_rules_bool: RwLock::new(game_rules_bool),
-            game_rules_int: RwLock::new(game_rules_int),
             scoreboard_session: ScoreboardSession::default(),
         }
     }
@@ -202,13 +179,6 @@ impl WorldCache {
             _ => identifier.to_string(),
         };
         self.active_cooldowns.read().contains_key(&cooldown_group)
-    }
-
-    /// Remove cooldowns that have expired at `current_tick`.
-    pub fn tick_cooldowns(&self, current_tick: u64) {
-        self.active_cooldowns
-            .write()
-            .retain(|_, expiration_tick| *expiration_tick > current_tick);
     }
 
     /// Notes that the cooldown changed the title times of the client
@@ -280,13 +250,6 @@ impl WorldCache {
         self.active_records.write().remove(&(x, y, z))
     }
 
-    /// Clear all active records
-    ///
-    /// Called when changing dimensions or disconnecting
-    pub fn clear_active_records(&self) {
-        self.active_records.write().clear();
-    }
-
     /// Get the next prediction sequence number
     ///
     /// Used for block placement and interaction packets. This does not need to be called for
@@ -299,13 +262,6 @@ impl WorldCache {
     /// always equalling the last sequence number handed out here).
     pub fn next_prediction_sequence(&self) -> i32 {
         (self.prediction_sequence.fetch_add(1, Ordering::Relaxed) + 1) as i32
-    }
-
-    /// Reset the prediction sequence counter
-    ///
-    /// Called when rejoining or changing dimensions
-    pub fn reset_prediction_sequence(&self) {
-        self.prediction_sequence.store(0, Ordering::Release);
     }
 
     /// Stores a note that this position may need to be rolled back at a future point in time.
@@ -429,7 +385,7 @@ impl WorldCache {
         let world_manager = GeyserWorldManager::new();
         for (x, y, z) in to_roll_back {
             let java_block_state = world_manager.get_block_at(session, x, y, z);
-            update_block(session, java_block_state, (x, y, z));
+            update_block_client_side(session, java_block_state, (x, y, z));
         }
     }
 
@@ -600,60 +556,6 @@ impl WorldCache {
         self.set_clock_rate(session, 0.0);
     }
 
-    // ==================== Game Rules ====================
-
-    /// Get a boolean game rule value
-    pub fn get_game_rule_bool(&self, rule: GameRule) -> bool {
-        self.game_rules_bool
-            .read()
-            .get(&rule)
-            .copied()
-            .unwrap_or_else(|| rule.default_bool())
-    }
-
-    /// Set a boolean game rule value
-    pub fn set_game_rule_bool(&self, rule: GameRule, value: bool) {
-        self.game_rules_bool.write().insert(rule, value);
-    }
-
-    /// Get an integer game rule value
-    pub fn get_game_rule_int(&self, rule: GameRule) -> i32 {
-        self.game_rules_int
-            .read()
-            .get(&rule)
-            .copied()
-            .unwrap_or_else(|| rule.default_int())
-    }
-
-    /// Set an integer game rule value
-    pub fn set_game_rule_int(&self, rule: GameRule, value: i32) {
-        self.game_rules_int.write().insert(rule, value);
-    }
-
-    /// Set a game rule by Java ID and boolean value
-    pub fn set_game_rule_by_id(&self, java_id: &str, value: bool) {
-        for rule in GameRule::VALUES {
-            if rule.java_id() == java_id {
-                if rule.rule_type() == GameRuleType::Boolean {
-                    self.set_game_rule_bool(*rule, value);
-                }
-                return;
-            }
-        }
-    }
-
-    /// Set a game rule by Java ID and integer value
-    pub fn set_game_rule_int_by_id(&self, java_id: &str, value: i32) {
-        for rule in GameRule::VALUES {
-            if rule.java_id() == java_id {
-                if rule.rule_type() == GameRuleType::Integer {
-                    self.set_game_rule_int(*rule, value);
-                }
-                return;
-            }
-        }
-    }
-
     // ==================== Scoreboard ====================
 
     pub fn scoreboard_session(&self) -> &ScoreboardSession {
@@ -750,30 +652,6 @@ mod tests {
         assert_eq!(cache.next_prediction_sequence(), 1);
         assert_eq!(cache.next_prediction_sequence(), 2);
         assert_eq!(cache.next_prediction_sequence(), 3);
-    }
-
-    #[test]
-    fn test_reset_prediction_sequence() {
-        let cache = WorldCache::new();
-        cache.next_prediction_sequence();
-        cache.next_prediction_sequence();
-        cache.reset_prediction_sequence();
-        assert_eq!(cache.next_prediction_sequence(), 1);
-    }
-
-    #[test]
-    fn test_cooldown_expires_on_its_target_session_tick() {
-        let cache = WorldCache::new();
-        cache.set_cooldown("minecraft:shield".to_string(), 5, 10);
-
-        assert_eq!(
-            cache.active_cooldowns.read().get("minecraft:shield"),
-            Some(&15)
-        );
-        cache.tick_cooldowns(14);
-        assert!(cache.active_cooldowns.read().contains_key("minecraft:shield"));
-        cache.tick_cooldowns(15);
-        assert!(!cache.active_cooldowns.read().contains_key("minecraft:shield"));
     }
 
     #[test]

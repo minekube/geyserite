@@ -30,7 +30,6 @@ impl PacketTranslator<StructureBlockUpdatePacket> for BedrockStructureBlockUpdat
         send_java_structure_packet(
             session,
             packet.block_position,
-            packet.settings.size,
             mode,
             action,
             &packet.settings,

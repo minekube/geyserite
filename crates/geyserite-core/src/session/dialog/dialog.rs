@@ -7,9 +7,12 @@
 
 use std::collections::HashMap;
 
+use geyserite_protocol_java::packets::clientbound::{ServerLinkEntry, ServerLinkType};
+
 use crate::session::GeyserSession;
-use crate::translator::text::MessageTranslator;
+use crate::translator::text::{convert_message, get_translation, MessageTranslator};
 use crate::util::MinecraftKey;
+use super::action::{DialogAction, OpenUrl};
 use super::button::DialogButton;
 use super::input::{DialogInput, ParsedInputs};
 
@@ -288,7 +291,7 @@ impl Dialog {
                 let buttons: Vec<DialogButton> = session
                     .server_links()
                     .iter()
-                    .map(|link| server_link_button(link))
+                    .map(|link| server_link_button(link, &session.locale()))
                     .collect();
                 let exit = exit_action();
                 (buttons, exit)
@@ -394,36 +397,27 @@ fn nbt_get_list<'a>(map: &'a HashMap<String, nbtx::Value>, key: &str) -> Option<
     }
 }
 
-/// Build the Bedrock form button for one `session.getServerLinks()` entry.
-///
-/// Ported from: `ServerLinksDialog.linkDisplayName` - predefined link types use a locale
-/// key resolved client-side (e.g. `known_server_link.website`); custom links use their
-/// server-provided label text directly.
-fn server_link_button(link: &crate::translator::protocol::java::ServerLink) -> DialogButton {
-    use super::action::{DialogAction, OpenUrl};
-    use crate::translator::protocol::java::ServerLinkType;
-
-    let label = match link.link_type {
-        Some(known) => {
-            // BUG_REPORT is special-cased to "report_bug", every other variant is its
-            // Java enum constant name lowercased.
-            let link_name = match known {
-                ServerLinkType::BugReport => "report_bug",
-                ServerLinkType::CommunityGuidelines => "community_guidelines",
-                ServerLinkType::Support => "support",
-                ServerLinkType::Status => "status",
-                ServerLinkType::Feedback => "feedback",
-                ServerLinkType::Community => "community",
-                ServerLinkType::Website => "website",
-                ServerLinkType::Forums => "forums",
-                ServerLinkType::News => "news",
-                ServerLinkType::Announcements => "announcements",
+/// Ported from: `ServerLinksDialog.linkDisplayName`
+fn server_link_button(link: &ServerLinkEntry, locale: &str) -> DialogButton {
+    let label = match &link.link_type {
+        // In the order of the ServerLinkType enum in Java
+        ServerLinkType::BuiltIn(id) => {
+            let name = match id {
+                0 => "report_bug",
+                1 => "community_guidelines",
+                2 => "support",
+                3 => "status",
+                4 => "feedback",
+                5 => "community",
+                6 => "website",
+                7 => "forums",
+                8 => "news",
+                _ => "announcements",
             };
-            format!("known_server_link.{link_name}")
+            get_translation(&format!("known_server_link.{name}"), locale)
         }
-        None => link.label.clone().unwrap_or_else(|| link.url.clone()),
+        ServerLinkType::Custom(label) => convert_message(label, locale),
     };
-
     DialogButton::new(label, Some(DialogAction::OpenUrl(OpenUrl { url: link.url.clone() })))
 }
 

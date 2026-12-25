@@ -16,7 +16,6 @@ pub mod block_event;
 pub mod block_update;
 pub mod code_of_conduct;
 pub mod inventory;
-pub mod level;
 pub mod scoreboard;
 pub mod section_blocks_update;
 pub mod set_entity_data;
@@ -31,7 +30,6 @@ pub mod entity_event;
 pub mod explode;
 pub mod forget_level_chunk;
 pub mod game_event;
-pub mod hurt_animation;
 pub mod initialize_border;
 pub mod keep_alive;
 pub mod level_chunk_with_light;
@@ -139,7 +137,6 @@ pub use forget_level_chunk::JavaForgetLevelChunkTranslator;
 pub use game_event::JavaGameEventTranslator;
 #[cfg(test)]
 mod world_tests;
-pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;
 pub use level_chunk_with_light::JavaLevelChunkWithLightTranslator;
@@ -224,9 +221,7 @@ pub use open_sign_editor::{ClientboundOpenSignEditorPacket, JavaOpenSignEditorTr
 pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
 pub use select_advancements_tab::JavaSelectAdvancementsTabTranslator;
 pub use update_advancements::JavaUpdateAdvancementsTranslator;
-pub use server_links::{
-    ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
-};
+pub use server_links::{ClientboundServerLinksPacket, JavaServerLinksTranslator};
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
