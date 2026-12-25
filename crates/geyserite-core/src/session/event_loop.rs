@@ -76,11 +76,16 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.ensureInEventLoop`
     pub fn ensure_in_event_loop(&self, task: impl FnOnce(&GeyserSession) + Send + 'static) {
-        if CURRENT.get() == Some(self.session_id()) {
+        if self.is_in_event_loop() {
             erosion::run(self, || task(self));
         } else {
             self.execute_in_event_loop(task);
         }
+    }
+
+    /// Whether this is the turn of a task of this session
+    pub(crate) fn is_in_event_loop(&self) -> bool {
+        CURRENT.get() == Some(self.session_id())
     }
 
     /// Waits until everything is done that waits now
@@ -106,16 +111,22 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedRecei
         let Some(session) = session.upgrade() else { return };
         session.event_loop.waiting.fetch_sub(1, Ordering::Relaxed);
         CURRENT.set(Some(session.session_id()));
-        let result = catch_unwind(AssertUnwindSafe(|| erosion::run(&session, || task(&session))));
-        CURRENT.set(None);
-        if let Err(panic) = result {
-            tracing::error!(
-                "Error thrown in session of {}: {}",
-                runtime_detail(&session.bedrock_username()),
-                runtime_detail(panic_message(&*panic))
-            );
+        run_task(&session, task);
+        // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
+        while session.network().has_packet_handlers() && session.network().has_outgoing() {
+            run_task(&session, GeyserSession::hand_over_packets);
         }
+        CURRENT.set(None);
     }
+}
+
+fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+    let Err(panic) = catch_unwind(AssertUnwindSafe(|| erosion::run(session, || task(session)))) else { return };
+    tracing::error!(
+        "Error thrown in session of {}: {}",
+        runtime_detail(&session.bedrock_username()),
+        runtime_detail(panic_message(&*panic))
+    );
 }
 
 async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut Instant) -> Option<Task> {

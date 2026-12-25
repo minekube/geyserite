@@ -16,7 +16,3 @@ proc-macro2 = "1.0"
 
 # For better error messages
 darling = "0.20"
-
-[dev-dependencies]
-# For testing generated code
-trybuild = "1.0"

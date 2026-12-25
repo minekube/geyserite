@@ -1,4 +1,4 @@
-//! Puts everything in `resources/` into the binary, so that it runs without the source tree.
+//! Puts what is read from `resources/` into the binary, so that it runs without the source tree.
 //! What gets smaller by it is compressed. `src/resources.rs` reads the table this writes.
 
 use std::fmt::Write as _;
@@ -8,6 +8,14 @@ use std::{env, fs, io};
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
+
+/// What starts like this is only read by the tests that make the files in `tables/`
+const IN_TABLES: [&str; 4] = [
+    "bedrock/block_palette.",
+    "bedrock/data_driven_blocks.",
+    "mappings/blocks.nbt",
+    "mappings/item_data_components.json",
+];
 
 fn main() -> io::Result<()> {
     let root = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap()).join("../../resources");
@@ -23,6 +31,7 @@ fn main() -> io::Result<()> {
 
     let mut names = Vec::new();
     list(&root, "", &mut names)?;
+    names.retain(|name| !IN_TABLES.iter().any(|start| name.starts_with(start)));
     names.sort();
 
     // Sorted by name, for a binary search

@@ -73,7 +73,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::entity::PlayerEntity;
+    use crate::entity::{PlayerEntity, PlayerListing};
     use crate::skin::{manager, provider, Avatar};
 
     #[tokio::test]
@@ -90,5 +90,35 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(200)).await;
         let last = session.take_sent::<PlayerListPacket>().pop().map(|packet| packet.action);
         assert!(matches!(last, Some(PlayerListAction::Remove(removed)) if removed == [uuid]));
+    }
+
+    /// Plugins refresh skins like that
+    #[tokio::test]
+    async fn a_late_skin_does_not_unlist_a_player_who_came_back() {
+        let session = GeyserSession::shared_for_test().await;
+        let uuid = Uuid::from_u128(82);
+        // Nobody has seen them yet, so they have no entity
+        let join = |entity_id| {
+            let player = Arc::new(PlayerListing::new(entity_id, uuid, Some("Alex".to_string()), None));
+            assert!(session.entity_cache().write().add_player(player.clone()));
+            player.set_listed(true);
+            player
+        };
+        let show_skin = |player: &Arc<PlayerListing>| {
+            manager::send_skin_packet(&session, &Avatar::listed(player), &provider::determine_fallback_skin_data(uuid));
+        };
+
+        let old = join(82);
+        JavaPlayerInfoRemoveTranslator.translate(&session, ClientboundPlayerInfoRemovePacket { profile_ids: vec![uuid] });
+        let new = join(83);
+        session.take_sent::<PlayerListPacket>();
+        show_skin(&old);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.take_sent::<PlayerListPacket>().is_empty());
+
+        show_skin(&new);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let sent = session.take_sent::<PlayerListPacket>();
+        assert!(matches!(&sent[..], [packet] if matches!(packet.action, PlayerListAction::Add(_))));
     }
 }

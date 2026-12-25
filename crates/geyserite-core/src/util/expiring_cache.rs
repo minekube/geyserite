@@ -4,9 +4,10 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 pub struct ExpiringCache<K, V> {
     keep: Duration,
@@ -106,13 +107,13 @@ impl<K: Eq + Hash + Clone, V: Clone> ExpiringCache<K, V> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn keeps_what_is_used() {
-        let cache = ExpiringCache::new(Duration::from_millis(200));
+    #[tokio::test(start_paused = true)]
+    async fn keeps_what_is_used() {
+        let cache = ExpiringCache::new(Duration::from_secs(200));
         cache.insert("used", 1);
         cache.insert("unused", 2);
         for _ in 0..3 {
-            std::thread::sleep(Duration::from_millis(80));
+            tokio::time::advance(Duration::from_secs(80)).await;
             assert_eq!(cache.get("used"), Some(1));
         }
         assert_eq!(cache.get("unused"), None);

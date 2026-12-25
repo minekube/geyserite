@@ -33,6 +33,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         player.set_last_tick_end_velocity(Vec3f::zero());
 
         player.set_health(player.max_health());
+        player.remember_health();
 
         session.set_current_inventory(None);
         session.set_closing_inventory(false);

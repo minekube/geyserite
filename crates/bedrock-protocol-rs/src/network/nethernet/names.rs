@@ -2,6 +2,8 @@
 //!
 //! RFC 8489 allows 508 bytes and tokens of external signaling take most of 256, but the library
 //! gives up at 128. It gets short names instead, and every check is translated on its way in and out.
+//!
+//! No Java counterpart: only our ICE library needs this, Java uses libdatachannel.
 
 use std::sync::Arc;
 

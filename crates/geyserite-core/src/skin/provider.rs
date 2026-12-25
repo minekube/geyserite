@@ -197,10 +197,11 @@ pub fn empty_serialized_skin() -> PlayerListSkin {
 /// Deletes the images nobody needed for as long as the config says, once a day.
 ///
 /// Ported from: `SkinProvider.registerCacheImageTask`
-pub async fn clean_image_cache(config_folder: &Path, days: u32) {
-    if days == 0 {
-        return;
-    }
+pub async fn clean_image_cache(config_folder: &Path, days: i32) {
+    let days = match u32::try_from(days) {
+        Ok(days) if days > 0 => days,
+        _ => return,
+    };
     let folder = image_folder(config_folder);
     tokio::time::sleep(10 * DAY).await;
     loop {

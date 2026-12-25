@@ -63,8 +63,14 @@ impl Default for BedrockLevelSoundEventTranslator {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_level_sound_event_translator_exists() {
-        let _translator = BedrockLevelSoundEventTranslator::new();
+    #[tokio::test]
+    async fn sounds_come_back_and_attacks_start_the_cooldown() {
+        let session = GeyserSession::for_test().await;
+        for (sound, attack) in [(sound_events::STEP, false), (sound_events::ATTACK_NODAMAGE, true)] {
+            BedrockLevelSoundEventTranslator.translate(&session, LevelSoundEventPacket { sound, ..Default::default() });
+            let sent = session.take_sent::<LevelSoundEventPacket>();
+            assert_eq!(sent.iter().map(|packet| packet.sound).collect::<Vec<_>>(), [sound]);
+            assert_eq!(session.last_hit_time() != 0, attack);
+        }
     }
 }

@@ -84,19 +84,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     let limited = should_limit_player_list_entries(session);
     for entry in entries {
         let uuid = entry.profile_id;
-        if uuid == session.player_entity().base().uuid() {
-            let player = session.player_entity();
-            if entry.listed && !limited {
-                if added.insert(uuid) {
-                    to_add.push(build_entry_from_cached_skin(session, &Avatar::own(session)));
-                }
-            } else if !entry.listed && player.is_listed() && removed.insert(uuid) {
-                to_remove.push(session.tab_list_uuid());
-            }
-            player.set_listed(entry.listed);
-            continue;
-        }
-
+        // The own player isn't in there, as Java Geyser doesn't list it either
         let player = session.entity_cache().read().get_player(&uuid);
         let Some(player) = player else {
             tracing::debug!(
@@ -175,9 +163,10 @@ mod tests {
     #[tokio::test]
     async fn a_player_who_is_named_many_times_is_sent_once() {
         let session = GeyserSession::for_test().await;
-        let own = session.player_entity().base().uuid();
-        let other = Uuid::from_u128(4);
-        update(&session, PlayerListEntryAction::ADD_PLAYER, entry(other, false));
+        let [one, other] = [3, 4].map(Uuid::from_u128);
+        for player in [one, other] {
+            update(&session, PlayerListEntryAction::ADD_PLAYER, entry(player, false));
+        }
         let list = |entries: Vec<(Uuid, bool)>| {
             let packet = ClientboundPlayerInfoUpdatePacket {
                 actions: PlayerListEntryAction::new(PlayerListEntryAction::UPDATE_LISTED),
@@ -190,8 +179,8 @@ mod tests {
             };
             session.take_sent::<PlayerListPacket>().into_iter().map(count).collect::<Vec<_>>()
         };
-        assert_eq!(list([(own, true), (other, true)].repeat(1000)), [("add", 2)]);
-        assert_eq!(list([(own, false), (other, false)].repeat(1000)), [("remove", 2)]);
+        assert_eq!(list([(one, true), (other, true)].repeat(1000)), [("add", 2)]);
+        assert_eq!(list([(one, false), (other, false)].repeat(1000)), [("remove", 2)]);
         // What Java sends last wins on the client, which is always that they are gone
         for order in [[true, false], [false, true]] {
             list(vec![(other, true)]);
@@ -269,6 +258,15 @@ mod tests {
         assert!(session.player_entity().textures().unwrap().skin.is_some());
         let other = session.entity_cache().read().get_player(&Uuid::from_u128(2)).unwrap();
         assert!(other.textures().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_own_player_stays_out_of_the_list() {
+        let session = GeyserSession::for_test().await;
+        let own = session.player_entity().base().uuid();
+        for listed in [true, false] {
+            assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(own, listed)).is_empty());
+        }
     }
 
     #[tokio::test]

@@ -3,6 +3,8 @@
 use std::borrow::Cow;
 
 pub mod block;
+#[cfg(test)]
+mod block_table;
 pub mod conversion;
 pub mod custom_biome;
 pub mod custom_block_registry_populator;

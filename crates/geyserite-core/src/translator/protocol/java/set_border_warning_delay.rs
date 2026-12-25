@@ -17,6 +17,5 @@ impl PacketTranslator<ClientboundSetBorderWarningDelayPacket> for JavaSetBorderW
         let world_border = session.world_border();
 
         world_border.set_warning_delay(packet.warning_delay);
-        world_border.update();
     }
 }
