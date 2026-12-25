@@ -13,6 +13,7 @@ pub mod asterisk;
 pub mod chat_color;
 pub mod chat_decoration;
 pub mod geyser_locale;
+pub mod limited;
 pub mod minecraft_locale;
 pub mod minecraft_translation_registry;
 
@@ -22,5 +23,6 @@ pub use chat_color::{
     ITALIC, LIGHT_PURPLE, OBFUSCATED, RED, RESET, STRIKETHROUGH, UNDERLINE, WHITE, YELLOW,
 };
 pub use geyser_locale::GeyserLocale;
+pub use limited::Limited;
 pub use minecraft_locale::MinecraftLocale;
 pub use minecraft_translation_registry::MinecraftTranslationRegistry;

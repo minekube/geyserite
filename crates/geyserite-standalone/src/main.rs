@@ -11,6 +11,7 @@ mod log_file;
 mod printing;
 mod profiling;
 
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -66,7 +67,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let result = runtime.block_on(run(&arguments, logger.clone()));
+    // After a panic, the runtime would wait for tasks that never end
+    let result = std::panic::catch_unwind(AssertUnwindSafe(|| runtime.block_on(run(&arguments, logger.clone()))))
+        .unwrap_or_else(|_| Err(anyhow::anyhow!("Geyserite ended, as it panicked.")));
     if let Err(error) = &result {
         error!("{error:#}");
     }

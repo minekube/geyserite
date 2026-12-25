@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Local};
-use geyserite_core::text::{strip_color, to_ansi};
+use geyserite_core::text::{strip_color, to_ansi, Limited};
 use parking_lot::Mutex;
 use tracing::field::{Field, Visit};
 use tracing::level_filters::LevelFilter;
@@ -30,9 +30,6 @@ const NETHERNET_LOG_LEVEL: &str = "GEYSER_NETHERNET_LOG_LEVEL";
 const NETHERNET_MODULES: [&str; 3] =
     ["bedrock_protocol_rs::network::nethernet", "bedrock_protocol_rs::network::external_signaling", "str0m"];
 
-/// The longest message, in bytes. A Java server can make some as large as its packets, and programs that
-/// read our output line by line give up at a line that is too long for them.
-const MESSAGE_LIMIT: usize = 16 * 1024;
 /// How long the end of the program waits for whoever reads the last lines.
 const LAST_LINES: Duration = Duration::from_secs(1);
 
@@ -185,39 +182,13 @@ struct Message {
     fields: Limited,
 }
 
-/// The beginning of a text. The rest is never in memory.
-#[derive(Default)]
-struct Limited {
-    text: String,
-    /// How many bytes are not in it
-    missing: usize,
-}
-
-impl std::fmt::Write for Limited {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
-        let mut end = if self.missing > 0 { 0 } else { text.len().min(MESSAGE_LIMIT - self.text.len()) };
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        self.text.push_str(&text[..end]);
-        self.missing += text.len() - end;
-        Ok(())
-    }
-}
-
 impl Message {
-    /// Control characters would let players change what the terminal shows.
     fn finish(self) -> String {
-        let Self { text: mut message, fields } = self;
-        // Writing to a string cannot fail
-        let _ = message.write_str(&fields.text);
-        let missing = message.missing + fields.missing;
-        let mut message = message.text;
-        message.retain(|character| !character.is_control() || matches!(character, '\n' | '\t'));
-        if missing > 0 {
-            let _ = write!(message, "... ({missing} more bytes)");
-        }
-        message
+        let Self { mut text, fields } = self;
+        // Writing to it cannot fail
+        let _ = text.write_str(&fields.text);
+        text.missing += fields.missing;
+        text.finish()
     }
 }
 
@@ -306,10 +277,10 @@ mod tests {
         for line in [&printed[0], &file] {
             assert!(line.len() < 17 * 1024, "{}", line.len());
             // The recipe is in quotes
-            let missing = 2 * long.len() - MESSAGE_LIMIT + " port=19132 recipe=\"\"".len();
+            let missing = 2 * long.len() - Limited::LIMIT + " port=19132 recipe=\"\"".len();
             assert!(line.contains(&format!("ä... ({missing} more bytes)")), "{}", &line[line.len() - 50..]);
         }
-        let (printed, _) = logged(false, || tracing::warn!(end = 1, "{}", "x".repeat(MESSAGE_LIMIT - " end=1".len())));
+        let (printed, _) = logged(false, || tracing::warn!(end = 1, "{}", "x".repeat(Limited::LIMIT - " end=1".len())));
         assert!(printed[0].ends_with("x end=1"));
     }
 
