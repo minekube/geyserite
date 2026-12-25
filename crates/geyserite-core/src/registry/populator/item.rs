@@ -473,7 +473,7 @@ impl ItemMappingsBuilder {
             ));
         }
 
-        tracing::info!(
+        tracing::debug!(
             "Loaded {} creative items in {} groups",
             items.len(),
             groups.len()
@@ -563,7 +563,7 @@ impl ItemMappingsBuilder {
         }
         self.bedrock_states = states;
 
-        tracing::info!("Loaded {} Bedrock item states", self.bedrock_states.len());
+        tracing::debug!("Loaded {} Bedrock item states", self.bedrock_states.len());
         Ok(())
     }
 
@@ -575,7 +575,7 @@ impl ItemMappingsBuilder {
             serde_json::from_str(json).map_err(|e| format!("Failed to parse items.json: {}", e))?;
 
         self.java_items = items;
-        tracing::info!("Loaded {} Java item mappings", self.java_items.len());
+        tracing::debug!("Loaded {} Java item mappings", self.java_items.len());
         Ok(())
     }
 
@@ -667,7 +667,7 @@ impl ItemMappingsBuilder {
                 mappings.add(mapping);
             }
 
-            tracing::info!(
+            tracing::debug!(
                 "Built {} item mappings from items.json",
                 self.java_items.len()
             );
@@ -698,7 +698,7 @@ impl ItemMappingsBuilder {
                 mappings.add(mapping);
             }
 
-            tracing::info!(
+            tracing::debug!(
                 "Built {} item mappings from fallback list",
                 COMMON_JAVA_ITEMS.len()
             );

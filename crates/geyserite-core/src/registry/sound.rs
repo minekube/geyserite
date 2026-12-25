@@ -109,7 +109,7 @@ impl SoundRegistries {
                     count += 1;
                 }
 
-                tracing::info!("Loaded {} sound mappings", count);
+                tracing::debug!("Loaded {} sound mappings", count);
             }
             Err(e) => {
                 tracing::error!("Failed to load sound mappings: {}", e);

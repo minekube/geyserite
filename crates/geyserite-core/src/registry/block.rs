@@ -112,22 +112,4 @@ impl BlockRegistries {
         static REGISTRY: OnceLock<Vec<Arc<[BoundingBox]>>> = OnceLock::new();
         &REGISTRY
     }
-
-    /// Load all block registries
-    ///
-    /// This should be called during Geyser initialization.
-    /// Data is loaded from the block palette NBT files.
-    pub fn load() {
-        // Initialize default block mappings with air
-        Self::blocks().register(DEFAULT_BEDROCK_PROTOCOL, Arc::default());
-
-        tracing::info!("Block registries initialized (skeleton - awaiting full data load)");
-
-        // Note: Full block mappings require loading from resources/blocks/*.json and
-        // block_palette.*.nbt files. This involves:
-        // 1. Reading NBT data from Geyser's resource files (block_palette.nbt)
-        // 2. Parsing block state definitions from blocks.json
-        // 3. Building Java->Bedrock mappings (java_to_bedrock Vec)
-        // See: BlockRegistryPopulator.java in Java Geyser for full loading logic.
-    }
 }
