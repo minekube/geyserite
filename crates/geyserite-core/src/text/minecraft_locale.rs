@@ -23,7 +23,6 @@ use parking_lot::{Mutex, RwLock};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
 use tokio::runtime::Handle;
-use tokio::time::Instant;
 
 use super::translations::Translations;
 
@@ -36,10 +35,11 @@ static LANGUAGES_OF_PLAYERS: Lazy<Mutex<HashMap<String, Usage>>> = Lazy::new(Def
 /// How long a language stays after its last player left. Many of them come back soon.
 const KEPT_WITHOUT_PLAYERS: Duration = Duration::from_secs(5 * 60);
 
+#[derive(Default)]
 struct Usage {
     players: usize,
-    /// When the last player left
-    unused_since: Instant,
+    /// How many have left, so that a timer sees whether it is the one of the last of them
+    left: usize,
 }
 
 /// Locale keys removed by Mojang since the current version's `deprecated.json` was generated.
@@ -81,8 +81,7 @@ impl LanguageOfPlayer {
     pub fn new(locale: &str) -> Self {
         let locale = MinecraftLocale::normalize_locale(locale);
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
-        let new = Usage { players: 0, unused_since: Instant::now() };
-        languages.entry(locale.clone()).or_insert(new).players += 1;
+        languages.entry(locale.clone()).or_default().players += 1;
         Self { locale, runtime: Handle::try_current().ok() }
     }
 }
@@ -92,12 +91,13 @@ impl Drop for LanguageOfPlayer {
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
         let Some(usage) = languages.get_mut(&self.locale) else { return };
         usage.players -= 1;
-        usage.unused_since = Instant::now();
+        usage.left += 1;
         if let (0, Some(runtime)) = (usage.players, &self.runtime) {
+            let left = usage.left;
             let locale = std::mem::take(&mut self.locale);
             runtime.spawn(async move {
                 tokio::time::sleep(KEPT_WITHOUT_PLAYERS).await;
-                MinecraftLocale::unload_unused(&locale);
+                MinecraftLocale::unload_unused(&locale, left);
             });
         }
     }
@@ -151,12 +151,11 @@ impl MinecraftLocale {
         Ok(true)
     }
 
-    /// Frees a language if no player has it any more, and the last one left long enough ago
-    fn unload_unused(locale: &str) {
+    /// Frees a language if no player has it any more, and nobody left since these did
+    fn unload_unused(locale: &str, left: usize) {
         // Whoever joins now waits, and then sees that it isn't loaded
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
-        let is_unused = |it: &Usage| it.players == 0 && it.unused_since.elapsed() >= KEPT_WITHOUT_PLAYERS;
-        if languages.get(locale).is_some_and(is_unused) {
+        if languages.get(locale).is_some_and(|usage| usage.players == 0 && usage.left == left) {
             languages.remove(locale);
             // All other languages fall back to it
             if locale != DEFAULT_LOCALE {
