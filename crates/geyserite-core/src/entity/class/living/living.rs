@@ -13,7 +13,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, Parti
 use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::super::{Cx, EntityClass, Field, Root, Rotation};
-use crate::entity::vehicle::{VehicleAttribute, VehicleKind, VehicleTrait};
+use crate::entity::vehicle::{VehicleAttribute, VehicleKind};
 use crate::entity::{riding, BedrockAttribute, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::level::effect_type::EffectType;
@@ -299,7 +299,7 @@ impl EntityClass for LivingEntity {
         let java_type = attribute.attribute_type;
         let value = attribute.calculate_value();
         if let Some(vehicle_attribute) = vehicle_attribute(java_type) {
-            cx.session.change_vehicle_trait(cx.entity, VehicleTrait::Attribute(vehicle_attribute, value));
+            cx.session.change_vehicle(cx.entity, |it| it.set_attribute(vehicle_attribute, value));
         }
         match java_type {
             JavaAttributeType::MaxHealth => {

@@ -6,7 +6,7 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::super::{Cx, EntityClass};
 use super::AbstractHorseEntity;
-use crate::entity::vehicle::{should_simulate, VehicleTrait};
+use crate::entity::vehicle::should_simulate;
 use crate::entity::{EntityFlag, Pose};
 
 #[derive(Default)]
@@ -55,7 +55,7 @@ impl CamelEntity {
         // Java, only the start of a dash also starts the cooldown.
         if is_dashing {
             cx.set_flag(EntityFlag::HasDashCooldown, true);
-            cx.session.start_vehicle_dash(cx.entity.geyser_id());
+            cx.session.change_vehicle(cx.entity, |it| it.start_dash(cx.session.ticks()));
         } else if !should_simulate(cx.session, cx.entity) {
             cx.set_flag(EntityFlag::HasDashCooldown, false);
         }
@@ -63,7 +63,7 @@ impl CamelEntity {
 
     /// When it last sat down or stood up. The number is negative while it sits.
     pub fn set_last_pose_tick(&self, cx: Cx, tick: i64) {
-        cx.session.change_vehicle_trait(cx.entity, VehicleTrait::LastPoseTick(tick));
+        cx.session.change_vehicle(cx.entity, |it| it.set_last_pose_tick(tick));
     }
 }
 

@@ -5,7 +5,7 @@ use geyserite_protocol_java::data::Effect;
 use geyserite_protocol_java::packets::clientbound::ClientboundUpdateMobEffectPacket;
 
 use crate::entity::player::AttributeType;
-use crate::entity::vehicle::{effect_from_java, VehicleTrait};
+use crate::entity::vehicle::effect_from_java;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -27,7 +27,7 @@ impl PacketTranslator<ClientboundUpdateMobEffectPacket> for JavaUpdateMobEffectT
             }
             effects.set_effect(packet.effect, packet.amplifier);
         } else if let Some(effect) = effect_from_java(packet.effect) {
-            session.change_vehicle_trait(entity, VehicleTrait::Effect(effect, Some(packet.amplifier)));
+            session.change_vehicle(entity, |it| it.set_effect(effect, packet.amplifier));
         }
 
         session.send_packet(&MobEffectPacket {

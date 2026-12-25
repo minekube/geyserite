@@ -44,7 +44,7 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind, VehicleTrait};
+use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -505,7 +505,7 @@ pub struct GeyserSession {
     /// The live equivalent of Java entities' `VehicleComponent` fields. Rust
     /// spawns generic cached entities, so the mounted component belongs to the
     /// session rather than a deleted per-species entity subclass.
-    pub(super) mounted_vehicle: RwLock<Option<VehicleController>>,
+    pub(super) mounted_vehicle: RwLock<Option<Box<VehicleController>>>,
     /// Whether we should send sneak packet to dismount
     should_send_sneak: AtomicBool,
     /// Abort handle for the scheduled vehicle remount check
@@ -1411,14 +1411,24 @@ impl GeyserSession {
 
     /// The player got on a vehicle that moves on our side
     pub fn mount_client_vehicle(&self, kind: VehicleKind, vehicle: &dyn Entity) {
-        let controller = VehicleController::for_entity(kind, vehicle);
+        let parked = vehicle.base().parked_vehicle().lock().take();
+        let mut controller = parked.unwrap_or_else(|| Box::new(VehicleController::for_entity(kind, vehicle)));
+        controller.mount(vehicle);
         let player = self.player_entity().base();
         if let Some(distance) = controller.camera_distance() {
             player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(0));
             player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(181.0));
             set_camera_distance(player, distance, distance);
         }
-        *self.mounted_vehicle.write() = Some(controller);
+        let previous = self.mounted_vehicle.write().replace(controller);
+        // The server may tell about the new one before it tells that the player left the old one
+        let previous = previous.and_then(|it| {
+            let entity = self.entity_cache().read().get_entity_by_geyser_id(it.vehicle_geyser_id());
+            entity.zip(Some(it))
+        });
+        if let Some((entity, controller)) = previous {
+            *entity.base().parked_vehicle().lock() = Some(controller);
+        }
     }
 
     /// Remove the mounted component after Java confirms the dismount.
@@ -1428,7 +1438,8 @@ impl GeyserSession {
         }
         let kind = self.mounted_vehicle_kind();
         let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
-        *self.mounted_vehicle.write() = None;
+        let controller = self.mounted_vehicle.write().take();
+        *vehicle.base().parked_vehicle().lock() = controller;
         if let Some(distance) = camera_distance {
             // What Java has for everything else
             set_camera_distance(self.player_entity().base(), 4.0, distance);
@@ -1441,11 +1452,11 @@ impl GeyserSession {
     }
 
     pub fn mounted_vehicle_id(&self) -> Option<u64> {
-        self.mounted_vehicle.read().as_ref().map(VehicleController::vehicle_geyser_id)
+        self.mounted_vehicle.read().as_deref().map(VehicleController::vehicle_geyser_id)
     }
 
     pub fn mounted_vehicle_kind(&self) -> Option<VehicleKind> {
-        self.mounted_vehicle.read().as_ref().map(VehicleController::kind)
+        self.mounted_vehicle.read().as_deref().map(VehicleController::kind)
     }
 
     pub fn should_simulate_vehicle(&self, geyser_id: u64) -> bool {
@@ -1470,11 +1481,6 @@ impl GeyserSession {
         }
     }
 
-    /// Makes the vehicle faster for some ticks, if the player rides it.
-    pub fn boost_vehicle(&self, geyser_id: u64, ticks: i32) {
-        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_boost(ticks));
-    }
-
     /// Counts how long the vehicle is still faster, if the player steers it.
     pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
         if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
@@ -1487,11 +1493,6 @@ impl GeyserSession {
         self.change_mounted_vehicle(vehicle.geyser_id(), |vehicle| vehicle.resize(width, height));
     }
 
-    /// Starts the cooldown of a dash, if the player rides the vehicle.
-    pub fn start_vehicle_dash(&self, geyser_id: u64) {
-        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_dash(self.ticks()));
-    }
-
     fn change_mounted_vehicle(&self, geyser_id: u64, change: impl FnOnce(&mut VehicleController)) {
         let mut vehicle = self.mounted_vehicle.write();
         if let Some(vehicle) = vehicle.as_mut().filter(|it| it.vehicle_geyser_id() == geyser_id) {
@@ -1499,11 +1500,15 @@ impl GeyserSession {
         }
     }
 
-    /// Attributes and effects count from when the server sends them, which is mostly before the
-    /// player gets on the vehicle
-    pub fn change_vehicle_trait(&self, vehicle: &dyn Entity, change: VehicleTrait) {
-        vehicle.base().remember_vehicle_trait(change);
-        self.change_mounted_vehicle(vehicle.geyser_id(), |mounted| mounted.apply(change));
+    /// Changes what is known about a vehicle, whether the player rides it or not. The server sends most
+    /// of it before the player gets on.
+    pub fn change_vehicle(&self, vehicle: &dyn Entity, change: impl FnOnce(&mut VehicleController)) {
+        let Some(kind) = VehicleKind::from_java_type(vehicle.java_entity_type()) else { return };
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) {
+            return self.change_mounted_vehicle(vehicle.geyser_id(), change);
+        }
+        let mut parked = vehicle.base().parked_vehicle().lock();
+        change(parked.get_or_insert_with(|| Box::new(VehicleController::for_entity(kind, vehicle))));
     }
 
     /// Schedule a dismount check

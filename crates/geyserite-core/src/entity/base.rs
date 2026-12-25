@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, Ordering};
 
 use bedrock_protocol_rs::packet::SetEntityDataPacket;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
 use super::class::living::{ArmorStandEntity, LivingEntity};
@@ -266,8 +266,8 @@ pub struct EntityBase {
     /// Set when entity mounts another entity.
     vehicle: RwLock<Option<u64>>,
 
-    /// Attributes and effects the server sent for this vehicle, before the player gets on it
-    vehicle_traits: RwLock<Vec<super::vehicle::VehicleTrait>>,
+    /// What is known about this vehicle while the player does not ride it
+    parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
 
     /// Bedrock runtime ID of this mob's current leash holder, or `-1` when
     /// un-leashed. Java's `MobEntity.leashHolderBedrockId` is updated by the
@@ -344,7 +344,7 @@ impl EntityBase {
             freezing_effect_strength: RwLock::new(0.0),
             extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
             vehicle: RwLock::new(None),
-            vehicle_traits: RwLock::default(),
+            parked_vehicle: Mutex::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),
             passengers: RwLock::new(Vec::new()),
         }
@@ -440,14 +440,8 @@ impl EntityBase {
         *self.vehicle.write() = vehicle_id;
     }
 
-    pub fn vehicle_traits(&self) -> Vec<super::vehicle::VehicleTrait> {
-        self.vehicle_traits.read().clone()
-    }
-
-    pub fn remember_vehicle_trait(&self, new: super::vehicle::VehicleTrait) {
-        let mut traits = self.vehicle_traits.write();
-        traits.retain(|old| !old.is_same_kind(new));
-        traits.push(new);
+    pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
+        &self.parked_vehicle
     }
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
