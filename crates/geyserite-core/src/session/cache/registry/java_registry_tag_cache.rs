@@ -1,0 +1,285 @@
+//! The registries and tags that a server sent to a session
+//!
+//! Ported from: org/geysermc/geyser/session/cache/registry/JavaRegistryTagCache.java
+//! Ported from: org/geysermc/geyser/session/cache/registry/RegistryCache.java
+
+use std::collections::HashMap;
+
+use geyserite_protocol_java::data::ResourceKey;
+use geyserite_protocol_java::packets::clientbound::RegistryEntry;
+use parking_lot::RwLock;
+
+use super::tag_cache::{TagCache, Tags};
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
+
+#[derive(Debug, Default)]
+pub struct JavaRegistryTagCache(RwLock<State>);
+
+#[derive(Debug, Default)]
+struct State {
+    registries: JavaRegistryProvider,
+    /// The registries that the server has sent since the configuration started
+    received: Vec<(String, Vec<RegistryEntry>)>,
+}
+
+impl JavaRegistryTagCache {
+    /// Everything as it is now. What the server sends later doesn't change it.
+    pub fn get(&self) -> JavaRegistryProvider {
+        self.0.read().registries.clone()
+    }
+
+    /// Forgets all registries when a configuration starts. The tags stay until the server sends
+    /// new ones.
+    pub fn clear(&self) {
+        let mut state = self.0.write();
+        state.registries = JavaRegistryProvider::new(NetworkedRegistries::default(), state.registries.tags().clone());
+        state.received.clear();
+    }
+
+    /// Keeps entries until the server has sent all registries
+    ///
+    /// Ported from: `RegistryCache.load`
+    pub fn load_registry_data(&self, registry: String, entries: Vec<RegistryEntry>) {
+        if JavaRegistries::NETWORKED.contains(&registry.as_str()) {
+            self.0.write().received.push((registry, entries));
+        } else {
+            tracing::debug!("Ignoring registry of type {registry}");
+        }
+    }
+
+    pub fn load_tags(&self, tags: HashMap<ResourceKey, Tags>) {
+        let tags = TagCache::new(tags);
+        let mut state = self.0.write();
+        state.registries = state.registries.with_tags(tags);
+    }
+
+    /// Reads all registries. They can mention each other, so this has to wait for the last one.
+    ///
+    /// Ported from: `RegistryCache.parseAndBind`
+    pub fn freeze(&self) {
+        let mut state = self.0.write();
+        if state.received.is_empty() {
+            return;
+        }
+        let mut received: Vec<(String, Vec<RegistryEntry>)> = Vec::new();
+        for (registry, entries) in std::mem::take(&mut state.received) {
+            // A registry may come in several parts
+            match received.iter_mut().find(|(other, _)| *other == registry) {
+                Some((_, all)) => all.extend(entries),
+                None => received.push((registry, entries)),
+            }
+        }
+
+        let mut networked = NetworkedRegistries::default();
+        for (registry, entries) in &received {
+            networked.register(registry, entries);
+        }
+        let registries = JavaRegistryProvider::new(networked, state.registries.tags().clone());
+        for (registry, entries) in &received {
+            NetworkedRegistries::bind(&registries, registry, entries);
+        }
+        state.registries = registries;
+    }
+
+    /// Replaces the registries by those with these entries. An entry without data has the one of
+    /// Java.
+    #[cfg(test)]
+    pub fn set_for_test(&self, registries: &[(&str, &[(&str, Option<nbtx::Value>)])]) {
+        self.clear();
+        for (registry, entries) in registries {
+            let entry = |(id, data): &(&str, Option<nbtx::Value>)| RegistryEntry { id: id.to_string(), data: data.clone() };
+            self.load_registry_data(registry.to_string(), entries.iter().map(entry).collect());
+        }
+        self.freeze();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use nbtx::Value;
+
+    use super::*;
+    use crate::session::cache::registry::registry_defaults;
+    use crate::session::cache::tags::{BannerPatternTag, BlockTag, DialogTag, EnchantmentTag, ItemTag, Tag};
+    use crate::util::nbt_map::Compound;
+
+    const WOLF: &str = JavaRegistries::WOLF_VARIANT.name;
+
+    fn entry(id: &str, data: Option<Value>) -> RegistryEntry {
+        RegistryEntry { id: id.to_string(), data }
+    }
+
+    fn compound(entries: &[(&str, Value)]) -> Value {
+        Value::Compound(entries.iter().map(|(key, value)| (key.to_string(), value.clone())).collect())
+    }
+
+    #[test]
+    fn registries_exist_once_the_last_one_is_there() {
+        let cache = JavaRegistryTagCache::default();
+        let before = cache.get();
+        cache.load_registry_data(WOLF.to_string(), vec![entry("minecraft:woods", None)]);
+        cache.load_registry_data("other:registry".to_string(), vec![entry("other:entry", None)]);
+        // The rest of the same registry
+        cache.load_registry_data(WOLF.to_string(), vec![entry("minecraft:pale", None), entry("other:blue", None)]);
+        assert!(cache.get().keys(WOLF).unwrap().is_empty());
+        cache.freeze();
+
+        let registries = cache.get();
+        let wolves = registries.registry(JavaRegistries::WOLF_VARIANT);
+        assert_eq!(wolves.keys().collect::<Vec<_>>(), ["minecraft:woods", "minecraft:pale", "other:blue"]);
+        assert_eq!((wolves.get(0), wolves.get(1)), (Some(&8), Some(&0)));
+        assert!(registries.keys("other:registry").is_none());
+        // Nobody sees a change in what they already have
+        assert!(before.keys(WOLF).unwrap().is_empty());
+
+        // Without new registries, the old ones stay
+        cache.freeze();
+        assert_eq!(cache.get().keys(WOLF).unwrap().len(), 3);
+        cache.clear();
+        assert!(cache.get().keys(WOLF).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_registry_can_name_entries_of_one_that_comes_later() {
+        let song = |sound: &str| compound(&[("sound_event", Value::String(sound.to_string())), ("description", Value::String("A song".to_string()))]);
+        let exclusive = |key: &str| {
+            compound(&[
+                ("description", Value::String("Own".to_string())),
+                ("exclusive_set", Value::String(key.to_string())),
+            ])
+        };
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&[
+            (
+                JavaRegistries::ENCHANTMENT.name,
+                &[("own:first", Some(exclusive("own:second"))), ("own:broken", Some(exclusive("own:none"))), ("own:second", Some(exclusive("")))],
+            ),
+            (JavaRegistries::JUKEBOX_SONG.name, &[("own:song", Some(song("own:sound")))]),
+        ]);
+        let registries = cache.get();
+        let enchantments = registries.registry(JavaRegistries::ENCHANTMENT);
+        let first = enchantments.get_by_key("own:first").unwrap();
+        assert_eq!(first.exclusive_set.ids(&registries).collect::<Vec<_>>(), [2]);
+        // Only the broken entry is missing, all others keep their ID
+        assert!(enchantments.get(1).is_none());
+        assert_eq!((enchantments.key(1), enchantments.id("own:second")), (Some("own:broken"), Some(2)));
+        assert_eq!(registries.registry(JavaRegistries::JUKEBOX_SONG).get(0).unwrap().sound_event.as_deref(), Some("own:sound"));
+    }
+
+    #[test]
+    fn an_entry_without_data_that_java_does_not_know_has_no_value() {
+        let cache = JavaRegistryTagCache::default();
+        let songs = [("own:song", None), ("cat", None), ("own:empty", Some(Value::Compound(Compound::new())))];
+        cache.set_for_test(&[(JavaRegistries::JUKEBOX_SONG.name, &songs)]);
+        let registries = cache.get();
+        let songs = registries.registry(JavaRegistries::JUKEBOX_SONG);
+        assert_eq!(songs.len(), 3);
+        assert_eq!(songs.entries().map(|(id, ..)| id).next(), Some(1));
+    }
+
+    #[test]
+    fn tags_stay_until_the_server_sends_new_ones() {
+        let cache = JavaRegistryTagCache::default();
+        let tags = |registry: &str, tag: &str, ids: Vec<i32>| {
+            (ResourceKey::parse(registry), HashMap::from([(ResourceKey::parse(tag), ids)]))
+        };
+        cache.load_tags(HashMap::from([
+            tags("block", "climbable", vec![7, 3]),
+            // Recipes compare the items with those of a Bedrock tag, so they are sorted
+            tags("item", "planks", vec![7, 3]),
+            tags("own:registry", "planks", vec![1]),
+        ]));
+        cache.clear();
+        cache.freeze();
+        let registries = cache.get();
+        assert_eq!(registries.raw_tag(&BlockTag::CLIMBABLE), [7, 3]);
+        assert_eq!(registries.raw_tag(&ItemTag::PLANKS), [3, 7]);
+        assert!(registries.is(&ItemTag::PLANKS, 7) && !registries.is(&ItemTag::PLANKS, 1));
+        assert!(registries.raw_tag(&ItemTag::WOOL).is_empty());
+        let climbable: Vec<_> = registries.tag(&BlockTag::CLIMBABLE).map(|block| block.registry_id()).collect();
+        assert_eq!(climbable, [7, 3]);
+
+        cache.load_tags(HashMap::new());
+        assert!(cache.get().raw_tag(&ItemTag::PLANKS).is_empty());
+    }
+
+    /// What a vanilla server sends: `networkCodec.nbt` and `networkTags.nbt` of MCProtocolLib
+    ///
+    /// Also gives the names of the tags, because some are empty
+    fn vanilla() -> (JavaRegistryProvider, Vec<(String, Vec<String>)>) {
+        crate::registry::Registries::load();
+        let cache = JavaRegistryTagCache::default();
+        for registry in JavaRegistries::NETWORKED {
+            let entries = registry_defaults::keys(registry).map(|key| entry(key, None)).collect();
+            cache.load_registry_data(registry.to_string(), entries);
+        }
+        cache.freeze();
+        let bytes = include_bytes!("../../../../resources/networkTags.nbt");
+        let tags = nbtx::from_be_bytes(&mut flate2::read::GzDecoder::new(&bytes[..])).unwrap();
+        let Value::Compound(registries) = tags else { panic!("no registries") };
+        let tags = registries.into_iter().map(|(registry, tags)| {
+            let Value::Compound(tags) = tags else { panic!("no tags in {registry}") };
+            let tags = tags.into_iter().map(|(tag, ids)| match ids {
+                Value::IntArray(ids) => (ResourceKey::parse(&tag), ids),
+                ids => panic!("{tag} is {ids:?}"),
+            });
+            (ResourceKey::parse(&registry), tags.collect())
+        });
+        let tags: HashMap<_, Tags> = tags.collect();
+        let names = |tags: &Tags| tags.keys().map(ResourceKey::to_string).collect();
+        let names = tags.iter().map(|(registry, tags)| (registry.to_string(), names(tags))).collect();
+        cache.load_tags(tags);
+        (cache.get(), names)
+    }
+
+    #[test]
+    fn everything_of_a_vanilla_server_can_be_read() {
+        let (registries, _) = vanilla();
+        macro_rules! check {
+            ($($registry:ident)*) => {$(
+                let registry = registries.registry(JavaRegistries::$registry);
+                assert!(!registry.is_empty(), stringify!($registry));
+                assert_eq!(registry.entries().count(), registry.len(), stringify!($registry));
+            )*};
+        }
+        check!(CHAT_TYPE DIMENSION_TYPE BIOME ENCHANTMENT BANNER_PATTERN INSTRUMENT JUKEBOX_SONG PAINTING_VARIANT
+            TRIM_MATERIAL TRIM_PATTERN DAMAGE_TYPE DIALOG WORLD_CLOCK DECORATED_POT_PATTERN BLOCK_TRANSFORMER
+            CAT_VARIANT FROG_VARIANT WOLF_VARIANT PIG_VARIANT COW_VARIANT CHICKEN_VARIANT ZOMBIE_NAUTILUS_VARIANT);
+    }
+
+    #[test]
+    fn the_tags_we_ask_for_exist() {
+        let (registries, known) = vanilla();
+        fn missing<T>(known: &[(String, Vec<String>)], tags: &'static [Tag<T>]) -> Vec<&'static str> {
+            let is_known = |tag: &&Tag<T>| {
+                let (_, names) = known.iter().find(|(registry, _)| registry == tag.registry.name).unwrap();
+                names.iter().any(|name| *name == tag.key)
+            };
+            tags.iter().filter(|tag| !is_known(tag)).map(|tag| &*tag.key).collect()
+        }
+        // Geyser has two tags that the vanilla data of MCProtocolLib doesn't have
+        let only_geyser = ["minecraft:consumable_does_not_teleport_to", "minecraft:drop_down"];
+        let mut blocks = missing(&known, BlockTag::ALL);
+        blocks.sort_unstable();
+        assert_eq!(blocks, only_geyser);
+        assert!(missing(&known, ItemTag::ALL).is_empty());
+        assert!(missing(&known, EnchantmentTag::ALL).is_empty());
+        assert!(missing(&known, BannerPatternTag::ALL).is_empty());
+        assert!(missing(&known, DialogTag::ALL).is_empty());
+
+        let bundle = registries.registry(JavaRegistries::ITEM).id("bundle").unwrap();
+        assert!(registries.is(&ItemTag::BUNDLES, bundle));
+    }
+
+    #[test]
+    fn built_in_registries_are_there_without_a_server() {
+        let registries = JavaRegistryProvider::default();
+        for registry in JavaRegistries::BUILT_IN {
+            assert!(!registries.keys(registry).unwrap().is_empty(), "{registry}");
+        }
+        let stone = registries.registry(JavaRegistries::BLOCK).id("stone").unwrap();
+        assert_eq!(registries.registry(JavaRegistries::BLOCK).get(stone).unwrap().identifier(), "minecraft:stone");
+        assert_eq!(registries.registry(JavaRegistries::ITEM).key(0), Some("minecraft:air"));
+        assert_eq!(registries.registry(JavaRegistries::ENTITY_TYPE).key(0), Some("minecraft:acacia_boat"));
+    }
+}

@@ -10,12 +10,30 @@ use super::{JavaRegistry, Keys, RegistryUnit};
 use crate::level::block::JavaBlock;
 use crate::level::game_rule::GameRule;
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::r#type::NonVanillaItem;
 
-pub(super) static BLOCK: LazyLock<JavaRegistry<&'static JavaBlock>> =
-    LazyLock::new(|| JavaBlock::all().iter().map(|block| (block.identifier(), block)).collect());
+/// With the blocks of mods, so it may only be used once they are known
+pub(super) static BLOCK: LazyLock<JavaRegistry<&'static JavaBlock>> = LazyLock::new(|| {
+    // All tests share the registry, so it has to know their blocks no matter which one is first
+    #[cfg(test)]
+    crate::level::block::java_block::register_mod_blocks();
+    let mut blocks: JavaRegistry<_> =
+        JavaBlock::all().iter().map(|block| (block.identifier(), block)).collect();
+    for (id, block) in JavaBlock::non_vanilla() {
+        blocks.insert(id, block.identifier(), block);
+    }
+    blocks
+});
 
-pub(super) static ITEM: LazyLock<JavaRegistry<RegistryUnit>> =
-    LazyLock::new(|| JAVA_ITEM_ID_ORDER.iter().map(|item| (*item, RegistryUnit)).collect());
+/// With the items of mods, so it may only be used once they are known
+pub(super) static ITEM: LazyLock<JavaRegistry<RegistryUnit>> = LazyLock::new(|| {
+    let mut items: JavaRegistry<_> =
+        JAVA_ITEM_ID_ORDER.iter().map(|item| (*item, RegistryUnit)).collect();
+    for item in NonVanillaItem::all() {
+        items.insert(item.java_id, &item.identifier, RegistryUnit);
+    }
+    items
+});
 
 pub(super) static ENTITY_TYPE: LazyLock<JavaRegistry<EntityType>> =
     LazyLock::new(|| (0..).map_while(EntityType::from_id).map(|entity| (entity.name(), entity)).collect());
@@ -26,8 +44,11 @@ pub(super) static GAME_RULE: LazyLock<JavaRegistry<&'static GameRule>> =
 pub struct BuiltInJavaRegistries;
 
 impl BuiltInJavaRegistries {
-    /// Fills the registries, so that the first player doesn't have to wait for it
-    pub fn bootstrap() {
+    /// Fills the registries once the blocks and items of mods are known, so that the first player
+    /// doesn't have to wait for it
+    ///
+    /// Ported from: `BuiltInJavaRegistries.freeze`
+    pub fn freeze() {
         LazyLock::force(&BLOCK);
         LazyLock::force(&ITEM);
         LazyLock::force(&ENTITY_TYPE);

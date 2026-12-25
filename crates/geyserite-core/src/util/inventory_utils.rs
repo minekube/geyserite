@@ -6,7 +6,6 @@
 //! Contains helper functions for inventory management including opening,
 //! closing, and updating inventories.
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use crate::inventory::recipe::{RecipeCache, RecipeData, SlotDisplay};
@@ -17,12 +16,6 @@ use crate::session::GeyserSession;
 use crate::translator::protocol::java::inventory::merchant_offers::open_merchant;
 use bedrock_protocol_rs::packet::InventorySlotPacket;
 use geyserite_protocol_java::data::DataComponentType;
-
-/// Stores the last used recipe network ID.
-///
-/// Since 1.16.200 (and for server-authoritative inventories),
-/// each recipe needs a unique network ID (or else in .200 the client crashes).
-pub static LAST_RECIPE_NET_ID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
 
 /// An arbitrary, negative long used to delay the opening of virtual inventories
 /// until the client is likely ready for it.
@@ -59,7 +52,6 @@ pub fn open_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
 
 /// Opens the player's own inventory, which the client asks for and waits until it is told to.
 pub fn open_player_inventory(session: &GeyserSession) {
-    let _turn = session.inventory_turn();
     if session.current_inventory().is_none() {
         open_inventory(session, &InventoryHolderRef::Player);
     }
@@ -73,7 +65,6 @@ pub fn open_player_inventory(session: &GeyserSession) {
 ///
 /// Ported from: `InventoryUtils.openPendingInventory`
 pub fn open_pending_inventory(session: &GeyserSession) {
-    let _turn = session.inventory_turn();
     let Some(holder) = session.current_inventory() else {
         session.set_pending_or_current_bedrock_inventory_id(-1);
         return;
@@ -126,14 +117,9 @@ fn display_inventory(session: &GeyserSession, holder: &InventoryHolderRef) {
 ///
 /// Ported from: `InventoryUtils.scheduleInventoryOpen`
 pub fn schedule_inventory_open(session: &GeyserSession) {
-    let Some(weak) = session.get_arc().map(|session| std::sync::Arc::downgrade(&session)) else {
-        return;
-    };
-    session.send_network_latency_stack_packet(MAGIC_VIRTUAL_INVENTORY_HACK, true, move || {
-        if let Some(session) = weak.upgrade() {
-            if session.pending_or_current_bedrock_inventory_id() != -1 {
-                open_pending_inventory(&session);
-            }
+    session.send_network_latency_stack_packet(MAGIC_VIRTUAL_INVENTORY_HACK, true, |session| {
+        if session.pending_or_current_bedrock_inventory_id() != -1 {
+            open_pending_inventory(session);
         }
     });
 }
@@ -190,16 +176,6 @@ pub fn close_inventory(session: &GeyserSession, holder: Option<&InventoryHolderR
 /// Check if an item stack represents air or has no count
 pub fn is_empty(item: &GeyserItemStack) -> bool {
     item.is_empty() || item.amount() <= 0
-}
-
-/// Get the next recipe network ID
-pub fn next_recipe_net_id() -> i32 {
-    LAST_RECIPE_NET_ID.fetch_add(1, Ordering::SeqCst)
-}
-
-/// Reset the recipe network ID counter
-pub fn reset_recipe_net_id() {
-    LAST_RECIPE_NET_ID.store(1, Ordering::SeqCst);
 }
 
 /// Returns whether the given item stack would be accepted by the slot display (i.e. whether
@@ -441,15 +417,6 @@ mod tests {
     #[test]
     fn test_magic_constant() {
         assert_eq!(MAGIC_VIRTUAL_INVENTORY_HACK, -9876543210);
-    }
-
-    #[test]
-    fn test_recipe_net_id() {
-        // Reset first
-        reset_recipe_net_id();
-        assert_eq!(next_recipe_net_id(), 1);
-        assert_eq!(next_recipe_net_id(), 2);
-        assert_eq!(next_recipe_net_id(), 3);
     }
 
     // ==================== accepts_as_input ====================

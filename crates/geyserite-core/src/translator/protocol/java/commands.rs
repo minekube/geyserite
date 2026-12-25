@@ -21,7 +21,6 @@ use geyserite_protocol_java::data::{
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
 use crate::entity::ENTITY_DEFINITIONS;
-use crate::level::block::JavaBlock;
 use crate::registry::java::JavaRegistries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
@@ -330,8 +329,9 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::Bool => strings(&["true", "false"]),
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
             CommandParser::BlockState => ParamKind::Values(
-                self.cached(&self.block_names, |_| {
-                    JavaBlock::all().iter().map(|block| block.identifier().to_string()).collect()
+                self.cached(&self.block_names, |session| {
+                    let registries = session.java_registries();
+                    registries.registry(JavaRegistries::BLOCK).keys().map(str::to_string).collect()
                 }),
             ),
             CommandParser::ItemStack => ParamKind::Values(

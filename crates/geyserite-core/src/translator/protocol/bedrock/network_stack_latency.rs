@@ -33,7 +33,7 @@ impl PacketTranslator<NetworkStackLatencyPacket> for BedrockNetworkStackLatencyT
                     "Executing latency callback (timestamp: {})",
                     packet.timestamp
                 );
-                callback();
+                callback(session);
             }
             None => {
                 tracing::debug!(

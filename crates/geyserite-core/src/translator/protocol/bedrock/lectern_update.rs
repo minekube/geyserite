@@ -34,7 +34,6 @@ pub struct BedrockLecternUpdateTranslator;
 
 impl PacketTranslator<ServerboundLecternUpdatePacket> for BedrockLecternUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundLecternUpdatePacket) {
-        let _turn = session.inventory_turn();
         // Bedrock wants to either move a page or exit
         let lectern = session.open_inventory().filter(|open| open.inventory().is_lectern());
         let Some(holder) = lectern else {
