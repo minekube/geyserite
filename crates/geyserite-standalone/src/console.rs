@@ -4,6 +4,7 @@
 //! The reading itself is as in `net.minecrell.terminalconsole.SimpleTerminalConsole`.
 
 use std::io::{BufRead, IsTerminal};
+use std::sync::mpsc;
 
 use geyserite_core::command::console;
 use geyserite_core::Geyser;
@@ -23,18 +24,11 @@ use crate::geyser_standalone_logger::GeyserStandaloneLogger;
 /// Reads on a thread of its own until the program ends. `stop` is called for Ctrl+C, which the terminal
 /// doesn't make a signal while a command is being typed.
 pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl Fn() + Send + 'static) {
-    let runtime = Handle::current();
-    let run = move |line: &str| {
-        let line = line.trim().to_owned();
-        if !line.is_empty() {
-            // Don't block the terminal!
-            runtime.spawn(async move {
-                if let Some(commands) = geyser.command_registry() {
-                    commands.run_command(&console(), &line);
-                }
-            });
+    let run = one_after_another(|line| {
+        if let Some(commands) = geyser.command_registry() {
+            commands.run_command(&console(), line);
         }
-    };
+    });
     let reading = std::thread::Builder::new().name("console".to_owned()).spawn(move || {
         if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
             if let Err(error) = read_terminal(geyser, &logger, &run, stop) {
@@ -47,6 +41,19 @@ pub fn start(geyser: &'static Geyser, logger: GeyserStandaloneLogger, stop: impl
     });
     if let Err(error) = reading {
         warn!("Commands cannot be typed: {error}");
+    }
+}
+
+/// Runs lines in their order, so `stop` waits for a dump. Giving it a line doesn't block the terminal.
+fn one_after_another(run: impl Fn(&str) + Send + 'static) -> impl Fn(&str) {
+    let (lines, typed) = mpsc::channel::<String>();
+    Handle::current().spawn_blocking(move || typed.iter().for_each(|line| run(&line)));
+    move |line| {
+        let line = line.trim();
+        if !line.is_empty() {
+            // Only fails while the program ends
+            let _ = lines.send(line.to_owned());
+        }
     }
 }
 
@@ -116,5 +123,28 @@ impl TerminalState {
             // There is nothing to do about it if this fails
             let _ = rustix::termios::tcsetattr(std::io::stdin(), rustix::termios::OptionalActions::Now, state);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_command_waits_for_the_one_before() {
+        let (done, mut finished) = tokio::sync::mpsc::unbounded_channel();
+        let run = one_after_another(move |line| {
+            if line == "geyser dump" {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            done.send(line.to_owned()).unwrap();
+        });
+        ["geyser dump", "  ", " geyser stop "].into_iter().for_each(&run);
+        assert_eq!(finished.recv().await.unwrap(), "geyser dump");
+        assert_eq!(finished.recv().await.unwrap(), "geyser stop");
+        drop(run);
+        assert_eq!(finished.recv().await, None);
     }
 }
