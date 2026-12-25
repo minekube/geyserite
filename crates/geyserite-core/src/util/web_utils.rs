@@ -41,6 +41,15 @@ pub(crate) async fn resolve_host(host: &str, port: u16) -> Result<Vec<SocketAddr
     }
 }
 
+/// The address to connect to. Java prefers IPv4 if a name has addresses of both kinds.
+pub(crate) async fn resolve_address(host: &str, port: u16) -> Result<SocketAddr, ConnectError> {
+    let addresses = resolve_host(host, port).await?;
+    let ipv4 = addresses.iter().find(|address| address.is_ipv4());
+    ipv4.or(addresses.first())
+        .copied()
+        .ok_or_else(|| ConnectError::UnknownHost(format!("{host} has no address")))
+}
+
 struct HostResolver;
 
 impl Resolve for HostResolver {
