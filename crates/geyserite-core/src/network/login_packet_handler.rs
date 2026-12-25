@@ -138,7 +138,7 @@ impl LoginPacketHandler {
         Ok(())
     }
 
-    async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
+    pub(super) async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
         let session = self.session.clone();
         if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
             // Don't allow new players in if we're no longer operating

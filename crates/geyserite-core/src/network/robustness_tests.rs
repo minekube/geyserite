@@ -15,9 +15,10 @@ use geyserite_protocol_java::{ProtocolState, MINECRAFT_CODEC};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
-use crate::network::handler::{LoginState, PacketHandler};
+use crate::network::handler::PacketHandler;
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
+use crate::network::login_packet_handler::LoginPacketHandler;
 use crate::network::DEFAULT_BEDROCK_PROTOCOL;
 use crate::session::{event_loop, GeyserSession};
 
@@ -153,9 +154,7 @@ fn of_a_client(random: &mut StdRng) -> Vec<(String, Bytes, i32)> {
 }
 
 async fn handle_of_a_client(session: &Arc<GeyserSession>, id: i32, data: Bytes) {
-    let mut handler = PacketHandler::new(session.clone());
-    handler.state = LoginState::Playing;
-    handler.handle_packet_raw(id as u32, data).await;
+    PacketHandler::new(session.clone()).handle_packet_raw(id as u32, data).await;
 }
 
 fn of_a_server(random: &mut StdRng, state: ProtocolState) -> Vec<(String, Bytes, i32)> {
@@ -256,10 +255,9 @@ async fn nonsense_logins() {
             crate::skin::manager::handle_bedrock_skin(uuid::Uuid::from_u128(random.gen()), &client_data);
             crate::network::JoinAddress::parse(&client_data.server_address, 19132);
         }
-        let mut handler = PacketHandler::new(GeyserSession::shared_for_test().await);
-        handler.network_settings_requested = true;
-        handler.handle_login(login).await;
-        assert!(handler.session.is_closed());
+        let session = GeyserSession::shared_for_test().await;
+        assert!(LoginPacketHandler::new(session.clone()).handle_login(login).await.is_none());
+        assert!(session.is_closed());
     }
     let panics = PANICS.take().unwrap_or_default();
     assert!(panics.is_empty(), "{}", panics.join("\n"));
