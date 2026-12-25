@@ -483,7 +483,7 @@ fn read_array<T>(
             "attribute layer array contains {len} entries, maximum is {max}"
         )));
     }
-    let mut values = Vec::with_capacity(len);
+    let mut values = Vec::new();
     for _ in 0..len {
         values.push(read(buf)?);
     }

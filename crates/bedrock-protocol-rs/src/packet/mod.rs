@@ -358,7 +358,7 @@ pub use remove_objective::RemoveObjectivePacket;
 pub use remove_volume_entity::RemoveVolumeEntityPacket;
 pub use request_chunk_radius::RequestChunkRadiusPacket;
 pub use request_network_settings::RequestNetworkSettingsPacket;
-pub use request_permissions::{RequestPermissionsPacket, RequestPlayerPermission};
+pub use request_permissions::RequestPermissionsPacket;
 pub use resource_pack_chunk_data::ResourcePackChunkDataPacket;
 pub use resource_pack_chunk_request::ResourcePackChunkRequestPacket;
 pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};

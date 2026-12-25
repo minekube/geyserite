@@ -32,7 +32,7 @@
 //! - Soft enums (dynamic enums that can be updated)
 //! - Enum constraints (v388+)
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{BufMut, Bytes, BytesMut};
 use indexmap::IndexSet;
 use std::collections::HashSet;
 
@@ -374,7 +374,7 @@ impl VersionedPacket for AvailableCommandsPacket {
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         // Read enum values
         let enum_values_count = buf.read_unsigned_var_int()? as usize;
-        let mut enum_values = Vec::with_capacity(enum_values_count);
+        let mut enum_values = Vec::new();
         for _ in 0..enum_values_count {
             enum_values.push(buf.read_string()?);
         }
@@ -383,7 +383,6 @@ impl VersionedPacket for AvailableCommandsPacket {
         let mut subcommand_values: Vec<String> = Vec::new();
         if version >= 594 {
             let subcommand_values_count = buf.read_unsigned_var_int()? as usize;
-            subcommand_values.reserve(subcommand_values_count);
             for _ in 0..subcommand_values_count {
                 subcommand_values.push(buf.read_string()?);
             }
@@ -391,7 +390,7 @@ impl VersionedPacket for AvailableCommandsPacket {
 
         // Read postfixes
         let postfixes_count = buf.read_unsigned_var_int()? as usize;
-        let mut postfixes = Vec::with_capacity(postfixes_count);
+        let mut postfixes = Vec::new();
         for _ in 0..postfixes_count {
             postfixes.push(buf.read_string()?);
         }
@@ -403,7 +402,6 @@ impl VersionedPacket for AvailableCommandsPacket {
         let mut subcommands_list: Vec<ChainedSubCommandData> = Vec::new();
         if version >= 594 {
             let subcommands_count = buf.read_unsigned_var_int()? as usize;
-            subcommands_list.reserve(subcommands_count);
             for _ in 0..subcommands_count {
                 subcommands_list.push(read_subcommand(buf, &subcommand_values, version)?);
             }
@@ -411,7 +409,7 @@ impl VersionedPacket for AvailableCommandsPacket {
 
         // Read commands
         let commands_count = buf.read_unsigned_var_int()? as usize;
-        let mut commands = Vec::with_capacity(commands_count);
+        let mut commands = Vec::new();
         for _ in 0..commands_count {
             commands.push(read_command(
                 buf,
@@ -424,11 +422,11 @@ impl VersionedPacket for AvailableCommandsPacket {
 
         // Read soft enums
         let soft_enums_count = buf.read_unsigned_var_int()? as usize;
-        let mut _soft_enums = Vec::with_capacity(soft_enums_count);
+        let mut _soft_enums = Vec::new();
         for _ in 0..soft_enums_count {
             let name = buf.read_string()?;
             let values_count = buf.read_unsigned_var_int()? as usize;
-            let mut values = Vec::with_capacity(values_count);
+            let mut values = Vec::new();
             for _ in 0..values_count {
                 values.push(buf.read_string()?);
             }
@@ -440,11 +438,11 @@ impl VersionedPacket for AvailableCommandsPacket {
             let constraints_count = buf.read_unsigned_var_int()? as usize;
             for _ in 0..constraints_count {
                 // Skip constraint data: enum_value_index, enum_index, constraints_count, constraints
-                let _enum_value_index = buf.get_i32_le();
-                let _enum_index = buf.get_i32_le();
+                let _enum_value_index = buf.read_i32_le()?;
+                let _enum_index = buf.read_i32_le()?;
                 let constraint_indices_count = buf.read_unsigned_var_int()? as usize;
                 for _ in 0..constraint_indices_count {
-                    let _constraint_index = buf.get_u8();
+                    let _constraint_index = buf.read_u8()?;
                 }
             }
         }
@@ -491,22 +489,22 @@ fn read_enums(
     version: i32,
 ) -> Result<Vec<CommandEnumData>, ProtocolError> {
     let enums_count = buf.read_unsigned_var_int()? as usize;
-    let mut enums = Vec::with_capacity(enums_count);
+    let mut enums = Vec::new();
     for _ in 0..enums_count {
         let name = buf.read_string()?;
         let values_count = buf.read_unsigned_var_int()? as usize;
-        let mut values = Vec::with_capacity(values_count);
+        let mut values = Vec::new();
         for _ in 0..values_count {
             // v898+: Always read i32 (unsigned)
             // v291-v897: Use dynamic size based on enum_values count
             let index = if version >= 898 {
-                buf.get_u32_le() as usize
+                buf.read_i32_le()? as u32 as usize
             } else if enum_values.len() <= 256 {
-                buf.get_u8() as usize
+                buf.read_u8()? as usize
             } else if enum_values.len() <= 65536 {
-                buf.get_u16_le() as usize
+                buf.read_u16_le()? as usize
             } else {
-                buf.get_i32_le() as usize
+                buf.read_i32_le()? as usize
             };
             if index < enum_values.len() {
                 values.push(enum_values[index].clone());
@@ -553,7 +551,6 @@ fn read_subcommand(
     let name = buf.read_string()?;
     let mut subcommand = ChainedSubCommandData::new(name);
     let values_count = buf.read_unsigned_var_int()? as usize;
-    subcommand.values.reserve(values_count);
     for _ in 0..values_count {
         // v898+: Uses VarInt
         // v594-v897: Uses u16
@@ -563,7 +560,7 @@ fn read_subcommand(
                 buf.read_unsigned_var_int()? as usize,
             )
         } else {
-            (buf.get_u16_le() as usize, buf.get_u16_le() as usize)
+            (buf.read_u16_le()? as usize, buf.read_u16_le()? as usize)
         };
         let first = values.get(first_idx).cloned().unwrap_or_default();
         let second = values.get(second_idx).cloned().unwrap_or_default();
@@ -711,9 +708,9 @@ fn read_command(
     // v448+: u16
     // v291-v447: u8
     let flag_bits: u16 = if version >= 448 {
-        buf.get_u16_le()
+        buf.read_u16_le()?
     } else {
-        buf.get_u8() as u16
+        buf.read_u8()? as u16
     };
     let mut flags = HashSet::new();
     for i in 0..9u16 {
@@ -740,11 +737,11 @@ fn read_command(
     let permission = if version >= 898 {
         CommandPermissionLevel::from_string(&buf.read_string()?)
     } else {
-        CommandPermissionLevel::from_id(buf.get_u8())
+        CommandPermissionLevel::from_id(buf.read_u8()?)
     };
 
     // Read alias index
-    let alias_index = buf.get_i32_le();
+    let alias_index = buf.read_i32_le()?;
     let aliases = if alias_index >= 0 && (alias_index as usize) < enums.len() {
         Some(enums[alias_index as usize].clone())
     } else {
@@ -756,13 +753,12 @@ fn read_command(
     if version >= 594 {
         // v594+: Read subcommand indices referencing global subcommand list
         let subcommands_count = buf.read_unsigned_var_int()? as usize;
-        subcommands.reserve(subcommands_count);
         for _ in 0..subcommands_count {
             // v898+: i32 (unsigned read), v594-v897: u16
             let index = if version >= 898 {
-                buf.get_u32_le() as usize
+                buf.read_i32_le()? as u32 as usize
             } else {
-                buf.get_u16_le() as usize
+                buf.read_u16_le()? as usize
             };
             if index < subcommands_list.len() {
                 subcommands.push(subcommands_list[index].clone());
@@ -775,14 +771,14 @@ fn read_command(
             let _name = buf.read_string()?;
             let values_count = buf.read_unsigned_var_int()? as usize;
             for _ in 0..values_count {
-                let _value_index = buf.get_u16_le();
+                let _value_index = buf.read_u16_le()?;
             }
         }
     }
 
     // Read overloads
     let overloads_count = buf.read_unsigned_var_int()? as usize;
-    let mut overloads = Vec::with_capacity(overloads_count);
+    let mut overloads = Vec::new();
     for _ in 0..overloads_count {
         // v448+: Read chaining flag
         let chaining = if version >= 448 {
@@ -792,7 +788,7 @@ fn read_command(
         };
 
         let params_count = buf.read_unsigned_var_int()? as usize;
-        let mut parameters = Vec::with_capacity(params_count);
+        let mut parameters = Vec::new();
         for _ in 0..params_count {
             parameters.push(read_parameter(buf, enums, postfixes, version)?);
         }
@@ -820,11 +816,11 @@ fn read_parameter(
     version: i32,
 ) -> Result<CommandParamData, ProtocolError> {
     let name = buf.read_string()?;
-    let symbol = buf.get_i32_le();
+    let symbol = buf.read_i32_le()?;
     let optional = buf.read_bool()?;
 
     // v594+: Read options
-    let options = if version >= 594 { buf.get_u8() } else { 0 };
+    let options = if version >= 594 { buf.read_u8()? } else { 0 };
 
     // Decode symbol
     let (param_type, enum_data, postfix) = if (symbol & ARG_FLAG_POSTFIX) != 0 {

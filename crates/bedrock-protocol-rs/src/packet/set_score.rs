@@ -222,7 +222,7 @@ impl VersionedPacket for SetScorePacket {
         let action = ScoreAction::from_u8(buf.get_u8());
 
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut infos = Vec::with_capacity(count);
+        let mut infos = Vec::new();
 
         for _ in 0..count {
             let scoreboard_id = buf.read_var_long()?;

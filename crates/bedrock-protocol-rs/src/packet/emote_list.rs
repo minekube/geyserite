@@ -78,7 +78,7 @@ impl VersionedPacket for EmoteListPacket {
 
         // Array of UUIDs: length as unsigned VarInt, then each UUID
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut piece_ids = Vec::with_capacity(count);
+        let mut piece_ids = Vec::new();
         for _ in 0..count {
             piece_ids.push(buf.read_uuid()?);
         }

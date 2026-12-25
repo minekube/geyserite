@@ -73,7 +73,7 @@ impl VersionedPacket for DebugDrawerPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut shapes = Vec::with_capacity(count);
+        let mut shapes = Vec::new();
         for _ in 0..count {
             let shape = if version >= 1001 {
                 read_shape_v1001(buf)?

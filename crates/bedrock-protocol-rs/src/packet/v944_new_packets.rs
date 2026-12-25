@@ -469,7 +469,7 @@ impl VersionedPacket for LocatorBarPacket {
                 Self::MAX_WAYPOINTS
             )));
         }
-        let mut waypoints = Vec::with_capacity(len);
+        let mut waypoints = Vec::new();
         for _ in 0..len {
             let group_handle = buf.read_uuid()?;
             let waypoint = read_waypoint(buf, version)?;

@@ -98,7 +98,7 @@ impl VersionedPacket for SubChunkRequestPacket {
             if count > 8192 || buf.remaining() < count * 3 + 12 {
                 return Err(ProtocolError::BufferUnderflow);
             }
-            let mut position_offsets = Vec::with_capacity(count);
+            let mut position_offsets = Vec::new();
             for _ in 0..count {
                 position_offsets.push(SubChunkOffset {
                     x: buf.get_i8(),
@@ -135,7 +135,7 @@ impl VersionedPacket for SubChunkRequestPacket {
                 return Err(ProtocolError::BufferUnderflow);
             }
 
-            let mut offsets = Vec::with_capacity(count);
+            let mut offsets = Vec::new();
             for _ in 0..count {
                 offsets.push(SubChunkOffset {
                     x: buf.get_i8(),

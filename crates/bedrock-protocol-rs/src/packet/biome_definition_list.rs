@@ -1415,7 +1415,7 @@ fn read_array<T>(
     mut reader: impl FnMut(&mut Bytes) -> Result<T, ProtocolError>,
 ) -> Result<Vec<T>, ProtocolError> {
     let count = buf.read_unsigned_var_int()? as usize;
-    let mut values = Vec::with_capacity(count);
+    let mut values = Vec::new();
     for _ in 0..count {
         values.push(reader(buf)?);
     }

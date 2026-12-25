@@ -84,7 +84,7 @@ fn checked_len(value: u32, name: &str) -> Result<usize, ProtocolError> {
 }
 
 fn read_hash_body(buf: &mut Bytes, len: usize) -> Result<Vec<i64>, ProtocolError> {
-    let mut hashes = Vec::with_capacity(len);
+    let mut hashes = Vec::new();
     for _ in 0..len {
         hashes.push(buf.read_i64_le()?);
     }

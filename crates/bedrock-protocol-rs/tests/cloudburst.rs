@@ -63,3 +63,35 @@ fn every_packet_has_the_bytes_of_cloudburst() {
     let report: Vec<_> = failures.iter().map(|((name, version), (count, why))| format!("{name} {version} x{count}: {why}")).collect();
     assert!(report.is_empty(), "{} packets differ\n{}", report.len(), report.join("\n"));
 }
+
+/// Cut packets and packets with wrong bytes are errors, or other packets, but never a panic.
+#[test]
+fn damaged_packets_do_not_panic() {
+    let path = std::env::var("CLOUDBURST_VECTORS")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cloudburst.tsv").into());
+    let vectors = std::fs::read_to_string(&path).unwrap();
+    let mut panics: BTreeMap<(String, String), String> = BTreeMap::new();
+    for line in vectors.lines() {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [version, name, id, bytes, ..] = fields[..] else { panic!("{line}") };
+        let (bytes, id) = (hex(bytes), id.parse().unwrap());
+        let codec = codec(version.split('_').next().unwrap().parse().unwrap()).unwrap();
+        let mut read = |bytes: Vec<u8>| {
+            let mut buf = Bytes::from(bytes.clone());
+            if catch_unwind(move || drop(codec.try_decode(&mut buf, id))).is_err() {
+                panics.entry((name.into(), version.into())).or_insert_with(|| format!("{bytes:02x?}"));
+            }
+        };
+        for at in 0..bytes.len() {
+            read(bytes[..at].to_vec());
+            for value in [0xff, 0x7f, bytes[at].wrapping_add(1)] {
+                let mut damaged = bytes.clone();
+                damaged[at] = value;
+                read(damaged);
+            }
+            // A length of 2^32 - 1
+            read([&bytes[..at], &[0xff, 0xff, 0xff, 0xff, 0xf], &bytes[at + 1..]].concat());
+        }
+    }
+    assert!(panics.is_empty(), "{} packets panic\n{panics:#?}", panics.len());
+}

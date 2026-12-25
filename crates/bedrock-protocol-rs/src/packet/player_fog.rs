@@ -70,7 +70,7 @@ impl VersionedPacket for PlayerFogPacket {
         let count = buf.read_unsigned_var_int()? as usize;
 
         // Read each fog effect
-        let mut fog_stack = Vec::with_capacity(count);
+        let mut fog_stack = Vec::new();
         for _ in 0..count {
             fog_stack.push(buf.read_string()?);
         }

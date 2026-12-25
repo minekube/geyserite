@@ -360,7 +360,7 @@ fn read_array<T>(
             "diagnostics array contains {len} entries, maximum is 4095"
         )));
     }
-    let mut values = Vec::with_capacity(len);
+    let mut values = Vec::new();
     for _ in 0..len {
         values.push(read(buf)?);
     }

@@ -14,7 +14,6 @@
 use bytes::{Bytes, BytesMut};
 use std::collections::BTreeMap;
 
-use super::item::ItemData;
 use super::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector3i};
 use crate::wire::{limits, read_len, Codec, NetworkNbt, VarLong, Wire};
 
@@ -27,9 +26,6 @@ pub const ENTITY_DATA_REPEATED_FORMAT_VERSION: i32 = 2168;
 
 /// First protocol version with `FLAGS_3` (`Bedrock_v975.ENTITY_DATA`).
 const FLAGS_3_VERSION: i32 = 975;
-
-/// `ItemDefinition.LEGACY_FIREWORK`: the item that carries NBT values before 2168
-const LEGACY_FIREWORK: i32 = 401;
 
 /// Entity data format - wire format for each value type
 ///
@@ -103,12 +99,7 @@ impl EntityDataValue {
             Self::Int(v) => v.write(buf, version),
             Self::Float(v) => v.write(buf, version),
             Self::String(v) => v.write(buf, version),
-            Self::Nbt(v) if version >= 2168 => NetworkNbt::write(v, buf, version),
-            Self::Nbt(v) => {
-                let tag: nbtx::Value = nbtx::from_net_bytes(&mut v.as_slice()).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
-                let nbt_data = nbtx::to_le_bytes(&tag).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
-                ItemData { nbt_data, ..ItemData::new(LEGACY_FIREWORK, 1, 0) }.write(buf, version)
-            }
+            Self::Nbt(v) => NetworkNbt::write(v, buf, version),
             Self::Vector3i(x, y, z) => Vector3i::new(*x, *y, *z).write(buf, version),
             Self::Long(v) => VarLong::write(v, buf, version),
             Self::Vector3f(x, y, z) => (*x, *y, *z).write(buf, version),
@@ -122,12 +113,7 @@ impl EntityDataValue {
             EntityDataFormat::Int => Self::Int(Wire::read(buf, version)?),
             EntityDataFormat::Float => Self::Float(Wire::read(buf, version)?),
             EntityDataFormat::String => Self::String(Wire::read(buf, version)?),
-            EntityDataFormat::Nbt if version >= 2168 => Self::Nbt(NetworkNbt::read(buf, version)?),
-            EntityDataFormat::Nbt => {
-                let item = ItemData::read(buf, version)?;
-                let tag: nbtx::Value = nbtx::from_le_bytes(&mut item.nbt_data.as_slice()).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
-                Self::Nbt(nbtx::to_net_bytes(&tag).map_err(|e| ProtocolError::NbtError(e.to_string()))?)
-            }
+            EntityDataFormat::Nbt => Self::Nbt(NetworkNbt::read(buf, version)?),
             EntityDataFormat::Vector3i => {
                 let v = Vector3i::read(buf, version)?;
                 Self::Vector3i(v.x, v.y, v.z)

@@ -146,7 +146,7 @@ impl CommandEnumData {
     pub fn deserialize_soft(buf: &mut Bytes) -> Result<Self, ProtocolError> {
         let name = buf.read_string()?;
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut values = IndexMap::with_capacity(count);
+        let mut values = IndexMap::new();
         for _ in 0..count {
             let value = buf.read_string()?;
             values.insert(value, HashSet::new());

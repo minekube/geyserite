@@ -98,7 +98,7 @@ impl VersionedPacket for AnimateEntityPacket {
 
         // Read runtime entity IDs
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut runtime_entity_ids = Vec::with_capacity(count);
+        let mut runtime_entity_ids = Vec::new();
         for _ in 0..count {
             runtime_entity_ids.push(buf.read_unsigned_var_long()?);
         }

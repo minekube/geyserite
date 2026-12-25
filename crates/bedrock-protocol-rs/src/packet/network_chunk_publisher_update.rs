@@ -105,7 +105,7 @@ impl VersionedPacket for NetworkChunkPublisherUpdatePacket {
         // v544+: savedChunks array
         let saved_chunks = if version >= 544 && buf.remaining() >= 4 {
             let count = buf.get_i32_le();
-            let mut chunks = Vec::with_capacity(count.max(0) as usize);
+            let mut chunks = Vec::new();
 
             for _ in 0..count {
                 let chunk_x = buf.read_var_int()?;

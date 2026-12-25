@@ -143,16 +143,24 @@ impl VersionedPacket for LevelSoundEventPacket {
     }
 }
 
+/// What came after version 1001. Only the name is sent since then, so the ids are our own.
+const NEW_SOUNDS: [&str; 10] = [
+    "mount", "dismount", "straw_bed.break_leave", "ice_ball.break", "convert_to_frostbite",
+    "convert_to_zombie", "crack", "ice_ball.throw", "record.flurry", "imitate.frostbite",
+];
+
 static SOUND_NAMES_V1001: OnceLock<Vec<Option<String>>> = OnceLock::new();
 
 fn sound_names_v1001() -> &'static [Option<String>] {
     SOUND_NAMES_V1001
         .get_or_init(|| {
-            serde_json::from_str(include_str!(concat!(
+            let mut names: Vec<Option<String>> = serde_json::from_str(include_str!(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/../../resources/bedrock/sound_events.26_30.json"
             )))
-            .expect("generated v1001 sound event table must be valid JSON")
+            .expect("generated v1001 sound event table must be valid JSON");
+            names.extend(NEW_SOUNDS.map(|name| Some(name.to_string())));
+            names
         })
         .as_slice()
 }
@@ -245,6 +253,17 @@ mod version_tests {
 
         let decoded = LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 1001).unwrap();
         assert_eq!(decoded.sound, sound_events::ABSORB_BLOCK);
+    }
+
+    #[test]
+    fn the_newer_sounds_have_names() {
+        for name in NEW_SOUNDS {
+            let packet = LevelSoundEventPacket::new(sound_id_v1001(name).unwrap(), Vector3f::default());
+            let mut bytes = BytesMut::new();
+            packet.serialize(&mut bytes, 2168).unwrap();
+            assert_eq!(bytes[1..=name.len()], *name.as_bytes());
+            assert_eq!(LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 2168).unwrap().sound, packet.sound);
+        }
     }
 
     #[test]

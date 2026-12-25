@@ -159,7 +159,7 @@ impl UpdateSubChunkBlocksPacket {
 
     fn read_array(buf: &mut Bytes, version: i32) -> Result<Vec<SubChunkBlockChangeEntry>, ProtocolError> {
         let count = buf.read_unsigned_var_int()?;
-        let mut entries = Vec::with_capacity(count as usize);
+        let mut entries = Vec::new();
         for _ in 0..count {
             entries.push(Self::read_entry(buf, version)?);
         }
