@@ -11,134 +11,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::RemoveEntityPacket;
 use geyserite_protocol_java::data::component::ResolvableProfile;
-use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
 use crate::entity::spectate::EntitySpectateHelper;
-use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
+use crate::entity::class::Cx;
+use crate::entity::{Entity, PlayerEntity};
 use crate::session::GeyserSession;
-use crate::translator::protocol::java::set_passengers::remove_passengers;
-use crate::util::player_list_utils::{
-    batch_send_player_list_remove, should_limit_player_list_entries,
-};
-use crate::util::InteractiveTag;
-
-/// A generic cached entity that can represent any entity type
-pub struct CachedEntity {
-    /// The underlying entity base
-    base: EntityBase,
-    /// Entity type identifier (string for Bedrock)
-    bedrock_type: &'static str,
-    /// Java entity type (for metadata translation)
-    java_type: Option<JavaEntityType>,
-}
-
-impl CachedEntity {
-    /// Create a new cached entity
-    pub fn new(geyser_id: u64, bedrock_type: &'static str) -> Self {
-        Self {
-            base: EntityBase::new(geyser_id),
-            bedrock_type,
-            java_type: None,
-        }
-    }
-
-    /// Create with position
-    pub fn with_position(geyser_id: u64, bedrock_type: &'static str, position: Vec3f) -> Self {
-        Self {
-            base: EntityBase::with_position(geyser_id, position),
-            bedrock_type,
-            java_type: None,
-        }
-    }
-
-    /// Create with Java entity type
-    pub fn with_java_type(
-        geyser_id: u64,
-        bedrock_type: &'static str,
-        java_type: JavaEntityType,
-    ) -> Self {
-        Self {
-            base: EntityBase::new(geyser_id),
-            bedrock_type,
-            java_type: Some(java_type),
-        }
-    }
-
-    /// Create with position and Java entity type
-    pub fn with_position_and_type(
-        geyser_id: u64,
-        bedrock_type: &'static str,
-        position: Vec3f,
-        java_type: JavaEntityType,
-    ) -> Self {
-        Self {
-            base: EntityBase::with_position(geyser_id, position),
-            bedrock_type,
-            java_type: Some(java_type),
-        }
-    }
-
-    /// Get entity type (Bedrock identifier)
-    pub fn entity_type(&self) -> &'static str {
-        self.bedrock_type
-    }
-
-    /// Set the Java entity type (for metadata translation)
-    pub fn set_java_type(&mut self, java_type: JavaEntityType) {
-        self.java_type = Some(java_type);
-    }
-}
-
-impl Entity for CachedEntity {
-    fn base(&self) -> &EntityBase {
-        &self.base
-    }
-
-    fn bedrock_entity_type(&self) -> &'static str {
-        self.bedrock_type
-    }
-
-    fn java_entity_type(&self) -> Option<JavaEntityType> {
-        self.java_type
-    }
-
-    /// Test what interaction tag should be shown for this entity
-    ///
-    /// Handles minecart-specific interactive tags.
-    /// Ported from: org/geysermc/geyser/entity/type/MinecartEntity.java testInteraction()
-    fn test_interaction(&self, session: &GeyserSession, _: Hand) -> InteractiveTag {
-        match self.java_type {
-            // Chest and hopper minecarts show "Open Container"
-            Some(JavaEntityType::ChestMinecart) | Some(JavaEntityType::HopperMinecart) => {
-                InteractiveTag::OpenContainer
-            }
-            // Regular minecart (rideable)
-            Some(JavaEntityType::Minecart) => {
-                if session.sneaking() {
-                    InteractiveTag::None
-                } else if !self.base.passengers().is_empty() {
-                    // Can't enter if someone is inside
-                    InteractiveTag::None
-                } else {
-                    // Attempt to enter
-                    InteractiveTag::RideMinecart
-                }
-            }
-            // TNT minecart - never show ride suggestion (upstream f14803ab6)
-            Some(JavaEntityType::TntMinecart) => InteractiveTag::None,
-            // Other minecart types (furnace, spawner, command block) - no interaction
-            Some(JavaEntityType::FurnaceMinecart)
-            | Some(JavaEntityType::SpawnerMinecart)
-            | Some(JavaEntityType::CommandBlockMinecart) => InteractiveTag::None,
-            // Default for non-minecart entities
-            _ => InteractiveTag::None,
-        }
-    }
-}
 
 /// Cache of entities known to a session
 ///
@@ -161,10 +41,8 @@ pub struct EntityCache {
     /// Player entities by UUID (for player list)
     player_entities: RwLock<HashMap<Uuid, Arc<PlayerEntity>>>,
 
-    /// IDs of entities that need per-tick updates
-    ///
-    /// Ported from: Java's EntityCache.tickableEntities list
-    /// Entities are added when spawned if is_tickable() returns true.
+    /// The entities that were spawned and are ticked. The class of an entity decides if that does
+    /// anything.
     tickable_entity_ids: RwLock<HashSet<u64>>,
 
     /// Next Geyser entity ID (atomic for thread safety)
@@ -278,14 +156,6 @@ impl EntityCache {
         new_geyser_id
     }
 
-    /// Marks a cached entity as spawned, and starts ticking it if necessary.
-    fn mark_spawned(&self, entity: &dyn Entity) {
-        entity.spawn();
-        if entity.is_tickable() {
-            self.tickable_entity_ids.write().insert(entity.geyser_id());
-        }
-    }
-
     /// Remove an entity by Java ID
     ///
     /// Ported from: Java's EntityCache.removeEntity(int).
@@ -305,9 +175,6 @@ impl EntityCache {
             self.uuid_to_geyser_id.write().remove(&entity.uuid());
             self.custom_heads.write().remove(&entity.uuid());
         }
-        entity.despawn();
-
-        // Remove from tickable list if present
         self.tickable_entity_ids.write().remove(&geyser_id);
 
         Some(entity)
@@ -345,25 +212,6 @@ impl EntityCache {
     /// Get Java ID from Geyser ID
     pub fn get_java_id(&self, geyser_id: u64) -> Option<i32> {
         self.geyser_to_java_id.read().get(&geyser_id).copied()
-    }
-
-    /// Find an entity at a specific block position
-    ///
-    /// Used for item frames which are entities in Java but appear as blocks in Bedrock.
-    /// Returns the first entity found at the given block coordinates.
-    pub fn get_entity_at_position(&self, x: i32, y: i32, z: i32) -> Option<Arc<dyn Entity>> {
-        let entities = self.entities.read();
-        for entity in entities.values() {
-            let pos = entity.base().position();
-            // Check if entity is at this block position (within 1 block tolerance)
-            if (pos.x as i32 == x || (pos.x as i32 - 1) == x)
-                && (pos.y as i32 == y || (pos.y as i32 - 1) == y)
-                && (pos.z as i32 == z || (pos.z as i32 - 1) == z)
-            {
-                return Some(entity.clone());
-            }
-        }
-        None
     }
 
     /// Add a player of the player list. It isn't spawned by that, so it isn't an entity yet.
@@ -423,11 +271,6 @@ impl EntityCache {
 
     /// Clear all entities
     pub fn clear(&self) {
-        // Despawn all entities
-        for entity in self.entities.read().values() {
-            entity.despawn();
-        }
-
         self.entities.write().clear();
         self.java_to_geyser_id.write().clear();
         self.geyser_to_java_id.write().clear();
@@ -460,10 +303,7 @@ impl EntityCache {
 /// The parts of `EntityCache` that involve the client or other caches. None of them is called while
 /// the entity cache is locked.
 impl GeyserSession {
-    /// Caches an entity, so that everything it needs is known before it's sent to the client.
-    /// The caller does that right after this.
-    ///
-    /// Returns false if the entity already exists, then it must not be sent.
+    /// Adds an entity to the cache and to the client, if it isn't there yet.
     ///
     /// Ported from: `EntityCache.spawnEntity(Entity)`
     pub fn spawn_entity(&self, entity: &Arc<dyn Entity>) -> bool {
@@ -472,35 +312,23 @@ impl GeyserSession {
         }
         // The name it has in its team is part of the spawn packet
         self.scoreboard().entity_registered(self, entity);
-        self.entity_cache().read().mark_spawned(entity.as_ref());
+        let cx = Cx::new(self, entity.as_ref());
+        cx.class().spawn(cx);
+        self.entity_cache().read().tickable_entity_ids.write().insert(entity.geyser_id());
         self.waypoint_add_entity(entity.as_ref());
         true
     }
 
     /// Removes an entity from the client and all caches.
     ///
-    /// Ported from: `EntityCache.removeEntity(Entity)` and `Entity.despawnEntity()`
+    /// Ported from: `EntityCache.removeEntity(Entity)`
     pub fn remove_entity(&self, entity: &Arc<dyn Entity>) {
         if self.spectated_entity().is_some_and(|spectated| Arc::ptr_eq(&spectated, entity)) {
             EntitySpectateHelper::stop(self);
         }
-        remove_passengers(self, entity.as_ref());
-        match entity.java_entity_type() {
-            Some(JavaEntityType::FishingBobber) => self.remove_local_fishing_hook(entity.entity_id()),
-            // Stops the elytra boost if this was the last rocket
-            Some(JavaEntityType::FireworkRocket) => self.despawn_firework_rocket(entity.geyser_id()),
-            _ => {}
-        }
-
-        // Players are only in a limited list because they have been sent together with their skin
-        if let Some(player) = entity.clone().as_player() {
-            if should_limit_player_list_entries(self) {
-                batch_send_player_list_remove(self, vec![player.tab_list_uuid()]);
-                self.waypoint_unlist_player(&player);
-            }
-        }
-        if entity.is_spawned() {
-            self.send_packet(&RemoveEntityPacket::new(entity.geyser_id() as i64));
+        if entity.is_valid() {
+            let cx = Cx::new(self, entity.as_ref());
+            cx.class().despawn(cx);
         }
         self.entity_cache().write().remove_entity_by_geyser_id(entity.geyser_id());
         self.scoreboard().entity_removed(entity);
@@ -527,68 +355,60 @@ impl Default for EntityCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::{JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
+    use crate::session::GeyserSession;
 
-    #[test]
-    fn generic_uuid_lookup_tracks_cache_lifecycle() {
-        let cache = EntityCache::new();
+    fn create(session: &GeyserSession, entity_type: JavaEntityType, java_id: i32, uuid: Uuid) -> Arc<dyn Entity> {
+        let definition = ENTITY_DEFINITIONS.get(entity_type).unwrap();
+        let context = SpawnContext { java_id, uuid, ..SpawnContext::new(definition, Vec3f::zero()) };
+        NetworkEntity::new(session, context)
+    }
+
+    #[tokio::test]
+    async fn generic_uuid_lookup_tracks_cache_lifecycle() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
         let uuid = Uuid::new_v4();
-        let entity = Arc::new(CachedEntity::new(42, "minecraft:pig"));
-        entity.base().set_entity_id(7);
-        entity.base().set_uuid(uuid);
+        let entity = create(&session, JavaEntityType::Pig, 7, uuid);
 
-        assert!(cache.cache_entity(entity));
-        assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), 42);
+        assert!(cache.cache_entity(entity.clone()));
+        assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), entity.geyser_id());
         cache.remove_entity_by_java_id(7).unwrap();
         assert!(cache.get_entity_by_uuid(&uuid).is_none());
     }
 
-    #[test]
-    fn entities_without_java_uuid_do_not_collide() {
-        let cache = EntityCache::new();
-        for (java_id, geyser_id) in [(1, 10), (2, 11)] {
-            let entity = Arc::new(CachedEntity::new(geyser_id, "minecraft:item"));
-            entity.base().set_entity_id(java_id);
-            assert!(cache.cache_entity(entity));
+    #[tokio::test]
+    async fn entities_without_java_uuid_do_not_collide() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        for java_id in [1, 2] {
+            assert!(cache.cache_entity(create(&session, JavaEntityType::Item, java_id, Uuid::nil())));
         }
         assert!(cache.get_entity_by_uuid(&Uuid::nil()).is_none());
         assert_eq!(cache.len(), 2);
     }
 
-    #[test]
-    fn reassign_geyser_id_moves_entity_to_a_fresh_id() {
-        // Covers GeyserMC/Geyser@506f8b179 ("Fix: Respawn the fishing bobber the Bedrock client
-        // reels in on its own", #6665): a fishing hook the Bedrock client removed on its own
-        // must be findable under a fresh id, and no longer under the old one.
-        let cache = EntityCache::new();
+    /// The client never shows an entity again that it removed, so a fishing hook that it reeled in
+    /// by itself has to be found under a new id.
+    #[tokio::test]
+    async fn an_entity_can_get_another_id() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
         let uuid = Uuid::new_v4();
-        let entity: Arc<dyn Entity> = Arc::new(CachedEntity::new(42, "minecraft:fishing_hook"));
-        entity.base().set_entity_id(7);
-        entity.base().set_uuid(uuid);
+        let entity = create(&session, JavaEntityType::FishingBobber, 7, uuid);
+        let old_id = entity.geyser_id();
         assert!(cache.cache_entity(entity.clone()));
-        assert!(cache.tickable_entity_ids.write().insert(42));
+        assert!(cache.tickable_entity_ids.write().insert(old_id));
 
         let new_id = cache.reassign_geyser_id(&entity);
 
-        assert_ne!(new_id, 42);
-        assert_eq!(entity.geyser_id(), new_id, "the entity's own id must be updated too");
-        assert!(cache.get_entity_by_geyser_id(42).is_none(), "old id must no longer resolve");
-        assert_eq!(
-            cache.get_entity_by_geyser_id(new_id).map(|e| e.entity_id()),
-            Some(7)
-        );
-        assert_eq!(
-            cache.get_entity_by_java_id(7).map(|e| e.geyser_id()),
-            Some(new_id)
-        );
-        assert_eq!(
-            cache.get_entity_by_uuid(&uuid).map(|e| e.geyser_id()),
-            Some(new_id)
-        );
-        assert!(
-            !cache.tickable_entity_ids.read().contains(&42)
-                && cache.tickable_entity_ids.read().contains(&new_id),
-            "tick registration must follow the entity to its new id"
-        );
+        assert_ne!(new_id, old_id);
+        assert_eq!(entity.geyser_id(), new_id);
+        assert!(cache.get_entity_by_geyser_id(old_id).is_none());
+        assert_eq!(cache.get_entity_by_geyser_id(new_id).unwrap().entity_id(), 7);
+        assert_eq!(cache.get_entity_by_java_id(7).unwrap().geyser_id(), new_id);
+        assert_eq!(cache.get_entity_by_uuid(&uuid).unwrap().geyser_id(), new_id);
+        assert_eq!(*cache.tickable_entity_ids.read(), [new_id].into());
     }
 
     #[test]

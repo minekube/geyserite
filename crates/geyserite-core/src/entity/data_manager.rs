@@ -15,11 +15,11 @@ use geyserite_api::{EntityPropertyDescriptor, EntityPropertyValue, Identifier};
 /// latest effective value sent to Bedrock.
 #[derive(Default)]
 pub struct GeyserEntityDataManager {
+    /// The latest server-provided value of everything that was ever set.
     values: RwLock<HashMap<u32, EntityDataValue>>,
     overrides: RwLock<HashMap<u32, EntityDataValue>>,
-    dirty: RwLock<HashMap<u32, EntityDataValue>>,
-    /// The values that changed since they were sent last
-    changed: RwLock<HashSet<u32>>,
+    /// What Bedrock was not told yet.
+    dirty: RwLock<HashSet<u32>>,
     tracked: HashSet<u32>,
     properties: RwLock<HashMap<Identifier, EntityPropertyDescriptor>>,
     property_order: RwLock<Vec<Identifier>>,
@@ -32,8 +32,7 @@ impl GeyserEntityDataManager {
         Self {
             values: RwLock::new(HashMap::new()),
             overrides: RwLock::new(HashMap::new()),
-            dirty: RwLock::new(HashMap::new()),
-            changed: RwLock::new(HashSet::new()),
+            dirty: RwLock::new(HashSet::new()),
             tracked: tracked.into_iter().collect(),
             properties: RwLock::new(HashMap::new()),
             property_order: RwLock::new(Vec::new()),
@@ -45,29 +44,14 @@ impl GeyserEntityDataManager {
     /// Stores a server value and queues the API override, if active, as the
     /// effective Bedrock value. This is Java's `put` behavior.
     pub fn put(&self, id: u32, value: EntityDataValue) {
-        let effective = if self.tracked.contains(&id) {
-            self.values.write().insert(id, value.clone());
-            self.overrides.read().get(&id).cloned().unwrap_or(value)
-        } else {
-            value
-        };
-        self.dirty.write().insert(id, effective);
-        self.mark_changed(id);
-    }
-
-    /// Queues a value for the next packet. It can be one that the entity itself keeps.
-    pub fn mark_changed(&self, id: u32) {
-        self.changed.write().insert(id);
-    }
-
-    pub fn take_changed(&self) -> HashSet<u32> {
-        std::mem::take(&mut *self.changed.write())
+        self.values.write().insert(id, value);
+        self.dirty.write().insert(id);
     }
 
     /// Forgets everything the server sent. The overrides of extensions stay.
     pub fn reset_values(&self) {
         self.values.write().clear();
-        *self.dirty.write() = self.overrides.read().clone();
+        *self.dirty.write() = self.overrides.read().keys().copied().collect();
     }
 
     /// Updates an API override; `None` restores the most recently received
@@ -80,16 +64,15 @@ impl GeyserEntityDataManager {
         if !self.tracked.contains(&id) {
             return Err(EntityDataManagerError::Untracked(id));
         }
-        self.mark_changed(id);
         match value {
             Some(value) => {
-                self.overrides.write().insert(id, value.clone());
-                self.dirty.write().insert(id, value);
+                self.overrides.write().insert(id, value);
+                self.dirty.write().insert(id);
             }
             None => {
                 self.overrides.write().remove(&id);
-                if let Some(value) = self.values.read().get(&id).cloned() {
-                    self.dirty.write().insert(id, value);
+                if self.values.read().contains_key(&id) {
+                    self.dirty.write().insert(id);
                 }
             }
         }
@@ -100,12 +83,7 @@ impl GeyserEntityDataManager {
         if !self.tracked.contains(&id) {
             return Err(EntityDataManagerError::Untracked(id));
         }
-        Ok(self
-            .overrides
-            .read()
-            .get(&id)
-            .cloned()
-            .or_else(|| self.values.read().get(&id).cloned()))
+        Ok(self.get(id))
     }
 
     pub fn override_value(
@@ -120,19 +98,27 @@ impl GeyserEntityDataManager {
 
     /// Reads the current effective value for arbitrary entity-specific data.
     pub fn get(&self, id: u32) -> Option<EntityDataValue> {
-        self.dirty
-            .read()
-            .get(&id)
-            .cloned()
-            .or_else(|| self.values.read().get(&id).cloned())
+        let overridden = self.overrides.read().get(&id).cloned();
+        overridden.or_else(|| self.values.read().get(&id).cloned())
     }
 
-    /// Adds all currently queued entity-specific values without clearing them;
-    /// this matches the existing full snapshot construction used by Geyserite.
-    pub fn apply_to(&self, map: &mut EntityDataMap) {
-        for (id, value) in self.dirty.read().iter() {
-            map.entries.insert(*id, value.clone());
+    /// Adds every value, sent or not.
+    pub fn apply_all(&self, map: &mut EntityDataMap) {
+        map.entries.extend(self.values.read().clone());
+        map.entries.extend(self.overrides.read().clone());
+    }
+
+    /// Adds the values Bedrock was not told yet, and forgets that they were pending.
+    pub fn apply(&self, map: &mut EntityDataMap) {
+        for id in std::mem::take(&mut *self.dirty.write()) {
+            if let Some(value) = self.get(id) {
+                map.entries.insert(id, value);
+            }
         }
+    }
+
+    pub fn has_entries(&self) -> bool {
+        !self.dirty.read().is_empty()
     }
 
     /// Registers the complete property descriptors declared by an entity

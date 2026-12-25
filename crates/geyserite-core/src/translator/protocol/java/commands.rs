@@ -20,13 +20,13 @@ use geyserite_protocol_java::data::{
 };
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
-use crate::entity::JavaEntityType;
+use crate::entity::ENTITY_DEFINITIONS;
 use crate::registry::populator::BlockRegistryPopulator;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::Geyser;
-use crate::util::entity_utils::{pascal_to_snake_case, EntityUtils};
+use crate::util::entity_utils::EntityUtils;
 
 /// `NamedTextColor.NAMES`
 const VALID_COLORS: [&str; 16] = [
@@ -132,10 +132,7 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
 
         let mut command_data: Vec<CommandData> =
             commands.into_iter().map(BedrockCommandInfo::build).collect();
-        if !command_data.iter().any(|command| command.name == "help") {
-            // https://github.com/GeyserMC/Geyser/issues/2573 if Brigadier does not send the help command.
-            command_data.push(fake_help_command());
-        }
+        add_help_first(&mut command_data);
 
         if let Some(registry) = registry {
             registry.export(session, &mut command_data, &mut known_aliases);
@@ -221,6 +218,17 @@ fn fake_help_command() -> CommandData {
         overloads: Vec::new(),
     }
     .build()
+}
+
+/// The client only shows the parameters of the commands that come after help. The order of Java's
+/// hash map is random, so there it depends on the names of the commands which ones are missing.
+fn add_help_first(commands: &mut Vec<CommandData>) {
+    // https://github.com/GeyserMC/Geyser/issues/2573 if Brigadier does not send the help command.
+    let help = match commands.iter().position(|command| command.name == "help") {
+        Some(index) => commands.remove(index),
+        None => fake_help_command(),
+    };
+    commands.insert(0, help);
 }
 
 /// Every way to use a command.
@@ -345,16 +353,18 @@ impl<'a> CommandBuilderContext<'a> {
             "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
                 session.registry_cache().read().enchantment_identifiers()
             })),
-            "minecraft:entity_type" => ParamKind::Values(
-                (0..)
-                    .map_while(JavaEntityType::from_id)
-                    .map(|entity| format!("minecraft:{}", pascal_to_snake_case(&format!("{entity:?}"))))
-                    .collect(),
-            ),
+            "minecraft:entity_type" => ParamKind::Values(java_entity_identifiers()),
             "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),
             _ => ParamKind::Type(param::STRING),
         }
     }
+}
+
+/// Ported from: the keys of `Registries.JAVA_ENTITY_IDENTIFIERS`
+fn java_entity_identifiers() -> Vec<String> {
+    let mut types: Vec<_> = ENTITY_DEFINITIONS.values().map(|definition| definition.entity_type).collect();
+    types.sort_by_key(|entity_type| *entity_type as u32);
+    types.into_iter().map(|entity_type| format!("minecraft:{}", entity_type.name())).collect()
 }
 
 /// The name of the enum an argument is shown with.
@@ -532,6 +542,31 @@ mod tests {
     }
 
     /// The example in the documentation of Java's `ParamInfo.isCompatible`.
+    #[test]
+    fn help_is_the_first_command() {
+        let command = |name: &str| BedrockCommandInfo {
+            names: vec![name.to_string()],
+            description: String::new(),
+            overloads: Vec::new(),
+        }
+        .build();
+        let names = |mut commands: Vec<CommandData>| -> Vec<String> {
+            add_help_first(&mut commands);
+            commands.into_iter().map(|command| command.name).collect()
+        };
+        assert_eq!(names(["give", "help", "time"].map(command).into()), ["help", "give", "time"]);
+        assert_eq!(names(["give"].map(command).into()), ["help", "give"], "Brigadier may send none");
+    }
+
+    #[test]
+    fn every_entity_can_be_summoned() {
+        let entities = java_entity_identifiers();
+        assert!(entities.len() > 150, "{}", entities.len());
+        for entity in ["acacia_boat", "text_display", "cow", "zombified_piglin", "happy_ghast"] {
+            assert!(entities.contains(&format!("minecraft:{entity}")), "{entity}");
+        }
+    }
+
     #[test]
     fn literals_that_go_on_the_same_way_share_an_overload() {
         let nodes = [

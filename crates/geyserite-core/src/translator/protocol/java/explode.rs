@@ -8,7 +8,7 @@ use bedrock_protocol_rs::types::{LevelEvent, Vector3f};
 use nbtx::Value;
 
 use super::level_particles::particle_sender;
-use crate::entity::{Entity, Vec3f};
+use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::nbt_map::Compound;
@@ -42,10 +42,10 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
 
         if let Some((x, y, z)) = packet.player_knockback {
             let player = session.player_entity();
-            let motion = player.motion();
+            let motion = player.base().motion();
             let motion =
                 Vec3f::new(motion.x + x as f32, motion.y + y as f32, motion.z + z as f32);
-            player.set_motion(motion);
+            player.base().set_motion(motion);
             let motion = Vector3f::new(motion.x, motion.y, motion.z);
             session.send_packet(&SetEntityMotionPacket::new(player.geyser_id(), motion));
         }
@@ -65,7 +65,7 @@ mod tests {
         ParticleRegistries::load();
         SoundRegistries::load();
         let session = GeyserSession::for_test().await;
-        session.player_entity().set_motion(Vec3f::new(1.0, 0.0, 0.0));
+        session.player_entity().base().set_motion(Vec3f::new(1.0, 0.0, 0.0));
         let explode = || {
             let packet = ClientboundExplodePacket {
                 center_x: 1.0,

@@ -151,7 +151,7 @@ mod tests {
         assert!(session.take_sent::<ClientboundCloseFormPacket>().is_empty());
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn images_of_buttons_are_loaded_after_the_client_has_the_form() {
         let session = GeyserSession::shared_for_test().await;
         let cache = session.form_cache();

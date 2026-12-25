@@ -249,6 +249,13 @@ fn logical_water_height(block_state: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A real state, as the tests of a crate share their registries
+    fn state(identifier: &str) -> i32 {
+        crate::registry::Registries::load();
+        crate::inventory::holder::block::block_state_id(identifier)
+    }
+
     #[test]
     fn forward_boat_input_sets_both_paddles_and_uses_java_acceleration() {
         let mut boat = BoatVehicleComponent::default();
@@ -260,13 +267,13 @@ mod tests {
 
     #[test]
     fn underwater_status_uses_boat_top_not_its_center() {
-        crate::registry::BlockRegistries::water_levels().insert(900, 8);
+        let falling = state("minecraft:water[level=8]");
         let mut boat = BoatVehicleComponent::default();
         let box_ = BoundingBox::new(0.5, 1.0, 0.5, 1.0, 1.0, 1.0);
         // Java caps a falling source to logical 8/9, which still covers this
         // boat's top face at y=1.5 and therefore selects its flowing-water
         // status rather than testing only the box centre.
-        boat.update_status(&box_, |_, y, _| if y == 1 { 900 } else { 0 });
+        boat.update_status(&box_, |_, y, _| if y == 1 { falling } else { 0 });
         assert_eq!(boat.status, BoatStatus::UnderFlowingWater);
     }
 
@@ -282,7 +289,7 @@ mod tests {
 
     #[test]
     fn air_to_water_snaps_only_when_target_hull_is_empty() {
-        crate::registry::BlockRegistries::water_levels().insert(901, 0);
+        let source = state("minecraft:water[level=0]");
         let mut boat = BoatVehicleComponent {
             old_status: BoatStatus::InAir,
             status: BoatStatus::InWater,
@@ -290,7 +297,7 @@ mod tests {
         };
         let mut box_ = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
         let mut motion = Vec3f::new(0.1, -0.3, 0.1);
-        assert!(boat.enter_water_from_air(&mut box_, &mut motion, |_, y, _| if y == 2 { 901 } else { 0 }, |_| false));
+        assert!(boat.enter_water_from_air(&mut box_, &mut motion, |_, y, _| if y == 2 { source } else { 0 }, |_| false));
         // Java uses the logical source-water height (8/9), then adds its
         // hard-coded 0.101 surface offset.
         assert!((box_.min_y() - (2.0 + 8.0 / 9.0 - 1.0 + 0.101)).abs() < 1.0e-6);
@@ -304,7 +311,7 @@ mod tests {
         };
         let mut blocked_box = BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0);
         let mut blocked_motion = Vec3f::new(0.0, -0.3, 0.0);
-        blocked.enter_water_from_air(&mut blocked_box, &mut blocked_motion, |_, y, _| if y == 2 { 901 } else { 0 }, |_| true);
+        blocked.enter_water_from_air(&mut blocked_box, &mut blocked_motion, |_, y, _| if y == 2 { source } else { 0 }, |_| true);
         assert_eq!(blocked_box, BoundingBox::new(0.5, 2.0, 0.5, 1.0, 1.0, 1.0));
         assert_eq!(blocked_motion.y, -0.3);
         assert_eq!(blocked.status, BoatStatus::InWater);

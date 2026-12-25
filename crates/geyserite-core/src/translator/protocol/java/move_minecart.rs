@@ -2,10 +2,8 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaMoveMinecartTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaMoveMinecartTranslator.java
-//!
-//! Unlike Java Geyser, which spreads the steps over three ticks, this moves to the last step at once.
 
-use crate::entity::Vec3f;
+use crate::entity::class::vehicle::MinecartEntity;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -17,11 +15,10 @@ pub struct JavaMoveMinecartTranslator;
 
 impl PacketTranslator<ClientboundMoveMinecartPacket> for JavaMoveMinecartTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMoveMinecartPacket) {
-        let Some(step) = packet.lerp_steps.last() else { return };
-        let Some(minecart) = session.get_entity_by_java_id(packet.entity_id) else { return };
-        let position = Vec3f::new(step.x as f32, step.y as f32, step.z as f32);
-        let on_ground = minecart.is_on_ground();
-        minecart.move_absolute(position, 180.0 - step.y_rot, step.x_rot, 0.0, on_ground, false, session);
+        let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
+        if let Some(minecart) = entity.class().find::<MinecartEntity>() {
+            minecart.add_steps(packet.lerp_steps);
+        }
     }
 }
 
@@ -42,11 +39,15 @@ mod tests {
     use geyserite_protocol_java::data::EntityType;
 
     use super::*;
-    use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
+    use crate::entity::Vec3f;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::{
+        finish_movement, spawn, standing_player,
+    };
 
     #[tokio::test]
     async fn minecarts_go_to_the_last_step() {
         let session = standing_player().await;
+        session.set_using_experimental_minecart_logic(true);
         let minecart = spawn(&session, 7, EntityType::Minecart, (8.5, 64.0, 8.5));
         let step = |x, y_rot| MinecartStep {
             x,
@@ -62,7 +63,8 @@ mod tests {
         let lerp_steps = vec![step(9.0, 0.0), step(9.5, 90.0)];
         let packet = ClientboundMoveMinecartPacket { entity_id: 7, lerp_steps };
         JavaMoveMinecartTranslator.translate(&session, packet);
+        finish_movement(&session, minecart.as_ref());
         assert_eq!(minecart.position(), Vec3f::new(9.5, 64.0, 8.5));
-        assert_eq!(minecart.yaw(), 90.0);
+        assert_eq!(minecart.base().yaw(), 90.0);
     }
 }

@@ -6,6 +6,8 @@
 //! Provides methods to extract specific values from block states like
 //! water level, piston properties, skull rotation, etc.
 
+use super::types::BlockState;
+
 /// Water level constants
 pub const WATER_LEVEL_NONE: i32 = -1;
 pub const WATER_LEVEL_FULL: i32 = 0;
@@ -24,14 +26,14 @@ pub const LAVA_LEVEL_MAX: i32 = 7;
 /// - 8-15 for falling water (8 = falling source, 9-15 = falling flow)
 ///
 /// Ported from: BlockStateValues.getWaterLevel() in Java Geyser.
-/// Uses the water_levels registry populated during block loading.
 pub fn get_water_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
+    fluid_level(block_state, "water").unwrap_or(WATER_LEVEL_NONE)
+}
 
-    // Look up the level from the registry (populated during block loading from blocks.nbt)
-    BlockRegistries::water_levels()
-        .get(&block_state)
-        .unwrap_or(WATER_LEVEL_NONE)
+fn fluid_level(block_state: i32, fluid: &str) -> Option<i32> {
+    let state = BlockState::from_java_id(block_state);
+    state.block().filter(|block| block.id() == fluid)?;
+    state.number("level")
 }
 
 /// Number of fluid levels (8 for regular flow, plus 8 for falling = 16 total)
@@ -94,13 +96,8 @@ pub fn contains_water(block_state: i32) -> bool {
 /// - 8-15 for falling lava (8 = falling source, 9-15 = falling flow)
 ///
 /// Ported from: BlockStateValues.getLavaLevel() in Java Geyser.
-/// Uses the lava_levels registry populated during block loading.
 pub fn get_lava_level(block_state: i32) -> i32 {
-    use crate::registry::BlockRegistries;
-
-    BlockRegistries::lava_levels()
-        .get(&block_state)
-        .unwrap_or(LAVA_LEVEL_NONE)
+    fluid_level(block_state, "lava").unwrap_or(LAVA_LEVEL_NONE)
 }
 
 /// Get lava height from a block state
@@ -272,7 +269,6 @@ pub fn get_slipperiness(block_state: i32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::registry::BlockRegistries;
 
     #[test]
     fn test_water_level_without_registry() {
@@ -290,72 +286,29 @@ mod tests {
         assert_eq!(result, LAVA_LEVEL_NONE);
     }
 
-    #[test]
-    fn test_water_height_with_mock_registry() {
-        // Register mock water block states
-        BlockRegistries::water_levels().insert(90_100, 0); // Source water
-        BlockRegistries::water_levels().insert(90_101, 3); // Flowing water level 3
-        BlockRegistries::water_levels().insert(90_102, 8); // Falling water
-
-        // Source water (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_water_height(90_100);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing water level 3: height = 1 - (3+1)/9 = 5/9 ≈ 0.556
-        let height = get_water_height(90_101);
-        assert!((height - (5.0 / 9.0)).abs() < 0.001);
-
-        // Falling water: always full block
-        let height = get_water_height(90_102);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_water_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    /// A real state, as the tests of a crate share their registries
+    fn state(identifier: &str) -> i32 {
+        crate::registry::Registries::load();
+        crate::inventory::holder::block::block_state_id(identifier)
     }
 
     #[test]
-    fn test_lava_height_with_mock_registry() {
-        // Register mock lava block states
-        BlockRegistries::lava_levels().insert(90_200, 0); // Source lava
-        BlockRegistries::lava_levels().insert(90_201, 5); // Flowing lava level 5
-        BlockRegistries::lava_levels().insert(90_202, 10); // Falling lava
-
-        // Source lava (level 0): height = 1 - (0+1)/9 = 8/9 ≈ 0.889
-        let height = get_lava_height(90_200);
-        assert!((height - (8.0 / 9.0)).abs() < 0.001);
-
-        // Flowing lava level 5: height = 1 - (5+1)/9 = 3/9 = 1/3 ≈ 0.333
-        let height = get_lava_height(90_201);
-        assert!((height - (3.0 / 9.0)).abs() < 0.001);
-
-        // Falling lava: always full block
-        let height = get_lava_height(90_202);
-        assert!((height - 1.0).abs() < 0.001);
-
-        // Unknown block: returns -1
-        let height = get_lava_height(90_999);
-        assert!((height - (-1.0)).abs() < 0.001);
+    fn fluids_are_as_high_as_on_java() {
+        let ninths = |height: f64| (height * 9.0).round() as i32;
+        let water = |level| ninths(get_water_height(state(&format!("minecraft:water[level={level}]"))));
+        assert_eq!([0, 3, 8].map(water), [8, 5, 9], "falling water fills the whole block");
+        let lava = |level| ninths(get_lava_height(state(&format!("minecraft:lava[level={level}]"))));
+        assert_eq!([0, 5, 10].map(lava), [8, 3, 9]);
+        let stone = state("minecraft:stone");
+        assert_eq!((get_water_height(stone), get_lava_height(stone)), (-1.0, -1.0));
     }
 
     #[test]
-    fn test_waterlogged_detection() {
-        // Register mock waterlogged state
-        BlockRegistries::waterlogged_states().insert(90_300, true);
-
-        assert!(is_waterlogged(90_300));
-        assert!(!is_waterlogged(90_301)); // Not registered = not waterlogged
-    }
-
-    #[test]
-    fn test_contains_water() {
-        // Register mock water and waterlogged states
-        BlockRegistries::water_levels().insert(90_400, 0);
-        BlockRegistries::waterlogged_states().insert(90_401, true);
-
-        assert!(contains_water(90_400)); // Is water
-        assert!(contains_water(90_401)); // Is waterlogged
-        assert!(!contains_water(90_402)); // Neither
+    fn waterlogged_blocks_contain_water() {
+        let slab = |waterlogged| state(&format!("minecraft:oak_slab[type=bottom,waterlogged={waterlogged}]"));
+        assert!(is_waterlogged(slab(true)) && contains_water(slab(true)));
+        assert!(!is_waterlogged(slab(false)) && !contains_water(slab(false)));
+        assert!(contains_water(state("minecraft:water[level=0]")));
     }
 
     #[test]

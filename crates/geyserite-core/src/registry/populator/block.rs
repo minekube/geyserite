@@ -825,28 +825,6 @@ impl BlockRegistryPopulator {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
                 }
 
-                // Java's PistonBlock uses `Properties.EXTENDED` to decide
-                // whether this state can itself be moved. The corresponding
-                // Bedrock palette property is `piston_state` (0=retracted,
-                // 1=extended); retain it by Java state ID instead of trying
-                // to infer it from the identifier later.
-                if identifier == "minecraft:piston" || identifier == "minecraft:sticky_piston" {
-                    let extended = nbt_entry
-                        .get("state")
-                        .and_then(|value| match value {
-                            vnbt::Value::Compound(compound) => compound.get("piston_state"),
-                            _ => None,
-                        })
-                        .map(|value| match value {
-                            vnbt::Value::Byte(value) => *value != 0,
-                            vnbt::Value::Int(value) => *value != 0,
-                            vnbt::Value::String(value) => value != "0" && value != "false",
-                            _ => false,
-                        })
-                        .unwrap_or(false);
-                    BlockRegistries::piston_extended().insert(java_runtime_id as i32, extended);
-                }
-
                 // Derive `Properties.HAS_BOOK` for lecterns.
                 //
                 // `blocks.nbt`'s per-state "state" compound holds *Bedrock* palette properties
@@ -1015,39 +993,6 @@ impl BlockRegistryPopulator {
                     let is_compare_mode = (offset / 2).rem_euclid(2) == 0;
                     BlockRegistries::comparator_compare_mode()
                         .insert(java_runtime_id as i32, is_compare_mode);
-                }
-
-                // Detect water/lava level from block state properties
-                // The "level" property is an integer 0-15 where:
-                // - 0 = source block
-                // - 1-7 = flowing levels
-                // - 8-15 = falling variants (8 = falling source, 9-15 = falling flow)
-                if let Some(ref id) = effective_identifier {
-                    let is_water = id.ends_with(":water");
-                    let is_lava = id.ends_with(":lava");
-
-                    if is_water || is_lava {
-                        let level = nbt_entry
-                            .get("state")
-                            .and_then(|v| match v {
-                                vnbt::Value::Compound(c) => c.get("level"),
-                                _ => None,
-                            })
-                            .and_then(|v| match v {
-                                vnbt::Value::Int(i) => Some(*i),
-                                vnbt::Value::Byte(b) => Some(*b as i32),
-                                vnbt::Value::Short(s) => Some(*s as i32),
-                                vnbt::Value::String(s) => s.parse::<i32>().ok(),
-                                _ => None,
-                            })
-                            .unwrap_or(0); // Default to source level if not specified
-
-                        if is_water {
-                            BlockRegistries::water_levels().insert(java_runtime_id as i32, level);
-                        } else {
-                            BlockRegistries::lava_levels().insert(java_runtime_id as i32, level);
-                        }
-                    }
                 }
 
                 // Build reverse mapping (first Java ID wins)
@@ -2417,7 +2362,6 @@ mod tests {
 
     #[test]
     fn register_block_hardness_loads_known_values() {
-        crate::level::block::blocks::clear_blocks();
         BlockRegistryPopulator::register_block_hardness();
 
         let stone = crate::level::block::blocks::get_block("minecraft:stone")

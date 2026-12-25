@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/ClientVehicle.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/ClientVehicle.java
 
+use crate::entity::class::vehicle::BoatVariant;
 use crate::entity::JavaEntityType;
 
 /// The Java entity classes that implement `ClientVehicle` in Geyser.
@@ -24,13 +25,13 @@ impl VehicleKind {
     pub fn from_java_type(kind: JavaEntityType) -> Option<Self> {
         use JavaEntityType as T;
         Some(match kind {
-            T::Boat | T::ChestBoat => Self::Boat,
             T::Pig => Self::Pig,
             T::Strider => Self::Strider,
             T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse => Self::Horse,
-            T::Camel => Self::Camel,
+            T::Camel | T::CamelHusk => Self::Camel,
             T::Nautilus | T::ZombieNautilus => Self::Nautilus,
             T::HappyGhast => Self::HappyGhast,
+            _ if BoatVariant::of(kind).is_some() => Self::Boat,
             _ => return None,
         })
     }
@@ -60,7 +61,7 @@ mod tests {
 
     #[test]
     fn classifies_only_java_client_vehicle_types() {
-        assert_eq!(VehicleKind::from_java_type(JavaEntityType::Boat), Some(VehicleKind::Boat));
+        assert_eq!(VehicleKind::from_java_type(JavaEntityType::BambooRaft), Some(VehicleKind::Boat));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Strider), Some(VehicleKind::Strider));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Llama), None);
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Zombie), None);

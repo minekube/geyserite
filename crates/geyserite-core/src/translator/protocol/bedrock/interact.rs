@@ -6,7 +6,9 @@
 
 use geyserite_protocol_java::packets::serverbound::{Hand, PlayerState};
 
-use crate::entity::JavaEntityType;
+use crate::entity::class::living::{AbstractHorseEntity, AbstractNautilusEntity};
+use crate::entity::class::vehicle::ChestBoatEntity;
+use crate::entity::class::Cx;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::inventory_utils;
@@ -102,7 +104,7 @@ fn interact(session: &GeyserSession, action: InteractAction, entity_id: i32, gey
             let entity = session.entity_cache().read().get_entity_by_geyser_id(geyser_id);
             session.set_mouseover_entity(entity.as_ref().map(|_| geyser_id));
             if let Some(entity) = entity {
-                entity.update_interactive_tag(session);
+                Cx::new(session, entity.as_ref()).update_interactive_tag();
             }
         }
         InteractAction::OpenInventory => open_inventory(session),
@@ -115,8 +117,9 @@ fn open_inventory(session: &GeyserSession) {
         return;
     }
     let vehicle = session.player_entity().vehicle_entity(session);
-    let has_inventory = vehicle.and_then(|vehicle| vehicle.java_entity_type()).is_some_and(|kind| {
-        kind.is_horse_like() || kind.is_nautilus() || kind == JavaEntityType::ChestBoat
+    let has_inventory = vehicle.is_some_and(|vehicle| {
+        let class = vehicle.class();
+        class.is::<AbstractHorseEntity>() || class.is::<AbstractNautilusEntity>() || class.is::<ChestBoatEntity>()
     });
     if has_inventory {
         session.send_player_command(PlayerState::OpenVehicleInventory);

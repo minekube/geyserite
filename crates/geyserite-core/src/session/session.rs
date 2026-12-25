@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bedrock_protocol_rs::Connection;
 use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
@@ -37,11 +38,12 @@ use super::cache::tags::DialogTag;
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
-    FormCache, ItemFrameCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
+    FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
-use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
+use crate::entity::class::Cx;
+use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
@@ -50,6 +52,16 @@ use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
+
+/// The camera of the rider of a happy ghast
+///
+/// Ported from: `HappyGhastVehicleComponent`
+fn set_camera_distance(player: &EntityBase, distance: f32, ghast_distance: f32) {
+    player.set_entity_data(entity_data_id::SEAT_THIRD_PERSON_CAMERA_RADIUS, EntityDataValue::Float(distance));
+    let smoothing = EntityDataValue::Float(ghast_distance * 0.75);
+    player.set_entity_data(entity_data_id::SEAT_CAMERA_RELAX_DISTANCE_SMOOTHING, smoothing);
+    player.set_entity_data(entity_data_id::CONTROLLING_RIDER_SEAT_INDEX, EntityDataValue::Byte(0));
+}
 
 /// Counter for generating unique session IDs
 static SESSION_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -70,280 +82,35 @@ pub enum EntityRef<'a> {
 }
 
 impl<'a> EntityRef<'a> {
-    /// Get the entity's Geyser runtime ID
-    pub fn geyser_id(&self) -> u64 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.geyser_id(),
-            EntityRef::Cached(e) => e.geyser_id(),
-        }
-    }
-
-    /// Get the entity's Java entity ID
-    pub fn entity_id(&self) -> i32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.entity_id(),
-            EntityRef::Cached(e) => e.entity_id(),
-        }
-    }
-
-    /// Get the entity's base data
-    pub fn base(&self) -> &crate::entity::EntityBase {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base(),
-            EntityRef::Cached(e) => e.base(),
-        }
-    }
-
-    /// Get the entity's position
-    pub fn position(&self) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.position(),
-            EntityRef::Cached(e) => e.position(),
-        }
-    }
-
-    /// The position that Bedrock has for the entity
-    pub fn bedrock_position(&self, session: &GeyserSession) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.bedrock_position(session),
-            EntityRef::Cached(e) => e.bedrock_position(),
-        }
-    }
-
-    /// Get the entity's yaw rotation
-    pub fn yaw(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().yaw(),
-            EntityRef::Cached(e) => e.yaw(),
-        }
-    }
-
-    /// Get the entity's pitch rotation
-    pub fn pitch(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().pitch(),
-            EntityRef::Cached(e) => e.pitch(),
-        }
-    }
-
-    /// Get the entity's head yaw rotation
-    pub fn head_yaw(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().head_yaw(),
-            EntityRef::Cached(e) => e.head_yaw(),
-        }
-    }
-
-    /// Get the entity's motion/velocity
-    pub fn motion(&self) -> crate::entity::Vec3f {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().motion(),
-            EntityRef::Cached(e) => e.motion(),
-        }
-    }
-
-    /// Set the entity's motion/velocity
-    pub fn set_motion(&self, motion: crate::entity::Vec3f) {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().set_motion(motion),
-            EntityRef::Cached(e) => e.set_motion(motion),
-        }
-    }
-
-    /// Check if this is the session player
     pub fn is_session_player(&self) -> bool {
         matches!(self, EntityRef::SessionPlayer(_))
     }
 
-    /// Get as session player if this is the session player
-    pub fn as_session_player(&self) -> Option<&'a SessionPlayerEntity> {
-        match self {
-            EntityRef::SessionPlayer(p) => Some(p),
-            EntityRef::Cached(_) => None,
-        }
-    }
-
-    /// Get as cached entity Arc if this is a cached entity
-    pub fn as_cached(&self) -> Option<&std::sync::Arc<dyn crate::entity::Entity>> {
+    /// The entity, if it isn't the player of the session
+    pub fn as_cached(&self) -> Option<&Arc<dyn Entity>> {
         match self {
             EntityRef::SessionPlayer(_) => None,
-            EntityRef::Cached(e) => Some(e),
+            EntityRef::Cached(entity) => Some(entity),
         }
     }
 
-    /// Get the Java entity type (if known)
-    pub fn java_entity_type(&self) -> Option<crate::entity::JavaEntityType> {
-        match self {
-            // Session player is always a player
-            EntityRef::SessionPlayer(_) => Some(crate::entity::JavaEntityType::Player),
-            EntityRef::Cached(e) => e.java_entity_type(),
-        }
-    }
-
-    /// Get the Bedrock entity type identifier
-    pub fn bedrock_entity_type(&self) -> &str {
-        match self {
-            EntityRef::SessionPlayer(_) => "minecraft:player",
-            EntityRef::Cached(e) => e.bedrock_entity_type(),
-        }
-    }
-
-    /// Resolves the definition represented by this session or cached entity.
-    pub fn definition(&self) -> Option<std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition>> {
-        match self {
-            EntityRef::SessionPlayer(player) => player.selected_bedrock_definition(),
-            EntityRef::Cached(entity) => entity.selected_bedrock_definition(),
-        }
-    }
-
-    /// Check if on ground
-    pub fn is_on_ground(&self) -> bool {
-        match self {
-            EntityRef::SessionPlayer(p) => p.base().is_on_ground(),
-            EntityRef::Cached(e) => e.is_on_ground(),
-        }
-    }
-
-    /// Check if this is a living entity
-    pub fn is_living_entity(&self) -> bool {
-        match self {
-            EntityRef::SessionPlayer(_) => true, // Player is always a living entity
-            EntityRef::Cached(e) => e.is_living_entity(),
-        }
-    }
-
-    /// Set equipment slot on the entity
-    pub fn set_equipment_slot(
-        &self,
-        slot: crate::entity::EquipmentSlot,
-        item: crate::inventory::GeyserItemStack,
-    ) -> bool {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-                tracing::trace!(
-                    "set_equipment_slot called on session player - use inventory instead"
-                );
-                false
-            }
-            EntityRef::Cached(e) => e.set_equipment_slot(slot, item),
-        }
-    }
-
-    /// Update armor equipment (send to Bedrock client)
-    pub fn update_armor(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player armor is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_armor(session),
-        }
-    }
-
-    /// Update main hand equipment (send to Bedrock client)
-    pub fn update_main_hand(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_main_hand(session),
-        }
-    }
-
-    /// Move the entity relative to its current position (with lerp for living entities)
-    pub fn move_relative(
-        &self,
-        delta_x: f64,
-        delta_y: f64,
-        delta_z: f64,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        session: &GeyserSession,
-    ) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                let steps = |delta: f64| (delta / 4096.0) as f32;
-                let moved = Vec3f::new(steps(delta_x), steps(delta_y), steps(delta_z));
-                let position = p.position().add(moved);
-                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, false);
-            }
-            EntityRef::Cached(e) => e.move_relative(
-                delta_x, delta_y, delta_z, yaw, pitch, head_yaw, on_ground, session,
-            ),
-        }
-    }
-
-    /// Move the entity to an absolute position (with lerp for living entities)
-    pub fn move_absolute(
-        &self,
-        position: crate::entity::Vec3f,
-        yaw: f32,
-        pitch: f32,
-        head_yaw: f32,
-        on_ground: bool,
-        teleported: bool,
-        session: &GeyserSession,
-    ) {
-        match self {
-            EntityRef::SessionPlayer(p) => {
-                p.move_absolute(session, position, yaw, pitch, head_yaw, on_ground, teleported);
-            }
-            EntityRef::Cached(e) => e.move_absolute(
-                position, yaw, pitch, head_yaw, on_ground, teleported, session,
-            ),
-        }
-    }
-
-    /// Update off hand equipment (send to Bedrock client)
-    pub fn update_off_hand(&self, session: &GeyserSession) {
-        match self {
-            EntityRef::SessionPlayer(_) => {
-                // Session player equipment is handled through inventory system
-            }
-            EntityRef::Cached(e) => e.update_off_hand(session),
-        }
-    }
-
-    /// Set max health on the entity
-    pub fn set_max_health(&self, max_health: f32) {
-        match self {
-            EntityRef::SessionPlayer(p) => p.set_max_health(max_health),
-            EntityRef::Cached(e) => e.set_max_health(max_health),
-        }
-    }
-
-    /// Get current health
-    pub fn health(&self) -> f32 {
-        match self {
-            EntityRef::SessionPlayer(p) => p.health(),
-            EntityRef::Cached(e) => e.health(),
-        }
-    }
-
-    /// Moves it to a new position, the head looks where the body does
-    pub fn teleport(
-        &self,
-        session: &GeyserSession,
-        position: Vec3f,
-        yaw: f32,
-        pitch: f32,
-        on_ground: bool,
-    ) {
-        self.move_absolute(position, yaw, pitch, yaw, on_ground, false, session);
-    }
-
-    /// The yaw the entity has on Bedrock, where boats are turned
-    pub fn bedrock_yaw(&self, java_yaw: f32) -> f32 {
-        if self.as_entity().boat().is_some() { java_yaw + 90.0 } else { java_yaw }
-    }
-
-    pub fn as_entity(&self) -> &dyn Entity {
+    pub fn as_entity(&self) -> &(dyn Entity + 'a) {
         match self {
             EntityRef::SessionPlayer(player) => *player,
             EntityRef::Cached(entity) => entity.as_ref(),
         }
+    }
+
+    pub fn cx<'b>(&'b self, session: &'b GeyserSession) -> Cx<'b> {
+        Cx::new(session, self.as_entity())
+    }
+}
+
+impl<'a> std::ops::Deref for EntityRef<'a> {
+    type Target = dyn Entity + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_entity()
     }
 }
 
@@ -563,8 +330,8 @@ pub struct GeyserSession {
     pub(super) bundle_cache: RwLock<BundleCache>,
     /// Piston cache for managing piston animations and player collisions
     piston_cache: RwLock<PistonCache>,
-    /// Item frame cache for tracking item frame entities by position
-    item_frame_cache: RwLock<ItemFrameCache>,
+    /// The ids of the item frames by their position, see `item_frame_at`
+    item_frame_cache: RwLock<HashMap<(i32, i32, i32), u64>>,
     /// Lodestone cache for compass tracking
     lodestone_cache: RwLock<LodestoneCache>,
     /// Block entity cache for decorated pots, signs, etc.
@@ -863,7 +630,7 @@ impl GeyserSession {
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
-            item_frame_cache: RwLock::new(ItemFrameCache::new()),
+            item_frame_cache: RwLock::default(),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
@@ -950,6 +717,7 @@ impl GeyserSession {
     pub(crate) async fn for_test() -> Self {
         static ITEMS: std::sync::Once = std::sync::Once::new();
         ITEMS.call_once(crate::registry::ItemRegistries::load);
+        crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
             Connection::for_test().await,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
@@ -1612,7 +1380,14 @@ impl GeyserSession {
 
     /// The player got on a vehicle that moves on our side
     pub fn mount_client_vehicle(&self, kind: VehicleKind, vehicle: &dyn Entity) {
-        *self.mounted_vehicle.write() = Some(VehicleController::for_entity(kind, vehicle));
+        let controller = VehicleController::for_entity(kind, vehicle);
+        let player = self.player_entity().base();
+        if let Some(distance) = controller.camera_distance() {
+            player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION, EntityDataValue::Byte(0));
+            player.set_entity_data(entity_data_id::SEAT_LOCK_RIDER_ROTATION_DEGREES, EntityDataValue::Float(181.0));
+            set_camera_distance(player, distance, distance);
+        }
+        *self.mounted_vehicle.write() = Some(controller);
     }
 
     /// Remove the mounted component after Java confirms the dismount.
@@ -1621,7 +1396,12 @@ impl GeyserSession {
             return;
         }
         let kind = self.mounted_vehicle_kind();
+        let camera_distance = self.with_mounted_vehicle(VehicleController::camera_distance).flatten();
         *self.mounted_vehicle.write() = None;
+        if let Some(distance) = camera_distance {
+            // What Java has for everything else
+            set_camera_distance(self.player_entity().base(), 4.0, distance);
+        }
         // Otherwise it stays in its dash animation
         if matches!(kind, Some(VehicleKind::Camel | VehicleKind::Nautilus)) {
             vehicle.base().set_flag(EntityFlag::HasDashCooldown, false);
@@ -1642,11 +1422,7 @@ impl GeyserSession {
     }
 
     pub fn sync_client_vehicle_position(&self, geyser_id: u64, position: crate::entity::Vec3f) {
-        if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
-            if vehicle.vehicle_geyser_id() == geyser_id {
-                vehicle.component_mut().move_absolute(position);
-            }
-        }
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.component_mut().move_absolute(position));
     }
 
     pub fn set_vehicle_input(&self, input: (f32, f32)) {
@@ -1663,15 +1439,28 @@ impl GeyserSession {
         }
     }
 
+    /// Makes the vehicle faster for some ticks, if the player rides it.
+    pub fn boost_vehicle(&self, geyser_id: u64, ticks: i32) {
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_boost(ticks));
+    }
+
+    /// Starts the cooldown of a dash, if the player rides the vehicle.
+    pub fn start_vehicle_dash(&self, geyser_id: u64) {
+        self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_dash(self.ticks()));
+    }
+
+    fn change_mounted_vehicle(&self, geyser_id: u64, change: impl FnOnce(&mut VehicleController)) {
+        let mut vehicle = self.mounted_vehicle.write();
+        if let Some(vehicle) = vehicle.as_mut().filter(|it| it.vehicle_geyser_id() == geyser_id) {
+            change(vehicle);
+        }
+    }
+
     /// Attributes and effects count from when the server sends them, which is mostly before the
     /// player gets on the vehicle
     pub fn change_vehicle_trait(&self, vehicle: &dyn Entity, change: VehicleTrait) {
         vehicle.base().remember_vehicle_trait(change);
-        if let Some(mounted) = self.mounted_vehicle.write().as_mut() {
-            if mounted.vehicle_geyser_id() == vehicle.geyser_id() {
-                mounted.apply(change);
-            }
-        }
+        self.change_mounted_vehicle(vehicle.geyser_id(), |mounted| mounted.apply(change));
     }
 
     /// Schedule a dismount check
@@ -2053,7 +1842,7 @@ impl GeyserSession {
                 .read()
                 .get_entity_by_geyser_id(geyser_id);
             if let Some(entity) = entity {
-                entity.update_interactive_tag(self);
+                Cx::new(self, entity.as_ref()).update_interactive_tag();
             }
         }
     }
@@ -2578,6 +2367,17 @@ impl GeyserSession {
             .map(EntityRef::Cached)
     }
 
+    /// Runs something with the entity that Bedrock knows by this id, which can be the player.
+    pub fn with_entity(&self, geyser_id: u64, run: impl FnOnce(&dyn Entity)) {
+        if geyser_id == self.player_entity.geyser_id() {
+            return run(&self.player_entity);
+        }
+        let entity = self.entity_cache.read().get_entity_by_geyser_id(geyser_id);
+        if let Some(entity) = entity {
+            run(entity.as_ref());
+        }
+    }
+
     /// Check if an entity with the given Java ID is the session player
     ///
     /// This is a fast check that avoids borrowing.
@@ -2723,11 +2523,8 @@ impl GeyserSession {
         &self.piston_cache
     }
 
-    /// Get the item frame cache
-    ///
-    /// Manages item frame entities by block position.
-    /// Item frames are entities in Java but block entities in Bedrock.
-    pub fn item_frame_cache(&self) -> &RwLock<ItemFrameCache> {
+    /// Item frames are entities on Java, but blocks on Bedrock
+    pub fn item_frame_cache(&self) -> &RwLock<HashMap<(i32, i32, i32), u64>> {
         &self.item_frame_cache
     }
 
@@ -2844,7 +2641,9 @@ impl GeyserSession {
     pub fn mark_fishing_hooks_retrieved_by_client(&self) {
         for java_entity_id in self.local_fishing_hook_ids.read().iter().copied() {
             if let Some(entity) = self.entity_cache().read().get_entity_by_java_id(java_entity_id) {
-                entity.mark_retrieved_by_client();
+                if let Some(hook) = entity.class().find::<crate::entity::class::projectile::FishingHookEntity>() {
+                    hook.mark_retrieved_by_client();
+                }
             }
         }
     }
@@ -3036,10 +2835,10 @@ impl GeyserSession {
         // The entities may lock the cache themselves, for example to remove themselves
         let tickable_entities = self.entity_cache().read().tickable_entities();
         for entity in tickable_entities {
-            // draw_tick() is called every tick regardless of frozen state
-            entity.draw_tick(self);
+            let cx = Cx::new(self, entity.as_ref());
+            cx.class().draw_tick(cx);
             if game_should_update {
-                entity.tick(self);
+                cx.class().tick(cx);
             }
         }
 
@@ -4266,7 +4065,10 @@ impl GeyserSession {
             return;
         }
 
-        self.queued_immediately_packets.write().push(buf.freeze());
+        let data = buf.freeze();
+        #[cfg(test)]
+        self.sent_packets.lock().push(data.clone());
+        self.queued_immediately_packets.write().push(data);
     }
 
     /// Flush all queued immediately packets

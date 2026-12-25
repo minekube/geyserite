@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CameraEase, CameraEaseData, CameraInstructionPacket, CameraSetInstruction};
-use bedrock_protocol_rs::types::{trig_math, Vector2f, Vector3f};
+use bedrock_protocol_rs::types::{entity_data_id, trig_math, EntityDataValue, Vector2f, Vector3f};
 
 use crate::entity::{Entity, EntityFlag};
 use crate::session::GeyserSession;
@@ -197,8 +197,8 @@ fn set_self_hidden(session: &GeyserSession, hidden: bool) {
 /// `bedrock_protocol_rs::types::trig_math`'s module doc for the same float/double simplification
 /// already established for this port's other trig usage.
 fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: SpectateMode) {
-    let yaw = entity.head_yaw();
-    let pitch = entity.pitch();
+    let yaw = entity.base().head_yaw();
+    let pitch = entity.base().pitch();
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
 
     let pos = entity.position();
@@ -232,16 +232,15 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
     session.send_packet(&packet);
 }
 
-/// The first-person eye height for `entity`: its bounding-box height scaled by
-/// [`EYE_HEIGHT_RATIO`].
+/// Extensions can change how high an entity is.
 ///
-/// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`. Java prefers a custom entity
-/// override (`entity.override(GeyserEntityDataTypes.HEIGHT)`) from the Custom Entity API before
-/// falling back to `getBoundingBoxHeight()`; that API is Java-internal plugin-API scaffolding
-/// this port doesn't mirror (see the entity-architecture-refactor investigation this feature was
-/// carved out of), so only the fallback branch applies here.
+/// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`.
 fn eye_height(entity: &dyn Entity) -> f32 {
-    entity.base().bounding_box_height() * EYE_HEIGHT_RATIO
+    let height = match entity.base().entity_data_override(entity_data_id::HEIGHT) {
+        Ok(Some(EntityDataValue::Float(height))) => height,
+        _ => entity.base().bounding_box_height(),
+    };
+    height * EYE_HEIGHT_RATIO
 }
 
 /// Resolves a `CameraPerspective` ordinal to its registered camera preset's runtime ID, reusing
