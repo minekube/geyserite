@@ -160,7 +160,7 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{channel, TryRecvError};
 
     use parking_lot::Mutex;
 
@@ -261,8 +261,12 @@ mod tests {
         let ticks = session.ticks();
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
-        // Neither ran nor waits anymore
-        assert!(ran.recv().is_err());
+        // Neither ran nor waits anymore. Everything here shares a thread, so this must not block it: on a
+        // busy machine the timer of the task may not have been looked at yet.
+        while let Err(TryRecvError::Empty) = ran.try_recv() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(ran.try_recv(), Err(TryRecvError::Disconnected));
 
         let weak = Arc::downgrade(&session);
         drop(session);
