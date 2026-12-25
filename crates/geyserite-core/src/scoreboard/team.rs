@@ -11,6 +11,7 @@ use crate::entity::{send_dirty_entity_data, Entity, OwnedNametagContext};
 use crate::session::GeyserSession;
 use crate::text::{chat_color_for, RESET};
 use crate::translator::text::convert_message_raw;
+use crate::translator::text_budget::TextBudget;
 
 /// All changes are made through the [`Scoreboard`], which is locked for them.
 pub struct Team {
@@ -93,6 +94,13 @@ impl Names {
     }
 }
 
+/// What a team shows around the names of its entities, which all have it
+fn convert_affixes(session: &GeyserSession, prefix: &str, suffix: &str) -> (Box<str>, Box<str>) {
+    let locale = session.locale();
+    let convert = |text| convert_message_raw(text, &locale).into_boxed_str();
+    TextBudget::NAME.run(|| (convert(prefix), convert(suffix)))
+}
+
 impl Team {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn register(
@@ -104,15 +112,15 @@ impl Team {
         visibility: Option<NameTagVisibility>,
         color: Option<TeamColor>,
     ) -> Arc<Self> {
-        let locale = session.locale();
+        let (prefix, suffix) = convert_affixes(session, prefix, suffix);
         let team = Arc::new(Self {
             state: RwLock::new(State {
                 entities: Names::default(),
                 managed_entities: Vec::new(),
                 name_tag_visibility: visibility.unwrap_or(NameTagVisibility::Always),
                 color,
-                prefix: convert_message_raw(prefix, &locale).into(),
-                suffix: convert_message_raw(suffix, &locale).into(),
+                prefix,
+                suffix,
                 last_update: LAST_UPDATE_DEFAULT,
             }),
         });
@@ -209,9 +217,8 @@ impl Team {
         visibility: Option<NameTagVisibility>,
         color: Option<TeamColor>,
     ) {
-        let (locale, viewer) = (session.locale(), session.username());
-        let prefix = convert_message_raw(prefix, &locale).into_boxed_str();
-        let suffix = convert_message_raw(suffix, &locale).into_boxed_str();
+        let (prefix, suffix) = convert_affixes(session, prefix, suffix);
+        let viewer = session.username();
         let was_visible = self.is_visible_for(&viewer, scoreboard);
 
         let mut state = self.state.write();

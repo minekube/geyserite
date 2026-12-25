@@ -27,6 +27,7 @@ use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
 use crate::translator::text::{convert_legacy_message, convert_message, parse_component};
+use crate::translator::text_budget::TextBudget;
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
@@ -58,6 +59,10 @@ impl ItemTranslator {
         session: &GeyserSession,
         item: &GeyserItemStack,
     ) -> BedrockItemData {
+        TextBudget::ITEM.run(|| Self::translate(session, item))
+    }
+
+    fn translate(session: &GeyserSession, item: &GeyserItemStack) -> BedrockItemData {
         if item.is_empty() {
             return BedrockItemData::AIR;
         }
@@ -1335,6 +1340,69 @@ mod tests {
             DataComponentValue::Enchantments(ItemEnchantments { enchantments }),
         );
         components
+    }
+
+    /// Many texts that are small in the packet, each of them far smaller than the limit of one text
+    #[tokio::test]
+    async fn the_texts_of_an_item_are_limited_together() {
+        use crate::translator::text_budget::growing_text;
+        use geyserite_protocol_java::data::{
+            AttributeModifierDisplay, AttributeModifierOperation, EquipmentSlotGroup, ItemAttributeModifierEntry,
+            ItemAttributeModifiers, ItemStackTemplate,
+        };
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let text = growing_text(2);
+        let description = geyserite_protocol_java::data::NbtComponentSerializer::json_component_to_tag(&text.to_string());
+        let enchantment = nbtx::Value::Compound(HashMap::from([
+            ("description".to_string(), description),
+            ("max_level".to_string(), nbtx::Value::Int(1)),
+            ("anvil_cost".to_string(), nbtx::Value::Int(1)),
+            ("supported_items".to_string(), nbtx::Value::List(Vec::new())),
+        ]));
+        session
+            .java_registry_cache()
+            .set_for_test(&[(JavaRegistries::ENCHANTMENT.name, &[("test:long", Some(enchantment))])]);
+
+        let modifier = ItemAttributeModifierEntry {
+            attribute: 0,
+            id: "a".to_string(),
+            amount: 1.0,
+            operation: AttributeModifierOperation::Add,
+            slot: EquipmentSlotGroup::Any,
+            display: AttributeModifierDisplay::Override(text.to_string()),
+        };
+        let mut named = DataComponents::new();
+        named.put(DataComponentType::CustomName, DataComponentValue::TextComponent(text.to_string()));
+        let mappings = session.item_mappings();
+        let id = |name: &str| mappings.get_by_identifier(name).unwrap().java_id;
+        let content = ItemStackTemplate { item_id: id("minecraft:stone"), count: 1, data_components: named };
+        for (item, component, value) in [
+            ("minecraft:stone", DataComponentType::Lore, DataComponentValue::StringList(vec![text.to_string(); 100])),
+            (
+                "minecraft:stone",
+                DataComponentType::AttributeModifiers,
+                DataComponentValue::AttributeModifiers(ItemAttributeModifiers { modifiers: vec![modifier; 100] }),
+            ),
+            (
+                "minecraft:stone",
+                DataComponentType::Enchantments,
+                DataComponentValue::Enchantments(ItemEnchantments {
+                    enchantments: vec![Enchantment { id: 0, level: 1 }; 100],
+                }),
+            ),
+            (
+                "minecraft:shulker_box",
+                DataComponentType::Container,
+                DataComponentValue::Container(vec![Some(content); 100]),
+            ),
+        ] {
+            let mut components = DataComponents::new();
+            components.put(component, value);
+            let stack = GeyserItemStack::with_data_components(id(item), 1, components);
+            let nbt = ItemTranslator::translate_to_bedrock(&session, &stack).nbt.unwrap();
+            assert!((5000..300_000).contains(&nbt.len()), "{component:?}: {}", nbt.len());
+        }
     }
 
     fn put_lore(components: &mut DataComponents, lines: &[serde_json::Value]) {

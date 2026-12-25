@@ -8,7 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -343,6 +343,9 @@ pub struct GeyserSession {
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
+
+    /// How long the texts of all text displays are together
+    text_display_size: Arc<AtomicUsize>,
     game_rule_handler: GameRuleHandler,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
@@ -672,6 +675,7 @@ impl GeyserSession {
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::default(),
+            text_display_size: Arc::default(),
             game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
@@ -2509,6 +2513,10 @@ impl GeyserSession {
     /// Based on Java's `getAdvancementsCache()` method.
     pub fn advancements_cache(&self) -> &AdvancementsCache {
         &self.advancements_cache
+    }
+
+    pub(crate) fn text_display_size(&self) -> Arc<AtomicUsize> {
+        self.text_display_size.clone()
     }
 
     /// Get access to the structure block cache

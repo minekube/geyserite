@@ -178,9 +178,10 @@ pub fn is_java_blank(text: &str) -> bool {
     text.chars().all(is_java_space)
 }
 
-/// When the wrapped text is this long, the rest of it isn't shown. This limit is ours: the lines get
-/// their formats again, so with a small width they can take far more memory than the text.
-const MAX_WRAPPED_LENGTH: usize = 1 << 20;
+/// When the wrapped text would become longer than this, the rest of it isn't shown. This limit is
+/// ours: the lines get their formats again, so with a small width they can take far more memory than
+/// the text.
+const MAX_WRAPPED_LENGTH: usize = 512 * 1024;
 
 /// Breaks the lines of a text in Bedrock's legacy format where Java would, `width` is in pixels.
 ///
@@ -193,10 +194,8 @@ pub fn wrap_lines(text: &str, width: i32) -> String {
     // Bedrock only keeps colors across new lines, so every line gets the formats that are active
     let mut formatting = String::new();
     for line in text.split('\n') {
-        if lines.len() >= MAX_WRAPPED_LENGTH {
-            break;
-        }
-        formatting = wrap_line(formatting, line, width, &mut lines);
+        let Some(formatting_at_end) = wrap_line(formatting, line, width, &mut lines) else { break };
+        formatting = formatting_at_end;
     }
     lines
 }
@@ -213,8 +212,8 @@ fn add_format(formatting: &mut String, code: char) {
     }
 }
 
-/// Returns the formats that are active at the end of the line
-fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> String {
+/// Returns the formats that are active at the end of the line, or nothing if there is no more room
+fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> Option<String> {
     let mut formatting = prefix.clone();
     let mut bold = prefix.contains(chat_color::BOLD);
     let mut start = 0;
@@ -250,18 +249,15 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> 
             match last_space.take().filter(|(space, ..)| *space > start) {
                 Some((space, formatting_at_space, bold_at_space)) => {
                     // The space isn't shown
-                    add_line(prefix + &line[start..space], lines);
+                    add_line(prefix + &line[start..space], lines)?;
                     start = space + 1;
                     formatting = formatting_at_space;
                     bold = bold_at_space;
                 }
                 None => {
-                    add_line(prefix + &line[start..position], lines);
+                    add_line(prefix + &line[start..position], lines)?;
                     start = position;
                 }
-            }
-            if lines.len() >= MAX_WRAPPED_LENGTH {
-                return formatting;
             }
             prefix = formatting.clone();
             line_width = 0;
@@ -271,11 +267,15 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> 
         line_width += char_width;
         position = next;
     }
-    add_line(prefix + &line[start..], lines);
-    formatting
+    add_line(prefix + &line[start..], lines)?;
+    Some(formatting)
 }
 
-fn add_line(line: String, lines: &mut String) {
+/// Returns nothing if there is no room for the line
+fn add_line(line: String, lines: &mut String) -> Option<()> {
+    if lines.len() + line.len() > MAX_WRAPPED_LENGTH {
+        return None;
+    }
     if !lines.is_empty() {
         lines.push('\n');
     }
@@ -292,6 +292,7 @@ fn add_line(line: String, lines: &mut String) {
     if !has_text {
         lines.push('\u{a0}');
     }
+    Some(())
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -1017,8 +1018,14 @@ mod tests {
         // What was active last stays the last one
         assert_eq!(wrap_lines("§g§h§gab", 1), "§g§h§ga\n§h§gb");
 
-        let long = wrap_lines(&"§c§l§oa".repeat(100_000), 1);
-        assert!(long.len() < MAX_WRAPPED_LENGTH + 100, "{}", long.len());
+        // Every format that a client could know
+        let formats: String = ('!'..='~').filter(|code| !code.is_ascii_hexdigit() && *code != 'r').flat_map(|code| ['§', code]).collect();
+        for text in ["§c§l§oa".repeat(100_000), format!("{formats}{}", "\n".repeat(8000)), formats + &"a".repeat(8000)] {
+            for width in [1, i32::MAX] {
+                let long = wrap_lines(&text, width).len();
+                assert!(long < MAX_WRAPPED_LENGTH + 10, "{} became {long}", text.len());
+            }
+        }
         let unknown = (0..20_000).filter_map(|code| char::from_u32(0x4e00 + code)).flat_map(|code| ['§', code, 'a']);
         let unknown = wrap_lines(&unknown.collect::<String>(), 1);
         assert!(unknown.ends_with("\na§鰟\na"), "{}", unknown.len());

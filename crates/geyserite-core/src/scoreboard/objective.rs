@@ -8,6 +8,7 @@ use geyserite_protocol_java::packets::clientbound::{NumberFormat, ScoreType};
 use super::display::slot::SlotHandle;
 use super::{Ids, ScoreReference};
 use crate::translator::text::convert_message_raw;
+use crate::translator::text_budget::TextBudget;
 
 #[derive(Default)]
 pub struct Objective {
@@ -29,7 +30,7 @@ impl Objective {
         ids: &mut Ids,
     ) -> bool {
         // Bedrock formats the name of an objective
-        let display_name = convert_message_raw(display_name, locale).replace('%', "%%");
+        let display_name = TextBudget::NAME.run(|| convert_message_raw(display_name, locale)).replace('%', "%%");
         let changed = self.display_name != display_name || self.score_type != Some(score_type);
         self.display_name = display_name;
         self.score_type = Some(score_type);
