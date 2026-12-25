@@ -3,13 +3,16 @@
 //!
 //! The packets stay in memory. Only the fields that differ are printed.
 
+mod blocks;
 mod changes;
 mod effects;
 mod entities;
 mod items;
 mod known;
 mod people;
+mod screens;
 mod stage;
+mod travel;
 mod world;
 
 use std::collections::BTreeMap;
@@ -81,6 +84,24 @@ async fn main() -> Result<ExitCode> {
         people::screens,
         people::conditions,
         people::others,
+        blocks::lids,
+        blocks::by_redstone,
+        blocks::music,
+        blocks::bells,
+        blocks::beacon,
+        blocks::signs,
+        blocks::beds,
+        blocks::fills,
+        blocks::brewing,
+        blocks::touched,
+        screens::dialogs,
+        screens::on_top,
+        screens::sky,
+        travel::portals after build_portals,
+        travel::teleports after build_portals,
+        travel::riders after build_portals,
+        travel::together after build_portals,
+        travel::joins_elsewhere after build_portals,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     let is_option = |it: &String| matches!(&**it, "--list" | "--all") || it.starts_with("--show=") || it.starts_with("--bedrock=");

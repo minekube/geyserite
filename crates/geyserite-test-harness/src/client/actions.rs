@@ -8,7 +8,25 @@ use bedrock_protocol_rs::types::{ContainerSlotType, ItemData, Vector3f, Vector3i
 
 use super::{Client, INVENTORY};
 
-pub const TOP: i32 = 1;
+/// The side of a block somebody clicks on
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Face {
+    Down = 0,
+    Up = 1,
+    North = 2,
+}
+
+impl Face {
+    /// The middle of the side, seen from the corner of the block
+    fn middle(self) -> Vector3f {
+        match self {
+            Self::Down => Vector3f::new(0.5, 0.0, 0.5),
+            Self::Up => Vector3f::new(0.5, 1.0, 0.5),
+            Self::North => Vector3f::new(0.5, 0.5, 0.0),
+        }
+    }
+}
+
 /// Nobody clicks faster. Geyser ignores a second click on the same block within 110 ms, because some
 /// clients send every click twice.
 const BETWEEN_CLICKS: Duration = Duration::from_millis(150);
@@ -30,17 +48,22 @@ impl Client {
 
     /// Clicks on the top of a block with what is in the hand, which places it or opens the block.
     pub async fn click_block(&self, x: i32, y: i32, z: i32) -> Result<()> {
+        self.click_face(x, y, z, Face::Up).await
+    }
+
+    /// Clicks on one side of a block with what is in the hand.
+    pub async fn click_face(&self, x: i32, y: i32, z: i32, face: Face) -> Result<()> {
         let click = {
             let state = self.state();
             InventoryTransactionPacket {
                 action_type: 0,
                 trigger_type: TriggerType::PlayerInput,
                 block_position: Vector3i::new(x, y, z),
-                block_face: TOP,
+                block_face: face as i32,
                 hotbar_slot: state.hotbar_slot.into(),
                 item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
                 player_position: state.position,
-                click_position: Vector3f::new(0.5, 1.0, 0.5),
+                click_position: face.middle(),
                 block_runtime_id: state.block_id(x, y, z).context("the block is not loaded")?,
                 client_interact_prediction: PredictedResult::Success,
                 ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
@@ -92,7 +115,7 @@ impl Client {
                 input.player_actions.extend(actions.iter().map(|&action| PlayerBlockActionData {
                     action,
                     block_position: (x, y, z),
-                    face: TOP,
+                    face: Face::Up as i32,
                 }));
             });
         };
@@ -120,7 +143,8 @@ impl Client {
         Ok(())
     }
 
-    async fn request(&self, action: ItemStackRequestAction) -> Result<ItemStackResponse> {
+    /// Does something with the items of a container, and fails if the server does not let them.
+    pub async fn request(&self, action: ItemStackRequestAction) -> Result<ItemStackResponse> {
         let request_id = {
             let mut state = self.state();
             // The client only uses negative odd numbers

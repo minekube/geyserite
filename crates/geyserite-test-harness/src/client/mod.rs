@@ -22,7 +22,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
-pub use actions::EntityClick;
+pub use actions::{EntityClick, Face};
 pub use chunk::{read_nbt, Contents, Palette};
 pub use login::{Player, Skin, SKIN_SIZE};
 pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY};
