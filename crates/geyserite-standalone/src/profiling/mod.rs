@@ -6,6 +6,8 @@ mod command;
 mod cpu;
 mod heap;
 mod http;
+mod stack;
+mod symbols;
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
