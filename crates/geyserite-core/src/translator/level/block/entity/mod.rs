@@ -35,7 +35,7 @@ pub use sign::SignBlockEntityTranslator;
 #[cfg(test)]
 pub(crate) use skull::log_invalid_skull;
 pub use skull::translate_skull;
-pub(crate) use structure_block::{bedrock_mirror, bedrock_rotation, calculate_offset};
+pub(crate) use structure_block::{bedrock_mirror, bedrock_rotation};
 
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;

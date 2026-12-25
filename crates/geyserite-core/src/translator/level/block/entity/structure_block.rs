@@ -1,15 +1,14 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/StructureBlockBlockEntityTranslator.java
 
-//! Ported from: org/geysermc/geyser/util/StructureBlockUtils.java
-
+use bedrock_protocol_rs::types::{StructureMirror, StructureRotation};
 use nbtx::Value;
 
 use super::spawner::replace_block;
 use super::{constant_tag, BlockEntityTranslator, BlockEntityType, Position};
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
-use crate::translator::protocol::bedrock::{StructureMirror, StructureRotation};
 use crate::util::nbt_map::{Compound, NbtMapExt};
+use crate::util::structure_block_utils::calculate_offset;
 
 pub struct StructureBlockBlockEntityTranslator;
 
@@ -94,31 +93,6 @@ pub(crate) fn bedrock_rotation(java: &str) -> StructureRotation {
         "CLOCKWISE_180" => StructureRotation::Rotate180,
         "COUNTERCLOCKWISE_90" => StructureRotation::Rotate270,
         _ => StructureRotation::None,
-    }
-}
-
-/// Ported from: `StructureBlockUtils.calculateOffset`
-pub(crate) fn calculate_offset(
-    rotation: StructureRotation,
-    mirror: StructureMirror,
-    size_x: i32,
-    size_z: i32,
-) -> Position {
-    use StructureMirror as Mirror;
-    use StructureRotation as Rotation;
-
-    let (x, z) = (1 - size_x, 1 - size_z);
-    match (rotation, mirror) {
-        (Rotation::None, Mirror::Z) => (0, 0, z),
-        (Rotation::None, Mirror::X) => (x, 0, 0),
-        (Rotation::Rotate90, Mirror::None) => (z, 0, 0),
-        (Rotation::Rotate90, Mirror::X) => (z, 0, x),
-        (Rotation::Rotate180, Mirror::None) => (x, 0, z),
-        (Rotation::Rotate180, Mirror::Z) => (x, 0, 0),
-        (Rotation::Rotate180, Mirror::X) => (0, 0, z),
-        (Rotation::Rotate270, Mirror::None) => (0, 0, x),
-        (Rotation::Rotate270, Mirror::Z) => (z, 0, x),
-        _ => (0, 0, 0),
     }
 }
 

@@ -856,7 +856,7 @@ pub struct GeyserSession {
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
-    book_edit_cache: RwLock<BookEditCache>,
+    book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
@@ -1177,7 +1177,7 @@ impl GeyserSession {
             advancements_cache: AdvancementsCache::new(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
-            book_edit_cache: RwLock::new(BookEditCache::new()),
+            book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::with_config(
                 gameplay.max_visible_custom_skulls,
                 gameplay.cooldown_type,
@@ -3380,7 +3380,7 @@ impl GeyserSession {
     ///
     /// Based on Java's `getBookEditCache()` method.
     /// Used to rate-limit book edit packets to avoid server kicks.
-    pub fn book_edit_cache(&self) -> &RwLock<BookEditCache> {
+    pub fn book_edit_cache(&self) -> &BookEditCache {
         &self.book_edit_cache
     }
 
@@ -3455,16 +3455,7 @@ impl GeyserSession {
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
     /// This should be called from various places (move, equipment change, inventory transaction).
     pub fn check_book_edit_for_send(&self) {
-        use super::cache::PendingBookEdit;
-
-        let pending = {
-            let mut cache = self.book_edit_cache.write();
-            cache.try_take_packet()
-        };
-
-        if let Some(PendingBookEdit { slot, pages, title }) = pending {
-            self.send_edit_book(slot, pages, title);
-        }
+        self.book_edit_cache.check_for_send(self);
     }
 
     /// Get the item mappings for translating between Java and Bedrock items
@@ -5347,17 +5338,6 @@ impl GeyserSession {
         session_manager.broadcast_emote(source_uuid, java_id, xuid, emote_id, duration);
     }
 
-    /// Send book edit to the Java server
-    ///
-    /// Sends ServerboundEditBookPacket to Java server.
-    /// If `title` is Some, this signs the book. If None, just saves edits.
-    pub fn send_edit_book(&self, slot: i32, pages: Vec<String>, title: Option<String>) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
-
-        let packet = ServerboundEditBookPacket::new(slot, pages, title);
-        self.send_java(ServerboundEditBookPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     /// Send rename item packet to the Java server
     ///
     /// Used when renaming an item in an anvil. The server validates the rename
@@ -6528,56 +6508,6 @@ impl GeyserSession {
             0,
         );
         self.send_java(ServerboundSetJigsawBlockPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
-    /// Send a structure block update to the Java server
-    ///
-    /// Based on Java's ServerboundSetStructureBlockPacket.
-    #[allow(clippy::too_many_arguments)]
-    pub fn send_set_structure_block(
-        &self,
-        x: i32,
-        y: i32,
-        z: i32,
-        action: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockAction,
-        mode: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockMode,
-        name: String,
-        offset_x: i8,
-        offset_y: i8,
-        offset_z: i8,
-        size_x: u8,
-        size_y: u8,
-        size_z: u8,
-        mirror: geyserite_protocol_java::packets::serverbound::JavaStructureMirror,
-        rotation: geyserite_protocol_java::packets::serverbound::JavaStructureRotation,
-        integrity: f32,
-        seed: i64,
-        ignore_entities: bool,
-        show_bounding_box: bool,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
-
-        let packet = ServerboundSetStructureBlockPacket::new(
-            x,
-            y,
-            z,
-            action,
-            mode,
-            name,
-            offset_x,
-            offset_y,
-            offset_z,
-            size_x,
-            size_y,
-            size_z,
-            mirror,
-            rotation,
-            integrity,
-            seed,
-            ignore_entities,
-            show_bounding_box,
-        );
-        self.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
     /// Send a keep alive response to the Java server

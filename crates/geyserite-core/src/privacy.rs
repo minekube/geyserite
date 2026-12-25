@@ -396,10 +396,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
@@ -500,10 +496,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
