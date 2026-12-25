@@ -104,6 +104,11 @@ pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinDa
     let avatar = avatar.clone();
     // Slight delay ensures skins are actually shown
     session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
+        // Java has the same race: the skin of a player who is gone replaces, or here removes, the entry
+        // of the one who came back. That one brings its own skin.
+        if avatar.is_replaced(&session) {
+            return;
+        }
         let listed = avatar.is_listed(&session);
         player_list_utils::send_skin_using_player_list(&session, entry, avatar.uuid, listed);
     });

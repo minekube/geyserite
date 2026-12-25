@@ -66,6 +66,13 @@ impl Avatar {
         }
     }
 
+    /// Whether the server has removed this player and added them again since.
+    pub fn is_replaced(&self, session: &GeyserSession) -> bool {
+        let Kind::Player(player) = &self.kind else { return false };
+        let current = session.entity_cache().read().get_player_entity(&self.uuid);
+        current.is_some_and(|current| !Arc::ptr_eq(&current, player))
+    }
+
     /// Ported from: `AvatarEntity.getSkinId`
     pub fn skin_id(&self) -> String {
         match self.textures.as_ref().and_then(|textures| textures.skin.as_ref()) {
