@@ -2345,8 +2345,7 @@ impl ServerboundSelectBundleItemPacket {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
 pub enum ResourcePackResponseStatus {
-    /// Pack successfully downloaded
-    SuccessfullyDownloaded = 0,
+    SuccessfullyLoaded = 0,
     /// Pack declined by client
     Declined = 1,
     /// Pack failed to download
@@ -2365,7 +2364,7 @@ pub enum ResourcePackResponseStatus {
 
 impl ResourcePackResponseStatus {
     fn from_id(id: i32) -> Option<Self> {
-        by_ordinal(id, &[Self::SuccessfullyDownloaded, Self::Declined, Self::FailedDownload, Self::Accepted, Self::Downloaded, Self::InvalidUrl, Self::FailedReload, Self::Discarded])
+        by_ordinal(id, &[Self::SuccessfullyLoaded, Self::Declined, Self::FailedDownload, Self::Accepted, Self::Downloaded, Self::InvalidUrl, Self::FailedReload, Self::Discarded])
     }
 }
 
