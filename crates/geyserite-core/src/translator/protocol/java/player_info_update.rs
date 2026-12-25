@@ -1,260 +1,176 @@
-//! Java PlayerInfoUpdate translator
+//! Keeps the player list up to date
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerInfoUpdateTranslator.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerInfoUpdateTranslator.java
-//!
-//! Handles player list updates from the Java server, including adding new players
-//! and updating their listed status in the tab list.
 
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{
-    PlayerListAction, PlayerListPacket, PlayerListEntry,
-    PlayerListSkin,
+use geyserite_protocol_java::packets::clientbound::{
+    ClientboundPlayerInfoUpdatePacket, PlayerListEntry,
 };
-use geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket;
 
-use crate::entity::base::Entity;
 use crate::entity::PlayerEntity;
 use crate::session::GeyserSession;
-use crate::skin::SkinManager;
+use crate::skin::manager::build_entry_from_cached_skin;
+use crate::skin::{Avatar, Textures};
 use crate::translator::PacketTranslator;
+use crate::util::player_list_utils::{
+    batch_send_player_list_add, batch_send_player_list_remove, should_limit_player_list_entries,
+};
 
-/// Translates Java player info update packets
-///
-/// This handles:
-/// - ADD_PLAYER: Creates new PlayerEntity instances in the cache
-/// - UPDATE_LISTED: Updates whether players appear in the tab list
 pub struct JavaPlayerInfoUpdateTranslator;
 
 impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdateTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundPlayerInfoUpdatePacket) {
-        let actions = packet.actions;
-
-        // Get the session player's UUID for comparison
-        let session_uuid = session.player_entity().base().uuid();
-
-        // Handle ADD_PLAYER action
-        if actions.has_add_player() {
+        if packet.actions.has_add_player() {
             for entry in &packet.entries {
-                let uuid = entry.profile_id;
-                let name = entry.name.clone();
-
-                // Get textures property if present
-                let textures_property = entry
-                    .properties
-                    .iter()
-                    .find(|p| p.name == "textures")
-                    .map(|p| p.value.clone());
-
-                // Check if this is the session's own player
-                let is_self = uuid == session_uuid;
-
-                if is_self {
-                    // Update our own player's username and skin
-                    if let Some(ref name) = name {
-                        session.set_username(name.clone());
-                        session.player_entity().base().set_nametag(name.clone());
-                    }
-                    session.player_entity().set_textures_property(textures_property);
-                    tracing::debug!(
-                        "Updated session player info: {}",
-                        crate::privacy::runtime_detail(name.as_deref().unwrap_or("<missing>"))
-                    );
-                } else {
-                    // Create a new player entity for other players
-                    let entity_cache = session.entity_cache().read();
-                    let geyser_id = entity_cache.next_entity_id();
-                    drop(entity_cache);
-
-                    let player = Arc::new(PlayerEntity::new(
-                        geyser_id,
-                        uuid,
-                        name.clone(),
-                        textures_property,
-                    ));
-
-                    let added = session.entity_cache().write().add_player_entity(player.clone());
-                    if added {
-                        session.scoreboard().player_registered(session, &player);
-                    }
-
-                    tracing::debug!(
-                        "Added player entity: {} (UUID: {}, Geyser ID: {})",
-                        crate::privacy::runtime_detail(name.as_deref().unwrap_or("Unknown")),
-                        crate::privacy::runtime_detail(&uuid),
-                        geyser_id
-                    );
-                }
+                add_player(session, entry);
             }
         }
-
-        // Handle UPDATE_LISTED action
-        if actions.has_update_listed() {
-            for entry in &packet.entries {
-                let uuid = entry.profile_id;
-
-                // Check if this is the session's own player
-                let is_self = uuid == session_uuid;
-
-                if is_self {
-                    let player = session.player_entity();
-                    if entry.listed {
-                        let color = session
-                            .waypoint_color(&uuid)
-                            .map(|c| c.to_argb())
-                            .unwrap_or(0xFFFF_FFFF);
-                        let skin_entry = SkinManager::build_cached_entry(
-                            session,
-                            uuid,
-                            &session.username(),
-                            player.base().geyser_id(),
-                            player.textures_property().as_deref(),
-                            color,
-                        );
-                        session.send_packet(&PlayerListPacket::add(vec![
-                            convert_to_protocol_entry(&skin_entry),
-                        ]));
-                    } else if player.is_listed() {
-                        session.send_packet(&PlayerListPacket::remove(vec![session.tab_list_uuid()]));
-                    }
-                    player.set_listed(entry.listed);
-                    continue;
-                }
-
-                // Find the player entity and update their listed status
-                let entity_cache = session.entity_cache().read();
-                if let Some(player) = entity_cache.get_player_entity(&uuid) {
-                    let was_listed = player.is_listed();
-                    player.set_listed(entry.listed);
-                    let tab_list_uuid = player.tab_list_uuid();
-                    let username = player.username().unwrap_or_default().to_string();
-                    drop(entity_cache); // Release lock before sending packet
-
-                    if entry.listed && !was_listed {
-                        // Player was added to tab list
-                        // Build the player list entry using SkinManager. Matches Java's
-                        // `SkinManager.buildEntryFromCachedSkin`, which tints the entry with
-                        // this player's waypoint color if one is tracked, else opaque white.
-                        let color = session
-                            .waypoint_color(&uuid)
-                            .map(|c| c.to_argb())
-                            .unwrap_or(0xFFFF_FFFF);
-                        let skin_entry = SkinManager::build_cached_entry(
-                            session,
-                            player.base().uuid(),
-                            &username,
-                            player.base().geyser_id(),
-                            player.textures_property().as_deref(),
-                            color,
-                        );
-
-                        // Convert to bedrock-protocol-rs types
-                        let bedrock_entry = convert_to_protocol_entry(&skin_entry);
-
-                        let packet = PlayerListPacket {
-                            action: PlayerListAction::Add(vec![bedrock_entry]),
-                        };
-                        session.send_packet(&packet);
-
-                        // Handle waypoint listing - hide player on locator bar if no waypoint,
-                        // or switch a fake-player-backed waypoint over to this real entity.
-                        session.waypoint_list_player(&player);
-
-                        tracing::debug!(
-                            "Player {} added to tab list",
-                            crate::privacy::runtime_detail(&username)
-                        );
-                    } else if !entry.listed && was_listed {
-                        // Player was removed from tab list
-                        let packet = PlayerListPacket {
-                            action: PlayerListAction::Remove(vec![tab_list_uuid]),
-                        };
-                        session.send_packet(&packet);
-
-                        // Handle waypoint unlisting - a waypoint tracking this player switches
-                        // from the real entity back to a fake player-list-backed one.
-                        session.waypoint_unlist_player(&player);
-
-                        tracing::debug!(
-                            "Player {} removed from tab list",
-                            crate::privacy::runtime_detail(&username)
-                        );
-                    }
-                } else {
-                    tracing::debug!(
-                        "Ignoring player info update for unknown player: {}",
-                        crate::privacy::runtime_detail(&uuid)
-                    );
-                }
-            }
-        }
-
-        // Handle UPDATE_GAME_MODE action
-        // Note: Java Geyser doesn't handle this action - game mode changes for
-        // other players don't require special handling on Bedrock. Our own game
-        // mode is updated via JavaGameEventTranslator (CHANGE_GAME_MODE event).
-        if actions.has_update_game_mode() {
-            for entry in &packet.entries {
-                tracing::trace!(
-                    "Player {} game mode updated to {:?}",
-                    crate::privacy::runtime_detail(&entry.profile_id),
-                    entry.game_mode
-                );
-            }
+        // Java Geyser has no use for the other actions
+        if packet.actions.has_update_listed() {
+            update_listed(session, &packet.entries);
         }
     }
 }
 
-/// Convert from SkinManager's PlayerListEntry to bedrock-protocol-rs PlayerListEntry
-///
-/// Also used by `WaypointCache::update_player_entry` (resending a player's tab-list
-/// entry with an updated waypoint tint color).
-pub(crate) fn convert_to_protocol_entry(entry: &crate::skin::manager::PlayerListEntry) -> PlayerListEntry {
-    PlayerListEntry {
-        uuid: entry.uuid,
-        entity_id: entry.entity_id as i64,
-        name: entry.name.clone(),
-        xuid: entry.xuid.clone(),
-        platform_chat_id: entry.platform_chat_id.clone(),
-        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        skin: convert_to_protocol_skin(&entry.skin),
-        teacher: entry.is_teacher,
-        host: false,
-        sub_client: false,
-        color: entry.color,
-        trusted_skin: entry.trusted_skin,
+/// Reads the skin and cape of a player. `None` if there is something Java wouldn't accept.
+fn textures(
+    entry: &PlayerListEntry,
+    parse: impl FnOnce(&str, Option<&str>) -> Result<Textures, String>,
+) -> Option<Textures> {
+    let Some(property) = entry.properties.iter().find(|property| property.name == "textures") else {
+        return Some(Textures::default());
+    };
+    parse(&property.value, property.signature.as_deref())
+        .inspect_err(|error| tracing::debug!("Can't use the textures of a player: {error}"))
+        .ok()
+}
+
+fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
+    let uuid = entry.profile_id;
+    let player = session.player_entity();
+    if uuid == player.base().uuid() {
+        if let Some(name) = &entry.name {
+            session.set_username(name.clone());
+            player.base().set_nametag(name.clone());
+        }
+        player.set_skin(session, textures(entry, |value, _| Textures::parse(value)));
+        return;
+    }
+    let textures = textures(entry, Textures::parse_signed).map(Arc::new);
+    let geyser_id = session.entity_cache().read().next_entity_id();
+    let player = Arc::new(PlayerEntity::new(geyser_id, uuid, entry.name.clone(), textures));
+    let added = session.entity_cache().write().add_player_entity(player.clone());
+    if added {
+        session.scoreboard().player_registered(session, &player);
     }
 }
 
-/// Convert from SkinManager's SerializedSkin to bedrock-protocol-rs PlayerListSkin
-fn convert_to_protocol_skin(skin: &crate::skin::manager::SerializedSkin) -> PlayerListSkin {
-    PlayerListSkin {
-        skin_id: skin.skin_id.clone(),
-        play_fab_id: String::new(),
-        skin_resource_patch: skin.skin_resource_patch.clone(),
-        skin_width: skin.skin_width,
-        skin_height: skin.skin_height,
-        skin_data: skin.skin_data.clone(),
-        animations: Vec::new(),
-        cape_width: skin.cape_width,
-        cape_height: skin.cape_height,
-        cape_data: skin.cape_data.clone(),
-        geometry_data: skin.geometry_data.clone(),
-        geometry_data_engine_version: skin.geometry_data_engine_version.clone(),
-        animation_data: String::new(),
-        cape_id: skin.cape_id.clone(),
-        full_skin_id: skin.full_skin_id.clone(),
-        arm_size: String::from("wide"),
-        skin_color: String::new(),
-        persona_pieces: Vec::new(),
-        tint_colors: Vec::new(),
-        premium: skin.premium,
-        persona: false,
-        cape_on_classic: false,
-        primary_user: false,
-        override_arm_size: true,
-        trusted: true,
-        profile_hash: String::new(),
+fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
+    let mut to_add = Vec::new();
+    let mut to_remove = Vec::new();
+    let limited = should_limit_player_list_entries(session);
+    for entry in entries {
+        let uuid = entry.profile_id;
+        if uuid == session.player_entity().base().uuid() {
+            let player = session.player_entity();
+            if entry.listed && !limited {
+                to_add.push(build_entry_from_cached_skin(session, &Avatar::own(session)));
+            } else if !entry.listed && player.is_listed() {
+                to_remove.push(session.tab_list_uuid());
+            }
+            player.set_listed(entry.listed);
+            continue;
+        }
+
+        let player = session.entity_cache().read().get_player_entity(&uuid);
+        let Some(player) = player else {
+            tracing::debug!(
+                "Ignoring player info update for unknown player: {}",
+                crate::privacy::runtime_detail(&uuid)
+            );
+            continue;
+        };
+        if entry.listed && !limited {
+            to_add.push(build_entry_from_cached_skin(session, &Avatar::player(&player)));
+            session.waypoint_list_player(&player);
+        } else if !entry.listed && player.is_listed() {
+            to_remove.push(player.tab_list_uuid());
+            session.waypoint_unlist_player(&player);
+        }
+        player.set_listed(entry.listed);
+    }
+
+    if !to_add.is_empty() {
+        batch_send_player_list_add(session, to_add);
+    }
+    if !to_remove.is_empty() {
+        batch_send_player_list_remove(session, to_remove);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+    use geyserite_protocol_java::packets::clientbound::{GameProfileProperty, PlayerListEntryAction};
+    use uuid::Uuid;
+
+    use super::*;
+    use crate::skin::web::testing::textures_property;
+
+    fn update(session: &GeyserSession, actions: u8, entry: PlayerListEntry) -> Vec<PlayerListAction> {
+        let actions = PlayerListEntryAction::new(actions);
+        let packet = ClientboundPlayerInfoUpdatePacket { actions, entries: vec![entry] };
+        JavaPlayerInfoUpdateTranslator.translate(session, packet);
+        session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect()
+    }
+
+    fn entry(uuid: Uuid, listed: bool) -> PlayerListEntry {
+        PlayerListEntry { name: Some("Alex".to_string()), listed, ..PlayerListEntry::new(uuid) }
+    }
+
+    const ADD: u8 = PlayerListEntryAction::ADD_PLAYER | PlayerListEntryAction::UPDATE_LISTED;
+
+    #[tokio::test]
+    async fn players_are_listed_with_a_skin_from_the_start() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(1);
+        let sent = update(&session, ADD, entry(uuid, true));
+        let [PlayerListAction::Add(added)] = sent.as_slice() else { panic!("{sent:?}") };
+        assert_eq!((added[0].uuid, added[0].name.as_str()), (uuid, "Alex"));
+        assert_eq!(added[0].skin.skin_data.len(), 64 * 64 * 4);
+        let player = session.entity_cache().read().get_player_entity(&uuid).unwrap();
+        assert_eq!(added[0].entity_id, player.geyser_id() as i64);
+
+        // Hidden from the list, for example by a vanish plugin
+        let sent = update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(uuid, false));
+        assert!(matches!(sent.as_slice(), [PlayerListAction::Remove(removed)] if removed == &[uuid]));
+        assert!(!player.is_listed());
+        assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(uuid, false)).is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_the_own_skin_needs_no_signature() {
+        let session = GeyserSession::for_test().await;
+        let property = GameProfileProperty {
+            name: "textures".to_string(),
+            value: textures_property("unsigned"),
+            signature: None,
+        };
+        let own = session.player_entity().base().uuid();
+        for uuid in [own, Uuid::from_u128(2)] {
+            let entry = PlayerListEntry { properties: vec![property.clone()], ..entry(uuid, false) };
+            update(&session, PlayerListEntryAction::ADD_PLAYER, entry);
+        }
+        assert!(session.player_entity().textures().unwrap().skin.is_some());
+        let other = session.entity_cache().read().get_player_entity(&Uuid::from_u128(2)).unwrap();
+        assert!(other.textures().is_none());
+    }
+
+    #[tokio::test]
+    async fn unknown_players_are_ignored() {
+        let session = GeyserSession::for_test().await;
+        let entry = entry(Uuid::from_u128(3), true);
+        assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry).is_empty());
     }
 }

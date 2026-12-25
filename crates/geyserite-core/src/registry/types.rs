@@ -265,9 +265,20 @@ pub struct BlockMappings {
     /// Custom block definitions encoded as network-NBT compounds for StartGame's
     /// `block_properties` field.
     pub custom_block_properties: Vec<(String, Vec<u8>)>,
+    /// The runtime IDs of the states of custom blocks, by identifier and properties
+    pub custom_states: HashMap<(String, String), i32>,
 }
 
 impl BlockMappings {
+    /// The runtime ID of a custom block. The properties are written as `name=value`, sorted by
+    /// name and separated by a comma.
+    ///
+    /// Ported from: `BlockMappings.customBlockStateDefinitions`
+    pub fn custom_state_id(&self, identifier: &str, properties: &str) -> Option<u32> {
+        let key = (identifier.to_string(), properties.to_string());
+        self.custom_states.get(&key).map(|id| *id as u32)
+    }
+
     /// Create new empty block mappings
     pub fn new() -> Self {
         Self::default()

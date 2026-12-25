@@ -21,6 +21,8 @@ use crate::entity::{
     Entity, EntityBase, EntityFlag, JavaEntityType, PlayerEntity, Vec3f, ENTITY_DEFINITIONS,
 };
 use crate::session::GeyserSession;
+use crate::skin::manager::request_and_handle_skin_and_cape;
+use crate::skin::Avatar;
 use crate::translator::item::BedrockItemData;
 use crate::translator::PacketTranslator;
 use geyserite_api::{EventBus, GeyserEntityDefinition, ServerSpawnEntityEvent};
@@ -217,7 +219,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         // Handle FallingBlock block state
         if entity_type == JavaEntityType::FallingBlock {
-            if let ObjectData::FallingBlock { block_state } = &packet.data {
+            if let ObjectData::FallingBlock { block_state, .. } = &packet.data {
                 entity.set_block_state(*block_state);
             }
         }
@@ -256,12 +258,12 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         // For falling blocks, add block runtime ID to metadata
         if entity_type == JavaEntityType::FallingBlock {
-            if let ObjectData::FallingBlock { block_state } = &packet.data {
+            if let ObjectData::FallingBlock { block_state, .. } = &packet.data {
                 // VARIANT metadata (id=2) holds the block runtime ID
                 use bedrock_protocol_rs::types::EntityDataValue;
                 metadata
                     .entries
-                    .insert(2, EntityDataValue::Int(*block_state));
+                    .insert(2, EntityDataValue::Int(session.bedrock_block_id(*block_state) as i32));
             }
         }
 
@@ -1726,12 +1728,13 @@ impl JavaAddEntityTranslator {
                 session.player_entity().uuid(),
                 position,
                 Some(session.username()),
-                None, // No textures property for fake player
+                session.player_entity().textures(),
             ));
             player.set_entity_id(packet.entity_id);
             player.set_motion(motion);
             player.set_rotation(packet.yaw, packet.pitch, packet.head_yaw);
             player.send_player(session);
+            request_and_handle_skin_and_cape(session, Avatar::player(&player));
             return;
         }
 
@@ -1750,6 +1753,7 @@ impl JavaAddEntityTranslator {
 
             // Spawn the player
             player.send_player(session);
+            request_and_handle_skin_and_cape(session, Avatar::player(&player));
         } else {
             tracing::error!(
                 "Received add entity packet for player {} but player not in player list",

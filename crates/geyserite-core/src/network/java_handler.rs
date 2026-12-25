@@ -28,7 +28,6 @@ use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
-    GameEvent, GameEventPacket, JavaGameMode, WinGameValue,
     ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
@@ -496,51 +495,7 @@ impl JavaPacketHandler {
 
     fn handle_game_event(&self, data: &mut Bytes) {
         match ClientboundGameEventPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                // Event types from Java: https://wiki.vg/Protocol#Game_Event
-                let event = match pkt.event {
-                    0 => GameEvent::NoRespawnBlockAvailable,
-                    1 => GameEvent::StopRaining,
-                    2 => GameEvent::StartRaining,
-                    3 => {
-                        // Change game mode
-                        let mode = match pkt.value as u8 {
-                            0 => JavaGameMode::Survival,
-                            1 => JavaGameMode::Creative,
-                            2 => JavaGameMode::Adventure,
-                            3 => JavaGameMode::Spectator,
-                            _ => {
-                                warn!("Unknown game mode: {}", pkt.value);
-                                return;
-                            }
-                        };
-                        GameEvent::ChangeGameMode(mode)
-                    }
-                    4 => {
-                        // Win game (credits)
-                        let value = if pkt.value == 0.0 {
-                            WinGameValue::SeenBefore
-                        } else {
-                            WinGameValue::FirstTime
-                        };
-                        GameEvent::WinGame(value)
-                    }
-                    7 => GameEvent::RainLevelChange(pkt.value),
-                    8 => GameEvent::ThunderLevelChange(pkt.value),
-                    10 => GameEvent::ElderGuardianEffect,
-                    11 => GameEvent::ImmediateRespawn(pkt.value != 0.0),
-                    // Event 5 = demo, 6 = arrow hit player, 9 = play pufferfish sting sound
-                    6 => GameEvent::ArrowHitSound,
-                    _ => {
-                        debug!("Unhandled game event type: {}", pkt.event);
-                        return;
-                    }
-                };
-
-                let game_event_packet = GameEventPacket { event };
-                JavaGameEventTranslator.translate(&self.session, game_event_packet);
-            }
+            Ok(pkt) => JavaGameEventTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode GameEvent packet: {}", e),
         }
     }
@@ -1309,7 +1264,6 @@ impl JavaPacketHandler {
                 let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
                     container_id: pkt.container_id,
                     entity_id: pkt.entity_id,
-                    slot_count: pkt.slot_count,
                 };
                 JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
             }
@@ -1545,7 +1499,7 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
         SlotDisplayData::Empty => vec![],
         SlotDisplayData::AnyFuel => vec![],
         SlotDisplayData::Item(id) => vec![*id],
-        SlotDisplayData::ItemStack { item_id, .. } => vec![*item_id],
+        SlotDisplayData::ItemStack(stack) => vec![stack.item_id],
         SlotDisplayData::Tag(tag) => {
             // Resolve the Java item tag to its concrete member item IDs, matching Java's
             // `session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag))`.
@@ -1575,7 +1529,7 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
 fn extract_result(slot: &SlotDisplayData) -> (i32, i32) {
     match slot {
         SlotDisplayData::Item(id) => (*id, 1),
-        SlotDisplayData::ItemStack { item_id, count, .. } => (*item_id, *count),
+        SlotDisplayData::ItemStack(stack) => (stack.item_id, stack.count),
         SlotDisplayData::Composite(options) => {
             options.first().map(|o| extract_result(o)).unwrap_or((0, 1))
         }
@@ -1590,10 +1544,10 @@ fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::
     match slot {
         SlotDisplayData::Empty => RecipeSlotDisplay::Empty,
         SlotDisplayData::Item(id) => RecipeSlotDisplay::Item { item_id: *id },
-        SlotDisplayData::ItemStack { item_id, count, .. } => {
+        SlotDisplayData::ItemStack(stack) => {
             RecipeSlotDisplay::ItemStack {
-                item_id: *item_id,
-                count: *count,
+                item_id: stack.item_id,
+                count: stack.count,
                 components: std::collections::HashMap::new(),
             }
         }

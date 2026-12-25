@@ -49,7 +49,7 @@ pub fn change_bedrock_nether_id(is_above_nether_bedrock_building: bool) {
 }
 
 /// Represents a Bedrock dimension with its properties
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BedrockDimension {
     /// Minimum Y coordinate
     pub min_y: i32,
@@ -69,15 +69,6 @@ impl BedrockDimension {
             height,
             do_upper_height_warn,
             bedrock_id,
-        }
-    }
-
-    /// Ported from: `DimensionUtils.setBedrockDimension`
-    pub fn by_id(bedrock_id: i32) -> Self {
-        match bedrock_id {
-            END_ID => Self::THE_END,
-            DEFAULT_NETHER_ID => Self::THE_NETHER,
-            _ => Self::OVERWORLD,
         }
     }
 

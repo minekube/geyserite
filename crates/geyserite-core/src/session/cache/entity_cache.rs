@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::RemoveEntityPacket;
+use geyserite_protocol_java::data::component::ResolvableProfile;
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::RwLock;
 use uuid::Uuid;
@@ -19,6 +20,9 @@ use uuid::Uuid;
 use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
 use crate::session::GeyserSession;
+use crate::util::player_list_utils::{
+    batch_send_player_list_remove, should_limit_player_list_entries,
+};
 use crate::util::InteractiveTag;
 
 /// A generic cached entity that can represent any entity type
@@ -170,6 +174,11 @@ pub struct EntityCache {
     /// Ported from: Java's PlayerEntity.vehicle field
     /// Set when player mounts a vehicle via SetPassengersPacket
     player_vehicle_geyser_id: RwLock<Option<u64>>,
+
+    /// The player heads that players wear on their skin right now
+    ///
+    /// Ported from: `GeyserSession.playerWithCustomHeads`
+    custom_heads: RwLock<HashMap<Uuid, ResolvableProfile>>,
 }
 
 impl EntityCache {
@@ -184,7 +193,13 @@ impl EntityCache {
             // Start at 2 - 1 is reserved for the session player
             next_geyser_id: AtomicU64::new(2),
             player_vehicle_geyser_id: RwLock::new(None),
+            custom_heads: RwLock::default(),
         }
+    }
+
+    /// The player heads that players wear on their skin right now, by the UUID of the player
+    pub fn custom_heads(&self) -> &RwLock<HashMap<Uuid, ResolvableProfile>> {
+        &self.custom_heads
     }
 
     /// Get the Geyser ID of the vehicle the player is currently riding
@@ -274,18 +289,8 @@ impl EntityCache {
     ///
     /// Ported from: Java's EntityCache.removeEntity(int).
     pub fn remove_entity_by_java_id(&self, java_id: i32) -> Option<Arc<dyn Entity>> {
-        let geyser_id = self.java_to_geyser_id.write().remove(&java_id)?;
-        self.geyser_to_java_id.write().remove(&geyser_id);
-        let entity = self.entities.write().remove(&geyser_id)?;
-        if !entity.uuid().is_nil() {
-            self.uuid_to_geyser_id.write().remove(&entity.uuid());
-        }
-        entity.despawn();
-
-        // Remove from tickable list if present
-        self.tickable_entity_ids.write().remove(&geyser_id);
-
-        Some(entity)
+        let geyser_id = self.get_geyser_id(java_id)?;
+        self.remove_entity_by_geyser_id(geyser_id)
     }
 
     /// Remove an entity by Geyser ID
@@ -297,6 +302,7 @@ impl EntityCache {
         let entity = self.entities.write().remove(&geyser_id)?;
         if !entity.uuid().is_nil() {
             self.uuid_to_geyser_id.write().remove(&entity.uuid());
+            self.custom_heads.write().remove(&entity.uuid());
         }
         entity.despawn();
 
@@ -427,6 +433,7 @@ impl EntityCache {
         self.uuid_to_geyser_id.write().clear();
         self.player_entities.write().clear();
         self.tickable_entity_ids.write().clear();
+        self.custom_heads.write().clear();
     }
 
     /// Clears the player list. Spawned players stay until the entities are removed.
@@ -498,6 +505,13 @@ impl GeyserSession {
             _ => {}
         }
 
+        // Players are only in a limited list because they have been sent together with their skin
+        if let Some(player) = entity.clone().as_player() {
+            if should_limit_player_list_entries(self) {
+                batch_send_player_list_remove(self, vec![player.tab_list_uuid()]);
+                self.waypoint_unlist_player(&player);
+            }
+        }
         if entity.is_spawned() {
             self.send_packet(&RemoveEntityPacket::new(entity.geyser_id() as i64));
         }
@@ -513,6 +527,7 @@ impl GeyserSession {
         for entity in &entities {
             self.remove_entity(entity);
         }
+        self.entity_cache().read().custom_heads().write().clear();
     }
 }
 

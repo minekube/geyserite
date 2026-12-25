@@ -7,6 +7,7 @@
 //! them to Bedrock format. Entity metadata includes things like entity flags (on fire,
 //! invisible, etc.), health, custom names, and entity-specific data.
 
+use crate::entity::player::{show_skin_layers, SKIN_LAYERS_METADATA};
 use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::translator::text::convert_message_raw;
@@ -38,11 +39,6 @@ impl EntityMetadata {
             EntityMetadataValue::Component(v) => MetadataType::TextComponent(v.clone()),
             EntityMetadataValue::OptionalComponent(v) => MetadataType::OptionalTextComponent(v.clone()),
             EntityMetadataValue::Boolean(v) => MetadataType::Boolean(*v),
-            EntityMetadataValue::BlockPos { x, y, z } => MetadataType::Position { x: *x, y: *y, z: *z },
-            EntityMetadataValue::OptionalBlockPos(v) => MetadataType::OptionalPosition(*v),
-            EntityMetadataValue::Direction(v) => MetadataType::Direction(*v),
-            EntityMetadataValue::OptionalUuid(v) => MetadataType::OptionalUuid(*v),
-            EntityMetadataValue::BlockState(v) => MetadataType::BlockState(*v),
             EntityMetadataValue::OptionalBlockState(v) => MetadataType::OptionalBlockState(*v),
             EntityMetadataValue::VillagerData { villager_type, profession, level } => {
                 MetadataType::VillagerData {
@@ -55,17 +51,19 @@ impl EntityMetadata {
                 MetadataType::OptionalUnsignedInt(v.map(|x| x as u32))
             }
             EntityMetadataValue::Pose(v) => MetadataType::Pose(*v),
-            EntityMetadataValue::Variant(v) => MetadataType::Int(*v), // Cat/Wolf/Frog variants etc
+            EntityMetadataValue::Variant { variant, .. } => MetadataType::Int(*variant), // Cat/Wolf/Frog variants etc
+            EntityMetadataValue::SnifferState(v)
+            | EntityMetadataValue::ArmadilloState(v)
+            | EntityMetadataValue::CopperGolemState(v)
+            | EntityMetadataValue::WeatheringCopperState(v)
+            | EntityMetadataValue::HumanoidArm(v) => MetadataType::Int(*v),
             EntityMetadataValue::Vector3 { x, y, z } => MetadataType::Vector3f { x: *x, y: *y, z: *z },
             EntityMetadataValue::Quaternion { x, y, z, w } => {
                 MetadataType::Quaternionf { x: *x, y: *y, z: *z, w: *w }
             }
-            EntityMetadataValue::OptionalGlobalPos(v) => {
-                MetadataType::OptionalGlobalPos(v.clone())
-            }
             EntityMetadataValue::Rotations { x, y, z } => MetadataType::Vector3f { x: *x, y: *y, z: *z },
             EntityMetadataValue::ItemStack(v) => MetadataType::ItemStack(v.clone()),
-            _ => MetadataType::Int(0), // Fallback for unhandled types
+            other => MetadataType::Other(other.clone()),
         };
 
         Self {
@@ -94,50 +92,25 @@ pub enum MetadataType {
     OptionalTextComponent(Option<String>),
     /// Boolean value
     Boolean(bool),
-    /// Position (block coordinates)
-    Position { x: i32, y: i32, z: i32 },
-    /// Optional position
-    OptionalPosition(Option<(i32, i32, i32)>),
-    /// Direction (0=down, 1=up, 2=north, 3=south, 4=west, 5=east)
-    Direction(i32),
-    /// Optional UUID
-    OptionalUuid(Option<uuid::Uuid>),
-    /// Block state ID
-    BlockState(i32),
+    /// Optional block state
     /// Optional block state
     OptionalBlockState(Option<i32>),
-    /// NBT compound tag
-    CompoundTag(Vec<u8>),
-    /// Particle data
-    Particle { particle_id: i32, data: Vec<u8> },
-    /// List of particles
-    Particles(Vec<u8>),
+    /// Villager data
     /// Villager data
     VillagerData { villager_type: i32, profession: i32, level: i32 },
     /// Optional unsigned int
     OptionalUnsignedInt(Option<u32>),
     /// Pose
     Pose(i32),
-    /// Cat variant
-    CatVariant(i32),
-    /// Wolf variant
-    WolfVariant(i32),
-    /// Frog variant
-    FrogVariant(i32),
-    /// GlobalPos (dimension + position)
-    OptionalGlobalPos(Option<(String, i32, i32, i32)>),
-    /// Painting variant
-    PaintingVariant(i32),
-    /// Sniffer state
-    SnifferState(i32),
-    /// Armadillo state
-    ArmadilloState(i32),
+    /// Vec3 (float)
     /// Vec3 (float)
     Vector3f { x: f32, y: f32, z: f32 },
     /// Quaternion (rotation)
     Quaternionf { x: f32, y: f32, z: f32, w: f32 },
     /// Java item stack metadata.
     ItemStack(geyserite_protocol_java::packets::ItemStackJava),
+    /// A value of a type that only few entities use
+    Other(geyserite_protocol_java::packets::EntityMetadataValue),
 }
 
 /// Translator for Java entity data packets
@@ -191,6 +164,7 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
 
         // Get the Java entity type for entity-specific metadata translation
         let entity_type = entity.java_entity_type();
+        let is_player = entity.clone().as_player().is_some();
 
         // Track whether health metadata (ID 9) was received
         let mut has_health_metadata = false;
@@ -200,6 +174,12 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             let metadata = EntityMetadata::from_protocol(entry);
             if metadata.id == 9 {
                 has_health_metadata = true;
+            }
+            if let (SKIN_LAYERS_METADATA, MetadataType::Byte(layers), true) =
+                (metadata.id, &metadata.metadata_type, is_player)
+            {
+                show_skin_layers(entity.base(), *layers);
+                continue;
             }
             if let Some(java_type) = entity_type {
                 translate_metadata(session, &entity, java_type, &metadata);
@@ -302,7 +282,7 @@ fn translate_metadata(
         1 => {
             // Air supply (short)
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -424,7 +404,7 @@ fn translate_metadata_common(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                entity.base().set_air_supply(air as i16);
+                entity.set_air_supply(air);
             }
         }
         2 => {
@@ -546,7 +526,7 @@ fn translate_metadata_for_player(
         }
         1 => {
             if let MetadataType::Int(air) = metadata.metadata_type {
-                player.base().set_air_supply(air as i16);
+                player.set_air_supply(air);
             }
         }
         // 2 (CustomName) / 3 (CustomNameVisible): no-op. Ported from Java's
@@ -613,6 +593,11 @@ fn translate_metadata_for_player(
         // Player metadata follows Entity(0-7), LivingEntity(8-14),
         // AvatarEntity(15-16), then PlayerEntity absorption/score (17-18).
         // The two optional unsigned ints at 19/20 are Java's shoulder parrots.
+        SKIN_LAYERS_METADATA => {
+            if let MetadataType::Byte(layers) = metadata.metadata_type {
+                show_skin_layers(player.base(), layers);
+            }
+        }
         19 | 20 => {
             if let MetadataType::OptionalUnsignedInt(variant) = metadata.metadata_type {
                 update_shoulder_parrot(session, player, variant.map(|value| value as i32), metadata.id == 20);
@@ -812,7 +797,7 @@ fn handle_session_dependent_metadata(
                         firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
                     }
                 }
-                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                if let Ok(nbt) = nbtx::to_net_bytes(&nbtx::Value::Compound(firework)) {
                     entity.base().set_entity_data(
                         bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
                         bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),
@@ -841,7 +826,7 @@ fn handle_session_dependent_metadata(
                         firework.insert("tag".to_string(), nbtx::Value::Compound(tag));
                     }
                 }
-                if let Ok(nbt) = nbtx::to_le_bytes(&nbtx::Value::Compound(firework)) {
+                if let Ok(nbt) = nbtx::to_net_bytes(&nbtx::Value::Compound(firework)) {
                     entity.base().set_entity_data(
                         bedrock_protocol_rs::types::entity_data_id::DISPLAY_FIREWORK,
                         bedrock_protocol_rs::types::EntityDataValue::Nbt(nbt),

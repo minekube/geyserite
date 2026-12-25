@@ -18,6 +18,8 @@ use crate::inventory::holder::block::{block_at, block_state_id, player_block_pos
 use crate::inventory::updater::{container_id, player_slots};
 use crate::inventory::{BedrockContainerSlot, ContainerSlotType, SlotType};
 use crate::session::GeyserSession;
+use crate::skin::fake_head_provider::{update_head, HELMET_SLOT};
+use crate::skin::Avatar;
 use crate::text::GeyserLocale;
 
 const CREATIVE: u32 = 1;
@@ -45,6 +47,12 @@ fn bedrock_slot(slot: usize) -> Option<(u32, u32)> {
 fn item_data(session: &GeyserSession, slot: usize) -> ItemData {
     let item = session.player_inventory().read().get_item(slot).clone();
     session.item_data(&item)
+}
+
+/// The server doesn't tell players again what they have put on themselves.
+pub(crate) fn update_worn_head(session: &GeyserSession) {
+    let helmet = session.player_inventory().read().get_item(HELMET_SLOT as usize).clone();
+    update_head(session, Avatar::own(session), &helmet);
 }
 
 /// Update the crafting grid for the player to hide/show the barriers in the creative inventory
@@ -140,12 +148,16 @@ impl PlayerInventoryTranslator {
             let contents = slots.into_iter().map(|slot| item_data(session, slot)).collect();
             session.send_packet(&InventoryContentPacket::with_contents(container, contents));
         }
+        update_worn_head(session);
     }
 
     pub fn update_slot(&self, session: &GeyserSession, slot: i32) {
         let Some((container, bedrock_slot)) = bedrock_slot(slot as usize) else {
             return;
         };
+        if slot == HELMET_SLOT {
+            update_worn_head(session);
+        }
         let item = item_data(session, slot as usize);
         if container == container_id::OFFHAND {
             session.send_packet(&InventoryContentPacket::with_contents(container, vec![item]));

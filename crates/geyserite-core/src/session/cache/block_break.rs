@@ -672,10 +672,8 @@ impl BlockBreakHandler {
             // has none (see `is_non_vanilla_block_id`'s doc comment for the parallel block-side
             // limitation) - never matches.
             let non_vanilla_custom_item = false;
-            // `SkullCache::Skull` doesn't track a Bedrock custom-block override
-            // (`BlockDefinition`) in this port (see
-            // `block_utils::restore_correct_block_and_item`'s doc comment) - never matches.
-            let skull_block_override = false;
+            let skull_block_override =
+                session.skull_cache().read().defined_block(position).is_some();
 
             self.set_server_side_block_breaking(
                 is_non_vanilla_block

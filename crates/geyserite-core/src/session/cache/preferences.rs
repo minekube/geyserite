@@ -3,21 +3,7 @@
 //! Ported from: org/geysermc/geyser/session/cache/PreferencesCache.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/PreferencesCache.java
 
-/// Cooldown display type
-///
-/// Renamed from TITLE/ACTIONBAR to CROSSHAIR/HOTBAR in Geyser config version 7
-/// (GeyserMC/Geyser@850d4deed) to match the in-game settings labels; the
-/// underlying display behavior for each variant is unchanged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CooldownType {
-    /// Show cooldown as title/crosshair indicator
-    #[default]
-    Crosshair,
-    /// Show cooldown in the hotbar/action bar
-    Hotbar,
-    /// Disabled
-    Disabled,
-}
+pub use crate::config::CooldownType;
 
 /// Client preferences cache
 ///

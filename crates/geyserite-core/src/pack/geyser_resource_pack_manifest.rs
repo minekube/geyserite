@@ -10,8 +10,10 @@ use geyserite_api::pack::{ResourcePackManifest, ResourcePackHeader};
 
 /// Geyser resource pack manifest
 ///
-/// This is the deserialization format for Bedrock resource pack manifest.json files.
-#[derive(Debug, Clone, Deserialize)]
+/// This is the deserialization format for Bedrock resource pack manifest.json files. Any field can
+/// be missing, for example most modules have no description.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct GeyserResourcePackManifest {
     /// Format version (1 = skin packs, 2 = resource/behavior packs)
     #[serde(rename = "format_version")]
@@ -38,7 +40,8 @@ pub struct GeyserResourcePackManifest {
 }
 
 /// Manifest header section
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Header {
     /// Pack UUID
     pub uuid: Uuid,
@@ -62,7 +65,8 @@ pub struct Header {
 }
 
 /// Manifest module section
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Module {
     /// Module UUID
     pub uuid: Uuid,
@@ -79,7 +83,8 @@ pub struct Module {
 }
 
 /// Pack dependency
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Dependency {
     /// Dependency UUID
     pub uuid: Uuid,
@@ -89,7 +94,8 @@ pub struct Dependency {
 }
 
 /// Pack subpack (variant for different devices/memory tiers)
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Subpack {
     /// Folder name where subpack is located
     #[serde(rename = "folder_name")]
@@ -104,7 +110,8 @@ pub struct Subpack {
 }
 
 /// Pack setting (shown in client UI)
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
 pub struct Setting {
     /// Setting type (usually "label")
     #[serde(rename = "type")]
@@ -273,8 +280,7 @@ mod tests {
                 {
                     "uuid": "550e8400-e29b-41d4-a716-446655440001",
                     "version": [1, 0, 0],
-                    "type": "resources",
-                    "description": "Test resources"
+                    "type": "resources"
                 }
             ]
         }"#;

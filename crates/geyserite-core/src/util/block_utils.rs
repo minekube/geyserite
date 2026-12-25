@@ -404,13 +404,10 @@ pub fn restore_correct_block_and_item(
 ) {
     use bedrock_protocol_rs::packet::UpdateBlockPacket;
 
-    // Java additionally substitutes a custom skull's `BlockDefinition` (a resource-pack-driven
-    // per-skull-texture custom block) here when one is registered for this position
-    // (`SkullCache.Skull.getBlockDefinition()`). This crate's `session::cache::skull_cache`
-    // tracks only the Java block state per skull, not a Bedrock custom-block override, so that
-    // substitution has no equivalent to perform yet (a narrower, separate pre-existing gap -
-    // custom skull textures-as-blocks - not introduced by this port).
-    let runtime_id = session.get_bedrock_block(java_block_state).runtime_id as u32;
+    let defined_head =
+        session.skull_cache().read().defined_block((position.x, position.y, position.z));
+    let runtime_id = defined_head
+        .unwrap_or_else(|| session.get_bedrock_block(java_block_state).runtime_id as u32);
 
     let update_packet = UpdateBlockPacket::new(position.x, position.y, position.z, runtime_id);
     session.send_packet(&update_packet);

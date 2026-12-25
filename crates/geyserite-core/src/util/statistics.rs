@@ -667,7 +667,7 @@ mod tests {
 
     #[test]
     fn test_get_block_name() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         // The id of a block, not of one of its states: 8 is grass_block, whose first state is 8
         // too, but dirt is block 9 and state 10
         assert_eq!(get_block_name(9), Some("block.minecraft.dirt".to_string()));

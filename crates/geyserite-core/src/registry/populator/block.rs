@@ -1078,8 +1078,17 @@ impl BlockRegistryPopulator {
             );
             let block_palette_nbt = Self::serialize_block_palette_to_le_nbt(&palette_nbt);
 
+            let custom_identifiers: std::collections::HashSet<_> =
+                custom_blocks.iter().map(|block| block.identifier()).collect();
+            let custom_states = state_to_runtime_id
+                .iter()
+                .filter(|((identifier, _), _)| custom_identifiers.contains(identifier.as_str()))
+                .map(|(key, id)| (key.clone(), *id))
+                .collect();
+
             // Create BlockMappings
             let block_mappings = BlockMappings {
+                custom_states,
                 java_to_bedrock,
                 bedrock_air: air_block,
                 bedrock_water_id: water_runtime_id,
@@ -1732,6 +1741,27 @@ fn write_zigzag64_varint_vec(buf: &mut Vec<u8>, value: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::registry::custom_types::CustomSkull;
+
+    #[test]
+    fn the_palette_has_every_state_of_a_custom_skull() {
+        let skull = CustomSkull::new("abc").unwrap();
+        let states: Vec<_> = CustomBlockRegistryPopulator::custom_block_states(skull.block.as_ref())
+            .iter()
+            .map(|entry| match entry.get("states") {
+                Some(vnbt::Value::Compound(states)) => {
+                    BlockRegistryPopulator::compound_to_state_string(states)
+                }
+                _ => panic!("a state without properties"),
+            })
+            .collect();
+        assert_eq!(states.len(), 21);
+        let floor = (0..16).map(|rotation| skull.floor_state(rotation));
+        let walls = [0, 90, 180, 270].map(|degrees| skull.wall_state(degrees));
+        for state in floor.chain(walls) {
+            assert!(states.contains(&state), "{state} is not in {states:?}");
+        }
+    }
 
     /// Regression test for a real bug: `write_le_value` used to encode `Int`/`Long` values and
     /// every list/array count as fixed little-endian `i32`/`i64`, but network NBT (the format
@@ -1797,7 +1827,7 @@ mod tests {
         assert!(indices.len() > 29_000, "expected every Java block state");
         assert!(shapes.len() > 100, "expected shared collision shapes");
 
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -1853,7 +1883,7 @@ mod tests {
     #[test]
     fn test_full_block_registry_population() {
         // Initialize the registries
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // Check Java blocks were loaded
         let java_blocks_count = BlockRegistries::java_blocks().len();
@@ -1877,7 +1907,7 @@ mod tests {
     #[test]
     fn test_lectern_has_book_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
         // ("firstBlockRuntimeId": 20784, "lastBlockRuntimeId": 20799 - 16 states: 4 facings x
@@ -1930,7 +1960,7 @@ mod tests {
     #[test]
     fn test_chest_type_and_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `HORIZONTAL_FACING`/`CHEST_TYPE`/`WATERLOGGED` ordering per every `ChestBlock`'s
         // builder chain in `Blocks.java` (facing outermost, then chest_type, then
@@ -2041,7 +2071,7 @@ mod tests {
     #[test]
     fn test_shulker_box_facing_derivation() {
         // Initialize the registries (idempotent - other tests in this module do the same).
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         let mappings = BlockRegistries::get_default_mappings()
             .expect("block mappings must be loaded for this test");
@@ -2244,7 +2274,7 @@ mod tests {
     /// confirming these are pure base-offset shifts, not structural changes to these blocks.
     #[test]
     fn test_door_trapdoor_button_lever_comparator_derivation() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
         // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
@@ -2322,7 +2352,7 @@ mod tests {
     /// registered rather than one palette being reused for every protocol.
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
         let java_identifiers = JAVA_ID_TO_IDENTIFIER
             .get()
             .expect("Java block identifiers should be loaded")
@@ -2360,7 +2390,7 @@ mod tests {
     /// disconnect after spawn on a palette hash/content mismatch.
     #[test]
     fn test_26_40_block_palettes_are_registered_natively_not_via_fallback() {
-        BlockRegistryPopulator::load_all();
+        crate::registry::Registries::load();
 
         for protocol in [BEDROCK_V2168, BEDROCK_V2169] {
             assert!(

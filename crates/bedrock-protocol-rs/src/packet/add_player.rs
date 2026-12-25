@@ -69,7 +69,7 @@ impl AddPlayerPacket {
             game_type: GameType::Survival,
             metadata: EntityDataMap::default(),
             properties: EntityProperties::default(),
-            abilities: UpdateAbilitiesPacket::default(),
+            abilities: UpdateAbilitiesPacket { unique_entity_id: runtime_entity_id as i64, ..Default::default() },
             entity_links: Vec::new(),
             passenger_of_block_arguments: None,
             device_id: String::new(),

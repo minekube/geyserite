@@ -11,6 +11,7 @@ use tracing::{info, warn};
 use geyserite_api::{AuthType, PlatformType};
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::registry::loader::ResourcePackLoader;
+use geyserite_core::registry::populator::custom_skull;
 use geyserite_core::registry::Registries;
 use geyserite_core::text::MinecraftLocale;
 use geyserite_core::util::asset_utils::prepare_locales;
@@ -77,6 +78,9 @@ impl GeyserBootstrap for StandaloneBootstrap {
                 warn!(%error, "Unable to download the Minecraft translations");
             }
         });
+
+        // Both the blocks and the resource pack of them depend on it
+        custom_skull::populate(Geyser::instance()).await;
 
         // Standalone mirrors Geyser's startup loader: resource packs are discovered from the
         // config directory and then atomically made available to newly logging-in sessions.

@@ -16,6 +16,7 @@ pub mod cooldown_utils;
 pub mod creative_category;
 pub mod dimension;
 pub mod entity_utils;
+pub mod expiring_cache;
 pub mod fraction;
 pub mod interaction_result;
 pub mod interactive_tag;

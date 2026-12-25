@@ -7,7 +7,6 @@
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use crate::util::java_to_bedrock;
 
 use bedrock_protocol_rs::packet::{
     ClientboundMapItemDataPacket as BedrockMapPacket,
@@ -81,9 +80,7 @@ impl PacketTranslator<ClientboundMapItemDataPacket> for JavaMapItemDataTranslato
         // Create the Bedrock map packet
         let mut bedrock_packet = BedrockMapPacket::new(packet.map_id as i64);
 
-        bedrock_packet.dimension_id = session.dimension()
-            .map(|d| java_to_bedrock(&d) as u8)
-            .unwrap_or(0); // Default to overworld
+        bedrock_packet.dimension_id = session.dimension_type().map_or(0, |it| it.bedrock_id as u8);
         bedrock_packet.locked = packet.locked;
         bedrock_packet.origin = MapOrigin::default(); // Required since 1.19.20
         bedrock_packet.scale = packet.scale as u8;

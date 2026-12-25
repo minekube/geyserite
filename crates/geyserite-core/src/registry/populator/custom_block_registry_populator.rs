@@ -204,6 +204,9 @@ impl CustomBlockRegistryPopulator {
         });
 
         let mut registry = registry().write();
+        for skull in BlockRegistries::sorted_custom_skulls() {
+            registry.blocks.push(skull.block.clone());
+        }
         for mapping in mappings {
             if !registry
                 .blocks
@@ -540,15 +543,16 @@ mod tests {
         ] {
             CustomBlockRegistryPopulator::populate(stage);
         }
-        assert_eq!(
-            CustomBlockRegistryPopulator::populated_stages(),
-            vec![
-                Stage::Definition,
-                Stage::NonVanillaRegistration,
-                Stage::VanillaRegistration,
-                Stage::CustomRegistration,
-            ]
-        );
+        // Another test may populate the registry at the same time, in the same order
+        let populated = CustomBlockRegistryPopulator::populated_stages();
+        let first = |stage| populated.iter().position(|it| *it == stage).unwrap();
+        let order = [
+            Stage::Definition,
+            Stage::NonVanillaRegistration,
+            Stage::VanillaRegistration,
+            Stage::CustomRegistration,
+        ];
+        assert!(order.map(first).is_sorted());
     }
 
     #[test]

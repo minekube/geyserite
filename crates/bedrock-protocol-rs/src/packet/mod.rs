@@ -339,17 +339,10 @@ pub use player_auth_input::{
 pub use player_enchant_options::{EnchantData, EnchantOptionData, PlayerEnchantOptionsPacket};
 pub use player_fog::PlayerFogPacket;
 pub use player_hotbar::PlayerHotbarPacket;
-pub use player_list::{
-    AnimationData as PlayerListAnimationData, PersonaPieceData as PlayerListPersonaPieceData,
-    BUILD_PLATFORM_UNKNOWN,
-    PersonaPieceTintData as PlayerListPersonaPieceTintData, PlayerListAction, PlayerListEntry,
-    PlayerListPacket, SerializedSkin as PlayerListSkin,
-};
+pub use player_list::{PlayerListAction, PlayerListEntry, PlayerListPacket, BUILD_PLATFORM_UNKNOWN};
+pub use crate::types::SerializedSkin as PlayerListSkin;
 pub use player_location::{PlayerLocationPacket, PlayerLocationType};
-pub use player_skin::{
-    AnimatedTextureType, AnimationData, AnimationExpressionType, ImageData, PersonaPieceData,
-    PersonaPieceTintData, PlayerSkinPacket, SerializedSkin,
-};
+pub use player_skin::PlayerSkinPacket;
 pub use player_start_item_cooldown::PlayerStartItemCooldownPacket;
 pub use player_update_entity_overrides::{PlayerUpdateEntityOverrideType, PlayerUpdateEntityOverridesPacket};
 pub use position_tracking_db_client_request::{

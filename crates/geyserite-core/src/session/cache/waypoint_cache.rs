@@ -33,6 +33,8 @@ use crate::entity::{Entity, PlayerEntity};
 use crate::registry::Registries;
 use crate::session::cache::VanillaWaypointStyle;
 use crate::session::GeyserSession;
+use crate::skin::manager::build_colored_entry;
+use crate::skin::Avatar;
 use crate::translator::protocol::java::tracked_waypoint::{
     color_to_argb, WaypointData, WaypointPayload,
 };
@@ -670,7 +672,7 @@ impl WaypointCache {
     }
 
     /// Ported from: `WaypointCache.updatePlayerEntry(PlayerEntity player)`.
-    fn update_player_entry(&self, session: &GeyserSession, player: &PlayerEntity) {
+    fn update_player_entry(&self, session: &GeyserSession, player: &Arc<PlayerEntity>) {
         if !player.is_listed() {
             return;
         }
@@ -680,23 +682,10 @@ impl WaypointCache {
         };
         session.send_packet(&remove_packet);
 
-        let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
-        let entry = crate::skin::SkinManager::build_cached_entry(
-            session,
-            player.uuid(),
-            &player.username().unwrap_or_default(),
-            player.geyser_id(),
-            player.textures_property().as_deref(),
-            color,
-        );
-        let add_packet = PlayerListPacket {
-            action: PlayerListAction::Add(vec![
-                crate::translator::protocol::java::player_info_update::convert_to_protocol_entry(
-                    &entry,
-                ),
-            ]),
-        };
-        session.send_packet(&add_packet);
+        // Not through the session, because this cache is locked right now
+        let color = self.get_color(&player.uuid()).unwrap_or_default();
+        let entry = build_colored_entry(session, &Avatar::player(player), color);
+        session.send_packet(&PlayerListPacket::add(vec![entry]));
     }
 
     /// Get waypoint color for a player UUID
