@@ -27,6 +27,7 @@ use crate::level::block::can_piston_move_block;
 use crate::level::block::BlockState;
 use crate::level::physics::BlockPositionIterator;
 use crate::session::cache::{PistonAction, PistonState};
+use crate::session::event_loop::AnswersFrom;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::piston;
 use crate::util::block_entity_utils::update_block_entity;
@@ -180,7 +181,11 @@ impl ActiveHandler {
                 Some(packet) => _ = session.send_to_server(&packet),
                 None => self.send(session, request),
             }
-            wait(session, &receiver)
+            let from = match self.transport {
+                Transport::PluginMessages => AnswersFrom::Server,
+                Transport::UnixSocket(_) => AnswersFrom::Socket,
+            };
+            session.event_loop().while_looking_up(from, || wait(session, &receiver))
         })
     }
 
@@ -212,13 +217,13 @@ impl ActiveHandler {
                 }
             }
             GeyserboundPacket::BlockEntity(nbt) => {
-                session.execute_in_event_loop(move |session| show_block_entity(session, &nbt));
+                session.ensure_in_event_loop(move |session| show_block_entity(session, &nbt));
             }
             GeyserboundPacket::BlockPlace { position, block_id } => {
-                session.execute_in_event_loop(move |session| play_place_sound(session, position, block_id));
+                session.ensure_in_event_loop(move |session| play_place_sound(session, position, block_id));
             }
             GeyserboundPacket::PistonEvent(event) => {
-                session.execute_in_event_loop(move |session| move_piston(session, event));
+                session.ensure_in_event_loop(move |session| move_piston(session, event));
             }
         }
     }

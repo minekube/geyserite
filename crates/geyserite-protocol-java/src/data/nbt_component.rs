@@ -19,6 +19,7 @@ use nbtx::Value as Nbt;
 use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
+use super::component::nbt_type_name;
 use crate::error::{JavaProtocolError, Result};
 
 type Compound = HashMap<String, Nbt>;
@@ -73,7 +74,7 @@ fn error(message: String) -> JavaProtocolError {
 }
 
 fn invalid(kind: &str, tag: &Nbt) -> JavaProtocolError {
-    error(format!("Don't know how to parse {kind}: {tag:?}"))
+    error(format!("Don't know how to parse {kind}: {}", nbt_type_name(tag)))
 }
 
 fn deserialize(tag: &Nbt) -> Result<Json> {
@@ -356,7 +357,7 @@ fn deserialize_argb(tag: &Nbt) -> Result<i32> {
             let Some([red, green, blue, alpha]) =
                 floats.collect::<Option<Vec<_>>>().and_then(|floats| <[i32; 4]>::try_from(floats).ok())
             else {
-                return Err(error(format!("ARGB vector must contain exactly 4 floats, got: {list:?}")));
+                return Err(error(format!("ARGB vector must contain exactly 4 floats, got {}", list.len())));
             };
             Ok(alpha << 24 | red << 16 | green << 8 | blue)
         }

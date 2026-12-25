@@ -19,13 +19,22 @@ use tokio::sync::{mpsc, oneshot, watch, Mutex};
 use tokio::time::MissedTickBehavior;
 use tracing::{debug, trace};
 
-use crate::protocol::{id, offline, write_address, Malformed, ReadExt, Reliability, SESSION_TIMEOUT};
+use crate::protocol::{
+    id, offline, write_address, Malformed, ReadExt, Reliability, FLAG_ACK, FLAG_NACK, FLAG_VALID, SESSION_TIMEOUT,
+};
 use crate::session::{max_message_size, Priority, Session, MAX_QUEUED_BYTES};
 
 /// Datagrams that wait for the session before more are dropped, as a full socket would.
 pub(crate) const DATAGRAM_QUEUE: usize = 2048;
 /// Messages that wait to be read before the connection is given up.
 const MESSAGE_QUEUE: usize = 8192;
+/// Bytes that wait to be read before nothing more is taken. The peer has to send it again later, as if it was
+/// lost. One more message always fits.
+const MAX_UNREAD_BYTES: usize = 2 * 1024 * 1024;
+/// How long a peer may send more than is read, in milliseconds.
+const UNREAD_PATIENCE: i64 = 5000;
+/// Charged per unread message on top of its bytes, or tiny ones would cost a peer nothing.
+const MESSAGE_OVERHEAD: usize = 64;
 /// Messages held until the handshake is over.
 const MAX_EARLY_MESSAGES: usize = 128;
 const MAX_EARLY_BYTES: usize = 256 * 1024;
@@ -152,8 +161,13 @@ impl Connection {
     /// The next message, or `None` once the connection is closed and everything was read.
     pub async fn recv(&self) -> Option<Bytes> {
         let message = self.messages.lock().await.recv().await?;
-        self.unread.fetch_sub(message.len(), Ordering::Relaxed);
+        self.unread.fetch_sub(message.len() + MESSAGE_OVERHEAD, Ordering::Relaxed);
         Some(message)
+    }
+
+    /// The bytes that arrived and were not read yet.
+    pub fn unread_bytes(&self) -> usize {
+        self.unread.load(Ordering::Relaxed)
     }
 
     /// Tells the peer, and waits until the connection is closed.
@@ -225,6 +239,8 @@ pub(crate) struct Runner {
     unsent: Arc<Unsent>,
     messages: mpsc::Sender<Bytes>,
     unread: Arc<AtomicUsize>,
+    /// Since when nothing is taken, because too much is unread
+    refuses_since: Option<i64>,
     ping: Arc<AtomicI64>,
 }
 
@@ -305,6 +321,7 @@ pub(crate) fn server(accepted: Accepted) -> Runner {
         unsent: connection.unsent.clone(),
         messages,
         unread: connection.unread.clone(),
+        refuses_since: None,
         ping: connection.ping.clone(),
         end: End { reason: None, closed, on_end: Some(on_end) },
         phase: Phase::ServerHandshake { guid, since: now, early: Vec::new(), accept: Some((connection, accept)) },
@@ -324,6 +341,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
         unsent: connection.unsent.clone(),
         messages,
         unread: connection.unread.clone(),
+        refuses_since: None,
         ping: connection.ping.clone(),
         end: End { reason: None, closed, on_end: None },
     };
@@ -348,12 +366,13 @@ impl Runner {
         while self.session.closed().is_none() {
             tokio::select! {
                 datagram = self.datagrams.next(&self.socket, self.peer) => match datagram {
-                    Some(datagram) => {
+                    Some(datagram) if self.has_room(now()) || is_acknowledgement(&datagram) => {
                         if let Err(error) = self.session.receive(now(), datagram) {
                             debug!("Closing a RakNet connection that sent something broken: {error}");
                         }
                         self.handle_messages();
                     }
+                    Some(_) => {}
                     None => self.session.disconnect(now(), DisconnectReason::ShuttingDown),
                 },
                 command = self.commands.recv() => match command {
@@ -394,6 +413,18 @@ impl Runner {
         }
     }
 
+    /// Whether what the peer sends now can be taken. Ends the session if that isn't so for too long.
+    fn has_room(&mut self, now: i64) -> bool {
+        if self.unread.load(Ordering::Relaxed) <= MAX_UNREAD_BYTES {
+            self.refuses_since = None;
+            return true;
+        }
+        if now - *self.refuses_since.get_or_insert(now) >= UNREAD_PATIENCE {
+            self.session.disconnect(now, DisconnectReason::QueueTooLong);
+        }
+        false
+    }
+
     fn check_handshake(&mut self, now: i64) {
         if let Phase::ServerHandshake { since, .. } = self.phase {
             if now - since >= SESSION_TIMEOUT.as_millis() as i64 {
@@ -420,7 +451,7 @@ impl Runner {
     }
 
     fn deliver(&mut self, message: Bytes) -> Result<(), Malformed> {
-        let size = message.len();
+        let size = message.len() + MESSAGE_OVERHEAD;
         let unread = self.unread.fetch_add(size, Ordering::Relaxed) + size;
         // Sending fails without a reader too, but then the connection was dropped, which ends it as well
         if unread > MAX_QUEUED_BYTES || matches!(self.messages.try_send(message), Err(TrySendError::Full(_))) {
@@ -539,6 +570,11 @@ impl Datagrams {
     }
 }
 
+/// Whether it only tells what arrived, which has to be known even if nothing more is taken.
+fn is_acknowledgement(datagram: &[u8]) -> bool {
+    datagram.first().is_some_and(|flags| flags & FLAG_VALID != 0 && flags & (FLAG_ACK | FLAG_NACK) != 0)
+}
+
 fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
     let (loopback, unspecified): (IpAddr, IpAddr) = match remote {
         IpAddr::V4(_) => (Ipv4Addr::LOCALHOST.into(), Ipv4Addr::UNSPECIFIED.into()),
@@ -557,7 +593,7 @@ mod tests {
     async fn only_so_many_bytes_wait_to_be_read() {
         let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
         let (connection, mut runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
-        let message = Bytes::from(vec![0xfe; MAX_QUEUED_BYTES / 4]);
+        let message = Bytes::from(vec![0xfe; MAX_QUEUED_BYTES / 4 - MESSAGE_OVERHEAD]);
         for _ in 0..4 {
             runner.deliver(message.clone()).unwrap();
         }

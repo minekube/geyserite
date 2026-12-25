@@ -1438,6 +1438,15 @@ pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
     write_nbt_payload(buf, value);
 }
 
+/// What a tag is called, for errors. The tag itself could be many megabytes long.
+pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
+    const NAMES: [&str; 13] = [
+        "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
+        "a compound", "an int array", "a long array",
+    ];
+    NAMES[usize::from(nbt_type(value))]
+}
+
 fn nbt_type(value: &nbtx::Value) -> u8 {
     match value {
         nbtx::Value::Byte(_) => 1,

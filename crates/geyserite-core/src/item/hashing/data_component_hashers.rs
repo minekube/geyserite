@@ -15,6 +15,7 @@ use super::encoder::{hash_list, hash_map, int_array, key, unit, HashCode, Minecr
 use super::map_hasher::MapHasher;
 use super::registry_hasher::*;
 use crate::inventory::item_stack::GeyserItemStack;
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Components that only exist while an item is sent, never when it's saved or hashed
@@ -42,8 +43,9 @@ pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> 
             Some(hash) => hashed.added_components.push((component as i32, hash.0)),
             // The server sends the slot again because the component is missing
             None => tracing::error!(
-                "Failed to hash item data component {} with value {value:?}",
-                component.key()
+                "Failed to hash item data component {} with value {}",
+                component.key(),
+                brief(format_args!("{value:?}"))
             ),
         }
     }
