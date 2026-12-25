@@ -170,7 +170,7 @@ impl SendQueue {
             packet.len()
         );
         rakrs_debug!("Write is now processing packet");
-        let reliable = if packet.len() > (self.mtu_size + RAKNET_HEADER_FRAME_OVERHEAD) as usize {
+        let reliable = if packet.len() > (self.mtu_size - RAKNET_HEADER_FRAME_OVERHEAD) as usize {
             Reliability::ReliableOrd
         } else {
             reliability
@@ -196,7 +196,7 @@ impl SendQueue {
 
         // do another integrity check
         // this is to check to see if we really need to split this packet.
-        if packet.len() > (self.mtu_size + RAKNET_HEADER_FRAME_OVERHEAD) as usize {
+        if packet.len() > (self.mtu_size - RAKNET_HEADER_FRAME_OVERHEAD) as usize {
             // we need to split this packet!
             // pass the buffer to the fragment queue.
 

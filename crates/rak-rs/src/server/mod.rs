@@ -52,9 +52,12 @@ use crate::util::to_address_token;
 
 pub(crate) type Session = (ConnMeta, Sender<Vec<u8>>, Arc<RwLock<SendQueue>>);
 
-/// The largest MTU size this listener will accept from a client's
-/// `OpenConnectRequest`. Requests above this are clamped down to it.
-const MAX_ACCEPTED_MTU_SIZE: u16 = 2048;
+/// The MTU sizes RakNet itself works with. A listener can lower the upper one.
+const MIN_MTU_SIZE: u16 = 576;
+const MAX_MTU_SIZE: u16 = 1400;
+
+/// Makes the MOTD for a ping of the given address.
+pub type MotdSource = Arc<dyn Fn(SocketAddr) -> Motd + Send + Sync>;
 
 /// This is a helper enum that allows you to pass in a `SocketAddr` or a `&str` to the `Listener::bind` function.
 /// This is useful for when you want to bind to a specific address, but you don't want to parse it yourself.
@@ -225,6 +228,10 @@ pub struct Listener {
     /// the default MOTD to send to the client. You can change this later by setting
     /// a motd in the `Conn` struct.
     pub motd: Motd,
+    /// Asked for the MOTD on every ping, instead of sending [`Self::motd`].
+    pub motd_source: Option<MotdSource>,
+    /// The largest MTU size offered to a client.
+    pub max_mtu_size: u16,
     /// A server Id, passed in unconnected pong.
     pub id: u64,
     // RakNet "cookie" handshake (an optional anti-spoofing/anti-amplification
@@ -351,6 +358,8 @@ impl Listener {
             id: server_id,
             versions: &[10, 11],
             motd,
+            motd_source: None,
+            max_mtu_size: MAX_MTU_SIZE,
             send_comm,
             recv_comm,
             // send_evnt,
@@ -364,6 +373,14 @@ impl Listener {
         };
 
         return Ok(listener);
+    }
+
+    /// The address this listener is bound to.
+    pub fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        match &self.sock {
+            Some(sock) => sock.local_addr(),
+            None => Err(std::io::ErrorKind::NotConnected.into()),
+        }
     }
 
     /// This method is required to be called before the server can begin listening to connections.
@@ -392,7 +409,11 @@ impl Listener {
         // let send_evt = self.send_evnt.clone();
         let server_id = self.id.clone();
         #[cfg(feature = "mcpe")]
-        let default_motd = self.motd.clone();
+        let motd_source = self.motd_source.clone().unwrap_or_else(|| {
+            let motd = self.motd.clone();
+            Arc::new(move |_| motd.clone())
+        });
+        let max_mtu_size = self.max_mtu_size;
         let connections = self.connections.clone();
         let closer = self.closed.clone();
         let connections2 = self.connections.clone();
@@ -410,8 +431,6 @@ impl Listener {
         task::spawn(async move {
             // We allocate here to prevent constant allocation of this array
             let mut buf: [u8; 2048] = [0; 2048];
-            #[cfg(feature = "mcpe")]
-            let motd_default = default_motd.clone();
             loop {
                 let length: usize;
                 let origin: SocketAddr;
@@ -442,48 +461,14 @@ impl Listener {
                             // The reason for this is because we don't wish for the user to be able to disrupt
                             // raknet protocol, and handshaking.
                             match pk {
-                                OfflinePacket::UnconnectedPing(_) => {
-                                    // let (resp_tx, resp_rx) =
-                                    //     oneshot::channel::<ServerEventResponse>();
-                                    #[cfg(feature = "mcpe")]
-                                    let motd: Motd = motd_default.clone();
-
-                                    // if let Err(e) = send_evt.try_send((
-                                    //         ServerEvent::RefreshMotdRequest(origin, motd.clone()),
-                                    //         // resp_tx,
-                                    //     ))
-                                    // {
-                                    //     match e {
-                                    //         TrySendError::Full(_) => {
-                                    //             rakrs_debug!(true, "[{}] Event dispatcher is full! Dropping request.", to_address_token(origin));
-                                    //         }
-                                    //         TrySendError::Closed(_) => {
-                                    //             rakrs_debug!(true, "[{}] Event dispatcher is closed! Dropping request.", to_address_token(origin));
-                                    //         }
-                                    //     }
-                                    // }
-
-                                    // if let Ok(res) = resp_rx.await {
-                                    //     // get the motd from the server event otherwise use defaults.
-                                    //     // if let Ok(res) = res {
-                                    //         match res {
-                                    //             ServerEventResponse::RefreshMotd(m) => {
-                                    //                 motd = m;
-                                    //             }
-                                    //             _ => {
-                                    //                 rakrs_debug!(true, "[{}] Response to ServerEvent::RefreshMotdRequest is invalid!", to_address_token(origin));
-                                    //             }
-                                    //         }
-                                    //     // };
-                                    // }
-
+                                OfflinePacket::UnconnectedPing(ping) => {
                                     // unconnected pong signature is different if MCPE is specified.
                                     let resp = UnconnectedPong {
-                                        timestamp: current_epoch(),
+                                        timestamp: ping.timestamp,
                                         server_id,
                                         magic: Magic::new(),
                                         #[cfg(feature = "mcpe")]
-                                        motd,
+                                        motd: motd_source(origin),
                                     };
 
                                     send_packet_to_socket(&socket, resp.into(), origin).await;
@@ -510,16 +495,8 @@ impl Listener {
                                         pk.mtu_size
                                     );
 
-                                    if pk.mtu_size > MAX_ACCEPTED_MTU_SIZE {
-                                        rakrs_debug!(
-                                            true,
-                                            "[{}] Client requested Mtu Size: {} which is larger than the maximum allowed size of {}",
-                                            to_address_token(*&origin),
-                                            pk.mtu_size,
-                                            MAX_ACCEPTED_MTU_SIZE
-                                        );
-                                        pk.mtu_size = MAX_ACCEPTED_MTU_SIZE;
-                                    }
+                                    // Not clamp(), which panics if a config sets the upper one too low
+                                    pk.mtu_size = pk.mtu_size.min(max_mtu_size).max(MIN_MTU_SIZE);
 
                                     let resp = OpenConnectReply {
                                         server_id,
@@ -530,17 +507,13 @@ impl Listener {
                                         // protocol layer above RakNet, not through this flag.
                                         security: false,
                                         magic: Magic::new(),
-                                        // Echoes the client's requested (and clamped) MTU size rather
-                                        // than a server-configured preference. Deferred: no driving use
-                                        // case yet for a server that wants a different MTU than what the
-                                        // client asks for, and `Listener` has no builder/config surface
-                                        // to hang a new option off without a concrete requirement.
                                         mtu_size: pk.mtu_size,
                                     };
                                     send_packet_to_socket(&socket, resp.into(), origin).await;
                                     continue;
                                 }
-                                OfflinePacket::SessionInfoRequest(pk) => {
+                                OfflinePacket::SessionInfoRequest(mut pk) => {
+                                    pk.mtu_size = pk.mtu_size.min(max_mtu_size).max(MIN_MTU_SIZE);
                                     let resp = SessionInfoReply {
                                         server_id,
                                         client_address: origin,

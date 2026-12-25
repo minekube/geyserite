@@ -42,7 +42,7 @@ const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) struct Signaling {
     answerer: Answerer,
     trust: Arc<dyn TokenTrust>,
-    status: Box<dyn Fn() -> ServerStatus + Send + Sync>,
+    status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
     pending_joins: Semaphore,
     /// Open connections by address. A single peer could otherwise hold as many as the host has.
     connections: Mutex<HashMap<IpAddr, usize>>,
@@ -72,7 +72,7 @@ impl Signaling {
     pub fn new(
         answerer: Answerer,
         trust: Arc<dyn TokenTrust>,
-        status: Box<dyn Fn() -> ServerStatus + Send + Sync>,
+        status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
     ) -> Self {
         Self {
             answerer,
@@ -143,7 +143,7 @@ impl Signaling {
             if request.method() != Method::GET {
                 return refusal(StatusCode::METHOD_NOT_ALLOWED);
             }
-            return with_body((self.status)().to_json(), "application/json");
+            return with_body((self.status)(client).to_json(), "application/json");
         }
         let Some(network_id) = path.strip_prefix("/v1/join/") else {
             return refusal(StatusCode::NOT_FOUND);
@@ -278,7 +278,7 @@ mod tests {
             advertised_addresses: Vec::new(),
             identity: OperatorIdentity::generate("Test"),
             trust: Arc::new(AnyToken),
-            status: Box::new(|| ServerStatus {
+            status: Box::new(|_| ServerStatus {
                 motd: "Hello".to_owned(),
                 sub_motd: "There".to_owned(),
                 protocol: 1,

@@ -1,6 +1,7 @@
 //! Server listener for accepting Bedrock client connections
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use rak_rs::mcpe::motd::{Gamemode, Motd};
 use rak_rs::Listener as RakListener;
@@ -8,6 +9,7 @@ use tracing::{debug, info};
 
 use super::connection::Connection;
 use super::error::ConnectionError;
+use super::nethernet::ServerStatus;
 
 /// Server listener that accepts incoming Bedrock connections
 ///
@@ -47,44 +49,37 @@ impl Listener {
         })
     }
 
-    /// Create a new listener with Minecraft-specific MOTD settings
-    ///
-    /// This is the preferred method for creating a Bedrock server listener.
+    /// Creates a listener for Minecraft. `status` is asked for every ping with the address it came
+    /// from. `broadcast_port` is the port clients are told to join, which port forwarding can change.
     pub async fn new_raknet(
-        motd1: String,
-        motd2: String,
-        version_name: String,
-        protocol_version: i32,
-        max_players: u32,
-        player_count: u32,
         address: SocketAddr,
-        nintendo_limited: bool,
+        max_mtu: u16,
+        broadcast_port: u16,
+        status: impl Fn(SocketAddr) -> ServerStatus + Send + Sync + 'static,
     ) -> Result<Self, ConnectionError> {
-        info!("Creating Bedrock listener on {} with MOTD: {}", address, motd1);
-
-        let mut listener = RakListener::bind(address).await?;
-
-        // Configure MOTD for Minecraft using rak-rs Motd struct
-        // All fields match the standard Bedrock MOTD format
-        let motd = Motd {
-            edition: "MCPE".to_string(),
-            name: motd1,
-            sub_name: motd2,
-            protocol: protocol_version as u16,
-            version: version_name,
-            player_count,
-            player_max: max_players,
-            gamemode: Gamemode::Survival,
-            server_guid: rand::random::<u64>(),
-            port: Some(address.port().to_string()),
-            ipv6_port: Some(address.port().to_string()),
-            nintendo_limited: Some(nintendo_limited),
-        };
-
-        listener.motd = motd;
-
+        let mut inner = RakListener::bind(address).await?;
+        let server_guid = inner.id;
+        inner.max_mtu_size = max_mtu;
+        inner.motd_source = Some(Arc::new(move |client| {
+            let status = status(client);
+            Motd {
+                edition: "MCPE".to_owned(),
+                name: status.motd,
+                sub_name: status.sub_motd,
+                protocol: status.protocol as u16,
+                version: status.version,
+                player_count: status.players,
+                player_max: status.max_players,
+                // Can only be Survival or Creative as of 1.16.210.59
+                gamemode: Gamemode::Survival,
+                server_guid,
+                port: Some(broadcast_port.to_string()),
+                ipv6_port: Some(broadcast_port.to_string()),
+                nintendo_limited: Some(false),
+            }
+        }));
         Ok(Self {
-            inner: listener,
+            inner,
             address,
             started: false,
         })
@@ -140,15 +135,43 @@ impl Listener {
     pub fn is_started(&self) -> bool {
         self.started
     }
+}
 
-    /// Update the MOTD player count
-    pub fn set_player_count(&mut self, count: u32) {
-        self.inner.motd.player_count = count;
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    /// Update the MOTD
-    pub fn set_motd(&mut self, motd1: &str, motd2: &str) {
-        self.inner.motd.name = motd1.to_string();
-        self.inner.motd.sub_name = motd2.to_string();
+    #[tokio::test]
+    async fn answers_every_ping_with_the_current_status() {
+        let mut listener = Listener::new_raknet("127.0.0.1:0".parse().unwrap(), 1200, 19133, |client| ServerStatus {
+            motd: format!("for {}", client.port()),
+            sub_motd: "Geyser".to_owned(),
+            protocol: 975,
+            version: "1.26.30".to_owned(),
+            players: 1,
+            max_players: 2,
+            self_signed_auth: false,
+        })
+        .await
+        .unwrap();
+        listener.start().await.unwrap();
+        let server = listener.inner.local_addr().unwrap();
+        let guid = listener.inner.id;
+
+        let mut ping = vec![0x01];
+        ping.extend(1234u64.to_be_bytes());
+        ping.extend([0, 255, 255, 0, 254, 254, 254, 254, 253, 253, 253, 253, 18, 52, 86, 120]);
+        ping.extend(7u64.to_be_bytes());
+        for _ in 0..2 {
+            let client = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            client.send_to(&ping, server).await.unwrap();
+            let mut pong = [0; 512];
+            let length = client.recv(&mut pong).await.unwrap();
+            assert_eq!(pong[0], 0x1c);
+            assert_eq!(pong[1..9], 1234u64.to_be_bytes());
+            let motd = std::str::from_utf8(&pong[35..length]).unwrap();
+            let port = client.local_addr().unwrap().port();
+            assert_eq!(motd, format!("MCPE;for {port};975;1.26.30;1;2;{guid};Geyser;Survival;1;19133;19133;"));
+        }
     }
 }

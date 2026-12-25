@@ -40,7 +40,7 @@ pub struct NetherNetConfig {
     /// Whose tokens may join.
     pub trust: Arc<dyn TokenTrust>,
     /// Answers a ping.
-    pub status: Box<dyn Fn() -> ServerStatus + Send + Sync>,
+    pub status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
     /// Told about each client that got an answer and never got connected.
     pub on_join_failed: Box<dyn Fn(JoinFailure) + Send + Sync>,
 }

@@ -127,7 +127,9 @@ impl Motd {
             props.push(ipv6_port.clone());
         }
 
-        props.join(";").into()
+        // Minecraft's own servers end it with a separator too
+        props.push(String::new());
+        props.join(";")
     }
 }
 
@@ -238,130 +240,6 @@ impl Reader<Motd> for Motd {
             ipv6_port,
         })
     }
-    // fn read(buf: &mut ByteReader) -> Result<Motd, std::io::Error> {
-    //     let str_len = buf.read_u16()?;
-    //     let mut str_buf = vec![0; str_len as usize];
-
-    //     buf.read(&mut str_buf)?;
-
-    //     let motd = String::from_utf8(str_buf).unwrap();
-
-    //     let parts = motd
-    //         .split(";")
-    //         .map(|c| c.to_string())
-    //         .collect::<Vec<String>>();
-
-    //     let edition = parts
-    //         .get(0)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd edition",
-    //         ))?
-    //         .clone();
-
-    //     let name = parts
-    //         .get(1)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd name",
-    //         ))?
-    //         .clone();
-
-    //     let protocol = parts
-    //         .get(2)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd protocol",
-    //         ))?
-    //         .clone();
-
-    //     let version = parts
-    //         .get(3)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd version",
-    //         ))?
-    //         .clone();
-
-    //     let player_count = parts
-    //         .get(4)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd player count",
-    //         ))?
-    //         .clone();
-
-    //     let player_max = parts
-    //         .get(5)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd player max",
-    //         ))?
-    //         .clone();
-
-    //     let server_guid = parts
-    //         .get(6)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd server guid",
-    //         ))?
-    //         .clone();
-
-    //     let sub_name = parts
-    //         .get(7)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd sub name",
-    //         ))?
-    //         .clone();
-
-    //     let gamemode = parts
-    //         .get(8)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd gamemode",
-    //         ))?
-    //         .clone();
-
-    //     let nintendo_limited = parts
-    //         .get(9)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd nintendo limited",
-    //         ))?
-    //         .clone();
-
-    //     let port = parts
-    //         .get(10)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd port",
-    //         ))?
-    //         .clone();
-
-    //     let ipv6_port = parts
-    //         .get(11)
-    //         .ok_or(std::io::Error::new(
-    //             std::io::ErrorKind::InvalidData,
-    //             "Invalid motd ipv6 port",
-    //         ))?
-    //         .clone();
-
-    //     Ok(Motd {
-    //         edition,
-    //         name,
-    //         protocol: protocol.as_str().parse().unwrap(),
-    //         version,
-    //         player_count: player_count.parse().unwrap(),
-    //         player_max: player_max.parse().unwrap(),
-    //         server_guid: server_guid.parse().unwrap(),
-    //         sub_name,
-    //         gamemode: Gamemode::from_str(&gamemode).unwrap_or(Gamemode::Survival),
-    //         nintendo_limited: if nintendo_limited == "0" { true } else { false },
-    //         port,
-    //         ipv6_port,
-    //     })
-    // }
 }
 
 impl Writer for Motd {
