@@ -131,6 +131,8 @@ impl Default for BedrockBlock {
 pub struct BlockMappings {
     /// The runtime ID of every Java block state
     pub java_to_bedrock: Vec<i32>,
+    /// The runtime IDs that Bedrock itself has for the Java block states that custom blocks replace
+    pub replaced_vanilla_ids: HashMap<i32, i32>,
     /// The whole Bedrock palette, the index is the runtime ID
     pub bedrock_blocks: Vec<BedrockBlock>,
     pub bedrock_air: BedrockBlock,
@@ -168,6 +170,13 @@ impl BlockMappings {
         self.bedrock_blocks
             .get(self.get_bedrock_block_id(java_id) as usize)
             .unwrap_or(&self.bedrock_air)
+    }
+
+    /// The runtime ID of a Java block state if no custom block replaced it
+    ///
+    /// Ported from: `BlockMappings.getVanillaBedrockBlock`
+    pub fn get_vanilla_bedrock_block_id(&self, java_id: i32) -> i32 {
+        self.replaced_vanilla_ids.get(&java_id).copied().unwrap_or_else(|| self.get_bedrock_block_id(java_id))
     }
 
     /// The empty item frame that looks into a direction, as Java numbers them

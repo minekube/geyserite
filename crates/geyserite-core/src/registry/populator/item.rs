@@ -353,7 +353,8 @@ impl ItemMappingsBuilder {
         let last = entry.last_block_runtime_id.max(first);
         let mut required: Option<Vec<(String, BedrockBlockStateValue)>> = None;
         for id in first..=last {
-            let block = blocks.get_bedrock_block(id);
+            let id = blocks.get_vanilla_bedrock_block_id(id);
+            let block = blocks.bedrock_blocks.get(id as usize).unwrap_or(&blocks.bedrock_air);
             if block.identifier != *name {
                 continue;
             }
