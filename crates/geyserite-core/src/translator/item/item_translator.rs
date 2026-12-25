@@ -837,7 +837,7 @@ fn attribute_lore(
     let mut result = Vec::new();
     for (index, (_, slot_name)) in SLOTS.iter().enumerate() {
         let Some(entries) = by_slot.get(&index) else { continue };
-        result.push(convert_message(&format!(r#"{{"color":"gray","extra":[{{"text":"\\n"}},{{"translate":"item.modifiers.{slot_name}"}}],"text":""}}"#), locale));
+        result.push(convert_message(&format!(r#"{{"color":"gray","extra":[{{"text":"\n"}},{{"translate":"item.modifiers.{slot_name}"}}],"text":""}}"#), locale));
         result.extend(entries.iter().cloned());
     }
     result
@@ -1181,6 +1181,39 @@ mod tests {
         let own_style = override_line(r#"{"text":"a","italic":true}"#);
         assert_eq!((&own_style["italic"], &own_style["color"]), (&true.into(), &"white".into()));
         assert_eq!(override_line("a")["italic"], false);
+    }
+
+    #[tokio::test]
+    async fn attributes_are_listed_below_the_slot_they_count_for() {
+        use geyserite_protocol_java::data::{
+            AttributeModifierDisplay, AttributeModifierOperation, AttributeType, EquipmentSlotGroup,
+            ItemAttributeModifierEntry, ItemAttributeModifiers,
+        };
+        let modifier = |attribute: AttributeType, id: &str, amount, slot| ItemAttributeModifierEntry {
+            attribute: attribute as i32,
+            id: id.to_string(),
+            amount,
+            operation: AttributeModifierOperation::Add,
+            slot,
+            display: AttributeModifierDisplay::Default,
+        };
+        let modifiers = ItemAttributeModifiers {
+            modifiers: vec![
+                modifier(AttributeType::Armor, "armor", 3.0, EquipmentSlotGroup::Head),
+                modifier(AttributeType::AttackDamage, "minecraft:base_attack_damage", 6.0, EquipmentSlotGroup::MainHand),
+            ],
+        };
+        // An unknown language shows the keys
+        let lore = attribute_lore(&GeyserSession::for_test().await, &modifiers, "none");
+        assert_eq!(
+            lore,
+            [
+                "§r§7\n§7item.modifiers.mainhand",
+                "§r§27 attribute.name.attack_damage",
+                "§r§7\n§7item.modifiers.head",
+                "§r§9+3 attribute.name.armor",
+            ]
+        );
     }
 
     #[test]
