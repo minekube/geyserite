@@ -38,7 +38,8 @@ async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
     let config = std::env::args_os().nth(1).map_or_else(|| PathBuf::from("config.yml"), PathBuf::from);
     let bootstrap = Bootstrap { config };
-    GeyserLocale::init(&bootstrap.config_folder().join("languages"));
+    let folder = bootstrap.config_folder();
+    GeyserLocale::init(&folder.join("languages"), Some(&folder));
 
     let config = bootstrap.load_config()?;
     let geyser = Geyser::load(Box::new(bootstrap), config);
