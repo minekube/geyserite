@@ -1,13 +1,14 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10] [--apart | --groups] [--allocations] [--profile]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
-//! the ones of the clients through a socket, compressed and encrypted. Only the login is left out,
-//! which is why the sessions are created here.
+//! the ones of the clients through a socket, compressed and encrypted. The sessions are created here,
+//! because only the check of who the player is is left out.
 
 mod heap;
+mod login;
 mod peer;
 mod profiling;
 mod traffic;
@@ -21,6 +22,7 @@ use bedrock_protocol_rs::network::{Connection, Listener, ListenerConfig, RakNetC
 use bedrock_protocol_rs::packet::{PlayerAuthInputPacket, VersionedPacket};
 use bytes::Bytes;
 use geyserite_core::config::GeyserConfig;
+use geyserite_core::network::downstream::DownstreamReader;
 use geyserite_core::network::java_handler::JavaPacketHandler;
 use geyserite_core::network::{DownstreamSession, PacketHandler, DEFAULT_BEDROCK_PROTOCOL};
 use geyserite_core::session::GeyserSession;
@@ -34,12 +36,12 @@ use peer::Peers;
 static HEAP: heap::CountingAllocator = heap::CountingAllocator;
 
 const TICK: Duration = Duration::from_millis(50);
-/// 17 x 17 chunks, as with a view distance of 8
-const VIEW_DISTANCE: i32 = 8;
 
 struct Options {
     sessions: usize,
     mobs: i32,
+    /// How many recipes the players know
+    recipes: i32,
     seconds: u64,
     /// Whether everyone gets in and out of boats and stands on pistons
     stress: bool,
@@ -52,6 +54,10 @@ struct Options {
     allocations: bool,
     /// Whether to show what the processor does while everyone plays
     profile: bool,
+    /// Whether to show who has the memory of the players at the end
+    owners: bool,
+    /// How many chunks the players see in every direction
+    view_distance: i32,
 }
 
 impl Options {
@@ -64,11 +70,14 @@ impl Options {
         Self {
             sessions: number("--sessions", 10) as usize,
             mobs: number("--mobs", 120) as i32,
+            recipes: number("--recipes", 300) as i32,
             seconds: number("--seconds", 10),
             stress: args.iter().any(|arg| arg == "--stress"),
             apart: args.iter().any(|arg| arg == "--apart"),
             groups: args.iter().any(|arg| arg == "--groups"),
             allocations: args.iter().any(|arg| arg == "--allocations"),
+            owners: args.iter().any(|arg| arg == "--owners"),
+            view_distance: number("--view", 8) as i32,
             profile: args.iter().any(|arg| arg == "--profile"),
         }
     }
@@ -116,29 +125,30 @@ async fn run(options: Options) {
     Geyser::instance().start().await.expect("Geyser starts");
     println!("startup                         {:>10.0} ms", millis(started.elapsed()));
     settle().await;
-    let idle = heap::usage();
-    println!("idle: {idle}");
+    println!("idle: {}", heap::usage());
 
     let mut listener = listen().await;
     let peers = Peers::start(listener.address().port());
+    // What is only created once doesn't count for the players
+    let first = Player::connect(&mut listener, &peers, options.sessions, &options).await;
+    costs(&first, &options).await;
+    input_cost(&first).await;
+    first.session.chunk_cache().write().clear();
+    settle().await;
+    let idle = heap::usage();
+    println!("with the player of the measurements: {idle}");
+    heap::OWNERS.store(options.owners, Ordering::Relaxed);
+
+    let start = heap::usage();
     let mut players = Vec::new();
-    for _ in 0..options.sessions {
-        peers.connect();
-        let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
-        let start = Instant::now();
-        players.push(Player::join(connection, &peers).await);
-        if players.len() <= 2 {
-            println!("join of player {}                {:>10.1} ms", players.len(), millis(start.elapsed()));
-        }
+    for index in 0..options.sessions {
+        players.push(Player::connect(&mut listener, &peers, index, &options).await);
     }
+    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu - start.cpu) / options.sessions as f64);
     settle().await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
 
-    costs(&players[0], &options).await;
-    input_cost(&players[0]).await;
-    // The first player already has the world from the measurements
     let start = heap::usage();
     let mut world = (i32::MIN, Vec::new());
     let mut generating = Duration::ZERO;
@@ -146,7 +156,7 @@ async fn run(options: Options) {
         let first_chunk = options.first_chunk(index);
         if world.0 != first_chunk {
             let start = heap::usage();
-            world = (first_chunk, traffic::join(first_chunk, VIEW_DISTANCE, options.mobs));
+            world = (first_chunk, traffic::join(first_chunk, options.view_distance, options.mobs));
             generating += heap::usage().cpu - start.cpu;
         }
         world.1.iter().for_each(|packet| player.receive(packet.clone()));
@@ -165,11 +175,16 @@ async fn run(options: Options) {
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
     println!("end: {end}");
+    let resident = (end.resident as f64 - idle.resident as f64) / 1024.0 / options.sessions as f64;
+    println!("per session, after playing      {resident:>10.0} KiB process");
 
     for player in &players {
         player.session.chunk_cache().write().clear();
     }
     let without = heap::usage();
+    if options.owners {
+        heap::print_owners(options.sessions);
+    }
     println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
     println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 }
@@ -198,11 +213,20 @@ fn config() -> GeyserConfig {
 struct Player {
     session: Arc<GeyserSession>,
     java: Arc<JavaPacketHandler>,
+    /// Nobody reads from it, but every session has one
+    _reader: Arc<DownstreamReader>,
 }
 
 impl Player {
+    async fn connect(listener: &mut Listener, peers: &Peers, index: usize, options: &Options) -> Self {
+        peers.connect();
+        let connection = listener.accept().await.expect("the client connects");
+        peer::secure(&connection).await;
+        Self::join(connection, peers, index, options).await
+    }
+
     /// Everything from the first packet until the client may load the world
-    async fn join(connection: Connection, peers: &Peers) -> Self {
+    async fn join(connection: Connection, peers: &Peers, index: usize, options: &Options) -> Self {
         let geyser = Geyser::instance();
         let translators = geyser.inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators));
@@ -211,13 +235,16 @@ impl Player {
         geyser.session_manager().add_pending_session(session.clone());
         tokio::spawn(receive(session.clone()));
 
-        let (downstream, _) = DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
-        session.set_downstream(downstream);
+        let (downstream, mut reader) = DownstreamSession::connect(peers.java_address(), None).await.expect("a Java server");
+        session.set_downstream(downstream.clone());
         session.set_logged_in(true);
-        session.connect();
-        session.set_spawned(true);
+        login::log_in(&session, downstream, &mut reader, index).await;
         session.update_ticking_state(20.0, false);
-        Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session }
+        let player = Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session, _reader: Arc::new(reader) };
+        login::game(options.recipes).into_iter().for_each(|packet| player.receive(packet));
+        player.session.wait_for_event_loop().await;
+        player.session.set_spawned(true);
+        player
     }
 
     /// A packet of the Java server, which waits for its turn
