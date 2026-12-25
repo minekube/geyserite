@@ -348,9 +348,9 @@ pub(crate) mod tests {
     const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
 
     /// A player who stands on a floor of stone, at 8.5 64 8.5
-    pub(crate) async fn standing_player() -> GeyserSession {
+    pub(crate) async fn standing_player() -> Arc<GeyserSession> {
         crate::registry::Registries::load();
-        let session = GeyserSession::for_test().await;
+        let session = GeyserSession::shared_for_test().await;
         session.set_logged_in(true);
         session.set_spawned(true);
         session.chunk_cache().write().add_empty_chunk(0, 0);
