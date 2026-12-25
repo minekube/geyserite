@@ -1,6 +1,8 @@
 //! Shows where the running binary spends its processor time and its memory.
 //!
 //! The results name functions and count things. They never name players, addresses or tokens.
+//!
+//! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
 mod command;
 mod cpu;

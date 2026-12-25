@@ -208,6 +208,15 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_water_of_a_block_has_no_flags() {
+        let session = session_with_defined_head("d4d4cafe").await;
+        update_block_client_side(&session, AIR, (1, 64, 1));
+        let sent = session.take_sent::<UpdateBlockPacket>();
+        let flags: Vec<_> = sent.iter().map(|packet| (packet.data_layer, packet.flags.len())).collect();
+        assert_eq!(flags, [(0, 2), (1, 0)]);
+    }
+
+    #[tokio::test]
     async fn opening_the_upper_door_opens_the_lower_one() {
         let session = GeyserSession::for_test().await;
         session.chunk_cache().write().add_empty_chunk(0, 0);

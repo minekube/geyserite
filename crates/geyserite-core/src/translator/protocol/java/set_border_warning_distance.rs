@@ -17,6 +17,5 @@ impl PacketTranslator<ClientboundSetBorderWarningDistancePacket> for JavaSetBord
         let world_border = session.world_border();
 
         world_border.set_warning_blocks(packet.warning_blocks);
-        world_border.update();
     }
 }

@@ -451,7 +451,7 @@ pub(crate) mod tests {
         packets.into_iter().map(|packet| packet.metadata.has_flag(EntityFlag::Invisible)).collect()
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_head_can_be_seen_once_it_has_its_skin() {
         let session = session().await;
         let mut cache = cache(-1, 32);

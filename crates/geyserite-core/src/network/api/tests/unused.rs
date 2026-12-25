@@ -1,41 +1,13 @@
 //! What the hooks cost while no extension handles packets, which is always for most servers
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::ProtocolState;
 use tokio::net::TcpListener;
 
 use super::*;
 use crate::network::DownstreamSession;
-
-struct CountingAllocator;
-
-thread_local! {
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-}
-
-// SAFETY: everything is left to the allocator of the system
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let _ = ALLOCATIONS.try_with(|allocations| allocations.set(allocations.get() + 1));
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
-
-fn allocations(code: impl FnOnce()) -> usize {
-    let before = ALLOCATIONS.get();
-    code();
-    ALLOCATIONS.get() - before
-}
+use crate::test_allocator::allocations;
 
 #[tokio::test]
 async fn packets_pass_without_an_allocation_or_a_lock() {
@@ -51,7 +23,7 @@ async fn packets_pass_without_an_allocation_or_a_lock() {
     let all_hooks = || {
         assert!(is_same(&session.before_bedrock_send(data.clone()).unwrap().unwrap()));
         assert!(is_same(&session.bedrock_packet_received(1, data.clone()).unwrap().1));
-        assert!(is_same(&session.before_java_send(RawPacket::new(1, data.clone())).unwrap().unwrap().data));
+        assert!(is_same(&session.before_java_send(ProtocolState::Game, RawPacket::new(1, data.clone())).unwrap().unwrap().data));
         assert!(is_same(&session.java_packet_received(&downstream, RawPacket::new(1, data.clone())).unwrap().data));
     };
     drop(data.clone()); // The first clone of these bytes allocates

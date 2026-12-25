@@ -602,13 +602,13 @@ pub fn can_interact_with_block(
     player_position: crate::entity::Vec3f,
     block_position: (i32, i32, i32),
 ) -> bool {
-    use crate::entity::player::AttributeType;
+    use crate::entity::GeyserAttributeType;
 
     // ViaVersion sends this 1.20.5+ attribute also, so older servers will have correct range
     // checks.
     let block_interaction_range = session
         .player_entity()
-        .attribute_value(AttributeType::BlockInteractionRange) as f64;
+        .attribute_value(GeyserAttributeType::BlockInteractionRange) as f64;
 
     is_within_interaction_range(player_position, block_position, block_interaction_range)
 }

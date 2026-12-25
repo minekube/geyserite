@@ -71,7 +71,7 @@ fn status(
     }
     let (count, max) = match ping.and_then(|ping| ping.players).filter(|_| options.passthrough_player_counts) {
         Some(java) => (java.online, java.max),
-        None => (to_i32(players), to_i32(options.max_players)),
+        None => (i32::try_from(players).unwrap_or(i32::MAX), options.max_players),
     };
 
     let mut event = GeyserBedrockPingEvent::new(address, motd, sub_motd, count, max);
@@ -114,10 +114,6 @@ fn shown(motd: &str) -> String {
     }
 }
 
-fn to_i32(count: impl TryInto<i32>) -> i32 {
-    count.try_into().unwrap_or(i32::MAX)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +143,9 @@ mod tests {
         assert_eq!((status.players, status.max_players), (2, 3));
         assert!(!status.self_signed_auth);
         assert_eq!(query(&config("a", "b"), None, 1).max_players, 2);
+        let mut negative = config("a", "b");
+        negative.motd.max_players = -1;
+        assert_eq!(query(&negative, None, 1).max_players, 2);
     }
 
     #[test]

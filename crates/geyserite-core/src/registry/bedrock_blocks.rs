@@ -342,12 +342,28 @@ impl BlockMappings {
         if let Ok(index) = self.overrides.binary_search_by_key(&java_id, |(java_id, _)| *java_id) {
             return self.overrides[index].1;
         }
-        let vanilla = usize::try_from(java_id).ok().and_then(|java_id| self.java_to_bedrock.get(java_id));
-        vanilla.map_or(self.bedrock_air.runtime_id, |vanilla| self.runtime_id_of(vanilla))
+        self.vanilla_id(java_id).unwrap_or(self.bedrock_air.runtime_id)
     }
 
     pub fn get_bedrock_block(&self, java_id: i32) -> BedrockBlock {
         self.block(self.get_bedrock_block_id(java_id)).unwrap_or(self.bedrock_air)
+    }
+
+    /// The runtime ID of a Java block state if no custom block replaced it
+    ///
+    /// Ported from: `BlockMappings.getVanillaBedrockBlock`
+    pub fn get_vanilla_bedrock_block_id(&self, java_id: i32) -> i32 {
+        self.vanilla_id(java_id).unwrap_or_else(|| self.get_bedrock_block_id(java_id))
+    }
+
+    pub fn get_vanilla_bedrock_block(&self, java_id: i32) -> BedrockBlock {
+        self.block(self.get_vanilla_bedrock_block_id(java_id)).unwrap_or(self.bedrock_air)
+    }
+
+    /// `None` for what isn't a Java block state of vanilla
+    fn vanilla_id(&self, java_id: i32) -> Option<i32> {
+        let vanilla = self.java_to_bedrock.get(usize::try_from(java_id).ok()?)?;
+        Some(self.runtime_id_of(vanilla))
     }
 
     /// The empty item frame that looks into a direction, as Java numbers them. It holds neither a
@@ -391,6 +407,16 @@ impl Default for BlockMappings {
             bedrock_water_id: 0,
             bedrock_moving_block: BedrockBlock::default(),
         }
+    }
+}
+
+#[cfg(test)]
+impl BlockMappings {
+    /// Shows these Java block states as the blocks with these runtime IDs, like custom blocks do
+    pub(crate) fn with_overrides(mut self, overrides: impl IntoIterator<Item = (i32, i32)>) -> Self {
+        self.overrides = overrides.into_iter().collect();
+        self.overrides.sort_unstable();
+        self
     }
 }
 
