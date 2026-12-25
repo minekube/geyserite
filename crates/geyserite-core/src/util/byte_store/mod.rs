@@ -3,16 +3,71 @@
 //! Whoever stores bytes gets a number. That is all they need memory for, no matter how many others
 //! have stored the same.
 //!
+//! In a container with a memory limit, what nobody has read for a while moves to a file without a
+//! name, see [`start_file`].
+//!
 //! No Java counterpart: there every player has a copy.
 
+mod disk;
+mod file;
+mod limit;
+mod space;
 mod table;
+#[cfg(test)]
+mod tests;
 
-use std::sync::{Arc, LazyLock};
+use std::path::Path;
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};
+use tracing::{info, warn};
 
-use table::Table;
+use crate::erosion::off_workers;
+use disk::Disk;
+use file::ByteFile;
+use table::{Found, Table};
+
+/// Turns the file off if it is `false`
+const SWITCH: &str = "GEYSER_MEMORY_FILE";
+/// The part of the container's memory that stored bytes may use before they move to the file
+const MEMORY_SHARE: u64 = 16;
+/// How much larger than the container's memory the file may get
+const FILE_SHARE: u64 = 4;
+
+/// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
+/// the system can move memory to the disk by itself then.
+pub fn start_file(config_folder: &Path) {
+    if std::env::var(SWITCH).is_ok_and(|value| value.eq_ignore_ascii_case("false")) {
+        info!("{SWITCH} is false, so rarely used data stays in memory");
+        return;
+    }
+    let Some(limit) = limit::memory_limit() else { return };
+    let folders = [std::env::temp_dir(), config_folder.to_owned()];
+    let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
+    let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
+    let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
+    let (file, woken) = ByteFile::new(budget, Box::new(open));
+    if STORE.use_file(file, maximum) {
+        let sweeping = std::thread::Builder::new()
+            .name("memory-file".to_owned())
+            .spawn(move || while woken.recv().is_ok() { STORE.sweep() });
+        match sweeping {
+            Ok(_) => info!(
+                "The container has {} MB. Rarely used data moves to a file when it needs more than {} MB",
+                limit >> 20,
+                budget >> 20
+            ),
+            Err(error) => warn!("Rarely used data stays in memory: {error}"),
+        }
+    }
+}
+
+/// How many bytes are in memory, and how long the file is
+pub fn statistics() -> (usize, u32) {
+    let table = STORE.table.lock();
+    (table.loaded_bytes(), table.file_length())
+}
 
 static STORE: LazyLock<ByteStore> = LazyLock::new(ByteStore::default);
 
@@ -37,8 +92,10 @@ impl StoredBytes {
         STORE.table.lock().set_source(self.0, source);
     }
 
-    pub fn read(&self) -> Arc<[u8]> {
-        STORE.table.lock().bytes(self.0)
+    /// `None` if they were in the file, which had something else or nothing at their place. May wait
+    /// for the disk, but nobody else waits with it.
+    pub fn read(&self) -> Option<Arc<[u8]>> {
+        STORE.read(self.0)
     }
 
     /// No other bytes have this number as long as these have an owner
@@ -95,6 +152,7 @@ fn sha256(parts: &[&[u8]]) -> [u64; 4] {
 #[derive(Default)]
 struct ByteStore {
     table: Mutex<Table>,
+    file: OnceLock<ByteFile>,
 }
 
 impl ByteStore {
@@ -104,40 +162,65 @@ impl ByteStore {
             return number;
         }
         let bytes = bytes.into();
-        self.table.lock().add(content, bytes)
+        let mut table = self.table.lock();
+        let number = table.add(content, bytes);
+        self.wake_file(table.has_work());
+        number
+    }
+
+    fn read(&self, number: u32) -> Option<Arc<[u8]>> {
+        // Not in the match, or the table would be locked for as long as the disk needs
+        let found = self.table.lock().read(number);
+        let (place, content) = match found {
+            Found::Loaded(bytes) => return Some(bytes),
+            Found::Lost => return None,
+            Found::InFile(place, content) => (place, content),
+        };
+        // As long as the bytes have an owner, nothing else gets their place
+        let file = self.file.get()?;
+        match off_workers(|| file.read(place, content)) {
+            Ok(bytes) => {
+                let mut table = self.table.lock();
+                table.load(number, bytes.clone());
+                self.wake_file(table.has_work());
+                Some(bytes)
+            }
+            Err(error) => {
+                self.table.lock().lose(number);
+                file.fail(&format!("could not read: {error}"));
+                None
+            }
+        }
+    }
+
+    /// Returns whether there is no other file yet
+    fn use_file(&self, file: ByteFile, maximum_length: u32) -> bool {
+        let budget = file.budget();
+        let is_new = self.file.set(file).is_ok();
+        if is_new {
+            self.table.lock().use_file(budget, maximum_length);
+        }
+        is_new
+    }
+
+    fn sweep(&self) {
+        if let Some(file) = self.file.get() {
+            file.sweep(&self.table);
+        }
+    }
+
+    fn wake_file(&self, has_work: bool) {
+        if let Some(file) = self.file.get().filter(|file| has_work && !file.has_failed()) {
+            file.wake();
+        }
     }
 
     fn remove_owner(&self, number: u32) {
-        let unused = self.table.lock().remove_owner(number);
+        let mut table = self.table.lock();
+        let unused = table.remove_owner(number);
+        self.wake_file(table.has_work());
+        drop(table);
+        // Without the lock
         drop(unused);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_same_bytes_have_the_same_number() {
-        let one = StoredBytes::new(b"the same bytes");
-        let other = StoredBytes::new(b"the same bytes");
-        assert_eq!(one, other);
-        assert_ne!(one, StoredBytes::new(b"other bytes"));
-        drop(one);
-        assert_eq!(&*other.read(), b"the same bytes");
-        assert_eq!(other.clone(), other);
-        assert_eq!(size_of::<StoredBytes>(), 4);
-    }
-
-    #[test]
-    fn bytes_are_found_by_their_source_until_the_last_owner_is_gone() {
-        let source = SourceHash::of(&[b"a source", b"of two parts"]);
-        assert_ne!(source, SourceHash::of(&[b"a source"]));
-        assert_eq!(StoredBytes::from_source(source), None);
-        let bytes = StoredBytes::new(b"bytes with a source");
-        bytes.set_source(source);
-        assert_eq!(StoredBytes::from_source(source).as_ref(), Some(&bytes));
-        drop(bytes);
-        assert_eq!(StoredBytes::from_source(source), None);
     }
 }

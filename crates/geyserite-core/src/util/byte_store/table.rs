@@ -6,12 +6,15 @@ use std::sync::Arc;
 
 use hashbrown::HashTable;
 
+use super::space::Space;
 use super::{ContentHash, SourceHash};
 
 /// Tables of up to this size aren't made smaller
 const SMALL: usize = 1024;
+const NOWHERE: u32 = u32::MAX;
+/// What bytes in memory need besides themselves
+const LOADED_OVERHEAD: usize = size_of::<Loaded>() + 16;
 
-#[derive(Default)]
 pub(super) struct Table {
     entries: Vec<Entry>,
     /// The numbers that aren't used, also the ones from the end that don't exist anymore. The
@@ -19,6 +22,36 @@ pub(super) struct Table {
     free: BinaryHeap<Reverse<u32>>,
     by_content: HashTable<u32>,
     by_source: HashTable<u32>,
+    /// What is in memory, in no order
+    loaded: Vec<Loaded>,
+    loaded_bytes: usize,
+    /// Where [`Self::choose`] goes on
+    hand: usize,
+    space: Space,
+    /// With more bytes in memory than this, some have to move to the file. There is none at first.
+    wake_at: usize,
+}
+
+struct Loaded {
+    bytes: Arc<[u8]>,
+    number: u32,
+    /// Since [`Table::choose`] came by
+    was_read: bool,
+    is_being_written: bool,
+}
+
+/// A part of the file
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Place {
+    pub position: u32,
+    pub length: u32,
+}
+
+pub(super) enum Found {
+    Loaded(Arc<[u8]>),
+    InFile(Place, ContentHash),
+    /// The file has lost them
+    Lost,
 }
 
 struct Entry {
@@ -26,29 +59,69 @@ struct Entry {
     source: SourceHash,
     /// 0 if the entry isn't used
     owners: u32,
-    bytes: Arc<[u8]>,
+    length: u32,
+    /// In the file. It stays there when the bytes are loaded again, so they are only written once.
+    position: u32,
+    /// The index of what is in memory
+    loaded: u32,
+}
+
+impl Entry {
+    /// Such bytes can't be read. Whoever stores the same again brings them back.
+    fn is_lost(&self) -> bool {
+        self.loaded == NOWHERE && self.position == NOWHERE
+    }
+}
+
+impl Default for Table {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            free: BinaryHeap::new(),
+            by_content: HashTable::new(),
+            by_source: HashTable::new(),
+            loaded: Vec::new(),
+            loaded_bytes: 0,
+            hand: 0,
+            space: Space::new(0),
+            wake_at: usize::MAX,
+        }
+    }
 }
 
 impl Table {
     /// Makes the caller an owner of these bytes if they are stored
     pub fn share(&mut self, content: ContentHash) -> Option<u32> {
-        let number = *self.by_content.find(content.0[0], |number| self.entry(*number).content == content)?;
+        let number = self.find(content).filter(|number| !self.entry(*number).is_lost())?;
         self.add_owner(number);
         Some(number)
     }
 
+    fn find(&self, content: ContentHash) -> Option<u32> {
+        self.by_content.find(content.0[0], |number| self.entry(*number).content == content).copied()
+    }
+
     pub fn share_source(&mut self, source: SourceHash) -> Option<u32> {
         let number = *self.by_source.find(source.0, |number| self.entry(*number).source == source)?;
+        if self.entry(number).is_lost() {
+            return None;
+        }
         self.add_owner(number);
         Some(number)
     }
 
     /// Makes the caller the first owner, or one more if somebody else was faster
     pub fn add(&mut self, content: ContentHash, bytes: Arc<[u8]>) -> u32 {
-        if let Some(number) = self.share(content) {
+        if let Some(number) = self.find(content) {
+            self.add_owner(number);
+            if self.entry(number).is_lost() {
+                self.load(number, bytes);
+            }
             return number;
         }
-        let entry = Entry { content, source: SourceHash::NONE, owners: 1, bytes };
+        let length = bytes.len() as u32;
+        let entry =
+            Entry { content, source: SourceHash::NONE, owners: 1, length, position: NOWHERE, loaded: NOWHERE };
         let number = match self.free.pop() {
             Some(Reverse(number)) if (number as usize) < self.entries.len() => {
                 self.entries[number as usize] = entry;
@@ -66,6 +139,7 @@ impl Table {
         };
         let entries = &self.entries;
         self.by_content.insert_unique(content.0[0], number, |number| entries[*number as usize].content.0[0]);
+        self.load(number, bytes);
         number
     }
 
@@ -79,8 +153,135 @@ impl Table {
         }
     }
 
-    pub fn bytes(&self, number: u32) -> Arc<[u8]> {
-        self.entry(number).bytes.clone()
+    pub fn read(&mut self, number: u32) -> Found {
+        let Entry { content, length, position, loaded, .. } = *self.entry(number);
+        if let Some(loaded) = self.loaded.get_mut(loaded as usize) {
+            loaded.was_read = true;
+            Found::Loaded(loaded.bytes.clone())
+        } else if position == NOWHERE {
+            Found::Lost
+        } else {
+            Found::InFile(Place { position, length }, content)
+        }
+    }
+
+    /// Keeps bytes in memory that were read from the file, unless somebody else was faster
+    pub fn load(&mut self, number: u32, bytes: Arc<[u8]>) {
+        if self.entry(number).loaded != NOWHERE {
+            return;
+        }
+        self.entries[number as usize].loaded = self.loaded.len() as u32;
+        self.loaded_bytes += bytes.len() + LOADED_OVERHEAD;
+        if self.loaded.len() == self.loaded.capacity() {
+            self.loaded.reserve_exact((self.loaded.len() / 8).max(64));
+        }
+        self.loaded.push(Loaded { bytes, number, was_read: true, is_being_written: false });
+    }
+
+    /// The bytes stay in the file, if they are there
+    fn unload(&mut self, number: u32) -> Option<Arc<[u8]>> {
+        let index = std::mem::replace(&mut self.entries[number as usize].loaded, NOWHERE) as usize;
+        if index >= self.loaded.len() {
+            return None;
+        }
+        let loaded = self.loaded.swap_remove(index);
+        if let Some(moved) = self.loaded.get(index) {
+            self.entries[moved.number as usize].loaded = index as u32;
+        }
+        self.loaded_bytes -= loaded.bytes.len() + LOADED_OVERHEAD;
+        if self.loaded.capacity() > SMALL && self.loaded.capacity() / 2 > self.loaded.len() {
+            self.loaded.shrink_to(self.loaded.len() + self.loaded.len() / 8);
+        }
+        Some(loaded.bytes)
+    }
+
+    /// The file doesn't have them anymore, or something else instead. Nothing else gets this place.
+    pub fn lose(&mut self, number: u32) {
+        self.entries[number as usize].position = NOWHERE;
+    }
+
+    /// Frees memory until only this many bytes are left. What isn't in the file yet is returned, with
+    /// the caller as one more owner until [`Self::set_written`]. What was read lately comes last.
+    pub fn choose(&mut self, target: usize, maximum: usize) -> Vec<(u32, Arc<[u8]>)> {
+        let mut chosen = Vec::new();
+        let mut left = self.loaded_bytes;
+        for _ in 0..self.loaded.len() * 2 {
+            if left <= target || chosen.len() == maximum || self.loaded.is_empty() {
+                break;
+            }
+            self.hand %= self.loaded.len();
+            let loaded = &mut self.loaded[self.hand];
+            let was_read = std::mem::take(&mut loaded.was_read);
+            if was_read || loaded.is_being_written || loaded.bytes.is_empty() {
+                self.hand += 1;
+                continue;
+            }
+            let number = loaded.number;
+            left -= loaded.bytes.len() + LOADED_OVERHEAD;
+            if self.entries[number as usize].position != NOWHERE {
+                // Another one takes its place
+                self.unload(number);
+                continue;
+            }
+            loaded.is_being_written = true;
+            chosen.push((number, loaded.bytes.clone()));
+            self.entries[number as usize].owners += 1;
+            self.hand += 1;
+        }
+        chosen
+    }
+
+    /// `None` if there was no space for them
+    pub fn set_written(&mut self, number: u32, place: Option<Place>) {
+        let entry = &mut self.entries[number as usize];
+        if let Some(place) = place {
+            entry.position = place.position;
+            self.unload(number);
+        } else if let Some(loaded) = self.loaded.get_mut(entry.loaded as usize) {
+            loaded.is_being_written = false;
+        }
+        self.remove_owner(number);
+    }
+
+    pub fn use_file(&mut self, wake_at: usize, maximum_length: u32) {
+        self.space = Space::new(maximum_length);
+        self.wake_at = wake_at;
+    }
+
+    pub fn take_place(&mut self, length: usize) -> Option<Place> {
+        let length = u32::try_from(length).ok()?;
+        Some(Place { position: self.space.take(length)?, length })
+    }
+
+    pub fn set_wake_at(&mut self, bytes: usize) {
+        self.wake_at = bytes;
+    }
+
+    #[cfg(test)]
+    pub fn numbers(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn loaded_bytes(&self) -> usize {
+        self.loaded_bytes
+    }
+
+    pub fn file_length(&self) -> u32 {
+        self.space.file_length()
+    }
+
+    pub fn has_too_much_loaded(&self) -> bool {
+        self.loaded_bytes > self.wake_at
+    }
+
+    /// Whether the thread of the file has something to do
+    pub fn has_work(&self) -> bool {
+        self.has_too_much_loaded() || self.space.is_worth_cutting()
+    }
+
+    /// The new length of the file if it should get smaller. Until then nothing must be written.
+    pub fn cut_file(&mut self) -> Option<u32> {
+        self.space.is_worth_cutting().then(|| self.space.cut())
     }
 
     pub fn add_owner(&mut self, number: u32) {
@@ -94,15 +295,18 @@ impl Table {
         if entry.owners > 0 {
             return None;
         }
-        let bytes = std::mem::take(&mut entry.bytes);
-        let content = entry.content;
+        let Entry { content, position, length, .. } = *entry;
+        let bytes = self.unload(number);
+        if position != NOWHERE {
+            self.space.give_back(position, length);
+        }
         if let Ok(entry) = self.by_content.find_entry(content.0[0], |other| *other == number) {
             entry.remove();
         }
         self.forget_source(number);
         self.free.push(Reverse(number));
         self.shrink();
-        Some(bytes)
+        bytes
     }
 
     fn entry(&self, number: u32) -> &Entry {
@@ -155,6 +359,11 @@ mod tests {
         table.add(ContentHash::of(bytes), bytes.into())
     }
 
+    fn bytes(table: &mut Table, number: u32) -> Arc<[u8]> {
+        let Found::Loaded(bytes) = table.read(number) else { panic!("{number} isn't in memory") };
+        bytes
+    }
+
     #[test]
     fn owners_get_what_they_have_stored() {
         let mut random = StdRng::seed_from_u64(1);
@@ -173,13 +382,13 @@ mod tests {
                 owners.push((number, content));
             } else {
                 let (number, content) = owners.swap_remove(random.gen_range(0..owners.len()));
-                assert_eq!(*table.bytes(number), content.to_le_bytes());
+                assert_eq!(*bytes(&mut table, number), content.to_le_bytes());
                 table.remove_owner(number);
             }
         }
         let mut count = HashMap::<u32, u32>::new();
         for (number, content) in &owners {
-            assert_eq!(*table.bytes(*number), content.to_le_bytes());
+            assert_eq!(*bytes(&mut table, *number), content.to_le_bytes());
             *count.entry(*number).or_default() += 1;
         }
         assert_eq!(table.by_content.len(), count.len());
@@ -188,6 +397,7 @@ mod tests {
             table.remove_owner(number);
         }
         assert_eq!((table.entries.len(), table.by_content.len(), table.by_source.len()), (0, 0, 0));
+        assert_eq!((table.loaded.len(), table.loaded_bytes), (0, 0));
     }
 
     #[test]
@@ -199,7 +409,7 @@ mod tests {
         gone.iter().for_each(|number| drop(table.remove_owner(*number)));
         // The last ones are still at the end. Whoever comes now gets the first places.
         assert_eq!(add(&mut table, b"new"), 0);
-        assert_eq!(*table.bytes(kept[0]), 49_000u32.to_le_bytes());
+        assert_eq!(*bytes(&mut table, kept[0]), 49_000u32.to_le_bytes());
         kept.iter().for_each(|number| drop(table.remove_owner(*number)));
         assert_eq!(table.entries.len(), 1);
         assert!(table.entries.capacity() <= SMALL * 2 && table.free.is_empty());
@@ -223,6 +433,6 @@ mod tests {
 
     #[test]
     fn an_entry_is_small() {
-        assert_eq!(size_of::<Entry>(), 48);
+        assert_eq!(size_of::<Entry>(), 40);
     }
 }

@@ -26,6 +26,8 @@ const AIR: i32 = 0;
 ///
 /// The same blocks always are the same bytes, no matter how the server has sent them. So chunks are
 /// equal if their blocks are.
+///
+/// If a broken disk has lost a chunk, it consists of air until somebody gets it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackedChunk(StoredBytes);
 
@@ -56,7 +58,12 @@ impl PackedChunk {
     /// The same chunk with other blocks at some places, see [`index_in_chunk`]. They have to be in
     /// the order of their places.
     pub fn with_changes(&self, mut changes: &[(u32, i32)]) -> Self {
-        let original = self.0.read();
+        let original = self.0.read().unwrap_or_else(|| {
+            let sections = changes.last().map_or(0, |(index, _)| *index as usize / BLOCK_STORAGE_SIZE + 1);
+            let mut air = Vec::new();
+            (0..sections).for_each(|_| write_uniform(&mut air, AIR));
+            air.into()
+        });
         let mut data = Vec::with_capacity(original.len());
         for (index, section) in sections(&original).enumerate() {
             let first = index_in_chunk(index, 0, 0, 0);
@@ -82,7 +89,8 @@ impl PackedChunk {
         if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
             return Ok(section);
         }
-        let data = self.0.read();
+        // This may wait for the disk
+        let data = self.0.read().ok_or(AIR)?;
         let section = match sections(&data).nth(index) {
             None => return Err(AIR),
             Some(Section::Uniform(state)) => return Err(state),

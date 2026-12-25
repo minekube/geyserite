@@ -18,7 +18,8 @@ use nbtx::Value;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::cancellation::{cancel, off_workers};
+use super::cancellation::cancel;
+use super::off_workers;
 use super::packet::{
     BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE,
 };

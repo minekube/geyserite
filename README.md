@@ -92,6 +92,19 @@ in Kubernetes). Keep that volume: it has the config and the key that players tru
 Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
 server stops, and ends the process after about a second.
 
+### Little memory
+
+If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
+
+- The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
+  the config. Nobody else can open it, it has no name, and it is gone when Geyserite ends.
+- It gets at most 4 times as large as the memory limit. About 3 KB are written for each different chunk that a player gets.
+- If the disk is full or doesn't work, there is one warning and the chunks stay in memory. A slow disk doesn't hold up other players.
+
+If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
+there is no file. `geyser profile stats` shows how large it is.
+
 ### Profiling
 
 The running binary can tell where its processor time and its memory go, without a rebuild. Type into its console:
