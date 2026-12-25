@@ -22,7 +22,7 @@ use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWire
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::MINECRAFT_CODEC;
-use tracing::{debug, warn};
+use tracing::warn;
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;

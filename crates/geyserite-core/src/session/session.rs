@@ -6005,6 +6005,11 @@ impl GeyserSession {
         self.cookies.write().insert(key, value);
     }
 
+    /// Replaces all cookies, as with the ones of an earlier connection.
+    pub fn set_cookies(&self, cookies: HashMap<String, Vec<u8>>) {
+        *self.cookies.write() = cookies;
+    }
+
     /// Get all cookies
     ///
     /// Based on Java's `getCookies()` method.

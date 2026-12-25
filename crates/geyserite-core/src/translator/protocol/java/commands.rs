@@ -13,6 +13,8 @@ use bedrock_protocol_rs::packet::{
     CommandOverloadData, CommandParamData, CommandPermissionLevel,
 };
 
+use geyserite_api::event::java::{CommandInfo, ServerDefineCommandsEvent};
+use geyserite_api::EventBus;
 use geyserite_protocol_java::data::{
     AttributeType, CommandNode, CommandParser, CommandProperties,
 };
@@ -115,6 +117,18 @@ impl PacketTranslator<ClientboundCommandsPacket> for JavaCommandsTranslator {
         session.set_known_commands(known_commands);
         session.set_restricted_commands(restricted_commands);
 
+        if let Some(connection) = session.get_arc() {
+            let infos = commands.iter().map(BedrockCommandInfo::info).collect();
+            let mut event = ServerDefineCommandsEvent::new(Box::new(connection), infos);
+            if let Some(geyser) = Geyser::try_instance() {
+                geyser.event_bus().fire(&mut event);
+            }
+            if event.is_cancelled() {
+                return;
+            }
+            commands.retain(|command| event.commands().contains(&command.info()));
+        }
+
         let mut command_data: Vec<CommandData> =
             commands.into_iter().map(BedrockCommandInfo::build).collect();
         if !command_data.iter().any(|command| command.name == "help") {
@@ -145,6 +159,10 @@ struct BedrockCommandInfo {
 }
 
 impl BedrockCommandInfo {
+    fn info(&self) -> CommandInfo {
+        CommandInfo { name: self.names[0].clone(), description: self.description.clone() }
+    }
+
     fn is_help(&self) -> bool {
         self.names.iter().any(|name| name == "help")
     }

@@ -11,12 +11,14 @@
 
 use std::collections::VecDeque;
 use std::io::{Read, Seek, SeekFrom};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use tracing::{debug, info, warn};
 
+use geyserite_api::event::bedrock::{SessionInitializeEvent, SessionLoginEvent};
 use bedrock_protocol_rs::packet::{
     AnimatePacket,
     BlockEntityDataPacket,
@@ -79,12 +81,15 @@ use bedrock_protocol_rs::packet::{
 };
 
 use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
+use crate::constants::GEYSER_DOWNLOAD_LOCATION;
 use crate::geyser::Geyser;
 use crate::geyser_impl::GeyserImpl;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::pack::CHUNK_SIZE;
 use crate::inventory::InventoryHolderRef;
 use crate::session::GeyserSession;
+use crate::text::GeyserLocale;
+use crate::util::VersionCheckUtils;
 use crate::translator::protocol::bedrock::{
     BedrockAnimateTranslator, BedrockBlockEntityDataTranslator, BedrockBlockPickRequestTranslator,
     BedrockBookEditTranslator, BedrockCommandBlockUpdateTranslator, BedrockCommandRequestTranslator,
@@ -112,6 +117,23 @@ use crate::translator::protocol::bedrock::{
 /// certificate/JWKS validation implementation, so they are fail-closed even if an operator
 /// disables general Bedrock validation. Only an explicit SELF_SIGNED payload may use that
 /// compatibility switch. GUEST payloads are rejected before this policy is reached.
+/// Ported from: `LoginPacketHandler.setCorrectCodec`
+fn unsupported_version(protocol: i32, supported: &str, latest_release: Option<i32>) -> String {
+    // Too early to determine session locale
+    let text = GeyserLocale::get_locale_string_log_args;
+    if protocol < DEFAULT_BEDROCK_PROTOCOL {
+        return text("geyser.network.outdated.client", &[supported]);
+    }
+    let mut message = text("geyser.network.outdated.server", &[supported]);
+    // If the latest release matches this version, then let the user know.
+    if latest_release == Some(protocol) {
+        // Random note: don't make the disconnect message too long or Bedrock will cut it off on smaller screens
+        message += "\n";
+        message += &text("geyser.version.new.on_disconnect", &[GEYSER_DOWNLOAD_LOCATION]);
+    }
+    message
+}
+
 /// Looks the Java server up for every player, as its address can change while Geyser runs. IPv4 goes
 /// first, as in Java.
 async fn resolve_java_server(host: &str, port: u16) -> anyhow::Result<std::net::SocketAddr> {
@@ -604,25 +626,8 @@ impl PacketHandler {
         // Check if protocol version is supported
         if !is_supported(protocol_version) {
             let supported = all_supported_versions();
-            if protocol_version > DEFAULT_BEDROCK_PROTOCOL {
-                warn!(
-                    "Client protocol {} too new, supported: {}",
-                    protocol_version, supported
-                );
-                self.session
-                    .close("Your Minecraft version is too new. Please use a supported version.")
-                    .await;
-            } else {
-                warn!(
-                    "Client protocol {} too old, supported: {}",
-                    protocol_version, supported
-                );
-                self.session
-                    .close(
-                        "Your Minecraft version is too old. Please update to a supported version.",
-                    )
-                    .await;
-            }
+            debug!("A client has protocol {protocol_version}, but only {supported} are supported");
+            self.session.close(&unsupported_version(protocol_version, &supported, VersionCheckUtils::latest_bedrock_release())).await;
             return PacketResult::Disconnect;
         }
 
@@ -915,6 +920,9 @@ impl PacketHandler {
             }
         }
 
+        // Fire SessionInitializeEvent here as we now know the client data
+        Geyser::instance().event_bus().fire(&mut SessionInitializeEvent::new(Box::new(self.session.clone())));
+
         // Send PlayStatus LOGIN_SUCCESS (await to ensure delivery before next packet)
         let play_status = PlayStatusPacket {
             status: PlayStatus::LoginSuccess,
@@ -995,7 +1003,13 @@ impl PacketHandler {
 
                 // Connect to Java server (downstream)
                 // Ported from: GeyserSession.connectDownstream() / authenticate()
-                if let Err(_) = self.connect_downstream().await {
+                let login = self.fire_login_event();
+                if login.is_cancelled() {
+                    self.session.close(login.disconnect_reason().unwrap_or("disconnect.disconnected")).await;
+                    return PacketResult::Disconnect;
+                }
+                self.session.set_cookies(login.cookies().clone());
+                if let Err(_) = self.connect_downstream(&login).await {
                     warn!("Failed to connect to configured Java server");
                     self.session.close("Failed to connect to Java server").await;
                     return PacketResult::Disconnect;
@@ -2062,24 +2076,33 @@ impl PacketHandler {
         self.state == LoginState::Playing
     }
 
+    /// Lets extensions choose the Java server, or refuse the player.
+    fn fire_login_event(&self) -> SessionLoginEvent {
+        let geyser = Geyser::instance();
+        let connection = Box::new(self.session.clone());
+        let mut event = SessionLoginEvent::new(connection, geyser.config().remote.clone(), HashMap::new());
+        geyser.event_bus().fire(&mut event);
+        event
+    }
+
     /// Connect to the downstream Java server
     ///
     /// Ported from: GeyserSession.connectDownstream()
     ///
     /// Creates a connection to the Java server and starts the packet handling loop.
     /// The session.connect() method is called later when Java login succeeds.
-    async fn connect_downstream(&mut self) -> Result<(), anyhow::Error> {
+    async fn connect_downstream(&mut self, login: &SessionLoginEvent) -> Result<(), anyhow::Error> {
         use crate::network::DownstreamSession;
         use bytes::BytesMut;
         use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
+        use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
         use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
         use geyserite_protocol_java::ProtocolState;
 
-        // Get remote server address from config
         let geyser = Geyser::instance();
         let config = geyser.config();
-        let remote_addr = resolve_java_server(&config.remote.address, config.remote.port).await?;
+        let remote = login.remote_server();
+        let remote_addr = resolve_java_server(&remote.address, remote.port).await?;
         let proxy_preamble = if config.advanced.java.use_haproxy_protocol {
             if !remote_addr.ip().is_loopback() {
                 return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
@@ -2130,12 +2153,12 @@ impl PacketHandler {
         let client_data = self.session.client_data()
             .ok_or_else(|| anyhow::anyhow!("Floodgate client data is unavailable"))?;
         let auth_chain = self.session.auth_chain_data();
-        let mut hostname = if config.remote.forward_hostname && !client_data.server_address.is_empty() {
+        let mut hostname = if remote.forward_hostname && !client_data.server_address.is_empty() {
             client_data.server_address.clone()
         } else {
-            config.remote.address.clone()
+            remote.address.clone()
         };
-        if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
+        if remote.auth_type == geyserite_api::AuthType::Floodgate {
             let cipher = Geyser::instance().floodgate_cipher()
                 .ok_or_else(|| anyhow::anyhow!("Floodgate cipher is unavailable"))?;
             let auth = auth_chain.as_ref().ok_or_else(|| anyhow::anyhow!("Floodgate identity is unavailable"))?;
@@ -2158,16 +2181,17 @@ impl PacketHandler {
                 .or_else(|_| suffix(None))
                 .map_err(|_| anyhow::anyhow!("Floodgate hostname encryption failed"))?;
         }
-        let validate_hostname = if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
+        let validate_hostname = if remote.auth_type == geyserite_api::AuthType::Floodgate {
             crate::util::floodgate::validate_floodgate_java_handshake_hostname(&hostname)
         } else {
             crate::util::floodgate::validate_java_handshake_hostname(&hostname)
         };
         validate_hostname
             .map_err(|_| anyhow::anyhow!("Java handshake hostname is invalid"))?;
-        let port = config.remote.port as u16;
+        let port = remote.port as u16;
 
-        let handshake = ClientIntentionPacket::login(protocol_version, hostname, port);
+        let intent = if login.transferring() { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+        let handshake = ClientIntentionPacket::new(protocol_version, hostname, port, intent);
         let mut buf = BytesMut::new();
         handshake.encode(&mut buf);
 
@@ -2454,6 +2478,21 @@ pub(crate) fn log_inventory_transaction_decode_failure(protocol_version: i32, pa
         protocol_version,
         packet_len
     );
+}
+
+#[cfg(test)]
+mod unsupported_version_tests {
+    use super::*;
+
+    #[test]
+    fn tells_who_has_to_update() {
+        GeyserLocale::load_geyser_locale("en_US").unwrap();
+        let (old, new) = (DEFAULT_BEDROCK_PROTOCOL - 1, DEFAULT_BEDROCK_PROTOCOL + 1);
+        assert!(unsupported_version(old, "26.40", None).starts_with("Outdated Bedrock client! "));
+        let server = unsupported_version(new, "26.40", Some(new + 1));
+        assert!(server.starts_with("Outdated Geyser proxy! ") && server.ends_with("26.40"), "{server}");
+        assert!(unsupported_version(new, "26.40", Some(new)).contains("https://geysermc.org/download"));
+    }
 }
 
 #[cfg(test)]

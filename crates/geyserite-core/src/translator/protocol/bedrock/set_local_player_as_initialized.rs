@@ -11,7 +11,8 @@ use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::login_encryption;
-use geyserite_api::AuthType;
+use geyserite_api::event::bedrock::SessionJoinEvent;
+use geyserite_api::{AuthType, EventBus};
 
 /// Bedrock set local player as initialized packet
 #[derive(Debug, Clone)]
@@ -101,11 +102,12 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
             // Resend any queued forms (Bedrock 1.18+ workaround)
             session.resend_all_forms();
 
-            // Fire SessionJoinEvent through the event bus
-            // Event firing is handled internally when appropriate
-
             // Send PlayerLoaded packet to Java server to complete login handshake
             session.send_player_loaded();
+
+            if let Some(connection) = session.get_arc() {
+                geyser.event_bus().fire(&mut SessionJoinEvent::new(Box::new(connection)));
+            }
         }
     }
 }
