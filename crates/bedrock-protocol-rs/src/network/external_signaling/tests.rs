@@ -37,11 +37,14 @@ use super::settings::{Config, Location, Settings};
 use super::state_store::StateStore;
 use super::testing::Logged;
 use super::Failure;
-use crate::network::nethernet::tests::{Dialer, SOON};
+use crate::network::nethernet::tests::Dialer;
 use crate::network::nethernet::{OperatorIdentity, WebRtcPort};
 use crate::network::{Connection, IpRangeSet};
 
 const LOCAL: &str = "127.0.0.1:0";
+/// Only for what would never end. Every change is written through to the disk, and on a busy
+/// machine that alone can take many seconds.
+const PATIENCE: Duration = Duration::from_secs(60);
 
 /// A host of the provider, with everything a test can change about it.
 struct Server {
@@ -122,7 +125,7 @@ impl Home {
 impl Server {
     async fn registered(&mut self) -> Result<Registration, Failure> {
         let registering = self.registering.take().expect("nobody waited for it yet");
-        timeout(Duration::from_secs(20), registering).await.expect("it takes so long").expect("an outcome")
+        timeout(PATIENCE, registering).await.expect("it takes so long").expect("an outcome")
     }
 
     async fn started(mut self) -> Self {
@@ -145,7 +148,7 @@ impl Server {
     }
 
     async fn stop(self) {
-        timeout(SOON, self.client.stop()).await.expect("it stops");
+        timeout(PATIENCE, self.client.stop()).await.expect("it stops");
     }
 }
 
@@ -164,7 +167,38 @@ async fn eventually(provider: &FakeProvider, condition: impl Fn(&State) -> bool)
             sleep(Duration::from_millis(20)).await;
         }
     };
-    timeout(SOON, met).await.expect("it never happened");
+    timeout(PATIENCE, met).await.expect("it never happened");
+}
+
+/// As long as this exists no time passes, however busy the machine is: nothing times out, and
+/// nothing happens only because some time is over.
+///
+/// Needs a test with `start_paused`. Tokio rounds the end of a wait up to a whole millisecond, so
+/// if the clock stopped within one, not even a wait until now would end.
+struct StoppedClock {
+    since: std::time::Instant,
+    _waiting: std::sync::mpsc::Sender<()>,
+}
+
+impl StoppedClock {
+    fn new() -> Self {
+        // Tokio skips the time in which everyone waits, but not while a blocking task runs. If the
+        // test waits for something that needs time, it goes on after all and fails.
+        let (waiting, end) = std::sync::mpsc::channel();
+        tokio::task::spawn_blocking(move || end.recv_timeout(PATIENCE));
+        Self { since: std::time::Instant::now(), _waiting: waiting }
+    }
+
+    /// Catches up, as WebRTC goes by the clock of the system, which did not stop.
+    async fn go_on(self) {
+        tokio::time::advance(self.since.elapsed()).await;
+    }
+}
+
+impl Drop for StoppedClock {
+    fn drop(&mut self) {
+        tokio::time::resume();
+    }
 }
 
 /// Lets time pass that nobody has to wait for.
@@ -234,7 +268,7 @@ async fn a_player_the_provider_answered_joins_without_asking_this_host() {
     let mut dialer = Dialer::new(LOCAL).await;
     let answer = provider.answer(&dialer.offer("typ host"), login);
     let player = dialer.connect(&answer);
-    let connection = timeout(SOON, server.accepted.recv()).await.unwrap().unwrap();
+    let connection = timeout(PATIENCE, server.accepted.recv()).await.unwrap().unwrap();
     assert_eq!(connection.address(), player.address);
     let ticket = connection.nethernet_ticket().unwrap().to_owned();
     assert!(server.client.report_game_outcome(&ticket, super::GameOutcome::Joined, "play_ready"));
@@ -415,8 +449,9 @@ async fn an_unreadable_status_warns_once_and_leaves_out_only_that() {
     server.stop().await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn publishes_again_when_the_provider_has_no_profile() {
+    let _clock = StoppedClock::new();
     let provider = FakeProvider::start().await;
     let location = [("country", " gb "), ("latitude", "51.5"), ("longitude", "-0.12")];
     let location = location.map(|(key, value)| (key.to_owned(), value.to_owned())).into();
@@ -520,7 +555,7 @@ async fn a_registration_that_is_gone_stops_this_host() {
     let body = json!({"code": "registration_gone", "message": "Its owner removed it."});
     let before = provider.state().count("heartbeat");
     provider.state().refuse("heartbeat", u32::MAX, 403, body, None);
-    timeout(SOON, server.client.commands_closed()).await.unwrap();
+    timeout(PATIENCE, server.client.commands_closed()).await.unwrap();
     assert_eq!(provider.state().count("heartbeat"), before + 1);
     assert_eq!(provider.state().count("deregister"), 0);
     assert_eq!(server.client.published(), None);
@@ -538,7 +573,7 @@ async fn a_second_host_with_the_same_registration_takes_over() {
     let settings = Settings { deregister_on_shutdown: true, ..settings(&provider.origin) };
     let server = Home::new().open_with(settings, |_| {}).await.started().await;
     provider.state().generation += 1;
-    timeout(SOON, server.client.commands_closed()).await.unwrap();
+    timeout(PATIENCE, server.client.commands_closed()).await.unwrap();
     assert_eq!(provider.state().count("deregister"), 0);
     assert_eq!(server.logged.at(Level::WARN, "Another process took over this server's").len(), 1);
 }
@@ -552,7 +587,7 @@ async fn a_host_that_cannot_save_its_state_stops() {
     std::fs::rename(&file, home.path().join("saved")).unwrap();
     std::fs::create_dir(&file).unwrap();
     assert!(server.heartbeat().await.is_err());
-    timeout(SOON, server.client.commands_closed()).await.unwrap();
+    timeout(PATIENCE, server.client.commands_closed()).await.unwrap();
     assert!(!server.host.is_serving());
     assert_eq!(server.logged.at(Level::WARN, "Cannot save signaling settings").len(), 1);
 }
@@ -764,7 +799,7 @@ async fn an_acknowledgement_of_old_endpoints_does_not_count() {
 
     moves.store(false, Ordering::Relaxed);
     eventually(&provider, |state| state.heartbeats.len() > 3).await;
-    timeout(SOON, async {
+    timeout(PATIENCE, async {
         while server.client.published().is_none() {
             sleep(Duration::from_millis(20)).await;
         }
