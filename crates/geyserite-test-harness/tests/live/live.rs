@@ -124,7 +124,14 @@ impl Live {
     /// Runs a command on the server that has to work.
     pub async fn command(&self, command: &str) -> Result<String> {
         let answer = self.paper.run(command).await?;
-        for failure in ["Unknown or incomplete", "Incorrect argument", "<--[HERE]", "No entity was found", "No player was found"] {
+        for failure in [
+            "Unknown or incomplete",
+            "Incorrect argument",
+            "<--[HERE]",
+            "No entity was found",
+            "No player was found",
+            "is not loaded",
+        ] {
             ensure!(!answer.contains(failure), "the server does not run \"{command}\": {answer}");
         }
         Ok(answer)

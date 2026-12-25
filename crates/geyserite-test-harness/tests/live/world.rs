@@ -197,7 +197,11 @@ pub async fn dimensions(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", 1500, 0).await?;
     for (id, dimension) in [(1, "minecraft:the_nether"), (2, "minecraft:the_end")] {
         let run = format!("execute in {dimension} run");
-        live.command(&format!("{run} forceload add 1500 0")).await?;
+        live.command(&format!("{run} forceload add 1496 0 1504 8")).await?;
+        // A new world has to generate it first
+        for x in [1496, 1504] {
+            live.server_says(&format!("execute in {dimension} if loaded {x} 99 0"), "Test passed").await?;
+        }
         live.command(&format!("{run} fill 1496 99 0 1504 99 8 minecraft:quartz_block")).await?;
         live.command(&format!("{run} fill 1496 100 0 1504 103 8 minecraft:air")).await?;
         for round in 1..=2 {
@@ -210,7 +214,7 @@ pub async fn dimensions(live: &Live) -> Result<()> {
             steve.until("they are back in the overworld", |state| is_at(state, 0, GROUND as f32)).await?;
             is_block(&steve, (1500, GROUND - 1, 0), "minecraft:grass_block").await?;
         }
-        live.command(&format!("{run} forceload remove 1500 0")).await?;
+        live.command(&format!("{run} forceload remove 1496 0 1504 8")).await?;
     }
     steve.leave().await;
     Ok(())
