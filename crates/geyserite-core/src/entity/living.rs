@@ -721,11 +721,6 @@ impl Entity for LivingEntity {
             let packet = MoveEntityDeltaPacket {
                 runtime_entity_id: self.base.geyser_id(),
                 flags,
-                // Delta fields (for older protocol versions)
-                delta_x: 0,
-                delta_y: 0,
-                delta_z: 0,
-                // Absolute position fields (for v419+)
                 x: lerp_x,
                 y: lerp_y,
                 z: lerp_z,
@@ -733,6 +728,7 @@ impl Entity for LivingEntity {
                 pitch: self.base.pitch(),
                 yaw: self.base.yaw(),
                 head_yaw: self.base.head_yaw(),
+                ..Default::default()
             };
 
             // Clear dirty rotation flags

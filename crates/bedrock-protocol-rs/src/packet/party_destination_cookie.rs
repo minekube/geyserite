@@ -47,6 +47,7 @@ pub struct SendPartyDestinationCookiePacket {
 #[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
 #[packet(id = 350, internal = true)]
 pub struct PartyDestinationCookieResponsePacket {
+    #[wire(MaxString<2048>)]
     pub cookie: String,
     pub accepted: bool,
 }

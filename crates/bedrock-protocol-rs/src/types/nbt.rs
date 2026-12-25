@@ -29,6 +29,17 @@ pub fn read_nbt_compound_raw(buf: &mut Bytes, max: usize) -> ProtocolResult<Vec<
     raw(buf, max, |buf| compound(buf, Format::LittleEndian))
 }
 
+/// `readTag` for a tag of any type
+pub fn read_network_nbt_raw(buf: &mut Bytes) -> ProtocolResult<Vec<u8>> {
+    raw(buf, limits::NETWORK_NBT, |buf| match buf.read_u8()? {
+        0 => Ok(()),
+        tag_type => {
+            skip(buf, 8, Format::Network, MAX_DEPTH)?;
+            skip(buf, tag_type, Format::Network, MAX_DEPTH)
+        }
+    })
+}
+
 /// `readTagValue(buffer, NbtType.COMPOUND)`: without the type and the name in front
 pub fn read_network_nbt_value_raw(buf: &mut Bytes) -> ProtocolResult<Vec<u8>> {
     raw(buf, limits::NETWORK_NBT, |buf| skip(buf, 10, Format::Network, MAX_DEPTH))

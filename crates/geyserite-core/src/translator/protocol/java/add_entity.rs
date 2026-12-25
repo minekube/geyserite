@@ -1408,15 +1408,13 @@ impl Entity for CachedEntityWithType {
         let packet = MoveEntityDeltaPacket {
             runtime_entity_id: self.base.geyser_id(),
             flags,
-            delta_x: 0,
-            delta_y: 0,
-            delta_z: 0,
             x: lerp_x,
             y: lerp_y,
             z: lerp_z,
             pitch: self.base.pitch(),
             yaw: self.base.yaw(),
             head_yaw: self.base.head_yaw(),
+            ..Default::default()
         };
 
         // Clear dirty rotation flags
@@ -1528,15 +1526,13 @@ impl Entity for CachedEntityWithType {
                     let packet = MoveEntityDeltaPacket {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
-                        delta_x: 0,
-                        delta_y: 0,
-                        delta_z: 0,
                         x: lerp_x,
                         y: lerp_y + self.offset,
                         z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
+                        ..Default::default()
                     };
                     session.send_packet(&packet);
 
@@ -1665,15 +1661,13 @@ impl Entity for CachedEntityWithType {
                     let packet = MoveEntityDeltaPacket {
                         runtime_entity_id: self.base.geyser_id(),
                         flags,
-                        delta_x: 0,
-                        delta_y: 0,
-                        delta_z: 0,
                         x: lerp_x,
                         y: lerp_y + self.offset,
                         z: lerp_z,
                         pitch: self.base.pitch(),
                         yaw: self.base.yaw(),
                         head_yaw: self.base.head_yaw(),
+                        ..Default::default()
                     };
                     session.send_packet(&packet);
                     pos = Vec3f::new(lerp_x, lerp_y, lerp_z);

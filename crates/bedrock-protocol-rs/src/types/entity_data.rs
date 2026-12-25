@@ -24,9 +24,6 @@ use crate::wire::{limits, read_len, Codec, NetworkNbt, VarLong, Wire};
 /// `readEntityData`/`writeEntityData` from `BedrockCodecHelper_v975`.
 pub const ENTITY_DATA_REPEATED_FORMAT_VERSION: i32 = 2168;
 
-/// First protocol version with `FLAGS_3` (`Bedrock_v975.ENTITY_DATA`).
-const FLAGS_3_VERSION: i32 = 975;
-
 /// Entity data format - wire format for each value type
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/entity/EntityDataFormat.java
@@ -281,9 +278,7 @@ pub enum EntityFlag {
     /// @since v2168
     NotPickableFromInside = 130,
     /// @since v2259
-    UsingOffhandItem = 131,
-    /// @since v2259
-    HideArmor = 132,
+    HideArmor = 131,
 }
 
 impl EntityFlag {
@@ -315,8 +310,6 @@ pub mod entity_data_id {
     pub const FLAGS: u32 = 0;
     /// Entity flags 64-127 (Long)
     pub const FLAGS_2: u32 = 92;
-    /// Entity flags from 128 on (Long) - added in v975
-    pub const FLAGS_3: u32 = 139;
     /// Health of a boat or minecart (Int)
     pub const STRUCTURAL_INTEGRITY: u32 = 1;
     /// Which way a hit boat or minecart rocks (Int)
@@ -486,10 +479,9 @@ pub mod entity_data_id {
 pub struct EntityDataMap {
     /// Data entries: key is the type ID, value is the data
     pub entries: BTreeMap<u32, EntityDataValue>,
-    /// Entity flags stored separately for easy access
+    /// The first 128 flags. The others have no entry, only the
+    /// [`MovementPredictionSyncPacket`](crate::packet::MovementPredictionSyncPacket) sends them.
     pub flags: u128,
-    /// Extended flags (for very high flag indices)
-    pub flags_extended: u128,
 }
 
 impl EntityDataMap {
@@ -517,27 +509,19 @@ impl EntityDataMap {
 
     /// Check if a flag is set
     pub fn has_flag(&self, flag: EntityFlag) -> bool {
-        let bit = flag.bit_index();
-        if bit < 128 {
-            (self.flags & (1u128 << bit)) != 0
-        } else {
-            (self.flags_extended & (1u128 << (bit - 128))) != 0
-        }
+        self.flags & Self::bit(flag) != 0
+    }
+
+    fn bit(flag: EntityFlag) -> u128 {
+        1u128.checked_shl(flag.bit_index()).unwrap_or(0)
     }
 
     /// Set a flag
     pub fn set_flag(&mut self, flag: EntityFlag, value: bool) {
-        let bit = flag.bit_index();
-        if bit < 128 {
-            if value {
-                self.flags |= 1u128 << bit;
-            } else {
-                self.flags &= !(1u128 << bit);
-            }
-        } else if value {
-            self.flags_extended |= 1u128 << (bit - 128);
+        if value {
+            self.flags |= Self::bit(flag);
         } else {
-            self.flags_extended &= !(1u128 << (bit - 128));
+            self.flags &= !Self::bit(flag);
         }
     }
 }
@@ -548,12 +532,9 @@ impl Wire for EntityDataMap {
         // empty group is written too: a flag that was just cleared has to reach the client.
         // Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
         let mut flag_groups = Vec::new();
-        if self.flags != 0 || self.flags_extended != 0 {
+        if self.flags != 0 {
             flag_groups.push((entity_data_id::FLAGS, self.flags as i64));
             flag_groups.push((entity_data_id::FLAGS_2, (self.flags >> 64) as i64));
-            if version >= FLAGS_3_VERSION && self.flags_extended != 0 {
-                flag_groups.push((entity_data_id::FLAGS_3, self.flags_extended as i64));
-            }
         }
 
         let entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
@@ -586,7 +567,6 @@ impl Wire for EntityDataMap {
             match (id, EntityDataValue::read(buf, format, version)?) {
                 (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags |= flags as u64 as u128,
                 (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags |= (flags as u64 as u128) << 64,
-                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => map.flags_extended |= flags as u64 as u128,
                 (id, value) => {
                     map.entries.insert(id, value);
                 }
@@ -659,19 +639,12 @@ mod tests {
     fn test_flag_groups_hold_their_own_flags() {
         let mut map = EntityDataMap::new();
         map.flags = 1 << 1 | 1 << 64 | 1 << 127;
-        map.flags_extended = 1 << 2;
 
         let mut buf = BytesMut::new();
         map.write(&mut buf, 2168).unwrap();
-        assert_eq!(buf[..6], [3, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
+        assert_eq!(buf[..6], [2, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
         let decoded = EntityDataMap::read(&mut buf.freeze(), 2168).unwrap();
         assert_eq!(decoded.flags, map.flags);
-        assert_eq!(decoded.flags_extended, map.flags_extended);
-
-        // v944 has no third group
-        let mut buf = BytesMut::new();
-        map.write(&mut buf, 944).unwrap();
-        assert_eq!(buf[0], 2);
     }
 
     #[test]

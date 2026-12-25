@@ -183,6 +183,58 @@ mod update_sub_chunk_blocks;
 mod update_trade;
 mod voxel_shapes;
 mod v944_new_packets;
+mod add_behavior_tree;
+mod automation_client_connect;
+mod award_achievement;
+mod camera_aim_assist;
+mod camera;
+mod change_mob_property;
+mod client_cache;
+mod clientbound_data_driven_ui;
+mod clientbound_texture_shift;
+mod code_builder;
+mod completed_using_item;
+mod crafting_event;
+mod debug_info;
+mod editor_network;
+mod education;
+mod entity_fall;
+mod feature_registry;
+mod game_test;
+mod gui_data_pick_item;
+mod health;
+mod lab_table;
+mod map_request;
+mod movement_prediction;
+mod multiplayer_settings;
+mod npc;
+mod on_screen_texture_animation;
+mod photo;
+mod player_video_capture;
+mod purchase_receipt;
+mod request_ability;
+mod script_message;
+mod server_state;
+mod serverbound_loading_screen;
+mod settings_command;
+mod show_profile;
+mod simple_event;
+mod structure_features;
+mod sub_client_login;
+mod sync_world_clocks;
+mod update_block_properties;
+mod update_block_synced;
+mod update_player_game_type;
+mod audio_content;
+mod record_started;
+mod set_player_furnace_options;
+mod matchmaking;
+mod stonecutter_set_recipe;
+mod set_passenger_of_block;
+mod serverbound_cursor_item_drag;
+mod chat;
+mod player_toggle_armor_visibility_request;
+mod virtual_container;
 
 pub use add_entity::{
     AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, PassengerEmoteType,
@@ -242,13 +294,7 @@ pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use client_cache_blob_status::ClientCacheBlobStatusPacket;
 pub use client_cheat_ability::ClientCheatAbilityPacket;
 pub use client_to_server_handshake::ClientToServerHandshakePacket;
-pub use clientbound_attribute_layer_sync::{
-    AttributeLayerData, AttributeLayerSettings, AttributeLayerSyncPayload, AttributeLayerWeight,
-    BoolAttributeData, BoolAttributeOperation, ClientboundAttributeLayerSyncPacket, Color255Rgba,
-    ColorAttributeData, ColorAttributeOperation, EnvironmentAttributeData, FloatAttributeData,
-    FloatAttributeOperation, LayerAttributeData, RemoveEnvironmentAttributesData,
-    UpdateAttributeLayerSettingsData, UpdateEnvironmentAttributesData,
-};
+pub use clientbound_attribute_layer_sync::*;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_control_scheme_set::ClientboundControlSchemeSetPacket;
 pub use clientbound_data_store::ClientboundDataStorePacket;
@@ -259,7 +305,7 @@ pub use clientbound_map_item_data::{
     ClientboundMapItemDataPacket, MapDecoration, MapTrackedObject,
 };
 pub use command_output::{CommandOutputMessage, CommandOutputPacket, CommandOutputType};
-pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
+pub use command_request::{CommandOriginData, CommandRequestPacket};
 pub use container_close::ContainerClosePacket;
 pub use container_open::{ContainerOpenPacket, ContainerType};
 pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
@@ -272,7 +318,9 @@ pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
 };
 pub use death_info::DeathInfoPacket;
-pub use debug_drawer::{Color, DebugDrawerPacket, DebugShape, DebugShapeData, DebugShapeType};
+pub use debug_drawer::{
+    DebugArrow, DebugCone, DebugCylinder, DebugDrawerPacket, DebugEllipsoid, DebugPyramid, DebugShape, DebugShapeKind, DebugText,
+};
 pub use dimension_data::{DimensionDataPacket, DimensionDefinition};
 pub use disconnect::{DisconnectFailReason, DisconnectPacket};
 pub use emote::{EmoteFlag, EmotePacket};
@@ -331,7 +379,7 @@ pub use packet_violation_warning::{
     PacketViolationWarningPacket, ViolationSeverity, ViolationType,
 };
 pub use photo_info_request::PhotoInfoRequestPacket;
-pub use play_sound::PlaySoundPacket;
+pub use play_sound::{PlaySoundPacket, SoundAttachOptions};
 pub use play_status::{PlayStatus, PlayStatusPacket};
 pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
@@ -365,9 +413,7 @@ pub use resource_pack_chunk_data::ResourcePackChunkDataPacket;
 pub use resource_pack_chunk_request::ResourcePackChunkRequestPacket;
 pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};
 pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
-pub use resource_pack_stack::{
-    ExperimentData as StackExperimentData, ResourcePackStackEntry, ResourcePackStackPacket,
-};
+pub use resource_pack_stack::{EditorPackType, ResourcePackStackEntry, ResourcePackStackPacket};
 pub use resource_packs_info::{ResourcePackEntry, ResourcePacksInfoPacket};
 pub use respawn::{RespawnPacket, RespawnState};
 pub use script_custom_event::ScriptCustomEventPacket;
@@ -445,7 +491,6 @@ pub use update_sub_chunk_blocks::{
     BlockChangeMessageType, SubChunkBlockChangeEntry, UpdateSubChunkBlocksPacket,
 };
 pub use update_trade::UpdateTradePacket;
-pub use voxel_shapes::{VoxelShape, VoxelShapesPacket};
 pub use v944_new_packets::{
     DataDrivenScreenCloseReason, LocatorBarAction, LocatorBarPacket, LocatorBarPayload,
     LocatorBarWaypoint, LocatorBarWorldPosition, PartyChangedPacket, PartyInfo,
@@ -487,3 +532,56 @@ pub trait VersionedPacket: Sized {
     /// Deserialize this packet from a specific protocol version
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError>;
 }
+pub use audio_content::*;
+pub use record_started::*;
+pub use set_player_furnace_options::*;
+pub use matchmaking::*;
+pub use stonecutter_set_recipe::*;
+pub use set_passenger_of_block::*;
+pub use serverbound_cursor_item_drag::*;
+pub use chat::*;
+pub use player_toggle_armor_visibility_request::*;
+pub use virtual_container::*;
+pub use add_behavior_tree::*;
+pub use automation_client_connect::*;
+pub use award_achievement::*;
+pub use camera_aim_assist::*;
+pub use camera::*;
+pub use change_mob_property::*;
+pub use client_cache::*;
+pub use clientbound_data_driven_ui::*;
+pub use clientbound_texture_shift::*;
+pub use code_builder::*;
+pub use completed_using_item::*;
+pub use crafting_event::*;
+pub use debug_info::*;
+pub use editor_network::*;
+pub use education::*;
+pub use entity_fall::*;
+pub use feature_registry::*;
+pub use game_test::*;
+pub use gui_data_pick_item::*;
+pub use health::*;
+pub use lab_table::*;
+pub use map_request::*;
+pub use movement_prediction::*;
+pub use multiplayer_settings::*;
+pub use npc::*;
+pub use on_screen_texture_animation::*;
+pub use photo::*;
+pub use player_video_capture::*;
+pub use purchase_receipt::*;
+pub use request_ability::*;
+pub use script_message::*;
+pub use server_state::*;
+pub use serverbound_loading_screen::*;
+pub use settings_command::*;
+pub use show_profile::*;
+pub use simple_event::*;
+pub use structure_features::*;
+pub use sub_client_login::*;
+pub use sync_world_clocks::*;
+pub use update_block_properties::*;
+pub use update_block_synced::*;
+pub use update_player_game_type::*;
+pub use voxel_shapes::*;
