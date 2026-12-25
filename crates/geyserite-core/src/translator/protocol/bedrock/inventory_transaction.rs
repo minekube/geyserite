@@ -8,7 +8,6 @@ use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
     InventoryTransactionPacket, InventoryTransactionType, LevelSoundEventPacket, PlaySoundPacket,
 };
-use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
@@ -352,7 +351,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     }
     session.remember_current_book(&stack);
     if held_item == "minecraft:goat_horn" && !session.world_cache().has_cooldown(session, &stack) {
-        play_goat_horn(session, packet, &stack);
+        play_goat_horn(session, &stack);
     }
 
     session.use_item(Hand::MainHand);
@@ -385,7 +384,7 @@ fn restore_skin_below_swapped_head(session: &GeyserSession, packet: &InventoryTr
 }
 
 /// The server only tells the other players about the sound
-fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, horn: &GeyserItemStack) {
+fn play_goat_horn(session: &GeyserSession, horn: &GeyserItemStack) {
     let component = horn.get_component(
         "minecraft:goat_horn",
         &session.component_cache().read(),
@@ -393,8 +392,7 @@ fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, 
     );
     let Some(DataComponentValue::Instrument(holder)) = component else { return };
     let instrument = GeyserInstrument::from_component(session, &holder);
-    let position = &packet.player_position;
-    let position = Vector3f::new(position.x, position.y, position.z);
+    let position = session.player_entity().bedrock_position(session).into();
     match instrument.bedrock_instrument {
         Some(known) => session.send_packet(
             &LevelSoundEventPacket::new(sound_events::GOAT_CALL_0 + known.bedrock_id() as u32, position)
@@ -655,7 +653,7 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource, ItemData};
-    use bedrock_protocol_rs::types::Vector3i;
+    use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundContainerClickPacket, ServerboundPlayerActionPacket,

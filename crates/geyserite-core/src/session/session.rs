@@ -43,7 +43,7 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
-use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity};
+use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind, VehicleTrait};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
@@ -104,6 +104,11 @@ impl<'a> EntityRef<'a> {
 
     pub fn cx<'b>(&'b self, session: &'b GeyserSession) -> Cx<'b> {
         Cx::new(session, self.as_entity())
+    }
+
+    /// Where Bedrock has the entity. The player is already at the target of a teleport.
+    pub fn bedrock_position(&self, session: &GeyserSession) -> Vec3f {
+        self.cx(session).bedrock_position()
     }
 }
 

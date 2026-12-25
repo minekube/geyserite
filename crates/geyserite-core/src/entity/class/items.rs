@@ -217,7 +217,7 @@ impl Cx<'_> {
     pub fn play_sound_event(self, sound: u32) {
         self.session.send_packet(&LevelSoundEventPacket {
             sound,
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             extra_data: -1,
             identifier: ":".to_string(),
             ..Default::default()

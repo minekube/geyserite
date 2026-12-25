@@ -321,10 +321,20 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Where Bedrock has the entity. The player is already at the target of a teleport.
+    pub fn bedrock_position(self) -> Vec3f {
+        let player = self.session.player_entity();
+        if self.base().geyser_id() == player.geyser_id() {
+            player.bedrock_position(self.session)
+        } else {
+            self.entity.bedrock_position()
+        }
+    }
+
     pub fn play_sound(self, sound: &str, volume: f32, pitch: f32) {
         self.session.send_packet(&PlaySoundPacket {
             sound: sound.to_string(),
-            position: self.entity.bedrock_position().into(),
+            position: self.bedrock_position().into(),
             volume,
             pitch,
             ..Default::default()
