@@ -13,6 +13,10 @@
 //! Ported from: org/geysermc/geyser/level/block/property/Properties.java
 //! Ported from: org/geysermc/geyser/level/block/property/ChestType.java
 //! Ported from: org/geysermc/geyser/level/block/property/FrontAndTop.java
+//! Ported from: org/geysermc/geyser/level/block/type/ButtonBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/FurnaceBlock.java
+//! Ported from: org/geysermc/geyser/level/block/type/TrapDoorBlock.java
+//! Ported from: org/geysermc/geyser/item/type/BlockItem.java
 //!
 //! `block_states.json` has the blocks of Blocks.java with the values of their properties. It is
 //! extracted by `tools/extract_block_states.ts`.

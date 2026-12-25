@@ -7049,7 +7049,7 @@ pub struct MapData {
 /// Map item data packet
 ///
 /// Reference: https://wiki.vg/Protocol#Map_Data
-/// Ported from: ClientboundMapItemDataPacket.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundMapItemDataPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundMapItemDataPacket {
     /// Map ID

@@ -1,4 +1,6 @@
 //! What the process uses at the moment. The numbers say nothing about a single player.
+//!
+//! No Java counterpart: Geyser can be measured with the tools of the JVM.
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,6 +1,7 @@
 //! The custom items of the mappings files and extensions
 //!
 //! Ported from: org/geysermc/geyser/registry/populator/CustomItemRegistryPopulator.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/CustomItemDefinitionRegisterException.java
 
 use std::collections::HashMap;
 use std::path::Path;

@@ -4,8 +4,7 @@
 //!
 //! Ported from: org/geysermc/geyser/erosion/UnixSocketClientListener.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/erosion/UnixSocketClientListener.java
-//! Ported from: org/geysermc/erosion/netty/VarIntLengthManager.java
-//! Ported from: org/geysermc/erosion/netty/ErosionPacketDecoder.java
+//! Like `VarIntLengthManager` and `ErosionPacketDecoder` of the library org.geysermc.erosion
 
 use std::io;
 use std::sync::{Arc, Weak};

@@ -1,7 +1,6 @@
 //! NbtMap and NbtMapBuilder types
 //!
-//! Ported from: org/cloudburstmc/nbt/NbtMap.java
-//! Ported from: org/cloudburstmc/nbt/NbtMapBuilder.java
+//! Like `NbtMap` and `NbtMapBuilder` of the library org.cloudburstmc.nbt
 //! Link: https://github.com/CloudburstMC/NBT
 
 use std::collections::HashMap;

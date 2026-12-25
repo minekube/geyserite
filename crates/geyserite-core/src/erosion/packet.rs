@@ -1,7 +1,7 @@
 //! The packets between us and the Erosion plugin on the Java server
 //!
-//! Ported from: org/geysermc/erosion/packet/Packets.java
-//! Ported from: org/geysermc/erosion/packet/ProtocolUtils.java
+//! No Java counterpart: Geyser gets `Packets` and `ProtocolUtils` from the library org.geysermc.erosion.
+//!
 //! Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)
 
 use anyhow::{bail, ensure, Result};

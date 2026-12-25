@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/living/AbstractFishEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/WaterEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/TadpoleEntity.java
-//! Ported from: org/geysermc/geyser/entity/type/living/monster/PufferFishEntity.java
+//! Ported from: org/geysermc/geyser/entity/type/living/animal/PufferFishEntity.java
 //! Ported from: org/geysermc/geyser/entity/type/living/animal/TropicalFishEntity.java
 
 use bedrock_protocol_rs::types::entity_data_id;

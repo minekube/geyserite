@@ -1,6 +1,28 @@
 //! Java item-data component value types and canonical component keys.
 //!
-//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaAttackRange.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaConsumable.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaEquippable.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaFoodProperties.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaKineticWeapon.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaPiercingWeapon.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaRepairable.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaSwingAnimation.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaTool.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaUseCooldown.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaUseEffects.java
+//! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/JavaItemDataComponents.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaAttackRangeImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaConsumableImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaEquippableImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaFoodPropertiesImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaKineticWeaponImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaPiercingWeaponImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaRepairableImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaSwingAnimationImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaToolImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaUseCooldownImpl.java
+//! Ported from: org/geysermc/geyser/item/custom/impl/JavaUseEffectsImpl.java
 
 use crate::{item::custom::v2::component::ItemDataComponent, util::Identifier};
 

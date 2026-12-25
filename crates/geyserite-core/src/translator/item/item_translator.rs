@@ -7,6 +7,7 @@
 //! Ported from: org/geysermc/geyser/item/type/WolfArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
+//! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.

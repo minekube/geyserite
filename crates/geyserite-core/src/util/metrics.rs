@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/util/metrics/ProvidedMetricsPlatform.java
 //! Ported from: org/geysermc/geyser/GeyserImpl.java (`setupMetrics`)
+//! Ported from: org/geysermc/geyser/util/metrics/MetricsPlatform.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 //!
 //! The requests are the ones of bStats' `MetricsBase` 3.1.0.

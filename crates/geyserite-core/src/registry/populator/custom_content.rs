@@ -1,5 +1,7 @@
 //! What custom items and custom blocks add to the items of a Bedrock version: the custom content
 //! of `ItemRegistryPopulator.populate`
+//!
+//! Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;

@@ -19,6 +19,7 @@
 //! Ported from: org/geysermc/geyser/item/type/ShulkerBoxItem.java
 //! Ported from: org/geysermc/geyser/item/type/TippedArrowItem.java
 //! Ported from: org/geysermc/geyser/item/type/TropicalFishBucketItem.java
+//! Ported from: org/geysermc/geyser/translator/item/BedrockItemBuilder.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
 use std::collections::HashMap;

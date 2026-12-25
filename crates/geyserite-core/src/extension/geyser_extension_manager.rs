@@ -1,4 +1,6 @@
 //! Ported from: org/geysermc/geyser/extension/GeyserExtensionManager.java
+//! Ported from: org/geysermc/geyser/api/extension/ExtensionLoader.java
+//! Ported from: org/geysermc/geyser/api/extension/ExtensionManager.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/extension/GeyserExtensionManager.java
 
 use std::fs::{self, File};

@@ -1,6 +1,7 @@
 //! How a session logs in, connects to the Java server and ends
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSession.java
+//! Ported from: org/geysermc/geyser/event/type/SessionDisconnectEventImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
 
 use std::collections::HashMap;

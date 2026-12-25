@@ -1,14 +1,14 @@
 //! Geyser load resource packs event (deprecated - use GeyserDefineResourcePacksEvent)
 //!
-//! Ported from: org/geysermc/geyser/event/lifecycle/GeyserLoadResourcePacksEvent.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/lifecycle/GeyserLoadResourcePacksEvent.java
+//! Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java
 
 use std::path::PathBuf;
 
 /// Geyser load resource packs event (deprecated)
 ///
-/// Ported from: org/geysermc/geyser/event/lifecycle/GeyserLoadResourcePacksEvent.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/lifecycle/GeyserLoadResourcePacksEvent.java
+/// Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserLoadResourcePacksEvent.java
 #[deprecated(note = "Use GeyserDefineResourcePacksEvent instead")]
 #[derive(Debug, Clone)]
 pub struct GeyserLoadResourcePacksEvent {

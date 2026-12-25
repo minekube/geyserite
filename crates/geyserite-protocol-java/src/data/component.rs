@@ -301,7 +301,7 @@ pub struct ItemStackTemplate {
 
 /// Java `TooltipDisplay` item component.
 ///
-/// Ported from: org.geysermc.mcprotocollib.protocol.data/game/item/component/TooltipDisplay.java
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/item/component/TooltipDisplay.java
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TooltipDisplay {

@@ -1,6 +1,6 @@
 //! Item-related exceptions
 //!
-//! Ported from: org/geysermc/geyser/item/exception/
+//! Ported from: org/geysermc/geyser/item/exception/InvalidCustomMappingsFileException.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/exception
 
 use std::fmt;
