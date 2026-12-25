@@ -80,13 +80,15 @@ The tool uses the upstream Java source in `upstream/GeyserMC/Geyser` for compari
 
 ## Standalone-Only Analysis
 
-This tool only analyzes Java files reachable from the **standalone CLI** entry point:
+Every Java file of `core/`, `api/`, `common/` and `bootstrap/standalone/` counts. The files that
+don't belong to Standalone at all are listed in `OUT_OF_SCOPE` (`src/config.ts`), each group with its
+reason: the other platforms, the window of Standalone, the annotation processors and
+`package-info.java`. The tool prints how many files each reason leaves out.
 
-- Traces imports from `GeyserStandaloneBootstrap.java`
-- **Excludes** platform-specific code (Spigot, BungeeCord, Velocity, Fabric, NeoForge)
-- **Excludes** standalone GUI (only CLI is ported)
+It doesn't follow imports from `GeyserStandaloneBootstrap.java`, because Java needs no import for
+classes of the same package, and Geyser finds its translators by annotation.
 
-This focuses the analysis on what actually needs to be ported for geyserite.
+A file that needs no port stays in the reports, with its reason from `NOT_PORTED`.
 
 ## Progress Badge
 

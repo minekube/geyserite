@@ -10,7 +10,7 @@ use geyserite_protocol_java::data::HolderSet;
 
 use super::reader::Reader;
 use super::{BuiltInJavaRegistries, JavaRegistry, Keys, NetworkedRegistries};
-use crate::session::cache::registry::TagCache;
+use crate::session::cache::registry::{EnchantmentTags, TagCache};
 use crate::session::cache::tags::Tag;
 
 /// Names a registry whose values are a `T`. All of them are in `JavaRegistries`.
@@ -85,6 +85,10 @@ impl JavaRegistryProvider {
     /// The ids in a tag, none if the server didn't send it
     pub fn raw_tag<T>(&self, tag: &Tag<T>) -> &[i32] {
         self.tags.get(tag.registry.name, &tag.key)
+    }
+
+    pub fn enchantment_tags(&self) -> &EnchantmentTags {
+        self.tags.enchantments()
     }
 
     /// The values in a tag

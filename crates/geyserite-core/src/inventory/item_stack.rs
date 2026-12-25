@@ -227,17 +227,28 @@ impl GeyserItemStack {
         gathered
     }
 
-    /// Java `GeyserItemStack.getComponent`: a stack patch (including an explicit removal) wins
-    /// over session-resolved and static item defaults.
+    /// The patch wins over the default components, also if it removes one. The default ones that
+    /// name an entry of a registry are missing if the server doesn't have the entry.
+    ///
+    /// Ported from: `GeyserItemStack.getComponent`, `Item.getComponent`
     pub fn get_component(
         &self,
         java_identifier: &str,
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> Option<DataComponentValue> {
-        self.gather_components(java_identifier, component_cache)
-            .get(component_type)
-            .cloned()
+        if let Some(patch) = &self.components {
+            if patch.is_removed(component_type) {
+                return None;
+            }
+            if let Some(value) = patch.get(component_type) {
+                return Some(value.clone());
+            }
+        }
+        let resolved = component_cache
+            .get_resolved_components(java_identifier)
+            .filter(|_| has_resolvable_component(self.java_id, component_type));
+        resolved.or_else(|| default_components_for_item(java_identifier))?.get(component_type).cloned()
     }
 
     /// Java `GeyserItemStack.hasComponent` over the gathered component map.
@@ -633,7 +644,7 @@ mod tests {
         let mut patch = DataComponents::new();
         patch.put(DataComponentType::MaxStackSize, DataComponentValue::Int(16));
         patch.mark_removed(DataComponentType::ProvidesTrimMaterial);
-        let stack = GeyserItemStack::with_data_components(745, 1, patch);
+        let stack = GeyserItemStack::with_data_components(id_of("minecraft:redstone"), 1, patch);
         let gathered = stack.gather_components("minecraft:redstone", &cache);
 
         // Static mapping default exists, patch has precedence, and explicit removal wins even
@@ -641,7 +652,7 @@ mod tests {
         assert_eq!(gathered.get_int(DataComponentType::MaxStackSize), Some(16));
         assert!(gathered.get_provides_trim_material().is_none());
 
-        let base_stack = GeyserItemStack::new(745, 1);
+        let base_stack = GeyserItemStack::new(id_of("minecraft:redstone"), 1);
         assert!(matches!(
             base_stack.get_component(
                 "minecraft:redstone",
@@ -657,6 +668,29 @@ mod tests {
             &cache,
             DataComponentType::ProvidesTrimMaterial,
         ));
+    }
+
+    /// A server that has other materials doesn't get the number that redstone has in Minecraft
+    #[test]
+    fn a_default_component_needs_its_entry_on_the_server() {
+        use crate::session::cache::registry::JavaRegistryTagCache;
+
+        DataComponentRegistryPopulator::load_resolvable_components();
+        let registries = JavaRegistryTagCache::default();
+        registries.set_for_test(&[("minecraft:trim_material", &[("test:ruby", None)])]);
+        let mut cache = ComponentCache::new();
+        cache.resolve_components(&registries.get());
+
+        let redstone = GeyserItemStack::new(id_of("minecraft:redstone"), 1);
+        let component = |cache: &ComponentCache, component| {
+            redstone.get_component("minecraft:redstone", cache, component)
+        };
+        let material = DataComponentType::ProvidesTrimMaterial;
+        assert_eq!(component(&cache, material), None);
+        let size = DataComponentType::MaxStackSize;
+        assert_eq!(component(&cache, size), Some(DataComponentValue::Int(64)));
+        // Before the server has sent its registries
+        assert!(component(&ComponentCache::new(), material).is_some());
     }
 
     #[test]

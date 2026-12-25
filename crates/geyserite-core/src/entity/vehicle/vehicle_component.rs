@@ -88,10 +88,10 @@ impl VehicleComponent {
         }
     }
 
-    pub fn move_absolute(&mut self, position: Vec3f) {
-        self.bounding_box.set_middle_x(position.x as f64);
-        self.bounding_box.set_middle_y(position.y as f64 + self.bounding_box.size_y() / 2.0);
-        self.bounding_box.set_middle_z(position.z as f64);
+    pub fn move_absolute(&mut self, [x, y, z]: [f64; 3]) {
+        self.bounding_box.set_middle_x(x);
+        self.bounding_box.set_middle_y(y + self.bounding_box.size_y() / 2.0);
+        self.bounding_box.set_middle_z(z);
     }
 
     pub fn set_effect(&mut self, effect: VehicleEffect, amplifier: i32) {
@@ -264,7 +264,7 @@ impl VehicleController {
     pub fn mount(&mut self, vehicle: &dyn Entity) {
         let base = vehicle.base();
         self.resize(base.bounding_box_width(), base.bounding_box_height());
-        self.component.move_absolute(base.position());
+        self.component.move_absolute(base.position().to_f64());
         self.input = (0.0, 0.0);
         self.jump_strength = 0.0;
     }
