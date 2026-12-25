@@ -61,3 +61,10 @@ pub(super) const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
 const MAX_RECEIVED_MESSAGE_SIZE: usize = 8 * 1024 * 1024;
 /// How much may wait to be sent to one client before its connection is given up.
 const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
+
+/// Bytes a client can have sent that nobody has read before nothing more is taken from it. It has to send that
+/// again later, as if it was lost. One more message always fits.
+const MAX_UNREAD_BYTES: usize = 2 * 1024 * 1024;
+
+/// How long a client may send more than is read.
+const UNREAD_PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
