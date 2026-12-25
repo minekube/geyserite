@@ -15,6 +15,7 @@
 mod live;
 mod outcomes;
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -178,6 +179,32 @@ async fn eventually(provider: &FakeProvider, condition: impl Fn(&State) -> bool)
     until(|| condition(&provider.state())).await;
 }
 
+thread_local! {
+    static UNDERWAY: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Exists while a request waits for its answer. A test and what it starts share a thread.
+pub(super) struct Underway;
+
+impl Underway {
+    pub fn new() -> Self {
+        UNDERWAY.set(UNDERWAY.get() + 1);
+        Self
+    }
+}
+
+impl Drop for Underway {
+    fn drop(&mut self) {
+        UNDERWAY.set(UNDERWAY.get() - 1);
+    }
+}
+
+/// Lets what is due now happen. An answer that is still on its way would time out if the clock moved.
+async fn settled() {
+    pause(Duration::from_millis(300)).await;
+    until(|| UNDERWAY.get() == 0).await;
+}
+
 /// As long as this exists no time passes but what `pass` says, however busy the machine is:
 /// nothing times out, and nothing happens only because some time is over.
 ///
@@ -198,8 +225,7 @@ impl StoppedClock {
 
     /// Moves the clock by hand.
     async fn pass(&self, time: Duration) {
-        // An answer that is still on its way would time out
-        pause(Duration::from_millis(300)).await;
+        settled().await;
         tokio::time::advance(time).await;
         // What is due now gets a moment, for those who expect that nothing is
         pause(Duration::from_millis(100)).await;
@@ -222,8 +248,7 @@ impl Drop for StoppedClock {
 
 /// Lets time pass that nobody has to wait for.
 async fn skip(time: Duration) {
-    // An answer that is still on its way would time out
-    sleep(Duration::from_millis(300)).await;
+    settled().await;
     tokio::time::pause();
     tokio::time::advance(time).await;
     tokio::time::resume();
