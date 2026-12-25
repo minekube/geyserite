@@ -2,75 +2,26 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaRecipeBookRemoveTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaRecipeBookRemoveTranslator.java
-//!
-//! Handles recipe locking (removing from recipe book) from the Java server.
+
+use bedrock_protocol_rs::packet::UnlockedRecipesPacket;
+use geyserite_protocol_java::packets::ClientboundRecipeBookRemovePacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Java recipe book remove packet
-#[derive(Debug, Clone)]
-pub struct ClientboundRecipeBookRemovePacket {
-    /// Recipe IDs to remove (Java network IDs)
-    pub recipes: Vec<i32>,
-}
-
-/// Translator for Java recipe book remove packets
 pub struct JavaRecipeBookRemoveTranslator;
 
 impl PacketTranslator<ClientboundRecipeBookRemovePacket> for JavaRecipeBookRemoveTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundRecipeBookRemovePacket) {
-        use bedrock_protocol_rs::packet::UnlockedRecipesPacket;
-
-        if packet.recipes.is_empty() {
-            // Sending an empty list crashes the Bedrock client as of 1.20.60
-            return;
+        // The recipes stay known, the server may unlock them again. Bedrock can't lock some of
+        // them, like those of a furnace, so they have no ids.
+        let cache = session.recipe_cache();
+        let recipes: Vec<_> =
+            packet.recipes.into_iter().flat_map(|recipe| cache.get_bedrock_ids(recipe)).collect();
+        // An empty list crashes the client since 1.20.60
+        if !recipes.is_empty() {
+            session.send_packet(&UnlockedRecipesPacket::remove(recipes));
         }
-
-        // Look up Bedrock recipe IDs from the Java-to-Bedrock mapping
-        let recipe_cache = session.recipe_cache();
-        let mut bedrock_recipe_ids: Vec<String> = Vec::new();
-
-        for &java_id in &packet.recipes {
-            // Get all Bedrock recipe IDs that map to this Java recipe
-            let bedrock_ids = recipe_cache.get_bedrock_ids(java_id);
-            // Some recipes are not (un)lockable on Bedrock edition, like furnace or stonecutter recipes.
-            // So we don't store/send these.
-            bedrock_recipe_ids.extend(bedrock_ids);
-
-            // Also remove from our cache (optional - Java doesn't do this but we can clean up)
-            recipe_cache.remove_java_recipe(java_id);
-        }
-
-        if bedrock_recipe_ids.is_empty() {
-            // No matching Bedrock recipes found - nothing to send
-            tracing::debug!(
-                "No Bedrock recipes to remove for {} Java recipe IDs",
-                packet.recipes.len()
-            );
-            return;
-        }
-
-        let remove_packet = UnlockedRecipesPacket::remove(bedrock_recipe_ids.clone());
-        session.send_packet(&remove_packet);
-
-        tracing::debug!(
-            "Removed {} Bedrock recipes (from {} Java recipes)",
-            bedrock_recipe_ids.len(),
-            packet.recipes.len()
-        );
-    }
-}
-
-impl JavaRecipeBookRemoveTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaRecipeBookRemoveTranslator {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
@@ -78,17 +29,22 @@ impl Default for JavaRecipeBookRemoveTranslator {
 mod tests {
     use super::*;
 
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundRecipeBookRemovePacket {
-            recipes: vec![1, 2, 3],
+    #[tokio::test]
+    async fn removed_recipes_are_locked_and_stay_known() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.recipe_cache();
+        cache.set_java_to_bedrock_mapping(1, vec!["a".to_string(), "b".to_string()]);
+        cache.set_java_to_bedrock_mapping(2, Vec::new());
+        let remove = |recipes: &[i32]| {
+            let packet = ClientboundRecipeBookRemovePacket { recipes: recipes.to_vec() };
+            JavaRecipeBookRemoveTranslator.translate(&session, packet);
+            session.take_sent::<UnlockedRecipesPacket>()
         };
-        assert_eq!(packet.recipes.len(), 3);
-    }
 
-    #[test]
-    fn test_empty_packet() {
-        let packet = ClientboundRecipeBookRemovePacket { recipes: vec![] };
-        assert!(packet.recipes.is_empty());
+        assert!(remove(&[]).is_empty() && remove(&[2, 3]).is_empty());
+        for _ in 0..2 {
+            assert_eq!(remove(&[1, 2])[0].unlocked_recipes, ["a", "b"]);
+        }
+        assert!(cache.has_java_recipe(1));
     }
 }

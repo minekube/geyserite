@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
 use bedrock_protocol_rs::Connection;
+use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
     PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
     ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
@@ -48,7 +49,6 @@ use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
-use crate::util::statistics::StatisticCategory;
 
 /// Counter for generating unique Geyser session IDs
 static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -98,6 +98,14 @@ impl<'a> EntityRef<'a> {
         match self {
             EntityRef::SessionPlayer(p) => p.position(),
             EntityRef::Cached(e) => e.position(),
+        }
+    }
+
+    /// The position that Bedrock has for the entity
+    pub fn bedrock_position(&self, session: &GeyserSession) -> crate::entity::Vec3f {
+        match self {
+            EntityRef::SessionPlayer(p) => p.bedrock_position(session),
+            EntityRef::Cached(e) => e.bedrock_position(),
         }
     }
 
@@ -366,6 +374,8 @@ pub struct GeyserSession {
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
     /// Client data from login (device info, skin data)
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
+    pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
     /// The upstream connection to the Bedrock client
     /// Based on Java's `private final UpstreamSession upstream;`
@@ -524,7 +534,7 @@ pub struct GeyserSession {
     /// Tag cache (block/item tags from server)
     tag_cache: TagCache,
     /// Boss bar cache
-    boss_bar_cache: RwLock<BossBarCache>,
+    boss_bar_cache: BossBarCache,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
     scoreboard: Mutex<Scoreboard>,
 
@@ -537,7 +547,7 @@ pub struct GeyserSession {
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
     /// Book edit cache for rate-limiting book updates
-    book_edit_cache: RwLock<BookEditCache>,
+    book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
@@ -611,7 +621,7 @@ pub struct GeyserSession {
     attached_firework_rockets: RwLock<Vec<u64>>,
 
     /// Player statistics
-    statistics: RwLock<HashMap<(StatisticCategory, i32), i32>>,
+    statistics: RwLock<HashMap<Statistic, i32>>,
     /// Whether the player is waiting for statistics (stats menu open)
     waiting_for_statistics: AtomicBool,
     /// Whether the player has accepted the code of conduct
@@ -782,6 +792,7 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
@@ -832,14 +843,14 @@ impl GeyserSession {
             block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
             tag_cache: TagCache::new(),
-            boss_bar_cache: RwLock::new(BossBarCache::new()),
+            boss_bar_cache: BossBarCache::default(),
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::default(),
             game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
-            book_edit_cache: RwLock::new(BookEditCache::new()),
+            book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
@@ -1029,15 +1040,6 @@ impl GeyserSession {
         *self.auth_chain_data.write() = Some(data);
     }
 
-    /// Forgets the parts of the login that were only needed to check it
-    pub fn forget_login(&self) {
-        if let Some(data) = self.auth_chain_data.write().as_mut() {
-            data.token = None;
-            data.chain = Vec::new();
-            data.client_data_jwt = String::new();
-        }
-    }
-
     /// Get auth chain data
     pub fn auth_chain_data(&self) -> Option<crate::auth::AuthChainData> {
         self.auth_chain_data.read().clone()
@@ -1058,7 +1060,7 @@ impl GeyserSession {
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load_bundled(&locale);
+        crate::text::GeyserLocale::load(&locale);
         if tokio::runtime::Handle::try_current().is_ok() {
             tokio::spawn(async move {
                 if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
@@ -1092,11 +1094,44 @@ impl GeyserSession {
             .unwrap_or_default()
     }
 
-    /// The ids of the skin and the cape the player has brought from Bedrock
-    pub fn bedrock_skin_ids(&self) -> Option<(String, String)> {
-        let client_data = self.client_data.read();
-        let skin = &client_data.as_ref()?.skin;
-        Some((skin.skin_id.clone(), skin.cape_id.clone()))
+    /// Drops what the client has proven its identity and its skin with. It's large, and nobody
+    /// needs it once the player is logged in.
+    ///
+    /// Ported from: `session.setToken(null)` and `getClientData().setOriginalString(null)`
+    pub fn forget_login_data(&self) {
+        if let Some(login) = self.auth_chain_data.write().as_mut() {
+            login.token = None;
+            login.chain = Vec::new();
+            login.client_data_jwt = String::new();
+        }
+    }
+
+    /// Sends the converted skin of this player to Floodgate, or once they have spawned if they
+    /// haven't yet. Before that a proxy may have no server for them, and drop the message.
+    pub fn send_floodgate_skin(&self, skin: crate::skin::ConvertedSkin) {
+        if self.is_closed() {
+            return;
+        }
+        // Stays locked, so that the player can't spawn unnoticed in between
+        let mut pending = self.pending_floodgate_skin.lock();
+        *pending = if self.is_spawned() {
+            self.send_skin_message(&skin);
+            None
+        } else {
+            Some(skin)
+        };
+    }
+
+    /// Sends the skin that waited for the player to spawn.
+    pub fn send_pending_floodgate_skin(&self) {
+        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+            self.send_skin_message(&skin);
+        }
+    }
+
+    fn send_skin_message(&self, skin: &crate::skin::ConvertedSkin) {
+        use crate::translator::protocol::java::custom_payload::channels;
+        self.send_downstream_plugin_message(channels::SKIN, &skin.to_floodgate_payload());
     }
 
     /// The version of the Bedrock client, as it calls itself
@@ -1114,25 +1149,11 @@ impl GeyserSession {
         self.server_links.read().clone()
     }
 
-    /// Update player statistics
-    pub fn update_statistics(&self, stats: HashMap<(StatisticCategory, i32), i32>) {
-        let mut statistics = self.statistics.write();
-        for (key, value) in stats {
-            statistics.insert(key, value);
-        }
+    pub fn update_statistics(&self, statistics: HashMap<Statistic, i32>) {
+        self.statistics.write().extend(statistics);
     }
 
-    /// Get a statistic value
-    pub fn get_statistic(&self, category: StatisticCategory, stat_id: i32) -> i32 {
-        self.statistics
-            .read()
-            .get(&(category, stat_id))
-            .copied()
-            .unwrap_or(0)
-    }
-
-    /// Get all statistics
-    pub fn get_all_statistics(&self) -> HashMap<(StatisticCategory, i32), i32> {
+    pub fn statistics(&self) -> HashMap<Statistic, i32> {
         self.statistics.read().clone()
     }
 
@@ -2667,16 +2688,8 @@ impl GeyserSession {
     }
 
     /// Get access to the boss bar cache
-    pub fn boss_bar_cache(&self) -> &RwLock<BossBarCache> {
+    pub fn boss_bar_cache(&self) -> &BossBarCache {
         &self.boss_bar_cache
-    }
-
-    /// Update all boss bars (resend to client)
-    ///
-    /// Called after dimension change, respawn, or player initialization (Bedrock 1.18+ workaround).
-    /// Based on Java's EntityCache.updateBossBars()
-    pub fn update_boss_bars(&self) {
-        self.boss_bar_cache.read().update_all(self);
     }
 
     /// The objectives and teams of the Java server. Updates of a session wait for each other here.
@@ -2721,7 +2734,7 @@ impl GeyserSession {
     ///
     /// Based on Java's `getBookEditCache()` method.
     /// Used to rate-limit book edit packets to avoid server kicks.
-    pub fn book_edit_cache(&self) -> &RwLock<BookEditCache> {
+    pub fn book_edit_cache(&self) -> &BookEditCache {
         &self.book_edit_cache
     }
 
@@ -2796,16 +2809,7 @@ impl GeyserSession {
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
     /// This should be called from various places (move, equipment change, inventory transaction).
     pub fn check_book_edit_for_send(&self) {
-        use super::cache::PendingBookEdit;
-
-        let pending = {
-            let mut cache = self.book_edit_cache.write();
-            cache.try_take_packet()
-        };
-
-        if let Some(PendingBookEdit { slot, pages, title }) = pending {
-            self.send_edit_book(slot, pages, title);
-        }
+        self.book_edit_cache.check_for_send(self);
     }
 
     #[cfg(test)]
@@ -3061,23 +3065,17 @@ impl GeyserSession {
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
         // Determine if game should update (not frozen, or has step ticks)
-        let game_should_update = if self.ticking_frozen.load(Ordering::Acquire) {
-            let step_ticks = self.step_ticks.load(Ordering::Acquire);
-            if step_ticks <= 0 {
-                false
-            } else {
-                // Decrement step ticks
-                self.step_ticks.fetch_sub(1, Ordering::AcqRel);
-                true
-            }
-        } else {
-            true
-        };
+        let stepping = self.step_ticks.load(Ordering::Acquire) > 0;
+        if stepping {
+            self.step_ticks.fetch_sub(1, Ordering::AcqRel);
+        }
+        let game_should_update = stepping || !self.ticking_frozen.load(Ordering::Acquire);
 
         crate::translator::level::block::entity::piston::tick_pistons(self);
 
         // Tick world border resize animation (always)
         self.world_border.tick();
+        self.world_border.show(self);
 
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
@@ -3810,17 +3808,6 @@ impl GeyserSession {
         session_manager.broadcast_emote(source_uuid, java_id, xuid, emote_id, duration);
     }
 
-    /// Send book edit to the Java server
-    ///
-    /// Sends ServerboundEditBookPacket to Java server.
-    /// If `title` is Some, this signs the book. If None, just saves edits.
-    pub fn send_edit_book(&self, slot: i32, pages: Vec<String>, title: Option<String>) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
-
-        let packet = ServerboundEditBookPacket::new(slot, pages, title);
-        self.send_java(ServerboundEditBookPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     /// Send rename item packet to the Java server
     ///
     /// Used when renaming an item in an anvil. The server validates the rename
@@ -4035,10 +4022,6 @@ impl GeyserSession {
             .sent_spawn_packet
             .load(std::sync::atomic::Ordering::SeqCst)
         {
-            tracing::info!(
-                "[QUEUE] StartGame already sent, sending packet {} immediately",
-                P::packet_id()
-            );
             self.send_packet(packet);
         } else {
             // Serialize the packet WITH packet ID header (same as send_packet)
@@ -4061,12 +4044,6 @@ impl GeyserSession {
                 tracing::error!("[QUEUE] Failed to serialize post-start-game packet: {}", e);
                 return;
             }
-
-            tracing::info!(
-                "[QUEUE] Queuing post-start-game packet: packet_id={} ({} bytes)",
-                packet_id,
-                buf.len()
-            );
 
             self.upstream.write().queue_post_start_game_packet(buf.freeze());
         }
@@ -4708,56 +4685,6 @@ impl GeyserSession {
         self.send_java(ServerboundSetJigsawBlockPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
-    /// Send a structure block update to the Java server
-    ///
-    /// Based on Java's ServerboundSetStructureBlockPacket.
-    #[allow(clippy::too_many_arguments)]
-    pub fn send_set_structure_block(
-        &self,
-        x: i32,
-        y: i32,
-        z: i32,
-        action: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockAction,
-        mode: geyserite_protocol_java::packets::serverbound::UpdateStructureBlockMode,
-        name: String,
-        offset_x: i8,
-        offset_y: i8,
-        offset_z: i8,
-        size_x: u8,
-        size_y: u8,
-        size_z: u8,
-        mirror: geyserite_protocol_java::packets::serverbound::JavaStructureMirror,
-        rotation: geyserite_protocol_java::packets::serverbound::JavaStructureRotation,
-        integrity: f32,
-        seed: i64,
-        ignore_entities: bool,
-        show_bounding_box: bool,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::ServerboundSetStructureBlockPacket;
-
-        let packet = ServerboundSetStructureBlockPacket::new(
-            x,
-            y,
-            z,
-            action,
-            mode,
-            name,
-            offset_x,
-            offset_y,
-            offset_z,
-            size_x,
-            size_y,
-            size_z,
-            mirror,
-            rotation,
-            integrity,
-            seed,
-            ignore_entities,
-            show_bounding_box,
-        );
-        self.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
-    }
-
     /// Send a keep alive response to the Java server
     ///
     /// Based on Java's ServerboundKeepAlivePacket.
@@ -5039,6 +4966,11 @@ impl GeyserSession {
         self.preferences_cache
             .write()
             .set_advanced_tooltips(enabled);
+    }
+
+    /// Shows the advancements that the player looked at last.
+    pub fn open_advancements_menu(&self) {
+        self.advancements_cache.show(self);
     }
 
     pub fn game_rule_handler(&self) -> &GameRuleHandler {

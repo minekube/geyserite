@@ -23,3 +23,32 @@ impl PacketTranslator<ClientboundTickingStepPacket> for JavaTickingStepTranslato
         session.set_step_ticks(packet.tick_steps);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn the_session_ticks_as_fast_as_the_server() {
+        let session = GeyserSession::shared_for_test().await;
+        session.update_ticking_state(1.0, false);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        session.update_ticking_state(1000.0, false);
+        // With 20 ticks per second this would take ten seconds
+        let faster = async {
+            while session.ticks() < 200 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), faster).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn steps_are_used_up() {
+        let session = GeyserSession::for_test().await;
+        JavaTickingStepTranslator.translate(&session, ClientboundTickingStepPacket { tick_steps: 2 });
+        (0..3).for_each(|_| session.tick());
+        assert_eq!(session.step_ticks(), 0);
+    }
+}

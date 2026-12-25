@@ -98,7 +98,7 @@ mod tests {
 
     #[test]
     fn translates_only_our_own_lines() {
-        GeyserLocale::load_bundled("en_US");
+        GeyserLocale::load("en_US");
         let text = translate("%gui.ok\n\ngeyser.auth.login.save_token.proceed", "en_US");
         let lines: Vec<_> = text.split('\n').collect();
         assert_eq!(lines[..2], ["%gui.ok", ""]);

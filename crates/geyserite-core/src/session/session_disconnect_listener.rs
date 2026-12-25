@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn an_outdated_server_is_explained() {
-        GeyserLocale::load_bundled("en_US");
+        GeyserLocale::load("en_US");
         for reason in [
             json!({"translate": "multiplayer.disconnect.incompatible", "with": ["1.8"]}),
             json!({"translate": "multiplayer.disconnect.outdated_client"}),

@@ -122,24 +122,7 @@ impl MinecraftLocale {
     /// and a `renamed` object of old-key -> new-key) and populate the removed/renamed key tables
     /// used by [`Self::parse_lang_json`].
     ///
-    /// Ported from: `MinecraftLocale.loadDeprecations()` - only the JSON-parsing half. Java's
-    /// method also owns *downloading* `deprecated.json` via `AssetUtils.ClientJarTask`/`addTask`
-    /// (see `downloadDeprecations()` in the same diamond-merge). That download-orchestration
-    /// machinery has no equivalent in this port yet: this port's `AssetUtils` (`util::asset_utils`)
-    /// is a data-only asset-manifest reader, not the async client-jar-download task queue Java's
-    /// `AssetUtils.addTask`/`ClientJarTask` provide.
-    ///
-    /// CORRECTION (verified against `ee8e3d5c0`, the diamond-merge target): `downloadDeprecations()`
-    /// is NOT dead code upstream - `GeyserImpl.java` calls it live, inside the
-    /// `AssetUtils.generateAssetCache().whenComplete(...)` callback (right before
-    /// `ensureEN_US()`/locale loading), on every successful asset-cache generation. An earlier
-    /// version of this comment claimed `git grep downloadDeprecations` found no call site; that
-    /// was wrong (verified `git grep -n downloadDeprecations ee8e3d5c0 -- core/src/main/java/`
-    /// returns both the definition and the `GeyserImpl.java` call site). This remains a real,
-    /// deferred gap - not a dead-code non-issue - blocked on the same missing async
-    /// download-task-queue infrastructure described above. This function covers the load-and-parse
-    /// half, which is real, reachable logic (used by `parse_lang_json` above) and needs no
-    /// network machinery.
+    /// `util::asset_utils` downloads the file.
     pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {
         let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
             std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))

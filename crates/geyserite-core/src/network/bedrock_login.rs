@@ -134,7 +134,7 @@ impl PacketHandler {
         }
         self.packs = Some(packs);
         self.state = LoginState::WaitingForResourcePackResponse;
-        GeyserLocale::load_bundled(&session.locale());
+        GeyserLocale::load(&session.locale());
         PacketResult::Handled
     }
 

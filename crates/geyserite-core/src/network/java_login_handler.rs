@@ -138,7 +138,7 @@ impl JavaLoginHandler {
         }
 
         // Nothing needs them anymore, and they are big
-        session.forget_login();
+        session.forget_login_data();
         // Like on Java Edition
         session.set_accepted_code_of_conduct(false);
 

@@ -15,7 +15,6 @@ use nbtx::Value;
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
-use crate::translator::protocol::java::level_particles::java_float_literal;
 use crate::translator::text::MessageTranslator;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::MinecraftKey;
@@ -178,7 +177,7 @@ impl ParsedInputs {
             (Kind::Boolean { on_true, .. }, InputValue::Boolean(true)) => on_true.clone(),
             (Kind::Boolean { on_false, .. }, _) => on_false.clone(),
             (_, InputValue::Number(number)) if *number as i32 as f32 == *number => (*number as i32).to_string(),
-            (_, InputValue::Number(number)) => java_float_literal(*number),
+            (_, InputValue::Number(number)) => format!("{number:?}"),
             (_, InputValue::Boolean(value)) => value.to_string(),
             (_, InputValue::Text(text)) => text.clone(),
         }

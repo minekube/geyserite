@@ -290,6 +290,11 @@ impl GeyserSession {
             if let Some(geyser) = geyser {
                 geyser.session_manager().remove_session(self);
             }
+            // Unless the same player is already back
+            let uuid = self.player_entity().base().uuid();
+            if crate::skin::provider::connection_by_uuid(&uuid).is_none() {
+                crate::skin::provider::remove_bedrock_skin(&uuid);
+            }
 
             #[cfg(feature = "packet-capture")]
             if let Some(recorder) = self.packet_recorder() {

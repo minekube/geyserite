@@ -366,9 +366,9 @@ mod tests {
             crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
                 policy.detail(proxy_token),
             );
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -391,10 +391,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
@@ -455,9 +451,9 @@ mod tests {
             crate::network::netty::proxy::proxy_server_handler::log_unknown_protocol(
                 policy.detail(proxy_token),
             );
-            crate::skin::uploader::log_skin_uploader_remote_error(policy.detail(remote_text));
-            crate::skin::uploader::log_skin_uploader_remote_message(1, policy.detail(remote_text));
-            crate::skin::uploader::log_failed_skin_upload(policy.detail("2533274791234567"));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_error(policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_skin_uploader_remote_message(1, policy.detail(remote_text));
+            crate::skin::uploader::legacy::log_failed_skin_upload(policy.detail("2533274791234567"));
             crate::translator::protocol::java::inventory::container_set_content::log_container_content_overflow(
                 policy.detail("Eve"),
                 9,
@@ -480,10 +476,6 @@ mod tests {
                 text_sentinel.len(),
             );
             crate::session::log_sent_chat_message(text_sentinel.len());
-            crate::translator::protocol::bedrock::book_edit::log_book_signed(
-                text_sentinel.len(),
-                text_sentinel.len(),
-            );
             crate::translator::text::log_chat_send(text_sentinel.len());
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
@@ -694,7 +686,10 @@ mod tests {
             ("HAProxy address", include_str!("network/netty/proxy/proxy_server_handler.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
-            ("skin uploader identity", include_str!("skin/uploader.rs")),
+            ("skin uploader identity", include_str!("skin/uploader/legacy.rs")),
+            ("skin uploader switch", include_str!("skin/uploader/mod.rs")),
+            ("skin conversion identity", include_str!("skin/uploader/conversion.rs")),
+            ("skin conversion watcher", include_str!("skin/uploader/watcher.rs")),
             ("skin manager identity", include_str!("skin/manager.rs")),
             ("player update identity", include_str!("translator/protocol/java/player_info_update.rs")),
             ("player removal identity", include_str!("translator/protocol/java/player_info_remove.rs")),

@@ -12,6 +12,6 @@ pub struct JavaSelectAdvancementsTabTranslator;
 
 impl PacketTranslator<ClientboundSelectAdvancementsTabPacket> for JavaSelectAdvancementsTabTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSelectAdvancementsTabPacket) {
-        session.advancements_cache().set_current_category(session, packet.tab_id);
+        session.advancements_cache().select_category(session, packet.tab_id);
     }
 }

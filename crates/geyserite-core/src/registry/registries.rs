@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
 use super::{
-    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, EffectRegistries,
-    ItemRegistries, ParticleRegistries, SoundRegistries, VersionedRegistry,
+    BiomeDefinitions, BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries,
+    ParticleRegistries, SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
@@ -136,7 +136,6 @@ impl Registries {
         TagRegistryPopulator::populate();
         SoundRegistries::load();
         ParticleRegistries::load();
-        EffectRegistries::load();
 
         // Load static and resolvable default item data components (`mappings/item_data_components.json`
         // and `mappings/resolvable_item_data_components.json`
@@ -210,12 +209,6 @@ impl Registries {
     /// Get the particle registries
     pub fn particles() -> &'static ParticleRegistries {
         static INSTANCE: ParticleRegistries = ParticleRegistries;
-        &INSTANCE
-    }
-
-    /// Get the effect registries
-    pub fn effects() -> &'static EffectRegistries {
-        static INSTANCE: EffectRegistries = EffectRegistries;
         &INSTANCE
     }
 
