@@ -71,9 +71,7 @@ pub use interact::{BedrockInteractTranslator, InteractAction, ServerboundInterac
 pub use inventory_transaction::BedrockInventoryTransactionTranslator;
 pub use item_stack_request::BedrockItemStackRequestTranslator;
 pub use container_close::BedrockContainerCloseTranslator;
-pub use mob_equipment::{
-    BedrockMobEquipmentTranslator, ContainerId, ItemData, ServerboundMobEquipmentPacket,
-};
+pub use mob_equipment::{BedrockMobEquipmentTranslator, HeldSlot};
 
 // Block/entity interaction translators
 pub use block_entity_data::BedrockBlockEntityDataTranslator;

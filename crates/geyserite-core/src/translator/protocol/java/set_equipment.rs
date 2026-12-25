@@ -2,8 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaSetEquipmentTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/JavaSetEquipmentTranslator.java
-//!
-//! This translator handles equipment changes for living entities (armor, held items).
 
 use crate::entity::EquipmentSlot;
 use crate::inventory::GeyserItemStack;
@@ -20,125 +18,55 @@ pub struct JavaSetEquipmentTranslator;
 
 impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetEquipmentPacket) {
-        // Use session method to find entity (includes session player check)
-        let entity = match session.get_entity_by_java_id(packet.entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::trace!("SetEquipment for unknown entity {}", packet.entity_id);
-                return;
-            }
-        };
-
-        // Check if this is a living entity that supports equipment
+        let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
         if !entity.is_living_entity() {
-            tracing::debug!(
-                "Attempted to set equipment on non-living entity (type: {})",
-                entity.bedrock_entity_type()
-            );
             return;
         }
-
         let player = match &entity {
             EntityRef::SessionPlayer(_) => Some(Avatar::own(session)),
-            EntityRef::Cached(entity) => {
-                entity.clone().as_player().map(|player| Avatar::player(&player))
-            }
+            EntityRef::Cached(entity) => entity.clone().as_player_arc().map(|player| Avatar::player(&player)),
         };
-        let mut armor_updated = false;
-        let mut main_hand_updated = false;
-        let mut off_hand_updated = false;
-
-        // Process each equipment entry
+        let cx = entity.cx(session);
+        let class = cx.class();
+        let (mut armor, mut main_hand, mut off_hand) = (false, false, false);
         for entry in &packet.equipment {
-            // Convert protocol slot to our internal EquipmentSlot
-            let slot = convert_equipment_slot(entry.slot);
-
-            // Convert protocol ItemStack to GeyserItemStack
-            let item = convert_item_stack(&entry.item);
-
-            if slot == EquipmentSlot::Helmet {
-                if let Some(player) = &player {
-                    fake_head_provider::update_head(session, player.clone(), &item);
-                }
-            }
-
-            // Store the equipment in the entity
-            entity.set_equipment_slot(slot, item);
-
+            let slot = entry.slot.into();
+            let item = GeyserItemStack::from(&entry.item);
             match slot {
-                EquipmentSlot::Helmet
-                | EquipmentSlot::Chestplate
-                | EquipmentSlot::Leggings
-                | EquipmentSlot::Boots
-                | EquipmentSlot::Body => {
-                    armor_updated = true;
-                }
-                EquipmentSlot::Saddle => {
-                    // Saddle updates don't trigger armor packet
-                    // but they're stored in the entity
-                }
-                EquipmentSlot::MainHand => {
-                    main_hand_updated = true;
-                }
-                EquipmentSlot::OffHand => {
-                    off_hand_updated = true;
-                }
+                EquipmentSlot::MainHand => main_hand = true,
+                EquipmentSlot::OffHand => off_hand = true,
+                EquipmentSlot::Saddle => {}
+                _ => armor = true,
             }
+            if let Some(player) = player.as_ref().filter(|_| slot == EquipmentSlot::Helmet) {
+                fake_head_provider::update_head(session, player.clone(), &item);
+            }
+            class.set_equipment(cx, slot, item);
         }
-
-        // Send Bedrock packets for the updates using the Entity trait methods
-        // These will use the full item translation with session context
-        if armor_updated {
-            entity.update_armor(session);
+        if armor {
+            class.update_armor(cx);
         }
-        if main_hand_updated {
-            entity.update_main_hand(session);
+        if main_hand {
+            class.update_main_hand(cx);
         }
-        if off_hand_updated {
-            entity.update_off_hand(session);
+        if off_hand {
+            class.update_off_hand(cx);
         }
-
-        tracing::debug!(
-            "Updated equipment for entity {} (geyser_id={}): armor={}, main_hand={}, off_hand={}",
-            packet.entity_id,
-            entity.geyser_id(),
-            armor_updated,
-            main_hand_updated,
-            off_hand_updated
-        );
     }
 }
 
-/// Convert protocol equipment slot to internal equipment slot
-fn convert_equipment_slot(slot: EquipmentSlotJava) -> EquipmentSlot {
-    match slot {
-        EquipmentSlotJava::MainHand => EquipmentSlot::MainHand,
-        EquipmentSlotJava::OffHand => EquipmentSlot::OffHand,
-        EquipmentSlotJava::Boots => EquipmentSlot::Boots,
-        EquipmentSlotJava::Leggings => EquipmentSlot::Leggings,
-        EquipmentSlotJava::Chestplate => EquipmentSlot::Chestplate,
-        EquipmentSlotJava::Helmet => EquipmentSlot::Helmet,
-        EquipmentSlotJava::Body => EquipmentSlot::Body,
-        EquipmentSlotJava::Saddle => EquipmentSlot::Saddle,
-    }
-}
-
-/// Convert protocol item stack to GeyserItemStack
-///
-/// Ported from: `GeyserItemStack.from(session, equipment.getItem())` in
-/// `JavaSetEquipmentTranslator.translate` (upstream). Java always passes the item's
-/// `DataComponentsPatch` (possibly `null`) straight through; here that patch is
-/// `item.data_components`.
-fn convert_item_stack(item: &ItemStackJava) -> GeyserItemStack {
-    if item.is_empty() {
-        // Empty item stack - use item ID 0 (air) with count 0
-        GeyserItemStack::new(0, 0)
-    } else {
-        GeyserItemStack::with_data_components(
-            item.item_id,
-            item.count,
-            item.data_components.clone(),
-        )
+impl From<EquipmentSlotJava> for EquipmentSlot {
+    fn from(slot: EquipmentSlotJava) -> Self {
+        match slot {
+            EquipmentSlotJava::MainHand => Self::MainHand,
+            EquipmentSlotJava::OffHand => Self::OffHand,
+            EquipmentSlotJava::Boots => Self::Boots,
+            EquipmentSlotJava::Leggings => Self::Leggings,
+            EquipmentSlotJava::Chestplate => Self::Chestplate,
+            EquipmentSlotJava::Helmet => Self::Helmet,
+            EquipmentSlotJava::Body => Self::Body,
+            EquipmentSlotJava::Saddle => Self::Saddle,
+        }
     }
 }
 
@@ -225,63 +153,10 @@ mod tests {
         assert_ne!(own.skin.skin_data[..4], [9, 8, 7, 255]);
     }
 
-    #[test]
-    fn test_equipment_slot_conversion() {
-        assert_eq!(convert_equipment_slot(EquipmentSlotJava::MainHand), EquipmentSlot::MainHand);
-        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Helmet), EquipmentSlot::Helmet);
-        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Body), EquipmentSlot::Body);
-        assert_eq!(convert_equipment_slot(EquipmentSlotJava::Saddle), EquipmentSlot::Saddle);
-    }
-
-    #[test]
-    fn test_item_stack_conversion() {
-        let empty = ItemStackJava::empty();
-        let converted = convert_item_stack(&empty);
-        assert_eq!(converted.amount(), 0);
-
-        let item = ItemStackJava {
-            item_id: 310,
-            count: 1,
-            data_components: Default::default(),
-        };
-        let converted = convert_item_stack(&item);
-        assert!(converted.amount() > 0);
-        assert_eq!(converted.java_id(), 310);
-        assert_eq!(converted.amount(), 1);
-    }
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundSetEquipmentPacket {
-            entity_id: 123,
-            equipment: vec![EquipmentEntryJava {
-                slot: EquipmentSlotJava::Helmet,
-                item: ItemStackJava {
-                    item_id: 310,
-                    count: 1,
-                    data_components: Default::default(),
-                },
-            }],
-        };
-
-        assert_eq!(packet.entity_id, 123);
-        assert_eq!(packet.equipment.len(), 1);
-        assert_eq!(packet.equipment[0].slot, EquipmentSlotJava::Helmet);
-    }
-
     /// End-to-end: a `ClientboundSetEquipmentPacket` carrying a real `CustomName` data
     /// component on the wire, deserialized by the actual protocol codec (not hand-built in
     /// Rust), must have that name readable off the resulting `GeyserItemStack` after
-    /// `convert_item_stack` - proving the whole chain (`read_optional_item_stack` ->
-    /// `read_data_component_patch` -> `ItemStackJava.data_components` -> `convert_item_stack`
-    /// -> `GeyserItemStack::custom_name()`) actually
-    /// threads real component data through, not just that it compiles.
-    ///
-    /// This is the exact bug PR #91 identified as blocking: without this fix,
-    /// `read_optional_item_stack` discarded every data component on the wire, so
-    /// `ItemStackJava.data_components` (formerly a dead `component_data: Vec<u8>` field) was
-    /// always empty and `convert_item_stack` never produced anything but a bare
-    /// `GeyserItemStack::new(id, count)`.
+    /// the conversion.
     #[test]
     fn test_custom_name_component_flows_through_wire_to_geyser_item_stack() {
         use bytes::{Bytes, BytesMut};
@@ -322,7 +197,7 @@ mod tests {
             "data component patch should have been parsed, not discarded"
         );
 
-        let converted = convert_item_stack(java_item);
+        let converted = GeyserItemStack::from(java_item);
         assert_eq!(converted.java_id(), 895);
         // The NBT TAG_String "Test Sword" round-trips through
         // NbtComponentSerializer::tag_component_to_json as the bare JSON string literal
@@ -332,7 +207,7 @@ mod tests {
         assert_eq!(
             converted.custom_name(),
             Some("\"Test Sword\""),
-            "CustomName component should have flowed through convert_item_stack, not been discarded"
+            "CustomName component should have survived the conversion"
         );
     }
 }

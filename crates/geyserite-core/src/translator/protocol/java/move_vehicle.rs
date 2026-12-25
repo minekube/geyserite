@@ -2,6 +2,7 @@
 
 pub use geyserite_protocol_java::packets::ClientboundMoveVehiclePacket;
 
+use crate::entity::class::{Cx, Rotation};
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -13,15 +14,9 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
         let Some(vehicle) = session.player_entity().vehicle_entity(session) else { return };
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
         session.sync_client_vehicle_position(vehicle.geyser_id(), position);
-        vehicle.move_absolute(
-            position,
-            packet.y_rot,
-            packet.x_rot,
-            vehicle.head_yaw(),
-            false,
-            true,
-            session,
-        );
+        let rotation = Rotation { yaw: packet.y_rot, pitch: packet.x_rot, head_yaw: vehicle.base().head_yaw() };
+        let cx = Cx::new(session, vehicle.as_ref());
+        cx.class().move_absolute(cx, position, rotation, false, true);
     }
 }
 

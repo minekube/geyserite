@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::level::block::java_block::JavaBlock;
 use crate::level::block::BlockState;
-use crate::level::physics::{Axis, BoundingBox};
+use crate::level::physics::{Axis, BoundingBox, Direction};
 use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
 
@@ -84,48 +84,6 @@ pub enum PistonAction {
     CancelledMidPush,
 }
 
-/// Direction facing
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Direction {
-    Down,
-    Up,
-    North,
-    South,
-    West,
-    East,
-}
-
-impl Direction {
-    /// Get the unit vector for this direction
-    pub fn unit_vector(&self) -> (i32, i32, i32) {
-        match self {
-            Direction::Down => (0, -1, 0),
-            Direction::Up => (0, 1, 0),
-            Direction::North => (0, 0, -1),
-            Direction::South => (0, 0, 1),
-            Direction::West => (-1, 0, 0),
-            Direction::East => (1, 0, 0),
-        }
-    }
-
-    /// Get the reversed direction
-    pub fn reversed(&self) -> Self {
-        match self {
-            Direction::Down => Direction::Up,
-            Direction::Up => Direction::Down,
-            Direction::North => Direction::South,
-            Direction::South => Direction::North,
-            Direction::West => Direction::East,
-            Direction::East => Direction::West,
-        }
-    }
-
-    /// Check if this direction is vertical
-    pub fn is_vertical(&self) -> bool {
-        matches!(self, Direction::Up | Direction::Down)
-    }
-}
-
 impl PistonCache {
     /// Create a new piston cache
     pub fn new() -> Self {
@@ -160,12 +118,17 @@ impl PistonCache {
             .filter_map(|(pos, piston)| piston.can_be_removed().then_some((*pos, piston.clone())))
             .collect();
         for (position, piston) in removed {
-            for block_pos in piston.attached_blocks.keys() {
-                self.moving_blocks.remove(block_pos);
-            }
-            self.moving_blocks.remove(&piston.piston_head_pos());
+            self.remove_moving_blocks(&piston);
             self.pistons.remove(&position);
         }
+    }
+
+    /// The blocks a piston moved belong to nobody now
+    pub fn remove_moving_blocks(&mut self, piston: &PistonState) {
+        for block_pos in piston.attached_blocks.keys() {
+            self.moving_blocks.remove(block_pos);
+        }
+        self.moving_blocks.remove(&piston.piston_head_pos());
     }
 
     /// Java `PistonBlockEntity#updateBlocks` final-state transition. This is
@@ -206,11 +169,6 @@ impl PistonCache {
         self.pistons.get(pos)
     }
 
-    /// Remove a piston
-    pub fn remove_piston(&mut self, pos: &(i32, i32, i32)) -> Option<PistonState> {
-        self.pistons.remove(pos)
-    }
-
     /// Check if there are any active pistons
     pub fn has_active_pistons(&self) -> bool {
         !self.pistons.is_empty()
@@ -219,11 +177,6 @@ impl PistonCache {
     /// Add a moving block
     pub fn add_moving_block(&mut self, block_pos: (i32, i32, i32), piston_pos: (i32, i32, i32)) {
         self.moving_blocks.insert(block_pos, piston_pos);
-    }
-
-    /// Remove a moving block
-    pub fn remove_moving_block(&mut self, block_pos: &(i32, i32, i32)) {
-        self.moving_blocks.remove(block_pos);
     }
 
     /// Get the piston moving a block at a position
@@ -351,6 +304,12 @@ impl Default for PistonCache {
     }
 }
 
+/// The vector to the next block in a direction
+fn offset(direction: Direction) -> (i32, i32, i32) {
+    let vector = direction.unit_vector();
+    (vector.x, vector.y, vector.z)
+}
+
 impl PistonState {
     /// Number of ticks to wait after completion before removal
     const REMOVAL_DELAY: i64 = 5;
@@ -417,11 +376,14 @@ impl PistonState {
 
     /// Get the movement vector for attached blocks
     pub fn get_movement(&self) -> (i32, i32, i32) {
-        if self.action == PistonAction::Pulling {
-            self.direction.reversed().unit_vector()
-        } else {
-            self.direction.unit_vector()
-        }
+        let direction = self.direction;
+        offset(if self.action == PistonAction::Pulling { direction.reversed() } else { direction })
+    }
+
+    /// The position in front of the piston
+    pub fn block_in_front(&self) -> (i32, i32, i32) {
+        let (x, y, z) = offset(self.direction);
+        (self.position.0 + x, self.position.1 + y, self.position.2 + z)
     }
 
     /// How far the blocks moved for a progress of the piston head
@@ -467,8 +429,7 @@ impl PistonState {
         if self.action == PistonAction::Pushing {
             self.position
         } else {
-            let d = self.direction.unit_vector();
-            (self.position.0 + d.0, self.position.1 + d.1, self.position.2 + d.2)
+            self.block_in_front()
         }
     }
 
@@ -517,20 +478,6 @@ impl PistonState {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_direction_vectors() {
-        assert_eq!(Direction::Up.unit_vector(), (0, 1, 0));
-        assert_eq!(Direction::Down.unit_vector(), (0, -1, 0));
-        assert_eq!(Direction::North.unit_vector(), (0, 0, -1));
-    }
-
-    #[test]
-    fn test_direction_reversed() {
-        assert_eq!(Direction::Up.reversed(), Direction::Down);
-        assert_eq!(Direction::North.reversed(), Direction::South);
-        assert_eq!(Direction::East.reversed(), Direction::West);
-    }
 
     #[test]
     fn test_piston_state_progress() {

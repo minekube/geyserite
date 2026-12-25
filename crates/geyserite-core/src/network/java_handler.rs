@@ -105,6 +105,7 @@ use crate::translator::protocol::java::{
     JavaSoundEntityTranslator,
     JavaSoundTranslator,
     JavaStopSoundTranslator,
+    JavaSwingAnimationTranslator,
     JavaSystemChatTranslator,
     JavaResourcePackPushTranslator,
     JavaSelectAdvancementsTabTranslator,
@@ -205,6 +206,8 @@ impl JavaPacketHandler {
             self.handle_add_entity(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundSwingAnimationPacket>() {
+            self.handle_swing_animation(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAwardStatsPacket>() {
             self.handle_award_stats(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundBlockChangedAckPacket>() {
@@ -809,6 +812,13 @@ impl JavaPacketHandler {
         }
     }
 
+    fn handle_swing_animation(&self, data: &mut Bytes) {
+        match read::<ClientboundSwingAnimationPacket>(data) {
+            Ok(pkt) => JavaSwingAnimationTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode SwingAnimation packet: {}", e),
+        }
+    }
+
     fn handle_block_destruction(&self, data: &mut Bytes) {
         match read::<ClientboundBlockDestructionPacket>(data) {
             Ok(pkt) => JavaBlockDestructionTranslator.translate(&self.session, pkt),
@@ -1259,14 +1269,7 @@ impl JavaPacketHandler {
 
     fn handle_mount_screen_open(&self, data: &mut Bytes) {
         match read::<ClientboundMountScreenOpenPacket>(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
-                    container_id: pkt.container_id,
-                    entity_id: pkt.entity_id,
-                };
-                JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaMountScreenOpenTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MountScreenOpen packet: {}", e),
         }
     }

@@ -104,16 +104,11 @@ mod tests {
 
         // Simulate locale string "Hello %s, you have %s messages"
         let input = "Hello %s, you have %s messages";
-        let result = registry
-            .string_replacement
-            .replace_all(input, |_caps: &regex::Captures| {
-                static mut COUNTER: usize = 0;
-                unsafe {
-                    let result = format!("{{{}}}", COUNTER);
-                    COUNTER += 1;
-                    result
-                }
-            });
+        let mut counter = 0;
+        let result = registry.string_replacement.replace_all(input, |_caps: &regex::Captures| {
+            counter += 1;
+            format!("{{{}}}", counter - 1)
+        });
 
         // Should become "Hello {0}, you have {1} messages"
         assert!(result.contains("{0}"));

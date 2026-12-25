@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 use parking_lot::Mutex;
 
-const FILE: &str = "saved-auth-chains.json";
+use crate::constants::SAVED_AUTH_CHAINS_FILE;
+use crate::util::file_utils::write_private;
 
 pub struct SavedAuthChains {
     file: PathBuf,
@@ -22,7 +23,7 @@ pub struct SavedAuthChains {
 impl SavedAuthChains {
     /// Reads the logins, and forgets those of players who aren't in the config anymore
     pub fn load(folder: &Path, players: &[String]) -> Self {
-        let file = folder.join(FILE);
+        let file = folder.join(SAVED_AUTH_CHAINS_FILE);
         let mut chains: HashMap<String, String> = match fs::read_to_string(&file) {
             Ok(json) => serde_json::from_str(&json).unwrap_or_else(|error| {
                 tracing::error!("Cannot load saved user tokens! {error}");
@@ -58,8 +59,9 @@ impl SavedAuthChains {
     }
 
     fn write(&self, chains: &HashMap<String, String>) {
-        let json = serde_json::to_string(chains).expect("texts can be written as JSON");
-        if let Err(error) = fs::write(&self.file, json) {
+        let json = serde_json::to_vec(chains).expect("texts can be written as JSON");
+        // They are as good as a password
+        if let Err(error) = write_private(&self.file, &json) {
             tracing::error!("Unable to write saved refresh tokens! {error}");
         }
     }
@@ -88,7 +90,7 @@ mod tests {
     #[test]
     fn a_broken_file_is_no_login() {
         let folder = tempfile::tempdir().unwrap();
-        fs::write(folder.path().join(FILE), "{").unwrap();
+        fs::write(folder.path().join(SAVED_AUTH_CHAINS_FILE), "{").unwrap();
         assert_eq!(SavedAuthChains::load(folder.path(), &["Alex".to_owned()]).get("Alex"), None);
     }
 }

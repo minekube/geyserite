@@ -32,7 +32,7 @@ use geyserite_protocol_java::packets::serverbound::{
 };
 use parking_lot::Mutex;
 
-use crate::entity::Entity;
+use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
 use crate::registry::populator::CustomBlockRegistryPopulator;
@@ -560,7 +560,7 @@ impl BlockBreakHandler {
                     // block, to counteract Bedrock's own client-side prediction.
                     if !self.restored_blocks.lock().is_empty() {
                         let (x, y, z) = position;
-                        let fresh_state = session.chunk_cache().read().get_block_at(x, y, z);
+                        let fresh_state = session.get_block_at(x, y, z);
                         block_utils::restore_correct_block_and_item(
                             session,
                             bu_pos(position),
@@ -825,9 +825,8 @@ impl BlockBreakHandler {
             return true;
         }
 
-        let frame = session.item_frame_cache().read().get(position);
-        if let Some(frame) = frame {
-            session.send_entity_attack(frame.entity_id());
+        if let Some(item_frame) = item_frame_at(session, position) {
+            session.send_entity_attack(item_frame.entity_id());
             self.set_item_frame_pos(Some(position));
             return true;
         }
@@ -1031,7 +1030,7 @@ impl BlockBreakHandler {
 
         *self.updated_server_block_state_id.write().unwrap() = None;
         let (x, y, z) = position;
-        session.chunk_cache().read().get_block_at(x, y, z)
+        session.get_block_at(x, y, z)
     }
 
     /// Ported from: `BlockBreakHandler.BlockPredicateCache.calculatePredicate`.

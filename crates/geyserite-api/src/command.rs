@@ -3,23 +3,19 @@
 //! Ported from: org/geysermc/geyser/api/command/CommandSource.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/command/CommandSource.java
 
-use crate::connection::GeyserConnection;
+use std::sync::Arc;
+
 use uuid::Uuid;
+
+use crate::connection::GeyserConnection;
 
 /// Represents an instance capable of sending commands
 pub trait CommandSource: Send + Sync {
     /// The name of the command source
-    fn name(&self) -> &str;
+    fn name(&self) -> String;
 
     /// Sends the given message to the command source
     fn send_message(&self, message: &str);
-
-    /// Sends multiple messages to the command source
-    fn send_messages(&self, messages: &[&str]) {
-        for message in messages {
-            self.send_message(message);
-        }
-    }
 
     /// Returns true if this source is the console
     fn is_console(&self) -> bool;
@@ -29,17 +25,11 @@ pub trait CommandSource: Send + Sync {
 
     /// Returns a GeyserConnection if this source represents a Bedrock player
     /// that is connected to this Geyser instance, otherwise None
-    fn connection(&self) -> Option<&dyn GeyserConnection>;
+    fn connection(&self) -> Option<Arc<dyn GeyserConnection>>;
 
     /// Returns the locale of the command source
-    fn locale(&self) -> &str;
+    fn locale(&self) -> String;
 
     /// Checks if this command source has the given permission
-    ///
-    /// # Arguments
-    /// * `permission` - The permission node to check
-    ///
-    /// # Returns
-    /// true if this command source has the permission
     fn has_permission(&self, permission: &str) -> bool;
 }

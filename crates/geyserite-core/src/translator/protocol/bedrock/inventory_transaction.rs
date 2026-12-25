@@ -12,7 +12,9 @@ use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
 };
 
-use crate::entity::{Entity, EntityFlag, JavaEntityType, Vec3f};
+use crate::entity::class::living::EnderDragonEntity;
+use crate::entity::class::{item_frame_at, Cx};
+use crate::entity::{Entity, EntityFlag, Vec3f};
 use crate::inventory::holder::block::{block_at, BlockPos};
 use crate::inventory::instrument::GeyserInstrument;
 use crate::inventory::{GeyserItemStack, InventoryHolderRef, PlayerInventory};
@@ -169,8 +171,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     let bedrock_block = clicked_bedrock_block(session, packet.block_runtime_id);
     if matches!(bedrock_block.as_str(), "minecraft:frame" | "minecraft:glow_frame") {
         // Item frames are entities on Java
-        let frame = session.item_frame_cache().read().get((x, y, z));
-        if let Some(frame) = frame {
+        if let Some(frame) = item_frame_at(session, (x, y, z)) {
             interact_with_entity(session, packet, frame.as_ref());
             return;
         }
@@ -440,7 +441,7 @@ fn use_item_on_entity(session: &GeyserSession, packet: &InventoryTransactionPack
         0 => interact_with_entity(session, packet, entity.as_ref()),
         1 if !session.is_hands_busy() => {
             // The client hits the belly of the dragon, which on Java is its body part
-            let is_dragon = entity.java_entity_type() == Some(JavaEntityType::EnderDragon);
+            let is_dragon = entity.class().is::<EnderDragonEntity>();
             session.send_entity_attack(entity.entity_id() + if is_dragon { 3 } else { 0 });
             // The animation of the client may come too late for anticheats
             session.send_arm_swing();
@@ -601,7 +602,6 @@ fn is_cursor_on_block(cursor: [f32; 3]) -> bool {
 }
 
 /// Java clients try the off hand too if the entity doesn't care about the item in the main hand.
-/// Only entities that can tell get the second try.
 ///
 /// Ported from: `BedrockInventoryTransactionTranslator.processEntityInteraction`
 fn interact_with_entity(
@@ -616,18 +616,16 @@ fn interact_with_entity(
     let click = &packet.click_position;
     let click = relative_entity_click((click.x, click.y, click.z), entity.bedrock_position());
 
+    let cx = Cx::new(session, entity);
     let mut hands = Vec::with_capacity(2);
     for hand in [Hand::MainHand, Hand::OffHand] {
         hands.push(hand);
-        if !entity.handles_interaction_results() {
-            break;
-        }
         if is_spectator(session) {
             continue;
         }
-        let mut result = entity.interact_at(session, hand);
+        let mut result = cx.class().interact_at(cx, hand);
         if !result.consumes_action() {
-            result = entity.interact(session, hand);
+            result = cx.class().interact(cx, hand);
         }
         if result.consumes_action() {
             break;

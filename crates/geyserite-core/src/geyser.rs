@@ -3,37 +3,54 @@
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
+use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
-use crate::auth::saved_auth_chains::SavedAuthChains;
-
-use crate::config::GeyserConfig;
-use crate::util::code_of_conduct::CodeOfConductManager;
-use crate::util::floodgate::FloodgateCipher;
-use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
-use crate::event::GeyserEventBus;
-use crate::extension::GeyserExtensionManager;
-use crate::item::GeyserCustomItemDefinitionProvider;
-use crate::network::{ConnectionHandler, GeyserServer};
-use crate::privacy::{install_panic_hook, PrivacyPolicy};
-use crate::registry::loader::ResourcePackLoader;
-use crate::registry::{populator::{custom_content, custom_item::CustomItemRegistry}, Registries};
-use crate::scoreboard::ScoreboardUpdater;
-use crate::session::{PendingMicrosoftAuthentication, SessionManager};
-use crate::skin::uploader::FloodgateSkinUploader;
-use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
+use bedrock_protocol_rs::network::nethernet::ServerStatus;
+use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
 use geyserite_api::{
-    install_custom_item_definition_provider, install_entity_definition_provider, EventBus, EventRegistrar,
-    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent,
-    GeyserPostInitializeEvent, GeyserShutdownEvent, Identifier,
+    install_custom_item_definition_provider, install_entity_definition_provider, AuthType, EventBus, EventRegistrar,
+    GeyserDefineEntitiesEvent, GeyserDefineEntityPropertiesEvent, GeyserPostInitializeEvent, GeyserShutdownEvent,
+    Identifier,
 };
 use once_cell::sync::OnceCell;
-use parking_lot::RwLock;
-use tokio::sync::mpsc;
+use parking_lot::{Mutex, RwLock};
 use tokio::task::JoinHandle;
-use tracing::{info, warn};
+use tracing::{debug, error, info, warn};
+
+use crate::auth::saved_auth_chains::SavedAuthChains;
+use crate::bootstrap::GeyserBootstrap;
+use crate::command::CommandRegistry;
+use crate::config::GeyserConfig;
+use crate::constants::NAME;
+use crate::entity::class::projectile::DANGEROUS_SKULL;
+use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
+use crate::event::{GeyserEventBus, GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent};
+use crate::extension::GeyserExtensionManager;
+use crate::item::GeyserCustomItemDefinitionProvider;
+use crate::level::bedrock_dimension::change_bedrock_nether_id;
+use crate::network::{server_status, NetherNetInfo, RunningServer};
+use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
+use crate::privacy::{install_panic_hook, PrivacyPolicy};
+use crate::registry::loader::ResourcePackLoader;
+use crate::registry::mappings::built_in_mappings::BuiltInMappings;
+use crate::registry::populator::custom_item::CustomItemRegistry;
+use crate::registry::populator::{custom_content, custom_skull};
+use crate::registry::Registries;
+use crate::scoreboard::ScoreboardUpdater;
+use crate::session::{PendingMicrosoftAuthentication, SessionManager};
+use crate::skin::provider::clean_image_cache;
+use crate::skin::uploader::FloodgateSkinUploader;
+use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
+use crate::util::code_of_conduct::CodeOfConductManager;
+use crate::util::floodgate::FloodgateCipher;
+use crate::util::metrics::Metrics;
+use crate::util::news_item::NewsItemAction;
+use crate::util::{build_data, NewsHandler, VersionCheckUtils, WebUtils};
 
 /// Global Geyser instance
 static GEYSER: OnceCell<Geyser> = OnceCell::new();
@@ -44,7 +61,7 @@ pub struct Geyser {
     event_bus: Arc<GeyserEventBus>,
     /// Standalone extension manager. It is initialized before lifecycle events
     /// are fired, matching `GeyserImpl`'s extension/event ordering.
-    extension_manager: Arc<RwLock<GeyserExtensionManager>>,
+    extension_manager: GeyserExtensionManager,
     /// Bedrock definitions announced during startup and used by entity-spawn
     /// listeners to select a custom representation.
     entity_definitions: Arc<BedrockEntityDefinitionRegistry>,
@@ -55,98 +72,110 @@ pub struct Geyser {
     session_manager: Arc<SessionManager>,
     /// Inventory translator registry (shared across all sessions)
     inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
-    /// Only there with Floodgate
-    skin_uploader: OnceCell<Arc<FloodgateSkinUploader>>,
-    /// Configuration
-    config: RwLock<GeyserConfig>,
+    /// What runs Geyser.
+    bootstrap: Box<dyn GeyserBootstrap>,
+    /// Where the files of Geyser are.
+    config_folder: PathBuf,
+    config: RwLock<Arc<GeyserConfig>>,
     /// Runtime source of truth for player-identifying diagnostics.
     privacy_policy: Arc<PrivacyPolicy>,
-    /// Startup-validated Floodgate cipher. It is opaque, immutable after initialization, and
-    /// never re-read from disk per login.
-    floodgate_cipher: Option<Arc<FloodgateCipher>>,
-    /// Where the config lives, for state kept next to it.
-    config_folder: OnceCell<PathBuf>,
-    /// Whether Geyser has been started
-    started: RwLock<bool>,
-    /// Handle to the accept loop task (set after start)
-    accept_task: RwLock<Option<JoinHandle<()>>>,
-    /// Handle to the connection handler task (set after start)
-    connection_handler_task: RwLock<Option<JoinHandle<()>>>,
-    /// Updates the scoreboards that change too often to do it right away (set after start)
-    scoreboard_updater: RwLock<Option<ScoreboardUpdater>>,
-    /// The Microsoft logins of players in the config, if players need one at all
-    saved_auth_chains: RwLock<Option<SavedAuthChains>>,
-    code_of_conduct: OnceCell<Arc<CodeOfConductManager>>,
+    /// Checked before anyone can join, and never read from disk for a login.
+    floodgate_cipher: RwLock<Option<Arc<FloodgateCipher>>>,
+    /// Starts, reloads and stops wait for each other.
+    lifecycle: tokio::sync::Mutex<()>,
+    started: AtomicBool,
+    /// From the beginning of a stop or reload until players can join again
     shutting_down: AtomicBool,
-    reloading: AtomicBool,
-    /// Pending Microsoft authentication tasks.
-    /// Caches auth tasks by XUID so users can disconnect and reconnect
-    /// while their authentication is pending.
-    ///
-    /// Based on Java's GeyserImpl.pendingMicrosoftAuthentication
-    pending_microsoft_authentication: Arc<PendingMicrosoftAuthentication>,
+    /// What a reload replaces.
+    running: Mutex<Option<Running>>,
+    command_registry: OnceCell<CommandRegistry>,
+    code_of_conduct: OnceCell<Arc<CodeOfConductManager>>,
+    /// The Microsoft logins of the players in the config, if players need one at all
+    saved_auth_chains: RwLock<Option<SavedAuthChains>>,
+    /// The Microsoft logins that players didn't finish yet, which they can come back to.
+    pending_microsoft_authentication: RwLock<Arc<PendingMicrosoftAuthentication>>,
+}
+
+/// Everything between a start or a reload and the next one. What is not named elsewhere stops when it
+/// is dropped.
+struct Running {
+    server: RunningServer,
+    scoreboard_updater: ScoreboardUpdater,
+    /// Asks for news until it is dropped
+    _news: NewsHandler,
+    ping_passthrough: Option<GeyserLegacyPingPassthrough>,
+    _metrics: Option<Metrics>,
+    /// Removes old images.
+    housekeeping: JoinHandle<()>,
+    /// Only there with Floodgate
+    skin_uploader: Option<Arc<FloodgateSkinUploader>>,
 }
 
 fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
     let entity_definitions = BedrockEntityDefinitionRegistry::new();
-    for definition in ENTITY_DEFINITIONS.values() {
-        let identifier = Identifier::parse(definition.identifier).expect("static vanilla entity identifier is valid");
-        // Several Java entities share one Bedrock entity, for example boats. The registry only
-        // needs the definition once.
-        let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
+    // Several types of Java are the same entity on Bedrock, like all boats. Only one of them can
+    // have properties.
+    let (with_properties, others): (Vec<_>, Vec<_>) =
+        ENTITY_DEFINITIONS.values().partition(|definition| !definition.properties.is_empty());
+    let vanilla = with_properties
+        .into_iter()
+        .chain(others)
+        .map(|definition| (definition.identifier, definition.properties.clone()))
+        // This is only a metadata type in Java
+        .chain([(DANGEROUS_SKULL, Vec::new())]);
+    for (identifier, properties) in vanilla {
+        let identifier = Identifier::parse(identifier).expect("static vanilla entity identifier is valid");
+        let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, properties));
     }
     entity_definitions
 }
 
 impl Geyser {
-    /// Initialize the global Geyser instance
-    ///
-    /// This should only be called once during bootstrap initialization.
-    pub fn init(config: GeyserConfig, floodgate_cipher: Option<FloodgateCipher>) -> &'static Self {
+    /// Creates the instance without starting it. There is only one, later calls return the first.
+    pub fn load(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> &'static Self {
         GEYSER.get_or_init(|| {
-            info!("Initializing Geyserite...");
-
-            let privacy_policy = Arc::new(PrivacyPolicy::new(config.log_player_ip_addresses));
-            install_panic_hook(privacy_policy.clone());
-
-            // Create pending auth cache with configured timeout
-            let auth_timeout = config.pending_authentication_timeout;
-            let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
-
-            let extension_manager =
-                Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
-            // Creates a folder where Geyser is started, which tests shouldn't do
-            if !cfg!(test) {
-                extension_manager.write().init();
-            }
-            let entity_definitions = Arc::new(vanilla_entity_definitions());
-            install_entity_definition_provider(entity_definitions.clone());
+            let geyser = Self::new(bootstrap, config);
+            install_panic_hook(geyser.privacy_policy.clone());
+            install_entity_definition_provider(geyser.entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));
-            let custom_item_registry = Arc::new(CustomItemRegistry::default());
-
-            Self {
-                event_bus: Arc::new(GeyserEventBus::new()),
-                extension_manager,
-                entity_definitions,
-                custom_item_registry,
-                session_manager: Arc::new(SessionManager::new()),
-                inventory_translator_registry: Arc::new(init_registry()),
-                skin_uploader: OnceCell::new(),
-                config: RwLock::new(config),
-                privacy_policy,
-                floodgate_cipher: floodgate_cipher.map(Arc::new),
-                config_folder: OnceCell::new(),
-                started: RwLock::new(false),
-                accept_task: RwLock::new(None),
-                connection_handler_task: RwLock::new(None),
-                scoreboard_updater: RwLock::new(None),
-                saved_auth_chains: RwLock::new(None),
-                code_of_conduct: OnceCell::new(),
-                shutting_down: AtomicBool::new(false),
-                reloading: AtomicBool::new(false),
-                pending_microsoft_authentication: Arc::new(pending_auth),
-            }
+            geyser
         })
+    }
+
+    fn new(bootstrap: Box<dyn GeyserBootstrap>, config: GeyserConfig) -> Self {
+        let pending_logins = PendingMicrosoftAuthentication::new(config.pending_authentication_timeout);
+        Self {
+            event_bus: Arc::new(GeyserEventBus::new()),
+            extension_manager: GeyserExtensionManager::new(&bootstrap.config_folder()),
+            entity_definitions: Arc::new(vanilla_entity_definitions()),
+            custom_item_registry: Arc::new(CustomItemRegistry::default()),
+            session_manager: Arc::new(SessionManager::new()),
+            inventory_translator_registry: Arc::new(init_registry()),
+            config_folder: bootstrap.config_folder(),
+            bootstrap,
+            privacy_policy: Arc::new(PrivacyPolicy::new(config.log_player_ip_addresses)),
+            config: RwLock::new(Arc::new(config)),
+            floodgate_cipher: RwLock::new(None),
+            lifecycle: tokio::sync::Mutex::new(()),
+            started: AtomicBool::new(false),
+            shutting_down: AtomicBool::new(false),
+            running: Mutex::new(None),
+            command_registry: OnceCell::new(),
+            code_of_conduct: OnceCell::new(),
+            saved_auth_chains: RwLock::new(None),
+            pending_microsoft_authentication: RwLock::new(Arc::new(pending_logins)),
+        }
+    }
+
+    /// Creates the instance in the working directory, for tests.
+    pub fn init(config: GeyserConfig, floodgate_cipher: Option<FloodgateCipher>) -> &'static Self {
+        struct WorkingDirectory;
+        impl GeyserBootstrap for WorkingDirectory {}
+        let geyser = Self::load(Box::new(WorkingDirectory), config);
+        if let Some(cipher) = floodgate_cipher {
+            *geyser.floodgate_cipher.write() = Some(Arc::new(cipher));
+        }
+        geyser
     }
 
     /// Get the global Geyser instance
@@ -156,19 +185,7 @@ impl Geyser {
     pub fn instance() -> &'static Self {
         GEYSER
             .get()
-            .expect("Geyser not initialized - call Geyser::init() first")
-    }
-
-    /// Tells where the config lives, once and before [`Self::start`]. Until then it is the
-    /// working directory.
-    pub fn set_config_folder(&self, config_folder: PathBuf) {
-        if self.config_folder.set(config_folder).is_err() {
-            warn!("The config folder is already set");
-        }
-    }
-
-    pub fn config_folder(&self) -> &Path {
-        self.config_folder.get().map_or(Path::new(""), PathBuf::as_path)
+            .expect("Geyser not initialized - call Geyser::load() first")
     }
 
     /// Try to get the global Geyser instance
@@ -176,183 +193,225 @@ impl Geyser {
         GEYSER.get()
     }
 
-    /// Start Geyser - initialize all subsystems and start accepting connections
-    ///
-    /// Based on GeyserImpl startup logic in Java.
-    /// This creates the Bedrock server, starts accepting connections, and
-    /// spawns the connection handler to create sessions.
-    pub async fn start(&self) -> anyhow::Result<()> {
-        {
-            let started = self.started.read();
-            if *started {
-                warn!("Geyser is already started");
-                return Ok(());
-            }
+    /// The config, or the default one without an instance, as in tests
+    pub fn current_config() -> Arc<GeyserConfig> {
+        Self::try_instance().map_or_else(Arc::default, Self::config)
+    }
+
+    /// The entity definitions, or only the ones of the game without an instance, as in tests
+    pub fn current_entity_definitions() -> Arc<BedrockEntityDefinitionRegistry> {
+        Self::try_instance()
+            .map_or_else(|| Arc::new(vanilla_entity_definitions()), |geyser| geyser.entity_definitions.clone())
+    }
+
+    /// Starts everything, and returns once players can join.
+    pub async fn start(&'static self) -> anyhow::Result<()> {
+        let _lifecycle = self.lifecycle.lock().await;
+        if self.is_started() {
+            warn!("{NAME} is already started");
+            return Ok(());
         }
+        let started_at = Instant::now();
+        self.initialize().await;
+        let commands = CommandRegistry::new(&self.extension_manager.extensions(), &self.event_bus, &self.config_folder);
+        let commands = self.command_registry.get_or_init(|| commands);
+        self.start_instance(false).await?;
+        commands.register_permissions(&self.event_bus);
 
-        info!("Starting Geyserite...");
+        let seconds = started_at.elapsed().as_secs_f64();
+        let seconds = format!("{seconds:.3}").trim_end_matches('0').trim_end_matches('.').to_owned();
+        info!(
+            "{} {}",
+            GeyserLocale::get_locale_string_log_args("geyser.core.finish.done", &[&seconds]),
+            GeyserLocale::get_locale_string_log("geyser.core.finish.console")
+        );
+        // With Floodgate, this is probably owned by the Java server
+        if self.config().remote.auth_type != AuthType::Floodgate {
+            warn!("{}", GeyserLocale::get_locale_string_log("geyser.core.movement_warn"));
+        }
+        Ok(())
+    }
 
-        // Java initializes extensions before its pre-initialize lifecycle
-        // event, allowing extensions and standalone embedding callers to
-        // define resources before registries are frozen.
-        let extension_manager_any: Arc<dyn std::any::Any + Send + Sync> =
-            self.extension_manager.clone();
-        let event_bus_any: Arc<dyn std::any::Any + Send + Sync> = self.event_bus.clone();
-        let mut pre_initialize =
-            crate::event::GeyserPreInitializeEvent::new(extension_manager_any, event_bus_any);
-        self.event_bus.fire(&mut pre_initialize);
+    /// What only happens once, not on reloads.
+    async fn initialize(&'static self) {
+        GeyserLocale::finalize_default_locale(&self.config().default_locale);
 
-        let registrar: Arc<dyn geyserite_api::EntityDefinitionRegistrar> =
-            self.entity_definitions.clone();
-        let mut define_entities = GeyserDefineEntitiesEvent::new(registrar);
-        self.event_bus.fire(&mut define_entities);
-        let property_registrar: Arc<dyn geyserite_api::EntityPropertyRegistrar> =
-            self.entity_definitions.clone();
-        let mut define_properties = GeyserDefineEntityPropertiesEvent::new(property_registrar);
-        self.event_bus.fire(&mut define_properties);
+        self.extension_manager.init(&self.event_bus);
+        self.event_bus.fire(&mut GeyserPreInitializeEvent);
+
+        info!("******************************************");
+        info!("");
+        info!("{}", GeyserLocale::get_locale_string_log_args("geyser.core.load", &[NAME, build_data::VERSION]));
+        info!("");
+        info!("******************************************");
+
+        self.event_bus.fire(&mut GeyserDefineEntitiesEvent::new(self.entity_definitions.clone()));
+        self.event_bus.fire(&mut GeyserDefineEntityPropertiesEvent::new(self.entity_definitions.clone()));
         self.entity_definitions.freeze();
 
-        // Ported from: `GeyserImpl.initialize()`'s early
-        // `eventBus.subscribe(this, GeyserDefineCustomItemsEvent.class, BuiltInMappings::registerItems)`.
-        self.event_bus.subscribe(|event: &mut geyserite_api::event::lifecycle::GeyserDefineCustomItemsEvent| {
-            crate::registry::mappings::built_in_mappings::BuiltInMappings::register_items(event);
-        });
+        self.event_bus.subscribe(|event: &mut GeyserDefineCustomBlocksEvent| BuiltInMappings::register_blocks(event));
+        self.event_bus.subscribe(|event: &mut GeyserDefineCustomItemsEvent| BuiltInMappings::register_items(event));
 
-        // Ported from: `GeyserImpl.initialize()`'s early
-        // `eventBus.subscribe(this, GeyserDefineCustomBlocksEvent.class, BuiltInMappings::registerBlocks)`.
-        self.event_bus.subscribe(|event: &mut geyserite_api::event::lifecycle::GeyserDefineCustomBlocksEvent| {
-            crate::registry::mappings::built_in_mappings::BuiltInMappings::register_blocks(event);
-        });
-
-        if self.config.read().gameplay.enable_custom_content {
+        let custom_content = self.config().gameplay.enable_custom_content;
+        if custom_content {
             self.custom_item_registry.load(&self.event_bus);
         }
-
-        // Initialize registries (block mappings, item mappings, etc.)
-        info!("Loading registries...");
+        // Before the blocks and the resource packs, which both depend on it
+        custom_skull::populate(self).await;
         Registries::load();
-        if self.config.read().gameplay.enable_custom_content {
+        if custom_content {
             for (_, protocol) in crate::registry::populator::PALETTES {
                 custom_content::populate(&self.custom_item_registry, protocol);
             }
         }
 
+        // English is the fallback for every player, whatever the default locale is
+        let config_folder = self.config_folder();
+        crate::skin::provided::load(config_folder);
+        if let Err(error) = MinecraftLocale::ensure_en_us(config_folder) {
+            warn!(%error, "Unable to initialize the en_us Minecraft locale cache");
+        }
+        tokio::spawn(async move {
+            if let Err(error) = crate::util::asset_utils::prepare_locales(config_folder).await {
+                warn!(%error, "Unable to download the Minecraft translations");
+            }
+        });
+    }
+
+    /// The part of the start that a reload repeats.
+    async fn start_instance(&'static self, reloading: bool) -> anyhow::Result<()> {
+        let mut config = (*self.config()).clone();
+        if reloading {
+            // The default locale in the config might have changed
+            GeyserLocale::finalize_default_locale(&config.default_locale);
+        }
+        if !cfg!(target_os = "linux") {
+            debug!("Epoll is not available; Erosion's Unix socket handling will not work.");
+        }
+
         self.code_of_conduct();
-
-        // Get config for server setup
-        let config = self.config();
-
-        // Create channel for passing connections from server to handler
-        // Buffer size of 16 should be plenty for connection handoff
-        let (connection_tx, connection_rx) = mpsc::channel(16);
 
         // Before anybody can join
         let packs = ResourcePackLoader::load(self).await;
         Registries::resource_packs().replace(packs);
+        Registries::load_waypoint_styles();
+        warn_about(&config);
 
-        // Create and bind the Bedrock server
-        let mut server = GeyserServer::new_with_privacy_policy(Arc::new(config.clone()), self.privacy_policy.clone())
-            .with_config_folder(self.config_folder().to_path_buf());
-        server.bind().await?;
+        // The Nether gets the id of the End, where building above y 127 works
+        change_bedrock_nether_id(config.gameplay.nether_roof_workaround);
 
-        let address = config.bedrock.address;
-        info!("Bedrock server bound to {}", address);
-
-        // Start the server (enables accepting connections)
-        server.start(connection_tx).await?;
-
-        crate::skin::provided::load(self.config_folder());
-        crate::skin::provider::register_cache_image_task(
-            self.config_folder(),
-            config.advanced.cache_images,
-        );
-        if self.floodgate_cipher.is_some() && config.advanced.bedrock.validate_bedrock_login {
-            self.skin_uploader.get_or_init(FloodgateSkinUploader::start);
+        // 0 stands for the port Geyser listens on
+        if config.advanced.bedrock.broadcast_port == 0 {
+            config.advanced.bedrock.broadcast_port = config.bedrock.port;
         }
+        find_java_server(&mut config).await;
+        *self.floodgate_cipher.write() = self.read_floodgate_key(&config)?.map(Arc::new);
+        self.prepare_microsoft_logins(&config);
+        self.set_config(config);
+        let config = self.config();
 
-        if config.remote.auth_type == geyserite_api::AuthType::Online {
-            // Not done before, so that nothing is written for servers that don't need it
-            *self.saved_auth_chains.write() = Some(SavedAuthChains::load(self.config_folder(), &config.saved_user_logins));
-        }
-
-        // Spawn the accept loop task
-        let accept_task = tokio::spawn(async move {
-            server.accept_loop().await;
-        });
-
-        // Spawn the connection handler task
-        let mut handler = ConnectionHandler::new(connection_rx, self.privacy_policy.clone());
-        let handler_task = tokio::spawn(async move {
-            handler.run().await;
-        });
-
-        // Store task handles for shutdown
-        *self.accept_task.write() = Some(accept_task);
-        *self.connection_handler_task.write() = Some(handler_task);
-        *self.scoreboard_updater.write() = Some(ScoreboardUpdater::start(self.session_manager.clone())?);
-
-        // Mark as started
-        *self.started.write() = true;
-
-        // Fire GeyserPostInitializeEvent
-        let mut event = GeyserPostInitializeEvent;
-        self.event_bus.fire(&mut event);
-
-        info!("Geyserite started successfully on {}!", address);
-        Ok(())
-    }
-
-    /// Shutdown Geyser
-    pub async fn shutdown(&self) -> anyhow::Result<()> {
-        {
-            let started = self.started.read();
-            if !*started {
-                return Ok(());
+        let cache_images = config.advanced.cache_images;
+        let validates_logins = config.advanced.bedrock.validate_bedrock_login;
+        let scoreboard_updater = ScoreboardUpdater::start(self.session_manager.clone())?;
+        let server = match RunningServer::start(self, &config).await {
+            Ok(server) => server,
+            Err(error) => {
+                scoreboard_updater.shutdown();
+                return Err(error);
             }
-        }
-
-        info!("Shutting down Geyserite...");
-        self.shutting_down.store(true, Ordering::Release);
-
-        // Disconnect all sessions
-        self.session_manager.disconnect_all("geyser.core.shutdown.kick.message");
-
-        if let Some(updater) = self.scoreboard_updater.write().take() {
-            updater.shutdown();
-        }
-
-        // Close the skin uploader
-        if let Some(uploader) = self.skin_uploader.get() {
-            uploader.close();
-        }
-
-        ResourcePackLoader::clear();
-        self.code_of_conduct().save();
-
-        // Abort the accept loop task
-        if let Some(task) = self.accept_task.write().take() {
-            task.abort();
-        }
-
-        // Abort the connection handler task
-        if let Some(task) = self.connection_handler_task.write().take() {
-            task.abort();
-        }
-
-        // Fire GeyserShutdownEvent
-        let mut event = GeyserShutdownEvent;
-        self.event_bus.fire(&mut event);
-        self.extension_manager.write().disable_extensions();
-
-        *self.started.write() = false;
+        };
+        let news = NewsHandler::start(build_data::BRANCH, build_data::build_number());
+        news.handle_news(NewsItemAction::OnServerStarted);
+        *self.running.lock() = Some(Running {
+            server,
+            scoreboard_updater,
+            _news: news,
+            ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
+            _metrics: Metrics::start(self, config.clone()),
+            housekeeping: tokio::spawn(clean_image_cache(self.config_folder(), cache_images)),
+            skin_uploader: (self.floodgate_cipher().is_some() && validates_logins).then(FloodgateSkinUploader::start),
+        });
+        self.started.store(true, Ordering::Release);
         self.shutting_down.store(false, Ordering::Release);
-        info!("Geyserite shutdown complete");
+
+        if reloading {
+            self.event_bus.fire(&mut GeyserPostReloadEvent);
+        } else {
+            self.event_bus.fire(&mut GeyserPostInitializeEvent);
+        }
+        if config.notify_on_new_bedrock_update {
+            VersionCheckUtils::check_for_geyser_update(crate::command::console);
+        }
         Ok(())
     }
 
-    /// Which players accepted the code of conduct of a server
-    pub fn code_of_conduct(&self) -> &Arc<CodeOfConductManager> {
-        self.code_of_conduct.get_or_init(|| CodeOfConductManager::load(self.config_folder()))
+    fn prepare_microsoft_logins(&self, config: &GeyserConfig) {
+        *self.pending_microsoft_authentication.write() =
+            Arc::new(PendingMicrosoftAuthentication::new(config.pending_authentication_timeout));
+        // Without online mode nobody needs the file
+        *self.saved_auth_chains.write() = (config.remote.auth_type == AuthType::Online)
+            .then(|| SavedAuthChains::load(&self.config_folder, &config.saved_user_logins));
+    }
+
+    /// Disconnects everyone and frees the ports.
+    async fn disable(&self) {
+        self.shutting_down.store(true, Ordering::Release);
+        info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown"));
+        let players = self.session_manager.size();
+        if players > 0 {
+            info!("{}", GeyserLocale::get_locale_string_log_args("geyser.core.shutdown.kick.log", &[&players.to_string()]));
+            self.session_manager.disconnect_all("geyser.core.shutdown.kick.message");
+            info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.done"));
+        }
+
+        let running = self.running.lock().take();
+        if let Some(running) = running {
+            running.housekeeping.abort();
+            running.scoreboard_updater.shutdown();
+            if let Some(uploader) = running.skin_uploader {
+                uploader.close();
+            }
+            running.server.shutdown().await;
+        }
+        ResourcePackLoader::clear();
+        Registries::clear_waypoint_styles();
+        self.code_of_conduct().save();
+        self.started.store(false, Ordering::Release);
+    }
+
+    /// Stops everything for good.
+    pub async fn shutdown(&self) {
+        let _lifecycle = self.lifecycle.lock().await;
+        if self.is_started() {
+            self.disable().await;
+        }
+        self.event_bus.fire(&mut GeyserShutdownEvent);
+        self.extension_manager.disable_extensions();
+        info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.done"));
+    }
+
+    /// Reads the config again and starts over with it. A config that cannot be read changes nothing.
+    pub async fn reload(&'static self) -> anyhow::Result<()> {
+        let _lifecycle = self.lifecycle.lock().await;
+        let config = self.bootstrap.load_config()?;
+        self.event_bus.fire(&mut GeyserPreReloadEvent);
+        self.disable().await;
+        self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
+        self.set_config(config);
+        self.start_instance(true).await
+    }
+
+    /// The key that Floodgate, or Gate, encrypts with too. Its path is relative to the config. Errors
+    /// name neither the key nor the path.
+    fn read_floodgate_key(&self, config: &GeyserConfig) -> anyhow::Result<Option<FloodgateCipher>> {
+        if config.remote.auth_type != AuthType::Floodgate {
+            return Ok(None);
+        }
+        let key = std::fs::read(self.config_folder().join(&config.advanced.floodgate_key_file))
+            .map_err(|_| anyhow::anyhow!("Floodgate key could not be loaded"))?;
+        let cipher = FloodgateCipher::new(&key).map_err(|_| anyhow::anyhow!("Floodgate key is invalid"))?;
+        debug!("Loaded Floodgate key!");
+        Ok(Some(cipher))
     }
 
     /// Get the event bus
@@ -361,19 +420,13 @@ impl Geyser {
     }
 
     /// The standalone extension manager initialized with this Geyser runtime.
-    pub fn extension_manager(&self) -> &Arc<RwLock<GeyserExtensionManager>> {
+    pub fn extension_manager(&self) -> &GeyserExtensionManager {
         &self.extension_manager
     }
 
     /// Entity definitions frozen before the first Bedrock session is accepted.
     pub fn entity_definitions(&self) -> &Arc<BedrockEntityDefinitionRegistry> {
         &self.entity_definitions
-    }
-
-    /// The entity definitions, or only the ones of the game if Geyser isn't running
-    pub fn current_entity_definitions() -> Arc<BedrockEntityDefinitionRegistry> {
-        Self::try_instance()
-            .map_or_else(|| Arc::new(vanilla_entity_definitions()), |geyser| geyser.entity_definitions.clone())
     }
 
     /// Standalone custom-item definitions and their per-protocol runtime IDs.
@@ -392,24 +445,27 @@ impl Geyser {
     }
 
     /// Uploads the skins of Bedrock players for Java players, if the server has Floodgate
-    pub fn skin_uploader(&self) -> Option<&Arc<FloodgateSkinUploader>> {
-        self.skin_uploader.get()
+    pub fn skin_uploader(&self) -> Option<Arc<FloodgateSkinUploader>> {
+        self.running.lock().as_ref()?.skin_uploader.clone()
     }
 
-    /// The config, or the default one without an instance, as in tests
-    pub fn current_config() -> GeyserConfig {
-        Self::try_instance().map_or_else(GeyserConfig::default, Self::config)
-    }
-
-    /// Get the current configuration
-    pub fn config(&self) -> GeyserConfig {
+    /// The current configuration. A reload replaces it.
+    pub fn config(&self) -> Arc<GeyserConfig> {
         self.config.read().clone()
     }
 
-    /// Update the configuration
     pub fn set_config(&self, config: GeyserConfig) {
         self.privacy_policy.update(config.log_player_ip_addresses);
-        *self.config.write() = config;
+        *self.config.write() = Arc::new(config);
+    }
+
+    /// The folder of the config, which also has the packs, the extensions and the caches.
+    pub fn config_folder(&self) -> &Path {
+        &self.config_folder
+    }
+
+    pub fn bootstrap(&self) -> &dyn GeyserBootstrap {
+        &*self.bootstrap
     }
 
     /// Get the shared, atomically updatable diagnostics privacy policy.
@@ -418,31 +474,57 @@ impl Geyser {
     }
 
     pub fn floodgate_cipher(&self) -> Option<Arc<FloodgateCipher>> {
-        self.floodgate_cipher.clone()
+        self.floodgate_cipher.read().clone()
     }
 
-    /// Check if Geyser has been started
+    /// Whether players can join.
     pub fn is_started(&self) -> bool {
-        *self.started.read()
+        self.started.load(Ordering::Acquire)
     }
 
-    /// Whether nobody can join anymore
+    /// Whether nobody may log in, because Geyser stops or reloads.
     pub fn is_shutting_down(&self) -> bool {
         self.shutting_down.load(Ordering::Acquire)
     }
 
-    pub fn is_reloading(&self) -> bool {
-        self.reloading.load(Ordering::Acquire)
+    /// The last answer of the Java server to a ping, if the config passes it through.
+    pub fn ping_information(&self) -> Option<GeyserPingInfo> {
+        self.running.lock().as_ref()?.ping_passthrough.as_ref()?.ping_information()
     }
 
-    /// The Microsoft login of a player that was kept, as JSON
+    /// How many connections were attempted since the last start or reload.
+    pub fn connection_attempts(&self) -> u32 {
+        self.running.lock().as_ref().map_or(0, |running| running.server.connection_attempts())
+    }
+
+    /// What clients see of this server before they join.
+    pub fn server_status(&self, address: SocketAddr) -> ServerStatus {
+        server_status(self, address)
+    }
+
+    /// How NetherNet runs, if it does.
+    pub fn nethernet(&self) -> Option<NetherNetInfo> {
+        self.running.lock().as_ref()?.server.nethernet().cloned()
+    }
+
+    /// The commands, once Geyser is started.
+    pub fn command_registry(&self) -> Option<&CommandRegistry> {
+        self.command_registry.get()
+    }
+
+    /// Which players accepted the code of conduct of a server
+    pub fn code_of_conduct(&self) -> &Arc<CodeOfConductManager> {
+        self.code_of_conduct.get_or_init(|| CodeOfConductManager::load(self.config_folder()))
+    }
+
+    /// The Microsoft login that was kept for a player with this Bedrock name.
     pub fn auth_chain_for(&self, bedrock_username: &str) -> Option<String> {
         self.saved_auth_chains.read().as_ref()?.get(bedrock_username)
     }
 
-    /// Keeps the Microsoft login of a player, if the config has them in `saved-user-logins`
+    /// Keeps a Microsoft login, if the config lists the player in `saved-user-logins`.
     pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain: String) {
-        if !self.config.read().saved_user_logins.iter().any(|name| name == bedrock_username) {
+        if !self.config().saved_user_logins.iter().any(|name| name == bedrock_username) {
             return;
         }
         if let Some(chains) = self.saved_auth_chains.read().as_ref() {
@@ -450,52 +532,86 @@ impl Geyser {
         }
     }
 
-    /// Get the pending Microsoft authentication cache
-    ///
-    /// Used to manage authentication tasks that persist across session reconnects.
-    /// Based on Java's GeyserImpl.getPendingMicrosoftAuthentication()
-    pub fn pending_microsoft_authentication(&self) -> &Arc<PendingMicrosoftAuthentication> {
-        &self.pending_microsoft_authentication
+    /// Microsoft logins that go on while the player reconnects.
+    pub fn pending_microsoft_authentication(&self) -> Arc<PendingMicrosoftAuthentication> {
+        self.pending_microsoft_authentication.read().clone()
+    }
+}
+
+/// Warns about options that users might have turned on without needing them.
+fn warn_about(config: &GeyserConfig) {
+    let bedrock = &config.advanced.bedrock;
+    if bedrock.use_haproxy_protocol() {
+        warn!("Geyser is configured to expect HAProxy protocol for incoming Bedrock connections.");
+        warn!("If you do not know what this is, open the Geyser config, and empty \"haproxy-protocol-whitelisted-ips\" under the \"advanced/bedrock\" section.");
+    }
+    if !bedrock.webrtc_proxy_protocol_relays.is_empty() {
+        warn!("Geyser is configured to expect PROXY protocol on the WebRTC port, so players can only reach NetherNet through the relays in \"webrtc-proxy-protocol-relays\".");
+        warn!("If you do not know what this is, open the Geyser config, and empty \"webrtc-proxy-protocol-relays\" under the \"advanced/bedrock\" section.");
+    }
+    if config.advanced.java.use_haproxy_protocol {
+        warn!("Geyser is configured to use proxy protocol when connecting to the Java server.");
+        warn!("If you do not know what this is, open the Geyser config, and set \"use-haproxy-protocol\" under the \"advanced/java\" section to \"false\".");
+    }
+    if !bedrock.validate_bedrock_login {
+        error!("XBOX AUTHENTICATION IS DISABLED ON THIS GEYSER INSTANCE!");
+        error!("While this allows using Bedrock edition proxies, it also opens up the ability for hackers to connect with any username they choose.");
+        error!("To change this, set \"validate-bedrock-login\" to \"true\" in Geyser's config file.");
+    }
+}
+
+/// Follows the SRV record of the Java server's host name, if it has one.
+async fn find_java_server(config: &mut GeyserConfig) {
+    let address = &config.remote.address;
+    if address.parse::<IpAddr>().is_ok() || address.eq_ignore_ascii_case("localhost") {
+        return;
+    }
+    if let Some(record) = WebUtils::find_srv_record(address).await {
+        debug!("Found an SRV record of the Java server");
+        config.remote.address = record.target;
+        config.remote.port = record.port;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+    impl GeyserBootstrap for Folder {
+        fn config_folder(&self) -> PathBuf {
+            self.0.clone()
+        }
     }
 
-    /// Reload Geyser configuration
-    ///
-    /// Reloads the configuration from disk and applies changes.
-    /// Based on Java's GeyserImpl.reloadGeyser()
-    ///
-    /// Java implementation:
-    /// 1. Sets isReloading = true
-    /// 2. Fires GeyserPreReloadEvent
-    /// 3. Calls bootstrap.onGeyserDisable() then bootstrap.onGeyserEnable()
-    /// 4. Sets isReloading = false
-    ///
-    /// In Rust, we reload config and registries directly since we don't
-    /// have the bootstrap pattern.
-    pub fn reload_geyser(&self) {
-        info!("Reloading Geyser configuration...");
-        self.reloading.store(true, Ordering::Release);
+    #[test]
+    fn microsoft_logins_follow_the_config() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut config = GeyserConfig::default();
+        config.remote.auth_type = AuthType::Online;
+        config.saved_user_logins = vec!["Alex".to_owned()];
+        config.pending_authentication_timeout = 7;
+        // What a start or a reload does with the config
+        let with = |config: &GeyserConfig| {
+            let geyser = Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone());
+            geyser.prepare_microsoft_logins(config);
+            geyser
+        };
 
-        // Fire pre-reload event with the real standalone extension manager.
-        let extension_manager_any: Arc<dyn std::any::Any + Send + Sync> =
-            self.extension_manager.clone();
-        let event_bus_any: Arc<dyn std::any::Any + Send + Sync> = self.event_bus.clone();
-        let mut pre_event = crate::event::GeyserPreReloadEvent::new(
-            extension_manager_any.clone(),
-            event_bus_any.clone(),
-        );
-        self.event_bus.fire(&mut pre_event);
+        let geyser = with(&config);
+        assert_eq!(geyser.pending_microsoft_authentication().timeout(), std::time::Duration::from_secs(7));
+        geyser.save_auth_chain("Alex", "login".to_owned());
+        geyser.save_auth_chain("Steve", "not listed".to_owned());
+        assert_eq!(geyser.auth_chain_for("Steve"), None);
 
-        // Reload registries (block mappings, item mappings, etc.)
-        info!("Reloading registries...");
-        Registries::load();
-
-        // Fire post-reload event (Java does this implicitly via bootstrap.onGeyserEnable())
-        // but we fire it explicitly here
-        let mut post_event =
-            crate::event::GeyserPostReloadEvent::new(extension_manager_any, event_bus_any);
-        self.event_bus.fire(&mut post_event);
-        self.reloading.store(false, Ordering::Release);
-
-        info!("Geyser configuration reloaded");
+        // It is there after a restart, but only as long as the config has the player
+        assert_eq!(with(&config).auth_chain_for("Alex").as_deref(), Some("login"));
+        config.remote.auth_type = AuthType::Offline;
+        assert_eq!(with(&config).auth_chain_for("Alex"), None);
+        config.remote.auth_type = AuthType::Online;
+        config.saved_user_logins.clear();
+        with(&config);
+        config.saved_user_logins.push("Alex".to_owned());
+        assert_eq!(with(&config).auth_chain_for("Alex"), None);
     }
 }

@@ -17,16 +17,8 @@ impl PacketTranslator<ClientboundRemoveEntitiesPacket> for JavaRemoveEntitiesTra
     fn translate(&self, session: &GeyserSession, packet: ClientboundRemoveEntitiesPacket) {
         for entity_id in packet.entity_ids {
             let entity = session.entity_cache().read().get_entity_by_java_id(entity_id);
-            if let Some(entity) = entity {
-                session.remove_entity(&entity);
-                continue;
-            }
-            let frame = session.item_frame_cache().read().by_entity_id(entity_id);
-            match frame {
-                Some(frame) => {
-                    frame.despawn(session);
-                    session.item_frame_cache().write().remove(&frame);
-                }
+            match entity {
+                Some(entity) => session.remove_entity(&entity),
                 None => tracing::trace!("RemoveEntities for unknown entity {}", entity_id),
             }
         }

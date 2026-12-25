@@ -147,6 +147,7 @@ mod tests {
         assert!(is_supported(1001));
         assert!(is_supported(2168));
         assert!(is_supported(2169));
+        assert!(is_supported(2259));
         assert!(!is_supported(999));
     }
 
@@ -161,9 +162,8 @@ mod tests {
         // The latest registered codec's final alias is the advertised default.
         assert_eq!(version_string(2168), Some("26.44"));
         assert_eq!(version_string(2169), Some("26.45"));
-        assert_eq!(DEFAULT_BEDROCK_VERSION, "26.71");
-        assert_eq!(DEFAULT_BEDROCK_PROTOCOL, 2259);
         assert_eq!(version_string(DEFAULT_BEDROCK_PROTOCOL), Some(DEFAULT_BEDROCK_VERSION));
+        assert_eq!(SUPPORTED_PROTOCOLS.last().unwrap().protocol, DEFAULT_BEDROCK_PROTOCOL);
     }
 
     #[test]
@@ -180,7 +180,7 @@ mod tests {
     }
 
     #[test]
-    fn supported_protocols_are_those_of_geyser() {
+    fn supported_protocol_table_matches_geyser() {
         // Geyser's GameProtocol registers these rows in this exact order. Keep
         // this complete value assertion rather than spot-checking aliases: the
         // listener advertisement and the unsupported-client message both
@@ -218,6 +218,7 @@ mod tests {
         assert!(versions.contains("26.40"));
         assert!(versions.contains("26.44"));
         assert!(versions.contains("26.45"));
+        assert!(versions.ends_with("26.70, 26.71"));
     }
 
     #[test]

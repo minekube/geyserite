@@ -584,7 +584,7 @@ mod tests {
     use super::*;
     use crate::registry::{ItemRegistries, Registries};
 
-    fn mappings(protocol_version: i32) -> ItemMappings {
+    fn mappings(protocol_version: i32) -> Arc<ItemMappings> {
         Registries::load();
         ItemRegistries::get_mappings(protocol_version).unwrap()
     }

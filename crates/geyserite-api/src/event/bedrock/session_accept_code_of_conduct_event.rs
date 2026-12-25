@@ -92,11 +92,11 @@ mod tests {
         fn uuid(&self) -> Uuid {
             Uuid::nil()
         }
-        fn xuid(&self) -> Option<&str> {
+        fn xuid(&self) -> Option<String> {
             None
         }
-        fn name(&self) -> &str {
-            "test_player"
+        fn name(&self) -> String {
+            "test_player".to_owned()
         }
         fn protocol_version(&self) -> i32 {
             0
@@ -106,6 +106,13 @@ mod tests {
         }
         fn disconnect(&self, _reason: &str) {}
         fn send_message(&self, _message: &str) {}
+        fn camera(&self) -> &dyn crate::CameraData {
+            unreachable!("no test needs the camera")
+        }
+
+        fn network(&self) -> &dyn crate::network::Network {
+            unimplemented!("these events send nothing")
+        }
     }
 
     #[test]

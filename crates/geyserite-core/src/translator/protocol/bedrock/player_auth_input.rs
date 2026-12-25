@@ -8,6 +8,9 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::packets::serverbound::PlayerState;
 
 use super::move_player::move_player;
+use crate::entity::class::living::{AbstractHorseEntity, AbstractNautilusEntity};
+use crate::entity::class::vehicle::BoatEntity;
+use crate::entity::class::{Cx, Rotation};
 use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::vehicle::VehicleKind;
 use crate::entity::{Entity, EntityFlag, Vec3f};
@@ -209,8 +212,7 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
     let has = |input| packet.input_data.contains(&input);
     let player = session.player_entity();
     let Some(vehicle) = player.vehicle_entity(session) else { return };
-    let Some(java_type) = vehicle.java_entity_type() else { return };
-    let kind = VehicleKind::from_java_type(java_type);
+    let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
 
     if let Some(kind) = kind {
         // The classic touch controls have a button for each paddle, both together go forward
@@ -227,7 +229,8 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
         session.set_vehicle_input(input);
     }
 
-    let can_jump = java_type.is_horse_like() || java_type.is_nautilus();
+    let class = vehicle.class();
+    let can_jump = class.is::<AbstractHorseEntity>() || class.is::<AbstractNautilusEntity>();
     if can_jump && !vehicle.base().get_flag(EntityFlag::HasDashCooldown) {
         let holds_jump = has(PlayerAuthInputData::Jumping);
         if let Some(strength) = session.input_cache().charge_vehicle_jump(was_jumping, holds_jump) {
@@ -275,21 +278,14 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
     base.set_on_ground(corrected.1 != movement.1 && velocity.y < 0.0);
 
     // The model of a boat is turned on Bedrock
-    let is_boat = vehicle.java_entity_type().and_then(VehicleKind::from_java_type)
-        == Some(VehicleKind::Boat);
+    let is_boat = vehicle.class().is::<BoatEntity>();
     let java_yaw = |yaw: f32| if is_boat { yaw - 90.0 } else { yaw };
 
     let new_position = Vec3f::from(packet.position).down(vehicle.bedrock_offset());
     if session.world_border().is_passing_into_boundaries(player.position(), new_position) {
-        vehicle.move_absolute(
-            position,
-            java_yaw(base.yaw()),
-            base.pitch(),
-            base.head_yaw(),
-            base.is_on_ground(),
-            true,
-            session,
-        );
+        let cx = Cx::new(session, vehicle);
+        let rotation = Rotation { yaw: java_yaw(base.yaw()), pitch: base.pitch(), head_yaw: base.head_yaw() };
+        cx.class().move_absolute(cx, position, rotation, base.is_on_ground(), true);
         player.move_absolute(
             session,
             player.position(),
@@ -333,10 +329,8 @@ pub(crate) mod tests {
 
     use super::PlayerAuthInputData as D;
     use super::*;
-    use crate::config::GeyserConfig;
     use crate::entity::player::PLAYER_OFFSET;
     use crate::entity::Pose;
-    use crate::geyser::Geyser;
     use crate::level::block::java_block::JavaBlock;
     use crate::registry::populator::DataComponentRegistryPopulator;
     use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
@@ -380,7 +374,6 @@ pub(crate) mod tests {
         entity_type: EntityType,
         (x, y, z): (f64, f64, f64),
     ) -> Arc<dyn Entity> {
-        Geyser::init(GeyserConfig::default(), None);
         JavaAddEntityTranslator.translate(
             session,
             ClientboundAddEntityPacket {
@@ -400,6 +393,14 @@ pub(crate) mod tests {
             },
         );
         session.entity_cache().read().get_entity_by_java_id(id).unwrap()
+    }
+
+    /// Most entities move over some ticks to where the server says.
+    pub(crate) fn finish_movement(session: &GeyserSession, entity: &dyn Entity) {
+        let cx = Cx::new(session, entity);
+        for _ in 0..10 {
+            cx.class().tick(cx);
+        }
     }
 
     /// What the client sends while the player stands still, with some more inputs

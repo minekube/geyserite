@@ -5,6 +5,8 @@
 //!
 //! These modules fill the registries from the files in `resources`.
 
+use std::borrow::Cow;
+
 pub mod block;
 pub mod conversion;
 pub mod custom_block_registry_populator;
@@ -43,6 +45,6 @@ pub const PALETTES: [(&str, i32); 8] = [
 
 /// Reads a file, given by its path in the repository
 fn read_resource(path: &str) -> Result<Vec<u8>, String> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path);
-    std::fs::read(&path).map_err(|error| format!("Failed to read {}: {error}", path.display()))
+    let name = path.strip_prefix("resources/").unwrap_or(path);
+    crate::resources::read(name).map(Cow::into_owned).ok_or_else(|| format!("There is no {path}"))
 }

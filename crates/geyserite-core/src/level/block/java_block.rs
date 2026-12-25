@@ -90,13 +90,9 @@ struct Breaking {
     push_reaction: Option<String>,
 }
 
-fn load_mapping<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/mappings").join(name);
-    std::fs::read(&path)
-        .map_err(|error| error.to_string())
-        .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
-        .inspect_err(|error| tracing::error!("Failed to load {}: {error}", path.display()))
-        .ok()
+fn load_mapping<T: DeserializeOwned>(name: &str) -> T {
+    serde_json::from_str(&crate::resources::text(&format!("mappings/{name}")))
+        .unwrap_or_else(|error| panic!("mappings/{name}: {error}"))
 }
 
 fn block_entity_type<'de, D: serde::Deserializer<'de>>(
@@ -115,11 +111,8 @@ impl JavaBlock {
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
-            let blocks: Option<Vec<JavaBlock>> = load_mapping("block_states.json");
-            let breaking: Option<HashMap<String, Breaking>> = load_mapping("block_hardness.json");
-            let (Some(mut blocks), Some(mut breaking)) = (blocks, breaking) else {
-                return Vec::new();
-            };
+            let mut blocks: Vec<JavaBlock> = load_mapping("block_states.json");
+            let mut breaking: HashMap<String, Breaking> = load_mapping("block_hardness.json");
             let mut next_state = 0;
             for (id, block) in (0..).zip(&mut blocks) {
                 block.registry_id = id;
@@ -235,6 +228,12 @@ impl JavaBlock {
     /// Java's `instanceof SkullBlock`
     pub fn is_skull(&self) -> bool {
         matches!(self.class, BlockClass::SkullBlock | BlockClass::WallSkullBlock)
+    }
+
+    /// The first state of a block that has these properties
+    pub fn state_with(identifier: &str, properties: &[(&str, &str)]) -> Option<BlockState> {
+        let first = Self::by_identifier(identifier)?.states().next()?;
+        properties.iter().try_fold(first, |state, (name, value)| state.with_value(name, value))
     }
 
     /// All states of the block

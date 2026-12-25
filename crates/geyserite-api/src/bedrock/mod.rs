@@ -5,4 +5,4 @@
 
 pub mod camera;
 
-pub use camera::GuiElement;
+pub use camera::*;

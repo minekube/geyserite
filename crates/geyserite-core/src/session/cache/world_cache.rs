@@ -11,7 +11,6 @@ use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use crate::level::GeyserWorldManager;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
@@ -39,6 +38,10 @@ pub struct WorldCache {
     /// Active jukebox records (position -> sound name)
     /// Used to track playing records so they can be stopped later
     active_records: RwLock<HashMap<(i32, i32, i32), String>>,
+
+    /// Since Bedrock 26.50 a playing record has an ID instead
+    playing_records: Mutex<HashMap<(i32, i32, i32), i64>>,
+    next_playing_record: AtomicI64,
 
     /// Active Java item cooldown groups mapped to their expiration session tick.
     active_cooldowns: RwLock<HashMap<String, u64>>,
@@ -126,6 +129,8 @@ impl WorldCache {
             difficulty: RwLock::new(Difficulty::Easy),
             editing_sign_on_front: AtomicBool::new(false),
             active_records: RwLock::new(HashMap::new()),
+            playing_records: Mutex::new(HashMap::new()),
+            next_playing_record: AtomicI64::new(0),
             active_cooldowns: RwLock::new(HashMap::new()),
             prediction_sequence: AtomicI64::new(0),
             unverified_predictions: RwLock::new(HashMap::new()),
@@ -248,6 +253,17 @@ impl WorldCache {
     /// Returns the sound name if there was an active record, None otherwise
     pub fn remove_active_record(&self, x: i32, y: i32, z: i32) -> Option<String> {
         self.active_records.write().remove(&(x, y, z))
+    }
+
+    /// The ID for the sound of a record that starts to play
+    pub fn add_playing_record(&self, x: i32, y: i32, z: i32) -> i64 {
+        let id = self.next_playing_record.fetch_add(1, Ordering::Relaxed);
+        self.playing_records.lock().insert((x, y, z), id);
+        id
+    }
+
+    pub fn remove_playing_record(&self, x: i32, y: i32, z: i32) -> Option<i64> {
+        self.playing_records.lock().remove(&(x, y, z))
     }
 
     /// Get the next prediction sequence number
@@ -382,9 +398,8 @@ impl WorldCache {
 
         // This block may be out of sync with the server. In 1.19.0 Java, you can verify this
         // by trying to mine in spawn protection.
-        let world_manager = GeyserWorldManager::new();
         for (x, y, z) in to_roll_back {
-            let java_block_state = world_manager.get_block_at(session, x, y, z);
+            let java_block_state = session.get_block_at(x, y, z);
             update_block_client_side(session, java_block_state, (x, y, z));
         }
     }

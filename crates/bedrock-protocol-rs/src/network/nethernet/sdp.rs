@@ -39,6 +39,8 @@ pub(super) struct Offer {
     pub dtls_active: bool,
     /// The UDP candidates with an IP literal, without the `a=`.
     pub candidates: Vec<String>,
+    /// What the client says are its TURN relays, by the address their traffic comes from.
+    pub relays: Vec<SocketAddr>,
 }
 
 impl Offer {
@@ -71,8 +73,19 @@ impl Offer {
                 .take(MAX_REMOTE_CANDIDATES)
                 .map(|line| line["a=".len()..].to_owned())
                 .collect(),
+            relays: candidates(sdp)
+                .filter(|candidate| candidate.kind() == Some("relay"))
+                .filter_map(|candidate| candidate.endpoint())
+                .take(MAX_REMOTE_CANDIDATES)
+                .collect(),
         })
     }
+}
+
+/// Where a candidate points and what kind it is.
+pub(super) fn endpoint_of(candidate: &str) -> Option<(SocketAddr, String)> {
+    let candidate = Candidate::of(candidate)?;
+    Some((candidate.endpoint()?, candidate.kind()?.to_owned()))
 }
 
 fn fingerprint(value: &str) -> Option<(String, Vec<u8>)> {
@@ -158,7 +171,8 @@ struct Candidate<'a> {
 impl<'a> Candidate<'a> {
     fn of(line: &'a str) -> Option<Self> {
         let fields: Vec<&str> = line.split(' ').collect();
-        (line.starts_with(CANDIDATE_PREFIX) && fields.len() >= 6).then(|| Self {
+        let candidate = line.strip_prefix("a=").unwrap_or(line).starts_with("candidate:");
+        (candidate && fields.len() >= 6).then(|| Self {
             udp: fields[2].eq_ignore_ascii_case("udp"),
             fields,
         })
@@ -170,6 +184,11 @@ impl<'a> Candidate<'a> {
 
     fn port(&self) -> &'a str {
         self.fields[5]
+    }
+
+    fn endpoint(&self) -> Option<SocketAddr> {
+        let port = self.port().parse().ok().filter(|port| *port != 0)?;
+        Some(SocketAddr::new(self.ip()?, port))
     }
 
     /// `host`, `srflx`, `prflx` or `relay`.
@@ -214,7 +233,7 @@ pub(super) fn with_advertised_candidates(sdp: &str, allowed: &[SocketAddr]) -> S
     // A held host is the more honest base for a translation, so it goes first for its family
     let mut hosts = udp_hosts(sdp);
     hosts.sort_by_key(|host| !is_held(host));
-    let translated = translated_candidates(&hosts, &foreign, HashSet::new());
+    let translated = translated_candidates(&hosts, &foreign, HashSet::new(), false);
     if held.is_empty() && translated.is_empty() {
         warn!(
             "None of the gathered ICE candidates match the advertised addresses {allowed:?}, \
@@ -231,13 +250,25 @@ pub(super) fn with_advertised_candidates(sdp: &str, allowed: &[SocketAddr]) -> S
     rewrite(sdp, dropped, &translated)
 }
 
+/// Announces only the PROXY protocol relays in front of the media port, so that clients neither reach
+/// nor learn the addresses of this host. A relay needs a host candidate of its family to be announced.
+pub(super) fn with_relayed_candidates(sdp: &str, relays: &[SocketAddr]) -> String {
+    let translated = translated_candidates(&udp_hosts(sdp), relays, HashSet::new(), true);
+    if translated.is_empty() {
+        warn!(
+            "None of the relays {relays:?} can be announced from the gathered ICE candidates, so the answer names none"
+        );
+    }
+    rewrite(sdp, |_| true, &translated)
+}
+
 /// Adds each endpoint no UDP candidate announces yet, port 0 taking the media port.
 pub(super) fn with_added_endpoints(sdp: &str, endpoints: &[SocketAddr]) -> String {
     let present = candidates(sdp)
         .filter(|candidate| candidate.udp)
         .filter_map(|candidate| Some((candidate.ip()?, candidate.port().to_owned())))
         .collect();
-    let translated = translated_candidates(&udp_hosts(sdp), endpoints, present);
+    let translated = translated_candidates(&udp_hosts(sdp), endpoints, present, false);
     if translated.is_empty() {
         return sdp.to_owned();
     }
@@ -262,11 +293,13 @@ fn rewrite(sdp: &str, dropped: impl Fn(&str) -> bool, added: &[String]) -> Strin
 }
 
 /// A server reflexive candidate for every foreign endpoint, based on the first host candidate of
-/// the same family. One per address and port, since every interface shares the socket.
+/// the same family. One per address and port, since every interface shares the socket. `hide_base`
+/// keeps the address of that host out of it.
 fn translated_candidates(
     hosts: &[Candidate],
     foreign: &[SocketAddr],
     mut present: HashSet<(IpAddr, String)>,
+    hide_base: bool,
 ) -> Vec<String> {
     let mut translated = Vec::new();
     for endpoint in foreign {
@@ -280,14 +313,17 @@ fn translated_candidates(
                 continue;
             }
             let index = translated.len() as u32;
+            let (base, base_port) = match (hide_base, endpoint.is_ipv4()) {
+                (false, _) => (host.fields[4], host.port()),
+                (true, true) => ("0.0.0.0", "0"),
+                (true, false) => ("::", "0"),
+            };
             translated.push(format!(
-                "{CANDIDATE_PREFIX}{} 1 {} {} {} {port} typ srflx raddr {} rport {}",
+                "{CANDIDATE_PREFIX}{} 1 {} {} {} {port} typ srflx raddr {base} rport {base_port}",
                 80_000_000 + index,
                 host.fields[2],
                 TRANSLATED_PRIORITY - (index << 8),
                 expanded(endpoint.ip()),
-                host.fields[4],
-                host.port()
             ));
         }
     }
@@ -425,7 +461,8 @@ mod tests {
             a=ice-pwd:UVwxiGV7CMCIPm6hQNFE9R\r\n\
             a=candidate:1 1 UDP 2114977791 192.168.107.3 58479 typ host\r\n\
             a=candidate:2 1 tcp 2122063615 10.7.0.2 9 typ host tcptype active\r\n\
-            a=candidate:3 1 udp 2130706431 a1b2c3d4.local 5000 typ host\r\n";
+            a=candidate:3 1 udp 2130706431 a1b2c3d4.local 5000 typ host\r\n\
+            a=candidate:4 1 udp 16777215 93.184.216.34 49152 typ relay raddr 0.0.0.0 rport 0\r\n";
         let offer = Offer::parse(sdp).unwrap();
         assert_eq!(
             offer,
@@ -435,7 +472,11 @@ mod tests {
                 fingerprint: ("sha-256".to_owned(), vec![0x88, 0xF0, 0x05]),
                 mid: "data".to_owned(),
                 dtls_active: true,
-                candidates: vec!["candidate:1 1 UDP 2114977791 192.168.107.3 58479 typ host".to_owned()],
+                candidates: vec![
+                    "candidate:1 1 UDP 2114977791 192.168.107.3 58479 typ host".to_owned(),
+                    "candidate:4 1 udp 16777215 93.184.216.34 49152 typ relay raddr 0.0.0.0 rport 0".to_owned(),
+                ],
+                relays: endpoints(&["93.184.216.34:49152"]),
             }
         );
         assert!(!Offer::parse(&sdp.replace("actpass", "active")).unwrap().dtls_active);
@@ -504,6 +545,25 @@ mod tests {
         assert_eq!(add("10.88.0.4"), GATHERED);
         assert!(add("203.0.113.99:40404")
             .contains(" 203.0.113.99 40404 typ srflx raddr 10.88.0.4 rport 19135\r\n"));
+    }
+
+    #[test]
+    fn relays_hide_the_addresses_of_this_host() {
+        let relayed = with_relayed_candidates(GATHERED, &endpoints(&["93.184.216.34:19132", "[2606:4700::1]"]));
+        assert_eq!(
+            relayed,
+            "v=0\r\n\
+             a=candidate:80000000 1 udp 1694498815 93.184.216.34 19132 typ srflx raddr 0.0.0.0 rport 0\r\n\
+             a=candidate:80000001 1 udp 1694498559 2606:4700:0:0:0:0:0:1 19135 typ srflx raddr :: rport 0\r\n\
+             a=end-of-candidates\r\n\
+             m=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n"
+        );
+        // Also an address of this host, and nothing at all rather than what a relay stands in front of
+        let own = with_relayed_candidates(GATHERED, &endpoints(&["10.88.0.4"]));
+        assert!(own.contains(" 10.88.0.4 19135 typ srflx raddr 0.0.0.0 rport 0\r\n") && !own.contains("typ host"));
+        let ipv4_only = GATHERED.replace("fd7a::1", "10.0.0.9");
+        let none = with_relayed_candidates(&ipv4_only, &endpoints(&["2606:4700::1"]));
+        assert!(!none.contains(CANDIDATE_PREFIX) && none.contains("a=end-of-candidates"));
     }
 
     #[test]

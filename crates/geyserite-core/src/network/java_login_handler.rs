@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use geyserite_api::AuthType;
+use geyserite_api::{AuthType, DefineNetworkChannelsState};
 use geyserite_protocol_java::client_login::{ClientLogin, SettingsAnswer};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
@@ -20,6 +20,7 @@ use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use serde_json::json;
 
+use super::api::define_network_channels;
 use super::downstream::{DownstreamReader, DownstreamSession};
 use super::java_packet::{self, JavaPacketError};
 use crate::auth::{JavaAccount, SessionService};
@@ -128,6 +129,7 @@ impl JavaLoginHandler {
 
         if let Some(geyser) = Geyser::try_instance() {
             geyser.session_manager().add_session(packet.profile_id, session.clone());
+            define_network_channels(session, DefineNetworkChannelsState::LoggedIn);
             // Players with a linked account have the skin of that account
             let is_linked = packet.profile_id.as_u64_pair().0 != 0;
             if session.remote_server().auth_type == AuthType::Offline || !is_linked {

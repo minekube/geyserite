@@ -1,77 +1,46 @@
-//! Bedrock set default game type translator
+//! Lets operators change the default game mode of the server in the settings of the client
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetDefaultGameTypeTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetDefaultGameTypeTranslator.java
-//!
-//! Handles default game type changes from Bedrock clients (operators only).
-//! Sets the default game mode for the server via the Bedrock client's "world" menu.
+
+use bedrock_protocol_rs::packet::{SetDefaultGameTypePacket, SetPlayerGameTypePacket};
+use geyserite_protocol_java::packets::common::GameMode;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use bedrock_protocol_rs::packet::{SetDefaultGameTypePacket, SetPlayerGameTypePacket};
 
-/// Translator for Bedrock set default game type packets
 pub struct BedrockSetDefaultGameTypeTranslator;
 
 impl PacketTranslator<SetDefaultGameTypePacket> for BedrockSetDefaultGameTypeTranslator {
     fn translate(&self, session: &GeyserSession, packet: SetDefaultGameTypePacket) {
-        // Check if player has operator permission level >= 2
-        // Required to change server default game mode
         if session.op_permission_level() >= 2 {
-            // Map Bedrock game type to Java game mode and send command
-            // game_type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
-            let mode_name = match packet.game_type {
-                0 => "survival",
-                1 => "creative",
-                2 => "adventure",
-                6 => "spectator",
-                _ => "survival", // Default to survival for unknown types
-            };
-
-            // Send defaultgamemode command to Java server
-            session.send_command(&format!("defaultgamemode {}", mode_name));
-            tracing::debug!("Sent default game mode change command: {}", mode_name);
-        } else {
-            tracing::debug!(
-                "Player tried to change default game type but has insufficient permissions (op level: {})",
-                session.op_permission_level()
-            );
+            let name = format!("{:?}", GameMode::by_id(packet.game_type)).to_lowercase();
+            session.send_command(&format!("defaultgamemode {name}"));
         }
-
-        // Stop the client from updating their own Gamemode without telling the server
-        // Can occur when client Gamemode is set to "default", and default game mode is changed.
-        let current_game_mode = session.game_mode() as i32;
-
-        let revert_packet = SetPlayerGameTypePacket::new(current_game_mode);
-        session.send_packet(&revert_packet);
-    }
-}
-
-impl BedrockSetDefaultGameTypeTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for BedrockSetDefaultGameTypeTranslator {
-    fn default() -> Self {
-        Self::new()
+        // A client with the default game mode changes its own one, too, without telling the server
+        session.send_packet(&SetPlayerGameTypePacket::new(session.game_mode() as i32));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translator::protocol::bedrock::set_difficulty::tests::sent_commands;
 
-    #[test]
-    fn test_set_default_game_type_translator_exists() {
-        let _translator = BedrockSetDefaultGameTypeTranslator::new();
-    }
+    #[tokio::test]
+    async fn only_operators_change_the_default_game_mode() {
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(1);
+        let change = |game_type| {
+            BedrockSetDefaultGameTypeTranslator.translate(&session, SetDefaultGameTypePacket::new(game_type));
+            assert_eq!(session.take_sent::<SetPlayerGameTypePacket>()[0].game_type, 1);
+            sent_commands(&session)
+        };
+        assert!(change(2).is_empty());
 
-    #[test]
-    fn test_set_default_game_type_packet() {
-        // game_type: 0=Survival, 1=Creative, 2=Adventure, 6=Spectator
-        let packet = SetDefaultGameTypePacket::new(1); // Creative
-        assert_eq!(packet.game_type, 1);
+        session.set_op_permission_level(2);
+        assert_eq!(change(2), ["defaultgamemode adventure"]);
+        assert_eq!(change(3), ["defaultgamemode spectator"]);
+        assert_eq!(change(7), ["defaultgamemode survival"]);
     }
 }

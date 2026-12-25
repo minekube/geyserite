@@ -60,11 +60,11 @@ impl ResourcePackRegistry {
         self.packs.write().unwrap().remove(uuid);
     }
 
-    pub fn get(&self) -> std::sync::RwLockReadGuard<HashMap<Uuid, ResourcePackHolder>> {
+    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
         self.packs.read().unwrap()
     }
 
-    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<HashMap<Uuid, ResourcePackHolder>> {
+    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
         self.packs.write().unwrap()
     }
 
@@ -140,12 +140,17 @@ impl Registries {
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
-        let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
-        *WAYPOINT_STYLE_MAPPINGS
-            .write()
-            .expect("waypoint style registry lock poisoned") = waypoint_styles;
-
         tracing::info!("Registries loaded successfully");
+    }
+
+    /// Reads the waypoint styles, which a reload does again.
+    pub fn load_waypoint_styles() {
+        let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
+        *WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned") = waypoint_styles;
+    }
+
+    pub fn clear_waypoint_styles() {
+        WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
     }
 
     /// Populate registries with version-specific data

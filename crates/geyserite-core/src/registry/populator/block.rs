@@ -308,7 +308,7 @@ impl BlockRegistryPopulator {
             bedrock_water_id: block_of("minecraft:water[level=0]")?.runtime_id,
             bedrock_moving_block: block_of("minecraft:moving_piston[facing=north,type=normal]")?,
             item_frames: item_frames(&bedrock_blocks),
-            custom_block_properties: Self::block_properties(palette, &custom_blocks)?,
+            custom_block_properties: Self::block_properties(palette, protocol_version, &custom_blocks)?,
             custom_states,
             java_to_bedrock,
             bedrock_blocks,
@@ -318,6 +318,7 @@ impl BlockRegistryPopulator {
     /// What the client has to know about blocks that aren't built into it
     fn block_properties(
         palette: &str,
+        protocol_version: i32,
         custom_blocks: &[Arc<dyn CustomBlockData>],
     ) -> Result<Vec<(String, Vec<u8>)>, String> {
         let mut properties = Vec::new();
@@ -332,7 +333,7 @@ impl BlockRegistryPopulator {
             }
         }
         for (block, id) in custom_blocks.iter().zip(START_OFFSET..) {
-            let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id);
+            let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
             properties.push((block.identifier().to_string(), to_network_nbt(&data)));
         }
         Ok(properties)

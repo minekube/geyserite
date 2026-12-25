@@ -158,21 +158,19 @@ pub fn empty_serialized_skin() -> PlayerListSkin {
 /// Deletes the images nobody needed for as long as the config says, once a day.
 ///
 /// Ported from: `SkinProvider.registerCacheImageTask`
-pub fn register_cache_image_task(config_folder: &Path, days: u32) {
+pub async fn clean_image_cache(config_folder: &Path, days: u32) {
     if days == 0 {
         return;
     }
     let folder = image_folder(config_folder);
-    tokio::spawn(async move {
-        tokio::time::sleep(10 * DAY).await;
-        loop {
-            let count = delete_unused_images(&folder, days * DAY);
-            if count > 0 {
-                tracing::debug!("Removed {count} cached image files as they have expired");
-            }
-            tokio::time::sleep(DAY).await;
+    tokio::time::sleep(10 * DAY).await;
+    loop {
+        let count = delete_unused_images(&folder, days * DAY);
+        if count > 0 {
+            tracing::debug!("Removed {count} cached image files as they have expired");
         }
-    });
+        tokio::time::sleep(DAY).await;
+    }
 }
 
 fn image_folder(config_folder: &Path) -> PathBuf {
@@ -261,7 +259,7 @@ pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) 
 
     let Some(geyser) = Geyser::try_instance() else { return original };
     let mut event = SessionSkinApplyEvent::new(
-        session.geyser_id(),
+        session.session_id(),
         avatar.username.clone(),
         avatar.uuid,
         data.is_slim,

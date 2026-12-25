@@ -1,240 +1,205 @@
-//! Bedrock server implementation - handles incoming Bedrock client connections
-//!
-//! Starts and stops the listeners, as GeyserImpl does in Java.
+//! Accepts Bedrock players. Starts and stops the listeners, as `GeyserImpl` does in Java.
 
-use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::future::Future;
+use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bedrock_protocol_rs::network::nethernet::NetherNetListener;
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
-use parking_lot::RwLock;
-use tokio::sync::mpsc;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
-use super::{connection_requests, nethernet_server, raknet_server};
+use super::connection_handler::init_session;
+use super::nethernet_server::{self, NetherNetInfo};
+use super::{connection_requests, raknet_server};
 use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
-use crate::privacy::PrivacyPolicy;
+use crate::text::GeyserLocale;
 
-/// Server name used in ping responses
-pub const SERVER_NAME: &str = "Geyserite";
+/// How long kicked players have to read why.
+const LAST_PACKETS: Duration = Duration::from_millis(200);
 
-/// Bedrock server that listens for and handles incoming connections
-///
-/// NetherNet always runs once bound, RakNet only with the "both" transport.
-pub struct GeyserServer {
-    /// The RakNet listener
-    listener: Option<Listener>,
-
-    /// The NetherNet listener, which also answers signaling
-    nethernet: Option<NetherNetListener>,
-
-    /// Where the config lives, and the identity of this server next to it
-    config_folder: PathBuf,
-
-    /// Socket address the server is bound to
-    address: SocketAddr,
-
-    /// Server configuration
-    config: Arc<GeyserConfig>,
-
-    /// Connection attempt counter (for debugging/stats)
+/// Everything that listens for players. NetherNet always does, RakNet only with the "both" transport.
+pub(crate) struct RunningServer {
     connection_attempts: Arc<AtomicU32>,
-
-    /// Whether the server is running
-    running: RwLock<bool>,
-
-    /// Channel to send new connections to the session manager
-    connection_tx: Option<mpsc::Sender<Connection>>,
-
-    /// Shared runtime policy for player diagnostics.
-    privacy_policy: Arc<PrivacyPolicy>,
+    nethernet: Option<NetherNetInfo>,
+    /// Tells the tasks to stop.
+    stop: watch::Sender<bool>,
+    tasks: Vec<JoinHandle<()>>,
+    /// The UDP ports, which are free once the last connection is gone
+    ports: Vec<SocketAddr>,
 }
 
-impl GeyserServer {
-    /// Create a new GeyserServer
-    ///
-    /// Compatibility constructor for embedders that previously supplied the
-    /// address-logging flag directly. The runtime uses [`Self::new_with_privacy_policy`]
-    /// so every active Bedrock path shares its policy instance.
-    pub fn new(config: Arc<GeyserConfig>, log_player_ip_addresses: bool) -> Self {
-        Self::new_with_privacy_policy(
-            config,
-            Arc::new(PrivacyPolicy::new(log_player_ip_addresses)),
-        )
-    }
-
-    pub(crate) fn new_with_privacy_policy(
-        config: Arc<GeyserConfig>,
-        privacy_policy: Arc<PrivacyPolicy>,
-    ) -> Self {
-        let address = config.bedrock.address;
-
-        Self {
-            listener: None,
-            nethernet: None,
-            config_folder: PathBuf::new(),
-            address,
-            config,
+impl RunningServer {
+    /// Starts to listen. Fails if nothing could.
+    pub async fn start(geyser: &'static Geyser, config: &GeyserConfig) -> anyhow::Result<Self> {
+        nethernet_server::refuse_unsupported(config)?;
+        let address = config.bedrock.socket_address()?;
+        let mut server = Self {
             connection_attempts: Arc::default(),
-            running: RwLock::new(false),
-            connection_tx: None,
-            privacy_policy,
-        }
-    }
-
-    /// Keeps the state that outlives a restart in this folder instead of the working directory.
-    pub fn with_config_folder(mut self, config_folder: PathBuf) -> Self {
-        self.config_folder = config_folder;
-        self
-    }
-
-    /// Bind the server to its configured address
-    ///
-    /// Based on GeyserImpl.startInstance() in Java: RakNet takes the UDP side of the Bedrock port,
-    /// NetherNet signaling its TCP side, and WebRTC the UDP side too if RakNet is not running.
-    pub async fn bind(&mut self) -> anyhow::Result<()> {
-        info!("Starting Bedrock server on {}", self.address);
-
-        let nethernet =
-            nethernet_server::bind(self.config.clone(), &self.config_folder, self.privacy_policy.clone()).await?;
-        self.nethernet = Some(nethernet);
-        if !self.config.bedrock.transport.raknet() {
-            return Ok(());
-        }
-
-        let attempts = self.connection_attempts.clone();
-        let listener = raknet_server::bind(Geyser::instance(), &self.config, self.address, attempts).await?;
-
-        self.listener = Some(listener);
-
-        Ok(())
-    }
-
-    /// Start accepting connections
-    ///
-    /// This spawns a task that accepts connections and creates sessions.
-    /// Based on the accept loop in GeyserServerInitializer.initSession()
-    pub async fn start(&mut self, connection_tx: mpsc::Sender<Connection>) -> anyhow::Result<()> {
-        if self.nethernet.is_none() {
-            anyhow::bail!("Server not bound");
-        }
-        self.connection_tx = Some(connection_tx);
-        *self.running.write() = true;
-
-        info!("Bedrock server started on {}", self.address);
-
-        Ok(())
-    }
-
-    /// Run the accept loop - accepts new connections and sends them to the session manager
-    ///
-    /// This should be spawned as a separate task.
-    pub async fn accept_loop(&mut self) {
-        let privacy_policy = self.privacy_policy.clone();
-        let tx = match self.connection_tx.clone() {
-            Some(tx) => tx,
-            None => {
-                error!("Cannot run accept loop: no connection channel");
-                return;
-            }
+            nethernet: None,
+            stop: watch::Sender::new(false),
+            tasks: Vec::new(),
+            ports: Vec::new(),
         };
 
-        info!("Accept loop started");
-
-        loop {
-            // Check if still running
-            if !*self.running.read() {
-                break;
-            }
-
-            // Both only wait on a channel, so nothing is lost when the other one is first
-            let accepted = tokio::select! {
-                accepted = accept_raknet(&mut self.listener) => accepted,
-                accepted = accept_nethernet(&mut self.nethernet) => match accepted {
-                    // RakNet asked before the handshake already
-                    Ok(connection) if !self.on_connection_request(connection.address()) => {
-                        connection.close().await;
-                        continue;
-                    }
-                    accepted => accepted,
-                },
-            };
-
-            match accepted {
-                Ok(connection) => {
-                    debug!("Accepted connection from {}", privacy_policy.address(connection.address()));
-                    if let Err(e) = tx.send(connection).await {
-                        error!("Failed to send connection to session manager: {}", e);
-                    }
+        // RakNet takes the UDP side of the Bedrock port; NetherNet signaling its TCP side, and WebRTC
+        // the UDP side too if RakNet is not running
+        if config.bedrock.transport.raknet() {
+            match raknet_server::bind(geyser, config, address, server.connection_attempts.clone()).await {
+                Ok(mut listener) => {
+                    server.ports.push(address);
+                    let accepting = server.accepting(geyser);
+                    server.tasks.push(tokio::spawn(async move {
+                        accepting.run(&mut listener).await;
+                        listener.close().await;
+                    }));
+                    log_started(&config.bedrock.address, address.port());
                 }
-                Err(e) => {
-                    if *self.running.read() {
-                        // Accept errors can include a peer socket address, so keep their
-                        // detail behind the same privacy policy as connection diagnostics.
-                        warn!("Error accepting connection: {}", privacy_policy.detail(&e));
-                    }
-                }
+                Err(error) => log_failed(&config.bedrock.address, address.port(), &error),
             }
         }
 
-        info!("Accept loop stopped");
-    }
-
-    /// Whether a NetherNet client may connect.
-    fn on_connection_request(&self, client: SocketAddr) -> bool {
-        self.connection_attempts.fetch_add(1, Ordering::Relaxed);
-        connection_requests::accept(Geyser::instance(), client, None, None)
-    }
-
-    /// Shutdown the server
-    ///
-    /// Based on GeyserServer.shutdown() in Java
-    pub async fn shutdown(&mut self) {
-        info!("Shutting down Bedrock server");
-        *self.running.write() = false;
-
-        if let Some(nethernet) = self.nethernet.as_mut() {
-            nethernet.stop();
+        match nethernet_server::bind(geyser, config, address).await {
+            Ok((mut listener, info)) => {
+                server.ports.push(SocketAddr::new(address.ip(), listener.webrtc_port()));
+                server.nethernet = Some(info);
+                let accepting = server.accepting(geyser);
+                server.tasks.push(tokio::spawn(async move {
+                    accepting.run(&mut listener).await;
+                    listener.stop();
+                }));
+            }
+            Err(error) if server.tasks.is_empty() => return Err(error),
+            Err(error) => error!("{error:#}"),
         }
-        if let Some(listener) = self.listener.take() {
-            listener.close().await;
-        }
-
-        info!("Bedrock server stopped");
+        Ok(server)
     }
 
-    /// Get the number of connection attempts
     pub fn connection_attempts(&self) -> u32 {
         self.connection_attempts.load(Ordering::Relaxed)
     }
 
-    /// Check if the server is running
-    pub fn is_running(&self) -> bool {
-        *self.running.read()
+    pub fn nethernet(&self) -> Option<&NetherNetInfo> {
+        self.nethernet.as_ref()
     }
-}
 
-/// The next RakNet client. Never returns if RakNet is off.
-async fn accept_raknet(listener: &mut Option<Listener>) -> Result<Connection, ConnectionError> {
-    match listener {
-        Some(listener) => listener.accept().await,
-        None => std::future::pending().await,
-    }
-}
-
-/// The next NetherNet client. Reports once that the listener is gone, and never returns after that.
-async fn accept_nethernet(listener: &mut Option<NetherNetListener>) -> Result<Connection, ConnectionError> {
-    match listener {
-        Some(running) => {
-            let accepted = running.accept().await;
-            if accepted.is_err() {
-                *listener = None;
-            }
-            accepted
+    /// Stops listening and waits until the ports are free, as a reload needs them again.
+    pub async fn shutdown(self) {
+        tokio::time::sleep(LAST_PACKETS).await;
+        self.stop.send_replace(true);
+        for task in self.tasks {
+            // It only fails if it panicked, which is in the log
+            let _ = task.await;
         }
-        None => std::future::pending().await,
+        for port in self.ports {
+            for _ in 0..30 {
+                if UdpSocket::bind(port).is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    }
+
+    fn accepting(&self, geyser: &'static Geyser) -> Accepting {
+        Accepting { geyser, attempts: self.connection_attempts.clone(), stopped: self.stop.subscribe() }
+    }
+}
+
+/// What a task needs to accept players.
+struct Accepting {
+    geyser: &'static Geyser,
+    attempts: Arc<AtomicU32>,
+    stopped: watch::Receiver<bool>,
+}
+
+/// A listener of either kind.
+trait Accept: Send {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send;
+
+    /// Lets extensions refuse a client before it has a session.
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool;
+}
+
+impl Accept for Listener {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
+        Listener::accept(self)
+    }
+
+    fn admits(&self, _: &Geyser, _: &AtomicU32, _: &Connection) -> bool {
+        // RakNet asked before the handshake already
+        true
+    }
+}
+
+impl Accept for NetherNetListener {
+    fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
+        NetherNetListener::accept(self)
+    }
+
+    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        let Some((signaled, reported)) = connection.nethernet_addresses() else {
+            return false; // Not a NetherNet connection
+        };
+        if signaled.address != reported.address {
+            let privacy_policy = geyser.privacy_policy();
+            let address = privacy_policy.address(signaled.address);
+            let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
+            debug!("NetherNet signaling met {address} ({}{via})", signaled.source);
+        }
+        let source = reported.source.to_string();
+        connection_requests::accept(geyser, reported.address, reported.via, Some(&source))
+    }
+}
+
+impl Accepting {
+    async fn run(mut self, listener: &mut impl Accept) {
+        loop {
+            let accepted = tokio::select! {
+                _ = self.stopped.wait_for(|stopped| *stopped) => return,
+                accepted = listener.accept() => accepted,
+            };
+            match accepted {
+                Ok(connection) => {
+                    if listener.admits(self.geyser, &self.attempts, &connection) {
+                        init_session(self.geyser, connection);
+                    } else {
+                        connection.close().await;
+                    }
+                }
+                Err(ConnectionError::Closed) => {
+                    error!("Nobody can join anymore, as a listener has stopped");
+                    return;
+                }
+                // It can have the address of the client in it
+                Err(error) => warn!("Error accepting connection: {}", self.geyser.privacy_policy().detail(&error)),
+            }
+        }
+    }
+}
+
+fn log_started(address: &str, port: u16) {
+    let port = port.to_string();
+    let started = if address == "0.0.0.0" {
+        // Some people get confused and try to change it
+        GeyserLocale::get_locale_string_log_args("geyser.core.start.ip_suppressed", &[&port])
+    } else {
+        GeyserLocale::get_locale_string_log_args("geyser.core.start", &[address, &port])
+    };
+    info!("{started}");
+}
+
+fn log_failed(address: &str, port: u16, reason: &ConnectionError) {
+    let failed = GeyserLocale::get_locale_string_log_args("geyser.core.fail", &[address, &port.to_string()]);
+    error!("{failed} {reason}");
+    if address != "0.0.0.0" {
+        info!("Suggestion: try setting `address` under `bedrock` in the Geyser config back to 0.0.0.0");
+        info!("Then, restart this server.");
     }
 }

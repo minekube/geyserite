@@ -40,6 +40,4 @@ pub use set_cursor_item::{
 pub use set_player_inventory::{
     ClientboundSetPlayerInventoryPacket, JavaSetPlayerInventoryTranslator,
 };
-pub use mount_screen_open::{
-    ClientboundMountScreenOpenPacket, JavaMountScreenOpenTranslator, HORSE_ARMORS, NAUTILUS_ARMORS,
-};
+pub use mount_screen_open::{ClientboundMountScreenOpenPacket, JavaMountScreenOpenTranslator};

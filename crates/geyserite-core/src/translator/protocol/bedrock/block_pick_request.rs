@@ -5,8 +5,9 @@
 //!
 //! Handles block pick requests (middle-click to get block in creative)
 
-use crate::entity::Entity;
+use crate::entity::class::item_frame_at;
 use crate::level::block::BlockState;
+use crate::util::block_utils::JAVA_AIR_STATE_ID;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -30,21 +31,17 @@ pub struct BedrockBlockPickRequestTranslator;
 
 impl PacketTranslator<ServerboundBlockPickRequestPacket> for BedrockBlockPickRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundBlockPickRequestPacket) {
-        let position = (packet.x, packet.y, packet.z);
-        let state = session.chunk_cache().read().get_block_at(packet.x, packet.y, packet.z);
-        if state == 0 {
-            // The client thinks that item frames are blocks, but they are entities on Java
-            let frame = session.item_frame_cache().read().get(position);
-            if let Some(frame) = frame {
-                session.send_pick_item_from_entity(frame.entity_id(), packet.include_data);
+        let ServerboundBlockPickRequestPacket { x, y, z, include_data, .. } = packet;
+        let state = BlockState::from_java_id(session.get_block_at(x, y, z));
+        if state.java_id() == JAVA_AIR_STATE_ID {
+            // The client has item frames as blocks
+            if let Some(item_frame) = item_frame_at(session, (x, y, z)) {
+                session.send_pick_item_from_entity(item_frame.entity_id(), include_data);
             }
             return;
         }
-        // Holding down CTRL
-        let block = BlockState::from_java_id(state).block();
-        let has_block_entity = block.is_some_and(|block| block.block_entity_type().is_some());
-        let include_data = packet.include_data && has_block_entity;
-        session.send_pick_item_from_block(packet.x, packet.y, packet.z, include_data);
+        let has_block_entity = state.block().is_some_and(|block| block.block_entity_type().is_some());
+        session.send_pick_item_from_block(x, y, z, include_data && has_block_entity);
     }
 }
 

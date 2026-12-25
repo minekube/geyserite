@@ -16,7 +16,6 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket;
 use geyserite_protocol_java::packets::common::GameMode;
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
@@ -60,7 +59,7 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
                 session.change_game_mode(game_mode);
                 session.send_adventure_settings();
 
-                if player.is_on_ground() && game_mode == GameMode::Spectator {
+                if player.base().is_on_ground() && game_mode == GameMode::Spectator {
                     // The client would move strangely, because it thinks it is still on the ground
                     session.send_packet(&MovePlayerPacket {
                         runtime_entity_id: player.geyser_id(),

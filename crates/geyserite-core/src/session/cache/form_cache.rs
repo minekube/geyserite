@@ -161,16 +161,15 @@ mod tests {
         let sent = session.take_sent::<ModalFormRequestPacket>();
         assert_eq!(sent.iter().map(|packet| packet.form_id).collect::<Vec<_>>(), [0, 1]);
 
-        tokio::time::sleep(Duration::from_millis(510)).await;
-        let sent = session.take_sent::<NetworkStackLatencyPacket>();
-        assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].timestamp, MAGIC_FORM_IMAGE_HACK_TIMESTAMP);
+        let sent = session.wait_for_sent::<NetworkStackLatencyPacket>().await;
+        assert_eq!(sent.timestamp, MAGIC_FORM_IMAGE_HACK_TIMESTAMP);
 
         let answer = session.poll_latency_ping().unwrap();
         answer();
         assert!(session.take_sent::<UpdateAttributesPacket>().is_empty());
-        tokio::time::sleep(Duration::from_millis(510)).await;
-        let sent = session.take_sent::<UpdateAttributesPacket>();
-        assert_eq!(sent[0].attributes[0].name, "minecraft:player.level");
+        let sent = session.wait_for_sent::<UpdateAttributesPacket>().await;
+        assert_eq!(sent.attributes[0].name, "minecraft:player.level");
+        // The custom form has no images to load
+        assert!(session.take_sent::<NetworkStackLatencyPacket>().is_empty());
     }
 }

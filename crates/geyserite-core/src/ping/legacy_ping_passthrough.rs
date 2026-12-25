@@ -1,274 +1,276 @@
-//! Legacy ping passthrough thread for periodically pinging the Java server
+//! Asks the Java server for its MOTD and player count now and then.
 //!
 //! Ported from: org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/ping/GeyserLegacyPingPassthrough.java
 
-use super::{IGeyserPingPassthrough, PingInfo};
-use crate::geyser::Geyser;
+use std::future::Future;
+use std::io::{self, ErrorKind};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
 use geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION as JAVA_PROTOCOL_VERSION;
 use parking_lot::RwLock;
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
-use tokio::task;
-use tracing::{debug, error};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::task::JoinHandle;
+use tracing::{debug, error, warn};
 
-/// HAProxy binary protocol prefix
-const HAPROXY_BINARY_PREFIX: &[u8] = &[13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10];
+use super::GeyserPingInfo;
+use crate::config::GeyserConfig;
 
-/// Legacy ping passthrough implementation
-///
-/// Runs a background thread that periodically pings the Java server
-/// to retrieve MOTD and player count information.
+const HAPROXY_BINARY_PREFIX: [u8; 12] = [13, 10, 13, 10, 0, 13, 10, 81, 85, 73, 84, 10];
+const TIMEOUT: Duration = Duration::from_secs(5);
+/// The largest packet of the Java protocol.
+const MAX_ANSWER: usize = 2_097_151;
+
+/// Pings until it is dropped.
 pub struct GeyserLegacyPingPassthrough {
-    /// Cached ping information
-    ping_info: Arc<RwLock<Option<PingInfo>>>,
-    /// Shutdown flag
-    shutdown: Arc<AtomicBool>,
+    ping_info: Arc<RwLock<Option<GeyserPingInfo>>>,
+    task: JoinHandle<()>,
+}
+
+enum PingError {
+    UnknownHost,
+    Json(serde_json::Error),
+    Io(io::Error),
+}
+
+impl From<io::Error> for PingError {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
 }
 
 impl GeyserLegacyPingPassthrough {
-    /// Initialize and start the ping passthrough thread
-    ///
-    /// Returns None if passthrough is disabled in config
-    pub fn init(geyser: Arc<Geyser>) -> Option<Arc<Self>> {
-        let config = geyser.config();
-
+    /// Starts pinging, unless the config passes nothing through.
+    pub fn init(config: Arc<GeyserConfig>) -> Option<Self> {
         if !config.motd.passthrough_motd && !config.motd.passthrough_player_counts {
             return None;
         }
-
-        // Ensure delay is not zero
-        let interval = if config.motd.ping_passthrough_interval == 0 {
-            1
-        } else {
-            config.motd.ping_passthrough_interval
-        };
-
-        debug!(
-            "Scheduling ping passthrough at an interval of {} second(s)",
-            interval
-        );
-
-        let passthrough = Arc::new(Self {
-            ping_info: Arc::new(RwLock::new(None)),
-            shutdown: Arc::new(AtomicBool::new(false)),
-        });
-
-        // Spawn background task
-        let passthrough_clone = passthrough.clone();
-        task::spawn(async move {
-            passthrough_clone.run(geyser, interval).await;
-        });
-
-        Some(passthrough)
-    }
-
-    /// Background ping loop
-    async fn run(&self, geyser: Arc<Geyser>, interval_seconds: u32) {
-        let interval = Duration::from_secs(interval_seconds as u64);
-
-        while !self.shutdown.load(Ordering::SeqCst) {
-            // Run the blocking ping operation in a blocking task
-            let ping_result = {
-                let geyser_clone = geyser.clone();
-                task::spawn_blocking(move || Self::ping_server(&geyser_clone)).await
-            };
-
-            match ping_result {
-                Ok(Ok(info)) => {
-                    *self.ping_info.write() = Some(info);
-                }
-                Ok(Err(e)) => {
-                    debug!("Ping passthrough error: {}", e);
-                    *self.ping_info.write() = None;
-                }
-                Err(e) => {
-                    error!("Ping passthrough task panicked: {}", e);
-                    *self.ping_info.write() = None;
-                }
+        let interval = config.motd.ping_passthrough_interval.max(1);
+        debug!("Scheduling ping passthrough at an interval of {interval} second(s).");
+        let ping_info = Arc::new(RwLock::new(None));
+        let latest = ping_info.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                update(&latest, ping(&config).await);
+                tokio::time::sleep(Duration::from_secs(interval.into())).await;
             }
-
-            tokio::time::sleep(interval).await;
-        }
+        });
+        Some(Self { ping_info, task })
     }
 
-    /// Ping the Java server and retrieve server list information
-    fn ping_server(geyser: &Geyser) -> anyhow::Result<PingInfo> {
-        let config = geyser.config();
-        let address = &config.remote.address;
-        let port = config.remote.port;
-
-        // Connect with 5 second timeout
-        let socket_addr = format!("{}:{}", address, port);
-        let mut stream = TcpStream::connect_timeout(
-            &socket_addr.parse::<SocketAddr>()?,
-            Duration::from_secs(5),
-        )?;
-
-        stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-        stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-
-        // Build handshake packet (packet ID 0x00)
-        let mut handshake = Vec::new();
-        handshake.push(0x00); // Packet ID
-
-        // Protocol version (VarInt)
-        write_var_int(&mut handshake, JAVA_PROTOCOL_VERSION)?;
-
-        // Server address (VarInt length + UTF-8 bytes)
-        write_var_int(&mut handshake, address.len() as i32)?;
-        handshake.extend_from_slice(address.as_bytes());
-
-        // Server port (unsigned short, big-endian)
-        handshake.extend_from_slice(&port.to_be_bytes());
-
-        // Next state: 1 (status)
-        write_var_int(&mut handshake, 1)?;
-
-        // Write handshake packet
-        if config.advanced.java.use_haproxy_protocol {
-            // Write HAProxy protocol header
-            stream.write_all(HAPROXY_BINARY_PREFIX)?;
-
-            // HAProxy command and protocol
-            let local_addr = stream.local_addr()?;
-            let remote_addr = stream.peer_addr()?;
-
-            let is_ipv4 = local_addr.is_ipv4();
-
-            stream.write_all(&[
-                (0x02 << 4) | 0x01, // Version 2, PROXY command
-                if is_ipv4 { 0x11 } else { 0x21 }, // TCP4 or TCP6
-            ])?;
-
-            // Address length
-            let addr_len: u16 = if is_ipv4 {
-                4 + 4 + 2 + 2 // src + dst + src port + dst port
-            } else {
-                16 + 16 + 2 + 2
-            };
-            stream.write_all(&addr_len.to_be_bytes())?;
-
-            // Write addresses
-            match (local_addr, remote_addr) {
-                (SocketAddr::V4(local), SocketAddr::V4(remote)) => {
-                    stream.write_all(&local.ip().octets())?;
-                    stream.write_all(&remote.ip().octets())?;
-                    stream.write_all(&local.port().to_be_bytes())?;
-                    stream.write_all(&remote.port().to_be_bytes())?;
-                }
-                (SocketAddr::V6(local), SocketAddr::V6(remote)) => {
-                    stream.write_all(&local.ip().octets())?;
-                    stream.write_all(&remote.ip().octets())?;
-                    stream.write_all(&local.port().to_be_bytes())?;
-                    stream.write_all(&remote.port().to_be_bytes())?;
-                }
-                _ => {
-                    return Err(anyhow::anyhow!("Address family mismatch"));
-                }
-            }
-        }
-
-        // Write packet length + packet data
-        write_var_int(&mut stream, handshake.len() as i32)?;
-        stream.write_all(&handshake)?;
-
-        // Write status request packet (packet ID 0x00, no data)
-        write_var_int(&mut stream, 1)?; // Packet length
-        stream.write_all(&[0x00])?; // Packet ID
-
-        // Read response
-        let _packet_length = read_var_int(&mut stream)?;
-        let packet_id = read_var_int(&mut stream)?;
-
-        if packet_id != 0x00 {
-            return Err(anyhow::anyhow!(
-                "Unexpected packet ID: expected 0x00, got 0x{:02x}",
-                packet_id
-            ));
-        }
-
-        // Read JSON response
-        let json_length = read_var_int(&mut stream)? as usize;
-        let mut json_buffer = vec![0u8; json_length];
-        stream.read_exact(&mut json_buffer)?;
-
-        // Send ping packet (packet ID 0x01 + timestamp)
-        write_var_int(&mut stream, 9)?; // Packet length (1 + 8)
-        stream.write_all(&[0x01])?; // Packet ID
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_millis() as i64;
-        stream.write_all(&timestamp.to_be_bytes())?;
-
-        // Read pong response (ignore)
-        let _pong_length = read_var_int(&mut stream)?;
-
-        // Parse JSON
-        let ping_info: PingInfo = serde_json::from_slice(&json_buffer).map_err(|e| {
-            error!("Failed to parse JSON: {}", e);
-            error!("JSON: {}", String::from_utf8_lossy(&json_buffer));
-            e
-        })?;
-
-        Ok(ping_info)
-    }
-
-    /// Shutdown the ping passthrough thread
-    pub fn shutdown(&self) {
-        self.shutdown.store(true, Ordering::SeqCst);
-    }
-}
-
-impl IGeyserPingPassthrough for GeyserLegacyPingPassthrough {
-    fn get_ping_information(&self, _: &SocketAddr) -> Option<PingInfo> {
+    pub fn ping_information(&self) -> Option<GeyserPingInfo> {
         self.ping_info.read().clone()
     }
 }
 
-/// Write a VarInt to a buffer
-fn write_var_int(buffer: &mut impl Write, mut value: i32) -> std::io::Result<()> {
-    loop {
-        let mut temp = (value & 0x7F) as u8;
-        value = ((value as u32) >> 7) as i32;
-        if value != 0 {
-            temp |= 0x80;
-        }
-        buffer.write_all(&[temp])?;
-        if value == 0 {
-            break;
-        }
+impl Drop for GeyserLegacyPingPassthrough {
+    fn drop(&mut self) {
+        self.task.abort();
     }
-    Ok(())
 }
 
-/// Read a VarInt from a stream
-fn read_var_int(stream: &mut impl Read) -> std::io::Result<i32> {
-    let mut num_read = 0;
-    let mut result = 0i32;
-    let mut read = [0u8; 1];
-
-    loop {
-        stream.read_exact(&mut read)?;
-        let value = read[0];
-        result |= ((value & 0x7F) as i32) << (7 * num_read);
-
-        num_read += 1;
-        if num_read > 5 {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidData,
-                "VarInt is too big",
-            ));
+fn update(latest: &RwLock<Option<GeyserPingInfo>>, answer: Result<GeyserPingInfo, PingError>) {
+    match answer {
+        Ok(info) => *latest.write() = Some(info),
+        // These keep the last known value
+        Err(PingError::UnknownHost) => {
+            warn!("Unable to resolve remote host! Is the remote server down or invalid?");
         }
+        Err(PingError::Json(error)) => error!("Failed to parse json when pinging server! {error}"),
+        Err(PingError::Io(error)) => match error.kind() {
+            ErrorKind::TimedOut | ErrorKind::ConnectionRefused => {
+                *latest.write() = None;
+                debug!("Connection timeout for ping passthrough.");
+            }
+            ErrorKind::UnexpectedEof => {
+                *latest.write() = None;
+                warn!("Failed to ping the remote Java server! Is it online and configured in Geyser's config?");
+            }
+            _ => error!("IO error while trying to use legacy ping passthrough: {error}"),
+        },
+    }
+}
 
-        if (value & 0x80) == 0 {
-            break;
+async fn ping(config: &GeyserConfig) -> Result<GeyserPingInfo, PingError> {
+    let (host, port) = (config.remote.address.as_str(), config.remote.port);
+    let address = tokio::net::lookup_host((host, port))
+        .await
+        .ok()
+        .and_then(|mut addresses| addresses.next())
+        .ok_or(PingError::UnknownHost)?;
+    let mut stream = in_time(TcpStream::connect(address)).await?;
+
+    let mut handshake = vec![0];
+    write_var_int(&mut handshake, JAVA_PROTOCOL_VERSION as u32);
+    write_var_int(&mut handshake, host.len() as u32);
+    handshake.extend(host.as_bytes());
+    handshake.extend(port.to_be_bytes());
+    handshake.push(1);
+
+    let mut request = Vec::new();
+    if config.advanced.java.use_haproxy_protocol {
+        request = haproxy_header(stream.local_addr()?, address);
+    }
+    write_var_int(&mut request, handshake.len() as u32);
+    request.extend(handshake);
+    request.extend([1, 0]);
+    in_time(stream.write_all(&request)).await?;
+
+    let answer = in_time(read_answer(&mut stream)).await?;
+
+    let mut request = vec![9, 1];
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    request.extend((now.as_millis() as i64).to_be_bytes());
+    in_time(stream.write_all(&request)).await?;
+    in_time(read_var_int(&mut stream)).await?;
+
+    serde_json::from_slice(&answer).map_err(PingError::Json)
+}
+
+async fn in_time<T>(work: impl Future<Output = io::Result<T>>) -> io::Result<T> {
+    tokio::time::timeout(TIMEOUT, work).await.unwrap_or_else(|_| Err(ErrorKind::TimedOut.into()))
+}
+
+/// Based on Netty's HAProxyMessageEncoder.
+fn haproxy_header(source: SocketAddr, destination: SocketAddr) -> Vec<u8> {
+    let mut header = HAPROXY_BINARY_PREFIX.to_vec();
+    // Version 2, and the PROXY command
+    header.push(0x02 << 4 | 0x01);
+    // TCP over IPv4 or over IPv6
+    header.push(if source.is_ipv4() { 0x11 } else { 0x21 });
+    let mut addresses = Vec::new();
+    for address in [source, destination] {
+        match address {
+            SocketAddr::V4(address) => addresses.extend(address.ip().octets()),
+            SocketAddr::V6(address) => addresses.extend(address.ip().octets()),
         }
     }
+    addresses.extend(source.port().to_be_bytes());
+    addresses.extend(destination.port().to_be_bytes());
+    header.extend((addresses.len() as u16).to_be_bytes());
+    header.extend(addresses);
+    header
+}
 
-    Ok(result)
+/// Reads the JSON in the status response.
+async fn read_answer(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Vec<u8>> {
+    read_var_int(stream).await?;
+    read_var_int(stream).await?;
+    let length = read_var_int(stream).await? as usize;
+    if length > MAX_ANSWER {
+        return Err(io::Error::new(ErrorKind::InvalidData, "The status is too long"));
+    }
+    let mut json = vec![0; length];
+    stream.read_exact(&mut json).await?;
+    Ok(json)
+}
+
+fn write_var_int(buffer: &mut Vec<u8>, mut value: u32) {
+    while value > 0x7f {
+        buffer.push(value as u8 | 0x80);
+        value >>= 7;
+    }
+    buffer.push(value as u8);
+}
+
+async fn read_var_int(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<u32> {
+    let mut value = 0;
+    for position in 0..5 {
+        let byte = stream.read_u8().await?;
+        value |= u32::from(byte & 0x7f) << (7 * position);
+        if byte & 0x80 == 0 {
+            return Ok(value);
+        }
+    }
+    Err(io::Error::new(ErrorKind::InvalidData, "The number is too long"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ping::Players;
+    use tokio::net::TcpListener;
+
+    fn config(port: u16) -> GeyserConfig {
+        let mut config = GeyserConfig::default();
+        config.remote.address = "localhost".to_owned();
+        config.remote.port = port;
+        config
+    }
+
+    /// Answers one client with a status, and returns what it sent.
+    async fn answer_with(listener: TcpListener, json: &str, request_length: usize) -> Vec<u8> {
+        let (mut client, _) = listener.accept().await.unwrap();
+        let mut request = vec![0; request_length];
+        client.read_exact(&mut request).await.unwrap();
+        let mut packet = vec![0];
+        write_var_int(&mut packet, json.len() as u32);
+        packet.extend(json.as_bytes());
+        let mut answer = Vec::new();
+        write_var_int(&mut answer, packet.len() as u32);
+        answer.extend(packet);
+        client.write_all(&answer).await.unwrap();
+        let mut ping = [0; 10];
+        client.read_exact(&mut ping).await.unwrap();
+        assert_eq!(ping[..2], [9, 1]);
+        client.write_all(&ping).await.unwrap();
+        request
+    }
+
+    #[tokio::test]
+    async fn asks_the_java_server() {
+        let listener = TcpListener::bind("localhost:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut expected = vec![0];
+        write_var_int(&mut expected, JAVA_PROTOCOL_VERSION as u32);
+        expected.push(9);
+        expected.extend(b"localhost");
+        expected.extend(port.to_be_bytes());
+        expected.push(1);
+        expected.insert(0, expected.len() as u8);
+        expected.extend([1, 0]);
+
+        let long = "x".repeat(200);
+        let json = format!(r#"{{"description":{{"text":"{long}"}},"players":{{"max":20,"online":3}}}}"#);
+        let config = config(port);
+        let (info, request) = tokio::join!(ping(&config), answer_with(listener, &json, expected.len()));
+        assert_eq!(request, expected);
+        let info = info.ok().expect("an answer");
+        assert_eq!(info.description, Some(format!(r#"{{"text":"{long}"}}"#)));
+        assert_eq!(info.players, Some(Players { max: 20, online: 3 }));
+    }
+
+    #[test]
+    fn introduces_itself_to_a_proxy() {
+        let header = haproxy_header("10.0.0.1:4660".parse().unwrap(), "10.0.0.2:25565".parse().unwrap());
+        assert_eq!(header[..12], *b"\r\n\r\n\0\r\nQUIT\n");
+        assert_eq!(header[12..], [0x21, 0x11, 0, 12, 10, 0, 0, 1, 10, 0, 0, 2, 0x12, 0x34, 99, 221]);
+    }
+
+    #[tokio::test]
+    async fn forgets_the_answer_of_a_server_that_is_gone_but_not_of_one_it_cannot_resolve() {
+        let known = GeyserPingInfo { description: Some("{}".to_owned()), players: None };
+        let latest = RwLock::new(Some(known.clone()));
+        update(&latest, Err(PingError::UnknownHost));
+        update(&latest, serde_json::from_str("no").map_err(PingError::Json));
+        assert_eq!(*latest.read(), Some(known));
+
+        // The port is free again once the listener is dropped
+        let port = TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
+        update(&latest, ping(&config(port)).await);
+        assert_eq!(*latest.read(), None);
+    }
+
+    #[tokio::test]
+    async fn does_nothing_unless_the_config_passes_something_through() {
+        let mut config = config(1);
+        config.motd.passthrough_motd = false;
+        config.motd.passthrough_player_counts = false;
+        assert!(GeyserLegacyPingPassthrough::init(Arc::new(config.clone())).is_none());
+        config.motd.passthrough_motd = true;
+        assert!(GeyserLegacyPingPassthrough::init(Arc::new(config)).is_some());
+    }
 }

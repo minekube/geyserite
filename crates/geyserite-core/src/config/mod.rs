@@ -1,22 +1,31 @@
 //! Configuration types and loading
 //!
-//! Ported from: org/geysermc/geyser/configuration/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/configuration
+//! Ported from: org/geysermc/geyser/configuration/GeyserConfig.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/GeyserConfig.java
+//!
+//! The fields are in the order in which they are written to a file. `default.yml` is the file Java
+//! writes; the comments of the options come from there.
 
 pub mod custom_skulls;
+mod document;
+mod environment;
+mod loader;
 mod migrations;
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 use geyserite_api::{BedrockListener, RemoteServer};
 use uuid::Uuid;
 
 pub use custom_skulls::GeyserCustomSkullConfiguration;
+pub use loader::{ConfigError, ConfigLoader};
 
 #[cfg(feature = "packet-capture")]
 pub use geyserite_debug::config::CaptureConfig as PacketCaptureConfig;
 
 /// Current config version for migrations
-pub const CONFIG_VERSION: i32 = 7;
+pub const CONFIG_VERSION: i32 = 12;
 
 /// MOTD configuration
 ///
@@ -65,7 +74,8 @@ impl Default for MotdConfig {
 pub struct GeyserConfig {
     /// Bedrock listener configuration
     pub bedrock: BedrockListener,
-    /// Remote Java server configuration (called "remote" for consistency with Java edition which uses "java")
+    /// The Java server
+    #[serde(rename = "java")]
     pub remote: RemoteServer,
     /// MOTD settings
     pub motd: MotdConfig,
@@ -79,7 +89,7 @@ pub struct GeyserConfig {
     #[serde(rename = "log-player-ip-addresses", default = "default_true")]
     pub log_player_ip_addresses: bool,
     /// List of Bedrock usernames whose authentication tokens should be saved for auto-login.
-    /// Only for online mode. Tokens stored in saved-refresh-tokens.json.
+    /// Only for online mode. Tokens stored in saved-auth-chains.json.
     #[serde(rename = "saved-user-logins", default)]
     pub saved_user_logins: Vec<String>,
     /// Timeout in seconds for pending Microsoft authentication tasks
@@ -90,8 +100,9 @@ pub struct GeyserConfig {
     pub notify_on_new_bedrock_update: bool,
     /// Advanced options
     pub advanced: AdvancedConfig,
-    /// Enable bStats metrics (anonymous usage statistics)
-    #[serde(rename = "enable-metrics", default = "default_true")]
+    /// Enable bStats metrics (anonymous usage statistics). On in Java, but these are the statistics of
+    /// Geyser, so nobody sends to them without asking for it
+    #[serde(rename = "enable-metrics", default)]
     pub enable_metrics: bool,
     /// bStats metrics UUID (do not modify)
     #[serde(rename = "metrics-uuid", default = "generate_uuid")]
@@ -131,11 +142,14 @@ impl Default for GeyserConfig {
             gameplay: GameplayConfig::default(),
             default_locale: default_locale(),
             log_player_ip_addresses: true,
-            saved_user_logins: Vec::new(),
+            saved_user_logins: vec![
+                "ThisExampleUsernameShouldBeLongEnoughToNeverBeAnXboxUsername".to_string(),
+                "ThisOtherExampleUsernameShouldAlsoBeLongEnough".to_string(),
+            ],
             pending_authentication_timeout: default_pending_auth_timeout(),
             notify_on_new_bedrock_update: true,
             advanced: AdvancedConfig::default(),
-            enable_metrics: true,
+            enable_metrics: false,
             metrics_uuid: generate_uuid(),
             debug_mode: false,
             config_version: CONFIG_VERSION,
@@ -179,11 +193,6 @@ pub struct GameplayConfig {
     /// Options: "crosshair", "hotbar", "disabled"
     #[serde(rename = "cooldown-type")]
     pub cooldown_type: CooldownType,
-    /// Whether to remove legacy text formatting codes (section-sign codes) sent by
-    /// Bedrock players. Unlike on Java Edition, typing section signs for legacy
-    /// color codes is possible on Bedrock Edition.
-    #[serde(rename = "block-legacy-codes", default = "default_true")]
-    pub block_legacy_codes: bool,
     /// Enable command suggestions/autocomplete from Java server
     #[serde(rename = "command-suggestions")]
     pub command_suggestions: bool,
@@ -200,6 +209,11 @@ pub struct GameplayConfig {
     /// Whether to show Bedrock Edition emotes to other Bedrock players
     #[serde(rename = "emotes-enabled")]
     pub emotes_enabled: bool,
+    /// Whether to remove legacy text formatting codes (section-sign codes) sent by
+    /// Bedrock players. Unlike on Java Edition, typing section signs for legacy
+    /// color codes is possible on Bedrock Edition.
+    #[serde(rename = "block-legacy-codes", default = "default_true")]
+    pub block_legacy_codes: bool,
     /// Item to use for marking unavailable inventory slots (default: "minecraft:barrier")
     #[serde(rename = "unusable-space-block")]
     pub unusable_space_block: String,
@@ -254,37 +268,34 @@ impl Default for GameplayConfig {
 ///
 /// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (AdvancedBedrockConfig interface)
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct AdvancedBedrockConfig {
     /// Port to broadcast in MOTD (0 = use the main port)
-    #[serde(rename = "broadcast-port")]
     pub broadcast_port: u16,
     /// Network compression level (-1 to disable, 0-9 for zlib levels)
-    #[serde(rename = "compression-level")]
     pub compression_level: i8,
-    /// Whether to expect HAPROXY protocol for Bedrock connections
-    #[serde(rename = "use-haproxy-protocol", default)]
-    pub use_haproxy_protocol: bool,
-    /// List of allowed HAPROXY protocol source IPs (empty = no whitelist)
-    #[serde(rename = "haproxy-protocol-whitelisted-ips", default)]
+    /// HAProxy protocol speaking proxies in front of Geyser. Listing one turns the protocol on
     pub haproxy_protocol_whitelisted_ips: Vec<String>,
-    /// HTTP proxies in front of built-in signaling. Not supported yet
-    #[serde(rename = "signaling-trusted-proxies")]
+    /// HTTP proxies in front of built-in signaling, whose X-Forwarded-For says who signals
     pub signaling_trusted_proxies: Vec<String>,
-    /// UDP relays in front of the NetherNet port. Not supported yet
-    #[serde(rename = "webrtc-proxy-protocol-relays")]
+    /// UDP relays in front of the NetherNet port, which put a PROXY protocol header on every datagram
     pub webrtc_proxy_protocol_relays: Vec<String>,
-    /// Whether to believe the player address the signaling proxies send. Not supported yet
-    #[serde(rename = "prefer-signaling-proxy-address")]
+    /// Whether to report the player address the signaling proxies send instead of where the traffic comes from
     pub prefer_signaling_proxy_address: bool,
     /// Whether Geyser is behind WaterdogPE, which tells the XUID and address of a player
-    #[serde(rename = "use-waterdogpe-forwarding")]
     pub use_waterdogpe_forwarding: bool,
     /// Maximum transmission unit (MTU) for Bedrock packets
     pub mtu: u16,
     /// Whether to validate Bedrock authentication (disable only for proxies like WaterdogPE)
-    #[serde(rename = "validate-bedrock-login")]
     pub validate_bedrock_login: bool,
+    /// Whether to log NetherNet's debug messages
+    pub nethernet_debug: bool,
+}
+
+impl AdvancedBedrockConfig {
+    pub fn use_haproxy_protocol(&self) -> bool {
+        !self.haproxy_protocol_whitelisted_ips.is_empty()
+    }
 }
 
 impl Default for AdvancedBedrockConfig {
@@ -292,7 +303,6 @@ impl Default for AdvancedBedrockConfig {
         Self {
             broadcast_port: 0,
             compression_level: 6,
-            use_haproxy_protocol: false,
             haproxy_protocol_whitelisted_ips: Vec::new(),
             signaling_trusted_proxies: Vec::new(),
             webrtc_proxy_protocol_relays: Vec::new(),
@@ -300,6 +310,30 @@ impl Default for AdvancedBedrockConfig {
             use_waterdogpe_forwarding: false,
             mtu: 1400,
             validate_bedrock_login: true,
+            nethernet_debug: false,
+        }
+    }
+}
+
+/// Advanced options for the external signaling service. Not supported yet
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (AdvancedNxsConfig interface)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct AdvancedNxsConfig {
+    pub assisted_joins: bool,
+    pub connection_checks: bool,
+    pub location: BTreeMap<String, String>,
+    pub deregister_on_shutdown: bool,
+}
+
+impl Default for AdvancedNxsConfig {
+    fn default() -> Self {
+        Self {
+            assisted_joins: false,
+            connection_checks: true,
+            location: BTreeMap::new(),
+            deregister_on_shutdown: false,
         }
     }
 }
@@ -307,20 +341,12 @@ impl Default for AdvancedBedrockConfig {
 /// Advanced Java server connection configuration
 ///
 /// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (AdvancedJavaConfig interface)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AdvancedJavaConfig {
     /// Whether to enable HAPROXY protocol when connecting to Java server
     #[serde(rename = "use-haproxy-protocol", default)]
     pub use_haproxy_protocol: bool,
-}
-
-impl Default for AdvancedJavaConfig {
-    fn default() -> Self {
-        Self {
-            use_haproxy_protocol: false,
-        }
-    }
 }
 
 /// Advanced configuration options
@@ -348,6 +374,8 @@ pub struct AdvancedConfig {
     pub java: AdvancedJavaConfig,
     /// Advanced Bedrock networking settings
     pub bedrock: AdvancedBedrockConfig,
+    /// Advanced settings of the external signaling service
+    pub nxs: AdvancedNxsConfig,
     /// Packet capture configuration (debugging/testing only)
     #[cfg(feature = "packet-capture")]
     #[serde(rename = "packet-capture", default)]
@@ -364,6 +392,7 @@ impl Default for AdvancedConfig {
             floodgate_key_file: "key.pem".to_string(),
             java: AdvancedJavaConfig::default(),
             bedrock: AdvancedBedrockConfig::default(),
+            nxs: AdvancedNxsConfig::default(),
             #[cfg(feature = "packet-capture")]
             packet_capture: PacketCaptureConfig::default(),
         }
@@ -374,24 +403,5 @@ fn default_pending_auth_timeout() -> u32 {
     120 // Default to 2 minutes, matching Java Geyser
 }
 
-impl GeyserConfig {
-    /// Load configuration from a YAML file
-    pub fn load_from_file(path: &std::path::Path) -> anyhow::Result<Self> {
-        let contents = std::fs::read_to_string(path)?;
-        Self::from_yaml(&contents)
-    }
-
-    fn from_yaml(contents: &str) -> anyhow::Result<Self> {
-        if let Some(migrated) = migrations::move_raknet_only(contents)? {
-            return Ok(serde_yaml::from_value(migrated)?);
-        }
-        Ok(serde_yaml::from_str(contents)?)
-    }
-
-    /// Save configuration to a YAML file
-    pub fn save_to_file(&self, path: &std::path::Path) -> anyhow::Result<()> {
-        let contents = serde_yaml::to_string(self)?;
-        std::fs::write(path, contents)?;
-        Ok(())
-    }
-}
+#[cfg(test)]
+mod tests;

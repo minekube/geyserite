@@ -51,7 +51,7 @@ struct TransferState {
 impl PackTransfer {
     /// Lets extensions choose the packs for the player, and tells the client about them
     pub(super) fn offer(session: &Arc<GeyserSession>) -> Arc<Self> {
-        let config = Geyser::current_config().gameplay;
+        let config = &Geyser::current_config().gameplay;
         let mut event = SessionLoadResourcePacksEventImpl::new(session.clone());
         if let Some(geyser) = Geyser::try_instance() {
             geyser.event_bus().fire(&mut event);
@@ -179,7 +179,7 @@ impl PacketHandler {
     pub(super) fn handle_resource_pack_response(&mut self, packet: ResourcePackClientResponsePacket) -> PacketResult {
         let session = self.session.clone();
         // Before the login there is nothing to respond to
-        let Some(transfer) = self.packs.clone() else { return PacketResult::Disconnect };
+        let Some(transfer) = self.packs.clone() else { return PacketResult::Failed };
         if session.is_closed() {
             return PacketResult::Handled;
         }
@@ -224,7 +224,7 @@ impl PacketHandler {
     }
 
     pub(super) fn handle_resource_pack_chunk_request(&mut self, packet: ResourcePackChunkRequestPacket) -> PacketResult {
-        let Some(transfer) = &self.packs else { return PacketResult::Disconnect };
+        let Some(transfer) = &self.packs else { return PacketResult::Failed };
         if self.session.is_closed() {
             return PacketResult::Handled;
         }

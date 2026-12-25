@@ -215,7 +215,7 @@ mod tests {
     use super::*;
     use crate::registry::{ItemRegistries, Registries};
 
-    fn item_mappings() -> ItemMappings {
+    fn item_mappings() -> std::sync::Arc<ItemMappings> {
         Registries::load();
         ItemRegistries::get_default_mappings().unwrap()
     }

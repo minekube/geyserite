@@ -1,198 +1,285 @@
-//! Erosion packet handler types
+//! Talks to the Erosion plugin after its handshake
 //!
+//! Ported from: org/geysermc/geyser/erosion/GeyserboundPacketHandlerImpl.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/erosion/GeyserboundPacketHandlerImpl.java
 //! Ported from: org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java
-//!
-//! Erosion is Geyser's system for communicating with the backend Java server
-//! for block-related operations that require server-side data.
+//! Ported from: org/geysermc/geyser/erosion/GeyserErosionPacketSender.java
 
-/// Geyser-bound packet types from erosion
-#[derive(Debug, Clone)]
-pub enum GeyserboundPacket {
-    /// Batch block ID response
-    BatchBlockId(BatchBlockIdPacket),
-    /// Block entity data response
-    BlockEntity(BlockEntityPacket),
-    /// Single block ID response
-    BlockId(BlockIdPacket),
-    /// Block lookup failure
-    BlockLookupFail(BlockLookupFailPacket),
-    /// Block placement confirmation
-    BlockPlace(BlockPlacePacket),
-    /// Piston event
-    PistonEvent(PistonEventPacket),
-    /// Pick block response
-    PickBlock(PickBlockPacket),
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
+
+use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
+use bedrock_protocol_rs::types::Vector3f;
+use bytes::Bytes;
+use nbtx::Value;
+use parking_lot::Mutex;
+use tokio::sync::mpsc::UnboundedSender;
+
+use super::event_loop::{cancel, execute, off_workers};
+use super::packet::{
+    BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE,
+};
+use crate::entity::Entity;
+use crate::level::block::can_piston_move_block;
+use crate::level::block::BlockState;
+use crate::level::physics::BlockPositionIterator;
+use crate::session::cache::{PistonAction, PistonState};
+use crate::session::GeyserSession;
+use crate::translator::level::block::entity::piston;
+use crate::util::block_entity_utils::update_block_entity;
+use crate::util::nbt_map::NbtMapExt;
+
+type Completion = Box<dyn FnOnce(&GeyserSession, i32) + Send>;
+
+pub struct ActiveHandler {
+    transport: Transport,
+    pending: Mutex<Pending>,
+    /// Held during a lookup that waits. Java has one game thread, so its protocol only has place
+    /// for one of them, with the transaction ID 0.
+    lookup: Mutex<()>,
+    next_transaction_id: AtomicI32,
 }
 
-/// Batch block ID packet
-#[derive(Debug, Clone)]
-pub struct BatchBlockIdPacket {
-    /// Block IDs by position
-    pub blocks: Vec<(i32, i32, i32, i32)>,
+enum Transport {
+    PluginMessages,
+    #[cfg_attr(not(any(target_os = "linux", all(test, unix))), allow(dead_code))]
+    UnixSocket(Mutex<Option<UnboundedSender<Bytes>>>),
 }
 
-/// Block entity packet
-#[derive(Debug, Clone)]
-pub struct BlockEntityPacket {
-    /// Position
-    pub position: (i32, i32, i32),
-    /// Block entity NBT data (serialized)
-    pub nbt_data: Vec<u8>,
+/// What waits for an answer. It is cancelled by dropping it.
+#[derive(Default)]
+struct Pending {
+    closed: bool,
+    // As in Java these stay after the answer, so a second answer is ignored
+    lookup: Option<Sender<i32>>,
+    batch_lookup: Option<Sender<Option<Vec<i32>>>>,
+    pick_block_lookup: Option<Sender<Vec<(i32, Bytes)>>>,
+    async_lookups: HashMap<i32, Completion>,
 }
 
-/// Block ID packet
-#[derive(Debug, Clone)]
-pub struct BlockIdPacket {
-    /// Position
-    pub position: (i32, i32, i32),
-    /// Block ID
-    pub block_id: i32,
+impl ActiveHandler {
+    pub(super) fn over_plugin_messages() -> Self {
+        Self::new(Transport::PluginMessages)
+    }
+
+    /// `socket` takes the packets for the Unix socket
+    #[cfg(any(target_os = "linux", all(test, unix)))]
+    pub(super) fn over_unix_socket(socket: UnboundedSender<Bytes>) -> Self {
+        Self::new(Transport::UnixSocket(Mutex::new(Some(socket))))
+    }
+
+    fn new(transport: Transport) -> Self {
+        Self {
+            transport,
+            pending: Mutex::default(),
+            lookup: Mutex::default(),
+            next_transaction_id: AtomicI32::new(1),
+        }
+    }
+
+    /// Tells the server who we are
+    pub(super) fn initialize(&self, session: &GeyserSession) {
+        let uuid = session.player_entity().uuid();
+        let java_protocol_version = crate::network::protocol::java_protocol_version();
+        self.send(session, &BackendboundPacket::Initialize { uuid, java_protocol_version });
+    }
+
+    pub fn send(&self, session: &GeyserSession, packet: &BackendboundPacket) {
+        let data = packet.encode();
+        match &self.transport {
+            Transport::PluginMessages => {
+                session.send_downstream_plugin_message(PLUGIN_MESSAGE, &data);
+            }
+            Transport::UnixSocket(socket) => {
+                if let Some(socket) = &*socket.lock() {
+                    // If the connection just ended, it cancels what waits for an answer
+                    let _ = socket.send(data);
+                }
+            }
+        }
+    }
+
+    pub(super) fn close(&self) {
+        if let Transport::UnixSocket(socket) = &self.transport {
+            socket.lock().take();
+        }
+        let closed = Pending { closed: true, ..Pending::default() };
+        // The lock must not be held while the callbacks are dropped
+        let pending = std::mem::replace(&mut *self.pending.lock(), closed);
+        drop(pending);
+    }
+
+    /// Asks the server for a block and waits for the answer
+    pub fn block_at(&self, session: &GeyserSession, position: BlockPos) -> i32 {
+        let request = BackendboundPacket::BlockRequest { transaction_id: 0, position };
+        self.look_up(session, &request, |pending, answer| pending.lookup = Some(answer))
+    }
+
+    /// Asks the server for all blocks of a box and waits for the answer
+    pub fn blocks_at(&self, session: &GeyserSession, blocks: &BlockPositionIterator) -> Vec<i32> {
+        let request = BackendboundPacket::BatchBlockRequest(blocks.clone());
+        let answer = self.look_up(session, &request, |pending, answer| {
+            pending.batch_lookup = Some(answer);
+        });
+        answer.unwrap_or_else(|| {
+            // Java has no blocks here either, so what needs them can't go on
+            tracing::error!("The server could not look up {blocks:?}");
+            cancel()
+        })
+    }
+
+    /// Asks the server for a block. `then` runs in the event loop once the answer is there.
+    pub fn block_at_async(&self, session: &GeyserSession, position: BlockPos, then: Completion) {
+        let transaction_id = self.next_transaction_id.fetch_add(1, Ordering::Relaxed);
+        {
+            let mut pending = self.pending.lock();
+            if pending.closed {
+                return;
+            }
+            pending.async_lookups.insert(transaction_id, then);
+        }
+        self.send(session, &BackendboundPacket::BlockRequest { transaction_id, position });
+    }
+
+    /// Who gets the next answer to [`BackendboundPacket::PickBlock`]. Like Java we can handle it,
+    /// but never ask: the server picks the block itself.
+    pub fn set_pick_block_lookup(&self, answer: Sender<Vec<(i32, Bytes)>>) {
+        let mut pending = self.pending.lock();
+        if !pending.closed {
+            pending.pick_block_lookup = Some(answer);
+        }
+    }
+
+    fn look_up<T>(
+        &self,
+        session: &GeyserSession,
+        request: &BackendboundPacket,
+        set_pending: impl FnOnce(&mut Pending, Sender<T>),
+    ) -> T {
+        off_workers(|| {
+            let _one_at_a_time = self.lookup.lock();
+            let (answer, receiver) = channel();
+            {
+                let mut pending = self.pending.lock();
+                if pending.closed {
+                    cancel();
+                }
+                set_pending(&mut pending, answer);
+            }
+            self.send(session, request);
+            wait(session, &receiver)
+        })
+    }
+
+    pub(super) fn handle(&self, session: &GeyserSession, packet: GeyserboundPacket) {
+        match packet {
+            GeyserboundPacket::Handshake { transport, .. } => {
+                // The server starts again
+                session.erosion().handler.write().take();
+                super::handshake(session, transport);
+                self.close();
+            }
+            GeyserboundPacket::BatchBlockId(blocks) => match &self.pending.lock().batch_lookup {
+                Some(answer) => _ = answer.send(Some(blocks)),
+                None => {
+                    tracing::warn!("Batch block ID packet received with no future to complete.");
+                }
+            },
+            GeyserboundPacket::BlockId { transaction_id, block_id } => {
+                if !self.complete(session, transaction_id, block_id) {
+                    tracing::warn!("Block ID packet received with no future to complete.");
+                }
+            }
+            GeyserboundPacket::BlockLookupFail { transaction_id } => {
+                self.fail(session, transaction_id);
+            }
+            GeyserboundPacket::PickBlock(components) => {
+                if let Some(answer) = &self.pending.lock().pick_block_lookup {
+                    let _ = answer.send(components);
+                }
+            }
+            GeyserboundPacket::BlockEntity(nbt) => {
+                execute(session, move |session| show_block_entity(session, &nbt));
+            }
+            GeyserboundPacket::BlockPlace { position, block_id } => {
+                execute(session, move |session| play_place_sound(session, position, block_id));
+            }
+            GeyserboundPacket::PistonEvent(event) => {
+                execute(session, move |session| move_piston(session, event));
+            }
+        }
+    }
+
+    /// The server could not look something up
+    fn fail(&self, session: &GeyserSession, transaction_id: i32) {
+        if let (0, Some(answer)) = (transaction_id, &self.pending.lock().batch_lookup) {
+            let _ = answer.send(None);
+            return;
+        }
+        // 0 stands for a batch, so the other IDs are one higher
+        self.complete(session, transaction_id - 1, 0);
+    }
+
+    /// Hands a block to the lookup that waits for it. Returns whether there is one.
+    fn complete(&self, session: &GeyserSession, transaction_id: i32, block_id: i32) -> bool {
+        let mut pending = self.pending.lock();
+        if let (0, Some(answer)) = (transaction_id, &pending.lookup) {
+            let _ = answer.send(block_id);
+            return true;
+        }
+        let Some(then) = pending.async_lookups.remove(&transaction_id) else { return false };
+        drop(pending);
+        execute(session, move |session| then(session, block_id));
+        true
+    }
 }
 
-/// Block lookup fail packet
-#[derive(Debug, Clone)]
-pub struct BlockLookupFailPacket {
-    /// Position that failed
-    pub position: (i32, i32, i32),
-}
-
-/// Block place packet
-#[derive(Debug, Clone)]
-pub struct BlockPlacePacket {
-    /// Position
-    pub position: (i32, i32, i32),
-    /// Block ID placed
-    pub block_id: i32,
-}
-
-/// Piston event packet
-#[derive(Debug, Clone)]
-pub struct PistonEventPacket {
-    /// Piston position
-    pub position: (i32, i32, i32),
-    /// Whether extending
-    pub extending: bool,
-    /// Sticky piston
-    pub sticky: bool,
-}
-
-/// Pick block packet
-#[derive(Debug, Clone)]
-pub struct PickBlockPacket {
-    /// Position
-    pub position: (i32, i32, i32),
-    /// Block ID
-    pub block_id: i32,
-}
-
-/// Geyser-bound packet handler trait
-///
-/// Ported from: org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java
-pub trait GeyserboundPacketHandler: Send + Sync {
-    /// Handle batch block ID packet
-    fn handle_batch_block_id(&mut self, packet: BatchBlockIdPacket);
-
-    /// Handle block entity packet
-    fn handle_block_entity(&mut self, packet: BlockEntityPacket);
-
-    /// Handle block ID packet
-    fn handle_block_id(&mut self, packet: BlockIdPacket);
-
-    /// Handle block lookup fail packet
-    fn handle_block_lookup_fail(&mut self, packet: BlockLookupFailPacket);
-
-    /// Handle block place packet
-    fn handle_block_place(&mut self, packet: BlockPlacePacket);
-
-    /// Handle piston event packet
-    fn handle_piston_event(&mut self, packet: PistonEventPacket);
-
-    /// Handle pick block packet
-    fn handle_pick_block(&mut self, packet: PickBlockPacket);
-
-    /// Is this handler actually listening?
-    fn is_active(&self) -> bool;
-
-    /// Close the handler
-    fn close(&mut self);
-}
-
-/// Abstract base handler that logs illegal packets
-///
-/// Ported from: org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java
-#[derive(Debug)]
-pub struct AbstractGeyserboundPacketHandler {
-    active: bool,
-}
-
-impl AbstractGeyserboundPacketHandler {
-    /// Create a new inactive handler
-    pub fn new_inactive() -> Self {
-        Self { active: false }
-    }
-
-    /// Log an illegal packet warning
-    fn illegal_packet(&self, packet: &GeyserboundPacket) {
-        tracing::warn!("Illegal packet sent from backend server: {:?}", packet);
+fn wait<T>(session: &GeyserSession, answer: &Receiver<T>) -> T {
+    loop {
+        match answer.recv_timeout(Duration::from_secs(1)) {
+            Ok(answer) => return answer,
+            // Nobody else may notice that the client is gone while we wait here
+            Err(RecvTimeoutError::Timeout) if !session.upstream().read().is_closed() => {}
+            Err(_) => cancel(),
+        }
     }
 }
 
-impl GeyserboundPacketHandler for AbstractGeyserboundPacketHandler {
-    fn handle_batch_block_id(&mut self, packet: BatchBlockIdPacket) {
-        self.illegal_packet(&GeyserboundPacket::BatchBlockId(packet));
-    }
-
-    fn handle_block_entity(&mut self, packet: BlockEntityPacket) {
-        self.illegal_packet(&GeyserboundPacket::BlockEntity(packet));
-    }
-
-    fn handle_block_id(&mut self, packet: BlockIdPacket) {
-        self.illegal_packet(&GeyserboundPacket::BlockId(packet));
-    }
-
-    fn handle_block_lookup_fail(&mut self, packet: BlockLookupFailPacket) {
-        self.illegal_packet(&GeyserboundPacket::BlockLookupFail(packet));
-    }
-
-    fn handle_block_place(&mut self, packet: BlockPlacePacket) {
-        self.illegal_packet(&GeyserboundPacket::BlockPlace(packet));
-    }
-
-    fn handle_piston_event(&mut self, packet: PistonEventPacket) {
-        self.illegal_packet(&GeyserboundPacket::PistonEvent(packet));
-    }
-
-    fn handle_pick_block(&mut self, packet: PickBlockPacket) {
-        self.illegal_packet(&GeyserboundPacket::PickBlock(packet));
-    }
-
-    fn is_active(&self) -> bool {
-        self.active
-    }
-
-    fn close(&mut self) {
-        // No-op for base handler
+fn show_block_entity(session: &GeyserSession, nbt: &Value) {
+    if let Value::Compound(tag) = nbt {
+        update_block_entity(session, nbt, (tag.int("x"), tag.int("y"), tag.int("z")));
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn play_place_sound(session: &GeyserSession, (x, y, z): BlockPos, block_id: i32) {
+    session.send_packet(&LevelSoundEventPacket {
+        sound: sound_events::PLACE,
+        position: Vector3f::new(x as f32, y as f32, z as f32),
+        extra_data: session.bedrock_block_id(block_id) as i32,
+        identifier: ":".to_string(),
+        baby_sound: false,
+        relative_volume_disabled: false,
+        entity_unique_id: 0,
+        fire_at_position: None,
+    });
+    session.set_last_block_place_position(None);
+    session.set_last_block_placed_item_id(None);
+}
 
-    #[test]
-    fn test_inactive_handler() {
-        let handler = AbstractGeyserboundPacketHandler::new_inactive();
-        assert!(!handler.is_active());
-    }
+fn move_piston(session: &GeyserSession, event: PistonEvent) {
+    let Some(direction) = BlockState::from_java_id(event.block_id).facing() else {
+        tracing::error!("The block {} of a piston event has no direction", event.block_id);
+        return;
+    };
+    let action = if event.is_extend { PistonAction::Pushing } else { PistonAction::Pulling };
+    let mut blocks = event.attached_blocks;
+    blocks.retain(|(_, state)| can_piston_move_block(*state, event.is_extend));
 
-    #[test]
-    fn test_packet_types() {
-        let packet = BlockIdPacket {
-            position: (0, 64, 0),
-            block_id: 1,
-        };
-        assert_eq!(packet.block_id, 1);
-    }
+    let known = session.piston_cache().read().get_piston(&event.position).cloned();
+    let piston = known.unwrap_or_else(|| {
+        PistonState::new(event.position, direction, event.is_sticky, !event.is_extend)
+    });
+    piston::start(session, piston, action, blocks.into_iter().collect());
 }

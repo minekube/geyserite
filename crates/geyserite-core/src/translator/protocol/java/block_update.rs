@@ -27,8 +27,10 @@ impl PacketTranslator<ClientboundBlockUpdatePacket> for JavaBlockUpdateTranslato
             pos.x, pos.y, pos.z, java_block_state
         );
 
-        // A block that stays the same was not placed
-        let placed = session.chunk_cache().read().get_block_at(pos.x, pos.y, pos.z) != java_block_state;
+        // With Erosion the server tells when to play the sound of a placed block, and it already has
+        // the new block. Otherwise the sound only plays if the block really changed.
+        let placed = !session.erosion().is_active()
+            && session.get_block_at(pos.x, pos.y, pos.z) != java_block_state;
 
         // Matches Java's `session.getWorldCache().updateServerCorrectBlockState(pos, packet.getEntry().getBlock());`
         // - clears any unverified prediction for this position, applies the "currently broken

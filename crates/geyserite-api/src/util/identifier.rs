@@ -46,6 +46,14 @@ impl Identifier {
         Ok(Self { namespace, path })
     }
 
+    /// Create an identifier for something of an extension. Its id is taken as it is, as extensions
+    /// may have ids that are no valid namespace.
+    ///
+    /// Ported from: org/geysermc/geyser/impl/ExtensionIdentifierImpl.java
+    pub fn of_extension(extension_id: impl Into<String>, path: impl Into<String>) -> Self {
+        Self { namespace: extension_id.into(), path: path.into() }
+    }
+
     /// Create a new identifier with the default minecraft namespace
     pub fn minecraft(path: impl Into<String>) -> Result<Self, IdentifierError> {
         Self::new(DEFAULT_NAMESPACE, path)

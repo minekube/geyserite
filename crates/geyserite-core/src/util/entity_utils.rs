@@ -52,36 +52,6 @@ pub fn translated_entity_name(entity_type: JavaEntityType, locale: &str) -> Stri
     MinecraftLocale::get_locale_string(&format!("entity.minecraft.{type_name}"), locale)
 }
 
-/// Constant array of the two hands that a player can interact with an entity
-pub const HANDS: [Hand; 2] = [Hand::MainHand, Hand::OffHand];
-
-/// Hand enum for player interactions
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Hand {
-    MainHand,
-    OffHand,
-}
-
-/// Interaction result for entity interactions
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InteractionResult {
-    /// Interaction was successful
-    Success,
-    /// Interaction was consumed (but may not have succeeded)
-    Consume,
-    /// Interaction should pass to the next handler
-    Pass,
-    /// Interaction failed
-    Fail,
-}
-
-impl InteractionResult {
-    /// Returns true if this result indicates success
-    pub fn consumes_action(&self) -> bool {
-        matches!(self, Self::Success | Self::Consume)
-    }
-}
-
 /// Utility functions for entity operations
 pub struct EntityUtils;
 
@@ -153,14 +123,6 @@ mod tests {
         // Test with invalid array
         let invalid = [1, 2, 3];
         assert!(EntityUtils::uuid_from_int_array(&invalid).is_none());
-    }
-
-    #[test]
-    fn test_interaction_result() {
-        assert!(InteractionResult::Success.consumes_action());
-        assert!(InteractionResult::Consume.consumes_action());
-        assert!(!InteractionResult::Pass.consumes_action());
-        assert!(!InteractionResult::Fail.consumes_action());
     }
 
     #[test]

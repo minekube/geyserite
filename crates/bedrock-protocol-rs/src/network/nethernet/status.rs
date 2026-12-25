@@ -39,7 +39,8 @@ struct Document<'a> {
 }
 
 impl ServerStatus {
-    pub(super) fn to_json(&self) -> String {
+    /// The document as clients get it.
+    pub fn to_json(&self) -> String {
         let document = Document {
             data_version: 7,
             name: &self.motd,
