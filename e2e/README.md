@@ -64,4 +64,4 @@ bun run docker:down
 ## On GitHub
 
 `.github/workflows/e2e.yml` runs the scenarios and the Floodgate proof for every pull request and every
-push to main..
+push to main. The unit tests are in `ci.yml`.

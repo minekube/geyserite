@@ -332,9 +332,6 @@ advanced:
 # https://bstats.org/plugin/server-implementation/GeyserMC
 enable-metrics: false
 
-# The bstats metrics uuid. Do not touch!
-metrics-uuid: bd358336-639b-4272-889d-7550ab6a2f94
-
 # If debug messages should be sent through console
 debug-mode: false
 
