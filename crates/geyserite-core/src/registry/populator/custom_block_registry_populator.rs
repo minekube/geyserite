@@ -310,7 +310,11 @@ impl CustomBlockRegistryPopulator {
 
     /// Produces Java's `BlockPropertyData` NBT payload (without its identifier). This is kept
     /// alongside staged registration so palette entries and the declaration cannot diverge.
-    pub(crate) fn block_property_data(block: &dyn CustomBlockData, block_id: i32) -> vnbt::Compound {
+    pub(crate) fn block_property_data(
+        block: &dyn CustomBlockData,
+        block_id: i32,
+        protocol_version: i32,
+    ) -> vnbt::Compound {
         let permutations = block
             .permutations()
             .iter()
@@ -318,7 +322,7 @@ impl CustomBlockRegistryPopulator {
                 let mut entry = vnbt::Compound::new();
                 entry.insert(
                     "components".to_string(),
-                    vnbt::Value::Compound(Self::components_nbt(permutation.components.as_ref())),
+                    vnbt::Value::Compound(Self::components_nbt(permutation.components.as_ref(), protocol_version)),
                 );
                 entry.insert("condition".to_string(), vnbt::Value::String(permutation.condition.clone()));
                 entry
@@ -366,7 +370,7 @@ impl CustomBlockRegistryPopulator {
         let mut result = vnbt::Compound::new();
         result.insert(
             "components".to_string(),
-            vnbt::Value::Compound(block.components().map(|components| Self::components_nbt(components)).unwrap_or_default()),
+            vnbt::Value::Compound(block.components().map(|components| Self::components_nbt(components, protocol_version)).unwrap_or_default()),
         );
         result.insert("menu_category".to_string(), vnbt::Value::Compound(menu_category));
         result.insert("molangVersion".to_string(), vnbt::Value::Int(1));
@@ -376,7 +380,7 @@ impl CustomBlockRegistryPopulator {
         result
     }
 
-    fn components_nbt(components: &dyn CustomBlockComponents) -> vnbt::Compound {
+    fn components_nbt(components: &dyn CustomBlockComponents, protocol_version: i32) -> vnbt::Compound {
         let mut result = vnbt::Compound::new();
         if let Some(display_name) = components.display_name() {
             let mut value = vnbt::Compound::new();
@@ -389,7 +393,7 @@ impl CustomBlockRegistryPopulator {
         if !components.collision_boxes().is_empty() {
             result.insert(
                 "minecraft:collision_box".to_string(),
-                vnbt::Value::Compound(Self::collision_boxes_nbt(components.collision_boxes())),
+                vnbt::Value::Compound(Self::collision_boxes_nbt(components.collision_boxes(), protocol_version)),
             );
         }
         if let Some(geometry) = components.geometry() {
@@ -507,10 +511,15 @@ impl CustomBlockRegistryPopulator {
         result
     }
 
-    fn collision_boxes_nbt(components: &[BoxComponent]) -> vnbt::Compound {
+    fn collision_boxes_nbt(components: &[BoxComponent], protocol_version: i32) -> vnbt::Compound {
         let mut boxes = Vec::new();
         for component in components.iter().filter(|component| !component.is_empty()) {
-            let min_x = 8.0 + component.origin_x;
+            // Since 26.60 the client mirrors the box around the middle of the block
+            let min_x = if protocol_version >= 2225 {
+                8.0 - component.origin_x - component.size_x
+            } else {
+                8.0 + component.origin_x
+            };
             let min_y = component.origin_y;
             let min_z = 8.0 + component.origin_z;
             let mut entry = vnbt::Compound::new();
@@ -576,7 +585,7 @@ mod tests {
             .components(components)
             .build()
             .unwrap();
-        let payload = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), 7);
+        let payload = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), 7, 2259);
         let boxes = payload
             .get("components")
             .and_then(|value| match value { vnbt::Value::Compound(value) => value.get("minecraft:collision_box"), _ => None })
@@ -584,6 +593,18 @@ mod tests {
             .and_then(|value| match value { vnbt::Value::List(vnbt::List::Compound(value)) => Some(value), _ => None })
             .expect("custom block property data must contain collision boxes");
         assert_eq!(boxes.len(), 2);
+    }
+
+    #[test]
+    fn collision_boxes_are_mirrored_since_26_60() {
+        let quarter = [BoxComponent::new(-8.0, 0.0, -8.0, 4.0, 16.0, 16.0)];
+        let sides = |protocol| {
+            let boxes = CustomBlockRegistryPopulator::collision_boxes_nbt(&quarter, protocol);
+            let Some(vnbt::Value::List(vnbt::List::Compound(boxes))) = boxes.get("boxes") else { panic!() };
+            (boxes[0]["minX"].clone(), boxes[0]["maxX"].clone())
+        };
+        assert_eq!(sides(2193), (vnbt::Value::Float(0.0), vnbt::Value::Float(4.0)));
+        assert_eq!(sides(2225), (vnbt::Value::Float(12.0), vnbt::Value::Float(16.0)));
     }
 
     #[test]

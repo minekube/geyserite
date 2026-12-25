@@ -637,7 +637,7 @@ mod tests {
         let mut blocks = vec![BedrockBlock::default(); log.java_id() as usize + 1];
         blocks[log.java_id() as usize] = BedrockBlock {
             identifier: "minecraft:oak_log".into(),
-            states: [("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into(),
+            states: std::sync::Arc::new([("pillar_axis".into(), BedrockBlockStateValue::String("x".into()))].into()),
             ..Default::default()
         };
         let mappings = BlockMappings { java_to_bedrock: blocks, ..Default::default() };

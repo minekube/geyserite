@@ -128,7 +128,7 @@ mod tests {
         let propagule = JavaBlock::by_identifier("mangrove_propagule").unwrap().states().last();
         bedrock[propagule.unwrap().java_id() as usize] = BedrockBlock {
             identifier: "minecraft:mangrove_propagule".into(),
-            states: [("hanging".to_string(), BedrockBlockStateValue::Byte(0))].into(),
+            states: std::sync::Arc::new([("hanging".to_string(), BedrockBlockStateValue::Byte(0))].into()),
             ..Default::default()
         };
         let mappings = BlockMappings { java_to_bedrock: bedrock, ..Default::default() };
