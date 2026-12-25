@@ -4,6 +4,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/player/AvatarEntity.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::packet::{
     MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause, UpdateAttributesPacket,
@@ -13,6 +14,7 @@ use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, Effect, EquipmentSlot,
 };
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
+use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
 
 use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
@@ -29,6 +31,8 @@ use crate::session::GeyserSession;
 use crate::util::dimension::java_to_bedrock;
 
 const WIDTH: f32 = 0.6;
+/// Emotes that come faster are not shown to others
+const EMOTE_COOLDOWN: Duration = Duration::from_millis(500);
 
 #[derive(Default)]
 pub(super) struct Body {
@@ -36,9 +40,30 @@ pub(super) struct Body {
     java_yaw: Mutex<f32>,
     /// Where a touch player tapped on the screen, as pitch and yaw
     interact_rotation: Mutex<(f32, f32)>,
+    uses_off_hand: AtomicBool,
+    pending_bed_interaction: Mutex<Option<PendingBedInteraction>>,
     bed_position: Mutex<Option<(i32, i32, i32)>>,
     inside_scaffolding: AtomicBool,
     riding_in_front: AtomicBool,
+    last_emote: Mutex<Option<Instant>>,
+}
+
+/// A bed the player clicked on.
+///
+/// Java teleports a player who goes to sleep to the head of the bed before anything else tells
+/// about the sleep. The Bedrock client would wake up from that, so such a teleport has to be
+/// recognized by its target.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PendingBedInteraction {
+    pub head_position: (i32, i32, i32),
+    pub y_offset: f64,
+}
+
+impl PendingBedInteraction {
+    pub fn expected_teleport_position(&self) -> (f64, f64, f64) {
+        let (x, y, z) = self.head_position;
+        (f64::from(x) + 0.5, f64::from(y) + self.y_offset, f64::from(z) + 0.5)
+    }
 }
 
 impl SessionPlayerEntity {
@@ -61,6 +86,33 @@ impl SessionPlayerEntity {
 
     pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
         *self.body.interact_rotation.lock() = rotation;
+    }
+
+    /// The hand whose item is in use, or was the last time
+    pub fn used_item_hand(&self) -> Hand {
+        if self.body.uses_off_hand.load(Ordering::Acquire) { Hand::OffHand } else { Hand::MainHand }
+    }
+
+    pub fn set_used_item_hand(&self, hand: Hand) {
+        self.body.uses_off_hand.store(hand == Hand::OffHand, Ordering::Release);
+    }
+
+    pub fn pending_bed_interaction(&self) -> Option<PendingBedInteraction> {
+        *self.body.pending_bed_interaction.lock()
+    }
+
+    pub fn set_pending_bed_interaction(&self, interaction: Option<PendingBedInteraction>) {
+        *self.body.pending_bed_interaction.lock() = interaction;
+    }
+
+    /// Whether others may see an emote of the player. That starts the wait for the next one.
+    pub fn start_emote(&self) -> bool {
+        let mut last = self.body.last_emote.lock();
+        let is_allowed = last.is_none_or(|last| last.elapsed() >= EMOTE_COOLDOWN);
+        if is_allowed {
+            *last = Some(Instant::now());
+        }
+        is_allowed
     }
 
     pub fn is_inside_scaffolding(&self) -> bool {
@@ -233,6 +285,7 @@ impl SessionPlayerEntity {
         self.base().set_silent(false);
         // Reset entity flags to defaults
         self.base().reset_flags();
+        self.set_used_item_hand(Hand::MainHand);
         self.set_air_supply(self.base().air_supply_max().into());
 
         // Absorption is metadata in java edition

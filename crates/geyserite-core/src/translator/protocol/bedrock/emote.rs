@@ -8,15 +8,22 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{EmoteFlag, EmotePacket};
 use geyserite_api::{ClientEmoteEvent, EventBus};
+use uuid::Uuid;
 
+use crate::entity::Entity;
 use crate::geyser::Geyser;
-use crate::session::{EntityRef, GeyserSession};
+use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
 pub struct BedrockEmoteTranslator;
 
 impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
     fn translate(&self, session: &GeyserSession, packet: EmotePacket) {
+        let is_uuid = packet.emote_id.len() == 36 && Uuid::try_parse(&packet.emote_id).is_ok();
+        if !session.is_spawned() || !is_uuid || !session.player_entity().start_emote() {
+            return;
+        }
+
         let geyser = Geyser::instance();
         let mut event = ClientEmoteEvent::new(session.session_id(), packet.emote_id.clone());
         event.set_cancelled(!session.emotes_enabled());
@@ -25,31 +32,29 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
             return;
         }
 
-        let java_id = session.player_entity().entity_id();
+        let emoter = session.player_entity().base().uuid();
         let xuid = session.xuid().unwrap_or_default();
         let others: Vec<Arc<GeyserSession>> =
             geyser.session_manager().sessions().iter().map(|entry| entry.value().clone()).collect();
         for other in others {
             if !std::ptr::eq(other.as_ref(), session) && !other.is_closed() {
-                play_emote(&other, java_id, &xuid, &packet.emote_id, event.silent());
+                play_emote(&other, emoter, &xuid, &packet.emote_id, event.silent());
             }
         }
     }
 }
 
-/// Shows the emote to one session, if it knows the player
-fn play_emote(session: &GeyserSession, emoter_java_id: i32, xuid: &str, emote_id: &str, silent: bool) {
-    let emoter = match session.get_entity_by_java_id(emoter_java_id) {
-        Some(EntityRef::Cached(entity)) if entity.clone().as_player().is_none() => return,
-        Some(emoter) => emoter.geyser_id(),
-        None => return,
-    };
+/// Shows the emote to one session, if it sees the player. Behind a proxy the sessions can be on
+/// different servers, where the same entity id is someone else.
+fn play_emote(session: &GeyserSession, emoter: Uuid, xuid: &str, emote_id: &str, silent: bool) {
+    let emoter = session.entity_cache().read().get_player_entity(&emoter);
+    let Some(emoter) = emoter.filter(|emoter| emoter.is_valid()) else { return };
     let mut flags = HashSet::from([EmoteFlag::ServerSide]);
     if silent {
         flags.insert(EmoteFlag::MuteEmoteChat);
     }
     session.send_packet(&EmotePacket {
-        runtime_entity_id: emoter,
+        runtime_entity_id: emoter.geyser_id(),
         xuid: xuid.to_string(),
         // The dedicated server of Bedrock sends an empty one
         platform_id: String::new(),
@@ -61,29 +66,69 @@ fn play_emote(session: &GeyserSession, emoter_java_id: i32, xuid: &str, emote_id
 
 #[cfg(test)]
 mod tests {
-    use geyserite_protocol_java::data::EntityType;
+    use std::time::Duration;
 
     use super::*;
-    use crate::entity::{Entity, PlayerEntity};
-    use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
+    use crate::entity::PlayerEntity;
+
+    const WAVE: &str = "4c8ae710-df2e-47cd-814d-cc7bf21a3d67";
+    const ALEX: Uuid = Uuid::from_u128(7);
+
+    /// Adds the player with the UUID, as another entity than in their own session
+    fn meet_alex(session: &GeyserSession) -> Arc<PlayerEntity> {
+        let alex = Arc::new(PlayerEntity::new(70, ALEX, Some("Alex".to_string()), None));
+        alex.base().set_entity_id(7);
+        assert!(session.entity_cache().read().add_player_entity(alex.clone()));
+        alex
+    }
 
     #[tokio::test]
-    async fn only_players_are_shown_with_an_emote() {
+    async fn only_who_sees_the_player_sees_the_emote() {
         let session = GeyserSession::for_test().await;
-        let player = PlayerEntity::new(70, uuid::Uuid::from_u128(7), Some("Alex".to_string()), None);
-        player.base().set_entity_id(7);
-        assert!(session.entity_cache().read().cache_entity(Arc::new(player)));
-        spawn(&session, 8, EntityType::Cow, (0.0, 0.0, 0.0));
+        play_emote(&session, ALEX, "42", WAVE, false);
+        let alex = meet_alex(&session);
+        // They are in the tab list, but not close
+        play_emote(&session, ALEX, "42", WAVE, false);
+        assert!(session.take_sent::<EmotePacket>().is_empty());
 
-        for id in [7, 8, 9] {
-            play_emote(&session, id, "42", "wave", false);
-        }
-        play_emote(&session, 7, "42", "wave", true);
-
+        alex.base().set_valid(true);
+        play_emote(&session, Uuid::from_u128(8), "42", WAVE, false);
+        play_emote(&session, ALEX, "42", WAVE, false);
+        play_emote(&session, ALEX, "42", WAVE, true);
         let sent = session.take_sent::<EmotePacket>();
         assert_eq!(sent.len(), 2);
-        assert!(sent.iter().all(|emote| emote.runtime_entity_id == 70 && emote.xuid == "42" && emote.emote_id == "wave"));
+        assert!(sent.iter().all(|emote| emote.runtime_entity_id == 70 && emote.xuid == "42" && emote.emote_id == WAVE));
         assert_eq!(sent[0].flags, HashSet::from([EmoteFlag::ServerSide]));
         assert_eq!(sent[1].flags, HashSet::from([EmoteFlag::ServerSide, EmoteFlag::MuteEmoteChat]));
+    }
+
+    #[tokio::test]
+    async fn emotes_reach_other_players_every_half_second() {
+        let alex = GeyserSession::shared_for_test().await;
+        alex.player_entity().base().set_uuid(ALEX);
+        let steve = GeyserSession::shared_for_test().await;
+        meet_alex(&steve).base().set_valid(true);
+        steve.player_entity().base().set_uuid(Uuid::from_u128(8));
+        let sessions = Geyser::instance().session_manager();
+        for session in [&alex, &steve] {
+            sessions.sessions().insert(session.player_entity().base().uuid(), session.clone());
+        }
+
+        let emote = |id: &str| {
+            BedrockEmoteTranslator.translate(&alex, EmotePacket::new(1, id));
+            steve.take_sent::<EmotePacket>().len()
+        };
+        assert_eq!(emote(WAVE), 0, "not in the world yet");
+        alex.set_spawned(true);
+        assert_eq!(emote("wave"), 0, "not an id of an emote");
+        assert_eq!(emote(WAVE), 1);
+        assert_eq!(emote(WAVE), 0, "too fast");
+        tokio::time::sleep(Duration::from_millis(510)).await;
+        assert_eq!(emote(WAVE), 1);
+        assert!(alex.take_sent::<EmotePacket>().is_empty());
+
+        for session in [&alex, &steve] {
+            sessions.sessions().remove(&session.player_entity().base().uuid());
+        }
     }
 }
