@@ -54,8 +54,8 @@ pub enum DisconnectCause {
 }
 
 /// Connects the session to its server and stays until one of them leaves
-pub async fn run(session: Arc<GeyserSession>, transferring: bool) {
-    watch(session.clone(), run_connection(session, transferring)).await;
+pub async fn run(session: Arc<GeyserSession>) {
+    watch(session.clone(), run_connection(session)).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
@@ -66,7 +66,7 @@ async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()>
     }
 }
 
-async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
+async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
     let (downstream, reader) = match connect(&session, &server).await {
         Ok(connection) => connection,
@@ -103,7 +103,9 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
             return;
         }
     };
-    let intent = if transferring { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+    // Java never tells the server about a transfer either: MCProtocolLib only reads that flag if it uses
+    // its own listeners. A server that doesn't accept transfers would refuse the player.
+    let intent = HandshakeIntent::Login;
     send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
     downstream.set_state_sync(ProtocolState::Login);
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
