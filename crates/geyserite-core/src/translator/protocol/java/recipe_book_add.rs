@@ -400,10 +400,11 @@ mod tests {
     async fn large_recipes_for_nothing_have_an_end() {
         let session = session().await;
         let mut name = DataComponents::new();
-        name.set_custom_name("a".repeat(1024 * 1024));
+        // As it is after it was read. A text can't be longer than 65,535 bytes.
+        name.set_custom_name(format!("\"{}\"", "a".repeat(64_000)));
         let entry = |id| RecipeBookEntry {
             id,
-            display: shapeless(vec![stack(&session, "stone", 1, name.clone())], SlotDisplay::Empty),
+            display: shapeless(vec![stack(&session, "stone", 1, name.clone()); 16], SlotDisplay::Empty),
             group: None,
             category: 0,
             crafting_requirements: None,
