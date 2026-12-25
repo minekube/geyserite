@@ -6,7 +6,6 @@
 pub mod auth;
 pub mod block;
 pub mod bootstrap;
-pub mod camera;
 pub mod command;
 pub mod config;
 pub mod configuration;
@@ -21,7 +20,6 @@ pub mod geyser;
 pub mod geyser_impl;
 pub mod geyser_logger;
 pub mod impl_types;
-pub mod r#impl;
 pub mod input;
 pub mod inventory;
 pub mod item;

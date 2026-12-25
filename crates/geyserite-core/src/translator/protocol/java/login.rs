@@ -7,7 +7,7 @@
 //! This is the initial packet that tells the client they've joined the game.
 
 use bedrock_protocol_rs::packet::{GameRuleData, GameRulesChangedPacket};
-use geyserite_api::AuthType;
+use geyserite_api::{AuthType, CameraData};
 use geyserite_protocol_java::packets::clientbound::ClientboundLoginPacket;
 
 use crate::downstream_lifecycle_diagnostic::{
@@ -112,7 +112,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             switch_dimension(session, new_dimension);
         } else if is_custom_bedrock_nether_id() && new_dimension.is_nether_like {
             // If the player is spawning into the "fake" nether, send them some fog
-            session.send_fog(BEDROCK_FOG_HELL);
+            session.send_fog(&[BEDROCK_FOG_HELL]);
         }
         load_dimension(session);
 

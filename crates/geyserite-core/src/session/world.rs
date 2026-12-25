@@ -1,14 +1,13 @@
-//! The dimension the player is in, and what the client shows of it: its height, fog and weather.
+//! The dimension the player is in, and what the client shows of it: its height and weather.
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSession.java
-//! Ported from: org/geysermc/geyser/impl/camera/GeyserCameraData.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
 
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    level_events, DimensionDataPacket, DimensionDefinition, HudElement, HudVisibility, LevelEventPacket,
-    PlayerFogPacket, SetHudPacket, SetPlayerGameTypePacket,
+    level_events, DimensionDataPacket, DimensionDefinition, LevelEventPacket,
+    SetPlayerGameTypePacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::common::GameMode;
@@ -33,7 +32,6 @@ pub(super) struct WorldState {
     bedrock_overworld_dimension: BedrockDimension,
     rain_strength: f32,
     thunder_strength: f32,
-    fog: Vec<String>,
 }
 
 impl Default for WorldState {
@@ -45,7 +43,6 @@ impl Default for WorldState {
             bedrock_overworld_dimension: BedrockDimension::OVERWORLD,
             rain_strength: 0.0,
             thunder_strength: 0.0,
-            fog: Vec::new(),
         }
     }
 }
@@ -149,32 +146,6 @@ impl GeyserSession {
         self.set_game_mode(game_mode.id() as u32);
     }
 
-    /// Java shows nothing about the player itself to spectators
-    ///
-    /// Ported from: `GeyserCameraData.handleGameModeChange`
-    pub(super) fn hide_hud_of_spectators(&self, previous_mode: u32, mode: u32) {
-        const HIDDEN: [HudElement; 8] = [
-            HudElement::AirBubblesBar,
-            HudElement::Armor,
-            HudElement::Health,
-            HudElement::FoodBar,
-            HudElement::ProgressBar,
-            HudElement::ToolTips,
-            HudElement::PaperDoll,
-            HudElement::VehicleHealth,
-        ];
-        let packet = |visibility| SetHudPacket { elements: HIDDEN.to_vec(), visibility };
-        let spectator = GameMode::Spectator.id() as u32;
-        match (previous_mode == spectator, mode == spectator) {
-            // The player may join as a spectator, before the client knows about the world
-            (false, true) => self.queue_post_start_game_packet(&packet(HudVisibility::Hide)),
-            (true, false) => {
-                self.send_packet(&packet(HudVisibility::Reset));
-            }
-            _ => {}
-        }
-    }
-
     // ==================== Weather ====================
 
     pub fn is_raining(&self) -> bool {
@@ -216,25 +187,6 @@ impl GeyserSession {
         });
     }
 
-    // ==================== Fog ====================
-
-    pub fn send_fog(&self, fog: &str) {
-        let mut world = self.world.write();
-        if !world.fog.iter().any(|it| it == fog) {
-            world.fog.push(fog.to_string());
-        }
-        let fog_stack = world.fog.clone();
-        drop(world);
-        self.send_packet(&PlayerFogPacket { fog_stack });
-    }
-
-    pub fn remove_fog(&self, fog: &str) {
-        let mut world = self.world.write();
-        world.fog.retain(|it| it != fog);
-        let fog_stack = world.fog.clone();
-        drop(world);
-        self.send_packet(&PlayerFogPacket { fog_stack });
-    }
 }
 
 #[cfg(test)]

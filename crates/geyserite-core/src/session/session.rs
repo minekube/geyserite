@@ -570,6 +570,7 @@ pub struct GeyserSession {
     block_entity_cache: RwLock<BlockEntityCache>,
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
+    pub(super) camera: Mutex<super::camera::GeyserCameraData>,
     /// Recipe cache for storing Java→Bedrock recipe mappings
     /// Based on Java's recipe management across GeyserSession
     recipe_cache: RecipeCache,
@@ -864,6 +865,7 @@ impl GeyserSession {
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
+            camera: Mutex::default(),
             recipe_cache: RecipeCache::new(),
             known_commands: RwLock::new(Vec::new()),
             levels: RwLock::new(Vec::new()),
@@ -1461,7 +1463,7 @@ impl GeyserSession {
     /// Set game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
     pub fn set_game_mode(&self, mode: u32) {
         let previous = self.game_mode.swap(mode, Ordering::AcqRel);
-        self.hide_hud_of_spectators(previous, mode);
+        self.update_spectator_hud(previous == 3, mode == 3);
     }
 
     /// Get OP permission level
@@ -2374,8 +2376,8 @@ impl GeyserSession {
         use crate::registry::populator::get_bedrock_item_definitions;
         use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
-            AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket, CameraAudioListener,
-            CameraPreset, CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
+            AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
+            CameraPresetsPacket, CreativeContentPacket, ItemComponentPacket,
             ItemDefinition, ItemVersion,
         };
 
@@ -2438,49 +2440,7 @@ impl GeyserSession {
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
 
-        // CameraPresetsPacket - camera presets for the client
-        // Define the standard camera presets that Geyser uses
-        let camera_presets = CameraPresetsPacket::with_presets(vec![
-            CameraPreset {
-                identifier: "minecraft:first_person".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:free".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:third_person".to_string(),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "minecraft:third_person_front".to_string(),
-                ..Default::default()
-            },
-            // Geyser custom presets for audio/effects control
-            CameraPreset {
-                identifier: "geyser:free_audio".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Player),
-                play_effect: Some(false),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "geyser:free_effects".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Camera),
-                play_effect: Some(true),
-                ..Default::default()
-            },
-            CameraPreset {
-                identifier: "geyser:free_audio_effects".to_string(),
-                parent_preset: "minecraft:free".to_string(),
-                listener: Some(CameraAudioListener::Player),
-                play_effect: Some(true),
-                ..Default::default()
-            },
-        ]);
-        self.send_packet(&camera_presets);
+        self.send_packet(&CameraPresetsPacket::with_presets(super::camera::camera_presets()));
 
         // CreativeContentPacket - creative inventory items
         //
@@ -2969,10 +2929,7 @@ impl GeyserSession {
             loop {
                 interval.tick().await;
                 let Some(session) = session.upgrade() else { return };
-                let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| session.tick()));
-                if tick.is_err() {
-                    tracing::error!("Failed to tick a session");
-                }
+                session.tick();
             }
         });
         *task = Some(ticking.abort_handle());
@@ -2984,11 +2941,19 @@ impl GeyserSession {
         }
     }
 
-    /// Tick - called periodically for session updates
+    /// Called every tick of the Java server, which are 20 a second normally
     ///
-    /// Ported from: Java's GeyserSession.tick() method
-    /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
+    /// Ported from: `GeyserSession.tick`
     pub fn tick(&self) {
+        // The time goes on, even if something fails
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.tick_game())).is_err() {
+            tracing::error!("Failed to tick a session");
+        }
+        self.increment_ticks();
+        self.world_cache().tick_clock(self);
+    }
+
+    fn tick_game(&self) {
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3046,15 +3011,6 @@ impl GeyserSession {
         // Advance the fake attack cooldown indicator. Matches Java's placement: unconditional
         // (not gated on `game_should_update`), right before the tick counter increments.
         crate::util::cooldown_utils::tick_cooldown(self);
-
-        // Increment tick counter
-        self.increment_ticks();
-
-        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
-        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
-        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
-        // (26.1) replacing the old unconditional `worldTicks++`.
-        self.world_cache().tick_clock(self);
     }
 
     /// Update the ticking state (tick rate and frozen state)
@@ -5005,6 +4961,34 @@ mod connect_tests {
         assert!(matches!(rule("naturalregeneration"), GameRuleValue::Bool(false)));
         assert!(matches!(rule("keepinventory"), GameRuleValue::Bool(true)));
         assert!(matches!(rule("spawnradius"), GameRuleValue::Int(0)));
+    }
+
+    #[tokio::test]
+    async fn the_time_goes_on_when_a_tick_fails() {
+        use crate::entity::EntityBase;
+
+        struct Broken(EntityBase);
+
+        impl Entity for Broken {
+            fn base(&self) -> &EntityBase {
+                &self.0
+            }
+
+            fn is_tickable(&self) -> bool {
+                true
+            }
+
+            fn tick(&self, _: &GeyserSession) {
+                panic!("a bug in an entity");
+            }
+        }
+
+        let session = GeyserSession::for_test().await;
+        assert!(session.entity_cache().read().cache_entity(std::sync::Arc::new(Broken(EntityBase::new(70)))));
+        let ticks = session.ticks();
+        session.tick();
+        session.tick();
+        assert_eq!(session.ticks(), ticks + 2);
     }
 }
 

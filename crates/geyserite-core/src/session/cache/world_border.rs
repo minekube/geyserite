@@ -50,6 +50,7 @@ use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityProperties, LevelEventPacket, RemoveEntityPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, LevelEvent, Vector3f};
+use geyserite_api::CameraData;
 
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, Vec3f};
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
@@ -358,9 +359,9 @@ impl WorldBorder {
         }
         if self.fog_shown.swap(warn, Ordering::Relaxed) != warn {
             if warn {
-                session.send_fog(WARNING_FOG);
+                session.send_fog(&[WARNING_FOG]);
             } else {
-                session.remove_fog(WARNING_FOG);
+                session.remove_fog(&[WARNING_FOG]);
             }
         }
     }
