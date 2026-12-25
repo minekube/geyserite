@@ -212,7 +212,15 @@ pub(crate) fn read_bytes(buf: &mut impl Buf, length: usize) -> Result<Vec<u8>> {
 
 /// Read a byte array with its length in front
 pub(crate) fn read_byte_array(buf: &mut impl Buf) -> Result<Vec<u8>> {
+    read_byte_array_max(buf, usize::MAX)
+}
+
+/// Read a byte array that Java limits to `max` bytes
+pub(crate) fn read_byte_array_max(buf: &mut impl Buf, max: usize) -> Result<Vec<u8>> {
     let length = read_length(buf)?;
+    if length > max {
+        return Err(decoding(format!("Byte array of {length}, but the limit is {max}")));
+    }
     read_bytes(buf, length)
 }
 

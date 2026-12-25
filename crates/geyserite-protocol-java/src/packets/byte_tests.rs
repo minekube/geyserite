@@ -2,7 +2,7 @@
 
 use super::exact::{fails, packet, POS, TEXT};
 use super::*;
-use crate::data::{Particle, ParticleData, ParticleType, Sound, SoundCategory};
+use crate::data::{EntityType, Particle, ParticleData, ParticleType, Sound, SoundCategory};
 
 const UUID: [u8; 16] = [7; 16];
 
@@ -25,9 +25,8 @@ fn spawn_info() -> Vec<u8> {
     bytes![
         [3],
         text("w"),
-        5i64.to_be_bytes(),
-        [1, 0],
-        [0, 1], // dimension, world, seed, modes, debug, flat
+        [1, 0], // the modes
+        [1],    // flat
         [1],
         text("b"),
         POS,     // last death
@@ -37,14 +36,14 @@ fn spawn_info() -> Vec<u8> {
 
 fn assert_spawn_info(info: &PlayerSpawnInfo) {
     assert_eq!(
-        (info.dimension, info.world_name.as_str(), info.hashed_seed),
-        (3, "w", 5)
+        (info.dimension, info.world_name.as_str()),
+        (3, "w")
     );
     assert_eq!(
         (info.game_mode, info.previous_gamemode),
         (GameMode::Creative, Some(GameMode::Survival))
     );
-    assert_eq!((info.is_debug, info.is_flat), (false, true));
+    assert!(info.is_flat);
     let death = info.last_death_pos.as_ref().unwrap();
     assert_eq!(
         (death.dimension.as_str(), death.position),
@@ -89,11 +88,13 @@ fn login() {
     assert_spawn_info(&login.spawn_info);
 }
 
-fn add_entity(entity_type: &[u8], data: &[u8]) -> Vec<u8> {
+fn add_entity(entity_type: i32, data: &[u8]) -> Vec<u8> {
+    let mut type_id = Vec::new();
+    crate::packet::write_varint(&mut type_id, entity_type);
     bytes![
         [5],
         UUID,
-        *entity_type,
+        type_id,
         1f64.to_be_bytes(),
         2f64.to_be_bytes(),
         3f64.to_be_bytes(),
@@ -105,7 +106,7 @@ fn add_entity(entity_type: &[u8], data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn entities_appear_with_the_data_of_their_type() {
-    let arrow: ClientboundAddEntityPacket = packet(&add_entity(&[6], &[8]));
+    let arrow: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Arrow as i32, &[8]));
     assert_eq!((arrow.x, arrow.y, arrow.z), (1.0, 2.0, 3.0));
     assert_eq!(
         (arrow.pitch, arrow.yaw, arrow.head_yaw),
@@ -113,7 +114,7 @@ fn entities_appear_with_the_data_of_their_type() {
     );
     assert!(matches!(arrow.data, ObjectData::Projectile { owner_id: 8 }));
 
-    let block: ClientboundAddEntityPacket = packet(&add_entity(&[51], &[0x81, 0x80, 0x08]));
+    let block: ClientboundAddEntityPacket = packet(&add_entity(EntityType::FallingBlock as i32, &[0x81, 0x80, 0x08]));
     assert!(matches!(
         block.data,
         ObjectData::FallingBlock {
@@ -121,13 +122,13 @@ fn entities_appear_with_the_data_of_their_type() {
             metadata: 2
         }
     ));
-    let warden: ClientboundAddEntityPacket = packet(&add_entity(&[0x8F, 1], &[1]));
+    let warden: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Warden as i32, &[1]));
     assert!(matches!(warden.data, ObjectData::Warden { emerging: true }));
-    let pig: ClientboundAddEntityPacket = packet(&add_entity(&[100], &[0]));
+    let pig: ClientboundAddEntityPacket = packet(&add_entity(EntityType::Pig as i32, &[0]));
     assert!(matches!(pig.data, ObjectData::None));
 
-    fails::<ClientboundAddEntityPacket>(&add_entity(&[73], &[6])); // no such direction
-    fails::<ClientboundAddEntityPacket>(&add_entity(&[0xFF, 0x7F], &[0])); // no such entity
+    fails::<ClientboundAddEntityPacket>(&add_entity(EntityType::ItemFrame as i32, &[6])); // no such direction
+    fails::<ClientboundAddEntityPacket>(&add_entity(EntityType::VALUES.len() as i32, &[0])); // no such entity
 }
 
 #[test]
@@ -212,7 +213,7 @@ fn entity_metadata() {
         value(24),
         Value::PaintingVariant(PaintingVariantHolder::Id(1))
     ));
-    fails::<ClientboundSetEntityDataPacket>(&[5, 0, 43, 0, 255]); // no such type
+    fails::<ClientboundSetEntityDataPacket>(&[5, 0, 44, 0, 255]); // no such type
 }
 
 #[test]
@@ -411,12 +412,12 @@ fn advancements() {
         [1],
         3i32.to_be_bytes(),
         text("bg"), // a challenge with a toast
-        1f32.to_be_bytes(),
-        2f32.to_be_bytes(),
         [1, 2],
         text("a"),
         text("b"),
         [1], // requirements, telemetry
+        1f32.to_be_bytes(),
+        2f32.to_be_bytes(),
         [1],
         text("old"),
         [1],
@@ -438,7 +439,7 @@ fn advancements() {
         (40, 1, 3)
     );
     assert_eq!(
-        (display.background.as_deref(), display.x, display.y),
+        (display.background.as_deref(), advancement.x, advancement.y),
         (Some("bg"), 1.0, 2.0)
     );
     assert_eq!(advancement.requirements, [["a", "b"]]);
@@ -486,8 +487,7 @@ fn chunks() {
         [1, 0x5A],
         (-3i16).to_be_bytes(),
         [1, 10, 0], // a chest at 5, -3, 10
-        [1],
-        2i64.to_be_bytes(),
+        [1, 2],
         [0, 0, 0], // light masks
         [1, 2, 8, 9],
         [0],
@@ -499,24 +499,61 @@ fn chunks() {
     assert_eq!((chest.x, chest.y, chest.z), (5, -3, 10));
 }
 
+/// Java forgets to write the properties, so there is no vector for this packet
+#[test]
+fn transfer() {
+    let transfer: ClientboundTransferPacket = packet(&bytes![
+        text("h"),
+        [0xDD, 0xC7, 1],
+        [1],
+        text("k"),
+        text("v")
+    ]);
+    assert_eq!((transfer.host.as_str(), transfer.port), ("h", 25565));
+    let property = &transfer.properties[0];
+    assert_eq!((property.name.as_str(), property.value.as_str()), ("k", "v"));
+}
+
+#[test]
+fn entities_move_in_steps() {
+    let step = bytes![[3], 4096i16.to_be_bytes(), 0i16.to_be_bytes(), (-1i16).to_be_bytes()];
+    // Two steps on the ground, which start immediately
+    let moved: ClientboundMoveEntityPosPacket = packet(&bytes![[9, 0b101, 1], step, step]);
+    assert!(moved.on_ground);
+    assert_eq!(moved.delta.total(), [8192.0, 0.0, -2.0]);
+    let once: ClientboundMoveEntityPosPacket = packet(&bytes![[9, 0], step[1..]]);
+    assert_eq!(once.delta, EntityDelta::Move([4096, 0, -1]));
+    assert!(!once.on_ground);
+}
+
+#[test]
+fn entities_sync_to_the_last_step() {
+    let step = |x: f64| bytes![x.to_be_bytes(), 2f64.to_be_bytes(), 3f64.to_be_bytes()];
+    let rotation = bytes![1f32.to_be_bytes(), 2f32.to_be_bytes(), 3f32.to_be_bytes(), [1]];
+    let end: ClientboundEntityPositionSyncPacket = packet(&bytes![[9, 0], step(1.0), rotation]);
+    assert_eq!(end.position.end(), Some([1.0, 2.0, 3.0]));
+    assert_eq!((end.yaw, end.pitch, end.head_yaw, end.on_ground), (1.0, 2.0, 3.0, true));
+    let steps: ClientboundEntityPositionSyncPacket =
+        packet(&bytes![[9, 1, 2], step(5.0), [1], step(6.0), [2], [0], rotation]);
+    assert_eq!(steps.position.end(), Some([6.0, 2.0, 3.0]));
+}
+
 #[test]
 fn explosion() {
+    const PARTICLE: u8 = ParticleType::Explosion as u8;
+    const FLAME: u8 = ParticleType::Flame as u8;
     let explode: ClientboundExplodePacket = packet(&bytes![
         1f64.to_be_bytes(),
         2f64.to_be_bytes(),
         3f64.to_be_bytes(),
         4f32.to_be_bytes(),
         5i32.to_be_bytes(),
-        [1],
-        0.5f64.to_be_bytes(),
-        0.25f64.to_be_bytes(),
-        0f64.to_be_bytes(),
-        [30], // particle
-        [0],
+        [1, PARTICLE],
+        [1, 0],
         text("minecraft:boom"),
         [1],
         16f32.to_be_bytes(), // a sound that is no builtin one
-        [1, 39],
+        [1, FLAME],
         1f32.to_be_bytes(),
         2f32.to_be_bytes(),
         [6], // a flame with weight 6
@@ -526,13 +563,12 @@ fn explosion() {
         (1.0, 2.0, 3.0)
     );
     assert_eq!((explode.radius, explode.block_count), (4.0, 5));
-    assert_eq!(explode.player_knockback, Some((0.5, 0.25, 0.0)));
     assert_eq!(
-        explode.explosion_particle.particle_type,
-        ParticleType::Explosion
+        explode.explosion_particle.map(|particle| particle.particle_type),
+        Some(ParticleType::Explosion)
     );
     assert!(
-        matches!(&explode.explosion_sound, Sound::Custom { name, range: Some(16.0) } if name == "minecraft:boom")
+        matches!(&explode.explosion_sound, Some(Sound::Custom { name, range: Some(16.0) }) if name == "minecraft:boom")
     );
 }
 

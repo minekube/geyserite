@@ -8,7 +8,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::error::Result;
-use crate::packet::{read_enum, read_string, read_varint, write_string, write_varint};
+use crate::packet::{read_enum, read_string_max, read_varint, write_string, write_varint};
 use crate::registry::MinecraftPacket;
 
 /// The intention/next state after handshake
@@ -90,7 +90,7 @@ impl MinecraftPacket for ClientIntentionPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let protocol_version = read_varint(buf)?;
-        let hostname = read_string(buf)?;
+        let hostname = read_string_max(buf, 1024)?;
         let port = buf.try_get_u16()?;
         let intent = read_enum(buf, "handshake intent", HandshakeIntent::from_protocol)?;
         Ok(Self {

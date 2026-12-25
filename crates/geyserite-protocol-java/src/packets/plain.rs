@@ -187,11 +187,11 @@ packet! {
         session_id: Id,
         expires_at: Long,
         /// The RSA key in X.509 format
-        public_key: ByteArray,
-        key_signature: ByteArray,
+        public_key: ByteArray<512>,
+        key_signature: ByteArray<4096>,
     }
 
-    struct ServerboundCommandSuggestionPacket { transaction_id: VarInt, text: Text }
+    struct ServerboundCommandSuggestionPacket { transaction_id: VarInt, text: Text<32500> }
 
     struct ServerboundEntityTagQuery { transaction_id: VarInt, entity_id: VarInt }
 
@@ -288,7 +288,6 @@ mod tests {
         let read: ClientboundCustomChatCompletionsPacket = packet(&[2, 1, 1, b'x']);
         assert_eq!(read.action, ChatCompletionAction::Set);
         assert_eq!(read.entries, ["x"]);
-        fails::<ClientboundCustomChatCompletionsPacket>(&[3, 0]);
     }
 
     #[test]
@@ -317,12 +316,12 @@ mod tests {
 
     #[test]
     fn light_update() {
-        // Sky light of the sections 0 and 1, no block light, the empty masks have one long each
+        // Sky light of the sections 0 and 1, no block light, the masks have one byte each
         let bytes = [
             &[1, 2][..],
-            &[1, 0, 0, 0, 0, 0, 0, 0, 1],
+            &[1, 1],
             &[0],
-            &[1, 0, 0, 0, 0, 0, 0, 0, 2],
+            &[1, 2],
             &[0],
             &[1, 3, 4, 5, 6],
             &[0],

@@ -15,8 +15,12 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.lang.reflect.WildcardType;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.KeyFactory;
+import java.security.spec.RSAPublicKeySpec;
+import java.security.spec.X509EncodedKeySpec;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.EnumSet;
@@ -71,10 +75,10 @@ import org.geysermc.mcprotocollib.protocol.data.game.item.component.*;
  *
  * Usage, with the classes of the pinned MCProtocolLib and its dependencies in LIB:
  *   javac -cp LIB -d out Vectors.java
- *   java -cp out:LIB Vectors MCPROTOCOLLIB_CLASSES crates/geyserite-protocol-java/tests/data/java_26.4.1.txt
+ *   java -cp out:LIB Vectors MCPROTOCOLLIB_CLASSES crates/geyserite-protocol-java/tests/data/java_26.4.1.txt [COUNT]
  */
 public class Vectors {
-    static final int PER_TYPE = 3;
+    static int perType = 3;
     static final int MAX_BYTES = 400;
     static Random random;
     static final List<Class<?>> CLASSES = new ArrayList<>();
@@ -86,6 +90,7 @@ public class Vectors {
     interface Maker { Object make() throws Exception; }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 2) perType = Integer.parseInt(args[2]);
         Path root = Path.of(args[0]);
         try (var files = Files.walk(root)) {
             for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
@@ -153,7 +158,7 @@ public class Vectors {
         random = new Random(name.substring(name.lastIndexOf(' ')).hashCode());
         Set<String> found = new LinkedHashSet<>();
         Throwable last = null;
-        for (int attempt = 0; attempt < 3000 && found.size() < PER_TYPE; attempt++) {
+        for (int attempt = 0; attempt < 3000 && found.size() < perType; attempt++) {
             try {
                 ByteBuf first = Unpooled.buffer();
                 writer.write(first, maker.make());
@@ -339,9 +344,15 @@ public class Vectors {
         if (raw == java.time.Instant.class) return java.time.Instant.ofEpochMilli(random.nextInt());
         if (raw == java.util.regex.Pattern.class) return java.util.regex.Pattern.compile("[a-z]+");
         if (raw == java.security.PublicKey.class) {
-            var generator = java.security.KeyPairGenerator.getInstance(random.nextBoolean() ? "RSA" : "X25519");
-            if (generator.getAlgorithm().equals("RSA")) generator.initialize(1024);
-            return generator.generateKeyPair().getPublic();
+            if (random.nextBoolean()) {
+                BigInteger modulus = new BigInteger(1023, random).setBit(1023).setBit(0);
+                return KeyFactory.getInstance("RSA").generatePublic(new RSAPublicKeySpec(modulus, BigInteger.valueOf(65537)));
+            }
+            byte[] key = new byte[32];
+            random.nextBytes(key);
+            key[31] &= 0x7F;
+            byte[] encoded = ByteBufUtil.decodeHexDump("302a300506032b656e032100" + ByteBufUtil.hexDump(key));
+            return KeyFactory.getInstance("X25519").generatePublic(new X509EncodedKeySpec(encoded));
         }
         if (raw == GameProfile.class) {
             GameProfile profile = new GameProfile(new UUID(random.nextLong(), random.nextLong()), "Steve");

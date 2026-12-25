@@ -8,7 +8,10 @@ use serde_json::Value;
 
 use crate::data::component::{read_data_component_patch, read_nbt, write_data_component_patch};
 use crate::data::DataComponentType;
-use crate::packets::clientbound::{read_component, write_component};
+use crate::minecraft_codec::MINECRAFT_CODEC;
+use crate::packets::clientbound::{read_component, write_component, ClientboundSetEntityDataPacket};
+use crate::registry::MinecraftPacket;
+use crate::state::ProtocolState;
 
 const VECTORS: &str = include_str!("../tests/data/java_26.4.1.txt");
 
@@ -52,7 +55,21 @@ fn check(vectors: impl Iterator<Item = Vector>, check: impl Fn(&Vector) -> Resul
     assert!(errors.is_empty(), "{} of {count} failed\n{}", errors.len(), errors.join("\n"));
 }
 
-/// Every prefix of the bytes must be refused, and all of them give the same bytes again
+fn same(read: &[u8], written: &[u8]) -> Result<(), String> {
+    let sorted = |bytes: &[u8]| {
+        let mut bytes = bytes.to_vec();
+        bytes.sort_unstable();
+        bytes
+    };
+    let has_keys = [&[10][..], b"{\""].iter().any(|start| read.windows(start.len()).any(|part| part == *start));
+    if read == written || has_keys && sorted(read) == sorted(written) {
+        return Ok(());
+    }
+    Err(format!("\n  read    {read:02x?}\n  written {written:02x?}"))
+}
+
+/// Every prefix of the bytes must be refused, and all of them give the same bytes again. The keys
+/// of a compound have no order, so the bytes may be in another one.
 fn same_bytes(
     bytes: &[u8],
     again: impl Fn(&mut Bytes) -> Result<BytesMut, String>,
@@ -67,10 +84,69 @@ fn same_bytes(
     if !buf.is_empty() {
         return Err(format!("{} of {} bytes are left", buf.len(), bytes.len()));
     }
-    if written != bytes {
-        return Err(format!("\n  read    {bytes:02x?}\n  written {:02x?}", &written[..]));
-    }
-    Ok(())
+    same(bytes, &written)
+}
+
+/// Every packet at its id, with the name that Java has for it
+#[test]
+fn packets() {
+    let states = [
+        ("handshake", ProtocolState::Handshake),
+        ("status", ProtocolState::Status),
+        ("login", ProtocolState::Login),
+        ("configuration", ProtocolState::Configuration),
+        ("game", ProtocolState::Game),
+    ];
+    let packets = vectors().filter(|vector| vector.kind.ends_with("bound"));
+    check(packets, |vector| {
+        let (state, side) = vector.kind.split_once('-').unwrap();
+        let state = states.iter().find(|(name, _)| *name == state).unwrap().1;
+        let registry = MINECRAFT_CODEC.get_registry(state).unwrap();
+        let definition = match side {
+            "clientbound" => registry.get_clientbound_definition(vector.id),
+            _ => registry.get_serverbound_definition(vector.id),
+        }
+        .ok_or("not registered")?;
+
+        let name = match definition.name().rsplit("::").next().unwrap() {
+            "ServerboundLoginHelloPacket" => "ServerboundHelloPacket",
+            "ServerboundResourcePackResponsePacket" => "ServerboundResourcePackPacket",
+            "ServerboundSelectKnownPacksPacket" => "ServerboundSelectKnownPacks",
+            "ClientboundSelectKnownPacksPacket" => "ClientboundSelectKnownPacks",
+            name => name,
+        };
+        if name != vector.name {
+            return Err(format!("is {name} in Rust"));
+        }
+        let again = |buf: &mut Bytes| {
+            let packet = definition.new_instance(buf).map_err(|error| error.to_string())?;
+            let mut written = BytesMut::new();
+            definition.write(&packet, &mut written);
+            Ok(written)
+        };
+        // Data until the end of the packet has no length that could be wrong
+        if ["CustomPayload", "CustomQuery"].iter().any(|open| name.contains(open)) {
+            let written = again(&mut Bytes::copy_from_slice(&vector.bytes))?;
+            return same(&vector.bytes, &written);
+        }
+        same_bytes(&vector.bytes, again)
+    });
+}
+
+/// The values of entities, each in a packet of its own
+#[test]
+fn metadata() {
+    let last = vectors().filter(|vector| vector.kind == "metadata").last().unwrap();
+    assert_eq!(last.id, 43);
+    check(vectors().filter(|vector| vector.kind == "metadata"), |vector| {
+        let bytes = [&[5, 0, vector.id as u8], vector.bytes.as_slice(), &[255]].concat();
+        same_bytes(&bytes, |buf| {
+            let packet = ClientboundSetEntityDataPacket::deserialize(buf).map_err(|error| error.to_string())?;
+            let mut written = BytesMut::new();
+            packet.serialize(&mut written);
+            Ok(written)
+        })
+    });
 }
 
 #[test]

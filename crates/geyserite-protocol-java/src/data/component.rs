@@ -402,7 +402,7 @@ pub struct ProfileSkin {
 
 /// Equipment slot for equippable items
 ///
-/// Network IDs are NOT sequential — they match the Java protocol wire format.
+/// Network IDs are NOT sequential - they match the Java protocol wire format.
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/EquipmentSlot.java
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

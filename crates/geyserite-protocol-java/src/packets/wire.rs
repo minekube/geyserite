@@ -7,14 +7,15 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
 use super::clientbound::{
-    read_component, read_compound_tag, write_component, write_nullable_nbt, BlockPos,
-    MessageSignature,
+    read_component, read_compound_tag, read_lp_vec3, write_component, write_lp_vec3,
+    write_nullable_nbt, BlockPos, MessageSignature,
 };
 use crate::data::level::LightUpdateData;
 use crate::data::recipe::RecipeDisplayData;
+use crate::data::{BlockParticleInfo, Particle, Sound, SwingAnimation, WeightedList};
 use crate::error::Result;
 use crate::packet::{
-    read_bool, read_byte_array, read_list_max, read_nullable, read_string_max, read_uuid,
+    read_bool, read_byte_array_max, read_list_max, read_nullable, read_string_max, read_uuid,
     read_varint, write_bool, write_byte_array, write_list, write_nullable, write_string,
     write_uuid, write_varint,
 };
@@ -52,9 +53,11 @@ wire! {
     Long: i64, |buf: &mut Bytes| Ok(buf.try_get_i64()?), |buf: &mut BytesMut, value: &i64| buf.put_i64(*value);
     Float: f32, |buf: &mut Bytes| Ok(buf.try_get_f32()?), |buf: &mut BytesMut, value: &f32| buf.put_f32(*value);
     Double: f64, |buf: &mut Bytes| Ok(buf.try_get_f64()?), |buf: &mut BytesMut, value: &f64| buf.put_f64(*value);
+    /// Degrees, a full turn is 256
+    Angle: f32, |buf: &mut Bytes| Ok(f32::from(buf.try_get_i8()?) * 360.0 / 256.0), |buf: &mut BytesMut, value: &f32| buf.put_i8((value * 256.0 / 360.0) as i8);
+    LpVec3: (f64, f64, f64), read_lp_vec3, |buf, value: &(f64, f64, f64)| write_lp_vec3(buf, value.0, value.1, value.2);
     Bool: bool, read_bool, |buf, value: &bool| write_bool(buf, *value);
     Id: uuid::Uuid, read_uuid, |buf, value: &uuid::Uuid| write_uuid(buf, *value);
-    ByteArray: Vec<u8>, read_byte_array, |buf, value: &Vec<u8>| write_byte_array(buf, value);
     /// A text component as JSON
     Component: String, read_component, |buf, value: &String| write_component(buf, value);
     /// A compound tag, or a single zero byte if there is none
@@ -75,6 +78,21 @@ impl<const MAX: usize> Wire for Text<MAX> {
 
     fn write(buf: &mut BytesMut, value: &String) {
         write_string(buf, value);
+    }
+}
+
+/// At most `MAX` bytes
+pub struct ByteArray<const MAX: usize = { usize::MAX }>;
+
+impl<const MAX: usize> Wire for ByteArray<MAX> {
+    type Value = Vec<u8>;
+
+    fn read(buf: &mut Bytes) -> Result<Vec<u8>> {
+        read_byte_array_max(buf, MAX)
+    }
+
+    fn write(buf: &mut BytesMut, value: &Vec<u8>) {
+        write_byte_array(buf, value);
     }
 }
 
@@ -108,6 +126,21 @@ impl<T: Wire, const MAX: usize> Wire for List<T, MAX> {
     }
 }
 
+/// Values with a chance each
+pub struct Weighted<T>(std::marker::PhantomData<T>);
+
+impl<T: Wire> Wire for Weighted<T> {
+    type Value = WeightedList<T::Value>;
+
+    fn read(buf: &mut Bytes) -> Result<Self::Value> {
+        WeightedList::read(buf, T::read)
+    }
+
+    fn write(buf: &mut BytesMut, value: &Self::Value) {
+        value.write(buf, T::write);
+    }
+}
+
 /// Types that already know their own format
 macro_rules! own_format {
     ($($name:ident),*) => {$(
@@ -115,7 +148,7 @@ macro_rules! own_format {
             type Value = Self;
 
             fn read(buf: &mut Bytes) -> Result<Self> {
-                $name::read(buf)
+                Ok($name::read(buf)?)
             }
 
             fn write(buf: &mut BytesMut, value: &Self) {
@@ -126,10 +159,14 @@ macro_rules! own_format {
 }
 
 own_format!(
+    BlockParticleInfo,
     BlockPos,
     LightUpdateData,
     MessageSignature,
-    RecipeDisplayData
+    Particle,
+    RecipeDisplayData,
+    Sound,
+    SwingAnimation
 );
 
 /// A struct whose fields follow each other

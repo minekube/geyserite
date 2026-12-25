@@ -25,11 +25,7 @@ use crate::error::{JavaProtocolError, Result};
 use crate::packet::RawPacket;
 use crate::state::ProtocolState;
 
-/// Java Edition protocol version (26.2 = protocol 776)
-pub const PROTOCOL_VERSION: i32 = 776;
-
-/// Default Java Edition version string
-pub const VERSION_STRING: &str = "26.2";
+pub use crate::minecraft_codec::{MINECRAFT_VERSION as VERSION_STRING, PROTOCOL_VERSION};
 
 /// Cloneable handle for sending packets to the Java server.
 ///
