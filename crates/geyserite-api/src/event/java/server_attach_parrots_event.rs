@@ -45,4 +45,8 @@ impl ServerAttachParrotsEvent {
     }
 }
 
-impl Event for ServerAttachParrotsEvent {}
+impl Event for ServerAttachParrotsEvent {
+    fn is_cancelled(&self) -> bool {
+        self.spawn.is_cancelled()
+    }
+}

@@ -6,6 +6,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use geyserite_api::EventRegistrar;
 use parking_lot::RwLock;
 
 use super::{Extension, ExtensionDescription};
@@ -54,12 +55,14 @@ impl GeyserExtensionManager {
             .into_iter()
             .filter(|extension| {
                 let name = extension.description().name();
-                match extension.enable(events) {
+                let events = events.owned_by(extension.description().id());
+                match extension.enable(&events) {
                     Ok(()) => {
                         tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.success", &[name]));
                         true
                     }
                     Err(error) => {
+                        events.unregister_all();
                         let failed = GeyserLocale::get_locale_string_log_args("geyser.extensions.enable.failed", &[name]);
                         tracing::error!("{failed} {error:#}");
                         false
@@ -72,8 +75,9 @@ impl GeyserExtensionManager {
         tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.load.done", &[&count]));
     }
 
-    pub(crate) fn disable_extensions(&self) {
+    pub(crate) fn disable_extensions(&self, events: &GeyserEventBus) {
         for extension in self.extensions() {
+            events.owned_by(extension.description().id()).unregister_all();
             extension.disable();
             let name = extension.description().name();
             tracing::info!("{}", GeyserLocale::get_locale_string_log_args("geyser.extensions.disable.success", &[name]));
@@ -110,6 +114,7 @@ fn read_description(jar: &Path) -> Option<ExtensionDescription> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_api::{EventBus, GeyserPreInitializeEvent};
     use std::io::Write;
     use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -131,7 +136,8 @@ mod tests {
             &self.description
         }
 
-        fn enable(&self, _: &GeyserEventBus) -> anyhow::Result<()> {
+        fn enable(&self, events: &GeyserEventBus) -> anyhow::Result<()> {
+            events.subscribe(|_: &mut GeyserPreInitializeEvent| ());
             anyhow::ensure!(self.works, "broken");
             Ok(())
         }
@@ -149,12 +155,18 @@ mod tests {
         manager.register(good.clone());
         manager.register(Test::new("good", true));
         manager.register(bad.clone());
-        manager.init(&GeyserEventBus::new());
+        let events = GeyserEventBus::new();
+        manager.init(&events);
+        let owners = || -> Vec<String> {
+            events.subscribers::<GeyserPreInitializeEvent>().iter().map(|it| it.owner().to_owned()).collect()
+        };
+        assert_eq!(owners(), ["good"]);
 
         let ids: Vec<String> =
             manager.extensions().iter().map(|extension| extension.description().id().to_owned()).collect();
         assert_eq!(ids, ["good"]);
-        manager.disable_extensions();
+        manager.disable_extensions(&events);
+        assert!(owners().is_empty());
         assert!(good.disabled.load(Ordering::Relaxed) && !bad.disabled.load(Ordering::Relaxed));
     }
 

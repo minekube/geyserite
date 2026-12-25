@@ -71,4 +71,8 @@ impl ServerSpawnEntityEvent {
     }
 }
 
-impl Event for ServerSpawnEntityEvent {}
+impl Event for ServerSpawnEntityEvent {
+    fn is_cancelled(&self) -> bool {
+        self.spawn.is_cancelled()
+    }
+}
