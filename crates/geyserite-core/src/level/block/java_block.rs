@@ -1,6 +1,7 @@
 //! The blocks of Java Edition and the properties of their states
 //!
 //! Ported from: org/geysermc/geyser/level/block/type/Block.java
+//! Ported from: org/geysermc/geyser/item/type/BlockItem.java
 //! Ported from: org/geysermc/geyser/level/block/type/BlockState.java
 //! Ported from: org/geysermc/geyser/level/block/type/BannerBlock.java
 //! Ported from: org/geysermc/geyser/level/block/type/ChestBlock.java

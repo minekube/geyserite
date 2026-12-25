@@ -1,6 +1,7 @@
 //! Turns the displays that Java describes recipes with into ingredients and results for Bedrock
 //!
 //! Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java
+//! Ported from: org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
