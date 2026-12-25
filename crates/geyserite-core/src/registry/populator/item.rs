@@ -8,6 +8,8 @@
 //! Loads item mappings from JSON resources and creates the bidirectional
 //! Java <-> Bedrock item mapping tables.
 
+use crate::config::GameplayConfig;
+use crate::geyser::Geyser;
 use crate::registry::types::{
     BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping,
 };
@@ -22,7 +24,7 @@ use bedrock_protocol_rs::packet::{
 use indexmap::IndexMap;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const BEDROCK_V924: i32 = 924;
 const BEDROCK_V944: i32 = 944;
@@ -214,20 +216,9 @@ pub struct JavaItemEntry {
     #[serde(rename = "lastBlockRuntimeId")]
     #[serde(default)]
     pub last_block_runtime_id: i32,
-    /// Stack size (if non-standard)
-    #[serde(rename = "stackSize")]
+    /// Whether it is an item of a block
     #[serde(default)]
-    pub stack_size: Option<i32>,
-    /// Is this item block (if not set, determined by runtime IDs)
-    ///
-    /// Ported from: the mappings-generator datagen-rewrite (upstream commit 172a66e26) - the
-    /// key is genuinely snake_case `is_block` in items.json, matching every other field here.
-    /// (The previous `#[serde(rename = "isBlock")]` was a pre-existing bug: old items.json never
-    /// had this key under either casing, so this field silently always deserialized to `None`
-    /// and every item fell back to the runtime-ID heuristic below - the new items.json actually
-    /// populates it, so the rename had to be fixed for real data to come through.)
-    #[serde(default)]
-    pub is_block: Option<bool>,
+    pub is_block: bool,
     /// Whether this vanilla item places an entity. This is intentionally distinct from a
     /// block item: Java uses it to synthesize the Bedrock entity-placer component for custom
     /// item v2 overrides.
@@ -580,9 +571,6 @@ impl ItemMappingsBuilder {
     }
 
     /// Build item mappings from loaded data
-    ///
-    /// Uses items.json for proper Java->Bedrock mappings. Falls back to
-    /// identity mapping (same identifier) if items.json wasn't loaded.
     pub fn build(&self) -> ItemMappings {
         self.build_with_remaps(&[])
     }
@@ -594,115 +582,77 @@ impl ItemMappingsBuilder {
         let mut mappings = ItemMappings::new();
         let mut creative_items = self.creative_items.clone();
 
-        // If we have Java items loaded from items.json, use those
-        if !self.java_items.is_empty() {
-            // Ported from: Java's `ItemRegistryPopulator` assigning each mapping via
-            // `javaItem.javaId()` (upstream commit 172a66e26) rather than insertion order.
-            // items.json itself has no defined row order guarantee (the mappings-generator
-            // rewrite reordered it alphabetically), so java_id must come from this fixed,
-            // independently-sourced ordering instead of a counter over the loaded file's
-            // iteration order. See `item_id_order`'s module doc for provenance.
-            let canonical_order = super::item_id_order::JAVA_ITEM_ID_ORDER;
-            let canonical_index: HashMap<&str, i32> = canonical_order
-                .iter()
-                .enumerate()
-                .map(|(index, id)| (*id, index as i32))
-                .collect();
-            let mut next_unknown_id = canonical_order.len() as i32;
-            for (java_identifier, entry) in &self.java_items {
-                let java_id = match canonical_index.get(java_identifier.as_str()) {
-                    Some(&index) => index,
-                    None => {
-                        tracing::warn!(
-                            "Java item {java_identifier} is not in the canonical item ID order \
-                             (item_id_order.rs) - assigning a new trailing ID {next_unknown_id}. \
-                             Run tools/extract_item_ids.ts again."
-                        );
-                        let id = next_unknown_id;
-                        next_unknown_id += 1;
-                        id
-                    }
-                };
-                let mapped_entry = remaps
-                    .iter()
-                    .find_map(|(source, fallback)| {
-                        (*source == java_identifier.as_str())
-                            .then(|| self.java_items.get(*fallback))
-                            .flatten()
-                    })
-                    .unwrap_or(entry);
-                // Get Bedrock runtime ID from the bedrock_identifier
-                let bedrock_id = self
-                    .bedrock_name_to_id
-                    .get(&mapped_entry.bedrock_identifier)
-                    .copied()
-                    .unwrap_or(0); // Air as fallback
-
-                // Determine if this is a block item
-                let is_block = entry.is_block.unwrap_or(entry.first_block_runtime_id > 0);
-
-                // Get stack size - use entry value or calculate from identifier
-                let stack_size = entry
-                    .stack_size
-                    .unwrap_or_else(|| get_stack_size(java_identifier));
-
-                let (block, creative) = self.item_block(entry, mapped_entry);
-                if let (Some(block), Some(index)) = (block, creative) {
-                    creative_items[index].item.block_runtime_id = block;
+        let java_only = java_only_items(&Geyser::current_config().gameplay);
+        // Ported from: Java's `ItemRegistryPopulator` assigning each mapping via
+        // `javaItem.javaId()` (upstream commit 172a66e26) rather than insertion order.
+        // items.json itself has no defined row order guarantee (the mappings-generator
+        // rewrite reordered it alphabetically), so java_id must come from this fixed,
+        // independently-sourced ordering instead of a counter over the loaded file's
+        // iteration order. See `item_id_order`'s module doc for provenance.
+        let canonical_order = super::item_id_order::JAVA_ITEM_ID_ORDER;
+        let canonical_index: HashMap<&str, i32> = canonical_order
+            .iter()
+            .enumerate()
+            .map(|(index, id)| (*id, index as i32))
+            .collect();
+        let mut next_unknown_id = canonical_order.len() as i32;
+        for (java_identifier, entry) in &self.java_items {
+            let java_id = match canonical_index.get(java_identifier.as_str()) {
+                Some(&index) => index,
+                None => {
+                    tracing::warn!(
+                        "Java item {java_identifier} is not in the canonical item ID order \
+                         (item_id_order.rs) - assigning a new trailing ID {next_unknown_id}. \
+                         Run tools/extract_item_ids.ts again."
+                    );
+                    let id = next_unknown_id;
+                    next_unknown_id += 1;
+                    id
                 }
+            };
+            let mapped_entry = remaps
+                .iter()
+                .find_map(|(source, fallback)| {
+                    (*source == java_identifier.as_str())
+                        .then(|| self.java_items.get(*fallback))
+                        .flatten()
+                })
+                .unwrap_or(entry);
+            // Get Bedrock runtime ID from the bedrock_identifier
+            let bedrock_id = self
+                .bedrock_name_to_id
+                .get(&mapped_entry.bedrock_identifier)
+                .copied()
+                .unwrap_or_else(|| {
+                    tracing::error!("There is no Bedrock item {}", mapped_entry.bedrock_identifier);
+                    0
+                });
 
-                let mapping = ItemMapping {
-                    java_id,
-                    bedrock_block_runtime_id: block,
-                    bedrock_runtime_id: bedrock_id,
-                    bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
-                    java_identifier: java_identifier.clone(),
-                    stack_size,
-                    is_block,
-                    is_entity_placer: entry.is_entity_placer,
-                    default_block_state_id: entry.first_block_runtime_id,
-                    bedrock_data: mapped_entry.bedrock_data,
-                };
-
-                mappings.add(mapping);
+            let (block, creative) = self.item_block(entry, mapped_entry);
+            if let (Some(block), Some(index)) = (block, creative) {
+                creative_items[index].item.block_runtime_id = block;
             }
 
-            tracing::debug!(
-                "Built {} item mappings from items.json",
-                self.java_items.len()
-            );
-        } else {
-            // Fallback to common items list
-            for (java_id, java_identifier) in COMMON_JAVA_ITEMS.iter().enumerate() {
-                let bedrock_id = self
-                    .bedrock_name_to_id
-                    .get(*java_identifier)
-                    .copied()
-                    .unwrap_or(0); // Air as fallback
+            let mapping = ItemMapping {
+                java_id,
+                bedrock_block_runtime_id: block,
+                bedrock_runtime_id: bedrock_id,
+                bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
+                java_identifier: java_identifier.clone(),
+                java_only: java_only.contains(&java_identifier.as_str()),
+                is_block: entry.is_block,
+                is_entity_placer: entry.is_entity_placer,
+                default_block_state_id: entry.first_block_runtime_id,
+                bedrock_data: mapped_entry.bedrock_data,
+            };
 
-                let mapping = ItemMapping {
-                    java_id: java_id as i32,
-                    bedrock_runtime_id: bedrock_id,
-                    bedrock_identifier: java_identifier.to_string(),
-                    java_identifier: java_identifier.to_string(),
-                    stack_size: get_stack_size(java_identifier),
-                    is_block: is_block_item(java_identifier),
-                    is_entity_placer: false,
-                    bedrock_block_runtime_id: None,
-                    default_block_state_id: 0,
-                    // Fallback list has no source JSON entry to read a data value from;
-                    // matches Java's default of 0 for items without an explicit bedrock_data.
-                    bedrock_data: 0,
-                };
-
-                mappings.add(mapping);
-            }
-
-            tracing::debug!(
-                "Built {} item mappings from fallback list",
-                COMMON_JAVA_ITEMS.len()
-            );
+            mappings.add(mapping);
         }
+
+        tracing::debug!(
+            "Built {} item mappings from items.json",
+            self.java_items.len()
+        );
 
         mappings.set_bedrock_definitions(self.bedrock_name_to_id.clone());
         mappings.set_creative_content(
@@ -725,307 +675,24 @@ impl Default for ItemMappingsBuilder {
     }
 }
 
-/// Get stack size for an item
+/// The items Bedrock has nothing like
 ///
-/// This is only used as a fallback when `items.json` has no explicit `stackSize` entry, so it's
-/// a coarse heuristic, not an authoritative per-item table.
-///
-/// Note: `ItemMapping.stack_size` (which this feeds) is currently unread elsewhere in this
-/// codebase - Bedrock-visible stacking behavior goes through `GeyserItemStack::max_stack_size`
-/// instead, which reads the `minecraft:max_stack_size` Java data component directly (see
-/// `inventory/item_stack.rs`). This function is kept accurate anyway since it's still real,
-/// user-visible Java-side item metadata.
-fn get_stack_size(identifier: &str) -> i32 {
-    match identifier {
-        // Explicit exact overrides (checked before the substring-based heuristics below, since
-        // e.g. "minecraft:armor_stand" would otherwise false-positive-match the "armor" substring
-        // arm and get an incorrect stack size of 1).
-        //
-        // Ported from: upstream commit bf93cc308a8b3da35c26d895839723e94bed72da ("Change cakes,
-        // armor stand stack size to match JE, make fireworks rocket boosting server controlled.
-        // (#5673)"): cake and armor_stand's Java Edition stack sizes (1 and 16) differ from
-        // Bedrock's built-in defaults - see the "Known gap" module doc comment in
-        // `item/type/firework_rocket_item.rs` for the still-unported Bedrock-side (data-driven
-        // item definition) half of that commit, which is what actually changes what the Bedrock
-        // client displays/enforces.
-        "minecraft:cake" => 1,
-        "minecraft:armor_stand" => 16,
-
-        // Unstackable items
-        s if s.contains("sword")
-            || s.contains("axe")
-            || s.contains("pickaxe")
-            || s.contains("shovel")
-            || s.contains("hoe") =>
-        {
-            1
+/// Ported from: `javaOnlyItems` in `ItemRegistryPopulator.populate`
+fn java_only_items(config: &GameplayConfig) -> Vec<&'static str> {
+    let mut items = vec![
+        "minecraft:spectral_arrow",
+        "minecraft:tipped_arrow",
+        "minecraft:knowledge_book",
+        "minecraft:debug_stick",
+    ];
+    if !config.enable_custom_content {
+        items.push("minecraft:furnace_minecart");
+        if !config.enable_integrated_pack {
+            items.extend(["minecraft:test_block", "minecraft:test_instance_block"]);
         }
-        s if s.contains("armor")
-            || s.contains("helmet")
-            || s.contains("chestplate")
-            || s.contains("leggings")
-            || s.contains("boots") =>
-        {
-            1
-        }
-        "minecraft:bow" | "minecraft:crossbow" | "minecraft:trident" => 1,
-        "minecraft:shield" | "minecraft:elytra" => 1,
-        "minecraft:fishing_rod" | "minecraft:carrot_on_a_stick" => 1,
-        "minecraft:shears" | "minecraft:flint_and_steel" => 1,
-
-        // Stack to 16
-        s if s.contains("egg") && !s.contains("spawn") => 16,
-        "minecraft:snowball" | "minecraft:ender_pearl" => 16,
-        "minecraft:bucket" | "minecraft:water_bucket" | "minecraft:lava_bucket" => 1,
-
-        // Default stack size (also correct for minecraft:firework_rocket, which JE already
-        // stacks to 64 - only its Bedrock-side data-driven registration is unported, see above)
-        _ => 64,
     }
+    items
 }
-
-/// Check if an item is a block item
-fn is_block_item(identifier: &str) -> bool {
-    // Common block items - this is a simplified check
-    // A full implementation would check against block registry
-    matches!(identifier,
-        s if s.contains("stone") || s.contains("dirt") || s.contains("grass")
-            || s.contains("sand") || s.contains("gravel") || s.contains("log")
-            || s.contains("planks") || s.contains("leaves") || s.contains("glass")
-            || s.contains("brick") || s.contains("wool") || s.contains("concrete")
-            || s.contains("terracotta") || s.contains("ore") || s.contains("block")
-    )
-}
-
-/// Common Java items fallback list
-///
-/// This is only used if items.json cannot be loaded. The primary path
-/// loads all items from resources/mappings/items.json which maps Java
-/// identifiers to Bedrock equivalents.
-static COMMON_JAVA_ITEMS: &[&str] = &[
-    "minecraft:air",
-    "minecraft:stone",
-    "minecraft:granite",
-    "minecraft:polished_granite",
-    "minecraft:diorite",
-    "minecraft:polished_diorite",
-    "minecraft:andesite",
-    "minecraft:polished_andesite",
-    "minecraft:grass_block",
-    "minecraft:dirt",
-    "minecraft:coarse_dirt",
-    "minecraft:podzol",
-    "minecraft:cobblestone",
-    "minecraft:oak_planks",
-    "minecraft:spruce_planks",
-    "minecraft:birch_planks",
-    "minecraft:jungle_planks",
-    "minecraft:acacia_planks",
-    "minecraft:dark_oak_planks",
-    "minecraft:oak_log",
-    "minecraft:spruce_log",
-    "minecraft:birch_log",
-    "minecraft:jungle_log",
-    "minecraft:acacia_log",
-    "minecraft:dark_oak_log",
-    "minecraft:oak_leaves",
-    "minecraft:spruce_leaves",
-    "minecraft:birch_leaves",
-    "minecraft:jungle_leaves",
-    "minecraft:acacia_leaves",
-    "minecraft:dark_oak_leaves",
-    "minecraft:glass",
-    "minecraft:sand",
-    "minecraft:red_sand",
-    "minecraft:gravel",
-    "minecraft:gold_ore",
-    "minecraft:iron_ore",
-    "minecraft:coal_ore",
-    "minecraft:diamond_ore",
-    "minecraft:redstone_ore",
-    "minecraft:lapis_ore",
-    "minecraft:emerald_ore",
-    "minecraft:gold_block",
-    "minecraft:iron_block",
-    "minecraft:coal_block",
-    "minecraft:diamond_block",
-    "minecraft:redstone_block",
-    "minecraft:lapis_block",
-    "minecraft:emerald_block",
-    "minecraft:netherite_block",
-    "minecraft:crafting_table",
-    "minecraft:furnace",
-    "minecraft:chest",
-    "minecraft:ender_chest",
-    "minecraft:anvil",
-    "minecraft:enchanting_table",
-    "minecraft:brewing_stand",
-    "minecraft:beacon",
-    "minecraft:torch",
-    "minecraft:lantern",
-    "minecraft:ladder",
-    "minecraft:rail",
-    "minecraft:powered_rail",
-    "minecraft:detector_rail",
-    "minecraft:activator_rail",
-    "minecraft:tnt",
-    "minecraft:obsidian",
-    "minecraft:crying_obsidian",
-    "minecraft:bedrock",
-    "minecraft:netherrack",
-    "minecraft:soul_sand",
-    "minecraft:soul_soil",
-    "minecraft:glowstone",
-    "minecraft:end_stone",
-    "minecraft:dragon_egg",
-    // Tools
-    "minecraft:wooden_sword",
-    "minecraft:stone_sword",
-    "minecraft:iron_sword",
-    "minecraft:golden_sword",
-    "minecraft:diamond_sword",
-    "minecraft:netherite_sword",
-    "minecraft:wooden_pickaxe",
-    "minecraft:stone_pickaxe",
-    "minecraft:iron_pickaxe",
-    "minecraft:golden_pickaxe",
-    "minecraft:diamond_pickaxe",
-    "minecraft:netherite_pickaxe",
-    "minecraft:wooden_axe",
-    "minecraft:stone_axe",
-    "minecraft:iron_axe",
-    "minecraft:golden_axe",
-    "minecraft:diamond_axe",
-    "minecraft:netherite_axe",
-    "minecraft:wooden_shovel",
-    "minecraft:stone_shovel",
-    "minecraft:iron_shovel",
-    "minecraft:golden_shovel",
-    "minecraft:diamond_shovel",
-    "minecraft:netherite_shovel",
-    "minecraft:wooden_hoe",
-    "minecraft:stone_hoe",
-    "minecraft:iron_hoe",
-    "minecraft:golden_hoe",
-    "minecraft:diamond_hoe",
-    "minecraft:netherite_hoe",
-    "minecraft:bow",
-    "minecraft:crossbow",
-    "minecraft:arrow",
-    "minecraft:spectral_arrow",
-    "minecraft:shield",
-    "minecraft:trident",
-    "minecraft:fishing_rod",
-    "minecraft:flint_and_steel",
-    "minecraft:shears",
-    // Armor
-    "minecraft:leather_helmet",
-    "minecraft:leather_chestplate",
-    "minecraft:leather_leggings",
-    "minecraft:leather_boots",
-    "minecraft:chainmail_helmet",
-    "minecraft:chainmail_chestplate",
-    "minecraft:chainmail_leggings",
-    "minecraft:chainmail_boots",
-    "minecraft:iron_helmet",
-    "minecraft:iron_chestplate",
-    "minecraft:iron_leggings",
-    "minecraft:iron_boots",
-    "minecraft:golden_helmet",
-    "minecraft:golden_chestplate",
-    "minecraft:golden_leggings",
-    "minecraft:golden_boots",
-    "minecraft:diamond_helmet",
-    "minecraft:diamond_chestplate",
-    "minecraft:diamond_leggings",
-    "minecraft:diamond_boots",
-    "minecraft:netherite_helmet",
-    "minecraft:netherite_chestplate",
-    "minecraft:netherite_leggings",
-    "minecraft:netherite_boots",
-    "minecraft:elytra",
-    // Food
-    "minecraft:apple",
-    "minecraft:golden_apple",
-    "minecraft:enchanted_golden_apple",
-    "minecraft:bread",
-    "minecraft:porkchop",
-    "minecraft:cooked_porkchop",
-    "minecraft:beef",
-    "minecraft:cooked_beef",
-    "minecraft:chicken",
-    "minecraft:cooked_chicken",
-    "minecraft:mutton",
-    "minecraft:cooked_mutton",
-    "minecraft:rabbit",
-    "minecraft:cooked_rabbit",
-    "minecraft:cod",
-    "minecraft:cooked_cod",
-    "minecraft:salmon",
-    "minecraft:cooked_salmon",
-    "minecraft:carrot",
-    "minecraft:golden_carrot",
-    "minecraft:potato",
-    "minecraft:baked_potato",
-    "minecraft:beetroot",
-    "minecraft:melon_slice",
-    "minecraft:pumpkin_pie",
-    "minecraft:cookie",
-    "minecraft:cake",
-    // Materials
-    "minecraft:coal",
-    "minecraft:charcoal",
-    "minecraft:diamond",
-    "minecraft:emerald",
-    "minecraft:gold_ingot",
-    "minecraft:iron_ingot",
-    "minecraft:netherite_ingot",
-    "minecraft:netherite_scrap",
-    "minecraft:copper_ingot",
-    "minecraft:raw_iron",
-    "minecraft:raw_gold",
-    "minecraft:raw_copper",
-    "minecraft:lapis_lazuli",
-    "minecraft:redstone",
-    "minecraft:glowstone_dust",
-    "minecraft:flint",
-    "minecraft:stick",
-    "minecraft:bone",
-    "minecraft:bone_meal",
-    "minecraft:string",
-    "minecraft:leather",
-    "minecraft:feather",
-    "minecraft:paper",
-    "minecraft:book",
-    "minecraft:slime_ball",
-    "minecraft:ender_pearl",
-    "minecraft:blaze_rod",
-    "minecraft:blaze_powder",
-    "minecraft:nether_star",
-    "minecraft:ghast_tear",
-    "minecraft:gunpowder",
-    // Buckets
-    "minecraft:bucket",
-    "minecraft:water_bucket",
-    "minecraft:lava_bucket",
-    "minecraft:milk_bucket",
-    // Misc
-    "minecraft:egg",
-    "minecraft:snowball",
-    "minecraft:experience_bottle",
-    "minecraft:firework_rocket",
-    "minecraft:compass",
-    "minecraft:clock",
-    "minecraft:map",
-    "minecraft:filled_map",
-    "minecraft:name_tag",
-    "minecraft:lead",
-    "minecraft:saddle",
-    "minecraft:totem_of_undying",
-];
-
-// Static storage for item definitions
-use std::sync::OnceLock;
 
 /// Pre-loaded Bedrock item definitions per palette, for `ItemComponentPacket`.
 static BEDROCK_ITEM_DEFINITIONS: OnceLock<Vec<(i32, Vec<BedrockItemState>)>> = OnceLock::new();
@@ -1303,33 +970,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_stack_sizes() {
-        assert_eq!(get_stack_size("minecraft:diamond_sword"), 1);
-        assert_eq!(get_stack_size("minecraft:stone"), 64);
-        assert_eq!(get_stack_size("minecraft:egg"), 16);
-        assert_eq!(get_stack_size("minecraft:bucket"), 1);
-    }
+    fn items_without_a_counterpart_depend_on_the_config() {
+        let count = |custom_content, integrated_pack| {
+            java_only_items(&GameplayConfig {
+                enable_custom_content: custom_content,
+                enable_integrated_pack: integrated_pack,
+                ..Default::default()
+            })
+            .len()
+        };
+        assert_eq!((count(true, true), count(false, true), count(false, false)), (4, 5, 7));
 
-    /// Regression test for upstream commit bf93cc308a8b3da35c26d895839723e94bed72da: cake and
-    /// armor_stand's Java Edition stack sizes are 1 and 16. Before the explicit override,
-    /// "minecraft:armor_stand" false-positive-matched the `contains("armor")` unstackable-item
-    /// heuristic and incorrectly returned 1 instead of 16.
-    #[test]
-    fn test_stack_size_overrides_from_bf93cc308() {
-        assert_eq!(get_stack_size("minecraft:cake"), 1);
-        assert_eq!(get_stack_size("minecraft:armor_stand"), 16);
-        assert_eq!(get_stack_size("minecraft:firework_rocket"), 64);
-        // Actual armor pieces must remain unstackable - only the exact "armor_stand" id is
-        // special-cased above.
-        assert_eq!(get_stack_size("minecraft:diamond_chestplate"), 1);
-        assert_eq!(get_stack_size("minecraft:iron_helmet"), 1);
-    }
-
-    #[test]
-    fn test_is_block_item() {
-        assert!(is_block_item("minecraft:stone"));
-        assert!(is_block_item("minecraft:dirt"));
-        assert!(!is_block_item("minecraft:diamond_sword"));
+        let mappings = populate_item_mappings().unwrap();
+        let java_only = |name| mappings.get_by_identifier(name).unwrap().java_only;
+        assert!(java_only("minecraft:tipped_arrow") && !java_only("minecraft:furnace_minecart"));
     }
 
     #[test]

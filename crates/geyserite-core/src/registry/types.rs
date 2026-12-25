@@ -35,8 +35,10 @@ pub struct ItemMapping {
     pub bedrock_identifier: String,
     /// Java item identifier
     pub java_identifier: String,
-    /// Stack size
-    pub stack_size: i32,
+    /// Bedrock has nothing like it, so its name has to be sent
+    ///
+    /// Ported from: `ItemMappings.getJavaOnlyItems()`
+    pub java_only: bool,
     /// Whether this is a block item
     pub is_block: bool,
     /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).

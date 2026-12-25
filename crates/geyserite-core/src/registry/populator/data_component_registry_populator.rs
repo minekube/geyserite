@@ -236,17 +236,7 @@ pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
 /// Every loaded `(item identifier, resolvable components)` entry - i.e. every item that actually
 /// has resolvable default components at all.
 ///
-/// Used by [`crate::session::cache::component_cache::ComponentCache::resolve_components`] instead
-/// of iterating `Registries.JAVA_ITEMS` the way Java's `ComponentCache.resolveComponents()` does
-/// (`for (Item item : Registries.JAVA_ITEMS.get())`, skipping items with
-/// `resolvableComponents().isEmpty()`): this port's `crate::item::items` registry only holds
-/// `Item` instances for a small subset of items that need custom Rust translation behavior (e.g.
-/// `ArmorItem`, `PotionItem`) - not one per real Minecraft item the way Java's `Item` class does -
-/// so most items with resolvable components (e.g. `minecraft:diamond`, `minecraft:wooden_spear`,
-/// every music disc) have no corresponding `crate::item::items` entry to iterate at all. Iterating
-/// this loader's own loaded map directly is equivalent to Java's loop *after* its
-/// `resolvableComponents().isEmpty()` skip - the only items Java's loop does anything for - and
-/// doesn't depend on this port separately having registered every vanilla item as an `Item`.
+/// Items without any are not in here, which Java's loop over all items skips
 pub fn resolvable_component_entries()
 -> impl Iterator<Item = (&'static str, &'static [ResolvableComponent])> {
     RESOLVABLE_COMPONENTS

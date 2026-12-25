@@ -33,12 +33,7 @@ use crate::session::cache::RegistryCache;
 /// Resolved default data components for vanilla items, keyed by Java identifier (e.g.
 /// `"minecraft:redstone"`).
 ///
-/// Ported from: `org/geysermc/geyser/session/cache/ComponentCache.java`. Java keys its
-/// `Reference2ObjectMap<Item, DataComponents>` by `Item` object identity; this port keys by
-/// Java identifier string instead, since [`crate::item::items::all_items`] hands out fresh
-/// `Arc<Item>` clones rather than a stable object identity to key a map by, and the identifier is
-/// already the natural join key `resolvable_components_for_item` uses (see that function's doc
-/// comment for why identifier rather than `java_id()`).
+/// Ported from: `org/geysermc/geyser/session/cache/ComponentCache.java`
 #[derive(Debug, Default)]
 pub struct ComponentCache {
     resolved: HashMap<String, HashMap<String, ResolvedComponentValue>>,
@@ -58,9 +53,8 @@ impl ComponentCache {
     /// Resolves every vanilla item's resolvable default components against `registries`.
     ///
     /// Ported from: `ComponentCache.resolveComponents()`. Called once the session finishes the
-    /// configuration phase (see this module's doc comment for the real call site). Iterates
-    /// [`resolvable_component_entries`] rather than `crate::item::all_items()` - see that
-    /// function's doc comment for why.
+    /// configuration phase (see this module's doc comment for the real call site). It only
+    /// has to look at the items that have such components.
     pub fn resolve_components(&mut self, registries: &RegistryCache) {
         self.resolved.clear();
         self.resolved_data_components.clear();
