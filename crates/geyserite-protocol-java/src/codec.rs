@@ -324,6 +324,35 @@ mod tests {
         assert_eq!((decoded.id, decoded.data), (packet.id, packet.data));
     }
 
+    /// The same with openssl again, but every direction has its own key and IV
+    #[test]
+    fn directions_have_their_own_keys() {
+        const SENT: [u8; 41] = [
+            0x2f, 0x4b, 0x3c, 0x38, 0xab, 0x06, 0x67, 0xbf, 0xba, 0x27, 0x8a, 0x05, 0x05, 0xc4,
+            0xe8, 0x51, 0x81, 0x4e, 0xef, 0xc1, 0x13, 0x28, 0x1e, 0x45, 0xc7, 0x58, 0xa9, 0x1b,
+            0x12, 0x61, 0x7d, 0x67, 0x37, 0x1e, 0x10, 0x6f, 0xe2, 0xf2, 0xb0, 0x57, 0xfb,
+        ];
+        const RECEIVED: [u8; 41] = [
+            0x6e, 0xe7, 0x24, 0x53, 0x5b, 0xa2, 0x32, 0x7f, 0xd7, 0x14, 0x50, 0x2d, 0xfc, 0x46,
+            0x51, 0x7c, 0x8a, 0x05, 0x76, 0xa6, 0xb2, 0xd8, 0xb7, 0xaf, 0xdc, 0xed, 0xbf, 0xe8,
+            0xde, 0xc7, 0x03, 0xe3, 0x40, 0xe0, 0x18, 0x55, 0xde, 0xbc, 0x00, 0xe6, 0x70,
+        ];
+        let packet = RawPacket::new(0, Bytes::from_iter(1..40));
+        let encryption = Encryption {
+            in_key: *b"in key, 16 bytes",
+            out_key: *b"out key of 16 by",
+            in_iv: *b"in iv,  16 bytes",
+            out_iv: *b"out iv, 16 bytes",
+        };
+        let mut codec = PacketCodec::new();
+        codec.apply(&ConnectionSettings { encryption: Some(encryption), compression: None });
+        assert_eq!(codec.encode(&packet).unwrap(), &SENT[..]);
+        let mut data = BytesMut::from(&RECEIVED[..]);
+        codec.decrypt_in_place(&mut data);
+        let decoded = codec.decode(&mut data).unwrap().unwrap();
+        assert_eq!((decoded.id, decoded.data), (packet.id, packet.data));
+    }
+
     #[test]
     fn compression_round_trips_a_packet() {
         let mut codec = PacketCodec::new();

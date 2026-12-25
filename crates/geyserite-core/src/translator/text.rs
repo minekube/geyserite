@@ -177,6 +177,10 @@ pub fn is_java_blank(text: &str) -> bool {
     text.chars().all(is_java_space)
 }
 
+/// When the wrapped text is this long, the rest of it isn't shown. This limit is ours: the lines get
+/// their formats again, so with a small width they can take far more memory than the text.
+const MAX_WRAPPED_LENGTH: usize = 1 << 20;
+
 /// Breaks the lines of a text in Bedrock's legacy format where Java would, `width` is in pixels.
 ///
 /// Ported from: `MessageTranslator.wrapLines(String, int)`
@@ -184,17 +188,32 @@ pub fn wrap_lines(text: &str, width: i32) -> String {
     if text.is_empty() {
         return String::new();
     }
-    let mut lines = Vec::new();
+    let mut lines = String::new();
     // Bedrock only keeps colors across new lines, so every line gets the formats that are active
     let mut formatting = String::new();
     for line in text.split('\n') {
+        if lines.len() >= MAX_WRAPPED_LENGTH {
+            break;
+        }
         formatting = wrap_line(formatting, line, width, &mut lines);
     }
-    lines.join("\n")
+    lines
+}
+
+/// Adds a format to the active ones. Java adds it again if it is active already, which looks the same.
+/// No client knows a format that isn't ASCII, so these aren't repeated in the next lines.
+fn add_format(formatting: &mut String, code: char) {
+    if code.is_ascii() {
+        let format = String::from_iter([COLOR_ESCAPE, code]);
+        if let Some(position) = formatting.find(&format) {
+            formatting.replace_range(position..position + format.len(), "");
+        }
+        formatting.push_str(&format);
+    }
 }
 
 /// Returns the formats that are active at the end of the line
-fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut Vec<String>) -> String {
+fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> String {
     let mut formatting = prefix.clone();
     let mut bold = prefix.contains(chat_color::BOLD);
     let mut start = 0;
@@ -215,7 +234,7 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut Vec<String>
                     bold = false;
                 }
                 if code != 'r' {
-                    formatting.extend([COLOR_ESCAPE, code]);
+                    add_format(&mut formatting, code);
                     bold |= code == 'l';
                 }
                 continue;
@@ -240,6 +259,9 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut Vec<String>
                     start = position;
                 }
             }
+            if lines.len() >= MAX_WRAPPED_LENGTH {
+                return formatting;
+            }
             prefix = formatting.clone();
             line_width = 0;
             position = start;
@@ -252,7 +274,11 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut Vec<String>
     formatting
 }
 
-fn add_line(mut line: String, lines: &mut Vec<String>) {
+fn add_line(line: String, lines: &mut String) {
+    if !lines.is_empty() {
+        lines.push('\n');
+    }
+    lines.push_str(&line);
     // Bedrock drops lines without a text, so they need something to show
     let mut chars = line.chars();
     let has_text = loop {
@@ -263,9 +289,8 @@ fn add_line(mut line: String, lines: &mut Vec<String>) {
         }
     };
     if !has_text {
-        line.push('\u{a0}');
+        lines.push('\u{a0}');
     }
-    lines.push(line);
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -988,6 +1013,22 @@ mod tests {
         ] {
             assert_eq!(wrap_lines(text, width), expected, "{text} with {width}");
         }
+    }
+
+    #[test]
+    fn wrapped_lines_do_not_fill_the_memory() {
+        // What follows a letter belongs to its line, although only the next one shows it
+        let lines = |line: &str| format!("{}§la", format!("{line}\n").repeat(7999));
+        assert_eq!(wrap_lines(&"§la".repeat(8000), 1), lines("§la§l"));
+        // What was active last stays the last one
+        assert_eq!(wrap_lines("§g§h§gab", 1), "§g§h§ga\n§h§gb");
+
+        let long = wrap_lines(&"§c§l§oa".repeat(100_000), 1);
+        assert!(long.len() < MAX_WRAPPED_LENGTH + 100, "{}", long.len());
+        let unknown = (0..20_000).filter_map(|code| char::from_u32(0x4e00 + code)).flat_map(|code| ['§', code, 'a']);
+        let unknown = wrap_lines(&unknown.collect::<String>(), 1);
+        assert!(unknown.ends_with("\na§鰟\na"), "{}", unknown.len());
+        assert!(wrap_lines(&"\n".repeat(2_000_000), 1).len() < MAX_WRAPPED_LENGTH + 100);
     }
 
     #[test]
