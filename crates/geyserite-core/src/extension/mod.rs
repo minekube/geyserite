@@ -7,6 +7,7 @@
 pub mod command;
 pub mod description;
 mod geyser_extension_manager;
+mod load_order;
 
 pub use description::{Dependency, ExtensionDescription, InvalidDescriptionError, LoadOrder};
 pub use geyser_extension_manager::GeyserExtensionManager;

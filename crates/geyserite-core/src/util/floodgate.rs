@@ -1,8 +1,13 @@
 //! Floodgate hostname authentication payloads for Java backends.
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSessionAdapter.java
+//! Ported from: org/geysermc/floodgate/crypto/AesCipher.java
+//! Ported from: org/geysermc/floodgate/crypto/AesKeyProducer.java
+//! Ported from: org/geysermc/floodgate/crypto/Base64Topping.java
+//! Ported from: org/geysermc/floodgate/crypto/FloodgateCipher.java
+//! Ported from: org/geysermc/floodgate/util/BedrockData.java
+//! Ported from: org/geysermc/floodgate/util/InvalidFormatException.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
-//! Cipher/data references: common/src/main/java/org/geysermc/floodgate/{crypto,util}/
 
 use aes::{Aes192, Aes256};
 use aes_gcm::{
@@ -64,16 +69,17 @@ impl FloodgateCipher {
         plaintext: &[u8],
         nonce: [u8; 12],
     ) -> Result<String, FloodgateError> {
+        let iv = Nonce::from(nonce);
         let ciphertext = match &self.key {
             FloodgateKey::Aes128(key) => Aes128Gcm::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .encrypt(Nonce::from_slice(&nonce), plaintext),
+                .encrypt(&iv, plaintext),
             FloodgateKey::Aes192(key) => AesGcm::<Aes192, U12>::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .encrypt(Nonce::from_slice(&nonce), plaintext),
+                .encrypt(&iv, plaintext),
             FloodgateKey::Aes256(key) => AesGcm::<Aes256, U12>::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .encrypt(Nonce::from_slice(&nonce), plaintext),
+                .encrypt(&iv, plaintext),
         }
         .map_err(|_| FloodgateError::Encryption)?;
 
@@ -93,18 +99,18 @@ impl FloodgateCipher {
         let ciphertext = STANDARD
             .decode(ciphertext)
             .map_err(|_| FloodgateError::Encryption)?;
-        let nonce: [u8; 12] = nonce.try_into().map_err(|_| FloodgateError::Encryption)?;
+        let nonce = Nonce::try_from(nonce.as_slice()).map_err(|_| FloodgateError::Encryption)?;
 
         match &self.key {
             FloodgateKey::Aes128(key) => Aes128Gcm::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref()),
+                .decrypt(&nonce, ciphertext.as_ref()),
             FloodgateKey::Aes192(key) => AesGcm::<Aes192, U12>::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref()),
+                .decrypt(&nonce, ciphertext.as_ref()),
             FloodgateKey::Aes256(key) => AesGcm::<Aes256, U12>::new_from_slice(key)
                 .map_err(|_| FloodgateError::InvalidKey)?
-                .decrypt(Nonce::from_slice(&nonce), ciphertext.as_ref()),
+                .decrypt(&nonce, ciphertext.as_ref()),
         }
         .map_err(|_| FloodgateError::Encryption)
     }
@@ -182,11 +188,14 @@ mod tests {
         // the overlay-backed cross-implementation test run during this change. Runtime nonces
         // remain OsRng-generated; this fixed nonce is only a wire-contract vector.
         const GATE_AES128_VECTOR: &str = "^Floodgate^>AQEBAQEBAQEBAQEB!3vAoSnJ8p6WElKFFj/Fb9P3jo53Vr1j4BjZFIK4hERrZ39cbSLZ5wN5rw2az2RtQD+/HY0xhrYbFl/PjSmAvSCvYvaJ8P98emo4=";
-        for key in [[0x24; 16].as_slice(), [0x24; 24].as_slice(), [0x24; 32].as_slice()] {
+        // The longer keys as the crypto module of Bun encrypts with them
+        for (key, expected) in [
+            ([0x24; 24].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!7HENBMZH6oWOainccHHIrPUTbkMmRQwRcnP9AjoOekg1+jwt69JINqi+j89XuRnK2wjhfDtwTkJJAssmC4eYXDK7+E7EXsvRGVI="),
+            ([0x24; 32].as_slice(), "^Floodgate^>AQEBAQEBAQEBAQEB!+NfURv/V3nTrKfjjPocHMu65FE7vvdJxYnI6hawsP5rg8mH+mTOX/ABtlXFBoEgvdMEZg8w1WC7dIl6lZTHnQKz2KWSR9fsAqiY="),
+        ] {
             let cipher = FloodgateCipher::new(key).unwrap();
-            let encrypted = cipher.encrypt_with_nonce(DATA.as_bytes(), [1; 12]).unwrap();
-            assert!(encrypted.starts_with(HEADER));
-            assert_eq!(cipher.decrypt(&encrypted).unwrap(), DATA.as_bytes());
+            assert_eq!(cipher.encrypt_with_nonce(DATA.as_bytes(), [1; 12]).unwrap(), expected);
+            assert_eq!(cipher.decrypt(expected).unwrap(), DATA.as_bytes());
         }
         let cipher = FloodgateCipher::new(&[0x24; 16]).unwrap();
         assert_eq!(cipher.encrypt_with_nonce(DATA.as_bytes(), [1; 12]).unwrap(), GATE_AES128_VECTOR);

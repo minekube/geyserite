@@ -239,6 +239,10 @@ pub fn combinations(
         // Crashes Bedrock 1.19.70 otherwise. Fixes GeyserMC/Geyser#3549.
         return None;
     }
+    if inputs.iter().any(Vec::is_empty) {
+        // Nothing fits into that slot, so nobody can craft this
+        return None;
+    }
 
     if complex_inputs {
         let mut size: u64 = 1;
@@ -420,6 +424,19 @@ mod tests {
         ];
         let combos = cartesian_product(&positions);
         assert_eq!(combos.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_recipe_with_a_slot_that_nothing_fits_into_is_left_out() {
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let stick = SlotDisplay::Item(id("minecraft:stick"));
+        let nothing = SlotDisplay::Composite(Vec::new());
+        assert_eq!(combinations(&session, &stick, &[stick.clone()]).unwrap().0.len(), 1);
+        assert!(combinations(&session, &stick, &[stick.clone(), nothing.clone()]).is_none());
+        // More than 500 combinations are not expanded
+        let many: Vec<_> = session.item_mappings().iter().take(600).map(|it| SlotDisplay::Item(it.java_id)).collect();
+        assert!(combinations(&session, &stick, &[SlotDisplay::Composite(many), nothing]).is_none());
     }
 
     #[test]

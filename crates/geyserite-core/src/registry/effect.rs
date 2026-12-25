@@ -65,8 +65,7 @@ fn yes() -> bool {
 
 static SOUND_LEVEL_EVENTS: Lazy<HashMap<LevelEventType, LevelEventTranslator>> = Lazy::new(|| {
     let effects: HashMap<String, Effect> =
-        serde_json::from_str(include_str!("../../../../resources/mappings/effects.json"))
-            .expect("effects.json is valid");
+        serde_json::from_str(&crate::resources::text("mappings/effects.json")).expect("effects.json is valid");
     effects.into_iter().filter_map(|(name, effect)| translator(&name, effect)).collect()
 });
 

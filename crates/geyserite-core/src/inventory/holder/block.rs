@@ -54,9 +54,17 @@ pub fn block_at(session: &GeyserSession, (x, y, z): BlockPos) -> i32 {
     session.get_block_at(x, y, z)
 }
 
-/// Shows a Java block state at the position, whether it is there or not
-pub fn show_block(session: &GeyserSession, (x, y, z): BlockPos, state: i32) {
-    let block = session.bedrock_block_id(state);
+/// Shows the block of an inventory where there is another one. It is the one of Bedrock itself, even
+/// if a custom block replaces it in the world.
+pub fn show_fake_block(session: &GeyserSession, (x, y, z): BlockPos, state: i32) {
+    let block = session.block_mappings().map_or(0, |blocks| blocks.get_vanilla_bedrock_block_id(state));
+    session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, block as u32));
+}
+
+/// Shows the block that is really there
+fn show_real_block(session: &GeyserSession, position: BlockPos) {
+    let (x, y, z) = position;
+    let block = session.bedrock_block_id(block_at(session, position));
     session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, block));
 }
 
@@ -91,12 +99,9 @@ pub fn player_block_position(session: &GeyserSession) -> BlockPos {
 ///
 /// Ported from: `InventoryUtils.findAvailableWorldSpace`
 pub fn find_available_world_space(session: &GeyserSession) -> Option<BlockPos> {
-    let (min_y, max_y) = {
-        let chunks = session.chunk_cache().read();
-        (chunks.min_y(), chunks.min_y() + chunks.height_y())
-    };
+    let dimension = session.bedrock_dimension_type();
     let player = player_block_position(session);
-    choose_world_space(player, min_y, max_y, |position| {
+    choose_world_space(player, dimension.min_y, dimension.max_y(), |position| {
         // Block entities require more data to be restored, so avoid these positions
         !has_block_entity(block_at(session, position))
     })
@@ -195,7 +200,7 @@ impl BlockInventoryHolder {
             return false;
         };
         let state = block_state_id(self.default_state);
-        show_block(session, position, state);
+        show_fake_block(session, position, state);
 
         let mut inventory = holder.inventory_mut();
         inventory.set_holder_position(position);
@@ -275,7 +280,7 @@ impl BlockInventoryHolder {
                 session.send_packet(&UpdateBlockPacket::with_flag_all_priority(x, y, z, air));
             }
         }
-        show_block(session, position, block_at(session, position));
+        show_real_block(session, position);
     }
 }
 
@@ -287,6 +292,8 @@ pub(crate) fn log_fake_block_inventory(position: BlockPos, title_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::Vec3f;
+    use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, OVERWORLD_ID};
 
     #[test]
     fn a_block_is_out_of_reach_after_two_steps() {
@@ -310,6 +317,26 @@ mod tests {
         assert_eq!(choose_world_space((0, 400, 0), -64, 320, everywhere), None);
         assert_eq!(choose_world_space((0, -70, 0), -64, 320, everywhere), None);
         assert_eq!(choose_world_space((0, 65, 0), -64, 320, |_| false), None);
+    }
+
+    /// The client only has the blocks of its own dimension, which can be higher or lower than the
+    /// one of Java
+    #[tokio::test]
+    async fn fake_blocks_are_in_the_dimension_of_the_client() {
+        let session = GeyserSession::for_test().await;
+        let space = |min_y, height, y| {
+            session.chunk_cache().write().set_min_y(min_y);
+            session.chunk_cache().write().set_height_y(height);
+            session.player_entity().set_position(&session, Vec3f::new(8.5, y, 8.5));
+            find_available_world_space(&session)
+        };
+
+        session.set_bedrock_dimension(DEFAULT_NETHER_ID);
+        assert_eq!(space(0, 256, 128.0), Some((8, 126, 8)), "on the roof of the Nether");
+        assert_eq!(space(0, 256, 140.0), None);
+
+        session.set_bedrock_dimension(OVERWORLD_ID);
+        assert_eq!(space(0, 128, 200.0), Some((8, 202, 8)), "above a low dimension of Java");
     }
 
     #[test]

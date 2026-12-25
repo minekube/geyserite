@@ -320,10 +320,9 @@ impl BlockMappingsReaderV1 {
         let Some(object) = element.as_object() else {
             return Ok(GeometryComponent::builder().identifier(as_string(element)?).build());
         };
-        let mut builder = GeometryComponent::builder();
-        if let Some(identifier) = object.get("identifier") {
-            builder = builder.identifier(as_string(identifier)?);
-        }
+        // Java only fails later, and then none of the custom blocks are there
+        let identifier = object.get("identifier").ok_or_else(|| not_a(element, "a geometry with an identifier"))?;
+        let mut builder = GeometryComponent::builder().identifier(as_string(identifier)?);
         if let Some(visibility) = object.get("bone_visibility").and_then(JsonValue::as_object) {
             let values = visibility.iter().map(|(bone, value)| {
                 let value = match value {
@@ -510,6 +509,18 @@ mod tests {
         assert_eq!(mapping.data.creative_group(), Some("itemGroup.name.test"));
         assert!(mapping.states.contains_key("minecraft:stone"));
         assert!(mapping.override_item);
+    }
+
+    #[test]
+    fn a_geometry_needs_an_identifier() {
+        crate::registry::Registries::load();
+        let read = |geometry| {
+            let block = json!({ "name": "stone", "geometry": geometry });
+            BlockMappingsReaderV1.read_block_mapping_entry("minecraft:stone", &block).is_ok()
+        };
+        assert!(read(json!("geometry.test")));
+        assert!(read(json!({ "identifier": "geometry.test", "culling": "test:rules" })));
+        assert!(!read(json!({ "culling": "test:rules" })));
     }
 
     #[test]

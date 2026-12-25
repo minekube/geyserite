@@ -8,8 +8,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
-use super::types::BlockMappings;
-use super::{MappedRegistry, VersionedRegistry};
+use super::{BlockMappings, MappedRegistry, VersionedRegistry};
 use crate::level::physics::BoundingBox;
 use crate::translator::collision::block_collision::BlockCollision;
 

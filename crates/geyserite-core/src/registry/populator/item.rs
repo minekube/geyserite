@@ -11,8 +11,9 @@ use super::network_nbt::{read_gzip_nbt, to_network_nbt};
 use super::{read_resource, PALETTES};
 use crate::config::GameplayConfig;
 use crate::geyser::Geyser;
-use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping};
-use crate::registry::BlockRegistries;
+use crate::registry::{
+    BedrockBlock, BedrockBlockStates, BedrockBlockStateValue, BlockMappings, BlockRegistries, ItemMapping,
+};
 use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
@@ -21,7 +22,7 @@ use bedrock_protocol_rs::packet::{
 };
 use indexmap::IndexMap;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 /// Items without a counterpart in Bedrock, in every version
@@ -177,9 +178,9 @@ impl ItemMappingsBuilder {
         let file: CreativeItemsFile = serde_json::from_slice(json)
             .map_err(|e| format!("Failed to parse creative items JSON: {}", e))?;
 
-        let mut states_by_name: HashMap<&str, Vec<&BedrockBlock>> = HashMap::new();
-        for block in self.blocks.iter().flat_map(|blocks| &blocks.bedrock_blocks) {
-            states_by_name.entry(&block.identifier).or_default().push(block);
+        let mut states_by_name: HashMap<&str, Vec<BedrockBlock>> = HashMap::new();
+        for block in self.blocks.iter().flat_map(|blocks| blocks.blocks()) {
+            states_by_name.entry(block.identifier).or_default().push(block);
         }
         // Geyser gives these none on purpose, they are used in recipes
         // (https://github.com/GeyserMC/Geyser/issues/2890)
@@ -217,7 +218,7 @@ impl ItemMappingsBuilder {
                         .map_err(|e| format!("Bad block state of {}: {e}", item_json.id))?;
                     states_by_name
                         .get(name.as_str())
-                        .and_then(|blocks| blocks.iter().find(|block| *block.states == *states))
+                        .and_then(|blocks| blocks.iter().find(|block| block.states.bytes() == states))
                         .map(|block| block.runtime_id)
                 }
                 None => None,
@@ -349,30 +350,29 @@ impl ItemMappingsBuilder {
         // Several blocks share this item, such as the slabs of a stone. The states that all of the
         // Java block's states have in common tell which one it is, and the first of those in the
         // palette is the one some visuals and crafting want.
-        let name = &blocks.bedrock_blocks[sample as usize].identifier;
+        let name = blocks.block(sample).expect("it is from the palette").identifier;
         let last = entry.last_block_runtime_id.max(first);
-        let mut required: Option<Vec<(String, BedrockBlockStateValue)>> = None;
+        let mut required: Option<Vec<(&str, BedrockBlockStateValue)>> = None;
         for id in first..=last {
-            let block = blocks.get_bedrock_block(id);
-            if block.identifier != *name {
+            let block = blocks.get_vanilla_bedrock_block(id);
+            if block.identifier != name {
                 continue;
             }
             match &mut required {
-                None => required = Some(block.states.to_vec()),
+                None => required = Some(block.states.iter().collect()),
                 Some(required) => required.retain(|(key, value)| {
-                    block.state(key).is_none_or(|other| other == value)
+                    block.state(key).is_none_or(|other| other == *value)
                 }),
             }
         }
         let required = required.unwrap_or_default();
         let fits = |block: &BedrockBlock| {
-            block.identifier == *name
-                && required.iter().all(|(key, value)| block.state(key) == Some(value))
+            block.identifier == name
+                && required.iter().all(|(key, value)| block.state(key).as_ref() == Some(value))
         };
         let block = blocks
-            .bedrock_blocks
-            .iter()
-            .find(|block| fits(block))
+            .blocks()
+            .find(fits)
             .ok_or_else(|| format!("Could not find a block match for {java_identifier}"))?;
         // Java stops at the first entry with a damage value
         let runtime_id = self.bedrock_name_to_id.get(bedrock_identifier);
@@ -382,7 +382,7 @@ impl ItemMappingsBuilder {
             .enumerate()
             .filter(|(_, creative)| Some(&creative.item.runtime_id) == runtime_id)
             .take_while(|(_, creative)| creative.item.damage == 0)
-            .find(|(_, creative)| fits(&blocks.bedrock_blocks[creative.item.block_runtime_id as usize]))
+            .find(|(_, creative)| blocks.block(creative.item.block_runtime_id).as_ref().is_some_and(fits))
             .map(|(index, _)| index);
         Ok((Some(block.runtime_id), creative))
     }
@@ -534,10 +534,10 @@ fn data_driven_components(
     })
 }
 
-/// Name and states of a `block_state_b64` entry, a little-endian NBT compound
+/// Name and [`BedrockBlockStates`] of a `block_state_b64` entry, a little-endian NBT compound
 fn decode_block_state(
     b64: &str,
-) -> Result<(String, Vec<(String, BedrockBlockStateValue)>), String> {
+) -> Result<(String, Vec<u8>), String> {
     let bytes = STANDARD.decode(b64).map_err(|e| e.to_string())?;
     let nbtx::Value::Compound(mut tag) =
         nbtx::from_le_bytes(&mut bytes.as_slice()).map_err(|e| e.to_string())?
@@ -549,7 +549,7 @@ fn decode_block_state(
     else {
         return Err("no name or states".to_string());
     };
-    let mut states = states
+    let states = states
         .into_iter()
         .map(|(key, value)| {
             let value = match value {
@@ -560,10 +560,8 @@ fn decode_block_state(
             };
             Ok((key, value))
         })
-        .collect::<Result<Vec<_>, _>>()?;
-    // The palette has them in this order
-    states.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
-    Ok((name, states))
+        .collect::<Result<BTreeMap<_, _>, _>>()?;
+    Ok((name, BedrockBlockStates::write(&states)))
 }
 
 /// The item mappings of all palettes, with the first protocol version of each
