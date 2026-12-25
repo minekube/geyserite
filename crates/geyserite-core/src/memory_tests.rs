@@ -175,10 +175,18 @@ async fn an_inventory_is_small() {
     };
     fill(full(true));
     fill(empty.clone());
-    let bytes = kept(|| fill(full(false)));
-    fill(empty.clone());
+    // Another test can fill the table of shared components, which then grows in this one
+    let bytes_of = |with_data| {
+        let measure = |_| {
+            let bytes = kept(|| fill(full(with_data)));
+            fill(empty.clone());
+            bytes
+        };
+        (0..3).map(measure).min().unwrap()
+    };
+    let bytes = bytes_of(false);
     assert_at_most("41 items with a name and lore", bytes, 55_000);
-    let bytes = kept(|| fill(full(true)));
+    let bytes = bytes_of(true);
     assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 66_000);
 
     let mut chest = None;

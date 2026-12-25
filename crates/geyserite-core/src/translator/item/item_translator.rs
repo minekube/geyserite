@@ -299,9 +299,17 @@ impl BedrockItemData {
         self.runtime_id == other.runtime_id
             && self.damage == other.damage
             && self.block_runtime_id == other.block_runtime_id
-            && self.nbt == other.nbt
+            && self.has_same_nbt(other)
             && self.can_place == other.can_place
             && self.can_break == other.can_break
+    }
+
+    /// The bytes of equal NBT can differ, as the entries of a compound have no order.
+    fn has_same_nbt(&self, other: &Self) -> bool {
+        let read = |nbt: &Option<Vec<u8>>| -> Option<nbtx::Value> {
+            nbtx::from_le_bytes(&mut nbt.as_ref()?.as_slice()).ok()
+        };
+        self.nbt == other.nbt || read(&self.nbt).is_some_and(|nbt| Some(nbt) == read(&other.nbt))
     }
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
