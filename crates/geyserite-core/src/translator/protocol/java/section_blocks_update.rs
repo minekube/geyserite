@@ -51,7 +51,6 @@ use crate::translator::PacketTranslator;
 use crate::level::block::types::BlockState;
 use crate::level::block::update::{is_special, refresh_item_frame, send_block};
 use crate::session::cache::block_break::BlockPos as BreakBlockPos;
-use crate::session::cache::skull_cache::BlockPos as SkullBlockPos;
 use crate::session::cache::world_cache::block_break_hack_matches;
 
 // Re-export protocol types for use by java_handler
@@ -147,7 +146,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
             }
 
             // Skull is gone
-            session.skull_cache().write().remove_skull(&SkullBlockPos::new(pos.x, pos.y, pos.z));
+            session.skull_cache().write().remove_skull(session, pos_tuple);
 
             let bedrock_runtime_id = mappings
                 .as_ref()

@@ -80,6 +80,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             // Player is already spawned - this is a server switch
             tracing::debug!("Server switch - player already spawned");
 
+            session.skull_cache().write().clear(session);
             let current_bedrock_dimension = session.bedrock_dimension();
 
             // Check if we need an intermediate dimension switch to clear chunks

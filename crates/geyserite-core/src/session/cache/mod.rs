@@ -67,7 +67,7 @@ pub use registry_cache::{
 };
 pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
-pub use skull_cache::{BlockPos, Skull, SkullCache};
+pub use skull_cache::SkullCache;
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};

@@ -21,7 +21,7 @@ use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
 use crate::registry::BlockMappings;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
-    bedrock_only_tag, block_entity_tag, has_bedrock_only_tag,
+    bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
 };
 use crate::translator::level::BiomeTranslator;
 use crate::util::chunk::{index_yzx_to_xzy, EMPTY_BIOME_DATA};
@@ -108,16 +108,13 @@ impl JavaLevelChunkWithLightTranslator {
         let chunk_block_x = chunk_x << 4;
         let chunk_block_z = chunk_z << 4;
 
-        // Bedrock-only block-entity tags synthesized during the section scan below (beds,
-        // cauldrons, lecterns - see
-        // `bedrock_only_tag`).
-        // Pre-serialized to network NBT bytes and written into `output` ahead of the packet's
-        // own block entities, matching Java's `bedrockBlockEntities` list which is populated by
-        // this same per-section scan before the block-entity-info loop appends to it.
+        // All block entity tags as network NBT. The section scan below adds the ones that only
+        // Bedrock has (beds, cauldrons, lecterns - see `bedrock_only_tag`), then the block
+        // entities of the packet follow.
         //
         // Ported from: `JavaLevelChunkWithLightTranslator#translate` - the `state.block()
         // instanceof BedrockChunkWantsBlockEntityTag` checks inside the per-section loop.
-        let mut bedrock_only_entities: Vec<u8> = Vec::new();
+        let mut block_entity_tags: Vec<u8> = Vec::new();
 
         // Parse Java chunk data
         let mut cursor = std::io::Cursor::new(chunk_data);
@@ -177,13 +174,64 @@ impl JavaLevelChunkWithLightTranslator {
                 waterlogged_blocks,
                 chunk_block_x,
                 chunk_block_z,
-                &mut bedrock_only_entities,
+                &mut block_entity_tags,
             );
 
             // Store the block palette for block entity lookups
             block_palettes[section_y] = Some(block_data);
 
             sections[bedrock_section_y as usize] = Some(bedrock_section);
+        }
+
+        for block_entity in block_entities {
+            // Get the block entity type
+            let Some(java_type) = block_entity.block_entity_type else {
+                // ViaVersion may send -1 if it cannot find the block entity type
+                continue;
+            };
+
+            // Calculate absolute coordinates
+            let x = block_entity.x as i32 + chunk_block_x;
+            let y = block_entity.y as i32;
+            let z = block_entity.z as i32 + chunk_block_z;
+
+            // Get the block state at this position for context
+            // Block entities need this for things like sign facing direction, chest type, etc.
+            let section_y = (y >> 4) - y_offset;
+            let block_state = if section_y >= 0 && (section_y as usize) < chunk_height {
+                if let Some(ref palette) = block_palettes[section_y as usize] {
+                    // Calculate position within section (0-15 for each coordinate)
+                    let local_x = (block_entity.x as usize) & 0xF;
+                    let local_y = (y as usize) & 0xF;
+                    let local_z = (block_entity.z as usize) & 0xF;
+                    palette.get(local_x, local_y, local_z)
+                } else {
+                    0i32
+                }
+            } else {
+                0i32
+            };
+
+            // Mojang's server may send block entities that don't belong to the block
+            let nbt = block_entity.nbt.as_ref().and_then(as_compound);
+            let state = BlockState::from_java_id(block_state);
+            let position = (x, y, z);
+            let Some(tag) = block_entity_tag(session, java_type, position, nbt, state) else {
+                continue;
+            };
+            block_entity_tags.extend_from_slice(&Self::serialize_tag(tag));
+
+            // The heads that the server owner has defined are other blocks for Bedrock
+            let head = nbt.filter(|_| java_type == BlockEntityType::Skull);
+            let block = head.and_then(|nbt| translate_skull(session, nbt, position, state));
+            if let Some(block) = block {
+                let section = (y >> 4) - (dimension.min_y >> 4);
+                let section = usize::try_from(section).ok().and_then(|it| sections.get_mut(it));
+                if let Some(section) = section.and_then(Option::as_mut) {
+                    let (x, y, z) = (x & 0xF, y & 0xF, z & 0xF);
+                    section.set_full_block(x as usize, y as usize, z as usize, 0, block as i32);
+                }
+            }
         }
 
         // Find highest non-empty section
@@ -250,49 +298,7 @@ impl JavaLevelChunkWithLightTranslator {
         // Border blocks (education edition only)
         output.extend_from_slice(&[0]);
 
-        // Encode block entities
-
-        // Write the Bedrock-only tags synthesized during the section scan first, matching
-        // Java's `bedrockBlockEntities` ordering (populated by the per-section scan before the
-        // block-entity-info loop below appends to it).
-        output.extend_from_slice(&bedrock_only_entities);
-
-        for block_entity in block_entities {
-            // Get the block entity type
-            let Some(java_type) = block_entity.block_entity_type else {
-                // ViaVersion may send -1 if it cannot find the block entity type
-                continue;
-            };
-
-            // Calculate absolute coordinates
-            let x = block_entity.x as i32 + chunk_block_x;
-            let y = block_entity.y as i32;
-            let z = block_entity.z as i32 + chunk_block_z;
-
-            // Get the block state at this position for context
-            // Block entities need this for things like sign facing direction, chest type, etc.
-            let section_y = (y >> 4) - y_offset;
-            let block_state = if section_y >= 0 && (section_y as usize) < chunk_height {
-                if let Some(ref palette) = block_palettes[section_y as usize] {
-                    // Calculate position within section (0-15 for each coordinate)
-                    let local_x = (block_entity.x as usize) & 0xF;
-                    let local_y = (y as usize) & 0xF;
-                    let local_z = (block_entity.z as usize) & 0xF;
-                    palette.get(local_x, local_y, local_z)
-                } else {
-                    0i32
-                }
-            } else {
-                0i32
-            };
-
-            // Mojang's server may send block entities that don't belong to the block
-            let nbt = block_entity.nbt.as_ref().and_then(as_compound);
-            let state = BlockState::from_java_id(block_state);
-            if let Some(tag) = block_entity_tag(session, java_type, (x, y, z), nbt, state) {
-                output.extend_from_slice(&Self::serialize_tag(tag));
-            }
-        }
+        output.extend_from_slice(&block_entity_tags);
 
         Some((section_count as u32, output.to_vec()))
     }
@@ -725,6 +731,8 @@ impl JavaLevelChunkWithLightTranslator {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
+    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::skin::web::testing::textures_property;
 
     #[test]
     fn test_index_conversion() {
@@ -744,6 +752,60 @@ mod tests {
             assert_eq!(y_yzx, y_xzy, "Y mismatch at yzx={}", yzx);
             assert_eq!(z_yzx, z_xzy, "Z mismatch at yzx={}", yzx);
         }
+    }
+
+    #[tokio::test]
+    async fn a_defined_head_is_put_into_its_section() {
+        let session = session_with_defined_head("d5d5cafe").await;
+        let head = state("player_head", &[("rotation", "6")]);
+        // One section full of heads, of which one has a skin
+        let mut chunk = BytesMut::new();
+        chunk.extend_from_slice(&[0, 1, 0, 0, 0]);
+        let id = head.java_id() as u32;
+        chunk.extend_from_slice(&[(id | 0x80) as u8, (id >> 7 | 0x80) as u8, (id >> 14) as u8]);
+        chunk.extend_from_slice(&[0, 0]);
+        let profile = serde_json::json!({ "profile": { "properties": [
+            { "name": "textures", "value": textures_property("d5d5cafe") }
+        ] } });
+        let block_entity = BlockEntityInfo::new(
+            3,
+            21,
+            5,
+            Some(BlockEntityType::Skull),
+            Some(serde_json::from_value(profile).unwrap()),
+        );
+        let dimension = BedrockDimension::new(-64, 384, true, 0);
+        let (sections, output) = JavaLevelChunkWithLightTranslator::translate_chunk(
+            1,
+            -1,
+            &chunk,
+            1,
+            16,
+            &BlockMappings::default(),
+            &dimension,
+            &HashSet::new(),
+            |biome| biome,
+            &[block_entity],
+            &session,
+        )
+        .unwrap();
+        assert_eq!(session.skull_cache().read().defined_block((19, 21, -11)), Some(5006));
+
+        // Five empty sections are below the one with the heads
+        let section_index = 1 - (dimension.min_y >> 4);
+        assert_eq!(sections as i32, section_index + 1);
+        let mut empty = BytesMut::new();
+        GeyserChunkSection::with_storage(vec![], 0).write_to_network(&mut empty);
+        let section = &output[empty.len() * section_index as usize..];
+        // One layer with one bit per block
+        assert_eq!(section[..4], [9, 1, 1, 1 << 1 | 1]);
+        let blocks = &section[4..][..BLOCK_STORAGE_SIZE / 8];
+        let position = 3 << 8 | 5 << 4 | 5;
+        assert_eq!(blocks[position / 8], 1 << (position % 8));
+        assert_eq!(blocks.iter().map(|byte| byte.count_ones()).sum::<u32>(), 1);
+        let palette = &section[4 + blocks.len()..];
+        // The size, air and the head, as signed varints
+        assert_eq!(palette[..4], [2 << 1, 0, (5006 << 1 & 0x7F | 0x80) as u8, (5006 >> 6) as u8]);
     }
 
     /// Reads back exactly one NBT compound from `bytes`, returning the number of bytes

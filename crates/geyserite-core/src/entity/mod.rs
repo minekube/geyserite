@@ -83,4 +83,4 @@ pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEnt
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
 pub use painting::{painting_types, HangingDirection, PaintingEntity, PaintingType};
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
-pub use skull::{SkullPlacement, SkullPlayerEntity, WallDirection};
+pub use skull::SkullPlayerEntity;
