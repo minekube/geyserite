@@ -1,6 +1,7 @@
 //! Turns the displays that Java describes recipes with into ingredients and results for Bedrock
 //!
 //! Ported from: org/geysermc/geyser/inventory/recipe/RecipeUtil.java
+//! Ported from: org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 
 use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
@@ -108,10 +109,7 @@ pub fn translate_to_input(
             source,
             component_id: _,
         } => {
-            // FIXME I don't think there's a proper way to do this? How do we tell bedrock that
-            // the item has to have a certain component? (Matches Java's comment verbatim - the
-            // component is deliberately ignored here, unlike `GeyserItemStack::from_slot_display`'s
-            // `OnlyWithComponent` handling, which does check it.)
+            // Java knows no way to tell Bedrock about the component either
             translate_to_input(session, source)
         }
         SlotDisplay::WithAnyPotion(display) => {

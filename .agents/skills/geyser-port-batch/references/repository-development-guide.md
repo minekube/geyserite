@@ -765,7 +765,7 @@ geyserite/
 │   ├── geyserite-standalone/    # CLI entry point
 │   ├── geyserite-protocol-java/ # Java Edition protocol
 │   ├── bedrock-protocol-rs/     # Bedrock protocol (CloudburstMC port)
-│   └── bedrock/                 # Legacy bedrock-rs fork (being replaced)
+│   └── bedrock/nbtx/            # NBT, forked from bedrock-rs
 ├── upstream/                    # Java source submodules (READ-ONLY)
 │   ├── GeyserMC/Geyser/         # Main Geyser source
 │   ├── CloudburstMC/Protocol/   # Bedrock protocol reference
@@ -812,7 +812,7 @@ Ported from: GeyserMC/Geyser@<commit-sha>
 
 use crate::session::GeyserSession;
 use geyserite_protocol_java::packet::FooPacket;
-use bedrockrs_proto::packets::BarPacket;
+use bedrock_protocol_rs::packet::BarPacket;
 
 pub struct JavaFooTranslator;
 

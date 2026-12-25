@@ -1,4 +1,4 @@
-//! Ported from: org/geysermc/geyser/translator/collision/fixes/GlassPaneAndIronBarsCollision.java
+//! Ported from: org/geysermc/geyser/translator/collision/fixes/GlassPaneAndBarsCollision.java
 
 use super::super::block_collision::TouchedBox;
 use crate::level::block::BlockState;
@@ -7,12 +7,12 @@ use crate::level::physics::Direction;
 /// The end of a pane is 0.5625 blocks away on Java but 0.5 on Bedrock, if only one side or two
 /// neighboring sides are connected
 #[derive(Debug, Clone, Copy)]
-pub(in crate::translator::collision) struct GlassPaneAndIronBarsCollision {
+pub(in crate::translator::collision) struct GlassPaneAndBarsCollision {
     /// The connected sides, at most two of them
     connected: [Option<Direction>; 2],
 }
 
-impl GlassPaneAndIronBarsCollision {
+impl GlassPaneAndBarsCollision {
     pub fn new(state: BlockState) -> Self {
         use Direction::{East, North, South, West};
         let is_connected = |side| {
@@ -55,16 +55,28 @@ impl GlassPaneAndIronBarsCollision {
 mod tests {
     use crate::translator::collision::block_collision::tests::{assert_near, full_block, push};
 
-    fn pane(connected: &[&str]) -> crate::translator::collision::BlockCollision {
+    fn bars(name: &str, connected: &[&str]) -> crate::translator::collision::BlockCollision {
         let sides = ["north", "east", "south", "west"]
             .map(|side| (side, if connected.contains(&side) { "true" } else { "false" }));
-        full_block("glass_pane", &sides)
+        full_block(name, &sides)
+    }
+
+    fn pane(connected: &[&str]) -> crate::translator::collision::BlockCollision {
+        bars("glass_pane", connected)
     }
 
     #[test]
     fn a_pane_pushes_away_from_its_connected_side() {
         let player = push(&pane(&["east"]), [-0.55, 0.0, 0.2], [0.05, 1.8, 0.8]);
         assert!(player.max_x() <= 0.0, "{}", player.max_x());
+    }
+
+    #[test]
+    fn all_kinds_of_bars_push_like_a_pane() {
+        for name in ["red_stained_glass_pane", "iron_bars", "copper_bars", "waxed_oxidized_copper_bars"] {
+            let player = push(&bars(name, &["east"]), [-0.55, 0.0, 0.2], [0.05, 1.8, 0.8]);
+            assert!(player.max_x() <= 0.0, "{name}: {}", player.max_x());
+        }
     }
 
     #[test]

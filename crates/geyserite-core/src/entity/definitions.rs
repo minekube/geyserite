@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/entity/EntityTypeBase.java
 //! Ported from: org/geysermc/geyser/entity/EntityTypeDefinition.java
 //! Ported from: org/geysermc/geyser/entity/VanillaEntityType.java
+//! Ported from: org/geysermc/geyser/entity/GeyserEntityType.java
+//! Ported from: org/geysermc/geyser/entity/factory/EntityFactory.java
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};

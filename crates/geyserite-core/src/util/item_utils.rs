@@ -3,89 +3,34 @@
 //! Ported from: org/geysermc/geyser/util/ItemUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/ItemUtils.java
 
-use crate::inventory::enchantment::BedrockEnchantment;
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+
 use crate::inventory::GeyserItemStack;
 use crate::item::enchantment_component::EnchantmentComponent;
 use crate::item::r#type::FishingRodItem;
-use crate::registry::java::JavaRegistries;
-use crate::session::GeyserSession;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Utility functions for item operations
 pub struct ItemUtils;
 
 impl ItemUtils {
-    /// Get the level of a specific Bedrock enchantment on an item
-    ///
-    /// # Deprecation Note
-    /// This method looks up enchantments by matching their Bedrock enchantment type.
-    /// The proper solution is to use `has_effect()` which checks for specific
-    /// enchantment effects (e.g., EnchantmentComponent::Knockback) rather than
-    /// relying on Bedrock enchantment type matching.
-    #[deprecated(note = "Use hasEffect for proper enchantment effect checking")]
-    #[allow(deprecated)]
-    pub fn get_enchantment_level(
-        session: &GeyserSession,
-        item: Option<&GeyserItemStack>,
-        bedrock_enchantment: BedrockEnchantment,
-    ) -> i32 {
-        let Some(item) = item else {
-            return 0;
-        };
-
-        if item.is_empty() {
-            return 0;
-        }
-
-        let patch = item.component_patch();
-        let Some(enchantments) = patch.and_then(|patch| patch.get_enchantments()) else {
-            return 0;
-        };
-
-        // Look up each enchantment and check if it matches the Bedrock enchantment
-        let registries = session.java_registries();
-        for enchant in &enchantments.enchantments {
-            if let Some(enchantment_data) = registries.registry(JavaRegistries::ENCHANTMENT).get(enchant.id) {
-                if enchantment_data.bedrock_enchantment == Some(bedrock_enchantment) {
-                    return enchant.level;
-                }
-            }
-        }
-        0
-    }
-
-    /// Check whether an item stack has an enchantment providing the given effect component.
-    ///
-    /// This is the proper replacement for [`Self::get_enchantment_level`]'s "match by Bedrock
-    /// enchantment type" hack: it checks the enchantment's actual
-    /// [`EnchantmentComponent`]s (e.g. `PreventArmorChange`) via the registry-populated
-    /// `Enchantment::effects()`, matching Java's `ItemUtils.hasEffect`.
+    /// Whether an enchantment of the item, also one it has by default, does this
     pub fn has_effect(
-        session: &GeyserSession,
-        item_stack: Option<&GeyserItemStack>,
+        registries: &JavaRegistryProvider,
+        item: &GeyserItemStack,
         component: EnchantmentComponent,
     ) -> bool {
-        let Some(item_stack) = item_stack else {
+        let Some(DataComponentValue::Enchantments(enchantments)) =
+            item.component(DataComponentType::Enchantments)
+        else {
             return false;
         };
-
-        if item_stack.is_empty() {
-            return false;
-        }
-
-        let patch = item_stack.component_patch();
-        let Some(enchantments) = patch.and_then(|patch| patch.get_enchantments()) else {
-            return false;
-        };
-
-        let registries = session.java_registries();
-        for enchant in &enchantments.enchantments {
-            if let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(enchant.id) {
-                if enchantment.effects.contains(&component) {
-                    return true;
-                }
-            }
-        }
-        false
+        let known = registries.registry(JavaRegistries::ENCHANTMENT);
+        enchantments
+            .enchantments
+            .iter()
+            .filter_map(|entry| known.get(entry.id))
+            .any(|enchantment| enchantment.effects.contains(&component))
     }
 
     /// Get the correct Bedrock durability for an item

@@ -19,6 +19,7 @@ pub struct AbstractMerchantEntity {
 impl EntityClass for AbstractMerchantEntity {
     inherit!();
 
+    /// On Java nobody can put a lead on it
     fn can_be_leashed(&self, _cx: Cx) -> bool {
         false
     }

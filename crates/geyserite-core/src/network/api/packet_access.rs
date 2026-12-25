@@ -20,14 +20,14 @@ use crate::network::java_packet;
 
 /// A channel for one type of packet of Bedrock Edition
 ///
-/// Ported from: `PacketChannel.bedrock`
+/// `bedrock` of the class PacketChannel
 pub fn bedrock_channel<P: VersionedPacket + Send + 'static>(extension_id: &str) -> PacketChannel<P> {
     PacketChannel::new(extension_id, false, Arc::new(BedrockPackets::<P>(PhantomData)))
 }
 
 /// A channel for one type of packet of Java Edition
 ///
-/// Ported from: `PacketChannel.java`
+/// `java` of the class PacketChannel
 pub fn java_channel<P: MinecraftPacket>(extension_id: &str) -> PacketChannel<P> {
     PacketChannel::new(extension_id, true, Arc::new(JavaPackets::<P>(PhantomData)))
 }

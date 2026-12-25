@@ -68,7 +68,7 @@ impl EntityClass for SulfurCubeEntity {
         cx.update_bedrock_metadata();
     }
 
-    // Its size only depends on its age
+    // Java ignores the scale here as well, the size only depends on the age
     fn set_cube_scale(&self, _cx: Cx, _size: i32) {}
 
     fn baby_size(&self, _cx: Cx) -> f32 {

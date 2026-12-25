@@ -4,14 +4,14 @@
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, EntityProperties, MoveEntityAbsolutePacket, MoveEntityDeltaFlag,
-    MoveEntityDeltaPacket, RemoveEntityPacket,
+    MoveEntityDeltaPacket, RemoveEntityPacket, SetEntityDataPacket,
 };
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 use geyserite_protocol_java::packets::serverbound::Hand;
 
 use super::living::MobEntity;
 use super::{Cx, EntityClass, Rotation};
-use crate::entity::{base, EntityFlag, JavaEntityType, OwnedNametagContext, Pose, Vec3f};
+use crate::entity::{base, Entity, EntityFlag, JavaEntityType, OwnedNametagContext, Pose, Vec3f};
 use crate::translator::protocol::java::set_passengers::remove_passengers;
 use crate::util::{InteractionResult, InteractiveTag};
 
@@ -20,6 +20,7 @@ use crate::util::{InteractionResult, InteractiveTag};
 pub struct Root;
 
 impl EntityClass for Root {
+    /// Like `Entity` in Java, it has no superclass
     fn parent(&self) -> Option<&dyn EntityClass> {
         None
     }
@@ -51,7 +52,7 @@ pub fn initialize_metadata(cx: Cx) {
 pub fn spawn(cx: Cx) {
     let base = cx.base();
     let position = base::spawn_position(cx.session, cx.entity.bedrock_position());
-    let motion = base.motion();
+    let motion = cx.class().motion(cx);
     let (int_properties, float_properties) = base.drain_registered_entity_properties();
     let geyser_id = base.geyser_id();
     let mut packet = AddEntityPacket {
@@ -80,6 +81,20 @@ pub fn despawn(cx: Cx) {
     remove_passengers(cx.session, cx.entity);
     cx.session.send_packet(&RemoveEntityPacket::new(base.geyser_id() as i64));
     base.set_valid(false);
+}
+
+/// The entity is not on this vehicle anymore.
+///
+/// The server doesn't send positions of passengers. If the player steers the entity it would
+/// continue from where it was before, and the server would say it moved too quickly.
+pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
+    let base = cx.base();
+    cx.class().set_vehicle(cx, None);
+    if cx.session.should_simulate_vehicle(base.geyser_id()) {
+        let position = previous_vehicle.position();
+        base.set_position(position);
+        cx.session.sync_client_vehicle_position(base.geyser_id(), position);
+    }
 }
 
 pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
@@ -139,6 +154,15 @@ pub fn move_absolute_raw(cx: Cx, position: Vec3f, rotation: Rotation, on_ground:
     }
 }
 
+pub fn send_spectate_invisible(cx: Cx, hidden: bool) {
+    if !cx.base().is_valid() {
+        return;
+    }
+    let mut metadata = EntityDataMap::new();
+    metadata.flags = if hidden { cx.entity.spectate_hidden_flags() } else { cx.base().combined_flags() };
+    cx.session.send_packet(&SetEntityDataPacket::new(cx.entity.geyser_id()).with_metadata(metadata));
+}
+
 pub fn set_flags(cx: Cx, flags: i8) {
     // Otherwise entities that are immune to fire sometimes flicker
     cx.set_flag(EntityFlag::OnFire, flags & 0x01 != 0 && !cx.flag(EntityFlag::FireImmune));
@@ -178,7 +202,7 @@ pub fn set_freezing(cx: Cx, ticks: i32) -> f32 {
 pub fn test_interaction(cx: Cx, hand: Hand) -> InteractiveTag {
     if cx.class().is_alive(cx) && cx.is_leashable() {
         if cx.is_leashed_to_player() {
-            return InteractiveTag::RemoveLeash;
+            return InteractiveTag::Unleash;
         }
         if cx.is(&cx.item_in_hand(hand), "lead") && cx.class().can_be_leashed(cx) {
             return InteractiveTag::Leash;

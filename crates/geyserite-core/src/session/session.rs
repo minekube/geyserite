@@ -17,8 +17,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use bedrock_protocol_rs::Connection;
 use geyserite_protocol_java::packets::Statistic;
 use geyserite_protocol_java::packets::serverbound::{
-    PlayerState, ServerboundAcceptTeleportationPacket, ServerboundAttackPacket,
-    ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
+    PlayerState, ServerboundAttackPacket, ServerboundClientTickEndPacket, ServerboundInteractPacket,
     ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerAbilitiesPacket,
     ServerboundPlayerActionPacket, ServerboundPlayerCommandPacket, ServerboundPlayerLoadedPacket,
     ServerboundPunchPacket, ServerboundSpectatorActionPacket,
@@ -37,7 +36,7 @@ use super::movement::MovementState;
 use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
-    BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
+    BundleCache, ChunkCache, ComponentCache, CustomBiomeCache, EntityCache, EntityEffectCache,
     FormCache, JavaRegistryTagCache, LodestoneCache, PistonCache, PreferencesCache,
     SkullCache, StructureBlockCache, WaypointCache, WorldBorder, WorldCache,
 };
@@ -346,6 +345,8 @@ pub struct GeyserSession {
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
     component_cache: RwLock<ComponentCache>,
+    /// Bedrock biomes for the Java biomes that extensions defined some for
+    custom_biome_cache: CustomBiomeCache,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
     /// Bundle cache for managing bundle item contents
@@ -652,6 +653,7 @@ impl GeyserSession {
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             advanced_tooltips: AtomicBool::new(false),
             component_cache: RwLock::new(ComponentCache::new()),
+            custom_biome_cache: CustomBiomeCache::default(),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
@@ -1057,11 +1059,7 @@ impl GeyserSession {
 
     /// Get the Bedrock player's username (display name from auth chain)
     ///
-    /// Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-    /// (rather than an empty string) when called before login completes (`authData == null` in
-    /// Java) - matches commit 009098b92 ("Handle pre-login packet errors (#6317)"), which added
-    /// this fallback after a pre-login packet handling error tried to log the username before
-    /// authentication had set it.
+    /// Ported from: `GeyserSession.bedrockUsername`, which also has a text for logs from before the login
     pub fn bedrock_username(&self) -> String {
         self.auth_chain_data
             .read()
@@ -1556,7 +1554,7 @@ impl GeyserSession {
             };
             session.execute_in_event_loop(move |session| {
                 // Check if player is still on the vehicle
-                let current_vehicle_id = session.player_entity().vehicle_geyser_id();
+                let current_vehicle_id = session.player_entity().vehicle();
                 if current_vehicle_id != Some(vehicle_geyser_id) {
                     // Player successfully dismounted or changed vehicles
                     return;
@@ -2237,7 +2235,6 @@ impl GeyserSession {
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
         use crate::registry::populator::get_bedrock_item_definitions;
-        use crate::registry::BiomeDefinitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
             CreativeContentPacket, ItemComponentPacket,
@@ -2278,12 +2275,8 @@ impl GeyserSession {
         // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
         crate::util::chunk::send_empty_chunk(self, 0, 0, false);
 
-        // BiomeDefinitionListPacket - biome definitions for the client
-        // v800+ uses binary format serialized from stripped_biome_definitions.json
-        // Ported from: GeyserSession.connect() - biomeDefinitionListPacket.setBiomes(Registries.BIOMES.get())
-        let biome_data = BiomeDefinitions::get_serialized_v800();
-        let biome_list = BiomeDefinitionListPacket::with_biomes_data(biome_data.to_vec());
-        self.send_packet(&biome_list);
+        let biomes = self.custom_biome_cache.login_definitions();
+        self.send_packet(&BiomeDefinitionListPacket::with_biomes(biomes));
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
         let entity_identifier_data = Geyser::current_entity_definitions()
@@ -2459,6 +2452,11 @@ impl GeyserSession {
         self.translator_failures.fetch_add(1, Ordering::AcqRel) + 1
     }
 
+    /// How often the player switched to another server so far
+    pub fn reconfig_count(&self) -> u32 {
+        self.reconfig_count.load(Ordering::Acquire)
+    }
+
     pub fn increase_reconfig_count(&self) {
         self.reconfig_count.fetch_add(1, Ordering::AcqRel);
     }
@@ -2479,6 +2477,10 @@ impl GeyserSession {
 
     pub fn set_emulate_post_1_18_logic(&self, emulate: bool) {
         self.emulate_post_1_18_logic.store(emulate, Ordering::Release);
+    }
+
+    pub fn custom_biome_cache(&self) -> &CustomBiomeCache {
+        &self.custom_biome_cache
     }
 
     /// Get access to the boss bar cache
@@ -3302,18 +3304,6 @@ impl GeyserSession {
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
         self.send_java_packet(&packet);
-    }
-
-    /// Accepts a teleport of the Java server. It expects the position to be sent back as a movement.
-    ///
-    /// Ported from: `JavaPlayerPositionTranslator.acceptTeleport`
-    pub fn accept_teleport(&self, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
-        self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| {
-            ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch }.encode(buf);
-        });
-        self.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
-            ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false).encode(buf);
-        });
     }
 
     /// Send chunk batch received acknowledgement to the Java server
@@ -4984,30 +4974,38 @@ mod entity_identifiers_tests {
     }
 }
 
+/// Lets clients connect over RakNet
+#[cfg(test)]
+pub(crate) async fn listener_for_test() -> bedrock_protocol_rs::network::Listener {
+    use bedrock_protocol_rs::network::nethernet::ServerStatus;
+    use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
+
+    let config = RakNetConfig {
+        transport: ListenerConfig::default(),
+        broadcast_port: 0,
+        status: Box::new(|_| ServerStatus {
+            motd: String::new(),
+            sub_motd: String::new(),
+            protocol: 0,
+            version: String::new(),
+            players: 0,
+            max_players: 0,
+            self_signed_auth: false,
+        }),
+        accepts: Box::new(|_, _| true),
+    };
+    Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap()
+}
+
 #[cfg(test)]
 mod ping_tests {
-    use bedrock_protocol_rs::network::nethernet::ServerStatus;
-    use bedrock_protocol_rs::network::{testing::slow_path, Listener, ListenerConfig, RakNetConfig};
+    use bedrock_protocol_rs::network::testing::slow_path;
 
     use super::*;
 
     #[tokio::test]
     async fn the_ping_is_the_one_of_the_connection_while_the_player_is_in_the_world() {
-        let config = RakNetConfig {
-            transport: ListenerConfig::default(),
-            broadcast_port: 0,
-            status: Box::new(|_| ServerStatus {
-                motd: String::new(),
-                sub_motd: String::new(),
-                protocol: 0,
-                version: String::new(),
-                players: 0,
-                max_players: 0,
-                self_signed_auth: false,
-            }),
-            accepts: Box::new(|_, _| true),
-        };
-        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+        let mut listener = listener_for_test().await;
         let path = slow_path(listener.address(), Duration::from_millis(30)).await;
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(path), listener.accept());

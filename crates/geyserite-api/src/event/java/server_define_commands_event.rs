@@ -20,7 +20,11 @@ pub struct CommandInfo {
     pub description: String,
 }
 
-impl Event for ServerDefineCommandsEvent {}
+impl Event for ServerDefineCommandsEvent {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled
+    }
+}
 
 impl ServerDefineCommandsEvent {
     pub fn new(connection: Box<dyn GeyserConnection>, commands: Vec<CommandInfo>) -> Self {

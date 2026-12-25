@@ -21,8 +21,6 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::cooldown_utils;
 
-const PROTOCOL_26_10: i32 = 944;
-
 pub struct BedrockPlayerAuthInputTranslator;
 
 impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslator {
@@ -32,8 +30,7 @@ impl PacketTranslator<PlayerAuthInputPacket> for BedrockPlayerAuthInputTranslato
         session.camera_view().on_player_auth_input();
         session.set_in_client_predicted_vehicle(
             has(PlayerAuthInputData::InClientPredictedInVehicle)
-                && session.player_entity().is_in_vehicle()
-                && session.protocol_version() >= PROTOCOL_26_10,
+                && session.player_entity().is_in_vehicle(),
         );
 
         let was_jumping = session.input_cache().was_jumping();
@@ -241,7 +238,9 @@ fn steer_vehicle(session: &GeyserSession, packet: &PlayerAuthInputPacket, was_ju
         session.input_cache().reset_vehicle_jump();
     }
 
+    // The Java server doesn't accept moves of a vehicle that rides something itself
     let client_moves_vehicle = session.in_client_predicted_vehicle()
+        && vehicle.base().vehicle().is_none()
         && match kind {
             Some(VehicleKind::Horse | VehicleKind::Camel) => true,
             // Only the one in front steers
@@ -301,14 +300,13 @@ fn move_vehicle(session: &GeyserSession, vehicle: &dyn Entity, packet: &PlayerAu
 
     base.set_position(new_position);
     session.sync_client_vehicle_position(vehicle.geyser_id(), new_position);
-    let (_, vehicle_yaw) = packet.vehicle_rotation;
+    let (vehicle_pitch, vehicle_yaw) = packet.vehicle_rotation;
     session.send_vehicle_move(
         new_position.x as f64,
         new_position.y as f64,
         new_position.z as f64,
         java_yaw(vehicle_yaw),
-        // Java Geyser really sends the position here, and servers ignore the pitch
-        new_position.x,
+        vehicle_pitch,
         base.is_on_ground(),
     );
 }

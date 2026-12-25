@@ -1,6 +1,7 @@
 //! The components of custom items as the ones that Java servers send
 //!
 //! Ported from: org/geysermc/geyser/item/custom/ComponentConverters.java
+//! Ported from: org/geysermc/geyser/item/exception/InvalidItemComponentsException.java
 
 use geyserite_api::item::custom::v2::component::{java, ItemDataComponentMap};
 use geyserite_api::Identifier;

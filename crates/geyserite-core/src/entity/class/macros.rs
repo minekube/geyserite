@@ -1,3 +1,5 @@
+//! No Java counterpart: Java has inheritance.
+
 /// Declares the methods of [`EntityClass`](super::EntityClass). The body of a method is what the
 /// class `Entity` does, or nothing if only its subclasses have the method.
 macro_rules! entity_methods {

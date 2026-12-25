@@ -348,3 +348,39 @@ async fn dashes_of_a_nautilus_have_a_cooldown() {
     session.tick();
     assert!(!cooldown());
 }
+
+/// The server moves a vehicle that rides something. When that is gone, the player goes on from there.
+#[tokio::test]
+async fn vehicles_that_ride_something_are_not_steered() {
+    use crate::translator::protocol::java::set_passengers::{ClientboundSetPassengersPacket, JavaSetPassengersTranslator};
+    use crate::translator::PacketTranslator;
+
+    const MINECART: i32 = 8;
+    for is_removed in [false, true] {
+        let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 2.5)).await;
+        let speed = VehicleTrait::Attribute(VehicleAttribute::MovementSpeed, 0.25);
+        session.change_vehicle_trait(pig.as_ref(), speed);
+        let minecart = spawn(&session, MINECART, EntityType::Minecart, (8.5, 64.0, 2.5));
+        let set_passengers = |passenger_ids: Vec<i32>| {
+            JavaSetPassengersTranslator.translate(&session, ClientboundSetPassengersPacket { entity_id: MINECART, passenger_ids });
+        };
+        set_passengers(vec![pig.entity_id()]);
+        session.sent_java_packets.lock().clear();
+        session.tick();
+        assert_eq!(pig.position(), Vec3f::new(8.5, 64.0, 2.5));
+        let is_move = |(id, _): &(i32, bytes::Bytes)| *id == ServerboundMoveVehiclePacket::PACKET_ID;
+        assert!(!session.sent_java_packets.lock().iter().any(is_move));
+
+        minecart.base().set_position(Vec3f::new(8.5, 64.0, 12.5));
+        if is_removed {
+            session.remove_entity(&minecart);
+        } else {
+            set_passengers(Vec::new());
+        }
+        assert_eq!(pig.position(), Vec3f::new(8.5, 64.0, 12.5));
+        session.tick();
+        let position = pig.position();
+        assert!(position.z > 12.5 && position.z < 13.0, "{position:?}");
+        assert!(session.sent_java_packets.lock().iter().any(is_move));
+    }
+}

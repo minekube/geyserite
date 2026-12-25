@@ -31,6 +31,7 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
     ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
+    JavaAddEntityMotionTranslator,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
     JavaAwardStatsTranslator,
@@ -209,6 +210,8 @@ impl JavaPacketHandler {
             return;
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
             self.handle_add_entity(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityMotionPacket>() {
+            self.handle_add_entity_motion(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSwingAnimationPacket>() {
@@ -611,6 +614,13 @@ impl JavaPacketHandler {
         match read::<ClientboundMoveVehiclePacket>(data) {
             Ok(pkt) => JavaMoveVehicleTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MoveVehicle packet: {}", e),
+        }
+    }
+
+    fn handle_add_entity_motion(&self, data: &mut Bytes) {
+        match read::<ClientboundAddEntityMotionPacket>(data) {
+            Ok(pkt) => JavaAddEntityMotionTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode AddEntityMotion packet: {}", e),
         }
     }
 
@@ -1357,21 +1367,7 @@ mod dispatch_tests {
     /// `else if` branch is missing, the packet silently falls through to the trailing
     /// `else` ("Unhandled Java packet") and is dropped.
     ///
-    /// A full end-to-end test that proves `handle_packet` routes a live
-    /// `ClientboundLowDiskSpaceWarningPacket` all the way to
-    /// `JavaLowDiskSpaceWarningTranslator::translate` (and out as a Bedrock
-    /// `ToastRequestPacket`) would require a real `GeyserSession`, which requires a
-    /// live `bedrock_protocol_rs::network::Connection` - that type's only constructor
-    /// (`Connection::from_rak`) is `pub(crate)` to `bedrock-protocol-rs`, and
-    /// `GeyserSession::new` (session/session.rs) is out of scope for this change. So
-    /// instead this pins the one fact `handle_packet`'s new branch actually depends on
-    /// at runtime: that `ClientboundLowDiskSpaceWarningPacket` is registered in the
-    /// live GAME registry and resolves to a concrete, stable clientbound ID (50, per
-    /// the `// ID 50: LowDiskSpaceWarning (NEW in 775)` comment in minecraft_codec.rs).
-    /// `handle_packet`'s dispatch branch calls this exact same
-    /// `registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()`
-    /// expression (not a separately hand-maintained constant), so this test failing
-    /// would mean the dispatch condition can never match any incoming packet either.
+    /// `handle_packet` compares with this id.
     #[test]
     fn low_disk_space_warning_is_registered_at_the_id_dispatch_depends_on() {
         let registry = MINECRAFT_CODEC

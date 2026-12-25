@@ -15,6 +15,7 @@ use geyserite_api::{
     NonVanillaCustomItemDefinitionBuilder,
 };
 use geyserite_core::config::GeyserConfig;
+use geyserite_core::inventory::GeyserItemStack;
 use geyserite_core::item::ResolvableComponent;
 use geyserite_core::item::custom_v2::{
     GeyserCustomItemBedrockOptionsBuilder, GeyserNonVanillaCustomItemDefinitionBuilder,
@@ -135,6 +136,7 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         let mapping = items.get_mapping(ITEM_ID).unwrap();
         assert!(items.is_non_vanilla(ITEM_ID));
         assert_eq!(mapping.java_identifier, "mymod:crate");
+        assert_eq!(GeyserItemStack::new(ITEM_ID, 1).max_stack_size(), 1);
         let definitions: Vec<_> = items
             .custom_item_definitions(version)
             .filter(|item| i32::from(item.runtime_id) == mapping.bedrock_runtime_id)

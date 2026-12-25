@@ -26,6 +26,7 @@ use nbtx::Value;
 use super::item_translator::is_potion;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
+use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::translator::item::ItemMappings;
@@ -166,10 +167,12 @@ fn translate_nbt(
             components.put(
                 DataComponentType::ItemName,
                 DataComponentValue::TextComponent(
-                    r##"{"translate":"block.minecraft.ominous_banner","color":"#ffaa00"}"##
-                        .to_string(),
+                    r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string(),
                 ),
             );
+            // Decides the color of the name
+            components
+                .put(DataComponentType::Rarity, DataComponentValue::Int(Rarity::Uncommon as i32));
         }
         _ => {}
     }
@@ -215,6 +218,7 @@ fn number(value: Option<&Value>) -> Option<i32> {
 mod tests {
     use super::*;
     use crate::registry::{ItemRegistries, Registries};
+    use crate::translator::item::item_name::custom_name;
 
     fn item_mappings() -> std::sync::Arc<ItemMappings> {
         Registries::load();
@@ -316,19 +320,36 @@ mod tests {
         );
     }
 
+    /// Ported from: `BannerItemTest`
     #[test]
-    fn an_ominous_banner_gets_its_name_and_patterns() {
-        let banner = translate(
-            "minecraft:white_banner",
-            15,
-            Some(number_tag("Type", Value::Int(1))),
-        );
-        for kind in [
-            DataComponentType::BannerPatterns,
-            DataComponentType::TooltipDisplay,
-            DataComponentType::ItemName,
-        ] {
-            assert!(component(&banner, kind).is_some(), "{kind:?}");
-        }
+    fn an_ominous_banner_gets_its_patterns_and_rarity_but_no_color() {
+        let banner =
+            translate("minecraft:white_banner", 15, Some(number_tag("Type", Value::Int(1))));
+        let rarity = DataComponentValue::Int(Rarity::Uncommon as i32);
+        assert_eq!(component(&banner, DataComponentType::Rarity), Some(rarity));
+        let name = r#"{"translate":"block.minecraft.ominous_banner"}"#.to_string();
+        let name = DataComponentValue::TextComponent(name);
+        assert_eq!(component(&banner, DataComponentType::ItemName), Some(name));
+        let Some(DataComponentValue::BannerPatterns(patterns)) =
+            component(&banner, DataComponentType::BannerPatterns)
+        else {
+            panic!("the banner has no patterns")
+        };
+        assert_eq!(patterns.len(), 8);
+
+        let mappings = item_mappings();
+        let mapping = mappings.get_by_identifier("minecraft:white_banner").unwrap();
+        let named = |name: &str| {
+            let mut components = banner.component_patch().unwrap().clone();
+            components
+                .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
+            custom_name(Some(&components), &components, mapping, "en_us").unwrap()
+        };
+        assert_eq!(named(r#"{"text":"Ominous Banner"}"#), "§r§eOminous Banner");
+        assert_eq!(named(r#"{"text":"Named Banner","color":"red"}"#), "§r§cNamed Banner");
+
+        let ordinary = translate("minecraft:white_banner", 15, None);
+        assert_eq!(component(&ordinary, DataComponentType::Rarity), None);
+        assert_eq!(component(&ordinary, DataComponentType::ItemName), None);
     }
 }

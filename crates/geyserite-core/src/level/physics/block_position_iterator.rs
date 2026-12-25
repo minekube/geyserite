@@ -1,6 +1,6 @@
 //! Goes through all blocks of a box
 //!
-//! Ported from: org/geysermc/erosion/util/BlockPositionIterator.java
+//! No Java counterpart: Geyser gets `BlockPositionIterator` from the library org.geysermc.erosion.
 //! Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)
 
 use bedrock_protocol_rs::types::VarIntWrite;
