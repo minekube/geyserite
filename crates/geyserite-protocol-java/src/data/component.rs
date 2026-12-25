@@ -1404,9 +1404,13 @@ fn check_nbt_depth(depth: usize) -> Result<(), ComponentReadError> {
 /// Reads the type of the elements of a list, and how many there are
 fn read_nbt_list_header(buf: &mut Bytes) -> Result<(u8, usize), ComponentReadError> {
     let element_type = buf.try_get_u8()?;
-    let length = read_nbt_length(buf, 1)?;
-    if element_type == 0 && length > 0 {
-        return Err(ComponentReadError::InvalidData("NBT list without a type".to_string()));
+    let length = usize::try_from(buf.try_get_i32()?).unwrap_or(0);
+    if element_type == 0 {
+        // Without a type there is nothing in it, whatever the length says
+        return Ok((element_type, 0));
+    }
+    if buf.remaining() < length {
+        return Err(ComponentReadError::BufferTooShort);
     }
     Ok((element_type, length))
 }
@@ -1618,6 +1622,30 @@ mod tests {
         assert_eq!(to_modified_utf8("😀"), [0xED, 0xA0, 0xBD, 0xED, 0xB8, 0x80]);
         assert_eq!(from_modified_utf8(&[0xC3]), None);
         assert_eq!(from_modified_utf8(&[0xF0, 0x9F, 0x98, 0x80]), None);
+    }
+
+    #[test]
+    fn nbt_ends_before_the_stack_and_the_memory_do() {
+        let nested = |depth: usize| {
+            let mut lists = vec![9];
+            lists.extend([9, 0, 0, 0, 1].repeat(depth - 1));
+            lists.extend([0, 0, 0, 0, 0]);
+            read_nbt(&mut lists.into())
+        };
+        assert!(nested(513).is_ok());
+        assert!(nested(514).is_err());
+        assert!(nested(1_000_000).is_err());
+
+        let compounds = [10].into_iter().chain([10, 0, 0].repeat(1_000_000)).collect::<Vec<_>>();
+        assert!(read_nbt(&mut compounds.into()).is_err());
+
+        // Two billion entries of nothing
+        let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);
+        assert_eq!(read_nbt(&mut nothing).unwrap(), nbtx::Value::List(Vec::new()));
+        assert!(nothing.is_empty());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
+        }
     }
 
     #[test]

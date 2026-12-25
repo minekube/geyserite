@@ -15,6 +15,8 @@ const TICK: i64 = 10;
 const BLOCKED_FOR: i64 = 10_000;
 /// How often blocks are lifted.
 const UNBLOCK_INTERVAL: i64 = 100;
+/// How often at most blocked addresses are logged, as an attacker has any number of them.
+const LOG_INTERVAL: i64 = 1000;
 
 /// Drops what comes faster than the limits, and blocks who sends it.
 #[derive(Debug)]
@@ -26,6 +28,9 @@ pub(super) struct RateLimiter {
     all_packets: u32,
     blocked_until: HashMap<SocketAddr, i64>,
     next_unblock: i64,
+    /// Blocked and unblocked since the last log entry
+    unlogged: (usize, usize),
+    next_log: i64,
 }
 
 impl RateLimiter {
@@ -39,6 +44,8 @@ impl RateLimiter {
             all_packets: 0,
             blocked_until: HashMap::new(),
             next_unblock: 0,
+            unlogged: (0, 0),
+            next_log: 0,
         }
     }
 
@@ -61,9 +68,8 @@ impl RateLimiter {
             self.next_unblock = now + UNBLOCK_INTERVAL;
             let before = self.blocked_until.len();
             self.blocked_until.retain(|_, until| *until >= now);
-            if self.blocked_until.len() < before {
-                info!("Unblocked {} addresses", before - self.blocked_until.len());
-            }
+            self.unlogged.1 += before - self.blocked_until.len();
+            self.log(now);
         }
         if self.blocked_until.contains_key(&sender) {
             return false;
@@ -72,11 +78,26 @@ impl RateLimiter {
         *packets += 1;
         if *packets > self.packet_limit {
             self.blocked_until.insert(sender, now + BLOCKED_FOR);
-            // Whoever embeds this decides whether addresses may be logged
-            warn!("Blocked an address for 10 seconds, as it reached the limit of {} packets", self.packet_limit);
+            self.unlogged.0 += 1;
+            self.log(now);
             return false;
         }
         true
+    }
+
+    /// Whoever embeds this decides whether the addresses may be logged.
+    fn log(&mut self, now: i64) {
+        if now < self.next_log || self.unlogged == (0, 0) {
+            return;
+        }
+        self.next_log = now + LOG_INTERVAL;
+        let (blocked, unblocked) = std::mem::take(&mut self.unlogged);
+        if blocked > 0 {
+            warn!("Blocked {blocked} addresses for 10 seconds, as they reached the limit of {} packets", self.packet_limit);
+        }
+        if unblocked > 0 {
+            info!("Unblocked {unblocked} addresses");
+        }
     }
 }
 

@@ -37,7 +37,7 @@ impl PacketTranslator<ClientboundRespawnPacket> for JavaRespawnTranslator {
         session.set_current_inventory(None);
         session.set_closing_inventory(false);
 
-        player.set_last_death_position(spawn_info.last_death_pos.as_ref());
+        player.set_last_death_position(session, spawn_info.last_death_pos.as_ref());
         player.update_bedrock_metadata(session);
 
         session.change_game_mode(spawn_info.game_mode);

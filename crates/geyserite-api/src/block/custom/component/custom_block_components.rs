@@ -19,9 +19,6 @@ pub trait CustomBlockComponents: Send + Sync {
     /// Gets the selection box component (minecraft:selection_box)
     fn selection_box(&self) -> Option<&BoxComponent>;
 
-    /// Gets the collision box component (minecraft:collision_box)
-    fn collision_box(&self) -> Option<&BoxComponent>;
-
     /// Gets every collision box component (minecraft:collision_box).
     ///
     /// Bedrock permits up to sixteen boxes. `collision_box` is retained for
@@ -55,16 +52,14 @@ pub trait CustomBlockComponents: Send + Sync {
     /// Gets the transformation component (minecraft:transformation)
     fn transformation(&self) -> Option<&TransformationComponent>;
 
-    /// Gets the unit cube component (minecraft:unit_cube)
-    ///
-    /// Deprecated: Use geometry() and compare with `minecraft:geometry.full_block` instead
-    #[deprecated(note = "Use geometry() and compare with minecraft:geometry.full_block instead")]
-    fn unit_cube(&self) -> bool;
-
     /// Gets if the block should place only air
     ///
     /// Equivalent to setting a dummy event to run on minecraft:on_player_placing
     fn place_air(&self) -> bool;
+
+    /// Whether the block can be interacted with, such as a door or a button. The client then
+    /// predicts the interaction and swings the arm of the player.
+    fn interactable(&self) -> bool;
 
     /// Gets the set of tags (tag:some_tag)
     fn tags(&self) -> &HashSet<String>;
@@ -87,6 +82,7 @@ pub struct CustomBlockComponentsImpl {
     light_dampening: Option<i32>,
     transformation: Option<TransformationComponent>,
     place_air: bool,
+    interactable: bool,
     tags: HashSet<String>,
 }
 
@@ -104,10 +100,6 @@ impl CustomBlockComponents for CustomBlockComponentsImpl {
 
     fn selection_box(&self) -> Option<&BoxComponent> {
         self.selection_box.as_ref()
-    }
-
-    fn collision_box(&self) -> Option<&BoxComponent> {
-        self.collision_boxes.iter().find(|box_component| !box_component.is_empty())
     }
 
     fn collision_boxes(&self) -> &[BoxComponent] {
@@ -150,16 +142,12 @@ impl CustomBlockComponents for CustomBlockComponentsImpl {
         self.transformation.as_ref()
     }
 
-    #[allow(deprecated)]
-    fn unit_cube(&self) -> bool {
-        self.geometry
-            .as_ref()
-            .map(|g| g.identifier() == "minecraft:geometry.full_block")
-            .unwrap_or(false)
-    }
-
     fn place_air(&self) -> bool {
         self.place_air
+    }
+
+    fn interactable(&self) -> bool {
+        self.interactable
     }
 
     fn tags(&self) -> &HashSet<String> {
@@ -183,8 +171,8 @@ pub struct CustomBlockComponentsBuilder {
     light_emission: Option<i32>,
     light_dampening: Option<i32>,
     transformation: Option<TransformationComponent>,
-    unit_cube: bool,
     place_air: bool,
+    interactable: bool,
     tags: HashSet<String>,
 }
 
@@ -225,13 +213,6 @@ impl CustomBlockComponentsBuilder {
     pub fn selection_box(mut self, selection_box: BoxComponent) -> Result<Self, String> {
         Self::validate_box(&selection_box, false)?;
         self.selection_box = Some(selection_box);
-        Ok(self)
-    }
-
-    /// Sets the collision box component
-    pub fn collision_box(mut self, collision_box: BoxComponent) -> Result<Self, String> {
-        Self::validate_box(&collision_box, true)?;
-        self.collision_boxes = vec![collision_box];
         Ok(self)
     }
 
@@ -317,16 +298,15 @@ impl CustomBlockComponentsBuilder {
         Ok(self)
     }
 
-    /// Sets the unit cube component (deprecated)
-    #[deprecated(note = "Use geometry() with minecraft:geometry.full_block instead")]
-    pub fn unit_cube(mut self, unit_cube: bool) -> Self {
-        self.unit_cube = unit_cube;
-        self
-    }
-
     /// Sets if the block should place only air
     pub fn place_air(mut self, place_air: bool) -> Self {
         self.place_air = place_air;
+        self
+    }
+
+    /// Sets if the block can be interacted with, such as a door or a button
+    pub fn interactable(mut self, interactable: bool) -> Self {
+        self.interactable = interactable;
         self
     }
 
@@ -337,23 +317,12 @@ impl CustomBlockComponentsBuilder {
     }
 
     /// Builds the CustomBlockComponentsImpl
-    #[allow(deprecated)]
     pub fn build(self) -> CustomBlockComponentsImpl {
-        // Handle unit_cube by creating a geometry component if needed
-        let geometry = if self.unit_cube && self.geometry.is_none() {
-            Some(GeometryComponent::new(
-                "minecraft:geometry.full_block".to_string(),
-                None,
-            ))
-        } else {
-            self.geometry
-        };
-
         CustomBlockComponentsImpl {
             selection_box: self.selection_box,
             collision_boxes: self.collision_boxes,
             display_name: self.display_name,
-            geometry,
+            geometry: self.geometry,
             material_instances: self.material_instances,
             placement_filter: self.placement_filter,
             destructible_by_mining: self.destructible_by_mining,
@@ -362,6 +331,7 @@ impl CustomBlockComponentsBuilder {
             light_dampening: self.light_dampening,
             transformation: self.transformation,
             place_air: self.place_air,
+            interactable: self.interactable,
             tags: self.tags,
         }
     }

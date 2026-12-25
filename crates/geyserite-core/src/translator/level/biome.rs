@@ -53,9 +53,8 @@ impl<'a> BiomeTranslator<'a> {
 
         let java_ids = match palette {
             Palette::Singleton(_) => return only(0),
-            Palette::List(palette) => palette.states(),
-            Palette::Map(palette) => palette.states(),
-            Palette::Global(_) => {
+            Palette::List(states) => states,
+            Palette::Global => {
                 let mut bedrock = BlockStorage::new(0);
                 for index in 0..BLOCK_STORAGE_SIZE {
                     bedrock.set_full_block(bedrock_index(index), self.bedrock_id(storage.get(index)));
@@ -65,7 +64,7 @@ impl<'a> BiomeTranslator<'a> {
         };
         let first = storage.get(0);
         if (1..BLOCK_STORAGE_SIZE).all(|index| storage.get(index) == first) {
-            return only(first as usize);
+            return only(first);
         }
         let mut indices = BitArrayVersion::for_bits_ceil(storage.bits_per_entry())
             .expect("a palette has at most 8 bits per entry")
@@ -85,7 +84,7 @@ fn bedrock_index(java_index: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use geyserite_protocol_java::data::chunk::{BitStorage, GlobalPalette, ListPalette, SingletonPalette};
+    use geyserite_protocol_java::data::chunk::BitStorage;
     use geyserite_protocol_java::data::PaletteType;
 
     use super::*;
@@ -115,8 +114,8 @@ mod tests {
         let translator = BiomeTranslator::new(&java_biomes, &custom_ids, None);
         let blocks = [((1, 0, 0), 1), ((15, 2, 7), 1), ((0, 15, 3), 1)];
         let as_global = blocks.map(|(position, _)| (position, 3));
-        let list = section(Palette::List(ListPalette::with_states(1, vec![0, 3])), 1, &blocks);
-        let global = section(Palette::Global(GlobalPalette::new()), 9, &as_global);
+        let list = section(Palette::List(vec![0, 3]), 1, &blocks);
+        let global = section(Palette::Global, 9, &as_global);
         for biomes in [list, global] {
             let bedrock = translator.to_bedrock(&biomes);
             for (x, y, z) in positions() {
@@ -136,10 +135,10 @@ mod tests {
         let java_biomes = registry(&[10, 11]);
         let custom_ids = HashMap::new();
         let translator = BiomeTranslator::new(&java_biomes, &custom_ids, None);
-        let singleton = Palette::Singleton(SingletonPalette::new(1));
+        let singleton = Palette::Singleton(1);
         let singleton = DataPalette::new(singleton, None, PaletteType::Biome, 2);
         // The other biome of the palette isn't used
-        let list = section(Palette::List(ListPalette::with_states(1, vec![1, 0])), 1, &[]);
+        let list = section(Palette::List(vec![1, 0]), 1, &[]);
         for biomes in [singleton, list] {
             let bedrock = translator.to_bedrock(&biomes);
             assert_eq!(bedrock.palette(), [11]);

@@ -31,16 +31,8 @@ pub trait JavaBlockState: Send + Sync {
     /// Gets whether the block state can be broken with hand
     fn can_break_with_hand(&self) -> bool;
 
-    /// Gets the pick item of the block state (deprecated, sent by Java server)
-    #[deprecated]
-    fn pick_item(&self) -> Option<&str>;
-
     /// Gets the piston behavior of the block state
     fn piston_behavior(&self) -> Option<&str>;
-
-    /// Gets whether the block state has a block entity (deprecated, use piston_behavior instead)
-    #[deprecated]
-    fn has_block_entity(&self) -> bool;
 }
 
 /// Builder for JavaBlockState
@@ -66,16 +58,8 @@ pub trait JavaBlockStateBuilder {
     /// Set can break with hand
     fn can_break_with_hand(&mut self, can_break_with_hand: bool) -> &mut Self;
 
-    /// Set pick item (deprecated)
-    #[deprecated]
-    fn pick_item(&mut self, pick_item: Option<String>) -> &mut Self;
-
     /// Set piston behavior
     fn piston_behavior(&mut self, piston_behavior: Option<String>) -> &mut Self;
-
-    /// Set has block entity (deprecated, use piston_behavior instead)
-    #[deprecated]
-    fn has_block_entity(&mut self, has_block_entity: bool) -> &mut Self;
 
     /// Build the JavaBlockState
     fn build(&self) -> Box<dyn JavaBlockState>;

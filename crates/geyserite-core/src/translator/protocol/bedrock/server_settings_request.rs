@@ -21,7 +21,7 @@ pub struct BedrockServerSettingsRequestTranslator;
 
 impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequestTranslator {
     fn translate(&self, session: &GeyserSession, _: ServerSettingsRequestPacket) {
-        if !session.is_logged_in() {
+        if !session.is_logged_in() || !session.form_cache().allow_settings_request() {
             return;
         }
         // A Bedrock client normally doesn't know about peaceful difficulty, because players couldn't
@@ -59,5 +59,19 @@ mod tests {
         assert!(session.take_sent::<ServerSettingsResponsePacket>().is_empty());
         tokio::time::sleep(Duration::from_millis(1100)).await;
         assert_eq!(session.take_sent::<ServerSettingsResponsePacket>().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_settings_are_only_built_once_a_second() {
+        let session = GeyserSession::shared_for_test().await;
+        session.set_logged_in(true);
+        BedrockServerSettingsRequestTranslator.translate(&session, ServerSettingsRequestPacket);
+        assert!(session.has_form_open());
+        session.close_form();
+        BedrockServerSettingsRequestTranslator.translate(&session, ServerSettingsRequestPacket);
+        assert!(!session.has_form_open());
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        BedrockServerSettingsRequestTranslator.translate(&session, ServerSettingsRequestPacket);
+        assert!(session.has_form_open());
     }
 }

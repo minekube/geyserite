@@ -49,7 +49,7 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
     for effect in effects {
         session.send_packet(&MobEffectPacket::remove(player_id, effect.to_bedrock_id()));
     }
-    session.effect_cache().write().clear();
+    session.effect_cache().write().reset_effects();
 
     // Always reset weather, as it sometimes suddenly starts raining.
     // See https://github.com/GeyserMC/Geyser/issues/3679

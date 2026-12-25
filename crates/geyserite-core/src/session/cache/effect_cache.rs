@@ -74,9 +74,9 @@ impl EntityEffectCache {
         self.entity_effects.remove(&effect);
     }
 
-    /// Forgets which effects the client has, as the server sends them again after a dimension switch
-    pub fn clear(&mut self) {
-        self.entity_effects.clear();
+    /// Forgets all effects, as the server sends them again after a dimension switch
+    pub fn reset_effects(&mut self) {
+        *self = Self::default();
     }
 
     /// Get conduit power level (0 = no effect, 1+ = amplifier + 1)
@@ -138,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn test_clear() {
+    fn a_dimension_switch_resets_everything() {
         let mut cache = EntityEffectCache::new();
 
         cache.set_effect(Effect::Speed, 0);
@@ -147,9 +147,12 @@ mod tests {
 
         assert_eq!(cache.entity_effects().len(), 3);
 
-        cache.clear();
+        cache.set_effect(Effect::MiningFatigue, 0);
+        cache.set_effect(Effect::ConduitPower, 0);
+        cache.reset_effects();
 
         assert_eq!(cache.entity_effects().len(), 0);
-        assert!(!cache.has_effect(Effect::Haste));
+        let powers = [cache.conduit_power(), cache.haste(), cache.mining_fatigue(), cache.jump_power()];
+        assert_eq!(powers, [0; 4]);
     }
 }

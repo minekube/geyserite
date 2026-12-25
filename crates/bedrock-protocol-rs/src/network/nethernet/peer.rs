@@ -20,6 +20,8 @@ use tracing::debug;
 
 use super::address::{AddressSource, SourcedAddress};
 use super::framing::{segment_count, segments, MessageAssembler};
+#[cfg(feature = "test-utils")]
+use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
@@ -33,6 +35,9 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long closing holds its caller up. The connection keeps draining on its own.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
+
+/// Charged per unread message on top of its bytes, or tiny ones would cost a client nothing.
+const MESSAGE_OVERHEAD: usize = 64;
 
 const TIMED_OUT: &str = "timed out";
 
@@ -173,6 +178,28 @@ pub(in crate::network) struct NetherNetChannel {
 }
 
 impl NetherNetChannel {
+    /// A channel of the player with this key. What is sent goes nowhere.
+    #[cfg(feature = "test-utils")]
+    pub fn for_test(player: Option<IdentityPublicKey>) -> Self {
+        let (commands, mut sent) = mpsc::unbounded_channel();
+        tokio::spawn(async move { while sent.recv().await.is_some() {} });
+        Self {
+            signaled: SourcedAddress::unknown(),
+            reported: SourcedAddress::unknown(),
+            commands,
+            messages: Mutex::new(mpsc::unbounded_channel().1),
+            shared: Arc::default(),
+            done: watch::channel(true).1,
+            binding: Arc::new(TransportIdentityBinding::new(move |key| Some(*key) == player)),
+            ticket: None,
+        }
+    }
+
+    #[cfg(feature = "test-utils")]
+    pub fn is_login_pending(&self) -> bool {
+        self.binding.is_pending()
+    }
+
     /// What an external provider calls this join.
     pub fn ticket(&self) -> Option<&Arc<str>> {
         self.ticket.as_ref()
@@ -220,6 +247,11 @@ impl NetherNetChannel {
         self.binding.mismatch(identity_public_key)
     }
 
+    /// Lets a player in that a trusted proxy vouches for, once.
+    pub fn accept_forwarded_identity(&self) -> Result<(), &'static str> {
+        self.binding.accept_forwarded_identity()
+    }
+
     /// Queues a message on the reliable channel. Never waits: SCTP paces what is sent, and a client
     /// that falls too far behind is given up.
     pub fn send(&self, message: Bytes) -> Result<(), ConnectionError> {
@@ -248,7 +280,7 @@ impl NetherNetChannel {
     /// The next message, or `None` once the connection has ended.
     pub async fn recv(&self) -> Option<Bytes> {
         let message = self.messages.lock().await.recv().await?;
-        self.shared.unread.fetch_sub(message.len(), Ordering::AcqRel);
+        self.shared.unread.fetch_sub(message.len() + MESSAGE_OVERHEAD, Ordering::AcqRel);
         Some(message)
     }
 
@@ -594,7 +626,8 @@ impl Peer {
         let Some(message) = message else {
             return Ok(());
         };
-        let unread = self.shared.unread.fetch_add(message.len(), Ordering::AcqRel) + message.len();
+        let size = message.len() + MESSAGE_OVERHEAD;
+        let unread = self.shared.unread.fetch_add(size, Ordering::AcqRel) + size;
         if unread > MAX_QUEUED_BYTES {
             return Err(Ended(Some(DisconnectReason::QueueTooLong)));
         }

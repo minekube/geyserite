@@ -78,7 +78,7 @@ pub fn floor_div(x: i32, y: i32) -> i32 {
 pub fn floor(value: f64) -> i32 {
     let i = value as i32;
     if value < i as f64 {
-        i - 1
+        i.wrapping_sub(1)
     } else {
         i
     }
@@ -89,7 +89,7 @@ pub fn floor(value: f64) -> i32 {
 pub fn ceil(value: f64) -> i32 {
     let i = value as i32;
     if value > i as f64 {
-        i + 1
+        i.wrapping_add(1)
     } else {
         i
     }

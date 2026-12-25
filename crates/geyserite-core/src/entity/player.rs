@@ -302,7 +302,7 @@ impl SessionPlayerEntity {
     pub fn set_health(&self, health: f32) -> bool {
         let mut attrs = self.attributes.write();
         if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            let clamped = health.clamp(attr.min, attr.max);
+            let clamped = crate::util::math::clamp(health, attr.min, attr.max);
             let changed = attr.current != clamped;
             attr.current = clamped;
             changed

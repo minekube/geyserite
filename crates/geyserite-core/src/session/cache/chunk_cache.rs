@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use geyserite_protocol_java::data::chunk::DataPalette;
 
+use super::shared_section::{self, SharedSection};
 use crate::level::bedrock_dimension::BedrockDimension;
 
 /// Java's AIR block state ID
@@ -16,7 +17,7 @@ pub const AIR_BLOCK_STATE: i32 = 0;
 
 pub struct ChunkCache {
     /// The sections of the chunks from the lowest to the highest one
-    chunks: HashMap<(i32, i32), Vec<DataPalette>>,
+    chunks: HashMap<(i32, i32), Box<[SharedSection]>>,
     min_y: i32,
     height_y: i32,
 }
@@ -69,7 +70,8 @@ impl ChunkCache {
     }
 
     pub fn add_to_cache(&mut self, x: i32, z: i32, sections: Vec<DataPalette>) {
-        self.chunks.insert((x, z), sections);
+        self.chunks.insert((x, z), sections.into_iter().map(SharedSection::new).collect());
+        shared_section::clean_up();
     }
 
     /// Adds a chunk of air
@@ -87,11 +89,11 @@ impl ChunkCache {
     }
 
     /// The blocks of a section. All coordinates are the ones of the section, not of a block.
-    pub fn chunk_section(&self, x: i32, y: i32, z: i32) -> Option<&DataPalette> {
+    pub fn chunk_section(&self, x: i32, y: i32, z: i32) -> Option<&SharedSection> {
         self.chunks.get(&(x, z))?.get(self.section_index(y)?)
     }
 
-    pub fn chunk_section_mut(&mut self, x: i32, y: i32, z: i32) -> Option<&mut DataPalette> {
+    pub fn chunk_section_mut(&mut self, x: i32, y: i32, z: i32) -> Option<&mut SharedSection> {
         let index = self.section_index(y)?;
         self.chunks.get_mut(&(x, z))?.get_mut(index)
     }

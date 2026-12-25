@@ -66,7 +66,7 @@ fn define_items(event: &mut GeyserDefineCustomItemsEvent) {
         GeyserNonVanillaCustomItemDefinitionBuilder::new(id.clone(), id.clone(), ITEM_ID);
     let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
     options.creative_category(CreativeCategory::Construction);
-    item.bedrock_options(Box::new(options));
+    item.bedrock_options(Box::new(options)).unwrap();
     add_component(&mut item, &block_placer(), GeyserBlockPlacer::new(id, false)).unwrap();
     event.register_non_vanilla(Box::new(item).build_non_vanilla().unwrap()).unwrap();
 }

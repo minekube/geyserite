@@ -6,12 +6,12 @@
 use bytes::{Buf, Bytes};
 
 use super::bit_storage::BitStorage;
-use super::palette::{GlobalPalette, ListPalette, MapPalette, Palette, PaletteType, SingletonPalette};
+use super::palette::{Palette, PaletteType};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::read_varint;
 
 /// Data palette combining a palette and storage
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DataPalette {
     palette: Palette,
     storage: Option<BitStorage>,
@@ -43,7 +43,7 @@ impl DataPalette {
         }
         let bits_per_entry = buf.get_u8();
         if bits_per_entry == 0 {
-            let palette = Palette::Singleton(SingletonPalette::new(read_varint(buf)?));
+            let palette = Palette::Singleton(read_varint(buf)?);
             return Ok(Self::new(palette, None, palette_type, registry_size));
         }
         if bits_per_entry > 32 {
@@ -52,13 +52,15 @@ impl DataPalette {
             )));
         }
 
-        let mut read_states = || -> Result<Vec<i32>> { (0..read_varint(buf)?).map(|_| read_varint(buf)).collect() };
-        let palette = if bits_per_entry <= palette_type.min_bits_per_entry() {
-            Palette::List(ListPalette::with_states(bits_per_entry, read_states()?))
-        } else if bits_per_entry <= palette_type.max_bits_per_entry() {
-            Palette::Map(MapPalette::with_states(bits_per_entry, read_states()?))
+        let palette = if bits_per_entry <= palette_type.max_bits_per_entry() {
+            let count = read_varint(buf)?;
+            let mut states = Vec::with_capacity(count.clamp(0, 256) as usize);
+            for _ in 0..count {
+                states.push(read_varint(buf)?);
+            }
+            Palette::List(states)
         } else {
-            Palette::Global(GlobalPalette::new())
+            Palette::Global
         };
 
         // The length isn't sent, it follows from the size
@@ -68,7 +70,7 @@ impl DataPalette {
             return Err(incomplete());
         }
         let data = (0..length).map(|_| buf.get_i64()).collect();
-        let storage = BitStorage::with_data(bits_per_entry, size, Some(data));
+        let storage = BitStorage::with_data(bits_per_entry, size, data);
         Ok(Self::new(palette, Some(storage), palette_type, registry_size))
     }
 
@@ -85,7 +87,7 @@ impl DataPalette {
     /// Create an empty singleton palette
     pub fn create_empty(palette_type: PaletteType, initial: i32, registry_size: usize) -> Self {
         Self::new(
-            Palette::Singleton(SingletonPalette::new(initial)),
+            Palette::Singleton(initial),
             None,
             palette_type,
             registry_size,
@@ -94,32 +96,29 @@ impl DataPalette {
 
     /// Get value at coordinates (YZX index for block state)
     pub fn get(&self, x: usize, y: usize, z: usize) -> i32 {
-        if let Some(ref storage) = self.storage {
-            let id = storage.get(self.index(x, y, z));
-            self.palette.id_to_state(id as usize)
-        } else {
-            self.palette.id_to_state(0)
-        }
+        let id = self.storage.as_ref().map_or(0, |storage| storage.get(self.index(x, y, z)));
+        self.palette.id_to_state(id)
     }
 
     /// Set value at coordinates
     /// Returns the old value
     pub fn set(&mut self, x: usize, y: usize, z: usize, state: i32) -> i32 {
-        let mut id = self.palette.state_to_id(state);
-        if id == -1 {
-            self.resize();
-            id = self.palette.state_to_id(state);
-        }
+        let id = loop {
+            let bits = self.storage.as_ref().map_or(0, BitStorage::bits_per_entry);
+            match self.palette.state_to_id(state, bits) {
+                Some(id) => break id,
+                None => self.resize(),
+            }
+        };
 
         let index = self.index(x, y, z);
-        if let Some(ref mut storage) = self.storage {
-            let curr = storage.get(index);
-            storage.set(index, id);
-            self.palette.id_to_state(curr as usize)
-        } else {
+        let Some(storage) = &mut self.storage else {
             // Singleton palette - block hasn't changed
-            state
-        }
+            return state;
+        };
+        let current = storage.get(index);
+        storage.set(index, id);
+        self.palette.id_to_state(current)
     }
 
     /// Get the palette
@@ -139,10 +138,7 @@ impl DataPalette {
 
     /// Check if the palette is empty (singleton with state 0)
     pub fn is_empty(&self) -> bool {
-        match &self.palette {
-            Palette::Singleton(p) => p.state() == 0,
-            _ => false,
-        }
+        self.palette == Palette::Singleton(0)
     }
 
     fn sanitize_bits_per_entry(&self, bits_per_entry: u8) -> u8 {
@@ -153,45 +149,25 @@ impl DataPalette {
         }
     }
 
+    /// Makes room for more states
     fn resize(&mut self) {
-        let old_palette = std::mem::replace(
-            &mut self.palette,
-            Palette::Global(GlobalPalette::new()),
-        );
+        let bits = self.storage.as_ref().map_or(0, BitStorage::bits_per_entry) + 1;
+        let bits = self.sanitize_bits_per_entry(bits);
+        let new = if bits <= self.palette_type.max_bits_per_entry() {
+            Palette::List(Vec::new())
+        } else {
+            Palette::Global
+        };
+        let old = std::mem::replace(&mut self.palette, new);
         let old_storage = self.storage.take();
 
-        let bits_per_entry = if old_palette.is_singleton() {
-            self.sanitize_bits_per_entry(1)
-        } else if let Some(ref s) = old_storage {
-            self.sanitize_bits_per_entry(s.bits_per_entry() + 1)
-        } else {
-            self.sanitize_bits_per_entry(1)
-        };
-
-        self.palette = Self::create_palette(bits_per_entry, self.palette_type);
-        self.storage = Some(BitStorage::new(bits_per_entry, self.palette_type.storage_size()));
-
-        if old_palette.is_singleton() {
-            self.palette.state_to_id(old_palette.id_to_state(0));
-        } else if let Some(old_s) = old_storage {
-            for i in 0..self.palette_type.storage_size() {
-                let old_state = old_palette.id_to_state(old_s.get(i) as usize);
-                let new_id = self.palette.state_to_id(old_state);
-                if let Some(ref mut s) = self.storage {
-                    s.set(i, new_id);
-                }
-            }
+        let mut storage = BitStorage::new(bits, self.palette_type.storage_size());
+        for index in 0..storage.size() {
+            let id = old_storage.as_ref().map_or(0, |old| old.get(index));
+            let id = self.palette.state_to_id(old.id_to_state(id), bits);
+            storage.set(index, id.expect("there is more room than before"));
         }
-    }
-
-    fn create_palette(bits_per_entry: u8, palette_type: PaletteType) -> Palette {
-        if bits_per_entry <= palette_type.min_bits_per_entry() {
-            Palette::List(ListPalette::new(bits_per_entry))
-        } else if bits_per_entry <= palette_type.max_bits_per_entry() {
-            Palette::Map(MapPalette::new(bits_per_entry))
-        } else {
-            Palette::Global(GlobalPalette::new())
-        }
+        self.storage = Some(storage);
     }
 
     fn index(&self, x: usize, y: usize, z: usize) -> usize {
@@ -223,12 +199,24 @@ mod tests {
             let (x, y, z) = position(i);
             assert_eq!(palette.set(x, y, z, i as i32 * 7), 0);
         }
-        assert!(palette.palette().is_global());
+        assert_eq!(*palette.palette(), Palette::Global);
         assert_eq!(palette.storage().unwrap().bits_per_entry(), 15);
         for i in 0..4096 {
             let (x, y, z) = position(i);
             assert_eq!(palette.get(x, y, z), i as i32 * 7);
         }
+    }
+
+    #[test]
+    fn changes_keep_the_other_blocks() {
+        let mut palette = DataPalette::create_for_block_state(7, 30_000);
+        assert_eq!(palette.set(1, 2, 3, 7), 7);
+        assert!(palette.storage().is_none(), "nothing has changed");
+        for (x, state) in [(1, 9), (2, 0), (1, 5)] {
+            palette.set(x, 2, 3, state);
+        }
+        assert_eq!([0, 1, 2, 3].map(|x| palette.get(x, 2, 3)), [7, 5, 0, 7]);
+        assert_eq!(palette.set(1, 2, 3, 7), 5);
     }
 
     #[test]

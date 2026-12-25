@@ -295,7 +295,7 @@ fn skull_item(
     let mut builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier.clone(), head);
     builder.geyser_component(&block_placer(), GeyserBlockPlacer::new(bedrock_identifier, true))?;
     builder.display_name("item.player_head.name".to_string());
-    builder.bedrock_options(options);
+    builder.bedrock_options(options)?;
     let definition = Box::new(builder).build().map_err(|error| error.to_string())?;
 
     let mapping = mappings.get_by_identifier(PLAYER_HEAD).ok_or("There are no player heads")?;
@@ -513,7 +513,7 @@ mod tests {
         // Added first, but the items are in the order of their Java IDs
         let mut coin = new("mymod:coin", "mypack:coin", COIN);
         coin.translation_string(Some("item.mymod.coin".to_string()));
-        coin.bedrock_options(options(CreativeCategory::Items, "nothing"));
+        coin.bedrock_options(options(CreativeCategory::Items, "nothing")).unwrap();
         add_component(&mut coin, &java::max_stack_size(), 16).unwrap();
         registry.register_non_vanilla(Box::new(coin).build_non_vanilla().unwrap()).unwrap();
 
@@ -523,7 +523,7 @@ mod tests {
         registry.register_non_vanilla(Box::new(broken).build_non_vanilla().unwrap()).unwrap();
 
         let mut pickaxe = new("mymod:pickaxe", "mymod:pickaxe", PICKAXE);
-        pickaxe.bedrock_options(options(CreativeCategory::Equipment, "itemGroup.name.pickaxe"));
+        pickaxe.bedrock_options(options(CreativeCategory::Equipment, "itemGroup.name.pickaxe")).unwrap();
         add_component(&mut pickaxe, &java::max_damage(), 100).unwrap();
         let cooldown = java::JavaUseCooldown::new(2.0, None).unwrap();
         add_component(&mut pickaxe, &java::use_cooldown(), cooldown).unwrap();

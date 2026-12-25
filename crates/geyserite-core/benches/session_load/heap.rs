@@ -1,7 +1,11 @@
 //! What the process uses, with the allocator of the standalone version
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::backtrace::Backtrace;
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use geyserite_core::statistics::ProcessStatistics;
@@ -15,6 +19,11 @@ pub static OPTIONS: &[u8] = b"dirty_decay_ms:1000,muzzy_decay_ms:0\0";
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static LIVE_ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 static ALLOCATIONS: AtomicU64 = AtomicU64::new(0);
+
+/// Whether one of [`SAMPLE`] allocations is remembered with its call stack
+pub static WATCHED: AtomicBool = AtomicBool::new(false);
+const SAMPLE: u64 = 97;
+static STACKS: Mutex<Vec<Backtrace>> = Mutex::new(Vec::new());
 
 pub struct CountingAllocator;
 
@@ -47,7 +56,39 @@ unsafe impl GlobalAlloc for CountingAllocator {
 fn count(old_size: usize, new_size: usize) {
     LIVE.fetch_add(new_size, Ordering::Relaxed);
     LIVE.fetch_sub(old_size, Ordering::Relaxed);
-    ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+    let index = ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+    if index % SAMPLE == 0 && WATCHED.load(Ordering::Relaxed) {
+        remember_stack();
+    }
+}
+
+fn remember_stack() {
+    // Allocates as well
+    thread_local!(static BUSY: Cell<bool> = const { Cell::new(false) });
+    if BUSY.try_with(|busy| busy.replace(true)).unwrap_or(true) {
+        return;
+    }
+    STACKS.lock().unwrap().push(Backtrace::force_capture());
+    BUSY.set(false);
+}
+
+/// The functions of Geyserite that allocated most often while it was [`WATCHED`]
+pub fn print_allocating_functions() {
+    let stacks = std::mem::take(&mut *STACKS.lock().unwrap());
+    let mut counts = HashMap::<String, usize>::new();
+    for stack in &stacks {
+        let stack = stack.to_string();
+        let ours = stack
+            .lines()
+            .filter_map(|line| line.split_once(": ").map(|(_, function)| function.trim_start_matches('<')))
+            .filter(|function| ["geyserite", "bedrock_protocol", "rak_rs"].iter().any(|it| function.starts_with(it)));
+        *counts.entry(ours.take(3).collect::<Vec<_>>().join("\n        ")).or_default() += 1;
+    }
+    let mut counts: Vec<_> = counts.into_iter().collect();
+    counts.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    for (functions, count) in counts.iter().take(40) {
+        println!("{:>5.1} % {functions}", *count as f64 * 100.0 / stacks.len() as f64);
+    }
 }
 
 pub struct Usage {
