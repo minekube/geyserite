@@ -72,7 +72,7 @@ impl ItemRegistries {
                 }
 
                 if let Some(mappings) = Self::get_default_mappings() {
-                    tracing::info!(
+                    tracing::debug!(
                         "Item registries loaded successfully ({} default items)",
                         mappings.len()
                     );

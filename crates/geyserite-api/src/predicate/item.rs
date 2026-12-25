@@ -2,7 +2,51 @@
 //!
 //! Ported from: org/geysermc/geyser/api/predicate/item/
 
+use std::any::Any;
+use std::sync::Arc;
+
+use super::{ItemPredicate, ItemPredicateContext, ItemPredicateRef};
 use crate::{predicate::context::item::ChargeType, util::Identifier};
+
+/// Predicates without any options
+///
+/// Ported from: org/geysermc/geyser/api/predicate/item/ItemConditionPredicate.java
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemConditionPredicate {
+    Unbreakable,
+    Damageable,
+    Broken,
+    Damaged,
+    FishingRodCast,
+}
+
+impl ItemConditionPredicate {
+    /// Like in Java, a negated condition is never equal to another one
+    pub fn negate(self) -> ItemPredicateRef {
+        Arc::new(move |context: &dyn ItemPredicateContext| !self.test(context))
+    }
+}
+
+impl ItemPredicate for ItemConditionPredicate {
+    fn test(&self, context: &dyn ItemPredicateContext) -> bool {
+        let damageable = || !context.unbreakable() && context.max_damage() > 0;
+        match self {
+            Self::Unbreakable => context.unbreakable(),
+            Self::Damageable => damageable(),
+            Self::Broken => damageable() && context.damage() >= context.max_damage() - 1,
+            Self::Damaged => damageable() && context.damage() >= 0,
+            Self::FishingRodCast => context.has_fishing_rod_cast(),
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn Any> {
+        Some(self)
+    }
+
+    fn is_equal(&self, other: &dyn ItemPredicate) -> bool {
+        other.as_any().and_then(<dyn Any>::downcast_ref) == Some(self)
+    }
+}
 
 pub trait ChargeTypePredicate { fn charge_type(&self) -> ChargeType; fn negated(&self) -> bool; }
 pub trait HasComponentPredicate { fn component(&self) -> &Identifier; fn negated(&self) -> bool; }

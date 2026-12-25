@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
-use geyserite_api::SignalingMode;
+use geyserite_api::{PlatformType, SignalingMode};
 use serde_json::{json, Value};
 use tokio::task::JoinHandle;
 
@@ -143,7 +143,8 @@ fn report(config: &GeyserConfig, players: &Players) -> Value {
             charts.push(json!({ "chartId": id, "data": { "values": values } }));
         }
     };
-    values("platform", json!({ "Standalone": { "Standalone": 1 } }));
+    let platform = PlatformType::Standalone.platform_name();
+    values("platform", json!({ platform: { platform: 1 } }));
     values("bedrockProxies", json!(proxies));
     let mode = json!(signaling.mode);
     values("signalingMode", json!({ mode.as_str().unwrap_or_default(): { builtin: 1 } }));
