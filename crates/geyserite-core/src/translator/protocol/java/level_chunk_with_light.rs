@@ -15,7 +15,7 @@ use crate::level::block::java_block::JavaBlock;
 use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
-use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
+use crate::level::chunk::{BlockStorage, GeyserChunkSection, PackedChunk, BLOCK_STORAGE_SIZE};
 use crate::registry::BlockMappings;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -95,7 +95,8 @@ fn translate_chunk(
     let mut block_entities =
         BlockEntities { mappings, chunk: (packet.x << 4, packet.z << 4), data: BytesMut::new() };
 
-    let mut data = Bytes::from(packet.chunk_data);
+    let chunk_data = Bytes::from(packet.chunk_data);
+    let mut data = chunk_data.clone();
     for index in 0..chunk_size {
         let java_section =
             ChunkSection::read(&mut data, JavaBlock::total_states(), biome_registry_size)?;
@@ -133,7 +134,8 @@ fn translate_chunk(
 
     // With Erosion we ask the server for blocks instead
     if !session.erosion().is_active() {
-        session.chunk_cache().write().add_to_cache(packet.x, packet.z, java_blocks);
+        let packed = PackedChunk::from_network(&chunk_data, &java_blocks);
+        session.chunk_cache().write().add_to_cache(packet.x, packet.z, packed);
     }
 
     let mut output = BytesMut::new();
@@ -444,7 +446,7 @@ mod tests {
         let mut packet = chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]);
         packet.chunk_data.pop();
         assert!(translate_chunk(&session, &BlockMappings::default(), packet).is_err());
-        assert!(session.chunk_cache().read().chunk_section(2, 4, -3).is_none());
+        assert!(session.chunk_cache().read().is_empty());
     }
 
     #[tokio::test]

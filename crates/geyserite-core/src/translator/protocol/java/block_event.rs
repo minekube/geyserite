@@ -257,7 +257,7 @@ mod tests {
             chunks.set_height_y(16);
             let states = crate::level::block::java_block::JavaBlock::total_states();
             let section = geyserite_protocol_java::data::DataPalette::create_for_block_state(0, states);
-            chunks.add_to_cache(0, 0, vec![section]);
+            chunks.add_to_cache(0, 0, crate::level::chunk::PackedChunk::new(&[section]));
             chunks.update_block(3, 4, 5, note_block.java_id());
         }
         let packet = ClientboundBlockEventPacket {
