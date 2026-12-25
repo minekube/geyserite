@@ -1724,6 +1724,7 @@ dependencies = [
  "once_cell",
  "p384 0.13.1",
  "parking_lot",
+ "rak-rs",
  "rand 0.8.5",
  "rcgen",
  "regex",

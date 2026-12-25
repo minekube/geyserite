@@ -35,6 +35,7 @@ use super::{
     AddressSource, AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ResponseHeaders, ServerStatus,
     StunServers, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL,
 };
+use crate::network::testing::slow_path;
 use crate::network::{Connection, DisconnectReason, IpRangeSet};
 
 pub(in crate::network) const SOON: Duration = Duration::from_secs(10);
@@ -219,14 +220,21 @@ impl Player {
         headers: &str,
         kind: &str,
     ) -> Self {
-        let candidate = dialer.candidate(kind);
-        let offer = offer(&mut dialer.rtc, &candidate);
+        let answer = dialer.ask(server, proxied, headers, kind).await;
+        dialer.connect(&answer)
+    }
+}
 
+impl Dialer {
+    /// The answer to its offer.
+    async fn ask(&mut self, server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> String {
+        let candidate = self.candidate(kind);
+        let offer = offer(&mut self.rtc, &candidate);
         let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
         signaling.write_all(proxied).await.unwrap();
         let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
         assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
-        dialer.connect(&answer)
+        answer
     }
 }
 
@@ -321,6 +329,22 @@ async fn a_client_joins_talks_and_leaves() {
     drop(player.sender);
     assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
+}
+
+#[tokio::test]
+async fn the_way_to_the_client_and_back_is_measured() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let port = server.webrtc_port();
+    let path = slow_path(([127, 0, 0, 1], port).into(), Duration::from_millis(30)).await;
+    let mut dialer = Dialer::new("127.0.0.1:0").await;
+    dialer.address = path; // so that nobody finds a shorter way
+    let answer = dialer.ask(&server, b"", "", "typ host").await;
+    let answer = answer.replace(&format!(" {port} typ"), &format!(" {} typ", path.port()));
+    let _player = dialer.connect(&answer);
+
+    let connection = accept(&mut server).await;
+    eventually("the ping", || !connection.ping().is_zero()).await;
+    assert!((60..1000).contains(&connection.ping().as_millis()), "{:?}", connection.ping());
 }
 
 #[tokio::test]

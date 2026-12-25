@@ -91,6 +91,7 @@ flate2.workspace = true
 
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
+rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"
 serial_test = "3.0"
 tempfile = "3.24"

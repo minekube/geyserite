@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bytes::{Buf, Bytes, BytesMut};
 use rak_rs::{Connection as RakConnection, DisconnectReason, Reliability};
@@ -383,6 +384,17 @@ impl Connection {
         match &*self.transport {
             Transport::RakNet(_) => None,
             Transport::NetherNet(channel) => Some(channel.stats()),
+        }
+    }
+
+    /// How long the way to the client and back takes, or zero while that is unknown.
+    ///
+    /// Ported from: org/cloudburstmc/netty/channel/TransportChannel.java
+    /// Link: https://github.com/CloudburstMC/Network/blob/develop/transport-common/src/main/java/org/cloudburstmc/netty/channel/TransportChannel.java
+    pub fn ping(&self) -> Duration {
+        match &*self.transport {
+            Transport::RakNet(connection) => connection.ping(),
+            Transport::NetherNet(channel) => channel.stats().round_trip.unwrap_or_default(),
         }
     }
 

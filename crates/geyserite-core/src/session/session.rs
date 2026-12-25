@@ -408,10 +408,6 @@ pub struct GeyserSession {
     /// Whether the player has accepted the code of conduct
     accepted_code_of_conduct: AtomicBool,
 
-    /// Current ping (latency) in milliseconds to the Bedrock client
-    /// Updated from NetworkStackLatencyPacket responses
-    ping: AtomicI64,
-
     // ==================== Recipe System ====================
     /// Last recipe network ID (incremented for each recipe sent)
     last_recipe_net_id: AtomicI32,
@@ -663,7 +659,6 @@ impl GeyserSession {
             statistics: RwLock::new(HashMap::new()),
             waiting_for_statistics: AtomicBool::new(false),
             accepted_code_of_conduct: AtomicBool::new(false),
-            ping: AtomicI64::new(0),
             // Java: `new AtomicInteger(InventoryUtils.LAST_RECIPE_NET_ID + 1)`. Net IDs 1-4 are
             // reserved for the fixed `CARTOGRAPHY_RECIPES` set (see
             // `translator/protocol/java/finish_configuration.rs`), so per-session dynamic
@@ -727,11 +722,17 @@ impl GeyserSession {
 
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
+        Self::on_connection_for_test(Connection::for_test().await)
+    }
+
+    /// A session of a client that really is connected
+    #[cfg(test)]
+    pub(crate) fn on_connection_for_test(connection: Connection) -> Self {
         static ITEMS: std::sync::Once = std::sync::Once::new();
         ITEMS.call_once(crate::registry::ItemRegistries::load);
         crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
-            Connection::for_test().await,
+            connection,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
             Arc::new(crate::translator::inventory::InventoryTranslatorRegistry::new()),
         )
@@ -4538,16 +4539,16 @@ impl GeyserSession {
             .unwrap_or_else(|| self.player_uuid())
     }
 
-    /// Get the current ping (latency) in milliseconds
+    /// How many milliseconds the way to the client and back takes. Zero while that is unknown, before
+    /// the client is in the world, and once it left.
     ///
-    /// This is updated when NetworkStackLatencyPacket responses are received.
-    pub fn ping(&self) -> i64 {
-        self.ping.load(Ordering::Acquire)
-    }
-
-    /// Set the current ping (latency) in milliseconds
-    pub fn set_ping(&self, ping: i64) {
-        self.ping.store(ping, Ordering::Release);
+    /// Ported from: `GeyserSession.ping()`.
+    pub fn ping(&self) -> u128 {
+        let upstream = self.upstream.read();
+        if !upstream.is_initialized() || upstream.is_closed() {
+            return 0;
+        }
+        upstream.connection().ping().as_millis()
     }
 
     /// Request to swap items between main hand and offhand
@@ -4920,5 +4921,47 @@ mod entity_identifiers_tests {
 
         // Packet ID 119 should be serialized as VarInt = 0x77
         assert_eq!(buf[0], 0x77, "First byte should be packet ID 119 (0x77)");
+    }
+}
+
+#[cfg(test)]
+mod ping_tests {
+    use bedrock_protocol_rs::network::nethernet::ServerStatus;
+    use bedrock_protocol_rs::network::{testing::slow_path, Listener, ListenerConfig, RakNetConfig};
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_ping_is_the_one_of_the_connection_while_the_player_is_in_the_world() {
+        let config = RakNetConfig {
+            transport: ListenerConfig::default(),
+            broadcast_port: 0,
+            status: Box::new(|_| ServerStatus {
+                motd: String::new(),
+                sub_motd: String::new(),
+                protocol: 0,
+                version: String::new(),
+                players: 0,
+                max_players: 0,
+                self_signed_auth: false,
+            }),
+            accepts: Box::new(|_, _| true),
+        };
+        let mut listener = Listener::bind("127.0.0.1:0".parse().unwrap(), config).await.unwrap();
+        let path = slow_path(listener.address(), Duration::from_millis(30)).await;
+        let client = rak_rs::Client::default();
+        let (client, connection) = tokio::join!(client.connect(path), listener.accept());
+        let _client = client.unwrap();
+        let session = GeyserSession::on_connection_for_test(connection.unwrap());
+        let connection = session.upstream().read().connection();
+        while connection.ping().is_zero() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        assert_eq!(session.ping(), 0, "not in the world yet");
+        session.set_upstream_initialized(true);
+        assert!((60..1000).contains(&session.ping()), "{}", session.ping());
+        session.upstream().write().close();
+        assert_eq!(session.ping(), 0, "gone");
     }
 }
