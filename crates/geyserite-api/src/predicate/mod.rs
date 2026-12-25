@@ -6,6 +6,7 @@
 pub mod context;
 pub mod item;
 
+use std::any::Any;
 use std::sync::Arc;
 
 use crate::util::Identifier;
@@ -29,6 +30,16 @@ pub enum PredicateStrategy {
 /// the same predicates as trait objects, evaluated against the item context.
 pub trait ItemPredicate: Send + Sync {
     fn test(&self, context: &dyn ItemPredicateContext) -> bool;
+
+    /// The predicate itself if it is one that is provided, not a closure
+    fn as_any(&self) -> Option<&dyn Any> {
+        None
+    }
+
+    /// Whether both test the same, to find conflicts between items. Closures can't be compared.
+    fn is_equal(&self, _other: &dyn ItemPredicate) -> bool {
+        false
+    }
 }
 
 impl<F> ItemPredicate for F

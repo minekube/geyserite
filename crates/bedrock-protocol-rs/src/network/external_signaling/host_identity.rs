@@ -1,0 +1,155 @@
+//! The DTLS certificate of this host, which the provider announces to players.
+//!
+//! Ported from: org/cloudburstmc/netty/signaling/provider/ProviderHostIdentity.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/external-signaling/src/main/java/org/cloudburstmc/netty/signaling/provider/ProviderHostIdentity.java
+//!
+//! Ported from: org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/external-signaling/src/main/java/org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java
+
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+use rustls::sign::CertifiedKey;
+use sha2::{Digest, Sha256};
+use str0m::config::DtlsCert;
+
+use super::state_store::{refuse_link, StateStore};
+
+const CERTIFICATE: &str = "host-cert.pem";
+const KEY: &str = "host-key.pem";
+const MAX_BYTES: u64 = 65536;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Stays the same across restarts, so that what the provider announced stays true.
+#[derive(Clone)]
+pub(super) struct HostIdentity {
+    pub certificate: DtlsCert,
+    /// As a session description names the certificate.
+    pub fingerprint: String,
+}
+
+impl HostIdentity {
+    /// Reads the certificate next to the state, creating it on first use. An existing one is never
+    /// replaced.
+    pub fn load_or_create(store: &StateStore) -> Result<Self, String> {
+        let (certificate, key) = (store.directory().join(CERTIFICATE), store.directory().join(KEY));
+        for file in [&certificate, &key] {
+            refuse_link(file).map_err(|error| error.to_string())?;
+        }
+        match (certificate.exists(), key.exists()) {
+            (true, true) => {
+                #[cfg(unix)]
+                std::fs::set_permissions(&key, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+                    .map_err(|error| format!("{}: {error}", key.display()))?;
+                Self::read(&read(&certificate)?, &read(&key)?)
+            }
+            (false, false) => {
+                let (certificate, key) = generate().map_err(|error| error.to_string())?;
+                let identity = Self::read(certificate.as_bytes(), key.as_bytes())?;
+                store
+                    .replace(KEY, key.as_bytes())
+                    .and_then(|()| store.replace(CERTIFICATE, certificate.as_bytes()))
+                    .map_err(|error| format!("could not save the DTLS identity: {error}"))?;
+                Ok(identity)
+            }
+            _ => Err("Incomplete provider DTLS identity: restore the matching host-cert.pem and host-key.pem pair; \
+                      refusing to replace existing identity"
+                .to_owned()),
+        }
+    }
+
+    fn read(certificate: &[u8], key: &[u8]) -> Result<Self, String> {
+        let certificate = CertificateDer::from_pem_slice(certificate).map_err(|error| format!("{CERTIFICATE}: {error}"))?;
+        let key = PrivatePkcs8KeyDer::from_pem_slice(key).map_err(|error| format!("{KEY}: {error}"))?;
+        let private_key = key.secret_pkcs8_der().to_vec();
+        let signing = rustls::crypto::ring::sign::any_ecdsa_type(&key.into())
+            .map_err(|_| "Unsupported DTLS certificate key type".to_owned())?;
+        CertifiedKey::new(vec![certificate.clone()], signing)
+            .keys_match()
+            .map_err(|_| "Certificate/private key mismatch".to_owned())?;
+        Ok(Self {
+            fingerprint: fingerprint(&Sha256::digest(&certificate)),
+            certificate: DtlsCert { certificate: certificate.to_vec(), private_key },
+        })
+    }
+}
+
+/// A certificate's digest as a session description writes it.
+pub(super) fn fingerprint(digest: &[u8]) -> String {
+    let bytes: Vec<String> = digest.iter().map(|byte| format!("{byte:02X}")).collect();
+    format!("sha-256 {}", bytes.join(":"))
+}
+
+fn read(file: &Path) -> Result<Vec<u8>, String> {
+    let named = |error: std::io::Error| format!("{}: {error}", file.display());
+    if std::fs::metadata(file).map_err(named)?.len() > MAX_BYTES {
+        return Err("Oversized PEM identity".to_owned());
+    }
+    std::fs::read(file).map_err(named)
+}
+
+/// A certificate and its key, both as PEM.
+fn generate() -> Result<(String, String), rcgen::Error> {
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let mut certificate = rcgen::CertificateParams::default();
+    certificate.distinguished_name = rcgen::DistinguishedName::new();
+    certificate.distinguished_name.push(rcgen::DnType::CommonName, "NetherNet Host");
+    let now = SystemTime::now();
+    certificate.not_before = (now - DAY).into();
+    certificate.not_after = (now + 3650 * DAY).into();
+    Ok((certificate.self_signed(&key)?.pem(), key.serialize_pem()))
+}
+
+/// Ported from: org/cloudburstmc/netty/signaling/provider/ProviderHostIdentityTest.java
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restart_keeps_the_identity() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        let first = HostIdentity::load_or_create(&store).unwrap();
+        let second = HostIdentity::load_or_create(&store).unwrap();
+        assert_eq!(first.fingerprint, second.fingerprint);
+        assert_eq!(first.certificate.private_key, second.certificate.private_key);
+        assert_eq!(first.fingerprint.len(), "sha-256 ".len() + 32 * 3 - 1);
+        assert_eq!(first.fingerprint, first.fingerprint.to_uppercase().replace("SHA", "sha"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(directory.path().join(KEY)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn half_a_pair_and_a_wrong_pair_are_left_alone() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        let (certificate, key) = (directory.path().join(CERTIFICATE), directory.path().join(KEY));
+        std::fs::write(&key, "existing").unwrap();
+        assert!(HostIdentity::load_or_create(&store).err().unwrap().starts_with("Incomplete provider DTLS identity"));
+        assert_eq!(std::fs::read_to_string(&key).unwrap(), "existing");
+        assert!(!certificate.exists());
+
+        std::fs::remove_file(&key).unwrap();
+        HostIdentity::load_or_create(&store).unwrap();
+        let kept = std::fs::read(&key).unwrap();
+        std::fs::write(&certificate, generate().unwrap().0).unwrap();
+        assert_eq!(HostIdentity::load_or_create(&store).err().unwrap(), "Certificate/private key mismatch");
+        assert_eq!(std::fs::read(&key).unwrap(), kept);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_refused() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = StateStore::open(directory.path()).unwrap();
+        std::os::unix::fs::symlink("elsewhere", directory.path().join(KEY)).unwrap();
+        assert!(HostIdentity::load_or_create(&store).is_err());
+        assert!(!directory.path().join(CERTIFICATE).exists());
+    }
+}

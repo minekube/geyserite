@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
@@ -19,13 +19,8 @@ use crate::util::web_utils::WebUtils;
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
 const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";
 
-/// Hash of every language file Mojang offers for this Java version, and where they are kept
-struct Locales {
-    config_folder: PathBuf,
-    hashes: HashMap<String, String>,
-}
-
-static LOCALES: OnceLock<Locales> = OnceLock::new();
+/// Hash of every language file Mojang offers for this Java version
+static LOCALE_HASHES: OnceLock<HashMap<String, String>> = OnceLock::new();
 
 #[derive(Deserialize)]
 struct VersionManifest {
@@ -87,10 +82,7 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
             Some((locale.to_string(), asset.hash))
         })
         .collect();
-    let _ = LOCALES.set(Locales {
-        config_folder: config_folder.to_path_buf(),
-        hashes,
-    });
+    let _ = LOCALE_HASHES.set(hashes);
 
     // English isn't among the assets, only inside the client
     let client = info
@@ -133,8 +125,7 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
 /// Loads a language of a player, and downloads it first if it is missing or outdated.
 ///
 /// Ported from: `MinecraftLocale.downloadAndLoadLocale`
-pub async fn download_and_load_locale(locale: &str) -> anyhow::Result<()> {
-    let Some(locales) = LOCALES.get() else { return Ok(()) };
+pub async fn download_and_load_locale(config_folder: &Path, locale: &str) -> anyhow::Result<()> {
     if MinecraftLocale::is_locale_loaded(locale) {
         return Ok(());
     }
@@ -143,20 +134,53 @@ pub async fn download_and_load_locale(locale: &str) -> anyhow::Result<()> {
         "nb_no" => "no_no".to_string(),
         other => other.to_string(),
     };
-    let path = MinecraftLocale::get_locale_path(&locales.config_folder, &locale);
-    if let Some(hash) = locales.hashes.get(&locale) {
-        let current = std::fs::read(&path).is_ok_and(|file| hex(&Sha1::digest(file)) == *hash);
-        if !current {
-            let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
-            std::fs::write(&path, get(&url).await?)?;
+    // Without a hash there was no internet at the start, but an earlier download may still be there
+    if let Some(hash) = LOCALE_HASHES.get().and_then(|hashes| hashes.get(&locale)) {
+        let path = MinecraftLocale::get_locale_path(config_folder, &locale);
+        if let Err(error) = download_locale(&path, hash).await {
+            tracing::error!(%error, "Unable to download the translations for {locale}");
         }
     }
-    if !MinecraftLocale::load_locale_from_folder(&locales.config_folder, &locale)? {
+    if !MinecraftLocale::load_locale_from_folder(config_folder, &locale)? {
         tracing::warn!("Minecraft has no translations for {locale}");
+    }
+    Ok(())
+}
+
+async fn download_locale(path: &Path, hash: &str) -> anyhow::Result<()> {
+    let current = std::fs::read(path).is_ok_and(|file| hex(&Sha1::digest(file)) == hash);
+    if !current {
+        let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
+        std::fs::write(path, get(&url).await?)?;
     }
     Ok(())
 }
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serial_test::serial;
+
+    use super::*;
+
+    #[tokio::test]
+    #[serial]
+    async fn a_language_that_is_already_there_needs_no_internet() {
+        MinecraftLocale::clear();
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(MinecraftLocale::get_locale_folder(directory.path())).unwrap();
+        let path = MinecraftLocale::get_locale_path(directory.path(), "no_no");
+        std::fs::write(path, r#"{"a": "Stein"}"#).unwrap();
+
+        download_and_load_locale(directory.path(), "nb_NO").await.unwrap();
+        assert_eq!(MinecraftLocale::get_locale_string("a", "nb_NO"), "Stein");
+
+        // Unknown languages stay in English
+        download_and_load_locale(directory.path(), "xx_XX").await.unwrap();
+        assert!(!MinecraftLocale::is_locale_loaded("xx_XX"));
+        MinecraftLocale::clear();
+    }
 }

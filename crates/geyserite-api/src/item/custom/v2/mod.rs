@@ -12,7 +12,7 @@ use std::{collections::HashSet, sync::Arc};
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
-use crate::{predicate::{ItemPredicateRef, PredicateStrategy}, util::{CreativeCategory, Identifier}};
+use crate::{item::custom::CustomRenderOffsets, predicate::{ItemPredicateRef, PredicateStrategy}, util::{CreativeCategory, Identifier}};
 use component::{ComponentValue, ItemDataComponent, ItemDataComponentMap};
 
 /// Options which Bedrock item components cannot express.
@@ -60,6 +60,19 @@ pub trait CustomItemDefinition: Send + Sync {
     fn bedrock_options(&self) -> &dyn CustomItemBedrockOptions;
     fn components(&self) -> &ItemDataComponentMap;
     fn removed_components(&self) -> &[Identifier];
+    /// What only items of the first mappings format have
+    ///
+    /// Ported from: `GeyserCustomItemDefinition.isOldConvertedItem`
+    fn old_item(&self) -> Option<&OldCustomItem> {
+        None
+    }
+}
+
+/// How an item of the first mappings format is held
+#[derive(Debug, Clone, PartialEq)]
+pub struct OldCustomItem {
+    pub render_offsets: Option<CustomRenderOffsets>,
+    pub texture_size: i32,
 }
 
 pub trait CustomItemDefinitionBuilder: Send {
@@ -124,7 +137,6 @@ pub fn custom_item_bedrock_options_builder() -> Result<Box<dyn CustomItemBedrock
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CustomItemDefinitionError {
     ProviderUnavailable,
-    VanillaBedrockIdentifier(Identifier),
     MissingPredicatesForVanillaModel(Identifier),
     ComponentRemoved(Identifier),
     CannotRemoveNonVanillaComponent(Identifier),
@@ -136,7 +148,6 @@ impl std::fmt::Display for CustomItemDefinitionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::ProviderUnavailable => write!(f, "custom item definitions are unavailable before Geyser startup"),
-            Self::VanillaBedrockIdentifier(id) => write!(f, "custom item bedrock identifiers cannot use minecraft namespace: {id}"),
             Self::MissingPredicatesForVanillaModel(id) => write!(f, "vanilla model custom item definitions require a predicate: {id}"),
             Self::ComponentRemoved(id) => write!(f, "component is already removed: {id}"),
             Self::CannotRemoveNonVanillaComponent(id) => write!(f, "cannot remove non-vanilla component: {id}"),

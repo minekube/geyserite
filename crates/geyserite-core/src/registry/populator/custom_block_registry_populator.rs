@@ -18,6 +18,7 @@ use geyserite_api::block::custom::nonvanilla::JavaBlockState;
 use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
 use geyserite_api::event::lifecycle::{CustomBlockDefinitionRegistrar, GeyserDefineCustomBlocksEvent};
+use geyserite_api::CreativeCategory;
 use valence_nbt as vnbt;
 
 #[derive(Default)]
@@ -352,13 +353,9 @@ impl CustomBlockRegistryPopulator {
         let mut menu_category = vnbt::Compound::new();
         menu_category.insert(
             "category".to_string(),
-            vnbt::Value::String(match block.creative_category() {
-                Some(geyserite_api::util::CreativeCategory::Construction) => "construction",
-                Some(geyserite_api::util::CreativeCategory::Nature) => "nature",
-                Some(geyserite_api::util::CreativeCategory::Equipment) => "equipment",
-                Some(geyserite_api::util::CreativeCategory::Items) => "items",
-                Some(geyserite_api::util::CreativeCategory::None) | None => "none",
-            }.to_string()),
+            vnbt::Value::String(
+                block.creative_category().unwrap_or(CreativeCategory::None).internal_name().to_string(),
+            ),
         );
         menu_category.insert("group".to_string(), vnbt::Value::String(block.creative_group().unwrap_or_default().to_string()));
         menu_category.insert("is_hidden_in_commands".to_string(), vnbt::Value::Byte(0));

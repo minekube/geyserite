@@ -23,7 +23,6 @@ pub struct JavaMerchantOffersTranslator;
 
 impl PacketTranslator<ClientboundMerchantOffersPacket> for JavaMerchantOffersTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMerchantOffersPacket) {
-        let _turn = session.inventory_turn();
         let Some(holder) = session.open_inventory() else {
             return;
         };

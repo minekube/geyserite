@@ -726,12 +726,9 @@ impl CameraView<'_> {
     /// game update, and handles what is sent after that one after the camera of that update moved
     /// (1.26.70).
     fn after_client_switched(&mut self, task: AfterSwitch) {
-        let session = self.session.get_arc().map(|session| Arc::downgrade(&session));
-        // It has to run before the next input is handled, so not as a task of its own
-        self.session.send_network_latency_stack_packet(CAMERA_SWITCH_TIMESTAMP, false, move || {
-            if let Some(session) = session.and_then(|session| session.upgrade()) {
-                session.camera_view().after_next_input.push(task);
-            }
+        // Takes its turn between the inputs that came before the answer and the next one
+        self.session.send_network_latency_stack_packet(CAMERA_SWITCH_TIMESTAMP, true, move |session| {
+            session.camera_view().after_next_input.push(task);
         });
     }
 

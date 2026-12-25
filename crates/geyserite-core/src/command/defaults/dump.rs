@@ -7,6 +7,8 @@ use std::sync::Arc;
 
 use geyserite_api::TriState;
 use serde_json::Value;
+use tokio::runtime::Handle;
+use tokio::task::block_in_place;
 
 use crate::command::{Argument, ArgumentKind, Arguments, GeyserCommand, GeyserCommandSource};
 use crate::dump;
@@ -33,7 +35,12 @@ pub fn command() -> GeyserCommand {
         for option in unknown {
             source.send_message(&format!("Invalid geyser dump option {option}! Fallback to no arguments."));
         }
-        tokio::spawn(create(source, options));
+        if source.is_console() {
+            // The next command could be the one that stops Geyser
+            block_in_place(|| Handle::current().block_on(create(source, options)));
+        } else {
+            tokio::spawn(create(source, options));
+        }
     })
     .arguments(Arguments::One(Argument {
         name: "args",

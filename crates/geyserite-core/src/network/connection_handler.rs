@@ -4,7 +4,6 @@
 //! Ported from: org/geysermc/geyser/network/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
-use std::any::Any;
 use std::panic::AssertUnwindSafe;
 use std::pin::pin;
 use std::sync::Arc;
@@ -15,12 +14,13 @@ use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
 
 use super::api::define_network_channels;
+use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
-use crate::erosion;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
+use crate::session::event_loop::panic_message;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
@@ -30,11 +30,16 @@ const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// Creates the session of a new connection and starts to read its packets
 ///
 /// Ported from: `GeyserServerInitializer.initSession`
-pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
+pub(super) fn init_session(geyser: &Geyser, connection: Connection, outcomes: &Arc<GameOutcomeReporter>) {
+    let ticket = connection.nethernet_ticket().cloned();
     let inventory_translators = geyser.inventory_translator_registry().clone();
     // The version of the client is only known after its first packet
     let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
     session.set_self_ref(&session);
+    if let Some(ticket) = ticket {
+        session.upstream().write().set_outcome(outcomes.player(ticket));
+    }
+    session.start_event_loop();
     WaypointCache::define_styles(&session, geyser.event_bus());
     define_network_channels(&session, DefineNetworkChannelsState::Created);
     #[cfg(feature = "packet-capture")]
@@ -97,36 +102,26 @@ async fn handle_packet(
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
     let Some((id, data)) = session.bedrock_packet_received(id, data) else { return };
-    let playing = handler.is_playing();
-    let handling = erosion::run_packet(session, PacketResult::Handled, handler.handle_packet_raw(id, data));
-    match AssertUnwindSafe(handling).catch_unwind().await {
-        Ok(PacketResult::Handled) => {}
+    let reason = match AssertUnwindSafe(handler.handle_packet_raw(id, data)).catch_unwind().await {
+        Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
-            session.disconnect("Invalid packet received!");
+            "Invalid packet received!"
         }
         Ok(PacketResult::Failed) => {
             tracing::error!("Exception caught in session of {}", privacy_policy.detail(&session.bedrock_username()));
-            session.disconnect("An internal error occurred!");
+            "An internal error occurred!"
         }
-        // A packet that can't be translated is lost, but the game goes on
-        Err(panic) if playing => tracing::error!(
-            "{} {}",
-            GeyserLocale::get_locale_string_log_args(
-                "geyser.network.translator.packet.failed",
-                &[bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown")]
-            ),
-            privacy_policy.detail(panic_message(&*panic))
-        ),
         Err(panic) => {
             tracing::error!(
                 "Exception caught in session of {}: {}",
                 privacy_policy.detail(&session.bedrock_username()),
                 privacy_policy.detail(panic_message(&*panic))
             );
-            session.disconnect("An internal error occurred!");
+            "An internal error occurred!"
         }
-    }
+    };
+    session.disconnect(reason);
 }
 
 /// Why the client is gone
@@ -141,12 +136,6 @@ fn end_message(reason: Option<DisconnectReason>) -> String {
     GeyserLocale::get_locale_string_log(key)
 }
 
-/// The text of a panic, for the log
-fn panic_message(panic: &(dyn Any + Send)) -> &str {
-    let text = panic.downcast_ref::<String>().map(String::as_str);
-    text.or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket};
@@ -154,7 +143,7 @@ mod tests {
     use geyserite_api::{EventRegistrar, MessageDirection, SessionDefineNetworkChannelsEvent};
     use tokio::sync::Notify;
 
-    use super::super::handler::packet_ids;
+    use super::super::handler::{packet_ids, LoginState};
     use super::*;
     use crate::network::api::bedrock_channel;
     use crate::network::DownstreamSession;
@@ -199,7 +188,8 @@ mod tests {
             let network = event.connection().network();
             network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
         });
-        init_session(Geyser::instance(), Connection::for_test().await);
+        let outcomes = Arc::new(GameOutcomeReporter::new(Box::new(|_, _, _| unreachable!("nobody sent this player"))));
+        init_session(Geyser::instance(), Connection::for_test().await, &outcomes);
         tokio::time::timeout(Duration::from_secs(5), handled.notified()).await.expect("nobody got the packet");
     }
 
@@ -239,5 +229,33 @@ mod tests {
             handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
         }
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_ping_is_answered_while_the_others_wait() {
+        use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, SetPlayerGameTypePacket, VersionedPacket};
+
+        let session = GeyserSession::shared_for_test().await;
+        session.start_event_loop();
+        let mut handler = PacketHandler::new(session.clone());
+        handler.state = LoginState::Playing;
+        let policy = Arc::new(PrivacyPolicy::new(false));
+        let (go_on, blocked) = std::sync::mpsc::channel::<()>();
+        session.execute_in_event_loop(move |_| _ = blocked.recv());
+        session.send_network_latency_stack_packet(5, false, |session| session.set_world_name("pong".into()));
+
+        let version = session.protocol_version();
+        let mut game_type = bytes::BytesMut::new();
+        SetPlayerGameTypePacket::new(1).serialize(&mut game_type, version).unwrap();
+        handle_packet(&session, &mut handler, SetPlayerGameTypePacket::packet_id(), game_type.freeze(), &policy).await;
+        let mut ping = bytes::BytesMut::new();
+        NetworkStackLatencyPacket { timestamp: 5, needs_response: false }.serialize(&mut ping, version).unwrap();
+        handle_packet(&session, &mut handler, NetworkStackLatencyPacket::packet_id(), ping.freeze(), &policy).await;
+        assert_eq!(session.world_name(), "pong");
+        assert!(session.take_sent::<SetPlayerGameTypePacket>().is_empty());
+
+        go_on.send(()).unwrap();
+        session.wait_for_event_loop().await;
+        assert_eq!(session.take_sent::<SetPlayerGameTypePacket>().len(), 1);
     }
 }

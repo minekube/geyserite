@@ -15,35 +15,46 @@ mod framing;
 mod identity;
 mod listener;
 mod mux;
+mod names;
 mod peer;
 mod sdp;
 mod signaling;
 mod status;
 mod stun;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod tls;
+mod transport;
 
 pub use address::{AddressSource, SourcedAddress};
 pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
-pub use listener::{NetherNetConfig, NetherNetListener};
+pub use listener::{NetherNetConfig, NetherNetListener, WebRtcPort};
 pub use peer::{JoinFailure, NetherNetStats};
 pub use signaling::ResponseHeaders;
 pub use status::ServerStatus;
 pub use stun::{Discovered, StunServers};
 pub use tls::Https;
 
-pub(super) use peer::NetherNetChannel;
+pub(super) use endpoint::{parse_ip, resolve_advertised, scope, HostPort, Scope};
+pub(super) use identity::TransportIdentityBinding;
+pub(super) use mux::{local_side, Datagram, UdpMux};
+#[cfg(test)]
+pub(super) use names::check;
+pub(super) use names::hmac_sha1;
+pub(super) use peer::{Joining, NetherNetChannel, Peer, Ticket};
+pub(super) use sdp::{answer_from, endpoint_of, expanded, Offer};
+pub(super) use stun::discover;
+pub(super) use transport::{answering, Link, Parties, Wire};
 
-const RELIABLE_CHANNEL_LABEL: &str = "ReliableDataChannel";
-const UNRELIABLE_CHANNEL_LABEL: &str = "UnreliableDataChannel";
+pub(super) const RELIABLE_CHANNEL_LABEL: &str = "ReliableDataChannel";
+pub(super) const UNRELIABLE_CHANNEL_LABEL: &str = "UnreliableDataChannel";
 
 /// The largest SCTP message sent, which retail clients take at most, less the countdown byte.
 const MAX_SEGMENT_PAYLOAD: usize = 10_000 - 1;
 /// What the countdown byte can number.
 const MAX_SEGMENTS: usize = 256;
 /// The largest SCTP message this side takes, announced in the answer.
-const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
+pub(super) const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
 /// The largest message put together from segments.
 const MAX_RECEIVED_MESSAGE_SIZE: usize = 8 * 1024 * 1024;
 /// How much may wait to be sent to one client before its connection is given up.

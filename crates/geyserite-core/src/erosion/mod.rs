@@ -13,7 +13,7 @@ use parking_lot::RwLock;
 
 use crate::session::GeyserSession;
 
-mod event_loop;
+mod cancellation;
 mod handler;
 pub mod packet;
 #[cfg(all(test, unix))]
@@ -22,7 +22,7 @@ mod tests;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod unix_socket;
 
-pub use event_loop::{execute, queue_game_packet, run, run_packet, ErosionCancellation};
+pub use cancellation::{run, ErosionCancellation};
 pub use handler::ActiveHandler;
 use packet::{GeyserboundPacket, TransportType};
 
@@ -31,7 +31,6 @@ use packet::{GeyserboundPacket, TransportType};
 pub struct Erosion {
     /// `None` while there was no handshake
     handler: RwLock<Option<Arc<ActiveHandler>>>,
-    event_loop: event_loop::EventLoop,
 }
 
 impl Erosion {
@@ -105,11 +104,10 @@ fn handshake(session: &GeyserSession, transport: TransportType) {
             return;
         }
     };
-    session.erosion().event_loop.start(&session_arc);
     *session.erosion().handler.write() = Some(handler);
     if session.is_closed() {
         // It was closed in the meantime, without knowing the new handler
         session.erosion().close();
     }
-    execute(session, |session| session.chunk_cache().write().clear());
+    session.ensure_in_event_loop(|session| session.chunk_cache().write().clear());
 }

@@ -37,6 +37,23 @@ pub enum PlatformType {
     Fabric,
     /// NeoForge mod
     NeoForge,
+    /// ViaProxy plugin
+    ViaProxy,
+}
+
+impl PlatformType {
+    /// What the platform calls itself
+    pub fn platform_name(self) -> &'static str {
+        match self {
+            Self::Standalone => "Standalone",
+            Self::Spigot => "Spigot",
+            Self::BungeeCord => "BungeeCord",
+            Self::Velocity => "Velocity",
+            Self::Fabric => "Fabric",
+            Self::NeoForge => "NeoForge",
+            Self::ViaProxy => "ViaProxy",
+        }
+    }
 }
 
 /// Minecraft version information
