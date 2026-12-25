@@ -266,7 +266,8 @@ impl WorldBorder {
         let (min_x, min_z, max_x, max_z) = self.boundaries();
         let limit_axis = |movement: f64, box_min: f64, box_max: f64, min: f64, max: f64| {
             let room = if movement < 0.0 { box_min - min.floor() } else { max.ceil() - box_max };
-            if room < 0.0 {
+            if room < 0.0 || room.is_nan() || movement.is_nan() {
+                // Outside, or the server said numbers that are none
                 None
             } else if room < COLLISION_TOLERANCE {
                 Some(0.0)
@@ -819,6 +820,29 @@ mod collision_tests {
         assert_eq!(border.boundaries(), (10.0, 10.0, -10.0, -10.0));
         let player = BoundingBox::new(0.0, 0.0, 0.0, 0.6, 1.8, 0.6);
         border.correct_movement(&player, (f64::NAN, 0.0, 1.0));
+        border.set_center(f64::NAN, f64::NAN);
+        border.correct_movement(&player, (0.5, 0.0, -0.5));
+    }
+
+    #[test]
+    fn the_border_stops_vehicles_that_are_inside() {
+        let border = centered_border(10.0);
+        let at = |x: f64| BoundingBox::new(x, 1.0, 0.0, 1.0, 2.0, 1.0);
+        for (x, movement, expected) in [
+            (4.0, (3.0, 1.0, 0.5), (0.5, 1.0, 0.5)),
+            (-4.0, (-3.0, 1.0, 0.5), (-0.5, 1.0, 0.5)),
+            (4.0, (-3.0, 1.0, 9.0), (-3.0, 1.0, 4.5)),
+            (4.5, (3.0, 1.0, 0.5), (0.0, 1.0, 0.5)),
+            // Outside
+            (8.0, (3.0, 1.0, 9.0), (3.0, 1.0, 9.0)),
+        ] {
+            assert_eq!(border.correct_movement(&at(x), movement), expected);
+        }
+        // If one direction makes no sense, the other one isn't limited either
+        assert_eq!(border.correct_movement(&at(f64::NAN), (3.0, 1.0, 9.0)), (3.0, 1.0, 9.0));
+        let (x, y, z) = border.correct_movement(&at(0.0), (f64::NAN, 1.0, 9.0));
+        assert!(x.is_nan());
+        assert_eq!((y, z), (1.0, 9.0));
     }
 
     #[tokio::test]
