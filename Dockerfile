@@ -10,6 +10,8 @@ ARG CARGO_BUILD_JOBS
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
     if [ -z "$CARGO_BUILD_JOBS" ]; then unset CARGO_BUILD_JOBS; fi \
     && cargo build --locked --release -p geyserite-standalone \
+    # Small images do not have these libraries, also the ones that only take the binary
+    && ! readelf -d target/release/geyserite | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)' \
     && install -D target/release/geyserite /image/usr/local/bin/geyserite \
     && install -d -o 65532 -g 65532 /image/data
 
