@@ -341,7 +341,7 @@ impl EntityBase {
             air_supply_max: RwLock::new(DEFAULT_AIR_SUPPLY),
             nametag_always_show: AtomicBool::new(false),
             freezing_effect_strength: RwLock::new(0.0),
-            extra_entity_data: crate::entity::GeyserEntityDataManager::new(super::data_behavior::TRACKED),
+            extra_entity_data: crate::entity::GeyserEntityDataManager::new(),
             vehicle: RwLock::new(None),
             parked_vehicle: Mutex::default(),
             leash_holder_bedrock_id: AtomicI64::new(-1),

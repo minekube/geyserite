@@ -12,8 +12,12 @@ use bedrock_protocol_rs::packet::{EntityFloatProperty, EntityIntProperty};
 use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue};
 use geyserite_api::{EntityPropertyDescriptor, EntityPropertyUpdate, EntityPropertyValue, Identifier};
 
+use super::data_behavior::TRACKED;
+
 /// Separates server-provided metadata from API overrides while preserving the
 /// latest effective value sent to Bedrock.
+///
+/// Which data can be overridden is the same for all entities, see [`TRACKED`].
 #[derive(Default)]
 pub struct GeyserEntityDataManager {
     /// The latest server-provided value of everything that was ever set.
@@ -21,7 +25,6 @@ pub struct GeyserEntityDataManager {
     overrides: RwLock<HashMap<u32, EntityDataValue>>,
     /// What Bedrock was not told yet.
     dirty: RwLock<HashSet<u32>>,
-    tracked: HashSet<u32>,
     properties: RwLock<HashMap<Identifier, EntityPropertyDescriptor>>,
     property_order: RwLock<Vec<Identifier>>,
     property_values: RwLock<HashMap<Identifier, EntityPropertyValue>>,
@@ -29,17 +32,8 @@ pub struct GeyserEntityDataManager {
 }
 
 impl GeyserEntityDataManager {
-    pub fn new(tracked: impl IntoIterator<Item = u32>) -> Self {
-        Self {
-            values: RwLock::new(HashMap::new()),
-            overrides: RwLock::new(HashMap::new()),
-            dirty: RwLock::new(HashSet::new()),
-            tracked: tracked.into_iter().collect(),
-            properties: RwLock::new(HashMap::new()),
-            property_order: RwLock::new(Vec::new()),
-            property_values: RwLock::new(HashMap::new()),
-            dirty_properties: RwLock::new(HashSet::new()),
-        }
+    pub fn new() -> Self {
+        Self::default()
     }
 
     /// Stores a server value and queues the API override, if active, as the
@@ -62,9 +56,7 @@ impl GeyserEntityDataManager {
         id: u32,
         value: Option<EntityDataValue>,
     ) -> Result<(), EntityDataManagerError> {
-        if !self.tracked.contains(&id) {
-            return Err(EntityDataManagerError::Untracked(id));
-        }
+        check_tracked(id)?;
         match value {
             Some(value) => {
                 self.overrides.write().insert(id, value);
@@ -81,9 +73,7 @@ impl GeyserEntityDataManager {
     }
 
     pub fn value(&self, id: u32) -> Result<Option<EntityDataValue>, EntityDataManagerError> {
-        if !self.tracked.contains(&id) {
-            return Err(EntityDataManagerError::Untracked(id));
-        }
+        check_tracked(id)?;
         Ok(self.get(id))
     }
 
@@ -91,9 +81,7 @@ impl GeyserEntityDataManager {
         &self,
         id: u32,
     ) -> Result<Option<EntityDataValue>, EntityDataManagerError> {
-        if !self.tracked.contains(&id) {
-            return Err(EntityDataManagerError::Untracked(id));
-        }
+        check_tracked(id)?;
         Ok(self.overrides.read().get(&id).cloned())
     }
 
@@ -227,6 +215,15 @@ impl GeyserEntityDataManager {
     }
 }
 
+/// Only what is tracked can be read and overridden by extensions.
+fn check_tracked(id: u32) -> Result<(), EntityDataManagerError> {
+    if TRACKED.contains(&id) {
+        Ok(())
+    } else {
+        Err(EntityDataManagerError::Untracked(id))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EntityDataManagerError {
     Untracked(u32),
@@ -262,7 +259,7 @@ mod tests {
 
     #[test]
     fn override_restores_latest_server_value() {
-        let manager = GeyserEntityDataManager::new([3]);
+        let manager = GeyserEntityDataManager::new();
         manager.put(3, EntityDataValue::Byte(2));
         manager
             .update_override(3, Some(EntityDataValue::Byte(7)))
@@ -275,7 +272,7 @@ mod tests {
 
     #[test]
     fn properties_keep_domains_and_reset_to_the_definition_default() {
-        let manager = GeyserEntityDataManager::new([]);
+        let manager = GeyserEntityDataManager::new();
         let property = EntityPropertyDescriptor::Int {
             identifier: Identifier::parse("test:age").unwrap(),
             default: 2,
@@ -305,7 +302,7 @@ mod tests {
 
     #[test]
     fn properties_keep_schema_order_and_encode_defaults_for_bedrock() {
-        let manager = GeyserEntityDataManager::new([]);
+        let manager = GeyserEntityDataManager::new();
         manager.register_properties([
             EntityPropertyDescriptor::Boolean {
                 identifier: Identifier::parse("test:awake").unwrap(),

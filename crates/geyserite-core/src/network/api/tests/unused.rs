@@ -1,41 +1,12 @@
 //! What the hooks cost while no extension handles packets, which is always for most servers
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
-
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::memory_tests::allocations;
 use crate::network::DownstreamSession;
-
-struct CountingAllocator;
-
-thread_local! {
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-}
-
-// SAFETY: everything is left to the allocator of the system
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let _ = ALLOCATIONS.try_with(|allocations| allocations.set(allocations.get() + 1));
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(pointer, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
-
-fn allocations(code: impl FnOnce()) -> usize {
-    let before = ALLOCATIONS.get();
-    code();
-    ALLOCATIONS.get() - before
-}
 
 #[tokio::test]
 async fn packets_pass_without_an_allocation_or_a_lock() {
