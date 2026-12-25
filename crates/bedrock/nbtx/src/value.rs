@@ -479,8 +479,8 @@ impl Serialize for Value {
                 }
                 map_ser.end()
             }
-            Value::IntArray(seq) => serialize_seq(ser, seq),
-            Value::LongArray(seq) => serialize_seq(ser, seq),
+            Value::IntArray(seq) => ser.serialize_newtype_struct(crate::ser::INT_ARRAY, seq),
+            Value::LongArray(seq) => ser.serialize_newtype_struct(crate::ser::LONG_ARRAY, seq),
         }
     }
 }

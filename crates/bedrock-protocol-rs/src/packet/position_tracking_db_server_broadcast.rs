@@ -100,7 +100,7 @@ impl PositionTrackingDBServerBroadcastPacket {
         tag.insert("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}")));
         tag.insert("version".to_string(), nbtx::Value::Byte(1));
         tag.insert("status".to_string(), nbtx::Value::Byte(0));
-        tag.insert("pos".to_string(), nbtx::Value::IntArray(vec![x, y, z]));
+        tag.insert("pos".to_string(), nbtx::Value::List([x, y, z].map(nbtx::Value::Int).to_vec()));
 
         nbtx::Value::Compound(tag)
     }

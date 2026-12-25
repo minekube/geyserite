@@ -227,3 +227,18 @@ fn read_write_empty_list_field() {
     let back: Value = from_net_bytes(&mut slice).unwrap();
     assert_eq!(back, value);
 }
+
+#[test]
+fn arrays_are_no_lists() {
+    let write = |value: Value| to_net_bytes(&Value::Compound(HashMap::from([("a".to_owned(), value)]))).unwrap();
+    // Like putIntArray, putLongArray and putList of Java
+    assert_eq!(write(Value::IntArray(vec![7, -1])), [10, 0, 11, 1, b'a', 4, 14, 1, 0]);
+    assert_eq!(write(Value::LongArray(vec![7])), [10, 0, 12, 1, b'a', 2, 14, 0]);
+    assert_eq!(write(Value::IntArray(vec![])), [10, 0, 11, 1, b'a', 0, 0]);
+    assert_eq!(write(Value::List(vec![Value::Int(7)])), [10, 0, 9, 1, b'a', 3, 2, 14, 0]);
+    // A list has the type of the arrays only once
+    assert_eq!(
+        write(Value::List(vec![Value::IntArray(vec![7]), Value::IntArray(vec![])])),
+        [10, 0, 9, 1, b'a', 11, 4, 2, 14, 0, 0]
+    );
+}

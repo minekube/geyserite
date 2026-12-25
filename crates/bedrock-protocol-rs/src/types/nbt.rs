@@ -224,8 +224,8 @@ fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolE
             buf.advance(8);
         }
         7 => {
-            // Byte array length is VarInt in network NBT.
-            let len = read_unsigned_varint(buf)? as usize;
+            // Byte array
+            let len = read_array_length(buf)?;
             ensure_remaining(buf, len)?;
             buf.advance(len);
         }
@@ -239,24 +239,27 @@ fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolE
             // List
             ensure_remaining(buf, 1)?;
             let list_type = buf.get_u8();
-            let count = read_unsigned_varint(buf)? as usize;
-            for _ in 0..count {
-                skip_network_tag_value(buf, list_type)?;
+            // Java reads a list of end tags or with a negative count as an empty list
+            let count = read_varint(buf)?;
+            if list_type != 0 {
+                for _ in 0..count {
+                    skip_network_tag_value(buf, list_type)?;
+                }
             }
         }
         10 => {
             skip_network_compound_contents(buf)?;
         }
         11 => {
-            // Int array length and values are VarInts in network NBT.
-            let len = read_unsigned_varint(buf)? as usize;
+            // Int array, the values are VarInts too
+            let len = read_array_length(buf)?;
             for _ in 0..len {
                 read_unsigned_varint(buf)?;
             }
         }
         12 => {
-            // Long array length is VarInt; values are VarLongs in network NBT.
-            let len = read_unsigned_varint(buf)? as usize;
+            // Long array, the values are VarLongs
+            let len = read_array_length(buf)?;
             for _ in 0..len {
                 read_unsigned_varlong(buf)?;
             }
@@ -268,6 +271,20 @@ fn skip_network_tag_value(buf: &mut Bytes, tag_type: u8) -> Result<(), ProtocolE
         }
     }
     Ok(())
+}
+
+/// Read a signed (zigzag) VarInt, which is how network NBT writes every int and
+/// the lengths of lists and arrays. Only the lengths of strings are unsigned.
+fn read_varint(buf: &mut Bytes) -> Result<i32, ProtocolError> {
+    let value = read_unsigned_varint(buf)?;
+    Ok((value >> 1) as i32 ^ -((value & 1) as i32))
+}
+
+fn read_array_length(buf: &mut Bytes) -> Result<usize, ProtocolError> {
+    let len = read_varint(buf)?;
+    usize::try_from(len).map_err(|_| {
+        ProtocolError::DeserializeError(format!("Negative NBT array length: {len}"))
+    })
 }
 
 /// Read an unsigned VarInt from the buffer (for network NBT string lengths).
@@ -580,5 +597,20 @@ mod tests {
         let read = read_network_nbt_compound_raw(&mut buf).unwrap();
         assert_eq!(read, nbt_data);
         assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn the_lengths_of_network_lists_and_arrays_are_signed() {
+        // {a: [1b, 2b], b: [B; 5b], c: [I; -1], d: [L; 1L]}
+        let tag = [
+            10, 0, 9, 1, b'a', 1, 4, 1, 2, 7, 1, b'b', 2, 5, 11, 1, b'c', 2, 1, 12, 1, b'd', 2, 2,
+            0,
+        ];
+        let mut buf = Bytes::from([&tag[..], &[77]].concat());
+        assert_eq!(read_network_nbt_compound_raw(&mut buf).unwrap(), tag);
+        assert_eq!(buf.remaining(), 1);
+
+        let mut negative = Bytes::from_static(&[10, 0, 11, 0, 1, 0]);
+        assert!(read_network_nbt_compound_raw(&mut negative).is_err());
     }
 }
