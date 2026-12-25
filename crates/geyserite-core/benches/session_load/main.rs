@@ -1,17 +1,18 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--seconds 10] [--apart] [--allocations]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
-//! the ones of the clients through a socket. Only the login is left out, which is why the
-//! sessions are created here.
+//! the ones of the clients through a socket, compressed and encrypted. Only the login is left out,
+//! which is why the sessions are created here.
 
 mod heap;
 mod peer;
 mod traffic;
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -41,6 +42,10 @@ struct Options {
     seconds: u64,
     /// Whether everyone gets in and out of boats and stands on pistons
     stress: bool,
+    /// Whether everyone is somewhere else, so that no two players see the same chunk
+    apart: bool,
+    /// Whether to show what allocates while everyone plays
+    allocations: bool,
 }
 
 impl Options {
@@ -55,6 +60,8 @@ impl Options {
             mobs: number("--mobs", 120) as i32,
             seconds: number("--seconds", 10),
             stress: args.iter().any(|arg| arg == "--stress"),
+            apart: args.iter().any(|arg| arg == "--apart"),
+            allocations: args.iter().any(|arg| arg == "--allocations"),
         }
     }
 }
@@ -91,6 +98,7 @@ async fn run(options: Options) {
     for _ in 0..options.sessions {
         peers.connect();
         let connection = listener.accept().await.expect("the client connects");
+        peer::secure(&connection).await;
         let start = Instant::now();
         players.push(Player::join(connection, &peers).await);
         if players.len() <= 2 {
@@ -104,8 +112,9 @@ async fn run(options: Options) {
     costs(&players[0], &options).await;
     input_cost(&players[0]).await;
     // The first player already has the world from the measurements
-    for player in &players {
-        for packet in traffic::join(VIEW_DISTANCE, options.mobs) {
+    for (index, player) in players.iter().enumerate() {
+        let first_chunk = if options.apart { index as i32 * 100 } else { 0 };
+        for packet in traffic::join(first_chunk, VIEW_DISTANCE, options.mobs) {
             player.receive(packet);
         }
         player.session.wait_for_event_loop().await;
@@ -120,6 +129,13 @@ async fn run(options: Options) {
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
     println!("end: {end}");
+
+    for player in &players {
+        player.session.chunk_cache().write().clear();
+    }
+    let without = heap::usage();
+    println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
+    println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 }
 
 /// The server has its own listener, but only sessions that logged in can be found there
@@ -200,7 +216,7 @@ async fn costs(player: &Player, options: &Options) {
     };
     let chunks = |kind| (0..200).map(|index| traffic::chunk(index % 17, index / 17, kind)).collect();
     // Creates everything that is only created once
-    traffic::join(1, options.mobs).into_iter().for_each(|packet| player.receive(packet));
+    traffic::join(0, 1, options.mobs).into_iter().for_each(|packet| player.receive(packet));
     player.session.wait_for_event_loop().await;
 
     measure("chunk, surface", chunks(traffic::Terrain::Surface)).await;
@@ -241,6 +257,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     // The backlog of the join is not part of it
     tokio::time::sleep(Duration::from_secs(2)).await;
 
+    heap::WATCHED.store(options.allocations, Ordering::Relaxed);
     let before = heap::usage();
     let start = Instant::now();
     let tasks: Vec<_> = players
@@ -274,6 +291,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     waits.sort();
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
+    heap::WATCHED.store(false, Ordering::Relaxed);
     let cpu = (after.cpu - before.cpu).as_secs_f64();
     println!(
         "playing: {:.2} % of a core per player, {:.0} allocations per player and tick",
@@ -287,6 +305,9 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
         millis(waits[waits.len() - 1]),
     );
     let ticks: Vec<u64> = players.iter().map(|player| player.session.ticks()).collect();
+    if options.allocations {
+        heap::print_allocating_functions();
+    }
     println!("session ticks: {ticks:?}, open sessions: {}", players.iter().filter(|it| !it.session.is_closed()).count());
 }
 
