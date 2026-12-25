@@ -1,6 +1,6 @@
 //! Ported from: org/geysermc/geyser/scoreboard/Team.java
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::{NameTagVisibility, TeamColor};
@@ -130,15 +130,19 @@ impl Team {
 
     pub fn add_entities(self: &Arc<Self>, scoreboard: &mut Scoreboard, session: &GeyserSession, names: &[String]) {
         let mut added = HashSet::new();
+        let mut old_teams = HashMap::new();
         for name in names {
             let Some(shared) = self.state.write().entities.insert(name) else { continue };
             added.insert(name.clone());
             // Java moves a player that is already in another team
             if let Some(old) = scoreboard.player_to_team.insert(shared, self.clone()) {
-                let mut old = old.state.write();
-                old.entities.remove(name);
-                old.managed_entities.retain(|entity| entity.team_identifier().as_ref() != Some(name));
+                old.state.write().entities.remove(name);
+                old_teams.insert(Arc::as_ptr(&old), old);
             }
+        }
+        // Java goes through the entities for each name, which takes long if there are many of both
+        for old in old_teams.values() {
+            old.state.write().managed_entities.retain(|entity| !is_one_of(entity.as_ref(), &added));
         }
         if added.is_empty() {
             return;

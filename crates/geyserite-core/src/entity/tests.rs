@@ -601,6 +601,36 @@ async fn many_changes_of_a_text_display_are_one_update() {
     assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 1);
 }
 
+/// Each of these entries would be a packet for the client
+#[tokio::test]
+async fn repeated_entries_count_once() {
+    use geyserite_protocol_java::packets::clientbound::{ClientboundUpdateAttributesPacket, EntityAttribute};
+
+    use crate::translator::protocol::java::update_attributes::JavaUpdateAttributesTranslator;
+
+    const SCALE: i32 = 30;
+    let session = session().await;
+    let frame = spawn(&session, 5, EntityType::ItemFrame as i32);
+    let cow = spawn(&session, 6, EntityType::Cow as i32);
+    session.sent_packets.lock().clear();
+    let metadata = (0..1001).map(|index| EntityMetadataEntry { id: 10, value: EntityMetadataValue::Int(index % 2) });
+    let packet = ClientboundSetEntityDataPacket { entity_id: 5, metadata: metadata.collect() };
+    JavaSetEntityDataTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert!(frame.is_valid());
+
+    session.sent_packets.lock().clear();
+    let attributes = (0..1001).map(|index| EntityAttribute {
+        attribute_id: SCALE,
+        value: f64::from(1 + index % 2),
+        modifiers: Vec::new(),
+    });
+    let packet = ClientboundUpdateAttributesPacket { entity_id: 6, attributes: attributes.collect() };
+    JavaUpdateAttributesTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert_eq!(cow.base().scale(), 1.0);
+}
+
 #[tokio::test]
 async fn a_panda_only_shows_a_weak_gene_if_it_has_it_twice() {
     const MAIN_GENE: u8 = 21;

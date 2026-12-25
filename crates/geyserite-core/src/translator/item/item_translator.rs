@@ -13,7 +13,7 @@
 //! It uses item mappings to convert item IDs and translates item components (NBT data)
 //! to the appropriate format for each platform.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
@@ -419,7 +419,9 @@ fn can_modify(
     });
     let registries = session.java_registries();
     let blocks = registries.registry(JavaRegistries::BLOCK);
-    ids.filter_map(|id| blocks.get(*id))
+    // Millions of the same block would take all memory
+    let mut seen = HashSet::new();
+    ids.filter(|id| seen.insert(**id)).filter_map(|id| blocks.get(*id))
         .map(|block| {
             let state = block.states().next();
             let bedrock = state.map(|state| session.get_bedrock_block(state.java_id()));
@@ -1343,6 +1345,39 @@ mod tests {
     }
 
     /// Many texts that are small in the packet, each of them far smaller than the limit of one text
+    /// Every entry is a few bytes, but far more for the client
+    #[tokio::test]
+    async fn repeated_parts_of_an_item_are_limited() {
+        use geyserite_protocol_java::data::component::{
+            AdventureModePredicate, BlockPredicate, DataComponentMatchers, FireworkExplosion, Fireworks,
+        };
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let explosion = FireworkExplosion {
+            shape_id: 0,
+            colors: vec![],
+            fade_colors: vec![],
+            has_trail: false,
+            has_twinkle: false,
+        };
+        let mut components = DataComponents::new();
+        let fireworks = Fireworks { flight_duration: 1, explosions: vec![explosion; 5000] };
+        components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+        let blocks = BlockPredicate {
+            blocks: Some(HolderSet::Direct([1, 2].repeat(5000))),
+            properties: None,
+            nbt: None,
+            components: DataComponentMatchers::default(),
+        };
+        let predicate = AdventureModePredicate { predicates: vec![blocks] };
+        components.put(DataComponentType::CanBreak, DataComponentValue::AdventureModePredicate(predicate));
+
+        let id = session.item_mappings().get_by_identifier("minecraft:firework_rocket").unwrap().java_id;
+        let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::with_data_components(id, 1, components));
+        assert_eq!(item.can_break.len(), 2);
+        assert!(item.nbt.as_ref().map_or(0, |nbt| nbt.len()) < 100_000);
+    }
+
     #[tokio::test]
     async fn the_texts_of_an_item_are_limited_together() {
         use crate::translator::text_budget::growing_text;
