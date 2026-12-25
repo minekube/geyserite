@@ -1201,7 +1201,7 @@ impl GeyserSession {
 
         let packet = ChunkRadiusUpdatedPacket::new(render_distance);
         self.send_packet(&packet);
-        tracing::info!("Sent ChunkRadiusUpdated with radius: {}", render_distance);
+        tracing::debug!("Sent ChunkRadiusUpdated with radius: {}", render_distance);
     }
 
     /// Get last chunk position (chunk coordinates)
@@ -2705,7 +2705,7 @@ impl GeyserSession {
         let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
 
         self.send_packet(&packet);
-        tracing::info!(
+        tracing::debug!(
             "Sent SetEntityDataPacket for player entity (geyser_id={})",
             geyser_id
         );
@@ -3449,7 +3449,7 @@ impl GeyserSession {
     ) {
         use geyserite_protocol_java::packets::serverbound::ServerboundUseItemOnPacket;
 
-        tracing::info!(
+        tracing::debug!(
             "[USE_ITEM_ON] at ({}, {}, {}) face={:?} hand={:?}",
             x,
             y,
@@ -3628,7 +3628,7 @@ impl GeyserSession {
         #[cfg(feature = "packet-capture")]
         {
             if packet_id == 119 {
-                tracing::info!(
+                tracing::debug!(
                     "Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}",
                     self.packet_recorder().is_some()
                 );
@@ -3642,7 +3642,7 @@ impl GeyserSession {
                     &data,
                 );
                 if packet_id == 119 {
-                    tracing::info!("Captured AvailableEntityIdentifiers packet to recorder");
+                    tracing::debug!("Captured AvailableEntityIdentifiers packet to recorder");
                 }
             }
         }

@@ -64,7 +64,7 @@ impl PacketTranslator<ServerboundSetLocalPlayerAsInitializedPacket>
 
         // Mark upstream as initialized
         session.set_upstream_initialized(true);
-        tracing::info!("Bedrock client initialized");
+        tracing::debug!("Bedrock client initialized");
 
         if session.remote_server().auth_type == AuthType::Online && !session.is_logged_in() {
             let name = session.bedrock_username();

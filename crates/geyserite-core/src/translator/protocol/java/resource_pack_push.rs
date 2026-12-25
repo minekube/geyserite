@@ -63,7 +63,7 @@ impl PacketTranslator<ClientboundResourcePackPushPacket> for JavaResourcePackPus
             session.send_resource_pack_response(packet.id, ResourcePackStatus::Downloaded);
             session.send_resource_pack_response(packet.id, ResourcePackStatus::SuccessfullyLoaded);
 
-            tracing::info!(
+            tracing::debug!(
                 "Faked resource pack acceptance for {} (Bedrock can't use Java packs)",
                 packet.id
             );
