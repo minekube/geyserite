@@ -44,7 +44,7 @@ pub fn record(duration: Duration) -> anyhow::Result<CpuProfile> {
     Ok(CpuProfile { flamegraph, pprof: report.pprof()?.encode_to_vec() })
 }
 
-fn sample(duration: Duration) -> anyhow::Result<Report> {
+pub fn sample(duration: Duration) -> anyhow::Result<Report> {
     let _recording = RECORDING.try_lock().ok_or_else(|| anyhow::anyhow!("Another one is still recorded"))?;
     let (start_time, start) = (SystemTime::now(), Instant::now());
     let mut buffer = Vec::with_capacity(BUFFER_SIZE);

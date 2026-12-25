@@ -29,6 +29,7 @@ use crate::session::GeyserSession;
 use crate::session::cache::tags::ItemTag;
 use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
 use crate::skin::Avatar;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 use crate::util::block_utils::{self, get_block_position_on_face, restore_correct_block_and_item};
 
@@ -522,7 +523,7 @@ fn held_item(session: &GeyserSession) -> (GeyserItemStack, &str) {
 /// Whether the client holds the item the server knows about
 fn holds_expected_item(session: &GeyserSession, packet: &InventoryTransactionPacket) -> bool {
     let (stack, _) = held_item(session);
-    let expected = session.item_data(&stack).runtime_id;
+    let expected = ItemTranslator::bedrock_definition(session, &stack);
     let held = packet.item_in_hand.runtime_id;
     if expected != held {
         tracing::debug!(expected, held, "The client holds another item than the server knows");
@@ -703,7 +704,8 @@ fn relative_entity_click(
 mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
-    use bedrock_protocol_rs::packet::{InventoryActionData, InventorySource};
+    use crate::session::cache::BundleData;
+    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySource};
     use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
@@ -1075,6 +1077,25 @@ mod tests {
         let sent = &session.take_sent::<PlaySoundPacket>()[0];
         let expected = ("mob.evocation_illager.cast_spell", 2.0 * 0.6, 1.8);
         assert_eq!((sent.sound.as_str(), sent.volume, sent.pitch), expected);
+    }
+
+    #[tokio::test]
+    async fn a_click_does_not_send_the_contents_of_a_bundle_again() {
+        let session = session_with(&[]).await;
+        let id = |item| session.item_mappings().get_by_identifier(item).unwrap().java_id;
+        let mut bundle = GeyserItemStack::new(id("minecraft:bundle"), 1);
+        let contents = vec![GeyserItemStack::new(id(STONE), 3)];
+        bundle.set_bundle_data(Some(BundleData::with_contents(contents)));
+        session.set_player_inventory_item(36, bundle);
+        let packet = InventoryTransactionPacket {
+            action_type: 1,
+            ..held(&session, InventoryTransactionType::ItemUse)
+        };
+        assert_eq!(session.take_sent::<InventoryContentPacket>().len(), 1);
+
+        BedrockInventoryTransactionTranslator.translate(&session, packet);
+        assert!(sent(&session).contains(&USE));
+        assert!(session.take_sent::<InventoryContentPacket>().is_empty());
     }
 
     #[tokio::test]
