@@ -148,6 +148,11 @@ pub struct SessionPlayerEntity {
     ///
     /// Ported from: SessionPlayerEntity.lastTickEndVelocity
     last_tick_end_velocity: RwLock<Vec3f>,
+
+    /// Where the player tapped on the screen, as pitch and yaw
+    ///
+    /// Ported from: SessionPlayerEntity.bedrockInteractRotation
+    interact_rotation: RwLock<(f32, f32)>,
     left_shoulder_parrot: RwLock<Option<u64>>,
     right_shoulder_parrot: RwLock<Option<u64>>,
 
@@ -163,6 +168,14 @@ pub struct SessionPlayerEntity {
 }
 
 impl SessionPlayerEntity {
+    pub fn interact_rotation(&self) -> (f32, f32) {
+        *self.interact_rotation.read()
+    }
+
+    pub fn set_interact_rotation(&self, rotation: (f32, f32)) {
+        *self.interact_rotation.write() = rotation;
+    }
+
     pub fn textures_property(&self) -> Option<String> {
         self.textures_property.read().clone()
     }
@@ -238,6 +251,7 @@ impl SessionPlayerEntity {
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
+            interact_rotation: RwLock::new((0.0, 0.0)),
             left_shoulder_parrot: RwLock::new(None),
             right_shoulder_parrot: RwLock::new(None),
             textures_property: RwLock::new(None),

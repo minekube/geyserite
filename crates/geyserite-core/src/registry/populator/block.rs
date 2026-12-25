@@ -372,11 +372,12 @@ impl BlockRegistryPopulator {
                 (id as i32, identifier.to_string())
             })
             .collect();
-        let state_identifier_to_id = java_states
+        let state_identifier_to_id: HashMap<String, i32> = java_states
             .iter()
             .enumerate()
             .map(|(id, state)| (state.clone(), id as i32))
             .collect();
+        Self::register_interactions(&state_identifier_to_id);
         let _ = JAVA_STATES.set(java_states);
         let _ = BlockRegistries::java_block_state_identifier_to_id().set(state_identifier_to_id);
         let _ = JAVA_ID_TO_IDENTIFIER.set(RwLock::new(java_id_map));
@@ -387,6 +388,44 @@ impl BlockRegistryPopulator {
         );
 
         Self::register_block_hardness();
+    }
+
+    /// Loads which blocks do something when they are clicked
+    ///
+    /// Ported from: the end of `BlockRegistryPopulator.registerJavaBlocks`
+    fn register_interactions(state_ids: &HashMap<String, i32>) {
+        #[derive(serde::Deserialize)]
+        struct Interactions {
+            always_consumes: Vec<String>,
+            requires_may_build: Vec<String>,
+        }
+
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../resources/mappings/interactions.json");
+        let interactions: Interactions = match std::fs::read(&path)
+            .map_err(|error| error.to_string())
+            .and_then(|json| serde_json::from_slice(&json).map_err(|error| error.to_string()))
+        {
+            Ok(interactions) => interactions,
+            Err(error) => {
+                tracing::error!("Failed to load {}: {}", path.display(), error);
+                return;
+            }
+        };
+        let ids = |states: Vec<String>| {
+            states
+                .iter()
+                .filter_map(|state| {
+                    let id = state_ids.get(state);
+                    if id.is_none() {
+                        tracing::warn!("Unknown block state {state} in {}", path.display());
+                    }
+                    id.copied()
+                })
+                .collect()
+        };
+        let _ = BlockRegistries::interactive().set(ids(interactions.always_consumes));
+        let _ = BlockRegistries::interactive_may_build().set(ids(interactions.requires_may_build));
     }
 
     /// Load per-block destroy time / correct-tool-for-drops / block-registry-ID data into

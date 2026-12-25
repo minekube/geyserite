@@ -9,7 +9,7 @@
 //! - Waterlogged block handling
 
 use once_cell::sync::Lazy;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use super::types::{BedrockBlock, BlockMapping, BlockMappings};
@@ -219,6 +219,22 @@ impl BlockRegistries {
     /// Based on JAVA_BLOCK_STATE_IDENTIFIER_TO_ID in Java
     pub fn java_block_state_identifier_to_id() -> &'static OnceLock<HashMap<String, i32>> {
         static REGISTRY: OnceLock<HashMap<String, i32>> = OnceLock::new();
+        &REGISTRY
+    }
+
+    /// The Java block states a click always does something with, so the item in the hand isn't used
+    ///
+    /// Ported from: `BlockRegistries.INTERACTIVE`
+    pub fn interactive() -> &'static OnceLock<HashSet<i32>> {
+        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+        &REGISTRY
+    }
+
+    /// Like [`Self::interactive`], but only for players who may build
+    ///
+    /// Ported from: `BlockRegistries.INTERACTIVE_MAY_BUILD`
+    pub fn interactive_may_build() -> &'static OnceLock<HashSet<i32>> {
+        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
         &REGISTRY
     }
 

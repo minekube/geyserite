@@ -800,6 +800,8 @@ pub enum PlayerActionStatus {
     ReleaseUseItem = 5,
     /// Swap item in hand
     SwapItemInHand = 6,
+    /// Attack with a weapon that pierces, such as a spear
+    Stab = 7,
 }
 
 /// Player action packet - block digging and item actions
@@ -3698,6 +3700,7 @@ impl MinecraftPacket for ServerboundPlayerActionPacket {
             4 => PlayerActionStatus::DropItem,
             5 => PlayerActionStatus::ReleaseUseItem,
             6 => PlayerActionStatus::SwapItemInHand,
+            7 => PlayerActionStatus::Stab,
             _ => PlayerActionStatus::StartedDigging,
         };
         let position = buf.get_i64();

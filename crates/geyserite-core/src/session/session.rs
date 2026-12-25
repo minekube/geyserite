@@ -5185,10 +5185,10 @@ impl GeyserSession {
     ///
     /// Ported from the spectator branch of
     /// `BedrockInventoryTransactionTranslator`'s item-use-on-entity handling.
-    pub fn send_spectator_entity_action(&self, entity_id: i32) {
+    pub fn send_spectator_entity_action(&self, entity_id: Option<i32>) {
         use geyserite_protocol_java::packets::serverbound::ServerboundSpectatorActionPacket;
 
-        let packet = ServerboundSpectatorActionPacket::new(Some(entity_id));
+        let packet = ServerboundSpectatorActionPacket::new(entity_id);
         self.send_java(ServerboundSpectatorActionPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
@@ -5208,6 +5208,24 @@ impl GeyserSession {
     /// Based on Java's GeyserSession.useItem() method.
     /// Sends ServerboundUseItemPacket for using items in air (eat food, throw ender pearl, etc.)
     pub fn use_item(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
+        let player = self.player_entity();
+        self.use_item_towards(hand, player.base().yaw(), player.base().pitch());
+    }
+
+    /// Uses the item in a hand where the player tapped on the screen
+    ///
+    /// Ported from: `GeyserSession.useItem(Hand, boolean)`
+    pub fn use_item_at_touch(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
+        let (pitch, yaw) = self.player_entity().interact_rotation();
+        self.use_item_towards(hand, yaw, pitch);
+    }
+
+    fn use_item_towards(
+        &self,
+        hand: geyserite_protocol_java::packets::serverbound::Hand,
+        yaw: f32,
+        pitch: f32,
+    ) {
         use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundUseItemPacket};
 
         if self.player_entity.base().get_flag(EntityFlag::UsingItem) {
@@ -5228,14 +5246,7 @@ impl GeyserSession {
             return;
         }
 
-        // Get player's rotation for the packet
-        let player = self.player_entity();
-        let yaw = player.base().yaw();
-        let pitch = player.base().pitch();
-
-        // Get next prediction sequence
         let sequence = self.world_cache().next_prediction_sequence();
-
         let packet = ServerboundUseItemPacket::new(hand, sequence, yaw, pitch);
         self.send_java(ServerboundUseItemPacket::PACKET_ID, |buf| packet.encode(buf));
     }
