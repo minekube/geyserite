@@ -162,7 +162,7 @@ fn component_is_consumed_by_live_item_path(component_key: &str) -> bool {
             | "minecraft:repairable"
             | "minecraft:piercing_weapon"
             | "minecraft:kinetic_weapon"
-            | "minecraft:swing_animation"
+            | "minecraft:attack_animation"
             | "minecraft:custom_name"
             | "minecraft:rarity"
             | "minecraft:lore"

@@ -284,7 +284,7 @@ impl<'a> CommandBuilderContext<'a> {
             CommandParser::ItemStack => ParamKind::Values(
                 self.cached(&self.item_names, |session| session.item_mappings().java_identifiers()),
             ),
-            CommandParser::Color => strings(&VALID_COLORS),
+            CommandParser::TeamColor => strings(&VALID_COLORS),
             CommandParser::ScoreboardSlot => ParamKind::Values(
                 ["list", "sidebar", "belowName"]
                     .iter()
@@ -347,7 +347,7 @@ fn enum_name(parser: CommandParser, properties: &CommandProperties) -> String {
         CommandParser::Bool => "bool",
         CommandParser::BlockState => "block_state",
         CommandParser::ItemStack => "item_stack",
-        CommandParser::Color => "team_color",
+        CommandParser::TeamColor => "team_color",
         CommandParser::ScoreboardSlot => "scoreboard_slot",
         CommandParser::Dimension => "dimension",
         _ => unreachable!("{parser:?} is not shown as an enum"),

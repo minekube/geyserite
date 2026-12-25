@@ -26,10 +26,11 @@ impl PacketTranslator<ClientboundMoveEntityPosRotPacket> for JavaMoveEntityPosRo
 
         // Java: updatePositionAndRotation → moveRelative(dx, dy, dz, yaw, pitch, headYaw, onGround)
         let head_yaw = entity.head_yaw();
+        let [delta_x, delta_y, delta_z] = packet.delta.total();
         entity.move_relative(
-            packet.delta_x,
-            packet.delta_y,
-            packet.delta_z,
+            delta_x,
+            delta_y,
+            delta_z,
             entity.bedrock_yaw(packet.yaw),
             packet.pitch,
             head_yaw,

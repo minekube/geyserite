@@ -91,6 +91,7 @@ mod tests {
         let packet = ClientboundTransferPacket {
             host: "play.example.com".to_string(),
             port: 19132,
+            properties: Vec::new(),
         };
 
         assert_eq!(packet.host, "play.example.com");
@@ -102,6 +103,7 @@ mod tests {
         let packet = ClientboundTransferPacket {
             host: String::new(),
             port: 25565,
+            properties: Vec::new(),
         };
 
         assert!(packet.host.is_empty());
@@ -113,6 +115,7 @@ mod tests {
         let packet = ClientboundTransferPacket {
             host: "test.com".to_string(),
             port: 19132,
+            properties: Vec::new(),
         };
         let bedrock_port = packet.port as u16;
         assert_eq!(bedrock_port, 19132u16);

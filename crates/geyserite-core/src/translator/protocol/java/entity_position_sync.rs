@@ -37,7 +37,8 @@ impl PacketTranslator<ClientboundEntityPositionSyncPacket> for JavaEntityPositio
         }
 
         // Java: entity.teleport → entity.moveAbsolute (uses lerp for nearby living entities)
-        let position = crate::entity::Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
+        let Some([x, y, z]) = packet.position.end() else { return };
+        let position = crate::entity::Vec3f::new(x as f32, y as f32, z as f32);
 
         // Compute before the cached position is overwritten. Java clients snap rather than
         // interpolate a sync farther than 64 blocks (4096 = 64^2); Bedrock needs teleport
@@ -68,30 +69,5 @@ impl JavaEntityPositionSyncTranslator {
 impl Default for JavaEntityPositionSyncTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundEntityPositionSyncPacket {
-            id: 123,
-            x: 100.0,
-            y: 64.0,
-            z: 200.0,
-            velocity_x: 0.0,
-            velocity_y: 0.0,
-            velocity_z: 0.0,
-            yaw: 45.0,
-            pitch: 0.0,
-            on_ground: true,
-        };
-
-        assert_eq!(packet.id, 123);
-        assert_eq!(packet.x, 100.0);
-        assert!(packet.on_ground);
     }
 }

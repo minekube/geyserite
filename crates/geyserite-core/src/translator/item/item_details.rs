@@ -103,14 +103,6 @@ pub fn data_value(
                 .bedrock_id();
             (id >= 0).then_some(id as i16)
         }
-        // Java Edition allows any color; Bedrock only allows some.
-        // So let's take what colors we can get
-        "minecraft:filled_map" => match components.get_int(DataComponentType::MapColor)? {
-            3830373 => Some(3),   // Ocean Monument
-            5393476 => Some(4),   // Woodland explorer
-            12741452 => Some(14), // Trial Chamber
-            _ => None,
-        },
         identifier if PotionItem::is_potion_item(identifier) => Some(potion()?.bedrock_id()),
         _ => None,
     }
@@ -165,14 +157,16 @@ pub fn apply(
             }
         }
         "minecraft:decorated_pot" => {
-            let sherds = raw(components, DataComponentType::PotDecorations).and_then(numbers);
-            if let Some(sherds) = sherds {
-                let sherds = sherds.into_iter().map(|item| {
-                    let mapping = session.item_mappings().get_mapping(item);
-                    let identifier = mapping.map_or("minecraft:air", |it| &it.bedrock_identifier);
+            if let Some(DataComponentValue::PotDecorations(pot)) =
+                components.get(DataComponentType::PotDecorations)
+            {
+                let sherds = [&pot.back, &pot.left, &pot.right, &pot.front].map(|face| {
+                    let item = face.as_ref();
+                    let mapping = item.and_then(|it| session.item_mappings().get_mapping(it.item_id));
+                    let identifier = mapping.map_or("minecraft:brick", |it| &it.bedrock_identifier);
                     Value::String(identifier.to_string())
                 });
-                tag.insert("sherds".into(), Value::List(sherds.collect()));
+                tag.insert("sherds".into(), Value::List(sherds.to_vec()));
             }
         }
         "minecraft:filled_map" => {
@@ -280,11 +274,6 @@ fn raw(components: &DataComponents, component: DataComponentType) -> Option<Byte
         DataComponentValue::Raw(value) => Some(Bytes::copy_from_slice(value)),
         _ => None,
     }
-}
-
-fn numbers(mut value: Bytes) -> Option<Vec<i32>> {
-    let count = read_varint(&mut value).ok()?;
-    (0..count).map(|_| read_varint(&mut value).ok()).collect()
 }
 
 /// Ported from: `ItemTypes.readLodestoneTarget`
@@ -612,13 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn some_maps_and_bottles_have_a_data_value() {
-        let map = |color| {
-            let color = with(DataComponentType::MapColor, DataComponentValue::Int(color));
-            data("minecraft:filled_map", &color)
-        };
-        assert_eq!(map(3830373), Some(3));
-        assert_eq!(map(1), None);
+    fn some_bottles_have_a_data_value() {
         let bottle = with(DataComponentType::OminousBottleAmplifier, DataComponentValue::Int(4));
         assert_eq!(data("minecraft:ominous_bottle", &bottle), Some(4));
         // An instrument that the registry doesn't have

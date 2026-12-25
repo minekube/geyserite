@@ -108,7 +108,7 @@ fn component_identifier(component: DataComponentType) -> Option<Identifier> {
         DataComponentType::Repairable => "minecraft:repairable",
         DataComponentType::PiercingWeapon => "minecraft:piercing_weapon",
         DataComponentType::KineticWeapon => "minecraft:kinetic_weapon",
-        DataComponentType::SwingAnimation => "minecraft:swing_animation",
+        DataComponentType::AttackAnimation => "minecraft:attack_animation",
         _ => return None,
     };
     Identifier::parse(identifier).ok()

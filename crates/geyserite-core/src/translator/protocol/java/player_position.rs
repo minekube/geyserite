@@ -194,7 +194,7 @@ mod tests {
         vec![
             (
                 ServerboundAcceptTeleportationPacket::PACKET_ID,
-                encoded(|buf| ServerboundAcceptTeleportationPacket::new(5).encode(buf)),
+                encoded(|buf| ServerboundAcceptTeleportationPacket { teleport_id: 5, x, y, z, yaw, pitch }.encode(buf)),
             ),
             (
                 ServerboundMovePlayerPosRotPacket::PACKET_ID,

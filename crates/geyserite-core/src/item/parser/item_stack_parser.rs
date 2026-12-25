@@ -7,7 +7,7 @@
 use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::data::{
     CustomModelData, DataComponentType, DataComponentValue, DataComponents, Enchantment,
-    ItemEnchantments, ItemStackTemplate, PotionContents, ProfileProperty, ResolvableProfile,
+    ItemEnchantments, ItemStackTemplate, PotDecorations, PotionContents, ProfileProperty, ResolvableProfile,
 };
 use geyserite_protocol_java::packet::{write_string, write_varint};
 use nbtx::Value;
@@ -129,14 +129,14 @@ fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
 }
 
 fn pot_decorations(session: &GeyserSession, value: &Value) -> Option<DataComponentValue> {
-    let Value::List(items) = value else { return None };
-    let mut bytes = BytesMut::new();
-    write_varint(&mut bytes, items.len() as i32);
-    for item in items {
-        let Value::String(item) = item else { return None };
-        write_varint(&mut bytes, item_id(session, item));
-    }
-    Some(DataComponentValue::Raw(bytes.to_vec()))
+    let faces = as_compound(value)?;
+    let face = |name| faces.compound(name).map(|item| parse_item_stack(session, item));
+    Some(DataComponentValue::PotDecorations(Box::new(PotDecorations {
+        back: face("back"),
+        left: face("left"),
+        right: face("right"),
+        front: face("front"),
+    })))
 }
 
 /// Ported from: `SkullBlockEntityTranslator.parseResolvableProfile`
@@ -175,7 +175,7 @@ fn parse_data_component(
             ))
         }
         DataComponentType::CustomModelData => custom_model_data(raw),
-        DataComponentType::DyedColor | DataComponentType::MapColor => int(raw),
+        DataComponentType::DyedColor => int(raw),
         DataComponentType::EnchantmentGlintOverride => match raw {
             Value::Byte(value) => Some(DataComponentValue::Bool(*value != 0)),
             _ => None,

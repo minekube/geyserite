@@ -1114,6 +1114,7 @@ mod tests {
         hidden_data.put(
             DataComponentType::TooltipDisplay,
             DataComponentValue::TooltipDisplay(TooltipDisplay {
+                split_lines: true,
                 hide_tooltip: false,
                 hidden_components: vec![DataComponentType::Lore, DataComponentType::Unbreakable],
             }),

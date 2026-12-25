@@ -1500,7 +1500,8 @@ fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayD
         SlotDisplayData::AnyFuel => vec![],
         SlotDisplayData::Item(id) => vec![*id],
         SlotDisplayData::ItemStack(stack) => vec![stack.item_id],
-        SlotDisplayData::Tag(tag) => {
+        SlotDisplayData::Tag(HolderSet::Direct(ids)) => ids.clone(),
+        SlotDisplayData::Tag(HolderSet::Tag(tag)) => {
             // Resolve the Java item tag to its concrete member item IDs, matching Java's
             // `session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag))`.
             let key = geyserite_protocol_java::data::ResourceKey::parse(tag);
@@ -1551,7 +1552,10 @@ fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::
                 components: std::collections::HashMap::new(),
             }
         }
-        SlotDisplayData::Tag(tag) => RecipeSlotDisplay::Tag { tag: tag.clone() },
+        SlotDisplayData::Tag(HolderSet::Tag(tag)) => RecipeSlotDisplay::Tag { tag: tag.clone() },
+        SlotDisplayData::Tag(HolderSet::Direct(ids)) => RecipeSlotDisplay::Composite {
+            options: ids.iter().map(|&item_id| RecipeSlotDisplay::Item { item_id }).collect(),
+        },
         SlotDisplayData::Composite(options) => {
             RecipeSlotDisplay::Composite {
                 options: options.iter().map(|o| convert_slot_display_to_recipe(o)).collect()
@@ -1603,8 +1607,8 @@ mod dispatch_tests {
 
         assert_eq!(
             id,
-            Some(50),
-            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 50 - the \
+            Some(52),
+            "ClientboundLowDiskSpaceWarningPacket must resolve to clientbound ID 52 - the \
              exact value `handle_packet`'s `else if Some(id) == \
              registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>()` branch \
              compares against. If this changes or returns None, the dispatch branch added \
@@ -1617,8 +1621,7 @@ mod dispatch_tests {
     /// spectating feature's `JavaSetCameraTranslator` (`handle_set_camera`'s `else if Some(id)
     /// == registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch in
     /// `handle_packet`, added alongside `JavaSetCameraTranslator`). Pins the exact clientbound
-    /// ID (93, per the `// ID 93: SetCamera` comment in minecraft_codec.rs, replacing the
-    /// previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.
+    /// ID that dispatch depends on resolving.
     #[test]
     fn set_camera_is_registered_at_the_id_dispatch_depends_on() {
         let registry = MINECRAFT_CODEC
@@ -1629,8 +1632,8 @@ mod dispatch_tests {
 
         assert_eq!(
             id,
-            Some(93),
-            "ClientboundSetCameraPacket must resolve to clientbound ID 93 - the exact value \
+            Some(96),
+            "ClientboundSetCameraPacket must resolve to clientbound ID 96 - the exact value \
              `handle_packet`'s `else if Some(id) == \
              registry.get_clientbound_id::<ClientboundSetCameraPacket>()` branch compares \
              against. If this changes or returns None, the dispatch branch added for \

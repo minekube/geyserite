@@ -147,8 +147,7 @@ impl ChatDecoration {
 
 /// Ported from: `ChatDecoration.getStyle`
 pub fn chat_style(style: &nbtx::Value) -> serde_json::Map<String, serde_json::Value> {
-    let json = geyserite_protocol_java::data::NbtComponentSerializer::tag_component_to_json(style);
-    serde_json::from_str(&json).unwrap_or_default()
+    geyserite_protocol_java::data::NbtComponentSerializer::tag_style_to_json(style).unwrap_or_default()
 }
 
 /// A chat type definition

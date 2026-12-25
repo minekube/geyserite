@@ -10,7 +10,6 @@ use crate::translator::PacketTranslator;
 
 // Re-export protocol packet and types for java_handler
 pub use geyserite_protocol_java::packets::ClientboundExplodePacket;
-pub use geyserite_protocol_java::data::{Particle, ParticleData, ParticleType, Sound, BlockParticleInfo, WeightedList};
 
 /// Translator for Java explode packets
 pub struct JavaExplodeTranslator;
@@ -18,7 +17,7 @@ pub struct JavaExplodeTranslator;
 impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundExplodePacket) {
         use bedrock_protocol_rs::packet::{
-        LevelEventGenericPacket, SetEntityMotionPacket, level_events,
+        LevelEventGenericPacket, level_events,
         };
     use bedrock_protocol_rs::types::Vector3f;
 
@@ -77,36 +76,6 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
         let _ = pitch; // Acknowledge unused but calculated value
         session.send_packet(&sound_packet);
 
-        // Apply knockback to player if present
-        if let Some((kx, ky, kz)) = packet.player_knockback {
-            use crate::entity::Entity;
-            use crate::entity::Vec3f;
-
-            // Get current player motion and add knockback
-            let player_entity = session.player_entity();
-            let current_motion = player_entity.motion();
-            let new_motion = Vec3f::new(
-                current_motion.x + kx as f32,
-                current_motion.y + ky as f32,
-                current_motion.z + kz as f32,
-            );
-
-            // Update player entity motion
-            player_entity.set_motion(new_motion);
-
-            // Send motion packet to client
-            let motion = Vector3f::new(new_motion.x, new_motion.y, new_motion.z);
-            let motion_packet = SetEntityMotionPacket::new(player_entity.geyser_id(), motion);
-            session.send_packet(&motion_packet);
-
-            tracing::trace!(
-                "Applied explosion knockback: ({}, {}, {})",
-                kx,
-                ky,
-                kz
-            );
-        }
-
         tracing::trace!(
             "Explosion at ({}, {}, {}) radius {} block_count {}",
             packet.center_x,
@@ -127,45 +96,5 @@ impl JavaExplodeTranslator {
 impl Default for JavaExplodeTranslator {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let packet = ClientboundExplodePacket {
-            center_x: 100.0,
-            center_y: 64.0,
-            center_z: 200.0,
-            radius: 4.0,
-            block_count: 10,
-            player_knockback: Some((0.5, 0.3, -0.2)),
-            explosion_particle: Particle::new(ParticleType::Explosion),
-            explosion_sound: Sound::Builtin(0), // explosion sound
-            block_particles: WeightedList::new(),
-        };
-
-        assert_eq!(packet.radius, 4.0);
-        assert!(packet.player_knockback.is_some());
-    }
-
-    #[test]
-    fn test_no_knockback() {
-        let packet = ClientboundExplodePacket {
-            center_x: 0.0,
-            center_y: 0.0,
-            center_z: 0.0,
-            radius: 2.0,
-            block_count: 0,
-            player_knockback: None,
-            explosion_particle: Particle::new(ParticleType::Explosion),
-            explosion_sound: Sound::Builtin(0),
-            block_particles: WeightedList::new(),
-        };
-
-        assert!(packet.player_knockback.is_none());
     }
 }

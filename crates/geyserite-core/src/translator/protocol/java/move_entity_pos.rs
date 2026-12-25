@@ -28,10 +28,11 @@ impl PacketTranslator<ClientboundMoveEntityPosPacket> for JavaMoveEntityPosTrans
         // The entity's move_relative handles lerping for living entities and
         // sends MoveEntityDeltaPacket directly for non-lerp cases.
         let head_yaw = entity.head_yaw();
+        let [delta_x, delta_y, delta_z] = packet.delta.total();
         entity.move_relative(
-            packet.delta_x,
-            packet.delta_y,
-            packet.delta_z,
+            delta_x,
+            delta_y,
+            delta_z,
             entity.yaw(),
             entity.pitch(),
             head_yaw,
@@ -72,11 +73,11 @@ mod tests {
     #[tokio::test]
     async fn players_walk_as_far_as_on_java() {
         let (session, player) = session_with_player().await;
-        let mut packet = BytesMut::from(&[7][..]);
+        // The entity, on the ground without steps, and the way
+        let mut packet = BytesMut::from(&[7, 1][..]);
         for steps in [4096, 2048, -4096] {
             packet.put_i16(steps);
         }
-        packet.put_u8(1);
         let packet = ClientboundMoveEntityPosPacket::deserialize(&mut packet.freeze()).unwrap();
 
         JavaMoveEntityPosTranslator.translate(&session, packet);

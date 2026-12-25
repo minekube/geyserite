@@ -23,17 +23,17 @@ pub use geyserite_protocol_java::packets::{
 /// Convert MapIconType to Bedrock decoration type ID
 fn icon_type_to_bedrock_id(icon_type: MapIconType) -> u8 {
     match icon_type {
-        MapIconType::WhiteArrow => 0,  // MarkerWhite
-        MapIconType::GreenArrow => 1,  // MarkerGreen
-        MapIconType::RedArrow => 2,    // MarkerRed
-        MapIconType::BlueArrow => 3,   // MarkerBlue
-        MapIconType::WhiteCross => 4,  // XWhite
-        MapIconType::RedPointer => 5,  // TriangleRed
-        MapIconType::WhiteCircle => 6, // SquareWhite
-        MapIconType::SmallWhiteCircle => 7, // SmallSquareWhite
+        MapIconType::Player => 0,  // MarkerWhite
+        MapIconType::Frame => 1,  // MarkerGreen
+        MapIconType::RedMarker => 2,    // MarkerRed
+        MapIconType::BlueMarker => 3,   // MarkerBlue
+        MapIconType::TargetX => 4,  // XWhite
+        MapIconType::TargetPoint => 5,  // TriangleRed
+        MapIconType::PlayerOffMap => 6, // SquareWhite
+        MapIconType::PlayerOffLimits => 7, // SmallSquareWhite
         MapIconType::Mansion => 8,     // Mansion
-        MapIconType::Temple => 9,      // Monument
-        MapIconType::WhiteBanner => 0, // MarkerWhite
+        MapIconType::Monument => 9,      // Monument
+        MapIconType::BannerWhite => 0, // MarkerWhite
         _ => 0, // Default to MarkerWhite for other banner types and new icons
     }
 }
@@ -41,33 +41,33 @@ fn icon_type_to_bedrock_id(icon_type: MapIconType) -> u8 {
 /// Get ARGB color for an icon type
 fn icon_type_to_argb(icon_type: MapIconType) -> u32 {
     match icon_type {
-        MapIconType::WhiteArrow => 0xFFFFFFFF,  // White
-        MapIconType::GreenArrow => 0xFF00FF00,  // Green
-        MapIconType::RedArrow => 0xFFFF0000,    // Red
-        MapIconType::BlueArrow => 0xFF0000FF,   // Blue
-        MapIconType::WhiteCross => 0xFFFFFFFF,  // White
-        MapIconType::RedPointer => 0xFFFF0000,  // Red
-        MapIconType::WhiteCircle => 0xFFFFFFFF, // White
-        MapIconType::SmallWhiteCircle => 0xFFFFFFFF,
+        MapIconType::Player => 0xFFFFFFFF,  // White
+        MapIconType::Frame => 0xFF00FF00,  // Green
+        MapIconType::RedMarker => 0xFFFF0000,    // Red
+        MapIconType::BlueMarker => 0xFF0000FF,   // Blue
+        MapIconType::TargetX => 0xFFFFFFFF,  // White
+        MapIconType::TargetPoint => 0xFFFF0000,  // Red
+        MapIconType::PlayerOffMap => 0xFFFFFFFF, // White
+        MapIconType::PlayerOffLimits => 0xFFFFFFFF,
         MapIconType::Mansion => 0xFFFF5500,    // Orange-brown
-        MapIconType::Temple => 0xFF00FFFF,     // Cyan
-        MapIconType::TreasureMarker => 0xFFFF0000, // Red
-        MapIconType::WhiteBanner => 0xFFFFFFFF,
-        MapIconType::OrangeBanner => 0xFFFF8000,
-        MapIconType::MagentaBanner => 0xFFFF00FF,
-        MapIconType::LightBlueBanner => 0xFF00AAFF,
-        MapIconType::YellowBanner => 0xFFFFFF00,
-        MapIconType::LimeBanner => 0xFF00FF00,
-        MapIconType::PinkBanner => 0xFFFF88AA,
-        MapIconType::GrayBanner => 0xFF808080,
-        MapIconType::LightGrayBanner => 0xFFC0C0C0,
-        MapIconType::CyanBanner => 0xFF00FFFF,
-        MapIconType::PurpleBanner => 0xFF8800FF,
-        MapIconType::BlueBanner => 0xFF0000FF,
-        MapIconType::BrownBanner => 0xFF804000,
-        MapIconType::GreenBanner => 0xFF008000,
-        MapIconType::RedBanner => 0xFFFF0000,
-        MapIconType::BlackBanner => 0xFF000000,
+        MapIconType::Monument => 0xFF00FFFF,     // Cyan
+        MapIconType::RedX => 0xFFFF0000, // Red
+        MapIconType::BannerWhite => 0xFFFFFFFF,
+        MapIconType::BannerOrange => 0xFFFF8000,
+        MapIconType::BannerMagenta => 0xFFFF00FF,
+        MapIconType::BannerLightBlue => 0xFF00AAFF,
+        MapIconType::BannerYellow => 0xFFFFFF00,
+        MapIconType::BannerLime => 0xFF00FF00,
+        MapIconType::BannerPink => 0xFFFF88AA,
+        MapIconType::BannerGray => 0xFF808080,
+        MapIconType::BannerLightGray => 0xFFC0C0C0,
+        MapIconType::BannerCyan => 0xFF00FFFF,
+        MapIconType::BannerPurple => 0xFF8800FF,
+        MapIconType::BannerBlue => 0xFF0000FF,
+        MapIconType::BannerBrown => 0xFF804000,
+        MapIconType::BannerGreen => 0xFF008000,
+        MapIconType::BannerRed => 0xFFFF0000,
+        MapIconType::BannerBlack => 0xFF000000,
         _ => 0xFFFFFFFF, // Default white for villages and other new icons
     }
 }

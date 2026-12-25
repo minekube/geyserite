@@ -378,9 +378,10 @@ mod tests {
 
         let registries = RegistryCache::new();
         let proto = ProtoInstrument {
-            sound_event: geyserite_protocol_java::data::Sound::Builtin(841),
+            sound_event: geyserite_protocol_java::data::Sound::Builtin(589),
             use_duration: 0.0,
             range: 32.0,
+            durability_damage: 0,
             description: r#"{"text":"Custom Horn"}"#.to_string(),
         };
         let instrument = GeyserInstrument::resolve_component(
@@ -410,6 +411,7 @@ mod tests {
             },
             use_duration: 0.0,
             range: 16.0,
+            durability_damage: 0,
             description: String::new(),
         };
         let instrument = GeyserInstrument::resolve_component(

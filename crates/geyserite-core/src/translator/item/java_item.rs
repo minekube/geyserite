@@ -158,6 +158,7 @@ fn translate_nbt(
             components.put(
                 DataComponentType::TooltipDisplay,
                 DataComponentValue::TooltipDisplay(TooltipDisplay {
+                    split_lines: true,
                     hide_tooltip: false,
                     hidden_components: vec![DataComponentType::BannerPatterns],
                 }),

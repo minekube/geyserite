@@ -920,8 +920,7 @@ mod tests {
             let mut components = ItemComponents::default();
             components.trim = Some(ArmorTrim {
                 material: TrimMaterialHolder::Custom(ProtoTrimMaterial {
-                    asset_base: "custom_material".to_string(),
-                    asset_overrides: vec![],
+                    palette_id: "custom_material".to_string(),
                     description: vec![0],
                 }),
                 pattern: TrimPatternHolder::RegistryId(3),

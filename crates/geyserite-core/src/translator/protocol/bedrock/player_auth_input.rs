@@ -328,7 +328,7 @@ pub(crate) mod tests {
         ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
         ServerboundMovePlayerRotPacket, ServerboundMovePlayerStatusOnlyPacket,
         ServerboundPlayerAbilitiesPacket, ServerboundPlayerCommandPacket,
-        ServerboundPlayerInputPacket, ServerboundSwingPacket,
+        ServerboundPlayerInputPacket, ServerboundPunchPacket,
     };
 
     use super::PlayerAuthInputData as D;
@@ -349,7 +349,7 @@ pub(crate) mod tests {
     const POSITION_ROTATION: i32 = ServerboundMovePlayerPosRotPacket::PACKET_ID;
     const ROTATION: i32 = ServerboundMovePlayerRotPacket::PACKET_ID;
     const STATUS: i32 = ServerboundMovePlayerStatusOnlyPacket::PACKET_ID;
-    const SWING: i32 = ServerboundSwingPacket::PACKET_ID;
+    const SWING: i32 = ServerboundPunchPacket::PACKET_ID;
     const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
 
     /// A player who stands on a floor of stone, at 8.5 64 8.5

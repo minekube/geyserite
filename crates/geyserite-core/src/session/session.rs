@@ -19,7 +19,7 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundClientTickEndPacket, ServerboundInteractPacket, ServerboundMovePlayerPosRotPacket,
     ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerAbilitiesPacket,
     ServerboundPlayerActionPacket, ServerboundPlayerCommandPacket, ServerboundPlayerLoadedPacket,
-    ServerboundSpectatorActionPacket, ServerboundSwingPacket,
+    ServerboundPunchPacket, ServerboundSpectatorActionPacket,
 };
 use parking_lot::{Mutex, MutexGuard, RwLock};
 use std::sync::Weak;
@@ -4098,12 +4098,9 @@ impl GeyserSession {
 
     /// Send an arm swing animation to the Java server
     ///
-    /// Based on Java's ServerboundSwingPacket with Hand.MAIN_HAND.
+    /// Based on Java's ServerboundPunchPacket. It is always the main hand.
     pub fn send_arm_swing(&self) {
-        use geyserite_protocol_java::packets::serverbound::{Hand, ServerboundSwingPacket};
-
-        let packet = ServerboundSwingPacket::new(Hand::MainHand);
-        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java(ServerboundPunchPacket::PACKET_ID, |_| {});
     }
 
     /// Send a cookie response to the Java server
@@ -4121,7 +4118,7 @@ impl GeyserSession {
     /// Ported from: `JavaPlayerPositionTranslator.acceptTeleport`
     pub fn accept_teleport(&self, id: i32, (x, y, z): (f64, f64, f64), yaw: f32, pitch: f32) {
         self.send_java(ServerboundAcceptTeleportationPacket::PACKET_ID, |buf| {
-            ServerboundAcceptTeleportationPacket::new(id).encode(buf);
+            ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch }.encode(buf);
         });
         self.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
             ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false).encode(buf);
@@ -4168,17 +4165,6 @@ impl GeyserSession {
     pub fn send_player_abilities_flying(&self, flying: bool) {
         self.send_java(ServerboundPlayerAbilitiesPacket::PACKET_ID, |buf| {
             ServerboundPlayerAbilitiesPacket::new(flying).encode(buf);
-        });
-    }
-
-    /// Send a swing packet for the specified hand.
-    ///
-    /// Bedrock normally supplies the main-hand animation itself, but Java's entity
-    /// interaction loop explicitly emits an off-hand swing after an off-hand
-    /// `InteractionResult::Success`.
-    pub fn send_swing_hand(&self, hand: geyserite_protocol_java::packets::serverbound::Hand) {
-        self.send_java(ServerboundSwingPacket::PACKET_ID, |buf| {
-            ServerboundSwingPacket::new(hand).encode(buf);
         });
     }
 
@@ -4237,13 +4223,9 @@ impl GeyserSession {
         entity_id: i32,
         location: (f64, f64, f64),
         hands: Vec<geyserite_protocol_java::packets::serverbound::Hand>,
-        swing: Option<geyserite_protocol_java::packets::serverbound::Hand>,
     ) {
         for hand in hands {
             self.send_entity_interact_at(entity_id, hand, location);
-        }
-        if let Some(hand) = swing {
-            self.send_swing_hand(hand);
         }
     }
 
@@ -6284,14 +6266,9 @@ impl GeyserSession {
     ///
     /// Ported from: `GameRuleHandler.onGamerulesReceived`'s
     /// `session.sendDownstreamGamePacket(new ServerboundSetGameRulePacket(responses))` call.
-    fn send_set_gamerules(&self, entries: std::collections::HashMap<String, String>) {
-        use geyserite_protocol_java::data::ResourceKey;
+    fn send_set_gamerules(&self, entries: std::collections::HashMap<i32, String>) {
         use geyserite_protocol_java::packets::serverbound::ServerboundSetGameRulePacket;
 
-        let entries = entries
-            .into_iter()
-            .map(|(k, v)| (ResourceKey::parse(&k), v))
-            .collect();
         let packet = ServerboundSetGameRulePacket::new(entries);
         self.send_java(ServerboundSetGameRulePacket::PACKET_ID, |buf| packet.encode(buf));
     }

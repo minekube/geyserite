@@ -52,10 +52,8 @@ fn spawn_info(dimension: i32, world_name: &str) -> PlayerSpawnInfo {
     PlayerSpawnInfo {
         dimension,
         world_name: world_name.to_string(),
-        hashed_seed: 0,
         game_mode: GameMode::Survival,
         previous_gamemode: None,
-        is_debug: false,
         is_flat: false,
         last_death_pos: None,
         portal_cooldown: 0,

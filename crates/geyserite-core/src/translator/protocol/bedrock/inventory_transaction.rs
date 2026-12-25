@@ -604,7 +604,6 @@ fn process_entity_interaction(
     const SPECTATOR_GAME_MODE: u32 = 3;
     let spectator = session.game_mode() == SPECTATOR_GAME_MODE;
     let mut hands = Vec::with_capacity(2);
-    let mut swing = None;
 
     for hand in [Hand::MainHand, Hand::OffHand] {
         hands.push(hand);
@@ -622,14 +621,11 @@ fn process_entity_interaction(
             result = entity.interact(session, hand);
         }
         if result.consumes_action() {
-            if result.should_swing() && hand == Hand::OffHand {
-                swing = Some(hand);
-            }
             break;
         }
     }
 
-    session.send_entity_interaction_sequence(entity.entity_id(), click_position, hands, swing);
+    session.send_entity_interaction_sequence(entity.entity_id(), click_position, hands);
 }
 
 fn relative_entity_click(

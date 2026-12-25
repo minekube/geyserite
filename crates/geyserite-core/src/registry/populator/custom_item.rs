@@ -398,7 +398,7 @@ impl CustomItemRegistry {
             add_attack_range(&mut piercing, &attack_range);
             bedrock_components.insert("minecraft:piercing_weapon", valence_nbt::Value::Compound(piercing));
         }
-        let default_swing = match effective_default_value(registered, definition.as_ref(), java::swing_animation().identifier(), DataComponentType::SwingAnimation) {
+        let default_swing = match effective_default_value(registered, definition.as_ref(), java::swing_animation().identifier(), DataComponentType::AttackAnimation) {
             Some(DataComponentValue::SwingAnimation(value)) => java::JavaSwingAnimation::new(value.duration).ok(),
             _ => None,
         };

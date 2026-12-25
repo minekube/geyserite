@@ -366,6 +366,11 @@ impl GameRule {
         }
     }
 
+    /// The id in the registry of the game rules, which has them in the order of `VALUES`
+    pub fn id(self) -> i32 {
+        Self::VALUES.iter().position(|&rule| rule == self).expect("VALUES has every rule") as i32
+    }
+
     /// Namespaced key, matches Java's `key()` (`MinecraftKey.key(javaId)`, which defaults
     /// the namespace to `minecraft` for an unprefixed value - see adventure's `Key.key(String)`).
     pub fn key(&self) -> String {
@@ -720,7 +725,7 @@ pub fn build_gamerule_menu(locale: &str, values: &[(GameRule, String)]) -> GameR
 /// server (matching `responses.put(gameRule.key(), value.toString())`). Returns `None`
 /// if parsing fails, validation fails, or the value is unchanged (all logged-and-skipped
 /// in Java; this port leaves logging to the caller).
-pub fn handle_update(rule: GameRule, previous: &str, new_value: &FormValue) -> Option<(String, String)> {
+pub fn handle_update(rule: GameRule, previous: &str, new_value: &FormValue) -> Option<(i32, String)> {
     match rule.rule_type() {
         GameRuleType::Boolean => {
             let value = match new_value {
@@ -732,7 +737,7 @@ pub fn handle_update(rule: GameRule, previous: &str, new_value: &FormValue) -> O
             if old_value == value {
                 return None;
             }
-            Some((rule.key(), value.to_string()))
+            Some((rule.id(), value.to_string()))
         }
         GameRuleType::Integer => {
             let value = match new_value {
@@ -747,7 +752,7 @@ pub fn handle_update(rule: GameRule, previous: &str, new_value: &FormValue) -> O
             if old_value == value {
                 return None;
             }
-            Some((rule.key(), value.to_string()))
+            Some((rule.id(), value.to_string()))
         }
     }
 }
@@ -929,7 +934,7 @@ mod tests {
         let result = handle_update(GameRule::KeepInventory, "false", &FormValue::Bool(true));
         assert_eq!(
             result,
-            Some(("minecraft:keep_inventory".to_string(), "true".to_string()))
+            Some((18, "true".to_string()))
         );
 
         // Unchanged -> None.
@@ -947,7 +952,7 @@ mod tests {
         );
         assert_eq!(
             result,
-            Some(("minecraft:max_minecart_speed".to_string(), "100".to_string()))
+            Some((27, "100".to_string()))
         );
 
         // Invalid (out of bounds) -> None.

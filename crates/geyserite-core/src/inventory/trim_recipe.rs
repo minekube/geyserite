@@ -234,7 +234,7 @@ fn material_providers(component_cache: &crate::session::cache::ComponentCache) -
             let holder = match holder {
                 TrimMaterialHolder::RegistryId(id) => TrimMaterialProviderHolder::RegistryId(id),
                 TrimMaterialHolder::Custom(material) => {
-                    TrimMaterialProviderHolder::Custom { asset_base: material.asset_base }
+                    TrimMaterialProviderHolder::Custom { asset_base: material.palette_id }
                 }
             };
             providers.push(TrimMaterialProvider {

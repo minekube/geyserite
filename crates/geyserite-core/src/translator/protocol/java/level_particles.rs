@@ -458,11 +458,12 @@ fn java_float_literal(value: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use geyserite_protocol_java::packets::clientbound::ParticleRandomization;
 
     #[test]
-    fn particle_ids_are_the_ones_of_java_26_2() {
+    fn particle_ids_are_the_ones_of_java_26_4() {
         assert_eq!(ParticleType::Block as i32, 1);
-        assert_eq!(ParticleType::Flame as i32, 39);
+        assert_eq!(ParticleType::Flame as i32, 40);
         assert_eq!(ParticleType::Explosion as i32, 30);
     }
 
@@ -491,7 +492,10 @@ mod tests {
             offset_x: 0.5,
             offset_y: 0.5,
             offset_z: 0.5,
-            velocity_offset: 0.0,
+            max_speed_x: 0.0,
+            max_speed_y: 0.0,
+            max_speed_z: 0.0,
+            randomization: ParticleRandomization::Default,
             amount: 10,
             particle: Particle::new(ParticleType::Flame),
         };
