@@ -24,13 +24,25 @@ use crate::util::player_list_utils::{self, SharedEntry};
 const GEOMETRY: &str = include_str!("../../resources/bedrock/geometries/geo.json");
 
 const MAX_IMAGE_SIZE: usize = 128 * 128 * 4;
+/// How many bytes of profiles are remembered. Java has no limit.
+const MAX_PROFILES: usize = 256 * 1024;
 /// What Cloudburst allows for the geometry in a skin packet
 const MAX_GEOMETRY_SIZE: usize = 512 * 1024;
 
 /// Name and UUID of a profile that isn't known in full
 type ProfileKey = (Option<String>, Option<Uuid>);
 
-static PROFILES: LazyLock<Loader<ProfileKey, ResolvableProfile>> = LazyLock::new(Loader::new);
+static PROFILES: LazyLock<Loader<ProfileKey, ResolvableProfile>> = LazyLock::new(|| {
+    Loader::new(MAX_PROFILES, |_, profile| {
+        let properties = profile.properties.iter();
+        properties.map(|property| property.value.len() + property.signature.as_ref().map_or(0, String::len)).sum()
+    })
+});
+
+/// See [`ExpiringCache::clean`](crate::util::expiring_cache::ExpiringCache::clean)
+pub(super) fn clean_profiles() {
+    PROFILES.clean();
+}
 
 /// Builds a player list entry with the skin if it is already loaded, and a default one otherwise.
 ///
@@ -139,23 +151,23 @@ impl SharedSkin {
         let shown = &self.shown;
         let texts = [&*self.skin_id, &*self.skin_id, &*shown.cape.cape_id, &*shown.geometry.geometry_name];
         let texts: usize = texts.iter().map(|text| text.len()).sum();
-        shown.skin.skin_data().len() + shown.cape.cape_data().len() + self.geometry_data().len() + texts + 256
+        shown.skin.skin_data.size() + shown.cape.cape_data.size() + self.geometry_data().len() + texts + 256
     }
 
     pub(crate) fn serialized(&self) -> PlayerListSkin {
         let SkinData { skin, cape, geometry } = &self.shown;
         // Only images with a size that Bedrock knows get here
-        let (skin_width, skin_height) = provider::image_size(skin.skin_data()).unwrap_or_default();
-        let (cape_width, cape_height) = provider::image_size(cape.cape_data()).unwrap_or_default();
+        let (skin_width, skin_height) = skin.skin_data.dimensions().unwrap_or_default();
+        let (cape_width, cape_height) = cape.cape_data.dimensions().unwrap_or_default();
         PlayerListSkin {
             skin_id: self.skin_id.to_string(),
             skin_resource_patch: geometry.geometry_name.to_string(),
             skin_width,
             skin_height,
-            skin_data: skin.skin_data().to_vec(),
+            skin_data: skin.skin_data(),
             cape_width,
             cape_height,
-            cape_data: cape.cape_data().to_vec(),
+            cape_data: cape.cape_data(),
             geometry_data: self.geometry_data().to_string(),
             geometry_data_engine_version: self.game_version.clone(),
             cape_id: cape.cape_id.to_string(),
@@ -259,9 +271,7 @@ pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
     if is_image(&skin.skin_data) && !skin.persona_skin {
         provider::store_bedrock_skin(player, &skin.skin_id, &skin.skin_data);
         if skin.skin_resource_patch.len() + skin.geometry_data.len() <= MAX_GEOMETRY_SIZE {
-            let geometry =
-                SkinGeometry::new(skin.skin_resource_patch.as_str(), skin.geometry_data.as_str());
-            provider::store_bedrock_geometry(player, geometry);
+            provider::store_bedrock_geometry(player, &skin.skin_resource_patch, &skin.geometry_data);
         }
     } else {
         tracing::debug!(
@@ -279,7 +289,7 @@ pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
 
 /// Whether the data has a size that images of Bedrock players can have.
 fn is_image(data: &[u8]) -> bool {
-    data.len() <= MAX_IMAGE_SIZE && provider::image_size(data).is_some()
+    data.len() <= MAX_IMAGE_SIZE && provider::image_size(data.len()).is_some()
 }
 
 #[cfg(test)]

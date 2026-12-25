@@ -201,7 +201,7 @@ impl GeyserConnection for SessionConnection {
     fn send_skin(&self, player: Uuid, skin: &geyserite_api::SkinData) -> Result<(), String> {
         let geyserite_api::SkinData { skin, cape, geometry } = skin;
         for (name, image) in [("skin", &skin.skin_data), ("cape", &cape.cape_data)] {
-            if provider::image_size(image).is_none() {
+            if provider::image_size(image.len()).is_none() {
                 return Err(format!("The image of the {name} has {} bytes, which no size of Bedrock has", image.len()));
             }
         }

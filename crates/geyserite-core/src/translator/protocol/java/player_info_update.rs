@@ -217,7 +217,7 @@ mod tests {
         for (sent, entry) in added.concat().iter().zip(&entries) {
             assert_eq!((sent.uuid, Some(&sent.name)), (entry.profile_id, entry.name.as_ref()));
             let looks = crate::skin::provider::determine_fallback_skin_data(entry.profile_id);
-            assert_eq!((&sent.skin.skin_data[..], &*sent.skin.skin_id), (looks.skin.skin_data(), looks.skin.texture_url()));
+            assert_eq!((&sent.skin.skin_data, &*sent.skin.skin_id), (&looks.skin.skin_data(), looks.skin.texture_url()));
             assert_eq!(sent.skin.skin_resource_patch, *looks.geometry.geometry_name);
             assert!(sent.skin.geometry_data.contains("geometry.humanoid"));
             assert!(sent.trusted_skin && sent.skin.trusted && sent.skin.override_arm_size);

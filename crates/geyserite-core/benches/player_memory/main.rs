@@ -18,10 +18,12 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::network::{Listener, ListenerConfig, RakNetConfig};
 use bytes::BytesMut;
+use geyserite_core::auth::ClientData;
 use geyserite_core::config::GeyserConfig;
 use geyserite_core::network::java_handler::JavaPacketHandler;
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
 use geyserite_core::session::GeyserSession;
+use geyserite_core::skin::manager::handle_bedrock_skin;
 use geyserite_core::Geyser;
 use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
 use geyserite_protocol_java::packet::RawPacket;
@@ -180,6 +182,16 @@ async fn run() {
     everyone(&packet);
     measurement.print("100 names for 100 players at once").await;
 
+    // What Bedrock players bring. Half of them have the same skin, the others drew their own.
+    for index in 0..2 {
+        let logins: Vec<_> = (0..100).map(bedrock_skin).collect();
+        let measurement = Measurement::start();
+        for (player, login) in logins.iter().enumerate() {
+            handle_bedrock_skin(uuid(player), login);
+        }
+        measurement.print(["skins of 100 Bedrock players, 128x128", "again"][index]).await;
+    }
+
     for name in ["advancements of one player", "the same for another one"] {
         let packet = advancements();
         let measurement = Measurement::start();
@@ -202,6 +214,23 @@ fn packet<P: MinecraftPacket>(packet: P) -> RawPacket {
     let mut data = BytesMut::new();
     packet.serialize(&mut data);
     RawPacket::new(id, data.freeze())
+}
+
+/// Has shades of a few colors, as if somebody drew it
+fn bedrock_skin(player: usize) -> ClientData {
+    let player = if player % 2 == 0 { 0 } else { player };
+    let pixel = |index: usize| {
+        let (x, y) = (index % 128, index / 128);
+        let random = |value: usize| (value as u32).wrapping_mul(0x9E37_79B9).rotate_left(13).wrapping_mul(0x85EB_CA6B) as usize >> 8;
+        let area = random(player * 10_000 + x / 16 + y / 16 * 8);
+        let shade = random(player * 7 + index) % 4 * 6;
+        [(area % 200 + shade) as u8, (area / 200 % 200 + shade) as u8, (area / 40_000 % 200 + shade) as u8, 255]
+    };
+    let mut data = ClientData::default();
+    data.skin.skin_id = format!("skin {player}");
+    data.skin.skin_data = (0..128 * 128).flat_map(pixel).collect();
+    data.skin.geometry_data = include_str!("../../resources/bedrock/geometries/geo.json").into();
+    data
 }
 
 fn uuid(index: usize) -> Uuid {

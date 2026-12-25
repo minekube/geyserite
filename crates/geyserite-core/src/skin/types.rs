@@ -7,6 +7,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use super::picture::Picture;
 use super::textures::Textures;
 
 /// A player skin
@@ -14,20 +15,19 @@ use super::textures::Textures;
 pub struct Skin {
     /// The URL or ID of the texture
     pub texture_url: Arc<str>,
-    /// RGBA pixels
-    pub skin_data: Arc<[u8]>,
+    pub skin_data: Picture,
     /// Whether this only stands in for a skin that couldn't be loaded
     pub failed: bool,
 }
 
 impl Skin {
-    pub fn new(texture_url: impl Into<Arc<str>>, skin_data: impl Into<Arc<[u8]>>) -> Self {
+    pub fn new(texture_url: impl Into<Arc<str>>, skin_data: impl Into<Picture>) -> Self {
         Self::with_failed(texture_url, skin_data, false)
     }
 
     pub fn with_failed(
         texture_url: impl Into<Arc<str>>,
-        skin_data: impl Into<Arc<[u8]>>,
+        skin_data: impl Into<Picture>,
         failed: bool,
     ) -> Self {
         Self { texture_url: texture_url.into(), skin_data: skin_data.into(), failed }
@@ -37,8 +37,9 @@ impl Skin {
         &self.texture_url
     }
 
-    pub fn skin_data(&self) -> &[u8] {
-        &self.skin_data
+    /// The RGBA pixels, which are unpacked for each call
+    pub fn skin_data(&self) -> Vec<u8> {
+        self.skin_data.pixels()
     }
 
     pub fn failed(&self) -> bool {
@@ -52,8 +53,8 @@ pub struct Cape {
     /// The URL of the texture
     pub texture_url: Arc<str>,
     pub cape_id: Arc<str>,
-    /// RGBA pixels, empty for no cape
-    pub cape_data: Arc<[u8]>,
+    /// Empty for no cape
+    pub cape_data: Picture,
     /// Whether there is no cape because it couldn't be loaded
     pub failed: bool,
 }
@@ -62,7 +63,7 @@ impl Cape {
     pub fn new(
         texture_url: impl Into<Arc<str>>,
         cape_id: impl Into<Arc<str>>,
-        cape_data: impl Into<Arc<[u8]>>,
+        cape_data: impl Into<Picture>,
     ) -> Self {
         Self::with_failed(texture_url, cape_id, cape_data, false)
     }
@@ -70,7 +71,7 @@ impl Cape {
     pub fn with_failed(
         texture_url: impl Into<Arc<str>>,
         cape_id: impl Into<Arc<str>>,
-        cape_data: impl Into<Arc<[u8]>>,
+        cape_data: impl Into<Picture>,
         failed: bool,
     ) -> Self {
         Self {
@@ -89,8 +90,9 @@ impl Cape {
         &self.cape_id
     }
 
-    pub fn cape_data(&self) -> &[u8] {
-        &self.cape_data
+    /// The RGBA pixels, which are unpacked for each call
+    pub fn cape_data(&self) -> Vec<u8> {
+        self.cape_data.pixels()
     }
 
     pub fn failed(&self) -> bool {

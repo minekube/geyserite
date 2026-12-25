@@ -26,6 +26,7 @@ use crate::event::SessionSkinApplyEvent;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::util::expiring_cache::ExpiringCache;
+use crate::util::interner::Interner;
 
 const KEEP: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(60 * 60 * 24);
@@ -56,8 +57,13 @@ where
     K: Eq + Hash + Clone + Send + Sync + 'static,
     V: Clone + Send + Sync + 'static,
 {
-    pub(super) fn new() -> Self {
-        Self { loaded: ExpiringCache::new(KEEP), loading: Mutex::new(HashMap::new()) }
+    /// See [`ExpiringCache::with_max_size`]
+    pub(super) fn new(max_size: usize, size_of: fn(&K, &V) -> usize) -> Self {
+        Self { loaded: ExpiringCache::new(KEEP).with_max_size(max_size, size_of), loading: Mutex::new(HashMap::new()) }
+    }
+
+    pub(super) fn clean(&self) {
+        self.loaded.clean();
     }
 
     /// Starts to load right away, also if nobody waits for it.
@@ -93,14 +99,40 @@ where
     }
 }
 
-static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(Loader::new);
-static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(Loader::new);
+/// How many bytes of skins and of capes are remembered, which are more than 1000 skins. Java has no
+/// limit. A skin that is forgotten too early comes from the folder or from Mojang again. Players who
+/// are seen already keep theirs, as the client has it.
+const MAX_SKINS: usize = 3 * 1024 * 1024;
+const MAX_CAPES: usize = 512 * 1024;
+
+static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(|| {
+    Loader::new(MAX_SKINS, |url, skin| url.len() + skin.texture_url.len() + skin.skin_data.compressed_size())
+});
+static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(|| {
+    Loader::new(MAX_CAPES, |url, cape| url.len() + cape.texture_url.len() + cape.cape_data.compressed_size())
+});
+/// Those of the players who are connected. They are removed when a player leaves, and not before.
 static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
 static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
 static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, SkinGeometry>>> =
     LazyLock::new(Default::default);
+/// Most players have the same geometry, which has up to 512 KB
+static GEOMETRY_TEXTS: LazyLock<Interner<str>> = LazyLock::new(Interner::default);
+
+/// Forgets what nobody asked for in an hour. It also happens when something new comes, but after the
+/// last player left there may be nothing new for a long time.
+pub(crate) fn clean_caches() {
+    JAVA_SKINS.clean();
+    JAVA_CAPES.clean();
+    BEDROCK_SKINS.clean();
+    BEDROCK_CAPES.clean();
+    super::manager::clean_profiles();
+    super::fake_head_provider::clean_merged_skins();
+    super::picture::clean_shared();
+    GEOMETRY_TEXTS.clean();
+}
 
 /// Pink and black squares, for when there is nothing better
 static EMPTY_SKIN_IMAGE: LazyLock<RgbaImage> = LazyLock::new(|| {
@@ -119,9 +151,9 @@ pub fn empty_skin() -> Skin {
 
 /// Width and height of an image from the number of bytes it has, as in `ImageData.of`. `None` if
 /// Bedrock has no use for that size.
-pub(crate) fn image_size(image: &[u8]) -> Option<(u32, u32)> {
-    match image.len() / 4 {
-        _ if image.len() % 4 != 0 => None,
+pub(crate) fn image_size(bytes: usize) -> Option<(u32, u32)> {
+    match bytes / 4 {
+        _ if bytes % 4 != 0 => None,
         0 => Some((0, 0)),
         2048 => Some((64, 32)),
         4096 => Some((64, 64)),
@@ -268,7 +300,7 @@ pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) 
     );
     geyser.event_bus().fire(&mut event);
     let changed = event.skin_data;
-    if image_size(changed.skin.skin_data()).is_none() || image_size(changed.cape.cape_data()).is_none() {
+    if changed.skin.skin_data.dimensions().is_none() || changed.cape.cape_data.dimensions().is_none() {
         tracing::warn!("An extension gave a player a skin or cape of a size Bedrock can't show");
         return original;
     }
@@ -286,7 +318,7 @@ pub(super) fn request_skin(url: &str) -> Shared<BoxFuture<'static, Skin>> {
             Ok(image) => Skin::new(url, image.into_raw()),
             Err(error) => {
                 tracing::debug!("Couldn't load a skin: {error}");
-                Skin::with_failed("empty", EMPTY_SKIN_IMAGE.as_raw().clone(), true)
+                Skin::with_failed("empty", empty_skin().skin_data, true)
             }
         }
     })
@@ -330,7 +362,8 @@ pub(crate) fn remove_bedrock_skin(player: &Uuid) {
 }
 
 /// Ported from: `SkinProvider.storeBedrockGeometry`
-pub(super) fn store_bedrock_geometry(player: Uuid, geometry: SkinGeometry) {
+pub(super) fn store_bedrock_geometry(player: Uuid, name: &str, data: &str) {
+    let geometry = SkinGeometry::new(GEOMETRY_TEXTS.intern(name), GEOMETRY_TEXTS.intern(data));
     BEDROCK_GEOMETRIES.write().insert(player, geometry);
 }
 
@@ -485,7 +518,7 @@ mod tests {
 
     #[tokio::test]
     async fn loads_only_once_for_everyone_who_asks() {
-        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(Loader::new);
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
         static LOADS: AtomicUsize = AtomicUsize::new(0);
         let get = || {
             LOADER.get("key", async {
