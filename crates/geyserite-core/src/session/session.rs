@@ -2130,65 +2130,19 @@ impl GeyserSession {
         }
     }
 
-    /// Send entity property definitions to the Bedrock client.
+    /// Tells the client which properties the entities have. It has to know them before the items.
     ///
-    /// Ported from: org/geysermc/geyser/session/GeyserSession.java:1841 - syncEntityProperties()
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
-    ///
-    /// Sends one SyncEntityPropertyPacket per entity type that has custom properties.
-    /// These packets must be sent right after StartGame and before ItemComponentPacket.
+    /// Ported from: `GeyserSession.syncEntityProperties`
     fn sync_entity_properties(&self) {
         use bedrock_protocol_rs::packet::SyncEntityPropertyPacket;
 
-        // Entity properties data extracted from Java Geyser session
-        // Format: count (u16LE), then for each entry: length (u16LE) + NBT bytes
-        static ENTITY_PROPERTIES: &[u8] =
-            include_bytes!("../../../../resources/bedrock/entity_properties.dat");
-
-        // Parse the embedded data
-        if ENTITY_PROPERTIES.len() < 2 {
-            tracing::warn!("Entity properties data is too short");
-            return;
-        }
-
-        let count = u16::from_le_bytes([ENTITY_PROPERTIES[0], ENTITY_PROPERTIES[1]]) as usize;
-        let mut offset = 2;
-
-        for i in 0..count {
-            if offset + 2 > ENTITY_PROPERTIES.len() {
-                tracing::warn!("Unexpected end of entity properties data at entry {}", i);
-                break;
-            }
-
-            let len = u16::from_le_bytes([ENTITY_PROPERTIES[offset], ENTITY_PROPERTIES[offset + 1]])
-                as usize;
-            offset += 2;
-
-            if offset + len > ENTITY_PROPERTIES.len() {
-                tracing::warn!("Entity property {} data extends past end of file", i);
-                break;
-            }
-
-            let nbt_data = ENTITY_PROPERTIES[offset..offset + len].to_vec();
-            offset += len;
-
-            let packet = SyncEntityPropertyPacket::with_data(nbt_data);
-            self.send_packet(&packet);
-        }
-
-        // Custom definitions and their full property schema are registered in
-        // the startup lifecycle before sessions are accepted. Send their NBT
-        // definitions after the vanilla resource payload, as Java's
-        // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
-        match Geyser::current_entity_definitions()
-            .entity_property_data()
-        {
-            Ok(custom_properties) => {
-                for data in custom_properties {
+        match Geyser::current_entity_definitions().entity_property_data() {
+            Ok(properties) => {
+                for data in properties {
                     self.send_packet(&SyncEntityPropertyPacket::with_data(data));
                 }
             }
-            Err(error) => tracing::error!(%error, "Failed to serialize custom entity properties"),
+            Err(error) => tracing::error!(%error, "Failed to write the entity properties"),
         }
     }
 
@@ -4799,6 +4753,23 @@ mod connect_tests {
             session.connect();
             assert_eq!(session.take_sent::<JigsawStructureDataPacket>().len(), jigsaws, "v{version}");
             assert_eq!(session.take_sent::<VoxelShapesPacket>().len(), 1);
+            let properties = session.take_sent::<bedrock_protocol_rs::packet::SyncEntityPropertyPacket>();
+            let mut entities: Vec<_> = properties
+                .iter()
+                .map(|packet| {
+                    let data: nbtx::Value = nbtx::from_net_bytes(&mut packet.data.as_slice()).unwrap();
+                    data.as_compound().unwrap()["type"].as_string().unwrap().to_owned()
+                })
+                .collect();
+            entities.sort_unstable();
+            // Each entity is there only once
+            assert_eq!(
+                entities.iter().map(|entity| entity.trim_start_matches("minecraft:")).collect::<Vec<_>>(),
+                [
+                    "armadillo", "bee", "chicken", "copper_golem", "cow", "creaking", "egg", "frostbite",
+                    "happy_ghast", "pig", "sulfur_cube", "wolf", "zombie_nautilus",
+                ]
+            );
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");

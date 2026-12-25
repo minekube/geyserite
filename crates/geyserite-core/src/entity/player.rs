@@ -173,11 +173,6 @@ pub struct SessionPlayerEntity {
     ///
     /// Ported from: AvatarEntity.textures
     textures: RwLock<Option<Arc<Textures>>>,
-
-    /// Whether the server lists this player in the tab list.
-    ///
-    /// Ported from: PlayerEntity.listed
-    listed: AtomicBool,
 }
 
 impl SessionPlayerEntity {
@@ -194,14 +189,6 @@ impl SessionPlayerEntity {
         }
         *self.textures.write() = textures.map(Arc::new);
         request_and_handle_skin_and_cape(session, Avatar::own(session));
-    }
-
-    pub fn is_listed(&self) -> bool {
-        self.listed.load(std::sync::atomic::Ordering::Acquire)
-    }
-
-    pub fn set_listed(&self, listed: bool) {
-        self.listed.store(listed, std::sync::atomic::Ordering::Release);
     }
 
     /// Create a new session player entity
@@ -271,7 +258,6 @@ impl SessionPlayerEntity {
             colliding_vertically: AtomicBool::new(false),
             last_tick_end_velocity: RwLock::new(Vec3f::zero()),
             textures: RwLock::new(None),
-            listed: AtomicBool::new(false),
         }
     }
 
