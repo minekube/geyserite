@@ -18,12 +18,18 @@ pub use geyserite_protocol_java::packets::ClientboundCustomPayloadPacket;
 
 /// Known plugin message channels
 pub mod channels {
+    /// Floodgate skin channel, only from the proxy to the server
+    pub const SKIN: &str = "floodgate:skin";
     /// Floodgate form channel
     pub const FORM: &str = "floodgate:form";
     /// Floodgate transfer channel
     pub const TRANSFER: &str = "floodgate:transfer";
     /// Floodgate packet channel
     pub const PACKET: &str = "floodgate:packet";
+    /// The channels to register for Floodgate
+    ///
+    /// Ported from: org/geysermc/floodgate/pluginmessage/PluginMessageChannels.java
+    pub const FLOODGATE: [&str; 4] = [SKIN, FORM, TRANSFER, PACKET];
     /// Brand channel (client/server brand info)
     pub const BRAND: &str = "minecraft:brand";
 }

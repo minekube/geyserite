@@ -139,7 +139,9 @@ pub use disguised_chat::JavaDisguisedChatTranslator;
 pub use entity_event::JavaEntityEventTranslator;
 pub use explode::{ClientboundExplodePacket, JavaExplodeTranslator};
 pub use forget_level_chunk::JavaForgetLevelChunkTranslator;
-pub use game_event::{JavaGameEventTranslator, GameEvent, GameEventPacket, JavaGameMode, WinGameValue};
+pub use game_event::JavaGameEventTranslator;
+#[cfg(test)]
+mod world_tests;
 pub use hurt_animation::JavaHurtAnimationTranslator;
 pub use initialize_border::JavaInitializeBorderTranslator;
 pub use keep_alive::JavaKeepAliveTranslator;

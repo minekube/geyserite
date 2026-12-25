@@ -47,7 +47,7 @@ impl Default for GameRuleValue {
 /// A game rule with its name and value
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/data/GameRuleData.java
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct GameRuleData {
     /// The name of the game rule
     pub name: String,

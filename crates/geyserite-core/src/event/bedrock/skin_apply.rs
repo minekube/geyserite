@@ -31,6 +31,8 @@ pub struct SessionSkinApplyEvent {
     pub skin_data: SkinData,
 }
 
+impl geyserite_api::Event for SessionSkinApplyEvent {}
+
 impl SessionSkinApplyEvent {
     /// Create a new skin apply event
     pub fn new(
