@@ -20,7 +20,6 @@ use super::{
     SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
-use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
@@ -135,7 +134,6 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
-        BuiltInJavaRegistries::freeze();
         // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
         // immediately after `ItemRegistries::load()` rather than the unreachable optional
         // `populate()` coordinator.
