@@ -172,7 +172,7 @@ mod tests {
         let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         session.set_java_profile(Uuid::from_u128(5), "Steve".into(), token.map(str::to_string));
-        let (downstream, reader, mut take) = DownstreamSession::queued().await;
+        let (downstream, reader, mut take) = DownstreamSession::with_queue().await;
         downstream.set_state_sync(ProtocolState::Login);
         session.set_downstream(downstream.clone());
         let handler = JavaLoginHandler::new(session, downstream, "Steve".into());

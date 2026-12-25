@@ -4,12 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java
 
 use once_cell::sync::Lazy;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
 use super::types::BlockMappings;
 use super::{MappedRegistry, VersionedRegistry};
+use crate::level::physics::BoundingBox;
 use crate::translator::collision::block_collision::BlockCollision;
 
 pub use crate::network::DEFAULT_BEDROCK_PROTOCOL;
@@ -40,15 +41,6 @@ impl BlockRegistries {
         let mut hashes = Self::custom_skulls().iter_keys();
         hashes.sort_unstable();
         hashes.iter().filter_map(|hash| Self::custom_skulls().get(hash)).collect()
-    }
-
-    /// Java block state identifier to ID mapping
-    ///
-    /// Maps block state strings like "minecraft:stone[variant=granite]" to Java IDs.
-    /// Based on JAVA_BLOCK_STATE_IDENTIFIER_TO_ID in Java
-    pub fn java_block_state_identifier_to_id() -> &'static OnceLock<HashMap<String, i32>> {
-        static REGISTRY: OnceLock<HashMap<String, i32>> = OnceLock::new();
-        &REGISTRY
     }
 
     /// The Java block states a click always does something with, so the item in the hand isn't used
@@ -93,5 +85,14 @@ impl BlockRegistries {
     /// Returns None if the block has no collision (air, passthrough blocks)
     pub fn get_collision(block_id: i32) -> Option<BlockCollision> {
         Self::collisions().get(&block_id)
+    }
+
+    /// The outline of every Java block state, which is what the player can click. The boxes inside
+    /// it are different from the ones of [`Self::collisions`] for many blocks.
+    ///
+    /// Ported from: `BlockRegistries.SHAPES`
+    pub fn shapes() -> &'static OnceLock<Vec<Arc<[BoundingBox]>>> {
+        static REGISTRY: OnceLock<Vec<Arc<[BoundingBox]>>> = OnceLock::new();
+        &REGISTRY
     }
 }

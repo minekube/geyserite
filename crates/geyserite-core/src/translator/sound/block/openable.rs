@@ -15,27 +15,21 @@ use bedrock_protocol_rs::types::Vector3f;
 
 use crate::level::block::BlockState;
 use crate::session::GeyserSession;
-use crate::translator::sound::block_sound_interaction_translator::InteractionBlockState;
 use crate::translator::sound::SoundInteractionTranslator;
 
 /// Plays the door/trapdoor/fence gate open or close sound.
 pub struct OpenableSoundInteractionTranslator;
 
-impl SoundInteractionTranslator<InteractionBlockState> for OpenableSoundInteractionTranslator {
-    fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: InteractionBlockState) {
-        // Iron doors/trapdoors don't make this sound (they use a different, unported mechanism -
-        // matches Java's early `if (identifier.contains("iron")) return;`).
-        if state.identifier.contains("iron") {
+impl SoundInteractionTranslator<BlockState> for OpenableSoundInteractionTranslator {
+    fn translate(&self, session: &GeyserSession, position: (f32, f32, f32), state: BlockState) {
+        let identifier = state.identifier().unwrap_or_default();
+        // Nobody can open iron doors by hand
+        if identifier.contains("iron") {
             return;
         }
+        let event = get_sound(state.is_true("open"), identifier);
 
-        let open = BlockState::from_java_id(state.java_block_state).is_true("open");
-        let event = get_sound(open, &state.identifier);
-
-        let extra_data = session
-            .block_mappings()
-            .map(|mappings| mappings.get_bedrock_block_id(state.java_block_state))
-            .unwrap_or(0);
+        let extra_data = session.bedrock_block_id(state.java_id()) as i32;
 
         let packet = LevelSoundEventPacket::new(
             event,

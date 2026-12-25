@@ -9,13 +9,11 @@
 //! - Version-specific item data
 
 use once_cell::sync::Lazy;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use super::types::ItemMapping;
 use super::{ListRegistry, VersionedRegistry};
-
-/// Global item mappings populated during initialization
-static ITEM_MAPPINGS: OnceLock<Arc<crate::translator::item::ItemMappings>> = OnceLock::new();
+use crate::translator::item::ItemMappings;
 
 /// Item registries holder
 ///
@@ -33,20 +31,20 @@ impl ItemRegistries {
 
     /// Versioned item mappings (protocol version specific)
     ///
-    /// Based on ITEMS in Java
-    pub fn items() -> &'static VersionedRegistry<Arc<crate::translator::item::ItemMappings>> {
-        static REGISTRY: Lazy<VersionedRegistry<Arc<crate::translator::item::ItemMappings>>> =
+    /// Based on ITEMS in Java. All sessions of a version share its mappings and creative items.
+    pub fn items() -> &'static VersionedRegistry<Arc<ItemMappings>> {
+        static REGISTRY: Lazy<VersionedRegistry<Arc<ItemMappings>>> =
             Lazy::new(VersionedRegistry::new);
         &REGISTRY
     }
 
     /// Get item mappings for a specific protocol version
-    pub fn get_mappings(protocol_version: i32) -> Option<Arc<crate::translator::item::ItemMappings>> {
+    pub fn get_mappings(protocol_version: i32) -> Option<Arc<ItemMappings>> {
         Self::items().get(protocol_version)
     }
 
     /// Get item mappings for the default protocol version
-    pub fn get_default_mappings() -> Option<Arc<crate::translator::item::ItemMappings>> {
+    pub fn get_default_mappings() -> Option<Arc<ItemMappings>> {
         use super::DEFAULT_BEDROCK_PROTOCOL;
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
@@ -61,12 +59,6 @@ impl ItemRegistries {
         }
         if let Some(mappings) = Self::get_default_mappings() {
             tracing::info!("Loaded {} items", mappings.len());
-            let _ = ITEM_MAPPINGS.set(mappings);
         }
-    }
-
-    /// Get the globally populated item mappings
-    pub fn get_populated_mappings() -> Option<&'static crate::translator::item::ItemMappings> {
-        ITEM_MAPPINGS.get().map(Arc::as_ref)
     }
 }

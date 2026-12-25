@@ -17,6 +17,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use once_cell::sync::Lazy;
 
 use crate::inventory::GeyserItemStack;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 
 use super::block::{
@@ -27,15 +28,6 @@ use super::block::{
 };
 use super::SoundInteractionTranslator;
 
-/// The Java block state that was right-clicked
-#[derive(Debug, Clone)]
-pub struct InteractionBlockState {
-    pub java_block_state: i32,
-    /// The Java identifier of the block, which is all that the names of the translators are
-    /// compared with
-    pub identifier: String,
-}
-
 /// Marker trait for [`SoundInteractionTranslator`] implementations that handle block right-clicks.
 ///
 /// Ported from `BlockSoundInteractionTranslator.java`, which is `interface
@@ -43,12 +35,12 @@ pub struct InteractionBlockState {
 /// blanket impl here reproduces that "any translator of the right value type automatically
 /// qualifies" relationship without needing every implementor to name this trait explicitly.
 pub trait BlockSoundInteractionTranslator:
-    SoundInteractionTranslator<InteractionBlockState> + Send + Sync
+    SoundInteractionTranslator<BlockState> + Send + Sync
 {
 }
 
 impl<T> BlockSoundInteractionTranslator for T where
-    T: SoundInteractionTranslator<InteractionBlockState> + Send + Sync
+    T: SoundInteractionTranslator<BlockState> + Send + Sync
 {
 }
 
@@ -160,9 +152,10 @@ fn registrations() -> &'static Vec<Registration> {
 /// Handles the block interaction when a player right-clicks a block.
 ///
 /// Ported from `BlockSoundInteractionTranslator#handleBlockInteraction` (static method in Java).
-pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f32), state: &InteractionBlockState) {
+pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f32), state: BlockState) {
     // If we need to get the hand identifier, only get it once and save it to a variable
     let mut hand_identifier: Option<String> = None;
+    let block = state.identifier().unwrap_or_default();
 
     for registration in registrations() {
         if !registration.constraints.blocks.is_empty() {
@@ -170,7 +163,7 @@ pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f3
                 .constraints
                 .blocks
                 .iter()
-                .any(|b| state.identifier.contains(b));
+                .any(|b| block.contains(b));
             if !contains {
                 continue;
             }
@@ -197,7 +190,7 @@ pub fn handle_block_interaction(session: &GeyserSession, position: (f32, f32, f3
             continue;
         }
 
-        registration.translator.translate(session, position, state.clone());
+        registration.translator.translate(session, position, state);
     }
 }
 
@@ -242,16 +235,43 @@ pub fn can_interact(session: &GeyserSession, item_in_hand: &GeyserItemStack) -> 
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use bedrock_protocol_rs::packet::{level_events, sound_events, LevelEventPacket, LevelSoundEventPacket};
 
-    #[test]
-    fn interaction_block_state_carries_identifier() {
-        let state = InteractionBlockState {
-            java_block_state: 42,
-            identifier: "minecraft:oak_door".to_string(),
+    use super::*;
+    use crate::level::block::java_block::state;
+
+    #[tokio::test]
+    async fn blocks_sound_like_what_they_do() {
+        let session = GeyserSession::for_test().await;
+        let sound = |block, properties: &[_]| {
+            handle_block_interaction(&session, (1.0, 2.0, 3.0), state(block, properties));
+            let sounds = session.take_sent::<LevelSoundEventPacket>();
+            sounds.first().map(|sound| sound.sound)
         };
-        assert_eq!(state.java_block_state, 42);
-        assert_eq!(state.identifier, "minecraft:oak_door");
+        // Oak is the one that Bedrock has no name for in the identifier
+        for (block, opened, closed) in [
+            ("oak_door", sound_events::DOOR_OPEN, sound_events::DOOR_CLOSE),
+            ("oak_trapdoor", sound_events::TRAPDOOR_OPEN, sound_events::TRAPDOOR_CLOSE),
+            ("cherry_trapdoor", sound_events::TRAPDOOR_OPEN, sound_events::TRAPDOOR_CLOSE),
+            ("oak_fence_gate", sound_events::FENCE_GATE_OPEN, sound_events::FENCE_GATE_CLOSE),
+        ] {
+            assert_eq!(sound(block, &[("open", "true"), ("powered", "false")]), Some(opened), "{block}");
+            assert_eq!(sound(block, &[("open", "false"), ("powered", "true")]), Some(closed), "{block}");
+        }
+        assert_eq!(sound("iron_door", &[("open", "true")]), None);
+        assert_eq!(sound("stone_button", &[("powered", "true")]), Some(sound_events::BUTTON_CLICK_ON));
+        assert_eq!(sound("stone_button", &[("powered", "false")]), Some(sound_events::BUTTON_CLICK_OFF));
+
+        let click = |block, properties: &[_]| {
+            handle_block_interaction(&session, (1.0, 2.0, 3.0), state(block, properties));
+            let event = session.take_sent::<LevelEventPacket>().remove(0);
+            assert_eq!(event.event_type, level_events::SOUND_CLICK);
+            event.data
+        };
+        assert_eq!(click("lever", &[("powered", "true")]), 600);
+        assert_eq!(click("lever", &[("powered", "false")]), 500);
+        assert_eq!(click("comparator", &[("mode", "compare"), ("powered", "true")]), 500);
+        assert_eq!(click("comparator", &[("mode", "subtract"), ("powered", "false")]), 550);
     }
 
     #[test]

@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -51,7 +51,12 @@ async fn next_batch(
 }
 
 /// Sends the packets until the queue ends
-async fn send_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, connection: Arc<Connection>, closed: Arc<AtomicBool>) {
+async fn send_packets(
+    mut outgoing: mpsc::UnboundedReceiver<Outgoing>,
+    connection: Arc<Connection>,
+    closed: Arc<AtomicBool>,
+    queued: Arc<AtomicUsize>,
+) {
     let mut batch = Vec::with_capacity(MAX_BATCH_SIZE);
     let mut open = true;
     let mut next = None;
@@ -64,6 +69,7 @@ async fn send_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, connectio
                 tracing::debug!("Failed to send {} packets to the Bedrock client: {error:?}", batch.len());
                 open = false;
             }
+            queued.fetch_sub(batch.len(), Ordering::Relaxed);
             batch.clear();
         }
     }
@@ -82,6 +88,8 @@ async fn send_packets(mut outgoing: mpsc::UnboundedReceiver<Outgoing>, connectio
 pub struct UpstreamSession {
     connection: Arc<Connection>,
     outgoing: mpsc::UnboundedSender<Outgoing>,
+    /// How many packets wait to be sent, the channel can't tell
+    queued: Arc<AtomicUsize>,
     address: SocketAddr,
     /// Whether the client loaded the world
     initialized: bool,
@@ -97,10 +105,12 @@ impl UpstreamSession {
         let connection = Arc::new(connection);
         let closed = Arc::new(AtomicBool::new(false));
         let (outgoing, packets) = mpsc::unbounded_channel();
-        tokio::spawn(send_packets(packets, connection.clone(), closed.clone()));
+        let queued = Arc::new(AtomicUsize::new(0));
+        tokio::spawn(send_packets(packets, connection.clone(), closed.clone(), queued.clone()));
         Self {
             connection,
             outgoing,
+            queued,
             address,
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
@@ -111,12 +121,25 @@ impl UpstreamSession {
 
     /// Queues a packet with its id. Returns whether the connection is still open.
     pub fn send(&self, packet: Bytes) -> bool {
-        !self.is_closed() && self.outgoing.send(Outgoing::Packet(packet)).is_ok()
+        self.queue(Outgoing::Packet(packet))
+    }
+
+    fn queue(&self, packet: Outgoing) -> bool {
+        if self.is_closed() {
+            return false;
+        }
+        self.queued.fetch_add(1, Ordering::Relaxed);
+        self.outgoing.send(packet).is_ok()
+    }
+
+    /// How many packets wait to be sent
+    pub fn queued(&self) -> usize {
+        self.queued.load(Ordering::Relaxed)
     }
 
     /// Queues a packet that the client gets in a batch of its own
     pub fn send_alone(&self, packet: Bytes) -> bool {
-        !self.is_closed() && self.outgoing.send(Outgoing::Alone(packet)).is_ok()
+        self.queue(Outgoing::Alone(packet))
     }
 
     /// Queues a packet for when the client knows the game. Gives it back if it does already.

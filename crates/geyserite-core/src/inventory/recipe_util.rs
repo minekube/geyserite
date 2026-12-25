@@ -511,7 +511,7 @@ mod tests {
 
         Registries::load();
 
-        let mappings = ItemRegistries::get_populated_mappings().expect("item mappings loaded");
+        let mappings = ItemRegistries::get_default_mappings().expect("item mappings loaded");
         let bedrock_tags = Registries::tags()
             .get(DEFAULT_BEDROCK_PROTOCOL)
             .expect("tag registry populated for default protocol version");

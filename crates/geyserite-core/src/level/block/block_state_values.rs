@@ -5,7 +5,7 @@
 
 use std::sync::OnceLock;
 
-use super::{BlockClass, BlockState, JavaBlock};
+use super::{BlockClass, BlockState, Fluid, JavaBlock};
 use crate::level::physics::PistonBehavior;
 
 const NUM_FLUID_LEVELS: f64 = 9.0;
@@ -116,6 +116,19 @@ fn height(level: Option<i32>) -> f64 {
         // A falling fluid is a full block
         Some(8..) => 1.0,
         Some(level) => 1.0 - f64::from(level + 1) / NUM_FLUID_LEVELS,
+    }
+}
+
+/// Which fluid is in a block, also in a waterlogged one
+///
+/// Ported from: `BlockStateValues.getFluid`
+pub fn get_fluid(state: i32) -> Fluid {
+    if get_water_height(state) >= 0.0 {
+        Fluid::Water
+    } else if get_lava_level(state).is_some() {
+        Fluid::Lava
+    } else {
+        Fluid::Empty
     }
 }
 

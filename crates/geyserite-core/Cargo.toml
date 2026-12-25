@@ -82,6 +82,9 @@ chrono = "0.4.42"
 url = "2"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
+# What the system knows about the process
+libc = "0.2"
+
 # HTTP utilities
 httpdate.workspace = true
 
@@ -90,8 +93,14 @@ flate2.workspace = true
 
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
+rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"
 serial_test = "3.0"
 tempfile = "3.24"
+tikv-jemallocator = "0.8"
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
+
+[[bench]]
+name = "session_load"
+harness = false

@@ -4,20 +4,22 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/VehicleComponent.java
 
 use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
-
 use geyserite_protocol_java::data::ResourceKey;
 
-use crate::inventory::GeyserItemStack;
-use crate::entity::class::living::HappyGhastEntity;
-use crate::entity::class::Cx;
+use crate::entity::class::living::{HappyGhastEntity, StriderEntity};
+use crate::entity::class::{Cx, Rotation};
+use crate::entity::spectate::calculate_view_vector;
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, JavaEntityType, Vec3f};
+use crate::inventory::GeyserItemStack;
 use crate::level::block::{
-    get_lava_height, get_slipperiness, get_water_height, BlockClass, BlockState, JavaBlock,
+    get_fluid, get_lava_height, get_slipperiness, get_water_height, BlockClass, BlockState, Fluid,
 };
-use crate::level::physics::{BlockPositionIterator, BoundingBox, CollisionManager};
+use crate::level::physics::{fluid_collision, BlockPositionIterator, BoundingBox, CollisionManager};
 use crate::session::cache::tags::BlockTag;
 use crate::session::GeyserSession;
+use crate::translator::collision::BlockCollision;
 use crate::util::block_utils::BlockUtils;
+use crate::util::math::wrap_degrees_f32;
 
 use super::{
     BoatVehicleComponent, BoostableVehicleComponent, CamelVehicleComponent, ClientVehicle,
@@ -26,6 +28,7 @@ use super::{
 
 const BASE_SLIPPERINESS_CUBED: f32 = 0.6 * 0.6 * 0.6;
 const MIN_VELOCITY: f32 = 0.003;
+const MAX_LOGICAL_FLUID_HEIGHT: f64 = 8.0 / 9.0;
 
 /// Effects which change vehicle motion. They are stored by the Java mob-effect
 /// translators and applied before the next local physics tick.
@@ -150,131 +153,6 @@ impl VehicleComponent {
     fn gravity(&self, has_gravity: bool, motion_y: f32) -> f64 {
         if !has_gravity { 0.0 } else if motion_y <= 0.0 && self.effect_slow_falling { self.gravity.min(0.01) } else { self.gravity }
     }
-
-    /// Java `updateFluidMovement` / `getFluidHeightAndApplyMovement`, using
-    /// the entire shrunken vehicle AABB rather than a single centre block.
-    /// The returned heights preserve Java's water-over-lava priority.
-    fn update_fluid_movement<F>(&self, motion: &mut Vec3f, mut block_at: F) -> (f64, f64)
-    where
-        F: FnMut(i32, i32, i32) -> i32,
-    {
-        let mut box_ = self.bounding_box;
-        box_.expand(-0.001);
-        let min_y = box_.min_y();
-        let min_x = box_.min_x().floor() as i32;
-        let max_x = box_.max_x().floor() as i32;
-        let min_block_y = box_.min_y().floor() as i32;
-        let max_block_y = box_.max_y().floor() as i32;
-        let min_z = box_.min_z().floor() as i32;
-        let max_z = box_.max_z().floor() as i32;
-
-        let apply = |water: bool, speed: f64, motion: &mut Vec3f, block_at: &mut F| {
-            let mut total = (0.0, 0.0, 0.0);
-            let mut highest = 0.0_f64;
-            let mut blocks = 0_u32;
-            for x in min_x..=max_x { for y in min_block_y..=max_block_y { for z in min_z..=max_z {
-                let state = block_at(x, y, z);
-                let height = if water { get_water_height(state) } else { get_lava_height(state) };
-                if height < 0.0 { continue; }
-                let submerged = y as f64 + height - min_y;
-                if submerged < 0.0 { continue; }
-                let logical = height.min(8.0 / 9.0);
-                let mut velocity = (0.0, 0.0, 0.0);
-                let mut flow_blocked = height != 1.0;
-                for (dx, dz) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
-                    let adjacent = block_at(x + dx, y, z + dz);
-                    let adjacent_height = if water { get_water_height(adjacent) } else { get_lava_height(adjacent) };
-                    let mut diff = 0.0;
-                    if adjacent_height >= 0.0 {
-                        diff = logical - adjacent_height.min(8.0 / 9.0);
-                    } else if BlockUtils::get_collision(adjacent).is_none() {
-                        let below = block_at(x + dx, y - 1, z + dz);
-                        let below_height = if water { get_water_height(below) } else { get_lava_height(below) };
-                        if below_height >= 0.0 { diff = logical - (below_height.min(8.0 / 9.0) - 8.0 / 9.0); }
-                    } else if !flow_blocked {
-                        // Java does not let ice stop a falling-fluid current. Every
-                        // other collidable face is represented by a solid collision in
-                        // the decoded collision registry.
-                        flow_blocked = Self::is_flow_blocked(water, adjacent);
-                    }
-                    velocity.0 += dx as f64 * diff;
-                    velocity.2 += dz as f64 * diff;
-                }
-                if height == 1.0 && !flow_blocked {
-                    for (dx, dz) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
-                        let adjacent = block_at(x + dx, y + 1, z + dz);
-                        if Self::is_flow_blocked(water, adjacent) {
-                            flow_blocked = true;
-                            break;
-                        }
-                    }
-                }
-                if height == 1.0 && flow_blocked {
-                    let (vx, _, vz) = VehicleComponent::normalize(velocity.0, velocity.1, velocity.2);
-                    velocity = (vx, -6.0, vz);
-                }
-                velocity = VehicleComponent::normalize(velocity.0, velocity.1, velocity.2);
-                highest = highest.max(submerged);
-                if highest < 0.4 { velocity.0 *= highest; velocity.1 *= highest; velocity.2 *= highest; }
-                total.0 += velocity.0; total.1 += velocity.1; total.2 += velocity.2;
-                blocks += 1;
-            }}}
-            if blocks != 0 && total != (0.0, 0.0, 0.0) {
-                let (nx, ny, nz) = VehicleComponent::normalize(total.0 / blocks as f64, total.1 / blocks as f64, total.2 / blocks as f64);
-                let mut impulse = (nx * speed, ny * speed, nz * speed);
-                if (impulse.0 * impulse.0 + impulse.1 * impulse.1 + impulse.2 * impulse.2).sqrt() < 0.0045
-                    && motion.x.abs() < MIN_VELOCITY && motion.z.abs() < MIN_VELOCITY {
-                    let normalized = VehicleComponent::normalize(impulse.0, impulse.1, impulse.2);
-                    impulse = (normalized.0 * 0.0045, normalized.1 * 0.0045, normalized.2 * 0.0045);
-                }
-                motion.x += impulse.0 as f32; motion.y += impulse.1 as f32; motion.z += impulse.2 as f32;
-            }
-            highest
-        };
-        let water = apply(true, 0.014, motion, &mut block_at);
-        let lava = apply(false, 0.007 / 3.0, motion, &mut block_at);
-        (water, lava)
-    }
-
-    /// Java `isFlowBlocked`: ice and the same fluid deliberately do not block
-    /// a falling current; all other collidable mapped states do.
-    fn is_flow_blocked(water: bool, state: i32) -> bool {
-        let Some(identifier) = BlockState::from_java_id(state).block().map(JavaBlock::identifier) else {
-            return false;
-        };
-        if identifier == "minecraft:ice" {
-            return false;
-        }
-        let same_fluid = if water {
-            get_water_height(state) >= 0.0
-        } else {
-            get_lava_height(state) >= 0.0
-        };
-        !same_fluid && BlockUtils::get_collision(state).is_some()
-    }
-
-    /// Java `checkForFluid`, used by the Happy Ghast's flying override. Unlike
-    /// `updateFluidMovement`, this deliberately does not push the vehicle.
-    fn check_for_fluid<F>(&self, mut block_at: F) -> (bool, bool)
-    where
-        F: FnMut(i32, i32, i32) -> i32,
-    {
-        let mut box_ = self.bounding_box;
-        box_.expand(-0.001);
-        let mut lava = false;
-        for x in box_.min_x().floor() as i32..=box_.max_x().floor() as i32 {
-            for y in box_.min_y().floor() as i32..=box_.max_y().floor() as i32 {
-                for z in box_.min_z().floor() as i32..=box_.max_z().floor() as i32 {
-                    let state = block_at(x, y, z);
-                    if get_water_height(state) >= 0.0 {
-                        return (true, lava);
-                    }
-                    lava |= get_lava_height(state) >= 0.0;
-                }
-            }
-        }
-        (false, lava)
-    }
 }
 
 /// The blocks around the vehicle, which are needed many times in a tick
@@ -329,12 +207,17 @@ impl VehicleContext {
         })
     }
 
-    fn is_colliding(&self, session: &GeyserSession, bounding_box: &BoundingBox) -> bool {
+    fn is_colliding(
+        &self,
+        session: &GeyserSession,
+        bounding_box: &BoundingBox,
+        collision: impl Fn(i32) -> Option<BlockCollision>,
+    ) -> bool {
         let mut iter = CollisionManager::collidable_blocks_iterator(session, bounding_box);
         while iter.has_next() {
             let (x, y, z) = (iter.x(), iter.y(), iter.z());
             iter.next();
-            if BlockUtils::get_collision(self.block_id(session, x, y, z))
+            if collision(self.block_id(session, x, y, z))
                 .is_some_and(|collision| collision.check_intersection_i(x, y, z, bounding_box))
             {
                 return true;
@@ -368,7 +251,11 @@ pub struct VehicleController {
 
 impl VehicleController {
     pub fn new(kind: VehicleKind, vehicle_geyser_id: u64, position: Vec3f, width: f32, height: f32) -> Self {
-        let step_height = match kind { VehicleKind::Horse | VehicleKind::Camel => 1.5, _ => 0.0 };
+        let step_height = match kind {
+            VehicleKind::Horse | VehicleKind::Camel => 1.5,
+            VehicleKind::Pig | VehicleKind::Strider => 1.0,
+            VehicleKind::Boat | VehicleKind::Nautilus | VehicleKind::HappyGhast => 0.0,
+        };
         let mut component = VehicleComponent::new(position, width, height, step_height);
         if kind == VehicleKind::Boat { component.gravity = 0.04; }
         match kind {
@@ -424,6 +311,16 @@ impl VehicleController {
     }
 
     pub fn start_boost(&mut self, length: i32) { self.boostable.start_boost(length); }
+    pub fn tick_boost(&mut self) { self.boostable.tick_boost(); }
+
+    /// The feet stay where they are
+    pub fn resize(&mut self, width: f32, height: f32) {
+        let bounding_box = &mut self.component.bounding_box;
+        bounding_box.translate(0.0, (height as f64 - bounding_box.size_y()) / 2.0, 0.0);
+        bounding_box.set_size_y(height as f64);
+        bounding_box.set_size_x(width as f64);
+        bounding_box.set_size_z(width as f64);
+    }
 
     /// The server told that a dash started
     pub fn start_dash(&mut self, ticks: u64) {
@@ -473,525 +370,740 @@ impl VehicleController {
         }
     }
 
-    /// Mirrors `VehicleComponent.tickVehicle()` using the live generic entity.
-    /// Entity state is read at the beginning of the tick and written only after
-    /// collision correction, so Java server corrections can safely replace it.
+    /// Called every tick while the player sits on the vehicle
+    ///
+    /// Ported from: `VehicleComponent.tickVehicle`
     pub fn tick(&mut self, session: &GeyserSession) {
-        let Some(entity) = session.entity_cache().read().get_entity_by_geyser_id(self.vehicle_geyser_id) else { return; };
-        let base = entity.base();
-        self.update_dash(session, base);
-        send_dirty_entity_data(session, entity.as_ref());
-        if !should_simulate(session, entity.as_ref()) {
-            return;
+        let entity = session.entity_cache().read().get_entity_by_geyser_id(self.vehicle_geyser_id);
+        let Some(entity) = entity.filter(|entity| entity.is_valid()) else { return };
+        let cx = Cx::new(session, entity.as_ref());
+        self.update_dash(cx);
+        send_dirty_entity_data(session, cx.entity);
+        if should_simulate(session, cx.entity) {
+            // The blocks may have changed since the last tick
+            self.context = VehicleContext::default();
+            self.context.load_surrounding_blocks(session, &self.component.bounding_box);
+            match self.kind {
+                VehicleKind::Boat => self.tick_boat(cx),
+                VehicleKind::HappyGhast => self.fly(cx),
+                _ => self.tick_living(cx),
+            }
         }
-        let position = base.position();
-        self.component.move_absolute(position);
-        let mut motion = base.motion();
-        let mut yaw = base.yaw();
-        let mut pitch = base.pitch();
-        // The blocks may have changed since the last tick
-        self.context = VehicleContext::default();
-        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
-
-        if self.kind == VehicleKind::Boat {
-            self.tick_boat(session, base, &mut motion, &mut yaw, &mut pitch);
-        } else {
-            self.tick_living(session, base, &mut motion, &mut yaw, &mut pitch);
-        }
+        self.nautilus.tick();
     }
 
     /// Bedrock shows the dash meter and its cooldown because of flags, Java players don't see them
-    fn update_dash(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase) {
+    fn update_dash(&mut self, cx: Cx) {
         match self.kind {
-            VehicleKind::Horse if !base.get_flag(EntityFlag::Standing) => {
+            VehicleKind::Horse if !cx.flag(EntityFlag::Standing) => {
                 self.horse.allow_stand_sliding = false;
             }
             VehicleKind::Camel => {
                 if self.camel.dash_tick != 0 {
-                    let has_cooldown = session.ticks() <= self.camel.dash_tick;
-                    base.set_flag(EntityFlag::HasDashCooldown, has_cooldown);
+                    let has_cooldown = cx.session.ticks() <= self.camel.dash_tick;
+                    cx.set_flag(EntityFlag::HasDashCooldown, has_cooldown);
                     if !has_cooldown {
                         self.camel.dash_tick = 0;
                     }
                 }
-                let can_dash = base.get_flag(EntityFlag::Saddled)
-                    && !self.camel.is_stationary(session.world_cache().game_ticks());
-                base.set_flag(EntityFlag::CanDash, can_dash);
+                let can_dash = cx.flag(EntityFlag::Saddled) && !self.is_stationary(cx);
+                cx.set_flag(EntityFlag::CanDash, can_dash);
             }
             VehicleKind::Nautilus => {
-                base.set_flag(EntityFlag::HasDashCooldown, self.nautilus.dash_cooldown > 0);
+                cx.set_flag(EntityFlag::HasDashCooldown, self.nautilus.dash_cooldown > 0);
             }
             _ => {}
         }
     }
 
-    fn tick_boat(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: &mut f32, pitch: &mut f32) {
-        self.boat.update_status(&self.component.bounding_box, |x, y, z| {
-            self.context.block_id(session, x, y, z)
-        });
-        let transitioned_into_water = self.boat.enter_water_from_air(
-            &mut self.component.bounding_box,
-            motion,
-            |x, y, z| self.context.block_id(session, x, y, z),
-            |target_box| self.context.is_colliding(session, target_box),
-        );
-        // Java's transition branch sets the hull position and vertical velocity
-        // directly; it does not also apply the usual float drag/gravity switch.
-        if !transitioned_into_water {
-            *motion = self.boat.float_boat(&self.component.bounding_box, *motion);
-        }
-        let (new_yaw, mx, mz, steering_left, steering_right) = self.boat.control(*yaw, self.input);
-        *yaw = new_yaw;
-        *motion = motion.add(Vec3f::new(mx, 0.0, mz));
-        session.set_steering_left(steering_left);
-        session.set_steering_right(steering_right);
-        self.move_with_collision(session, base, motion, *yaw, *pitch, true);
+    /// Whether it is a camel that sits, or that is still standing up
+    fn is_stationary(&self, cx: Cx) -> bool {
+        self.kind == VehicleKind::Camel
+            && self.camel.is_stationary(cx.session.world_cache().game_ticks())
     }
 
-    fn tick_living(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: &mut f32, pitch: &mut f32) {
-        let player = session.player_entity();
-        let ridden_yaw = player.base().yaw();
-        let ridden_pitch = player.base().pitch() * 0.5;
-        match self.kind {
-            VehicleKind::HappyGhast => *yaw = HappyGhastVehicleComponent::yaw_after_input(*yaw, ridden_yaw),
-            VehicleKind::Nautilus => *yaw += super::happy_ghast_vehicle_component::wrap_degrees(ridden_yaw - *yaw) * 0.5,
-            VehicleKind::Camel if self.camel.is_stationary(session.world_cache().game_ticks()) => {},
-            _ => { *yaw = ridden_yaw; *pitch = ridden_pitch; }
+    /// Ported from: `BoatVehicleComponent.tickVehicle`
+    fn tick_boat(&mut self, cx: Cx) {
+        let base = cx.base();
+        let context = &self.context;
+        let block_at = |x, y, z| context.block_id(cx.session, x, y, z);
+        let mut motion = base.motion();
+        self.boat.update_status(&self.component.bounding_box, block_at);
+        let fell_into_water = self.boat.enter_water_from_air(
+            &mut self.component.bounding_box,
+            &mut motion,
+            block_at,
+            |target| context.is_colliding(cx.session, target, BlockUtils::get_collision),
+        );
+        if !fell_into_water {
+            let gravity = self.component.gravity(cx.flag(EntityFlag::HasGravity), motion.y);
+            let buoyancy = self.component.gravity;
+            motion = self.boat.float_boat(&self.component.bounding_box, motion, gravity, buoyancy);
         }
 
-        let (x, y) = (self.input.0 * 0.98, self.input.1 * 0.98);
-        let ridden_input = match self.kind {
-            VehicleKind::Horse | VehicleKind::Camel => {
-                (x * 0.5, 0.0, y * if y < 0.0 { 0.25 } else { 1.0 })
-            }
-            VehicleKind::Pig | VehicleKind::Strider => (0.0, 0.0, 1.0),
-            VehicleKind::Nautilus => flying_input((x, y), player.base().pitch()),
-            VehicleKind::HappyGhast => {
-                let (x, mut up, z) = flying_input((x, y), player.base().pitch());
-                if session.input_cache().was_jumping() {
-                    up += 0.5;
-                }
-                let speed = 3.9 * self.happy_ghast.flying_speed;
-                (x * speed, up * speed, z * speed)
-            }
-            VehicleKind::Boat => unreachable!(),
-        };
-        let mut speed = self.vehicle_speed(session, base);
-        if matches!(self.kind, VehicleKind::Pig | VehicleKind::Strider) { self.boostable.tick_boost(); }
-        if self.kind == VehicleKind::HappyGhast { speed = self.happy_ghast.flying_speed * 5.0 / 3.0; }
-        let mut input_velocity = VehicleComponent::input_vector(ridden_input, speed, *yaw);
-        let stands_still = self.kind == VehicleKind::Horse
-            && base.is_on_ground()
-            && self.jump_strength == 0.0
-            && base.get_flag(EntityFlag::Standing)
-            && !self.horse.allow_stand_sliding;
-        let ridden_input = if stands_still { (0.0, 0.0, 0.0) } else { ridden_input };
-        let ordinary_input = input_velocity;
+        let last_rotation = cx.rotation();
+        let control = self.boat.control(last_rotation.yaw, self.input);
+        base.set_rotation(control.yaw, last_rotation.pitch, control.yaw);
+        cx.session.set_steering_left(control.steers_left);
+        cx.session.set_steering_right(control.steers_right);
+        self.move_with_collision(cx, motion.add(control.motion), last_rotation);
+        // Java does it twice for boats
+        self.apply_block_effects(cx);
+        self.apply_block_effects(cx);
+    }
 
-        if self.kind == VehicleKind::Horse && self.jump_strength > 0.0 && base.is_on_ground() {
-            input_velocity.y = self.horse.jump_velocity(1.0);
-            if ridden_input.2 > 0.0 {
-                let radians = yaw.to_radians();
-                input_velocity.x += -0.4 * radians.sin() * HorseVehicleComponent::jump_scale(self.jump_strength);
-                input_velocity.z += 0.4 * radians.cos() * HorseVehicleComponent::jump_scale(self.jump_strength);
+    /// Ported from: `HappyGhastVehicleComponent.tickVehicle`
+    fn fly(&mut self, cx: Cx) {
+        let mut drag = 0.91;
+        for position in touched_blocks(&self.component.bounding_box, 0.001) {
+            let state = self.block(cx, position);
+            if is(state, "water") {
+                drag = 0.8;
+                break;
+            }
+            if is(state, "lava") {
+                drag = 0.5;
             }
         }
-        if self.kind == VehicleKind::Camel && !self.camel.is_stationary(session.world_cache().game_ticks()) && self.jump_strength > 0.0 && base.is_on_ground() {
-            let strength = CamelVehicleComponent::jump_scale(self.jump_strength);
-            let radians = (-player.base().yaw()).to_radians();
-            input_velocity.x += radians.sin() * 22.2222 * strength * self.component.move_speed;
-            input_velocity.z += radians.cos() * 22.2222 * strength * self.component.move_speed;
-            input_velocity.y += 1.4285 * strength * (self.camel.horse_jump_strength + self.camel.effect_jump_boost as f32 * 0.1);
+        self.travel(cx, self.happy_ghast.flying_speed * 5.0 / 3.0);
+        cx.base().set_motion(cx.base().motion().mul(drag));
+    }
+
+    fn tick_living(&mut self, cx: Cx) {
+        let (water, lava) = self.update_fluid_movement(cx);
+        self.component.in_water = water > 0.0;
+        if water > 0.0 {
+            self.move_in_water(cx, water);
+        } else if lava > 0.0 && !(self.can_walk_on_lava() && is(self.center_block(cx), "lava")) {
+            self.move_in_lava(cx, lava);
+        } else {
+            self.move_on_land(cx);
         }
-        if self.kind == VehicleKind::Nautilus && self.jump_strength > 0.0 {
-            let (sin_pitch, cos_pitch) = player.base().pitch().to_radians().sin_cos();
-            let yaw_radians = player.base().yaw().to_radians();
-            let multiplier = self.velocity_multiplier(session, base.is_on_ground());
-            let efficiency = multiplier + self.component.movement_efficiency as f32 * (1.0 - multiplier);
-            let strength = NautilusVehicleComponent::jump_scale(self.jump_strength)
-                * if self.component.in_water { 1.2 } else { 0.5 }
-                * self.component.move_speed
-                * efficiency;
-            input_velocity.x += -yaw_radians.sin() * cos_pitch * strength;
-            input_velocity.y += -sin_pitch * strength;
-            input_velocity.z += yaw_radians.cos() * cos_pitch * strength;
-            self.nautilus.set_dash_cooldown(NautilusVehicleComponent::DASH_COOLDOWN);
+    }
+
+    /// Lets the current push the vehicle. Returns how deep it is in water and in lava.
+    fn update_fluid_movement(&self, cx: Cx) -> (f64, f64) {
+        let base = cx.base();
+        // Lava flows faster in the nether
+        let is_ultrawarm = cx.session.dimension_type().is_some_and(|dimension| dimension.ultrawarm);
+        let water = self.push_by_fluid(cx, Fluid::Water, 0.014);
+        let lava = self.push_by_fluid(cx, Fluid::Lava, if is_ultrawarm { 0.007 } else { 0.007 / 3.0 });
+        if lava > 0.0 && self.can_walk_on_lava() {
+            let (x, y, z) = self.center();
+            let is_on_surface = fluid_collision().is_below(y, &self.component.bounding_box);
+            if is_on_surface && !is(self.block(cx, (x, y + 1, z)), "lava") {
+                base.set_on_ground(true);
+            } else {
+                base.set_motion(base.motion().mul(0.5).up(0.05));
+            }
         }
-        let ignores_input = stands_still
-            || (self.kind == VehicleKind::Camel && self.camel.is_stationary(session.world_cache().game_ticks()));
-        if !ignores_input {
-            self.jump_strength = 0.0;
+        (water, lava)
+    }
+
+    /// Ported from: `VehicleComponent.getFluidHeightAndApplyMovement`
+    fn push_by_fluid(&self, cx: Cx, fluid: Fluid, speed: f64) -> f64 {
+        let min_y = shrunk(&self.component.bounding_box, 0.001).min_y();
+        let mut total = (0.0, 0.0, 0.0);
+        let mut deepest = 0.0_f64;
+        for (x, y, z) in touched_blocks(&self.component.bounding_box, 0.001) {
+            let state = self.block(cx, (x, y, z)).java_id();
+            if get_fluid(state) != fluid {
+                continue;
+            }
+            let height = fluid_height(fluid, state);
+            let depth = y as f64 + height - min_y;
+            if depth < 0.0 {
+                continue;
+            }
+
+            // Only a falling fluid drags down, and only next to a block
+            let is_falling = height == 1.0;
+            let mut is_blocked = false;
+            let mut flow = (0.0, 0.0, 0.0);
+            for (dx, dz) in HORIZONTAL {
+                let next = self.block(cx, (x + dx, y, z + dz)).java_id();
+                let slope = match get_fluid(next) {
+                    it if it == fluid => logical_height(fluid, state) - logical_height(fluid, next),
+                    Fluid::Empty if BlockUtils::get_collision(next).is_none() => {
+                        // It flows down there
+                        let below = self.block(cx, (x + dx, y - 1, z + dz)).java_id();
+                        if get_fluid(below) == fluid {
+                            let below = logical_height(fluid, below) - MAX_LOGICAL_FLUID_HEIGHT;
+                            logical_height(fluid, state) - below
+                        } else {
+                            0.0
+                        }
+                    }
+                    Fluid::Empty => {
+                        is_blocked |= is_falling && blocks_flow(fluid, next);
+                        0.0
+                    }
+                    _ => 0.0,
+                };
+                flow.0 += dx as f64 * slope;
+                flow.2 += dz as f64 * slope;
+            }
+            is_blocked |= is_falling
+                && HORIZONTAL.iter().any(|(dx, dz)| {
+                    blocks_flow(fluid, self.block(cx, (x + dx, y + 1, z + dz)).java_id())
+                });
+            if is_blocked {
+                flow = VehicleComponent::normalize(flow.0, flow.1, flow.2);
+                flow.1 -= 6.0;
+            }
+            flow = VehicleComponent::normalize(flow.0, flow.1, flow.2);
+            deepest = deepest.max(depth);
+            let strength = if deepest < 0.4 { deepest } else { 1.0 };
+            total.0 += flow.0 * strength;
+            total.1 += flow.1 * strength;
+            total.2 += flow.2 * strength;
         }
 
-        if self.kind == VehicleKind::HappyGhast {
-            let fluid = self.component.check_for_fluid(|x, y, z| {
-                self.context.block_id(session, x, y, z)
-            });
-            self.travel(session, base, motion, *yaw, *pitch, input_velocity);
-            let drag = if fluid.0 { 0.8 } else if fluid.1 { 0.5 } else { 0.91 };
-            *motion = Vec3f::new(motion.x * drag, motion.y * drag, motion.z * drag);
-            base.set_motion(*motion);
+        // Currents don't move a nautilus
+        if total != (0.0, 0.0, 0.0) && self.kind != VehicleKind::Nautilus {
+            let motion = cx.base().motion();
+            let is_still = motion.x.abs() < MIN_VELOCITY && motion.z.abs() < MIN_VELOCITY;
+            let speed = if is_still { speed.max(0.0045) } else { speed };
+            let (x, y, z) = VehicleComponent::normalize(total.0, total.1, total.2);
+            let push = Vec3f::new((x * speed) as f32, (y * speed) as f32, (z * speed) as f32);
+            cx.base().set_motion(motion.add(push));
+        }
+        deepest
+    }
+
+    fn move_in_water(&mut self, cx: Cx, depth: f64) {
+        let base = cx.base();
+        if self.kind == VehicleKind::Nautilus {
+            self.travel(cx, self.vehicle_speed(cx));
+            base.set_motion(base.motion().mul(0.9));
             return;
         }
-        // Currents don't move a nautilus
-        let mut current = *motion;
-        let fluid = self.component.update_fluid_movement(&mut current, |x, y, z| {
-            self.context.block_id(session, x, y, z)
-        });
-        if self.kind != VehicleKind::Nautilus {
-            *motion = current;
+        let gravity = self.gravity(cx);
+        let drag = if cx.flag(EntityFlag::Sprinting) { 0.9 } else { self.water_drag };
+        let original_y = self.component.bounding_box.min_y();
+        let is_falling = base.motion().y <= 0.0;
+
+        let collides = self.travel(cx, 0.02);
+        let mut motion = base.motion();
+        if collides && self.is_climbing(cx) {
+            motion.y = 0.2;
         }
-        self.component.in_water = fluid.0 > 0.0;
-        let jump_input = input_velocity.sub(ordinary_input);
-        // Java applies the Strider lava buoyancy before choosing water/lava/land
-        // travel. Water wins if both fluid volumes overlap the AABB.
-        if self.kind == VehicleKind::Strider && fluid.1 > 0.0 {
-            let center = self.component.bounding_box.bottom_center();
-            let above = self.block_at(session, (center.0, center.1 + 1.0, center.2));
-            // `FLUID_COLLISION.isBelow(y, box)` is a half-high cube. Inline
-            // its exact vertical condition here to avoid treating a Strider
-            // standing on the lava surface as submerged.
-            let fluid_surface_overlaps_hull = center.1.floor() + 0.5 > self.component.bounding_box.min_y();
-            if fluid_surface_overlaps_hull || get_lava_height(above) >= 0.0 {
-                *motion = Vec3f::new(motion.x * 0.5, motion.y * 0.5 + 0.05, motion.z * 0.5);
-            } else {
-                base.set_on_ground(true);
-            }
+        motion = scale(motion, (drag, 0.8, drag));
+        motion.y = self.fluid_gravity(cx, motion.y, gravity, is_falling);
+        if collides && self.can_jump_out_of_fluid(cx, motion, original_y) {
+            motion.y = 0.3;
         }
-        if fluid.0 > 0.0 && self.kind == VehicleKind::Nautilus {
-            let speed = self.vehicle_speed(session, base);
-            let input = VehicleComponent::input_vector(ridden_input, speed, *yaw).add(jump_input);
-            self.travel(session, base, motion, *yaw, *pitch, input);
-            *motion = Vec3f::new(motion.x * 0.9, motion.y * 0.9, motion.z * 0.9);
-        } else if fluid.0 > 0.0 {
-            let falling = motion.y <= 0.0;
-            let original_y = self.component.bounding_box.bottom_center().1;
-            let swim_input = VehicleComponent::input_vector(ridden_input, 0.02, *yaw).add(jump_input);
-            let horizontal = self.travel(session, base, motion, *yaw, *pitch, swim_input);
-            if horizontal && self.is_climbing(session) {
-                motion.y = 0.2;
-            }
-            let drag = if base.get_flag(EntityFlag::Sprinting) { 0.9 } else { self.water_drag };
-            *motion = Vec3f::new(motion.x * drag, motion.y * 0.8, motion.z * drag);
-            self.apply_fluid_gravity(base, motion, falling);
-            if horizontal && self.should_apply_fluid_jump_boost(session, *motion, original_y) {
-                motion.y = 0.3;
-            }
-            if self.eye_height(base).is_some_and(|height| fluid.0 > if height < 0.4 { 0.0 } else { 0.4 }) {
-                motion.y += 0.04;
-            }
-        } else if fluid.1 > 0.0 && !(self.kind == VehicleKind::Strider && self.center_is_lava(session)) {
-            let falling = motion.y <= 0.0;
-            let original_y = self.component.bounding_box.bottom_center().1;
-            let swim_input = VehicleComponent::input_vector(ridden_input, 0.02, *yaw).add(jump_input);
-            let horizontal = self.travel(session, base, motion, *yaw, *pitch, swim_input);
-            if fluid.1 <= if self.component.bounding_box.size_y() * 0.85 < 0.4 { 0.0 } else { 0.4 } {
-                *motion = Vec3f::new(motion.x * 0.5, motion.y * 0.8, motion.z * 0.5);
-                self.apply_fluid_gravity(base, motion, falling);
-            } else {
-                *motion = Vec3f::new(motion.x * 0.5, motion.y * 0.5, motion.z * 0.5);
-            }
-            motion.y -= self.component.gravity(base.get_flag(EntityFlag::HasGravity), motion.y) as f32 / 4.0;
-            if horizontal && self.should_apply_fluid_jump_boost(session, *motion, original_y) {
-                motion.y = 0.3;
-            }
+        if self.eye_height(cx).is_some_and(|eyes| depth > if eyes < 0.4 { 0.0 } else { 0.4 }) {
+            motion.y += 0.04;
+        }
+        base.set_motion(motion);
+    }
+
+    fn move_in_lava(&mut self, cx: Cx, depth: f64) {
+        let base = cx.base();
+        let gravity = self.gravity(cx);
+        let original_y = self.component.bounding_box.min_y();
+        let is_falling = base.motion().y <= 0.0;
+
+        let collides = self.travel(cx, 0.02);
+        let mut motion = base.motion();
+        let swim_depth = if self.component.bounding_box.size_y() * 0.85 < 0.4 { 0.0 } else { 0.4 };
+        if depth <= swim_depth {
+            motion = scale(motion, (0.5, 0.8, 0.5));
+            motion.y = self.fluid_gravity(cx, motion.y, gravity, is_falling);
         } else {
-            let velocity_block = self.velocity_block(session, base.is_on_ground());
-            let slipperiness = get_slipperiness(velocity_block);
-            let speed = if base.is_on_ground() && slipperiness > 0.0 {
-                self.vehicle_speed(session, base) * BASE_SLIPPERINESS_CUBED / slipperiness.powi(3)
-            } else {
-                self.vehicle_speed(session, base) * 0.1
-            };
-            let input = VehicleComponent::input_vector(ridden_input, speed, *yaw).add(jump_input);
-            let horizontal = self.travel(session, base, motion, *yaw, *pitch, input);
-            if self.is_climbing(session) {
-                motion.x = motion.x.clamp(-0.15, 0.15);
-                motion.z = motion.z.clamp(-0.15, 0.15);
-                motion.y = if horizontal { 0.2 } else { motion.y.max(-0.15) };
-            }
-            if self.component.effect_levitation > 0 {
-                motion.y += (0.05 * self.component.effect_levitation as f32 - motion.y) * 0.2;
-            } else {
-                motion.y -= self.component.gravity(base.get_flag(EntityFlag::HasGravity), motion.y) as f32;
-            }
-            let drag = if base.is_on_ground() { 0.91 * slipperiness } else { 0.91 };
-            *motion = Vec3f::new(motion.x * drag, motion.y * 0.98, motion.z * drag);
+            motion = motion.mul(0.5);
         }
-        self.nautilus.tick();
-        // `travel` sends the movement packet before fluid drag/gravity and
-        // collision effects; retain the final Java velocity for the next tick.
-        base.set_motion(*motion);
+        motion.y -= (gravity / 4.0) as f32;
+        if collides && self.can_jump_out_of_fluid(cx, motion, original_y) {
+            motion.y = 0.3;
+        }
+        base.set_motion(motion);
+    }
+
+    fn move_on_land(&mut self, cx: Cx) {
+        let base = cx.base();
+        let gravity = self.gravity(cx);
+        let slipperiness = get_slipperiness(self.velocity_block(cx).java_id());
+        let (drag, speed) = if base.is_on_ground() {
+            (0.91 * slipperiness, BASE_SLIPPERINESS_CUBED / slipperiness.powi(3))
+        } else {
+            (0.91, 0.1)
+        };
+
+        let collides = self.travel(cx, self.vehicle_speed(cx) * speed);
+        let mut motion = base.motion();
+        if self.is_climbing(cx) {
+            motion.x = motion.x.clamp(-0.15, 0.15);
+            motion.z = motion.z.clamp(-0.15, 0.15);
+            motion.y = if collides { 0.2 } else { motion.y.max(-0.15) };
+        }
+        if self.component.effect_levitation > 0 {
+            motion.y += (0.05 * self.component.effect_levitation as f32 - motion.y) * 0.2;
+        } else {
+            motion.y -= gravity as f32;
+        }
+        base.set_motion(scale(motion, (drag, 0.98, drag)));
+    }
+
+    /// Moves the vehicle by what is left of its motion and by what the player wants. Returns
+    /// whether it bumped into something at its side.
+    ///
+    /// Ported from: `VehicleComponent.travel`
+    fn travel(&mut self, cx: Cx, speed: f32) -> bool {
+        let base = cx.base();
+        let mut motion = base.motion();
+        if base.is_on_ground() && self.is_stationary(cx) {
+            motion = scale(motion, (0.0, 1.0, 0.0));
+        }
+        let without_noise = |it: f32| if it.abs() < MIN_VELOCITY { 0.0 } else { it };
+        motion = Vec3f::new(without_noise(motion.x), without_noise(motion.y), without_noise(motion.z));
+
+        let last_rotation = cx.rotation();
+        self.update_rotation(cx);
+        if cx.is_alive() {
+            motion = motion.add(self.input_velocity(cx, speed));
+        }
+        let collides = self.move_with_collision(cx, motion, last_rotation);
+        self.apply_block_effects(cx);
+        let multiplier = self.velocity_multiplier(cx);
+        base.set_motion(scale(base.motion(), (multiplier, 1.0, multiplier)));
+        collides
+    }
+
+    /// The vehicle looks where the player does
+    fn update_rotation(&self, cx: Cx) {
+        let base = cx.base();
+        let player = cx.session.player_entity().base();
+        let turned = |part: f32| base.yaw() + wrap_degrees_f32(player.yaw() - base.yaw()) * part;
+        let (yaw, pitch) = match self.kind {
+            VehicleKind::HappyGhast => (turned(0.08), base.pitch()),
+            VehicleKind::Nautilus => (turned(0.5), base.pitch()),
+            _ if self.is_stationary(cx) => (base.yaw(), base.pitch()),
+            _ => (player.yaw(), player.pitch() * 0.5),
+        };
+        base.set_rotation(yaw, pitch, yaw);
+    }
+
+    /// Ported from: `ClientVehicle.getRiddenInput`
+    fn ridden_input(&self, cx: Cx) -> (f32, f32, f32) {
+        let (x, forward) = (self.input.0 * 0.98, self.input.1 * 0.98);
+        let pitch = cx.session.player_entity().base().pitch();
+        match self.kind {
+            VehicleKind::Boat => (0.0, 0.0, 0.0),
+            VehicleKind::Horse | VehicleKind::Camel => {
+                (x * 0.5, 0.0, forward * if forward < 0.0 { 0.25 } else { 1.0 })
+            }
+            VehicleKind::Pig | VehicleKind::Strider => (0.0, 0.0, 1.0),
+            VehicleKind::Nautilus => flying_input((x, forward), pitch),
+            VehicleKind::HappyGhast => {
+                let (x, up, forward) = flying_input((x, forward), pitch);
+                let up = if cx.session.input_cache().was_jumping() { up + 0.5 } else { up };
+                let speed = 3.9 * self.happy_ghast.flying_speed;
+                (x * speed, up * speed, forward * speed)
+            }
+        }
+    }
+
+    /// How much faster the player makes the vehicle in this tick, also with jumps
+    ///
+    /// Ported from: `VehicleComponent.getInputVector`
+    fn input_velocity(&mut self, cx: Cx, speed: f32) -> Vec3f {
+        let base = cx.base();
+        let player = cx.session.player_entity().base();
+        let is_on_ground = base.is_on_ground();
+        let is_rearing = self.kind == VehicleKind::Horse
+            && is_on_ground
+            && self.jump_strength == 0.0
+            && cx.flag(EntityFlag::Standing)
+            && !self.horse.allow_stand_sliding;
+        if is_rearing || self.is_stationary(cx) {
+            return Vec3f::zero();
+        }
+
+        let input = self.ridden_input(cx);
+        let mut velocity = VehicleComponent::input_vector(input, speed, base.yaw());
+        let charge = std::mem::take(&mut self.jump_strength);
+        if charge <= 0.0 {
+            return velocity;
+        }
+        let strength = jump_scale(charge);
+        match self.kind {
+            VehicleKind::Horse if is_on_ground => {
+                velocity.y = self.horse.jump_velocity(self.jump_multiplier(cx));
+                if input.2 > 0.0 {
+                    let leap = view_vector(0.0, base.yaw()).mul(0.4 * strength);
+                    velocity = velocity.add(leap);
+                }
+            }
+            VehicleKind::Camel if is_on_ground => {
+                let dash = 22.2222 * strength * self.component.move_speed * self.velocity_multiplier(cx);
+                let jump = 1.4285 * strength * self.camel.jump_velocity(self.jump_multiplier(cx));
+                let forward = view_vector(0.0, player.yaw());
+                velocity = velocity.add(forward.mul(dash)).up(jump);
+            }
+            VehicleKind::Nautilus => {
+                let multiplier = self.velocity_multiplier(cx);
+                let efficiency = self.component.movement_efficiency as f32;
+                let dash = if self.component.in_water { 1.2 } else { 0.5 }
+                    * strength
+                    * self.component.move_speed
+                    * (multiplier + efficiency * (1.0 - multiplier));
+                let view = view_vector(player.pitch(), player.yaw());
+                velocity = velocity.add(view.mul(dash));
+                self.nautilus.set_dash_cooldown(NautilusVehicleComponent::DASH_COOLDOWN);
+                cx.set_flag(EntityFlag::HasDashCooldown, true);
+                send_dirty_entity_data(cx.session, cx.entity);
+            }
+            _ => {}
+        }
+        velocity
+    }
+
+    /// Moves the vehicle until it bumps into something, and tells both sides about it. Returns
+    /// whether something was at its side.
+    fn move_with_collision(&mut self, cx: Cx, mut motion: Vec3f, last_rotation: Rotation) -> bool {
+        let base = cx.base();
+        let multiplier = self.block_movement_multiplier(cx);
+        if let Some(multiplier) = multiplier {
+            motion = scale(motion, multiplier);
+        }
+        let wanted = (motion.x as f64, motion.y as f64, motion.z as f64);
+        let bounding_box = &mut self.component.bounding_box;
+        let moved = CollisionManager::correct_movement(
+            cx.session,
+            cx.session.world_border().correct_movement(bounding_box, wanted),
+            bounding_box,
+            base.is_on_ground(),
+            self.component.step_height as f64,
+            true,
+            self.kind == VehicleKind::Strider,
+        );
+        bounding_box.translate(moved.0, moved.1, moved.2);
+        self.context.load_surrounding_blocks(cx.session, bounding_box);
+        base.set_on_ground(moved.1 != wanted.1 && motion.y < 0.0);
+
+        let mut bounces = false;
+        if base.is_on_ground() {
+            let landed_on = self.block_under_support(cx, 0.2);
+            if is(landed_on, "slime_block") {
+                bounces = true;
+                let slowdown = match motion.y.abs() {
+                    speed if speed < 0.1 => 0.4 + speed * 0.2,
+                    _ => 1.0,
+                };
+                motion = scale(motion, (slowdown, -1.0, slowdown));
+            } else if landed_on.block().is_some_and(|block| block.class() == BlockClass::BedBlock) {
+                bounces = true;
+                motion.y *= -0.66;
+            }
+        }
+
+        let keeps = |is_free: bool| if is_free { 1.0 } else { 0.0 };
+        motion = if multiplier.is_some() {
+            Vec3f::zero()
+        } else {
+            scale(motion, (
+                keeps(moved.0 == wanted.0),
+                keeps(moved.1 == wanted.1 || bounces),
+                keeps(moved.2 == wanted.2),
+            ))
+        };
+        self.send_movement(cx, last_rotation);
+        base.set_motion(motion);
+        moved.0 != wanted.0 || moved.2 != wanted.2
+    }
+
+    /// Ported from: `VehicleComponent.moveVehicle`
+    fn send_movement(&self, cx: Cx, last_rotation: Rotation) {
+        let base = cx.base();
+        let (x, y, z) = self.component.bounding_box.bottom_center();
+        let old = cx.entity.bedrock_position();
+        base.set_position(Vec3f::new(x as f32, y as f32, z as f32));
+        let new = cx.entity.bedrock_position();
+        let rotation = cx.rotation();
+
+        let mut packet = MoveEntityDeltaPacket {
+            runtime_entity_id: self.vehicle_geyser_id,
+            x: new.x,
+            y: new.y,
+            z: new.z,
+            pitch: rotation.pitch,
+            yaw: rotation.yaw,
+            head_yaw: rotation.head_yaw,
+            ..Default::default()
+        };
+        let changes = [
+            (MoveEntityDeltaFlag::OnGround, base.is_on_ground()),
+            (MoveEntityDeltaFlag::HasX, old.x != new.x),
+            (MoveEntityDeltaFlag::HasY, old.y != new.y),
+            (MoveEntityDeltaFlag::HasZ, old.z != new.z),
+            (MoveEntityDeltaFlag::HasPitch, last_rotation.pitch != rotation.pitch),
+            (MoveEntityDeltaFlag::HasYaw, last_rotation.yaw != rotation.yaw),
+            (MoveEntityDeltaFlag::HasHeadYaw, last_rotation.head_yaw != rotation.head_yaw),
+        ];
+        for (flag, has_changed) in changes {
+            packet.set_flag(flag, has_changed);
+        }
+        if changes.iter().any(|(_, has_changed)| *has_changed) {
+            cx.session.send_packet(&packet);
+        }
+
+        // Boats look to the side on Bedrock
+        let java_yaw = if self.kind == VehicleKind::Boat { rotation.yaw - 90.0 } else { rotation.yaw };
+        cx.session.send_vehicle_move(x, y, z, java_yaw, rotation.pitch, base.is_on_ground());
+    }
+
+    fn gravity(&self, cx: Cx) -> f64 {
+        self.component.gravity(cx.flag(EntityFlag::HasGravity), cx.base().motion().y)
+    }
+
+    /// Ported from: `VehicleComponent.getFluidGravity`
+    fn fluid_gravity(&self, cx: Cx, y: f32, gravity: f64, is_falling: bool) -> f32 {
+        if gravity == 0.0 || cx.flag(EntityFlag::Sprinting) {
+            return y;
+        }
+        let new_y = (y as f64 - gravity / 16.0) as f32;
+        if is_falling && (y - 0.005).abs() >= MIN_VELOCITY && new_y.abs() < MIN_VELOCITY {
+            return -MIN_VELOCITY;
+        }
+        new_y
+    }
+
+    /// Whether the vehicle fits on the shore next to it, where there must not be a fluid either
+    ///
+    /// Ported from: `VehicleComponent.shouldApplyFluidJumpBoost`
+    fn can_jump_out_of_fluid(&self, cx: Cx, motion: Vec3f, original_y: f64) -> bool {
+        let mut target = shrunk(&self.component.bounding_box, 1.0e-7);
+        let moved_up = self.component.bounding_box.min_y() - original_y;
+        let up = motion.y as f64 + 0.6 - moved_up;
+        target.translate(motion.x as f64, up, motion.z as f64);
+        !self.context.is_colliding(cx.session, &target, |state| {
+            BlockUtils::get_collision(state).or_else(|| {
+                let full_block = || BlockCollision::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]);
+                (get_fluid(state) != Fluid::Empty).then(full_block)
+            })
+        })
     }
 
     /// The eye height of the vehicles that float in water while somebody rides them
-    fn eye_height(&self, base: &crate::entity::EntityBase) -> Option<f64> {
-        let is_baby = base.get_flag(EntityFlag::Baby);
+    fn eye_height(&self, cx: Cx) -> Option<f64> {
+        let is_baby = cx.class().is_baby(cx);
         let height = match self.kind {
-            VehicleKind::Horse if is_baby => 0.76,
-            VehicleKind::Horse => 1.52,
-            VehicleKind::Camel if base.get_flag(EntityFlag::Standing) => if is_baby { 1.02375 } else { 2.275 },
+            VehicleKind::Horse => if is_baby { 0.76 } else { 1.52 },
+            VehicleKind::Camel if cx.flag(EntityFlag::Standing) => if is_baby { 1.02375 } else { 2.275 },
             VehicleKind::Camel => if is_baby { 0.38025 } else { 0.845 },
             _ => return None,
         };
         Some(height * self.component.scale)
     }
 
-    fn vehicle_speed(&self, session: &GeyserSession, base: &crate::entity::EntityBase) -> f32 {
+    /// Ported from: `ClientVehicle.getVehicleSpeed`
+    fn vehicle_speed(&self, cx: Cx) -> f32 {
         let move_speed = self.component.move_speed;
         match self.kind {
             VehicleKind::Boat | VehicleKind::HappyGhast => 0.0,
             VehicleKind::Horse => move_speed,
             VehicleKind::Camel => {
-                let sprints = !base.get_flag(EntityFlag::HasDashCooldown)
-                    && session.player_entity().base().get_flag(EntityFlag::Sprinting);
+                let sprints = !cx.flag(EntityFlag::HasDashCooldown)
+                    && cx.session.player_entity().base().get_flag(EntityFlag::Sprinting);
                 move_speed + if sprints { 0.1 } else { 0.0 }
             }
             VehicleKind::Nautilus if self.component.in_water => 0.0325 * move_speed,
             VehicleKind::Nautilus => 0.02 * move_speed,
             VehicleKind::Pig => move_speed * 0.225 * self.boostable.boost_multiplier(),
             VehicleKind::Strider => {
-                // They shiver when it's too cold for them
-                let is_cold = base.get_flag(EntityFlag::Shaking);
+                let is_cold = cx.class().find::<StriderEntity>().is_some_and(StriderEntity::is_cold);
                 move_speed * if is_cold { 0.35 } else { 0.55 } * self.boostable.boost_multiplier()
             }
         }
     }
 
-    fn block_at(&self, session: &GeyserSession, position: (f64, f64, f64)) -> i32 {
-        self.context.block_id(
-            session,
-            position.0.floor() as i32,
-            position.1.floor() as i32,
-            position.2.floor() as i32,
-        )
+    fn block(&self, cx: Cx, (x, y, z): (i32, i32, i32)) -> BlockState {
+        BlockState::from_java_id(self.context.block_id(cx.session, x, y, z))
     }
 
-    fn identifier(state: i32) -> Option<String> {
-        BlockState::from_java_id(state).block().map(JavaBlock::identifier)
+    /// Where the feet of the vehicle are
+    fn center(&self) -> (i32, i32, i32) {
+        let (x, y, z) = self.component.bounding_box.bottom_center();
+        (x.floor() as i32, y.floor() as i32, z.floor() as i32)
     }
 
-    fn center_is_lava(&self, session: &GeyserSession) -> bool {
-        get_lava_height(self.block_at(session, self.component.bounding_box.bottom_center())) >= 0.0
+    fn center_block(&self, cx: Cx) -> BlockState {
+        self.block(cx, self.center())
     }
 
-    /// Java `getBlockMovementMultiplier`, retaining the backwards xyz scan:
-    /// the last Java block encountered wins when the hull overlaps effects.
-    fn block_movement_multiplier(&self, session: &GeyserSession) -> Option<Vec3f> {
-        let mut box_ = self.component.bounding_box;
-        box_.expand(-1.0e-7);
-        for x in (box_.min_x().floor() as i32..=box_.max_x().floor() as i32).rev() {
-            for y in (box_.min_y().floor() as i32..=box_.max_y().floor() as i32).rev() {
-                for z in (box_.min_z().floor() as i32..=box_.max_z().floor() as i32).rev() {
-                    let state = self.context.block_id(session, x, y, z);
-                    match Self::identifier(state).as_deref() {
-                        Some("minecraft:cobweb") if self.component.effect_weaving => {
-                            return Some(Vec3f::new(0.5, 0.25, 0.5));
-                        }
-                        Some("minecraft:cobweb") => return Some(Vec3f::new(0.25, 0.05, 0.25)),
-                        Some("minecraft:powder_snow") => return Some(Vec3f::new(0.9, 1.5, 0.9)),
-                        Some("minecraft:sweet_berry_bush") => return Some(Vec3f::new(0.8, 0.75, 0.8)),
-                        _ => {}
-                    }
+    /// Blocks that hold the vehicle back while it is in them. The last one counts.
+    fn block_movement_multiplier(&self, cx: Cx) -> Option<(f32, f32, f32)> {
+        touched_blocks(&self.component.bounding_box, 1.0e-7)
+            .filter_map(|position| {
+                let multiplier = match self.block(cx, position).block()?.id() {
+                    "cobweb" if self.component.effect_weaving => (0.5, 0.25, 0.5),
+                    "cobweb" => (0.25, 0.05, 0.25),
+                    "powder_snow" => (0.9, 1.5, 0.9),
+                    "sweet_berry_bush" => (0.8, 0.75, 0.8),
+                    _ => return None,
+                };
+                Some((position, multiplier))
+            })
+            .max_by_key(|(position, _)| *position)
+            .map(|(_, multiplier)| multiplier)
+    }
+
+    /// Ported from: `VehicleComponent.applyBlockCollisionEffects`
+    fn apply_block_effects(&self, cx: Cx) {
+        let base = cx.base();
+        for position in touched_blocks(&self.component.bounding_box, 1.0e-7) {
+            let state = self.block(cx, position);
+            let mut motion = base.motion();
+            if is(state, "honey_block") {
+                if base.is_on_ground() || motion.y >= -0.08 {
+                    continue;
                 }
+                // It slides down the side of the block
+                let slowdown = if motion.y < -0.13 { -0.05 / motion.y } else { 1.0 };
+                motion = Vec3f::new(motion.x * slowdown, -0.05, motion.z * slowdown);
+            } else if is(state, "bubble_column") {
+                motion.y = if state.is_true("drag") {
+                    (motion.y - 0.03).max(-0.3)
+                } else {
+                    (motion.y + 0.06).min(0.7)
+                };
             }
+            base.set_motion(motion);
         }
-        None
     }
 
-    fn is_climbing(&self, session: &GeyserSession) -> bool {
+    fn is_climbing(&self, cx: Cx) -> bool {
         if !self.can_climb() {
             return false;
         }
-        let center = self.component.bounding_box.bottom_center();
-        let state = BlockState::from_java_id(self.block_at(session, center));
+        let (x, y, z) = self.center();
+        let state = self.block(cx, (x, y, z));
         let Some(block) = state.block() else { return false };
         let climbable = ResourceKey::parse(&BlockTag::climbable().identifier());
-        if session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
+        if cx.session.tag_cache().is_block_in_tag(&climbable, block.registry_id()) {
             return true;
         }
-        // An open trapdoor with a ladder of the same direction under it
-        if block.class() != BlockClass::TrapDoorBlock || !state.is_true("open") {
-            return false;
+        // An open trapdoor continues the ladder below it
+        block.class() == BlockClass::TrapDoorBlock && state.is_true("open") && {
+            let below = self.block(cx, (x, y - 1, z));
+            is(below, "ladder") && below.value("facing") == state.value("facing")
         }
-        let below = self.block_at(session, (center.0, center.1 - 1.0, center.2));
-        let below = BlockState::from_java_id(below);
-        below.is("ladder") && below.facing() == state.facing()
     }
 
-    fn support_block(&self, session: &GeyserSession, on_ground: bool, distance: f64) -> i32 {
+    /// The block that carries the vehicle, which is the one closest to its center
+    ///
+    /// Ported from: `VehicleComponent.getSupportingBlockPos`
+    fn supporting_block(&self, cx: Cx) -> Option<(i32, i32, i32)> {
+        if !cx.base().is_on_ground() {
+            return None;
+        }
         let (x, y, z) = self.component.bounding_box.bottom_center();
-        if !on_ground {
-            return self.block_at(session, (x, y - distance, z));
-        }
-        // `getSupportingBlockPos` chooses the nearest colliding block under the
-        // extended AABB. The collision iterator's order does not carry that
-        // distance, so retain the closest horizontal block explicitly.
-        let mut support = None;
-        let mut closest = f64::MAX;
-        let mut floor_box = self.component.bounding_box;
-        floor_box.extend(0.0, -1.0e-6, 0.0);
-        for bx in floor_box.min_x().floor() as i32..=floor_box.max_x().floor() as i32 {
-            for bz in floor_box.min_z().floor() as i32..=floor_box.max_z().floor() as i32 {
-                let by = floor_box.min_y().floor() as i32;
-                let state = self.context.block_id(session, bx, by, bz);
-                if BlockUtils::get_collision(state)
-                    .is_some_and(|collision| collision.check_intersection_i(bx, by, bz, &floor_box))
-                {
-                    let d = (x - (bx as f64 + 0.5)).powi(2) + (y - (by as f64 + 0.5)).powi(2) + (z - (bz as f64 + 0.5)).powi(2);
-                    if d <= closest {
-                        closest = d;
-                        support = Some((bx, by, bz));
-                    }
-                }
-            }
-        }
-        let (sx, _, sz) = support.unwrap_or((x.floor() as i32, y.floor() as i32, z.floor() as i32));
-        self.block_at(session, (sx as f64, y - distance, sz as f64))
+        let mut feet = self.component.bounding_box;
+        feet.extend(0.0, -1.0e-6, 0.0);
+        let floor_y = feet.min_y().floor() as i32;
+        let distance = |(bx, by, bz): (i32, i32, i32)| {
+            (x - (bx as f64 + 0.5)).powi(2)
+                + (y - (by as f64 + 0.5)).powi(2)
+                + (z - (bz as f64 + 0.5)).powi(2)
+        };
+        touched_blocks(&feet, 0.0)
+            .take_while(|position| position.1 == floor_y)
+            .filter(|&(bx, by, bz)| {
+                let state = self.context.block_id(cx.session, bx, by, bz);
+                let collision = if self.can_walk_on_lava() {
+                    CollisionManager::get_collision_lava_walking(state, by, &self.component.bounding_box)
+                } else {
+                    BlockUtils::get_collision(state)
+                };
+                collision.is_some_and(|collision| collision.check_intersection_i(bx, by, bz, &feet))
+            })
+            // The last one counts if two are as close
+            .reduce(|a, b| if distance(b) <= distance(a) { b } else { a })
     }
 
-    fn velocity_block(&self, session: &GeyserSession, on_ground: bool) -> i32 {
-        self.support_block(session, on_ground, 0.500001)
+    fn block_under_support(&self, cx: Cx, distance: f32) -> BlockState {
+        let (x, _, z) = self.supporting_block(cx).unwrap_or_else(|| self.center());
+        let y = self.component.bounding_box.min_y() - distance as f64;
+        self.block(cx, (x, y.floor() as i32, z))
     }
 
-    fn velocity_multiplier(&self, session: &GeyserSession, on_ground: bool) -> f32 {
-        let center = self.block_at(session, self.component.bounding_box.bottom_center());
-        match Self::identifier(center).as_deref() {
-            Some("minecraft:water" | "minecraft:bubble_column") => return 1.0,
-            Some("minecraft:soul_sand" | "minecraft:honey_block") => return 0.4,
-            _ => {}
-        }
-        match Self::identifier(self.velocity_block(session, on_ground)).as_deref() {
-            Some("minecraft:soul_sand" | "minecraft:honey_block") => 0.4,
-            _ => 1.0,
-        }
+    /// The block that decides how fast the vehicle is. Below a slab, it is the block under it.
+    fn velocity_block(&self, cx: Cx) -> BlockState {
+        self.block_under_support(cx, 0.500001)
     }
 
-    fn apply_collision_effects(&self, session: &GeyserSession, motion: &mut Vec3f, on_ground: bool) {
-        let mut box_ = self.component.bounding_box;
-        box_.expand(-1.0e-7);
-        for x in box_.min_x().floor() as i32..=box_.max_x().floor() as i32 {
-            for y in box_.min_y().floor() as i32..=box_.max_y().floor() as i32 {
-                for z in box_.min_z().floor() as i32..=box_.max_z().floor() as i32 {
-                    let state = self.context.block_id(session, x, y, z);
-                    match Self::identifier(state).as_deref() {
-                        Some("minecraft:honey_block") if !on_ground && motion.y < -0.08 => {
-                            let scale = if motion.y < -0.13 { -0.05 / motion.y } else { 1.0 };
-                            *motion = Vec3f::new(motion.x * scale, -0.05, motion.z * scale);
-                        }
-                        Some("minecraft:bubble_column") => {
-                            let drag = BlockState::from_java_id(state).is_true("drag");
-                            motion.y = if drag { (motion.y - 0.03).max(-0.3) } else { (motion.y + 0.06).min(0.7) };
-                        }
-                        _ => {}
-                    }
-                }
-            }
+    fn velocity_multiplier(&self, cx: Cx) -> f32 {
+        let is_slow = |state| is(state, "soul_sand") || is(state, "honey_block");
+        let center = self.center_block(cx);
+        if is(center, "water") || is(center, "bubble_column") {
+            return 1.0;
         }
+        if is_slow(center) || is_slow(self.velocity_block(cx)) { 0.4 } else { 1.0 }
     }
 
-    fn apply_fluid_gravity(&self, base: &crate::entity::EntityBase, motion: &mut Vec3f, falling: bool) {
-        let gravity = self.component.gravity(base.get_flag(EntityFlag::HasGravity), motion.y);
-        if gravity == 0.0 || base.get_flag(EntityFlag::Sprinting) {
-            return;
-        }
-        let new_y = motion.y - gravity as f32 / 16.0;
-        motion.y = if falling && (motion.y - 0.005).abs() >= MIN_VELOCITY && new_y.abs() < MIN_VELOCITY {
-            -MIN_VELOCITY
-        } else { new_y };
+    fn jump_multiplier(&self, cx: Cx) -> f32 {
+        let is_sticky = |state| is(state, "honey_block");
+        if is_sticky(self.center_block(cx)) || is_sticky(self.velocity_block(cx)) { 0.5 } else { 1.0 }
     }
+}
 
-    fn should_apply_fluid_jump_boost(&self, session: &GeyserSession, motion: Vec3f, original_y: f64) -> bool {
-        let mut box_ = self.component.bounding_box;
-        let center_y = box_.bottom_center().1;
-        box_.translate(motion.x as f64, motion.y as f64 + 0.6 - center_y + original_y, motion.z as f64);
-        box_.expand(-1.0e-7);
-        !self.context.is_colliding(session, &box_)
-    }
+const HORIZONTAL: [(i32, i32); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
 
-    /// Java `travel`: movement multiplier, collision, bounce, block effects
-    /// and velocity multiplier are one ordered operation, not independent
-    /// post-processing steps.
-    fn travel(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: f32, pitch: f32, input: Vec3f) -> bool {
-        let stationary = self.kind == VehicleKind::Camel && self.camel.is_stationary(session.world_cache().game_ticks());
-        if stationary && base.is_on_ground() {
-            *motion = Vec3f::new(0.0, motion.y, 0.0);
-        }
-        let without_noise = |it: f32| if it.abs() < MIN_VELOCITY { 0.0 } else { it };
-        *motion = Vec3f::new(without_noise(motion.x), without_noise(motion.y), without_noise(motion.z))
-            .add(input);
-        let multiplier = self.block_movement_multiplier(session);
-        if let Some(value) = multiplier {
-            *motion = Vec3f::new(motion.x * value.x, motion.y * value.y, motion.z * value.z);
-        }
-        let horizontal = self.move_with_collision(session, base, motion, yaw, pitch, false);
-        if multiplier.is_some() {
-            *motion = Vec3f::zero();
-        }
-        self.apply_collision_effects(session, motion, base.is_on_ground());
-        let drag = self.velocity_multiplier(session, base.is_on_ground());
-        motion.x *= drag;
-        motion.z *= drag;
-        horizontal
-    }
+fn is(state: BlockState, id: &str) -> bool {
+    state.block().is_some_and(|block| block.id() == id)
+}
 
-    fn move_with_collision(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: f32, pitch: f32, boat: bool) -> bool {
-        let wanted = (motion.x as f64, motion.y as f64, motion.z as f64);
-        let corrected = CollisionManager::correct_movement(
-            session,
-            session.world_border().correct_movement(&self.component.bounding_box, wanted),
-            &self.component.bounding_box,
-            base.is_on_ground(),
-            self.component.step_height as f64,
-            true,
-            self.can_walk_on_lava(),
-        );
-        let horizontal_collision = corrected.0 != wanted.0 || corrected.2 != wanted.2;
-        let on_ground = corrected.1 != wanted.1 && motion.y < 0.0;
-        self.component.bounding_box.translate(corrected.0, corrected.1, corrected.2);
-        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
-        let (x, y, z) = self.component.bounding_box.bottom_center();
-        let next = Vec3f::new(x as f32, y as f32, z as f32);
-        let landing = self.support_block(session, on_ground, 0.2);
-        let mut bounced = false;
-        match Self::identifier(landing).as_deref() {
-            Some("minecraft:slime_block") if on_ground => {
-                motion.y = -motion.y;
-                bounced = true;
-                if motion.y.abs() < 0.1 {
-                    let drag = 0.4 + motion.y.abs() * 0.2;
-                    motion.x *= drag;
-                    motion.z *= drag;
-                }
-            }
-            Some(identifier) if on_ground && identifier.ends_with("_bed") => {
-                motion.y = -motion.y * 0.66;
-                bounced = true;
-            }
-            _ => {}
-        }
-        if corrected.0 != wanted.0 { motion.x = 0.0; }
-        if corrected.2 != wanted.2 { motion.z = 0.0; }
-        if corrected.1 != wanted.1 && !bounced { motion.y = 0.0; }
-        // Java's `moveVehicle`: mutate first, then send only changed delta fields.
-        let old = base.position();
-        base.set_position(next);
-        base.set_rotation(yaw, pitch, yaw);
-        base.set_on_ground(on_ground);
-        base.set_motion(*motion);
-        let mut packet = MoveEntityDeltaPacket::new(self.vehicle_geyser_id);
-        if old.x != next.x { packet.set_flag(MoveEntityDeltaFlag::HasX, true); packet.x = next.x; }
-        if old.y != next.y { packet.set_flag(MoveEntityDeltaFlag::HasY, true); packet.y = next.y; }
-        if old.z != next.z { packet.set_flag(MoveEntityDeltaFlag::HasZ, true); packet.z = next.z; }
-        packet.set_flag(MoveEntityDeltaFlag::HasYaw, true); packet.yaw = yaw;
-        packet.set_flag(MoveEntityDeltaFlag::HasPitch, true); packet.pitch = pitch;
-        packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, true); packet.head_yaw = yaw;
-        if on_ground { packet.set_flag(MoveEntityDeltaFlag::OnGround, true); }
-        session.send_packet(&packet);
-        // Boat packets use Java yaw-90; all other VehicleComponents use yaw.
-        session.send_vehicle_move(next.x as f64, next.y as f64, next.z as f64, if boat { yaw - 90.0 } else { yaw }, pitch, on_ground);
-        horizontal_collision
+fn scale(motion: Vec3f, (x, y, z): (f32, f32, f32)) -> Vec3f {
+    Vec3f::new(motion.x * x, motion.y * y, motion.z * z)
+}
+
+fn shrunk(bounding_box: &BoundingBox, amount: f64) -> BoundingBox {
+    let mut shrunk = *bounding_box;
+    shrunk.expand(-amount);
+    shrunk
+}
+
+/// The blocks in a box that is made a bit smaller, so blocks next to it don't count
+fn touched_blocks(bounding_box: &BoundingBox, margin: f64) -> impl Iterator<Item = (i32, i32, i32)> {
+    let inside = shrunk(bounding_box, margin);
+    let range = |min: f64, max: f64| min.floor() as i32..=max.floor() as i32;
+    let xs = range(inside.min_x(), inside.max_x());
+    let zs = range(inside.min_z(), inside.max_z());
+    range(inside.min_y(), inside.max_y()).flat_map(move |y| {
+        let zs = zs.clone();
+        xs.clone().flat_map(move |x| zs.clone().map(move |z| (x, y, z)))
+    })
+}
+
+fn fluid_height(fluid: Fluid, state: i32) -> f64 {
+    match fluid {
+        Fluid::Water => get_water_height(state),
+        Fluid::Lava => get_lava_height(state),
+        Fluid::Empty => -1.0,
     }
+}
+
+/// The height that decides where a fluid flows to
+fn logical_height(fluid: Fluid, state: i32) -> f64 {
+    fluid_height(fluid, state).min(MAX_LOGICAL_FLUID_HEIGHT)
+}
+
+/// Ported from: `VehicleComponent.isFlowBlocked`
+fn blocks_flow(fluid: Fluid, state: i32) -> bool {
+    !is(BlockState::from_java_id(state), "ice")
+        && get_fluid(state) != fluid
+        && BlockUtils::get_collision(state).is_some_and(|collision| collision.is_solid())
+}
+
+fn view_vector(pitch: f32, yaw: f32) -> Vec3f {
+    calculate_view_vector(pitch, yaw).into()
+}
+
+/// How strong a jump is, which the player charged from 0 to 100
+fn jump_scale(charge: f32) -> f32 {
+    if charge >= 90.0 { 1.0 } else { 0.4 + 0.4 * charge / 90.0 }
 }
 
 impl ClientVehicle for VehicleController {
@@ -1056,6 +1168,10 @@ pub fn effect_from_java(effect: geyserite_protocol_java::data::Effect) -> Option
 }
 
 #[cfg(test)]
+#[path = "vehicle_tests.rs"]
+mod vehicle_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1091,27 +1207,6 @@ mod tests {
         assert_eq!(camel.component.step_height, 1.0);
     }
 
-    /// A real state, as the tests of a crate share their registries
-    fn state(identifier: &str) -> i32 {
-        crate::registry::Registries::load();
-        crate::inventory::holder::block::block_state_id(identifier)
-    }
-
-    #[test]
-    fn fluid_movement_uses_full_hull_and_java_horizontal_flow() {
-        let source = state("minecraft:water[level=0]");
-        let shallow = state("minecraft:water[level=7]");
-        let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
-        let mut motion = Vec3f::zero();
-        let (water, lava) = component.update_fluid_movement(&mut motion, |x, y, z| {
-            if y == 0 && z == 0 && x == 0 { source }
-            else if y == 0 && z == 0 && x == 1 { shallow }
-            else { 0 }
-        });
-        assert!(water > 0.0 && lava == 0.0);
-        assert!(motion.x > 0.0, "flow descends eastward: {motion:?}");
-    }
-
     #[test]
     fn weaving_changes_cobweb_multiplier_state() {
         let mut component = VehicleComponent::new(Vec3f::zero(), 1.0, 1.0, 0.0);
@@ -1127,17 +1222,5 @@ mod tests {
         assert!(movement.x.abs() < f32::EPSILON);
         assert!(movement.y.abs() < f32::EPSILON);
         assert!((movement.z - 0.02).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn happy_ghast_fluid_check_does_not_apply_current() {
-        let source = state("minecraft:water[level=0]");
-        let component = VehicleComponent::new(Vec3f::new(0.5, 0.0, 0.5), 1.0, 1.0, 0.0);
-        assert_eq!(
-            component.check_for_fluid(|x, y, z| {
-                (x == 0 && y == 0 && z == 0).then_some(source).unwrap_or(0)
-            }),
-            (true, false)
-        );
     }
 }

@@ -315,7 +315,9 @@ pub fn calculate_block_mining_progress_per_tick(
 /// default state is global palette ID `0`.
 pub const JAVA_AIR_STATE_ID: i32 = 0;
 
-/// Whether an item with this predicate can break or be placed on the block state
+/// Whether a block is one of those an item can break or be placed on in adventure mode
+///
+/// Like Java this doesn't look at the NBT or the components of a block entity.
 ///
 /// Ported from: `BlockUtils.blockMatchesPredicate`
 pub fn block_matches_predicate(
@@ -329,30 +331,24 @@ pub fn block_matches_predicate(
             return false;
         }
     }
-    // Not checking NBT or data components - assume the predicate matches
-    predicate.properties.iter().flatten().all(|matcher| property_matches_predicate(state, matcher))
+    predicate.properties.iter().flatten().all(|matcher| property_matches(state, matcher))
 }
 
 /// Ported from: `BlockUtils.propertyMatchesPredicate`
-fn property_matches_predicate(state: BlockState, matcher: &PropertyMatcher) -> bool {
-    let values = state.block().and_then(|block| block.property_values(&matcher.name));
-    let (Some(values), Some(current)) = (values, state.value(&matcher.name)) else {
-        // The property doesn't matter for blocks that don't have it
+fn property_matches(state: BlockState, matcher: &PropertyMatcher) -> bool {
+    let Some(block) = state.block().filter(|block| block.has_property(&matcher.name)) else {
+        // Only the properties a block has are compared
         return true;
     };
+    let parse = |value| block.parse_value(&matcher.name, value);
+    let actual = state.value(&matcher.name).and_then(parse);
     if let Some(value) = &matcher.value {
-        return value == current;
+        return parse(value).is_some_and(|value| actual == Some(value));
     }
-    // Numbers, booleans and directions have an order of their own, everything else is text
-    let order = |value: &str| {
-        let direction = ["down", "up", "north", "south", "west", "east"].iter().position(|it| *it == value);
-        let rank = value.parse().ok().or(direction).unwrap_or(usize::from(value == "true"));
-        (rank, value.to_string())
-    };
-    let limit = |value: &str| values.iter().any(|it| it == value).then(|| order(value));
-    let current = order(current);
-    matcher.min_value.as_ref().is_none_or(|min| limit(min).is_some_and(|min| current >= min))
-        && matcher.max_value.as_ref().is_none_or(|max| limit(max).is_some_and(|max| current <= max))
+    let min = matcher.min_value.as_deref().map(parse);
+    let max = matcher.max_value.as_deref().map(parse);
+    min.is_none_or(|min| min.is_some() && actual >= min)
+        && max.is_none_or(|max| max.is_some() && actual <= max)
 }
 
 /// Send the directional block-breaking particle burst. Ported from:
@@ -485,6 +481,50 @@ impl BlockUtils {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::block::java_block::state;
+
+    #[tokio::test]
+    async fn adventure_mode_looks_at_the_properties_of_a_block() {
+        use geyserite_protocol_java::data::component::{BlockPredicate, DataComponentMatchers};
+
+        let session = crate::session::GeyserSession::for_test().await;
+        let matches = |block, properties: &[_], (name, value, min, max): (&str, &str, &str, &str)| {
+            let text = |value: &str| (!value.is_empty()).then(|| value.to_string());
+            let matcher = PropertyMatcher {
+                name: name.to_string(),
+                value: text(value),
+                min_value: text(min),
+                max_value: text(max),
+            };
+            let predicate = BlockPredicate {
+                blocks: None,
+                properties: Some(vec![matcher]),
+                nbt: None,
+                components: DataComponentMatchers::default(),
+            };
+            block_matches_predicate(&session, state(block, properties).java_id(), &predicate)
+        };
+        let ripe = ("age", "7", "", "");
+        assert!(matches("wheat", &[("age", "7")], ripe));
+        assert!(!matches("wheat", &[("age", "3")], ripe));
+        assert!(matches("stone", &[], ripe), "a stone has no age");
+
+        // Numbers aren't compared as texts
+        let note = |note, range| matches("note_block", &[("note", note)], range);
+        assert!(note("10", ("note", "", "9", "12")));
+        assert!(!note("8", ("note", "", "9", "")) && !note("13", ("note", "", "", "12")));
+        assert!(!note("8", ("note", "", "", "99")), "there is no note 99");
+
+        // Java sorts directions by their order, and enums that it has no class for as texts
+        let facing = |facing, range| matches("observer", &[("facing", facing)], range);
+        assert!(facing("south", ("facing", "", "north", "west")));
+        assert!(!facing("east", ("facing", "", "north", "west")));
+        let slab = |slab, range| matches("oak_slab", &[("type", slab)], range);
+        assert!(slab("double", ("type", "", "bottom", "double")));
+        assert!(!slab("top", ("type", "", "bottom", "double")));
+        assert!(matches("lever", &[("powered", "true")], ("powered", "true", "", "")));
+        assert!(!matches("lever", &[("powered", "true")], ("powered", "", "", "false")));
+    }
 
     #[test]
     fn test_direction() {

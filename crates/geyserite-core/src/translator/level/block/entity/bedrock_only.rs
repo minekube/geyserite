@@ -110,7 +110,7 @@ pub(crate) fn block_state_nbt(block: &BedrockBlock) -> Compound {
         (name.clone(), value)
     });
     Compound::from([
-        ("name".into(), Value::String(block.identifier.clone())),
+        ("name".into(), Value::String(block.identifier.to_string())),
         ("states".into(), Value::Compound(states.collect())),
     ])
 }

@@ -27,8 +27,8 @@ impl CamelVehicleComponent {
         self.last_pose_tick < 0 || game_ticks < self.last_pose_tick + Self::STANDING_TICKS
     }
 
-    pub fn jump_scale(raw: f32) -> f32 {
-        if raw >= 90.0 { 1.0 } else { 0.4 + 0.4 * raw / 90.0 }
+    pub fn jump_velocity(&self, multiplier: f32) -> f32 {
+        self.horse_jump_strength * multiplier + self.effect_jump_boost as f32 * 0.1
     }
 }
 

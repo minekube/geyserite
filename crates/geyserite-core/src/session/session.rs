@@ -36,7 +36,7 @@ use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
 use super::movement::MovementState;
 use super::cache::tags::DialogTag;
 use super::cache::{
-    AdvancementsCache, BlockBreakHandler, BlockEntityCache, BookEditCache, BossBarCache,
+    AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
     FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
     SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
@@ -44,7 +44,7 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity};
-use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind, VehicleTrait};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -345,8 +345,6 @@ pub struct GeyserSession {
     item_frame_cache: RwLock<HashMap<(i32, i32, i32), u64>>,
     /// Lodestone cache for compass tracking
     lodestone_cache: RwLock<LodestoneCache>,
-    /// Block entity cache for decorated pots, signs, etc.
-    block_entity_cache: RwLock<BlockEntityCache>,
     /// Form cache for managing forms and their response handlers
     form_cache: FormCache,
     pub(super) camera: Mutex<super::camera::GeyserCameraData>,
@@ -648,7 +646,6 @@ impl GeyserSession {
             piston_cache: RwLock::new(PistonCache::new()),
             item_frame_cache: RwLock::default(),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
-            block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),
             camera: Mutex::default(),
             movement_lock_owners: Mutex::default(),
@@ -698,7 +695,7 @@ impl GeyserSession {
                     tracing::warn!("Item mappings not yet populated, using empty mappings");
                     mappings.insert(
                         crate::registry::DEFAULT_BEDROCK_PROTOCOL,
-                        Arc::new(crate::translator::item::ItemMappings::new()),
+                        Arc::default(),
                     );
                 }
                 mappings
@@ -1478,6 +1475,18 @@ impl GeyserSession {
     /// Makes the vehicle faster for some ticks, if the player rides it.
     pub fn boost_vehicle(&self, geyser_id: u64, ticks: i32) {
         self.change_mounted_vehicle(geyser_id, |vehicle| vehicle.start_boost(ticks));
+    }
+
+    /// Counts how long the vehicle is still faster, if the player steers it.
+    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
+        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
+            self.change_mounted_vehicle(vehicle.geyser_id(), VehicleController::tick_boost);
+        }
+    }
+
+    pub fn resize_client_vehicle(&self, vehicle: &dyn Entity) {
+        let (width, height) = (vehicle.base().bounding_box_width(), vehicle.base().bounding_box_height());
+        self.change_mounted_vehicle(vehicle.geyser_id(), |vehicle| vehicle.resize(width, height));
     }
 
     /// Starts the cooldown of a dash, if the player rides the vehicle.
@@ -2537,11 +2546,6 @@ impl GeyserSession {
         &self.lodestone_cache
     }
 
-    /// Get the block entity cache
-    pub fn block_entity_cache(&self) -> &RwLock<BlockEntityCache> {
-        &self.block_entity_cache
-    }
-
     /// Check if there's a pending book edit and try to send it
     ///
     /// Based on Java's `getBookEditCache().checkForSend()` pattern.
@@ -2788,7 +2792,9 @@ impl GeyserSession {
             loop {
                 interval.tick().await;
                 let Some(session) = session.upgrade() else { return };
+                let start = std::time::Instant::now();
                 session.tick();
+                crate::statistics::record_tick(start.elapsed());
             }
         });
         *task = Some(ticking.abort_handle());

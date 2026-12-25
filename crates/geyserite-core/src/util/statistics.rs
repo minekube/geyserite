@@ -194,7 +194,7 @@ fn name_and_value(
             return Some((name, value.to_string()));
         }
         BreakBlock => {
-            let block = JavaBlock::identifiers().get(index)?;
+            let block = JavaBlock::all().get(index)?.identifier();
             format!("block.{}", block.replace(':', "."))
         }
         BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
@@ -211,7 +211,7 @@ fn name_and_value(
 fn item_translation_key(identifier: &str) -> String {
     // The only items with the name of a block that they don't place
     let is_block = !matches!(identifier, "minecraft:air" | "minecraft:wheat")
-        && JavaBlock::identifiers().iter().any(|block| block == identifier);
+        && JavaBlock::by_identifier(identifier).is_some();
     format!("{}.{}", if is_block { "block" } else { "item" }, identifier.replace(':', "."))
 }
 

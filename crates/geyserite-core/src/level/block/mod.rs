@@ -16,7 +16,7 @@ pub mod property;
 pub mod update;
 
 pub use block_state_values::{
-    can_piston_destroy_block, can_piston_move_block, get_lava_height, get_lava_level,
+    can_piston_destroy_block, can_piston_move_block, get_fluid, get_lava_height, get_lava_level,
     get_slipperiness, get_water_height, get_water_level, is_block_attached, is_block_sticky,
     is_waterlogged,
 };

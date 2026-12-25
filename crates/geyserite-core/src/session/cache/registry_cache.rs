@@ -618,7 +618,7 @@ impl RegistryCache {
         let index = usize::try_from(id).ok()?;
         match registry {
             JavaRegistries::BLOCK => {
-                JavaBlock::identifiers().get(index).map(String::as_str)
+                JavaBlock::all().get(index).map(JavaBlock::identifier)
             }
             JavaRegistries::ITEM => JAVA_ITEM_ID_ORDER.get(index).copied(),
             JavaRegistries::ENTITY_TYPE => {

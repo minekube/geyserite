@@ -8,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use parking_lot::RwLock;
 
+use crate::level::block::BlockState;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
 use crate::registry::BlockRegistries;
@@ -168,11 +169,7 @@ impl CustomBlockRegistryPopulator {
     /// `populateVanilla()`: the event's queue resolves (and warns on same-ID collisions) first,
     /// then mapping files add further blocks/overrides, silently winning any conflict.
     fn populate_vanilla() {
-        let Some(state_ids) = BlockRegistries::java_block_state_identifier_to_id().get() else {
-            tracing::error!("Java block-state registry was not initialized before custom mappings");
-            return;
-        };
-
+        let state_id = |state: &str| BlockState::by_identifier(state).map(|state| state.java_id());
         let queued_state_overrides: Vec<(String, Arc<dyn CustomBlockState>)> = {
             let registry = registry().read();
             registry
@@ -184,7 +181,7 @@ impl CustomBlockRegistryPopulator {
 
         let mut resolved_overrides: HashMap<i32, Arc<dyn CustomBlockState>> = HashMap::new();
         for (java_identifier, state) in queued_state_overrides {
-            let Some(java_id) = state_ids.get(&java_identifier).copied() else {
+            let Some(java_id) = state_id(&java_identifier) else {
                 tracing::warn!(%java_identifier, "Custom block state override could not be registered as it is not a valid block state");
                 continue;
             };
@@ -221,7 +218,7 @@ impl CustomBlockRegistryPopulator {
                     .insert(mapping.java_identifier.clone(), Arc::clone(&mapping.data) as Arc<dyn CustomBlockData>);
             }
             for (java_state, state_mapping) in mapping.states {
-                let Some(java_id) = state_ids.get(&java_state).copied() else {
+                let Some(java_id) = state_id(&java_state) else {
                     // The reader normally validates this; retain Java's defensive behavior for
                     // mappings supplied by a future reader implementation.
                     tracing::warn!(%java_state, "Skipping custom mapping for unknown Java block state");
@@ -483,9 +480,9 @@ impl CustomBlockRegistryPopulator {
         }
         if let Some(value) = components.transformation() {
             let mut transformation = vnbt::Compound::new();
-            transformation.insert("RX".to_string(), vnbt::Value::Int(value.rx / 90));
-            transformation.insert("RY".to_string(), vnbt::Value::Int(value.ry / 90));
-            transformation.insert("RZ".to_string(), vnbt::Value::Int(value.rz / 90));
+            transformation.insert("RX".to_string(), vnbt::Value::Int(value.rx.rem_euclid(360) / 90));
+            transformation.insert("RY".to_string(), vnbt::Value::Int(value.ry.rem_euclid(360) / 90));
+            transformation.insert("RZ".to_string(), vnbt::Value::Int(value.rz.rem_euclid(360) / 90));
             transformation.insert("SX".to_string(), vnbt::Value::Float(value.sx));
             transformation.insert("SY".to_string(), vnbt::Value::Float(value.sy));
             transformation.insert("SZ".to_string(), vnbt::Value::Float(value.sz));
@@ -593,6 +590,21 @@ mod tests {
             .and_then(|value| match value { vnbt::Value::List(vnbt::List::Compound(value)) => Some(value), _ => None })
             .expect("custom block property data must contain collision boxes");
         assert_eq!(boxes.len(), 2);
+    }
+
+    #[test]
+    fn rotations_are_counted_in_quarters_of_a_full_turn() {
+        use geyserite_api::block::custom::component::TransformationComponent;
+
+        let transformation =
+            TransformationComponent::new(-90, 450, 180, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0);
+        let components = GeyserCustomBlockComponents::builder()
+            .transformation(transformation)
+            .unwrap()
+            .build();
+        let nbt = CustomBlockRegistryPopulator::components_nbt(&components, 2259);
+        let Some(vnbt::Value::Compound(nbt)) = nbt.get("minecraft:transformation") else { panic!() };
+        assert_eq!(["RX", "RY", "RZ"].map(|axis| nbt[axis].clone()), [3, 1, 2].map(vnbt::Value::Int));
     }
 
     #[test]

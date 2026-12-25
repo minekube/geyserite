@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 use std::collections::{BTreeMap, HashMap};
-use std::ops::Deref;
 use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::Direction;
@@ -17,23 +16,11 @@ pub enum BedrockBlockStateValue {
     String(String),
 }
 
-/// A block state as Bedrock's block palette has it
+/// A block state as Bedrock's block palette has it, while it is remapped
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BedrockBlockState {
     pub identifier: String,
     pub states: BTreeMap<String, BedrockBlockStateValue>,
-}
-
-impl BedrockBlockState {
-    /// The properties as `name=value`, sorted by name and separated by a comma
-    pub fn properties(&self) -> String {
-        let properties = self.states.iter().map(|(name, value)| match value {
-            BedrockBlockStateValue::Byte(value) => format!("{name}={value}"),
-            BedrockBlockStateValue::Int(value) => format!("{name}={value}"),
-            BedrockBlockStateValue::String(value) => format!("{name}={value}"),
-        });
-        properties.collect::<Vec<_>>().join(",")
-    }
 }
 
 /// Item mapping between Java and Bedrock
@@ -187,28 +174,38 @@ impl ItemMappings {
     }
 }
 
-/// A block state in the palette of a Bedrock version
+/// The properties of a Bedrock block state with their values, sorted by name
+pub type BedrockBlockStates = [(String, BedrockBlockStateValue)];
+
+/// A block state in the palette of a Bedrock version. All versions share what they have in common.
 ///
 /// Ported from: org/geysermc/geyser/registry/type/GeyserBedrockBlock.java
 #[derive(Debug, Clone)]
 pub struct BedrockBlock {
     pub runtime_id: i32,
-    /// All versions share the states they have in common
-    pub state: Arc<BedrockBlockState>,
+    pub identifier: Arc<str>,
+    pub states: Arc<BedrockBlockStates>,
 }
 
-impl Deref for BedrockBlock {
-    type Target = BedrockBlockState;
+impl BedrockBlock {
+    pub fn state(&self, name: &str) -> Option<&BedrockBlockStateValue> {
+        self.states.iter().find(|(it, _)| it == name).map(|(_, value)| value)
+    }
 
-    fn deref(&self) -> &BedrockBlockState {
-        &self.state
+    /// The properties as `name=value`, sorted by name and separated by a comma
+    pub fn properties(&self) -> String {
+        let properties = self.states.iter().map(|(name, value)| match value {
+            BedrockBlockStateValue::Byte(value) => format!("{name}={value}"),
+            BedrockBlockStateValue::Int(value) => format!("{name}={value}"),
+            BedrockBlockStateValue::String(value) => format!("{name}={value}"),
+        });
+        properties.collect::<Vec<_>>().join(",")
     }
 }
 
 impl Default for BedrockBlock {
     fn default() -> Self {
-        let state = BedrockBlockState { identifier: "minecraft:air".into(), states: BTreeMap::new() };
-        Self { runtime_id: 0, state: Arc::new(state) }
+        Self { runtime_id: 0, identifier: "minecraft:air".into(), states: Arc::new([]) }
     }
 }
 
