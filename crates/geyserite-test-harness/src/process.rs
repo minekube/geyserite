@@ -221,6 +221,17 @@ pub struct Geyserite {
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
+        // Whatever else runs in the same container must not keep the players of a test away
+        Self::start_with(binary, directory, java_port, &[("GEYSER_MEMORY_LIMIT", "none")]).await
+    }
+
+    /// Like [`Self::start`], with these environment variables
+    pub async fn start_with(
+        binary: &Path,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
         let config = directory.join("config.yml");
@@ -251,6 +262,7 @@ advanced:
             .env("GEYSER_STUN_SERVERS", "")
             // All players come from the same address, and only three may do so within four seconds
             .env("GEYSER_RAK_RATE_LIMITING_DISABLED", "true")
+            .envs(variables.iter().copied())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
