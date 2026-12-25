@@ -243,7 +243,7 @@ impl SessionPlayerEntity {
             EntityDataValue::Float(0.0),
         );
         self.base()
-            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
+            .set_entity_data(entity_data_id::EFFECT_AMBIENCE, EntityDataValue::Byte(0));
         self.base().set_entity_data(
             entity_data_id::VISIBLE_MOB_EFFECTS,
             EntityDataValue::Long(0),

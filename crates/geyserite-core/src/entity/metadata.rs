@@ -263,9 +263,9 @@ fn translate_potion_effect_color(entity: &dyn Entity, metadata: &MetadataType) {
 fn translate_potion_effect_ambient(entity: &dyn Entity, metadata: &MetadataType) {
     if let MetadataType::Boolean(ambient) = metadata {
         // Ambient effects have less visible, translucent particles (like from beacons)
-        // Bedrock uses EFFECT_AMBIENT (9) as a byte (0 or 1)
+        // Bedrock uses EFFECT_AMBIENCE (9) as a byte (0 or 1)
         entity.base().set_entity_data(
-            entity_data_id::EFFECT_AMBIENT,
+            entity_data_id::EFFECT_AMBIENCE,
             EntityDataValue::Byte(if *ambient { 1 } else { 0 }),
         );
         entity.base().mark_metadata_dirty();

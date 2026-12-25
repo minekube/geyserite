@@ -63,7 +63,7 @@ impl VersionedPacket for LevelSoundEventPacket {
         if version >= 1001 {
             buf.write_string(wire_name(self.sound)?);
         } else {
-            buf.write_unsigned_var_int(self.sound);
+            buf.write_unsigned_var_int(numeric_id(self.sound, version)?);
         }
         buf.write_float_le(self.position.x);
         buf.write_float_le(self.position.y);
@@ -94,7 +94,7 @@ impl VersionedPacket for LevelSoundEventPacket {
         let sound = if version >= 1001 {
             from_wire_name(&buf.read_string()?)?
         } else {
-            buf.read_unsigned_var_int()?
+            from_numeric_id(buf.read_unsigned_var_int()?, version)
         };
         let x = buf.read_float_le()?;
         let y = buf.read_float_le()?;
@@ -149,6 +149,28 @@ const NEWER_SOUNDS: [&str; 7] = [
     "record.flurry", "imitate.frostbite",
 ];
 const FIRST_NEWER_SOUND: u32 = sound_events::UNDEFINED + 1;
+
+/// `SoundEvent.UNDEFINED` is the last id of the versions before 1001. New sounds took its place.
+fn undefined_id(version: i32) -> u32 {
+    match version {
+        975.. => 601,
+        944.. => 599,
+        _ => 597,
+    }
+}
+
+fn numeric_id(sound: u32, version: i32) -> Result<u32, ProtocolError> {
+    let undefined = undefined_id(version);
+    match sound {
+        sound_events::UNDEFINED => Ok(undefined),
+        _ if sound < undefined => Ok(sound),
+        _ => Err(ProtocolError::SerializeError(format!("sound event {sound} doesn't exist in version {version}"))),
+    }
+}
+
+fn from_numeric_id(id: u32, version: i32) -> u32 {
+    if id == undefined_id(version) { sound_events::UNDEFINED } else { id }
+}
 
 fn wire_name(id: u32) -> Result<&'static str, ProtocolError> {
     let newer = || NEWER_SOUNDS.get(id.checked_sub(FIRST_NEWER_SOUND)? as usize).copied();

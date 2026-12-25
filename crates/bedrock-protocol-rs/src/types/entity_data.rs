@@ -347,7 +347,7 @@ pub mod entity_data_id {
     /// Potion effect color (Int - ARGB)
     pub const EFFECT_COLOR: u32 = 8;
     /// Effect ambient (Byte - boolean)
-    pub const EFFECT_AMBIENT: u32 = 9;
+    pub const EFFECT_AMBIENCE: u32 = 9;
     /// Display firework item (NBT). Index 16 is shared by four mutually-exclusive,
     /// entity-type-specific fields (`DISPLAY_FIREWORK`/`DISPLAY_BLOCK_STATE`/`HORSE_FLAGS`/
     /// `WITHER_SKULL_DANGEROUS` below) - each entity only ever uses one of them, matching
@@ -387,7 +387,7 @@ pub mod entity_data_id {
     /// Scale (Float)
     pub const SCALE: u32 = 38;
     /// Leash holder entity ID (Long)
-    pub const LEASH_HOLDER_EID: u32 = 37;
+    pub const LEASH_HOLDER: u32 = 37;
     /// The air an entity has when it is not under water (Short)
     pub const AIR_SUPPLY_MAX: u32 = 42;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns
@@ -415,7 +415,7 @@ pub mod entity_data_id {
     /// Fuse time (Int) - remaining fuse ticks for TNT and Sulfur Cube
     pub const FUSE_TIME: u32 = 55;
     /// Max strength (Int) - for llama spit
-    pub const MAX_STRENGTH: u32 = 76;
+    pub const STRENGTH_MAX: u32 = 76;
     /// Strength (Int) - for llama spit, trading villager
     pub const STRENGTH: u32 = 75;
     /// Trade tier (Int) - for villagers
@@ -425,7 +425,7 @@ pub mod entity_data_id {
     /// Controlling rider seat index (Byte)
     pub const CONTROLLING_RIDER_SEAT_INDEX: u32 = 74;
     /// Evoker spell color (Int)
-    pub const EVOKER_SPELL_COLOR: u32 = 77;
+    pub const EVOKER_SPELL_CASTING_COLOR: u32 = 77;
     /// Nametag always show (Byte - boolean)
     pub const NAMETAG_ALWAYS_SHOW: u32 = 81;
     /// Secondary color (Byte) - used for shulker bullets, tropical fish
@@ -451,7 +451,7 @@ pub mod entity_data_id {
     /// Nearby cured discount (Int) - villager trading discount
     pub const NEARBY_CURED_TRADE_DISCOUNT: u32 = 116;
     /// Nearby cured discount time stamp (Int)
-    pub const NEARBY_CURED_TRADE_DISCOUNT_TIME_STAMP: u32 = 117;
+    pub const NEARBY_CURED_DISCOUNT_TIME_STAMP: u32 = 117;
     /// Custom hitbox override (NBT compound) - overrides the collision box implied by
     /// WIDTH/HEIGHT for entities that need a differently-shaped or offset collision volume.
     /// Used by `WorldBorder`'s invisible collision placeholder
@@ -461,11 +461,11 @@ pub mod entity_data_id {
     /// How frozen an entity looks, 0.0-1.0 (Float)
     pub const FREEZING_EFFECT_STRENGTH: u32 = 120;
     /// Vector3i, where the player died last
-    pub const PLAYER_LAST_DEATH_POS: u32 = 128;
+    pub const PLAYER_LAST_DEATH_POS: u32 = 127;
     /// Int
-    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 129;
+    pub const PLAYER_LAST_DEATH_DIMENSION: u32 = 128;
     /// Byte
-    pub const PLAYER_HAS_DIED: u32 = 130;
+    pub const PLAYER_HAS_DIED: u32 = 129;
     /// Seat third person camera radius (Float) - added in v800
     pub const SEAT_THIRD_PERSON_CAMERA_RADIUS: u32 = 134;
     /// Seat camera relax distance smoothing (Float) - added in v800
@@ -504,7 +504,7 @@ impl EntityDataMap {
     ///
     /// Ported from: `EntityDataTypes.LEASH_HOLDER`
     pub fn set_leash_holder_eid(&mut self, eid: i64) {
-        self.entries.insert(entity_data_id::LEASH_HOLDER_EID, EntityDataValue::Long(eid));
+        self.entries.insert(entity_data_id::LEASH_HOLDER, EntityDataValue::Long(eid));
     }
 
     /// Check if a flag is set
@@ -584,7 +584,7 @@ mod tests {
     #[test]
     fn ids_after_60_are_the_ones_of_current_versions() {
         use entity_data_id::*;
-        assert_eq!([STRENGTH, MAX_STRENGTH, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_COLOR], [75, 76, 74, 77]);
+        assert_eq!([STRENGTH, STRENGTH_MAX, CONTROLLING_RIDER_SEAT_INDEX, EVOKER_SPELL_CASTING_COLOR], [75, 76, 74, 77]);
         assert_eq!([NAMETAG_ALWAYS_SHOW, COLOR_2, SCORE, FLAGS_2], [81, 82, 84, 92]);
         assert_eq!([TRADE_TIER, MAX_TRADE_TIER, TRADE_EXPERIENCE, SKIN_ID, HITBOX], [101, 102, 103, 104, 118]);
     }
