@@ -18,10 +18,11 @@ use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::address::{AddressSource, SourcedAddress};
-use super::identity::{Claims, OperatorIdentity, PlayerIdentity};
+use super::identity::{Claims, OperatorIdentity, TransportIdentityBinding};
 use super::mux::{local_side, UdpMux};
 use super::peer::{Joining, Peer};
 use super::sdp::{endpoint_of, Answer, Offer};
+use super::transport::Link;
 use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
 use crate::network::{Connection, ConnectionError, IpRangeSet};
 
@@ -94,13 +95,16 @@ pub(in crate::network) async fn connect(
     let (route, datagrams) = mux.register(&credentials.ufrag);
     let (accepted, mut connected) = mpsc::channel(1);
     let joining = Joining {
-        player: PlayerIdentity { public_key, name: None },
+        player: None,
+        binding: TransportIdentityBinding::to_player(public_key),
         signaled: SourcedAddress { address: server, source: AddressSource::Signaling, via: None },
         prefer_proxied: false,
         candidates,
         turn_relays: Vec::new(),
+        handshake_timeout: CONNECT_TIMEOUT,
+        ticket: None,
     };
-    let peer = Peer::new(rtc, route, datagrams, local, joining, accepted);
+    let peer = Peer::new(Link { rtc, names: None }, route, datagrams, local, joining, accepted);
     let port = mux.port();
     let dispatch = tokio::spawn(Arc::clone(&mux).dispatch());
     tokio::spawn(async move {
