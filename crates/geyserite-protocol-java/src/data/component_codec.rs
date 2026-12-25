@@ -1869,10 +1869,11 @@ mod tests {
         // Lists in lists without an end
         let nested = [9u8, 0, 0, 0, 1].repeat(100_000);
         assert!(read_nbt(&mut Bytes::from([&[9], nested.as_slice()].concat())).is_err());
-        for array in [7, 9, 11, 12] {
-            let negative = [array, 1, 0xFF, 0xFF, 0xFF, 0xFF];
-            let negative = if array == 9 { &negative[..] } else { &[array, 0xFF, 0xFF, 0xFF, 0xFF] };
-            assert!(read_nbt(&mut Bytes::copy_from_slice(negative)).is_err());
+        for array in [7, 11, 12] {
+            assert!(read_nbt(&mut Bytes::copy_from_slice(&[array, 0xFF, 0xFF, 0xFF, 0xFF])).is_err());
         }
+        // Not for a list, which is empty then
+        let list = read_nbt(&mut Bytes::from_static(&[9, 1, 0xFF, 0xFF, 0xFF, 0xFF])).unwrap();
+        assert_eq!(list, nbtx::Value::List(Vec::new()));
     }
 }
