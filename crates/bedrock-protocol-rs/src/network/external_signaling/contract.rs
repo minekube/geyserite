@@ -14,6 +14,7 @@
 
 use std::time::Duration;
 
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::crypto::{PROTOCOL, SIGNATURE};
@@ -149,6 +150,22 @@ pub struct ListedStatus {
 }
 
 impl ListedStatus {
+    /// Reads what [`Self::to_json`] writes.
+    pub fn read(json: &str) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Snapshot {
+            name: String,
+            level: String,
+            #[serde(default)]
+            max_player_count: u32,
+            #[serde(default)]
+            game_type: u8,
+        }
+        let read: Snapshot = serde_json::from_str(json).map_err(|error| error.to_string())?;
+        Self::new(read.name, read.level, read.max_player_count, read.game_type)
+    }
+
     /// `game_type` is 0 for survival, 1 for creative and 2 for adventure.
     pub fn new(name: String, level: String, max_players: u32, game_type: u8) -> Result<Self, String> {
         let readable = |text: &str| text.chars().count() <= 128 && !text.contains(char::is_control);
@@ -158,7 +175,7 @@ impl ListedStatus {
         Ok(Self { name, level, max_players, game_type })
     }
 
-    pub(super) fn to_json(&self) -> Value {
+    pub fn to_json(&self) -> Value {
         json!({
             "name": self.name,
             "level": self.level,

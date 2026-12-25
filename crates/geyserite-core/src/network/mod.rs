@@ -7,6 +7,8 @@
 //! - `server`: RunningServer - accepts Bedrock connections over NetherNet, and RakNet if configured
 //! - `raknet_server`: the RakNet listener as configured
 //! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
+//! - `external_signaling`: registers this server with the external signaling service, if configured
+//! - `game_outcome_reporter`: tells that service whether its players got into the game
 //! - `nethernet_connection_stats`: how one player's NetherNet connection is doing
 //! - `secret_value`: secrets in the config, given as such or as a file
 //! - `bedrock_ping_handler`: what a client sees of this server before it joins
@@ -30,6 +32,8 @@ mod codec_processor;
 mod connection_handler;
 mod connection_requests;
 pub mod downstream;
+mod external_signaling;
+mod game_outcome_reporter;
 pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
@@ -59,5 +63,6 @@ pub use protocol::{
 };
 pub(crate) use server::RunningServer;
 pub use nethernet_server::NetherNetInfo;
+pub use external_signaling::{ExternalSignaling, Published};
 pub(crate) use bedrock_ping_handler::on_query as server_status;
 pub use upstream::UpstreamSession;

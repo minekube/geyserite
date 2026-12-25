@@ -286,11 +286,13 @@ impl GeyserSession {
             }
 
             if !self.upstream().read().is_closed() {
+                self.upstream().read().sent_away();
                 self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
                 self.upstream().read().close();
             }
             if let Some(geyser) = geyser {
                 geyser.session_manager().remove_session(self);
+                geyser.players_changed();
             }
             // Unless the same player is already back
             let uuid = self.player_entity().base().uuid();

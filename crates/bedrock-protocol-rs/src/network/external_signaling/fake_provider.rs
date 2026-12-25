@@ -77,6 +77,8 @@ pub struct State {
     /// What it says about an operation that is repeated.
     pub about_repeated: Option<Reply>,
 
+    /// How often anything connected to it.
+    pub connections: usize,
     /// Every operation, with whether it came over the live connection.
     pub operations: Vec<(String, bool)>,
     pub heartbeats: Vec<Value>,
@@ -545,6 +547,7 @@ impl FakeProvider {
 async fn serve(listener: TcpListener, state: Arc<Mutex<State>>) {
     let mut connections = JoinSet::new();
     while let Ok((stream, _)) = listener.accept().await {
+        state.lock().unwrap().connections += 1;
         let state = state.clone();
         connections.spawn(async move {
             let service = hyper::service::service_fn(|request| handle(request, state.clone()));

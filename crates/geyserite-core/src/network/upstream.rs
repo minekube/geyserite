@@ -14,6 +14,9 @@ use bedrock_protocol_rs::network::Connection;
 use bytes::Bytes;
 use tokio::sync::mpsc;
 
+use super::game_outcome_reporter::PlayerOutcome;
+use super::protocol::is_supported;
+
 /// How many packets are sent together at most
 const MAX_BATCH_SIZE: usize = 32;
 
@@ -67,6 +70,8 @@ pub struct UpstreamSession {
     post_start_game_packets: Option<Vec<Bytes>>,
     protocol_version: i32,
     closed: Arc<AtomicBool>,
+    /// What to tell the external signaling service about this player, if it sent them
+    outcome: Option<PlayerOutcome>,
 }
 
 impl UpstreamSession {
@@ -84,6 +89,7 @@ impl UpstreamSession {
             post_start_game_packets: Some(Vec::new()),
             protocol_version,
             closed,
+            outcome: None,
         }
     }
 
@@ -99,6 +105,24 @@ impl UpstreamSession {
             None => {
                 self.send(packet);
             }
+        }
+    }
+
+    pub(super) fn set_outcome(&mut self, outcome: PlayerOutcome) {
+        self.outcome = Some(outcome);
+    }
+
+    /// The client is in the game
+    pub fn joined_game(&self) {
+        if let Some(outcome) = &self.outcome {
+            outcome.joined();
+        }
+    }
+
+    /// The client is about to be told that it has to leave
+    pub fn sent_away(&self) {
+        if let Some(outcome) = &self.outcome {
+            outcome.sent_away(is_supported(self.protocol_version));
         }
     }
 
