@@ -184,6 +184,9 @@ pub struct EntityBase {
     /// Whether the entity has been spawned on the Bedrock client
     valid: AtomicBool,
 
+    /// Whether it was spawned and is ticked. Its class decides if that does anything.
+    ticked: AtomicBool,
+
     /// Whether the custom name (or standard type name fallback) should always be visible,
     /// even when the Bedrock player isn't looking directly at the entity.
     ///
@@ -349,6 +352,7 @@ impl EntityBase {
             }),
             on_ground: AtomicBool::new(false),
             valid: AtomicBool::new(false),
+            ticked: AtomicBool::new(false),
             custom_name_visible: AtomicBool::new(false),
             silent: AtomicBool::new(false),
             // Mark flags as dirty since we just set initial values
@@ -415,6 +419,14 @@ impl EntityBase {
 
     pub fn is_valid(&self) -> bool {
         self.valid.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn is_ticked(&self) -> bool {
+        self.ticked.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_ticked(&self, ticked: bool) {
+        self.ticked.store(ticked, Ordering::Release);
     }
 
     pub fn nametag(&self) -> String {
