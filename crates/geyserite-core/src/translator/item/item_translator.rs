@@ -25,7 +25,7 @@ use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::convert_message;
+use crate::translator::text::{convert_message, parse_component};
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
@@ -855,7 +855,9 @@ fn attribute_lore(
     for entry in &modifiers.modifiers {
         let text = match &entry.display {
             AttributeModifierDisplay::Hidden => None,
-            AttributeModifierDisplay::Override(component) => Some(convert_message(component, locale)),
+            AttributeModifierDisplay::Override(component) => {
+                Some(convert_message(&override_line(component).to_string(), locale))
+            }
             AttributeModifierDisplay::Default => attribute_modifier_text(session, entry, locale),
         };
         if let Some(text) = text { by_slot.entry(slot_order(entry.slot)).or_default().push(text); }
@@ -867,6 +869,28 @@ fn attribute_lore(
         result.extend(entries.iter().cloned());
     }
     result
+}
+
+/// A line that replaces the one of an attribute, which is white unless the component says otherwise
+fn override_line(component: &str) -> serde_json::Value {
+    let as_object = |component| match component {
+        serde_json::Value::Object(component) => component,
+        // A text without any style
+        text => serde_json::Map::from_iter([("text".to_string(), text)]),
+    };
+    let mut line = match parse_component(component) {
+        // The style of the first component is the one of all others
+        serde_json::Value::Array(mut components) if !components.is_empty() => {
+            let mut first = as_object(components.remove(0));
+            let extra = first.entry("extra").or_insert_with(|| serde_json::json!([]));
+            extra.as_array_mut().into_iter().for_each(|extra| extra.append(&mut components));
+            first
+        }
+        component => as_object(component),
+    };
+    line.entry("color").or_insert_with(|| "white".into());
+    line.entry("italic").or_insert_with(|| false.into());
+    line.into()
 }
 
 fn slot_order(slot: geyserite_protocol_java::data::EquipmentSlotGroup) -> usize {
@@ -1161,6 +1185,18 @@ impl Default for ItemMappings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_that_replace_an_attribute_are_white() {
+        let line = |component: &str| convert_message(&override_line(component).to_string(), "en_us");
+        assert_eq!(line(r#""Very sharp""#), line(r#"{"text":"Very sharp","color":"white"}"#));
+        assert_eq!(line("Very sharp"), "§r§fVery sharp");
+        assert_eq!(line(r#"{"text":"a","color":"red"}"#), "§r§ca");
+        assert_eq!(line(r#"["a",{"text":"b","color":"red"}]"#), "§r§fa§r§cb");
+        let own_style = override_line(r#"{"text":"a","italic":true}"#);
+        assert_eq!((&own_style["italic"], &own_style["color"]), (&true.into(), &"white".into()));
+        assert_eq!(override_line("a")["italic"], false);
+    }
 
     #[test]
     fn test_air_item() {
