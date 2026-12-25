@@ -10,10 +10,11 @@ use flate2::write::GzEncoder;
 use flate2::Compression;
 
 /// What starts like this is only read by the tests that make the files in `tables/`
-const IN_TABLES: [&str; 3] = [
+const IN_TABLES: [&str; 4] = [
     "bedrock/block_palette.",
     "bedrock/data_driven_blocks.",
     "mappings/blocks.nbt",
+    "mappings/item_data_components.json",
 ];
 
 fn main() -> io::Result<()> {
