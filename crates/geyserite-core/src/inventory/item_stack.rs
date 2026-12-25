@@ -673,7 +673,6 @@ mod tests {
     fn a_default_component_needs_its_entry_on_the_server() {
         use crate::session::cache::registry::JavaRegistryTagCache;
 
-        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
         let registries = JavaRegistryTagCache::default();
         registries.set_for_test(&[("minecraft:trim_material", &[("test:ruby", None)])]);
