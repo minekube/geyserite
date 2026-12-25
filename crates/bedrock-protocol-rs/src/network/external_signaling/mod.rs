@@ -5,6 +5,7 @@
 //! provider answers a player's offer on its own and seals what the host has to know about the
 //! player into the ICE credentials, so the player's first packet is all that arrives here.
 
+mod admission;
 mod connectivity;
 mod contract;
 mod crypto;

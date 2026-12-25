@@ -66,6 +66,11 @@ cipher = "0.4"
 ctr = "0.9"
 sha2 = "0.10"
 
+# External signaling: sealed tokens and the integrity of STUN
+aes-gcm.workspace = true
+hmac = "0.12"
+sha1.workspace = true
+
 # NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
 if-addrs = "=0.15.0"

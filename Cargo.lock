@@ -400,6 +400,7 @@ name = "bedrock-protocol-rs"
 version = "0.1.0"
 dependencies = [
  "aes 0.8.4",
+ "aes-gcm 0.10.3",
  "base64 0.22.1",
  "bedrock-protocol-macros",
  "bimap",
@@ -409,6 +410,7 @@ dependencies = [
  "ctr 0.9.2",
  "derive_more",
  "flate2",
+ "hmac 0.12.1",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -426,6 +428,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha1 0.10.6",
  "sha2 0.10.9",
  "snap",
  "socket2",
