@@ -27,5 +27,7 @@ pub use pending_auth::{AuthenticationTask, PendingMicrosoftAuthentication};
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{EntityRef, GeyserSession};
 #[cfg(test)]
+pub(crate) use session::listener_for_test;
+#[cfg(test)]
 pub(crate) use session::{log_command_delivery, log_sent_chat_message};
 
