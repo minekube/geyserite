@@ -619,7 +619,7 @@ mod tests {
         .unwrap();
 
         let data = registry
-            .entity_identifier_data(include_bytes!("../../../../resources/bedrock/entity_identifiers.dat"))
+            .entity_identifier_data(&crate::resources::read("bedrock/entity_identifiers.dat").unwrap())
             .unwrap();
         let mut input = data.as_slice();
         let root: nbtx::Value = nbtx::from_net_bytes(&mut input).unwrap();

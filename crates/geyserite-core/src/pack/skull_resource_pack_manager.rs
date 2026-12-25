@@ -21,28 +21,19 @@ use crate::skin::provider::request_image;
 const RESOURCE_PACK_VERSION: u64 = 8;
 const MANIFEST: &str = "manifest.json";
 
-macro_rules! resource {
-    ($path:literal) => {
-        include_str!(concat!("../../../../resources/bedrock/skull_resource_pack/", $path))
-    };
-}
-
 /// The files that are the same in every pack
-const BASE_FILES: [(&str, &str); 5] = [
-    ("animations/disable.animation.json", resource!("animations/disable.animation.json")),
-    ("animations/player_skull.animation.json", resource!("animations/player_skull.animation.json")),
-    ("models/blocks/player_skull.geo.json", resource!("models/blocks/player_skull.geo.json")),
-    (
-        "models/blocks/player_skull_hand.geo.json",
-        resource!("models/blocks/player_skull_hand.geo.json"),
-    ),
-    (
-        "models/blocks/player_skull_wall.geo.json",
-        resource!("models/blocks/player_skull_wall.geo.json"),
-    ),
+const BASE_FILES: [&str; 6] = [
+    "animations/disable.animation.json",
+    "animations/player_skull.animation.json",
+    "models/blocks/player_skull.geo.json",
+    "models/blocks/player_skull_hand.geo.json",
+    "models/blocks/player_skull_wall.geo.json",
+    "pack_icon.png",
 ];
-const ICON: &[u8] =
-    include_bytes!("../../../../resources/bedrock/skull_resource_pack/pack_icon.png");
+
+fn resource(path: &str) -> String {
+    crate::resources::text(&format!("bedrock/skull_resource_pack/{path}"))
+}
 
 fn skin_folder(config_folder: &Path) -> PathBuf {
     config_folder.join("cache").join("player_skulls")
@@ -134,23 +125,23 @@ fn write_pack(
         Ok(zip.write_all(content)?)
     };
 
-    for (path, content) in BASE_FILES {
-        add(path.to_string(), content.as_bytes())?;
+    for path in BASE_FILES {
+        let content = crate::resources::read(&format!("bedrock/skull_resource_pack/{path}"));
+        add(path.to_string(), &content.ok_or_else(|| format!("there is no {path}"))?)?;
     }
     let [header, module] = pack_uuids(skulls).map(|uuid| uuid.to_string());
     let manifest =
-        resource!("manifest.json").replace("${uuid1}", &header).replace("${uuid2}", &module);
+        resource("manifest.json").replace("${uuid1}", &header).replace("${uuid2}", &module);
     add(MANIFEST.to_string(), manifest.as_bytes())?;
     let textures: Vec<_> = skulls.iter().map(|skull| texture_entry(&skull.skin_hash)).collect();
     let textures =
-        resource!("textures/terrain_texture.json").replace("${texture_data}", &textures.join(",\n"));
+        resource("textures/terrain_texture.json").replace("${texture_data}", &textures.join(",\n"));
     add("textures/terrain_texture.json".to_string(), textures.as_bytes())?;
-    add("pack_icon.png".to_string(), ICON)?;
 
     // A quarter of the directions a head on the floor can look to, the blocks are rotated for the
     // others
     for (quadrant, rotation) in [("a", "0.0"), ("b", "22.5"), ("c", "45.0"), ("d", "67.5")] {
-        let geometry = resource!("models/blocks/player_skull_floor.geo.json")
+        let geometry = resource("models/blocks/player_skull_floor.geo.json")
             .replace("${quadrant}", quadrant)
             .replace("${y_rotation}", rotation);
         let path = format!("models/blocks/player_skull_floor_{quadrant}.geo.json");
@@ -161,7 +152,7 @@ fn write_pack(
         let texture = truncate_hash(&skull.skin_hash);
         let skin = std::fs::read(skin_file(config_folder, &skull.skin_hash))?;
         add(format!("textures/blocks/{texture}.png"), &skin)?;
-        let attachable = resource!("attachables/template_attachable.json")
+        let attachable = resource("attachables/template_attachable.json")
             .replace("${identifier}", skull.identifier())
             .replace("${texture}", texture);
         add(format!("attachables/{texture}.json"), attachable.as_bytes())?;
@@ -279,7 +270,7 @@ mod tests {
         for quadrant in ["a", "b", "c", "d"] {
             json(&format!("models/blocks/player_skull_floor_{quadrant}.geo.json"));
         }
-        for (path, _) in BASE_FILES {
+        for path in BASE_FILES {
             json(path);
         }
 

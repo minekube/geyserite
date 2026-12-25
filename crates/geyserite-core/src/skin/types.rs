@@ -147,7 +147,7 @@ impl SkinGeometry {
     pub fn skull() -> Self {
         Self::named(
             "geometry.humanoid.customskull",
-            include_str!("../../../../resources/bedrock/skin/geometry.humanoid.customskull.json"),
+            &crate::resources::text("bedrock/skin/geometry.humanoid.customskull.json"),
         )
     }
 
@@ -155,7 +155,7 @@ impl SkinGeometry {
     pub fn wearing_custom_skull() -> Self {
         Self::named(
             "geometry.humanoid.wearingCustomSkull",
-            include_str!("../../../../resources/bedrock/skin/geometry.humanoid.wearingCustomSkull.json"),
+            &crate::resources::text("bedrock/skin/geometry.humanoid.wearingCustomSkull.json"),
         )
     }
 
@@ -163,7 +163,7 @@ impl SkinGeometry {
     pub fn wearing_custom_skull_slim() -> Self {
         Self::named(
             "geometry.humanoid.wearingCustomSkullSlim",
-            include_str!("../../../../resources/bedrock/skin/geometry.humanoid.wearingCustomSkullSlim.json"),
+            &crate::resources::text("bedrock/skin/geometry.humanoid.wearingCustomSkullSlim.json"),
         )
     }
 }

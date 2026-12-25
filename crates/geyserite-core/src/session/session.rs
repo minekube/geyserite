@@ -2142,34 +2142,33 @@ impl GeyserSession {
 
         // Entity properties data extracted from Java Geyser session
         // Format: count (u16LE), then for each entry: length (u16LE) + NBT bytes
-        static ENTITY_PROPERTIES: &[u8] =
-            include_bytes!("../../../../resources/bedrock/entity_properties.dat");
+        let entity_properties = crate::resources::read("bedrock/entity_properties.dat")
+            .expect("the entity properties are part of the program");
 
-        // Parse the embedded data
-        if ENTITY_PROPERTIES.len() < 2 {
+        if entity_properties.len() < 2 {
             tracing::warn!("Entity properties data is too short");
             return;
         }
 
-        let count = u16::from_le_bytes([ENTITY_PROPERTIES[0], ENTITY_PROPERTIES[1]]) as usize;
+        let count = u16::from_le_bytes([entity_properties[0], entity_properties[1]]) as usize;
         let mut offset = 2;
 
         for i in 0..count {
-            if offset + 2 > ENTITY_PROPERTIES.len() {
+            if offset + 2 > entity_properties.len() {
                 tracing::warn!("Unexpected end of entity properties data at entry {}", i);
                 break;
             }
 
-            let len = u16::from_le_bytes([ENTITY_PROPERTIES[offset], ENTITY_PROPERTIES[offset + 1]])
+            let len = u16::from_le_bytes([entity_properties[offset], entity_properties[offset + 1]])
                 as usize;
             offset += 2;
 
-            if offset + len > ENTITY_PROPERTIES.len() {
+            if offset + len > entity_properties.len() {
                 tracing::warn!("Entity property {} data extends past end of file", i);
                 break;
             }
 
-            let nbt_data = ENTITY_PROPERTIES[offset..offset + len].to_vec();
+            let nbt_data = entity_properties[offset..offset + len].to_vec();
             offset += len;
 
             let packet = SyncEntityPropertyPacket::with_data(nbt_data);
@@ -2179,7 +2178,7 @@ impl GeyserSession {
         // Custom definitions and their full property schema are registered in
         // the startup lifecycle before sessions are accepted. Send their NBT
         // definitions after the vanilla resource payload, as Java's
-        // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
+        // `Registries.BEDROCK_entity_properties` iteration does.
         match Geyser::current_entity_definitions()
             .entity_property_data()
         {
@@ -2203,10 +2202,6 @@ impl GeyserSession {
             CreativeContentPacket, ItemComponentPacket,
             ItemDefinition, ItemVersion,
         };
-
-        // Embedded registry data files from resources/bedrock/
-        static ENTITY_IDENTIFIERS: &[u8] =
-            include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
 
         // ItemComponentPacket - all item definitions
         // For v776+, item definitions must be sent via ItemComponentPacket
@@ -2242,11 +2237,13 @@ impl GeyserSession {
         self.send_packet(&BiomeDefinitionListPacket::with_biomes(biomes));
 
         // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
+        let vanilla_identifiers = crate::resources::read("bedrock/entity_identifiers.dat")
+            .expect("the entity identifiers are part of the program");
         let entity_identifier_data = Geyser::current_entity_definitions()
-            .entity_identifier_data(ENTITY_IDENTIFIERS)
+            .entity_identifier_data(&vanilla_identifiers)
             .unwrap_or_else(|error| {
                 tracing::error!(%error, "Failed to serialize custom entity identifiers");
-                ENTITY_IDENTIFIERS.to_vec()
+                vanilla_identifiers.to_vec()
             });
         let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
         self.send_packet(&entity_identifiers);
@@ -4828,21 +4825,19 @@ mod entity_identifiers_tests {
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;
 
-    static ENTITY_IDENTIFIERS: &[u8] =
-        include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
-
     #[test]
     fn test_entity_identifiers_serialization() {
+        let identifiers = crate::resources::read("bedrock/entity_identifiers.dat").unwrap();
         println!(
-            "ENTITY_IDENTIFIERS length: {} bytes",
-            ENTITY_IDENTIFIERS.len()
+            "entity_identifiers.dat has {} bytes",
+            identifiers.len()
         );
         assert!(
-            !ENTITY_IDENTIFIERS.is_empty(),
-            "ENTITY_IDENTIFIERS should not be empty"
+            !identifiers.is_empty(),
+            "entity_identifiers.dat should not be empty"
         );
 
-        let packet = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
+        let packet = AvailableEntityIdentifiersPacket::with_data(identifiers.to_vec());
         println!(
             "Packet identifiers length: {} bytes",
             packet.identifiers.len()
