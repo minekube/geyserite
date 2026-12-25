@@ -453,6 +453,9 @@ fn secrets_in_arguments_are_not_logged() {
         ("java.address", "hidden.example.org"),
         ("motd.primary-motd", "shown"),
     ]));
+    // A log line that another test reaches first, without a subscriber, stays off until the next
+    // subscriber is made: reach them all before making ours
+    loader.load().unwrap();
     let log = files.write("log", "");
     let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
     let config = tracing::subscriber::with_default(subscriber, || loader.load().unwrap());
