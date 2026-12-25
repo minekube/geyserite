@@ -1,0 +1,515 @@
+//! A connection as its user sees it, and the task that runs its session.
+//!
+//! Ported from: org/cloudburstmc/netty/channel/raknet/RakChildChannel.java
+//! Ported from: org/cloudburstmc/netty/channel/TransportDisconnectReason.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOnlineInitialHandler.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/client/RakClientOnlineInitialHandler.java
+//! Ported from: org/cloudburstmc/netty/handler/codec/raknet/common/RakUnhandledMessagesQueue.java
+//! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/main/java/org/cloudburstmc/netty
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
+
+use bytes::{BufMut, Bytes, BytesMut};
+use tokio::net::UdpSocket;
+use tokio::sync::{mpsc, oneshot, watch, Mutex};
+use tokio::time::MissedTickBehavior;
+use tracing::{debug, trace};
+
+use crate::protocol::{id, offline, write_address, Malformed, ReadExt, Reliability, SESSION_TIMEOUT};
+use crate::session::{max_message_size, Priority, Session};
+
+/// Datagrams that wait for the session before more are dropped, as a full socket would.
+pub(crate) const DATAGRAM_QUEUE: usize = 2048;
+/// Messages that wait to be read before the connection is given up.
+const MESSAGE_QUEUE: usize = 8192;
+/// Messages held until the handshake is over.
+const MAX_EARLY_MESSAGES: usize = 128;
+const MAX_EARLY_BYTES: usize = 256 * 1024;
+/// How often a session ticks.
+const TICK: Duration = Duration::from_millis(10);
+/// Addresses of its own that a peer lists in the handshake.
+const INTERNAL_ADDRESSES: usize = 10;
+
+/// Why a connection ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisconnectReason {
+    ClosedByRemotePeer,
+    /// This side is shutting down.
+    ShuttingDown,
+    /// This side ended it.
+    Disconnected,
+    /// The remote stopped answering.
+    TimedOut,
+    ConnectionRequestFailed,
+    /// The server says this address is connected already.
+    AlreadyConnected,
+    /// The server is full.
+    NoFreeIncomingConnections,
+    IncompatibleProtocolVersion,
+    /// The server says this address connected too recently.
+    IpRecentlyConnected,
+    /// The remote sent something invalid.
+    BadPacket,
+    /// More waits to be sent, or to be read, than the connection may hold.
+    QueueTooLong,
+    /// The remote sent more split messages than could be reassembled.
+    SplitQueueTooLong,
+    /// The remote sent more messages out of order than could be held.
+    OrderingQueueTooLong,
+    /// The remote can no longer be reached.
+    ConnectionLost,
+    /// The transport itself broke, such as its encryption.
+    TransportFailed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SendError {
+    #[error("the connection is closed")]
+    Closed,
+    #[error("a message of {size} bytes is over the limit of {max}")]
+    TooLarge { size: usize, max: usize },
+    #[error("a message cannot be empty or start with 0xc0")]
+    Invalid,
+}
+
+/// Milliseconds on a clock that never jumps.
+pub(crate) fn now() -> i64 {
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    START.elapsed().as_millis() as i64
+}
+
+enum Command {
+    Send { message: Bytes, reliability: Reliability },
+    Disconnect,
+}
+
+/// Dropping it disconnects.
+pub struct Connection {
+    remote: SocketAddr,
+    proxy: Option<SocketAddr>,
+    max_message_size: usize,
+    commands: mpsc::UnboundedSender<Command>,
+    messages: Mutex<mpsc::Receiver<Bytes>>,
+    closed: watch::Receiver<Option<DisconnectReason>>,
+    ping: Arc<AtomicI64>,
+}
+
+impl Connection {
+    /// A connection that skips the handshake, on a socket of its own.
+    pub fn established(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16) -> Self {
+        let (connection, runner) = client(socket, remote, mtu, Phase::Active);
+        tokio::spawn(runner.run());
+        connection
+    }
+
+    /// The address of the client, also if a proxy forwards it.
+    pub fn remote(&self) -> SocketAddr {
+        self.remote
+    }
+
+    /// The proxy that forwards this connection.
+    pub fn proxy(&self) -> Option<SocketAddr> {
+        self.proxy
+    }
+
+    /// Queues a message, to be sent within 10 ms unless the connection is congested.
+    pub fn send(&self, message: Bytes, reliability: Reliability) -> Result<(), SendError> {
+        if self.is_closed() {
+            return Err(SendError::Closed);
+        }
+        // The session would refuse these too, but could not tell anymore
+        if matches!(message.first(), None | Some(0xc0)) {
+            return Err(SendError::Invalid);
+        }
+        if message.len() > self.max_message_size {
+            return Err(SendError::TooLarge { size: message.len(), max: self.max_message_size });
+        }
+        self.commands.send(Command::Send { message, reliability }).map_err(|_| SendError::Closed)
+    }
+
+    /// The next message, or `None` once the connection is closed and everything was read.
+    pub async fn recv(&self) -> Option<Bytes> {
+        self.messages.lock().await.recv().await
+    }
+
+    /// Tells the peer, and waits until the connection is closed.
+    pub async fn close(&self) {
+        // Fails if it is closed already
+        let _ = self.commands.send(Command::Disconnect);
+        self.wait_closed().await;
+    }
+
+    /// Waits until the connection has ended, and says why.
+    pub async fn wait_closed(&self) -> DisconnectReason {
+        let reason = self.closed.clone().wait_for(Option::is_some).await.map_or(None, |reason| *reason);
+        // Without a last word its task was dropped with the runtime
+        reason.unwrap_or(DisconnectReason::ShuttingDown)
+    }
+
+    /// Why the connection ended, if it has.
+    pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
+        *self.closed.borrow()
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.disconnect_reason().is_some()
+    }
+
+    /// Whether it is closed and nothing is left to read.
+    pub fn is_exhausted(&self) -> bool {
+        self.is_closed() && self.messages.try_lock().is_ok_and(|messages| messages.is_empty())
+    }
+
+    /// The largest message [`Self::send`] takes.
+    pub fn max_message_size(&self) -> usize {
+        self.max_message_size
+    }
+
+    /// Round trip time, zero while unknown.
+    pub fn ping(&self) -> Duration {
+        Duration::from_millis(self.ping.load(Ordering::Relaxed).max(0) as u64)
+    }
+}
+
+/// What a connection is still waiting for.
+pub(crate) enum Phase {
+    /// A server waits for the client to confirm the connection, and holds back what comes before.
+    ServerHandshake {
+        guid: u64,
+        since: i64,
+        early: Vec<Bytes>,
+        /// Handed over once the client is in
+        accept: Option<(Connection, mpsc::Sender<Connection>)>,
+    },
+    /// A client waits for the server to accept its request.
+    ClientHandshake { guid: u64, done: Option<oneshot::Sender<()>> },
+    Active,
+}
+
+/// Runs one session until it ends.
+pub(crate) struct Runner {
+    // Dropped in this order: the socket is free once the end is known, and readers know why it ended
+    socket: Arc<UdpSocket>,
+    end: End,
+    session: Session,
+    phase: Phase,
+    /// Where datagrams go: the client, or the proxy in front of it.
+    peer: SocketAddr,
+    remote: SocketAddr,
+    datagrams: Datagrams,
+    commands: mpsc::UnboundedReceiver<Command>,
+    messages: mpsc::Sender<Bytes>,
+    ping: Arc<AtomicI64>,
+}
+
+/// Where the datagrams of the peer come from.
+enum Datagrams {
+    /// From the listener, that shares its socket
+    Forwarded(mpsc::Receiver<Bytes>),
+    /// From a socket of its own
+    Own(Box<[u8; 2048]>),
+}
+
+/// Reports the end of a connection, also if its task is aborted.
+struct End {
+    reason: Option<DisconnectReason>,
+    closed: watch::Sender<Option<DisconnectReason>>,
+    on_end: Option<Box<dyn FnOnce() + Send>>,
+}
+
+impl Drop for End {
+    fn drop(&mut self) {
+        self.closed.send_replace(Some(self.reason.unwrap_or(DisconnectReason::Disconnected)));
+        if let Some(on_end) = self.on_end.take() {
+            on_end();
+        }
+    }
+}
+
+/// The parts of a connection that both sides share.
+struct Parts {
+    connection: Connection,
+    commands: mpsc::UnboundedReceiver<Command>,
+    messages: mpsc::Sender<Bytes>,
+    closed: watch::Sender<Option<DisconnectReason>>,
+}
+
+fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
+    let (command_sender, commands) = mpsc::unbounded_channel();
+    let (messages, message_receiver) = mpsc::channel(MESSAGE_QUEUE);
+    let (closed, closed_receiver) = watch::channel(None);
+    let connection = Connection {
+        remote,
+        proxy,
+        max_message_size: max_message_size(mtu, remote.ip()),
+        commands: command_sender,
+        messages: Mutex::new(message_receiver),
+        closed: closed_receiver,
+        ping: Arc::default(),
+    };
+    Parts { connection, commands, messages, closed }
+}
+
+/// What a listener knows about a client whose session starts.
+pub(crate) struct Accepted {
+    pub socket: Arc<UdpSocket>,
+    pub peer: SocketAddr,
+    pub remote: SocketAddr,
+    pub proxied: bool,
+    pub mtu: u16,
+    pub guid: u64,
+    pub datagrams: mpsc::Receiver<Bytes>,
+    pub accept: mpsc::Sender<Connection>,
+    pub on_end: Box<dyn FnOnce() + Send>,
+}
+
+pub(crate) fn server(accepted: Accepted) -> Runner {
+    let Accepted { socket, peer, remote, proxied, mtu, guid, datagrams, accept, on_end } = accepted;
+    let Parts { connection, commands, messages, closed } = parts(remote, proxied.then_some(peer), mtu);
+    let now = now();
+    Runner {
+        session: Session::new(mtu, remote.ip(), now),
+        socket,
+        peer,
+        remote,
+        datagrams: Datagrams::Forwarded(datagrams),
+        commands,
+        messages,
+        ping: connection.ping.clone(),
+        end: End { reason: None, closed, on_end: Some(on_end) },
+        phase: Phase::ServerHandshake { guid, since: now, early: Vec::new(), accept: Some((connection, accept)) },
+    }
+}
+
+pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase: Phase) -> (Connection, Runner) {
+    let Parts { connection, commands, messages, closed } = parts(remote, None, mtu);
+    let runner = Runner {
+        session: Session::new(mtu, remote.ip(), now()),
+        phase,
+        socket,
+        peer: remote,
+        remote,
+        datagrams: Datagrams::Own(Box::new([0; 2048])),
+        commands,
+        messages,
+        ping: connection.ping.clone(),
+        end: End { reason: None, closed, on_end: None },
+    };
+    (connection, runner)
+}
+
+impl Runner {
+    pub async fn run(mut self) {
+        if let Phase::ClientHandshake { guid, .. } = self.phase {
+            let now = now();
+            let mut request = BytesMut::with_capacity(18);
+            request.put_u8(id::CONNECTION_REQUEST);
+            request.put_u64(guid);
+            request.put_i64(now);
+            request.put_u8(0); // Security
+            self.session.send_own(now, request, Reliability::ReliableOrdered);
+            self.transmit().await;
+        }
+
+        let mut tick = tokio::time::interval(TICK);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        while self.session.closed().is_none() {
+            tokio::select! {
+                datagram = self.datagrams.next(&self.socket, self.peer) => match datagram {
+                    Some(datagram) => {
+                        if let Err(error) = self.session.receive(now(), datagram) {
+                            debug!("Closing a RakNet connection that sent something broken: {error}");
+                        }
+                        self.handle_messages();
+                    }
+                    None => self.session.disconnect(now(), DisconnectReason::ShuttingDown),
+                },
+                command = self.commands.recv() => match command {
+                    Some(Command::Send { message, reliability }) => {
+                        if let Err(error) = self.session.send(now(), message, reliability, Priority::Normal) {
+                            debug!("Could not send a RakNet message: {error}");
+                        }
+                    }
+                    Some(Command::Disconnect) | None => {
+                        // What was queued before goes out first, as it may say why
+                        self.session.tick(now());
+                        self.session.disconnect(now(), DisconnectReason::Disconnected);
+                    }
+                },
+                _ = tick.tick() => {
+                    let now = now();
+                    self.check_handshake(now);
+                    self.session.tick(now);
+                    self.ping.store(self.session.ping(), Ordering::Relaxed);
+                }
+            }
+            self.transmit().await;
+        }
+        self.end.reason = self.session.closed();
+        trace!("RakNet session closed: {:?}", self.end.reason);
+    }
+
+    async fn transmit(&mut self) {
+        while let Some(datagram) = self.session.poll_transmit() {
+            // Like any other loss, the session makes up for it
+            if let Err(error) = self.socket.send_to(&datagram, self.peer).await {
+                trace!("Could not send a RakNet datagram: {error}");
+            }
+        }
+    }
+
+    fn check_handshake(&mut self, now: i64) {
+        if let Phase::ServerHandshake { since, .. } = self.phase {
+            if now - since >= SESSION_TIMEOUT.as_millis() as i64 {
+                self.session.disconnect(now, DisconnectReason::TimedOut);
+            }
+        }
+    }
+
+    fn handle_messages(&mut self) {
+        while let Some(message) = self.session.poll_message() {
+            if self.session.closed().is_some() && !matches!(self.phase, Phase::Active) {
+                return;
+            }
+            let result = match &mut self.phase {
+                Phase::Active => self.deliver(message),
+                Phase::ServerHandshake { .. } => self.server_handshake(message),
+                Phase::ClientHandshake { .. } => self.client_handshake(message),
+            };
+            if let Err(error) = result {
+                debug!("Closing a RakNet connection that broke its handshake: {error}");
+                self.session.disconnect(now(), DisconnectReason::BadPacket);
+            }
+        }
+    }
+
+    fn deliver(&mut self, message: Bytes) -> Result<(), Malformed> {
+        // Fails without a reader too, but then the connection was dropped, which ends it as well
+        if let Err(mpsc::error::TrySendError::Full(_)) = self.messages.try_send(message) {
+            self.session.disconnect(now(), DisconnectReason::QueueTooLong);
+        }
+        Ok(())
+    }
+
+    fn server_handshake(&mut self, mut message: Bytes) -> Result<(), Malformed> {
+        let Phase::ServerHandshake { guid, early, accept, .. } = &mut self.phase else {
+            return self.deliver(message);
+        };
+        match message[0] {
+            id::CONNECTION_REQUEST => {
+                message.u8()?;
+                let requested = message.u64()?;
+                let time = message.u64()?;
+                let security = message.u8()? != 0;
+                let now = now();
+                if requested != *guid || security {
+                    let mut refusal = offline(id::CONNECTION_REQUEST_FAILED);
+                    refusal.put_u64(*guid);
+                    self.session.refuse(refusal.freeze(), DisconnectReason::ConnectionRequestFailed);
+                    return Ok(());
+                }
+                let mut reply = BytesMut::with_capacity(400);
+                reply.put_u8(id::CONNECTION_REQUEST_ACCEPTED);
+                write_address(&mut reply, self.remote);
+                reply.put_u16(0); // System index
+                for address in local_addresses(self.remote.ip()) {
+                    write_address(&mut reply, address);
+                }
+                reply.put_u64(time);
+                reply.put_i64(now);
+                self.session.send_own(now, reply, Reliability::Unreliable);
+            }
+            id::NEW_INCOMING_CONNECTION => {
+                let early = std::mem::take(early);
+                let accept = accept.take();
+                self.phase = Phase::Active;
+                for message in early {
+                    self.deliver(message)?;
+                }
+                if let Some((connection, accept)) = accept {
+                    // Refused if nobody accepts connections anymore, or not fast enough. Dropping it ends it.
+                    if accept.try_send(connection).is_err() {
+                        self.session.disconnect(now(), DisconnectReason::NoFreeIncomingConnections);
+                    }
+                }
+            }
+            _ => {
+                let bytes: usize = early.iter().map(Bytes::len).sum();
+                if early.len() >= MAX_EARLY_MESSAGES || bytes + message.len() > MAX_EARLY_BYTES {
+                    self.session.disconnect(now(), DisconnectReason::QueueTooLong);
+                } else {
+                    early.push(message);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn client_handshake(&mut self, mut message: Bytes) -> Result<(), Malformed> {
+        let Phase::ClientHandshake { done, .. } = &mut self.phase else {
+            return self.deliver(message);
+        };
+        match message[0] {
+            id::CONNECTION_REQUEST_ACCEPTED => {
+                message.u8()?;
+                message.address()?; // Of this client
+                message.u16()?; // System index
+                while message.len() >= 7 + 16 {
+                    message.address()?;
+                }
+                let time = message.u64()?;
+                let now = now();
+                let mut reply = BytesMut::with_capacity(128);
+                reply.put_u8(id::NEW_INCOMING_CONNECTION);
+                write_address(&mut reply, self.remote);
+                for _ in 0..INTERNAL_ADDRESSES {
+                    write_address(&mut reply, SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0)));
+                }
+                reply.put_u64(time);
+                reply.put_i64(now);
+                self.session.send_own(now, reply, Reliability::ReliableOrdered);
+                if let Some(done) = done.take() {
+                    // Without a receiver the connection was dropped, which ends it as well
+                    let _ = done.send(());
+                }
+                self.phase = Phase::Active;
+                Ok(())
+            }
+            _ => self.deliver(message),
+        }
+    }
+}
+
+impl Datagrams {
+    async fn next(&mut self, socket: &UdpSocket, peer: SocketAddr) -> Option<Bytes> {
+        match self {
+            Self::Forwarded(datagrams) => datagrams.recv().await,
+            Self::Own(buffer) => loop {
+                match socket.recv_from(&mut buffer[..]).await {
+                    Ok((length, from)) if from == peer && length > 0 => {
+                        return Some(Bytes::copy_from_slice(&buffer[..length]));
+                    }
+                    Ok(_) => {}
+                    // Some systems report here that the peer could not be reached. The timeout decides.
+                    Err(error) => {
+                        trace!("Could not receive a RakNet datagram: {error}");
+                        tokio::time::sleep(TICK).await;
+                    }
+                }
+            },
+        }
+    }
+}
+
+fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
+    let (loopback, unspecified): (IpAddr, IpAddr) = match remote {
+        IpAddr::V4(_) => (Ipv4Addr::LOCALHOST.into(), Ipv4Addr::UNSPECIFIED.into()),
+        IpAddr::V6(_) => (Ipv6Addr::LOCALHOST.into(), Ipv6Addr::UNSPECIFIED.into()),
+    };
+    let mut addresses = [SocketAddr::from((unspecified, 0)); INTERNAL_ADDRESSES];
+    addresses[0] = SocketAddr::from((loopback, 0));
+    addresses
+}

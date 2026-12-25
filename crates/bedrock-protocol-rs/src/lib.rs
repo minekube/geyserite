@@ -39,7 +39,7 @@ pub use codec::{
     PacketDefinition, PacketRecipient,
 };
 pub use packet::{BedrockPacket, VersionedPacket};
-pub use network::{Connection, Listener, ConnectionError, PacketCodec, Gamemode, Motd};
+pub use network::{Connection, Listener, ConnectionError, PacketCodec};
 
 // Re-export the derive macro
 pub use bedrock_protocol_macros::BedrockPacket as DeriveBedrockPacket;

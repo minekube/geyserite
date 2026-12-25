@@ -3,15 +3,6 @@
 //! Uses rak-rs Client to handle RakNet connection and pump raw captured bytes.
 //! This is a thin wrapper that handles the RakNet layer so we can replay
 //! captured packet bytes directly.
-//!
-//! ## Known Issue
-//!
-//! Currently, rak-rs client cannot connect to rak-rs server due to MTU discovery
-//! failing during the handshake phase. Ping works, but connection doesn't.
-//! Real Bedrock clients (iOS, Android, Windows) work fine.
-//!
-//! Until this is resolved, automated E2E tests require manual client connection
-//! or a lower-level UDP capture/replay approach.
 
 use crate::capture::CaptureEntry;
 use crate::error::{HarnessError, HarnessResult};
@@ -24,7 +15,7 @@ use flate2::write::DeflateEncoder;
 use flate2::Compression;
 use std::io::Write;
 use geyserite_debug::{Direction, Protocol};
-use rak_rs::client::Client;
+use rak_rs::{Client, Connection, Reliability};
 use std::io::Read;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -37,10 +28,6 @@ pub struct MockBedrockConfig {
     pub connect_timeout: Duration,
     /// Timeout for packet receive operations
     pub receive_timeout: Duration,
-    /// RakNet protocol version (11 for MCPE)
-    pub raknet_version: u8,
-    /// Maximum Transmission Unit
-    pub mtu: u16,
 }
 
 impl Default for MockBedrockConfig {
@@ -48,8 +35,6 @@ impl Default for MockBedrockConfig {
         Self {
             connect_timeout: Duration::from_secs(30),
             receive_timeout: Duration::from_secs(5),
-            raknet_version: 11, // Standard MCPE RakNet version
-            mtu: 1492, // Use larger MTU to reduce fragmentation
         }
     }
 }
@@ -58,12 +43,10 @@ impl Default for MockBedrockConfig {
 pub struct MockBedrockClient {
     /// Configuration
     config: MockBedrockConfig,
-    /// The rak-rs client
-    client: Client,
+    /// The RakNet connection, once connected
+    connection: Option<Connection>,
     /// Connected server address
     server_addr: SocketAddr,
-    /// Whether we're connected
-    connected: bool,
     /// Packets received during the session
     received_packets: Vec<CaptureEntry>,
     /// Monotonic timestamp counter for capture entries
@@ -77,13 +60,10 @@ pub struct MockBedrockClient {
 impl MockBedrockClient {
     /// Create a new mock Bedrock client
     pub fn new(server_addr: SocketAddr, config: MockBedrockConfig) -> Self {
-        let client = Client::new(config.raknet_version, config.mtu);
-
         Self {
             config,
-            client,
+            connection: None,
             server_addr,
-            connected: false,
             received_packets: Vec::new(),
             timestamp_counter: 0,
             compression_enabled: false,
@@ -95,16 +75,12 @@ impl MockBedrockClient {
     ///
     /// This performs the full RakNet handshake automatically.
     pub async fn connect(&mut self) -> HarnessResult<()> {
-        let addr_str = self.server_addr.to_string();
-
-        timeout(self.config.connect_timeout, self.client.connect(addr_str))
+        let client = Client { connect_timeout: self.config.connect_timeout, ..Client::default() };
+        let connection = client
+            .connect(self.server_addr)
             .await
-            .map_err(|_| HarnessError::Timeout {
-                operation: "RakNet connect".to_string(),
-            })?
-            .map_err(|e| HarnessError::ConnectionFailed(format!("RakNet connect failed: {:?}", e)))?;
-
-        self.connected = true;
+            .map_err(|error| HarnessError::ConnectionFailed(format!("RakNet connect failed: {error}")))?;
+        self.connection = Some(connection);
         tracing::info!("Mock Bedrock client connected to {}", self.server_addr);
         Ok(())
     }
@@ -120,11 +96,7 @@ impl MockBedrockClient {
     /// The `data` parameter should be the raw packet content: [packet_id varint][payload]
     /// This function handles wrapping it in the proper format.
     pub async fn send_packet(&mut self, data: &[u8]) -> HarnessResult<()> {
-        if !self.connected {
-            return Err(HarnessError::ConnectionFailed(
-                "Not connected".to_string(),
-            ));
-        }
+        let connection = connected(&self.connection)?;
 
         // Build the batch (without compression header):
         // [varint packet_len][packet_data]
@@ -155,22 +127,9 @@ impl MockBedrockClient {
             packet.extend_from_slice(&batch_raw);
         }
 
-        // Send with immediate delivery on channel 0 (default game channel)
-        // Use ReliableOrdered to ensure delivery
-        use rak_rs::protocol::reliability::Reliability;
-        match self.client
-            .send_immediate(&packet, Reliability::ReliableOrd, 0)
-            .await
-        {
-            Ok(()) => {
-                // Flush acknowledgements to ensure packet is delivered
-                self.client.flush_ack().await;
-                Ok(())
-            }
-            Err(e) => {
-                Err(HarnessError::ConnectionFailed(format!("Failed to send packet: {:?}", e)))
-            }
-        }
+        connection
+            .send(packet.into(), Reliability::ReliableOrdered)
+            .map_err(|error| HarnessError::ConnectionFailed(format!("Failed to send packet: {error}")))
     }
 
     /// Enable compression (call after receiving NetworkSettings)
@@ -277,47 +236,25 @@ impl MockBedrockClient {
     /// After NetworkSettings (with compression header):
     /// - [compression header byte][compressed/uncompressed batch]
     pub async fn receive_packet(&mut self) -> HarnessResult<CaptureEntry> {
-        if !self.connected {
-            return Err(HarnessError::ConnectionFailed(
-                "Not connected".to_string(),
-            ));
-        }
-
         // Return buffered packet if available
         if let Some((packet_id, packet_data)) = self.pending_packets.pop_front() {
             return Ok(self.make_entry(packet_id, packet_data));
         }
 
-        // Receive a new frame from RakNet
-        let data = loop {
-            let recv_data = timeout(self.config.receive_timeout, self.client.recv())
-                .await
-                .map_err(|_| HarnessError::Timeout {
-                    operation: "receive_packet".to_string(),
-                })?
-                .map_err(|e| HarnessError::ConnectionFailed(format!("Recv failed: {:?}", e)))?;
-
-            if recv_data.is_empty() {
-                continue;
-            }
-
-            let first_byte = recv_data[0];
-
-            // Skip RakNet control packets
-            if first_byte <= 0x1F || (first_byte >= 0x80 && first_byte <= 0x8F) || first_byte == 0xA0 || first_byte == 0xC0 {
-                continue;
-            }
-
-            // 0xFE = Game packet wrapper - strip prefix
-            if first_byte == 0xFE {
-                break recv_data[1..].to_vec();
-            }
-
-            break recv_data;
-        };
+        let connection = connected(&self.connection)?;
+        let batch = timeout(self.config.receive_timeout, connection.recv())
+            .await
+            .map_err(|_| HarnessError::Timeout {
+                operation: "receive_packet".to_string(),
+            })?
+            .ok_or_else(|| {
+                let reason = connection.disconnect_reason();
+                HarnessError::ConnectionFailed(format!("The connection ended: {reason:?}"))
+            })?;
+        let data = without_wrapper(&batch);
 
         // Parse ALL packets from the batch
-        let mut packets = parse_game_packet_batch(&data)?;
+        let mut packets = parse_game_packet_batch(data)?;
 
         // Return first packet, buffer the rest
         let (packet_id, packet_data) = packets.remove(0);
@@ -353,40 +290,12 @@ impl MockBedrockClient {
             return Some(self.make_entry(packet_id, packet_data));
         }
 
-        match timeout(Duration::from_millis(10), self.client.recv()).await {
-            Ok(Ok(recv_data)) => {
-                if recv_data.is_empty() {
-                    return None;
-                }
-
-                let first_byte = recv_data[0];
-
-                if first_byte <= 0x1F || (first_byte >= 0x80 && first_byte <= 0x8F) || first_byte == 0xA0 || first_byte == 0xC0 {
-                    return None;
-                }
-
-                let data = if first_byte == 0xFE {
-                    recv_data[1..].to_vec()
-                } else {
-                    recv_data
-                };
-
-                match parse_game_packet_batch(&data) {
-                    Ok(mut packets) => {
-                        if packets.is_empty() {
-                            return None;
-                        }
-                        let (packet_id, packet_data) = packets.remove(0);
-                        for p in packets {
-                            self.pending_packets.push_back(p);
-                        }
-                        Some(self.make_entry(packet_id, packet_data))
-                    }
-                    Err(_e) => None,
-                }
-            }
-            _ => None,
-        }
+        let connection = self.connection.as_ref()?;
+        let batch = timeout(Duration::from_millis(10), connection.recv()).await.ok()??;
+        let mut packets = parse_game_packet_batch(without_wrapper(&batch)).ok()?.into_iter();
+        let (packet_id, packet_data) = packets.next()?;
+        self.pending_packets.extend(packets);
+        Some(self.make_entry(packet_id, packet_data))
     }
 
     /// Drain all received packets
@@ -401,17 +310,25 @@ impl MockBedrockClient {
 
     /// Check if connected
     pub fn is_connected(&self) -> bool {
-        self.connected
+        self.connection.is_some()
     }
 
     /// Disconnect from the server
     pub async fn disconnect(&mut self) {
-        if self.connected {
-            self.client.close().await;
-            self.connected = false;
+        if let Some(connection) = self.connection.take() {
+            connection.close().await;
             tracing::info!("Mock Bedrock client disconnected");
         }
     }
+}
+
+fn connected(connection: &Option<Connection>) -> HarnessResult<&Connection> {
+    connection.as_ref().ok_or_else(|| HarnessError::ConnectionFailed("Not connected".to_string()))
+}
+
+/// The batch without the 0xFE that marks game packets in RakNet.
+fn without_wrapper(message: &[u8]) -> &[u8] {
+    message.strip_prefix(&[0xFE]).unwrap_or(message)
 }
 
 /// Read a varint from bytes, returns (value, bytes_consumed)
