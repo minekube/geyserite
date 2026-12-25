@@ -68,6 +68,9 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
     }
 }
 
+/// The most sections that a chunk has in Java, where a dimension is at most 4064 blocks high
+const MAX_CHUNK_SIZE: usize = 4064 >> 4;
+
 /// Stores a chunk in the cache and builds the packet with it
 fn translate_chunk(
     session: &GeyserSession,
@@ -86,6 +89,8 @@ fn translate_chunk(
     let biomes = registries.registry(JavaRegistries::BIOME);
     let biome_registry_size = biomes.len();
 
+    // The server may have claimed any height
+    let chunk_size = chunk_size.min(MAX_CHUNK_SIZE);
     let mut java_blocks = Vec::with_capacity(chunk_size);
     let mut java_biomes = Vec::with_capacity(chunk_size);
     // Sections outside the bounds accepted by the Bedrock client are left out
@@ -413,6 +418,21 @@ mod tests {
         packet.chunk_data.pop();
         assert!(translate_chunk(&session, &BlockMappings::default(), packet).is_err());
         assert!(session.chunk_cache().read().chunk_section(2, 4, -3).is_none());
+    }
+
+    #[tokio::test]
+    async fn a_height_that_no_chunk_has_needs_no_memory() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        // Shifted these are -1 and 134217727 sections
+        for height in [-16, 2147483632] {
+            session.chunk_cache().write().set_height_y(height);
+            JavaLevelChunkWithLightTranslator.translate(&session, chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]));
+            assert!(session.take_sent::<LevelChunkPacket>().is_empty());
+        }
+        session.chunk_cache().write().set_height_y(384);
+        JavaLevelChunkWithLightTranslator.translate(&session, chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]));
+        assert_eq!(session.take_sent::<LevelChunkPacket>().len(), 1);
     }
 
     #[tokio::test]
