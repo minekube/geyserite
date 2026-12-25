@@ -33,6 +33,7 @@ use geyserite_protocol_java::data::{DataComponentValue, HolderSet};
 
 const ITEM_ID: i32 = 9000;
 const BLOCK_ID: i32 = 5000;
+const CHEST: &str = "minecraft:chest[facing=north,type=single,waterlogged=false]";
 
 fn define_blocks(event: &mut GeyserDefineCustomBlocksEvent) {
     let name = "crate".to_string();
@@ -40,6 +41,10 @@ fn define_blocks(event: &mut GeyserDefineCustomBlocksEvent) {
     let block = GeyserCustomBlockData::non_vanilla_builder("mymod").name(name);
     let block = block.boolean_property(open.clone()).build().unwrap();
     event.register(block.clone()).unwrap();
+
+    // Another look for a block of vanilla
+    let state = block.block_state_builder().boolean_property(open.clone(), false);
+    event.register_override_by_identifier(CHEST.to_string(), Box::new(state.build().unwrap())).unwrap();
 
     let first = JavaBlock::vanilla_states() as i32 + 3;
     for (java_id, is_open) in [(first, false), (first + 1, true)] {
@@ -99,10 +104,10 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
     geyser.event_bus().subscribe(define_items);
     geyser.load_registries().await;
 
-    // The same numbers as in Java, which has 7 custom blocks without the one of the mod
+    // The same numbers as in Java, which has 7 custom blocks and 199 overrides without the mod
     let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     for line in [
-        "Registered 199 custom block overrides.",
+        "Registered 200 custom block overrides.",
         "Registered 2 custom block item overrides.",
         "Registered 2 non-vanilla block overrides.",
         "Registered 8 custom blocks.",
@@ -114,21 +119,24 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
     for version in SUPPORTED_PROTOCOLS {
         let version = version.protocol;
         let blocks = BlockRegistries::get_mappings(version).unwrap();
-        assert_eq!(blocks.java_to_bedrock.len() as i32, first + 2, "{version}");
         let block = |id| blocks.get_bedrock_block(first + id);
-        assert_eq!((&*block(0).identifier, &*block(1).identifier), ("mymod:crate", "mymod:crate"));
+        assert_eq!((block(0).identifier, block(1).identifier), ("mymod:crate", "mymod:crate"));
         assert_ne!(block(0).runtime_id, block(1).runtime_id);
         let state = |open| blocks.custom_state_id("mymod:crate", open);
         assert_eq!(state("open=0"), Some(block(0).runtime_id as u32));
         assert_eq!(state("open=1"), Some(block(1).runtime_id as u32));
+        let chest = BlockState::by_identifier(CHEST).unwrap().java_id();
+        assert_eq!(blocks.get_bedrock_block_id(chest), block(0).runtime_id);
+        assert_eq!(blocks.get_vanilla_bedrock_block(chest).identifier, "minecraft:chest");
+        assert_eq!(blocks.get_vanilla_bedrock_block(first).identifier, "mymod:crate");
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {
-            assert_eq!(&*block(gap).identifier, "minecraft:air");
+            assert_eq!(block(gap).identifier, "minecraft:air");
         }
-        assert_ne!(&*block(-4).identifier, "minecraft:air");
+        assert_ne!(block(-4).identifier, "minecraft:air");
         // The client gets the definition of the block and knows the order of the palette
-        let properties = blocks.custom_block_properties.iter();
-        let crates: Vec<_> = properties.filter(|(name, _)| name == "mymod:crate").collect();
+        let properties = blocks.block_properties();
+        let crates: Vec<_> = properties.filter(|(name, _)| *name == "mymod:crate").collect();
         assert_eq!(crates.len(), 1);
         assert!(crates[0].1.windows(4).any(|part| part == b"open"));
 

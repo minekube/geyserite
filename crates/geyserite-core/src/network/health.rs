@@ -1,4 +1,6 @@
 //! Asks the Geyserite that runs on this machine whether it takes players, as containers want to know.
+//!
+//! No Java counterpart: Geyser has no such command.
 
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};

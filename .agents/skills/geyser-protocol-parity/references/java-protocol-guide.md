@@ -196,6 +196,4 @@ Where Data Length = 0 means uncompressed, > 0 means original size before compres
 └── packet/ingame/serverbound/     # Serverbound packets
 ```
 
-**Protocol documentation:**
-- https://wiki.vg/Protocol
-- https://github.com/GeyserMC/MCProtocolLib
+MCProtocolLib is on GitHub: https://github.com/GeyserMC/MCProtocolLib

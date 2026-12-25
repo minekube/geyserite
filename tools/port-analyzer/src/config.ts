@@ -72,8 +72,12 @@ export const STUB_RETURN_PATTERNS: StubReturnPattern[] = [
 /** A function that only panics */
 export const PANIC_BODY = /^(?:panic|unimplemented|todo)!\s*\([\s\S]*\)$/;
 
-/** Comments that say what Java does there, or why there is nothing of Java */
-export const EXPLAINED_BY_JAVA = /\bJava\b|\bNo Java counterpart\b/;
+/** A function that somebody still has to write, whatever its comments say */
+export const UNFINISHED_BODY = /^(?:unimplemented|todo)!/;
+
+/** Comments that say what Java does there, or why there is nothing of Java. "The Java inventory" says neither. */
+export const EXPLAINED_BY_JAVA =
+  /\bJava\b(?!\s+(?:block|chunk|client|edition|entity|id|inventory|item|packet|player|protocol|server|slot|version|window)s?\b)/;
 
 // =============================================================================
 // Scope

@@ -11,12 +11,16 @@ describe("checkForPortedHeader", () => {
     expect(check("//! No Java counterpart: Java gets this from Netty.")).toBeNull();
     expect(check("//! No Java counterpart:\nuse a;")).not.toBeNull();
     expect(check("//! Does something")).not.toBeNull();
-    expect(check("\n".repeat(40) + "//! Ported from: org/A.java")).not.toBeNull();
+    expect(check("struct A;\n" + "\n".repeat(40) + "/// Ported from: org/B.java\nstruct B;")).toBeNull();
   });
 
-  test("only checks files of geyserite-core that can have behavior", () => {
-    expect(check("", "src/mod.rs")).toBeNull();
+  test("checks the files of every crate that can have behavior of Java", () => {
+    expect(check("mod a;", "src/mod.rs")).toBeNull();
+    expect(check("#[cfg(test)]\nmod tests { fn a() {} }", "src/mod.rs")).toBeNull();
+    expect(check("fn a() {}", "src/mod.rs")).not.toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/bedrock-protocol-rs/src/a.rs", "/repo")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/geyserite-test-harness/src/a.rs", "/repo")).toBeNull();
   });
 });
 

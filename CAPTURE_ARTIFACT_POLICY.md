@@ -48,8 +48,7 @@ Protocol-898 fixtures formerly under
 `crates/geyserite-test-harness/tests/golden_files/` were raw, lacked sufficient
 provenance, and do not match the current Bedrock protocol 2168. They are removed
 from the active tree and recorded in
-`tests/quarantine/protocol-898/manifest.json`. Their old integration tests are
-kept under the quarantine directory as non-executed migration material.
+`tests/quarantine/protocol-898/manifest.json`.
 
 A future CI golden is acceptable only when all of these hold:
 

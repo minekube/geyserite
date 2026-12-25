@@ -355,8 +355,9 @@ mod tests {
     /// Holds a port that built-in signaling needs. Its number is free for the UDP socket of the players.
     fn take_signaling_port() -> std::net::TcpListener {
         loop {
-            let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            if std::net::UdpSocket::bind(taken.local_addr().unwrap()).is_ok() {
+            // One that was free for UDP just now is not given out again right away
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            if let Ok(taken) = std::net::TcpListener::bind(udp.local_addr().unwrap()) {
                 return taken;
             }
         }

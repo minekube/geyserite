@@ -366,7 +366,7 @@ fn overloads(command: &GeyserCommand) -> Vec<CommandOverloadData> {
     let names = command.names().map(str::to_owned).collect();
     let literal = |name: &str, names: Vec<String>| CommandParamData {
         name: name.to_owned(),
-        enum_data: Some(CommandEnumData::hard_enum(name, names)),
+        enum_data: Some(Arc::new(CommandEnumData::hard_enum(name, names))),
         ..Default::default()
     };
     let argument = |argument: Argument| CommandParamData {

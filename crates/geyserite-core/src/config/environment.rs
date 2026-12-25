@@ -56,14 +56,12 @@ pub(super) fn apply(root: &mut Value, environment: impl Iterator<Item = (String,
 
 fn visit(node: &mut Value, key: &str, remaining: &mut BTreeMap<String, String>) {
     if let Value::Mapping(section) = node {
-        if !section.is_empty() {
-            for (name, option) in section.iter_mut() {
-                if let Some(name) = name.as_str() {
-                    visit(option, &format!("{key}_{}", name.replace('-', "_").to_uppercase()), remaining);
-                }
+        for (name, option) in section.iter_mut() {
+            if let Some(name) = name.as_str() {
+                visit(option, &format!("{key}_{}", name.replace('-', "_").to_uppercase()), remaining);
             }
-            return;
         }
+        return;
     }
     let Some(value) = remaining.remove(key) else { return };
     *node = if node.is_sequence() {
