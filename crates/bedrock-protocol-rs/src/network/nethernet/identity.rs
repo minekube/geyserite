@@ -107,6 +107,15 @@ impl OperatorIdentity {
         }
     }
 
+    /// What a player signs an offer with. The claims are the ones of the player's token.
+    #[cfg(any(test, feature = "test-utils"))]
+    pub(super) fn of_player(key: SigningKey, claims: &Claims) -> Self {
+        let payload = serde_json::to_vec(claims).expect("a JSON object serializes");
+        let (header, signature) = sign(&key, &payload);
+        let token = format!("{header}.{}.{signature}", URL_SAFE_NO_PAD.encode(payload));
+        Self { key, domain: "client".to_owned(), token }
+    }
+
     /// Loads the identity from a PEM private key, creating a new one there on first use.
     ///
     /// The file is readable only by its owner and never replaced once it exists, because clients
@@ -438,13 +447,7 @@ pub(super) mod tests {
 
     /// An offer as a player's own client signs it.
     pub(in super::super) fn player_offer(sdp: &str, key: &SigningKey, claims: Value) -> String {
-        let payload = claims.to_string();
-        let (header, signature) = sign(key, payload.as_bytes());
-        let identity = OperatorIdentity {
-            key: key.clone(),
-            domain: "test".to_owned(),
-            token: format!("{header}.{}.{signature}", URL_SAFE_NO_PAD.encode(payload)),
-        };
+        let identity = OperatorIdentity::of_player(key.clone(), claims.as_object().unwrap());
         identity.with_assertion(sdp).unwrap()
     }
 

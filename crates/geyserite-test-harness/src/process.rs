@@ -1,23 +1,23 @@
-//! Process management for test harness
-//!
-//! Manages Java Geyser, Paper server, and Geyserite processes for testing.
+//! The processes the tests need: the proxy under test and the Paper server behind it
 
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use tokio::time::sleep;
+
+use anyhow::{bail, ensure, Context, Result};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpStream;
+use tokio::process::Command;
+use tokio::time::{sleep, timeout, Instant};
 use tracing::info;
 
 use crate::error::{HarnessError, HarnessResult};
 
-/// Project root directory
-fn project_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf()
+/// The root of the repository
+fn repository() -> &'static Path {
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
 }
 
 /// Java Geyser process with instrumentation
@@ -93,314 +93,227 @@ impl Drop for JavaGeyserProcess {
     }
 }
 
-/// Paper server process
-pub struct PaperServerProcess {
-    process: Child,
-    port: u16,
+const PAPER_CONTAINER: &str = "geyserite-e2e-paper";
+/// The first start downloads the server
+const PAPER_PATIENCE: Duration = Duration::from_secs(300);
+const PROXY_PATIENCE: Duration = Duration::from_secs(60);
+
+/// The Paper server of `e2e/docker-compose.yml` with its console
+pub struct Paper {
+    pub port: u16,
+    console: tokio::sync::Mutex<TcpStream>,
 }
 
-impl PaperServerProcess {
-    /// Start Paper server
-    pub async fn start(port: u16) -> HarnessResult<Self> {
-        let root = project_root();
-        let server_dir = root.join("minecraft-server");
-
-        if !server_dir.exists() {
-            return Err(HarnessError::ProcessStart(
-                "minecraft-server directory not found".into()
-            ));
+impl Paper {
+    /// Starts the server with a new world, or uses the one that runs if it may.
+    pub async fn start(reuses: bool) -> Result<Self> {
+        let port = port_from("GEYSERITE_LIVE_PAPER_PORT", 25580)?;
+        let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from("GEYSERITE_LIVE_RCON_PORT", 25581)?));
+        if !reuses {
+            Self::remove().await?;
         }
-
-        // Find paper jar
-        let paper_jar = server_dir.read_dir()
-            .ok()
-            .and_then(|mut d| d.find(|e| {
-                e.as_ref().ok()
-                    .map(|e| e.file_name().to_string_lossy().starts_with("paper-"))
-                    .unwrap_or(false)
-            }))
-            .and_then(|e| e.ok())
-            .map(|e| e.path());
-
-        let paper_jar = paper_jar.ok_or_else(|| {
-            HarnessError::ProcessStart("Paper JAR not found in minecraft-server/".into())
-        })?;
-
-        // Update server.properties with correct port
-        let props_path = server_dir.join("server.properties");
-        if props_path.exists() {
-            let content = std::fs::read_to_string(&props_path)?;
-            let new_content = content.lines()
-                .map(|line| {
-                    if line.starts_with("server-port=") {
-                        format!("server-port={}", port)
-                    } else {
-                        line.to_string()
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
-            std::fs::write(&props_path, new_content)?;
+        let compose = repository().join("e2e/docker-compose.yml");
+        docker(&["compose", "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        let deadline = Instant::now() + PAPER_PATIENCE;
+        loop {
+            // The console opens after the world is loaded
+            match Self::log_in(console).await {
+                Ok(console) => return Ok(Self { port, console: tokio::sync::Mutex::new(console) }),
+                Err(error) if Instant::now() > deadline => {
+                    return Err(error.context(format!("Paper is not ready after {PAPER_PATIENCE:?}")));
+                }
+                Err(_) => sleep(Duration::from_millis(250)).await,
+            }
         }
-
-        info!("Starting Paper server on port {}...", port);
-
-        let process = Command::new("java")
-            .arg("-Xmx2G")
-            .arg("-jar")
-            .arg(&paper_jar)
-            .arg("--nogui")
-            .current_dir(&server_dir)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| HarnessError::ProcessStart(format!("Failed to start Paper: {}", e)))?;
-
-        // Wait for server to start
-        sleep(Duration::from_secs(30)).await;
-
-        Ok(Self { process, port })
     }
 
-    /// Get the server port
-    pub fn port(&self) -> u16 {
-        self.port
+    pub async fn remove() -> Result<()> {
+        docker(&["rm", "-f", PAPER_CONTAINER]).await
     }
 
-    /// Stop the server
-    pub fn stop(&mut self) -> HarnessResult<()> {
-        info!("Stopping Paper server...");
-        self.process.kill()
-            .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Paper: {}", e)))?;
-        Ok(())
+    /// Runs a command in the console and returns what it says.
+    pub async fn run(&self, command: &str) -> Result<String> {
+        const COMMAND: i32 = 2;
+        let mut console = self.console.lock().await;
+        let (_, answer) = timeout(Duration::from_secs(10), exchange(&mut console, COMMAND, command))
+            .await
+            .map_err(anyhow::Error::from)
+            .and_then(|answer| answer)
+            .with_context(|| format!("Paper does not answer to: {command}"))?;
+        Ok(answer)
+    }
+
+    async fn log_in(address: SocketAddr) -> Result<TcpStream> {
+        const LOGIN: i32 = 3;
+        let login = async {
+            let mut console = TcpStream::connect(address).await?;
+            let (id, _) = exchange(&mut console, LOGIN, "geyserite-e2e").await?;
+            ensure!(id != -1, "the console does not take the password");
+            Ok(console)
+        };
+        timeout(Duration::from_secs(5), login).await?
     }
 }
 
-impl Drop for PaperServerProcess {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
+/// Sends a packet of the RCON protocol and reads the answer.
+async fn exchange(console: &mut TcpStream, kind: i32, body: &str) -> Result<(i32, String)> {
+    let mut packet = Vec::new();
+    packet.extend(i32::try_from(body.len() + 10)?.to_le_bytes());
+    packet.extend(1i32.to_le_bytes());
+    packet.extend(kind.to_le_bytes());
+    packet.extend(body.as_bytes());
+    packet.extend([0, 0]);
+    console.write_all(&packet).await?;
+    let length = usize::try_from(console.read_i32_le().await?)?;
+    ensure!((10..=8192).contains(&length), "the console sends an answer of {length} bytes");
+    let mut answer = vec![0; length];
+    console.read_exact(&mut answer).await?;
+    let id = i32::from_le_bytes([answer[0], answer[1], answer[2], answer[3]]);
+    Ok((id, String::from_utf8_lossy(&answer[8..length - 2]).into_owned()))
+}
+
+async fn docker(arguments: &[&str]) -> Result<()> {
+    let output = Command::new("docker").args(arguments).output().await.context("docker can not be started")?;
+    let command = arguments.join(" ");
+    ensure!(output.status.success(), "docker {command}: {}", String::from_utf8_lossy(&output.stderr).trim());
+    Ok(())
+}
+
+fn port_from(variable: &str, default: u16) -> Result<u16> {
+    match std::env::var(variable) {
+        Ok(port) => port.parse().with_context(|| format!("{variable} is not a port")),
+        Err(_) => Ok(default),
     }
 }
 
-/// Geyserite process
-pub struct GeyseriteProcess {
+/// The proxy under test, in a process of its own
+pub struct Geyserite {
+    pub address: SocketAddr,
     process: Child,
-    port: u16,
-    capture_dir: PathBuf,
+    log: Arc<Mutex<Vec<String>>>,
 }
 
-impl GeyseriteProcess {
-    /// Start Geyserite with packet capture
-    pub async fn start(bedrock_port: u16, java_server_port: u16) -> HarnessResult<Self> {
-        let root = project_root();
-        let capture_dir = root.join("captures/geyserite-test");
-        std::fs::create_dir_all(&capture_dir)?;
-
-        // Create config for Geyserite
-        let config_path = capture_dir.join("config.yml");
-        let config_content = format!(r#"bedrock:
-  address: 0.0.0.0:{}
+impl Geyserite {
+    /// The directory keeps what the proxy downloads for the next time.
+    pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
+        let (port, webrtc_port) = (free_port()?, free_port()?);
+        std::fs::create_dir_all(directory)?;
+        let config = directory.join("config.yml");
+        std::fs::write(
+            &config,
+            format!(
+                "bedrock:
+  address: 0.0.0.0:{port}
   transport: both
-  webrtc-port: {}
-  motd1: "Test Geyserite"
-  motd2: "Packet Capture"
-  server_name: "Geyserite Test"
-
+  webrtc-port: {webrtc_port}
 remote:
   address: 127.0.0.1
-  port: {}
+  port: {java_port}
   auth-type: offline
-
 advanced:
   bedrock:
     validate-bedrock-login: false
-"#, bedrock_port, bedrock_port + 100, java_server_port);
-        std::fs::write(&config_path, config_content)?;
-
-        info!("Starting Geyserite on port {} with capture...", bedrock_port);
-
-        let process = Command::new("cargo")
-            .arg("run")
-            .arg("-p")
-            .arg("geyserite-standalone")
-            .arg("--")
+"
+            ),
+        )?;
+        let mut process = std::process::Command::new(binary)
             .arg("--config")
-            .arg(&config_path)
-            .current_dir(&root)
-            .env("RUST_LOG", "debug,rak_rs=warn")
-            .stdout(Stdio::inherit()) // Show Geyserite output for debugging
-            .stderr(Stdio::inherit())
+            .arg(&config)
+            .current_dir(directory)
+            .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
+            .env("NO_COLOR", "1")
+            // Nobody outside has to know about the tests
+            .env("GEYSER_STUN_SERVERS", "")
+            // All players come from the same address, and only three may do so within four seconds
+            .env("GEYSER_RAK_RATE_LIMITING_DISABLED", "true")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
             .spawn()
-            .map_err(|e| HarnessError::ProcessStart(format!("Failed to start Geyserite: {}", e)))?;
+            .with_context(|| format!("{} can not be started", binary.display()))?;
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
+        let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
+        tokio::spawn(keep_lines(output, log.clone()));
+        tokio::spawn(keep_lines(errors, log.clone()));
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let mut proxy = Self { address, process, log };
 
-        Ok(Self {
-            process,
-            port: bedrock_port,
-            capture_dir,
-        })
-    }
-
-    /// Wait for Geyserite to be ready (responds to RakNet ping)
-    pub async fn wait_for_ready(&self, timeout: Duration) -> HarnessResult<()> {
-        let addr: std::net::SocketAddr = format!("127.0.0.1:{}", self.port)
-            .parse()
-            .map_err(|e| HarnessError::ConfigError(format!("Invalid address: {}", e)))?;
-
-        let start = std::time::Instant::now();
-
-        while start.elapsed() < timeout {
-            // Try a UDP socket to see if port is reachable
-            if let Ok(sock) = tokio::net::UdpSocket::bind("0.0.0.0:0").await {
-                // Send a RakNet ping packet (UnconnectedPing = 0x01)
-                let mut ping = Vec::with_capacity(33);
-                ping.push(0x01); // UnconnectedPing
-                ping.extend_from_slice(&0i64.to_be_bytes()); // time
-                ping.extend_from_slice(&[0x00, 0xff, 0xff, 0x00, 0xfe, 0xfe, 0xfe, 0xfe, 0xfd, 0xfd, 0xfd, 0xfd, 0x12, 0x34, 0x56, 0x78]); // magic
-                ping.extend_from_slice(&12345u64.to_be_bytes()); // client_guid
-
-                if sock.send_to(&ping, addr).await.is_ok() {
-                    // Wait briefly for response
-                    let mut buf = [0u8; 1024];
-                    match tokio::time::timeout(
-                        Duration::from_millis(500),
-                        sock.recv_from(&mut buf)
-                    ).await {
-                        Ok(Ok((len, _))) if len > 0 && buf[0] == 0x1c => {
-                            // Got UnconnectedPong (0x1c) - server is ready!
-                            info!("Geyserite is ready (responded to ping after {:?})", start.elapsed());
-                            return Ok(());
-                        }
-                        _ => {
-                            // No response yet, keep waiting
-                        }
-                    }
-                }
+        let deadline = Instant::now() + PROXY_PATIENCE;
+        while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
+            if let Some(status) = proxy.process.try_wait()? {
+                bail!("the proxy stops with {status} at the start:\n{}", proxy.log_since(0).join("\n"));
             }
-
-            sleep(Duration::from_millis(500)).await;
+            ensure!(
+                Instant::now() < deadline,
+                "the proxy does not run after {PROXY_PATIENCE:?}:\n{}",
+                proxy.log_since(0).join("\n")
+            );
+            sleep(Duration::from_millis(50)).await;
         }
-
-        Err(HarnessError::Timeout {
-            operation: format!("Geyserite startup (waited {:?})", timeout),
-        })
+        Ok(proxy)
     }
 
-    /// Get the Bedrock port
-    pub fn port(&self) -> u16 {
-        self.port
+    pub fn save_log(&self, file: &Path) -> Result<()> {
+        std::fs::write(file, self.log_since(0).join("\n")).with_context(|| format!("{} can not be written", file.display()))
     }
 
-    /// Get the capture directory
-    pub fn capture_dir(&self) -> &Path {
-        &self.capture_dir
+    /// The lines of the log after the first ones
+    pub fn log_since(&self, line: usize) -> Vec<String> {
+        self.log.lock().unwrap_or_else(PoisonError::into_inner).get(line..).unwrap_or_default().to_vec()
     }
 
-    /// Get the latest capture file
-    pub fn latest_capture(&self) -> Option<PathBuf> {
-        let mut files: Vec<_> = std::fs::read_dir(&self.capture_dir)
-            .ok()?
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name().to_string_lossy().ends_with(".jsonl")
-            })
-            .collect();
-
-        files.sort_by(|a, b| {
-            let a_time = a.metadata().and_then(|m| m.modified()).ok();
-            let b_time = b.metadata().and_then(|m| m.modified()).ok();
-            b_time.cmp(&a_time)
-        });
-
-        files.first().map(|e| e.path())
+    pub fn log_length(&self) -> usize {
+        self.log.lock().unwrap_or_else(PoisonError::into_inner).len()
     }
 
-    /// Stop the process (sync)
-    pub fn stop_sync(&mut self) -> HarnessResult<()> {
-        info!("Stopping Geyserite...");
-        self.process.kill()
-            .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Geyserite: {}", e)))?;
-        Ok(())
+    pub fn is_running(&mut self) -> Result<bool> {
+        Ok(self.process.try_wait()?.is_none())
     }
 
-    /// Stop the process (async)
-    pub async fn stop(&mut self) -> HarnessResult<()> {
-        self.stop_sync()
+    /// The memory in use, in MiB
+    pub async fn memory(&self) -> Result<f64> {
+        let output = Command::new("ps").args(["-o", "rss=", "-p", &self.process.id().to_string()]).output().await?;
+        let kibibytes: f64 = String::from_utf8(output.stdout)?.trim().parse().context("ps does not know the proxy")?;
+        Ok(kibibytes / 1024.0)
+    }
+
+    /// Stops the proxy as Ctrl+C does and waits until it is gone.
+    pub async fn stop(&mut self) -> Result<()> {
+        Command::new("kill").args(["-INT", &self.process.id().to_string()]).status().await?;
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some(status) = self.process.try_wait()? {
+                ensure!(status.success(), "the proxy stops with {status}");
+                return Ok(());
+            }
+            ensure!(Instant::now() < deadline, "the proxy still runs 15 s after it was told to stop");
+            sleep(Duration::from_millis(50)).await;
+        }
     }
 }
 
-impl Drop for GeyseriteProcess {
+impl Drop for Geyserite {
     fn drop(&mut self) {
         let _ = self.process.kill();
+        let _ = self.process.wait();
     }
 }
 
-/// Test environment with all processes
-pub struct TestEnvironment {
-    paper: Option<PaperServerProcess>,
-    java_geyser: Option<JavaGeyserProcess>,
-    geyserite: Option<GeyseriteProcess>,
-}
-
-impl TestEnvironment {
-    /// Create a new test environment
-    pub fn new() -> Self {
-        Self {
-            paper: None,
-            java_geyser: None,
-            geyserite: None,
-        }
-    }
-
-    /// Start Paper server
-    pub async fn start_paper(&mut self, port: u16) -> HarnessResult<()> {
-        self.paper = Some(PaperServerProcess::start(port).await?);
-        Ok(())
-    }
-
-    /// Start Java Geyser
-    pub async fn start_java_geyser(&mut self, bedrock_port: u16, java_port: u16) -> HarnessResult<()> {
-        self.java_geyser = Some(JavaGeyserProcess::start(bedrock_port, java_port).await?);
-        Ok(())
-    }
-
-    /// Start Geyserite
-    pub async fn start_geyserite(&mut self, bedrock_port: u16, java_port: u16) -> HarnessResult<()> {
-        self.geyserite = Some(GeyseriteProcess::start(bedrock_port, java_port).await?);
-        Ok(())
-    }
-
-    /// Get Java Geyser capture
-    pub fn java_geyser_capture(&self) -> Option<PathBuf> {
-        self.java_geyser.as_ref().and_then(|g| g.latest_capture())
-    }
-
-    /// Get Geyserite capture
-    pub fn geyserite_capture(&self) -> Option<PathBuf> {
-        self.geyserite.as_ref().and_then(|g| g.latest_capture())
-    }
-
-    /// Stop all processes
-    pub fn stop_all(&mut self) {
-        if let Some(ref mut g) = self.geyserite {
-            let _ = g.stop();
-        }
-        if let Some(ref mut g) = self.java_geyser {
-            let _ = g.stop();
-        }
-        if let Some(ref mut p) = self.paper {
-            let _ = p.stop();
-        }
+async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Vec<String>>>) {
+    let mut lines = BufReader::new(output).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        log.lock().unwrap_or_else(PoisonError::into_inner).push(line);
     }
 }
 
-impl Default for TestEnvironment {
-    fn default() -> Self {
-        Self::new()
+/// A port nobody uses, for UDP and for TCP
+fn free_port() -> Result<u16> {
+    for _ in 0..100 {
+        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))?;
+        let port = socket.local_addr()?.port();
+        if TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
+            return Ok(port);
+        }
     }
-}
-
-impl Drop for TestEnvironment {
-    fn drop(&mut self) {
-        self.stop_all();
-    }
+    bail!("there is no free port")
 }

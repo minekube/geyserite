@@ -254,6 +254,23 @@ impl Connection {
         Self::from_rak(RakConnection::established(socket, peer, 576))
     }
 
+    /// Connects to a server over RakNet, as a client does.
+    #[cfg(feature = "test-utils")]
+    pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
+        let connection = rak_rs::Client::default().connect(server).await;
+        connection.map(Self::from_rak).map_err(|error| ConnectionError::RakNet(error.to_string()))
+    }
+
+    /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
+    #[cfg(feature = "test-utils")]
+    pub async fn connect_nethernet(
+        server: SocketAddr,
+        key: &p384::ecdsa::SigningKey,
+        claims: &super::nethernet::Claims,
+    ) -> Result<Self, ConnectionError> {
+        super::nethernet::client::connect(server, key, claims).await
+    }
+
     /// Create a Connection from a RakNet connection
     pub(crate) fn from_rak(rak_conn: RakConnection) -> Self {
         let address = rak_conn.remote();
