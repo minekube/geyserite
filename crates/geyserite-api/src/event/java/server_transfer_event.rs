@@ -83,12 +83,12 @@ impl ServerTransferEvent {
     /// Sets the host for the Bedrock player to be transferred to
     ///
     /// # Parameters
-    /// - `host`: The server address (cannot be empty)
+    /// - `host`: The server address (cannot be blank)
     ///
     /// # Panics
-    /// Panics if the host is empty
+    /// Panics if the host is blank
     pub fn set_bedrock_host(&mut self, host: String) {
-        if host.is_empty() {
+        if host.trim().is_empty() {
             panic!("Server address cannot be null or blank");
         }
         self.bedrock_host = Some(host);

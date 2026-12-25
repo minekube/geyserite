@@ -34,7 +34,7 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
             let respawn_packet = RespawnPacket {
                 position: player.bedrock_position(session).into(),
                 state: RespawnState::ServerReady,
-                runtime_entity_id: player.geyser_id(),
+                runtime_entity_id: 0,
             };
             session.send_packet(&respawn_packet);
         }
