@@ -63,8 +63,7 @@ regex = "1.10"
 # Bedrock protocol - CloudburstMC/Protocol port
 bedrock-protocol-rs.workspace = true
 
-# Bedrock utility crates
-bedrockrs_shared.workspace = true
+# NBT
 nbtx.workspace = true
 
 # Archive support
