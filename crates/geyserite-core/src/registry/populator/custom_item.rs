@@ -856,7 +856,7 @@ mod tests {
             default_block_state_id: 1,
             bedrock_data: 0,
         });
-        crate::registry::ItemRegistries::items().register(protocol, mappings);
+        crate::registry::ItemRegistries::items().register(protocol, Arc::new(mappings));
 
         let registry = Arc::new(CustomItemRegistry::default());
         let definition = crate::item::custom_v2::GeyserCustomItemDefinitionBuilder::new(

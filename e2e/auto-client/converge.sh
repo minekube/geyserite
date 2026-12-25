@@ -273,10 +273,10 @@ cleanup() {
 trap cleanup EXIT
 
 # Wait for Geyserite to start listening (UDP port — nc -z only checks TCP)
-# Instead, check stdout log for the "started successfully" message
+# Instead, check stdout log for the "Done (3s)!" message
 echo "Waiting for Geyserite to start on port $GEYSERITE_PORT..."
 WAIT_START=$(date +%s)
-while ! grep -q "started successfully" "$SCRIPT_DIR/geyserite-stdout.log" 2>/dev/null; do
+while ! grep -q "Done (" "$SCRIPT_DIR/geyserite-stdout.log" 2>/dev/null; do
   if ! kill -0 "$GEYSERITE_PID" 2>/dev/null; then
     echo ""
     echo "=== GEYSERITE_CRASHED ==="

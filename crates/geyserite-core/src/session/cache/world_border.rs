@@ -46,15 +46,17 @@ use std::sync::Arc;
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 
-use bedrock_protocol_rs::packet::{
-    AddEntityPacket, EntityProperties, LevelEventPacket, RemoveEntityPacket,
-};
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, LevelEvent, Vector3f};
+use bedrock_protocol_rs::packet::LevelEventPacket;
+use bedrock_protocol_rs::types::{entity_data_id, LevelEvent, Vector3f};
+use geyserite_api::CameraData;
 
-use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, Vec3f};
+use crate::entity::class::{Cx, Rotation};
+use crate::entity::{
+    send_dirty_entity_data, Entity, EntityFlag, NetworkEntity, SpawnContext, Vec3f, BORDER_COLLISION,
+};
 use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
-use crate::session::cache::entity_cache::CachedEntity;
 use crate::session::GeyserSession;
+use crate::util::nbt_map::Compound;
 
 /// Default world border size (practically infinite)
 const DEFAULT_WORLD_BORDER_SIZE: f64 = 5.9999968e7;
@@ -76,10 +78,6 @@ const BORDER_COLLISION_Y_DISTANCE: f32 = 10.0;
 const CLOSE_TO_BORDER: f64 = 5.0;
 
 const WARNING_FOG: &str = "minecraft:fog_crimson_forest";
-
-/// Bedrock identifier used for the invisible collision placeholder entities. Armor stand is
-/// just a placeholder - any entity type would work here, matching Java's comment.
-const COLLISION_ENTITY_IDENTIFIER: &str = "minecraft:armor_stand";
 
 /// Java's `Math.ulp(float)`: the positive distance between `x` and the next-larger-magnitude
 /// representable `f32`. Only valid for finite, non-negative `x` (which is all this module ever
@@ -148,13 +146,13 @@ pub struct WorldBorder {
     /// `despawnEntity()` (called directly here, not via `EntityCache.spawnEntity()`) - these
     /// placeholders are purely session-local Bedrock-side objects the Java server never knows
     /// about.
-    x_collision_entity: RwLock<Option<Arc<CachedEntity>>>,
+    x_collision_entity: RwLock<Option<Arc<NetworkEntity>>>,
     /// Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the Z
     /// axis (north/south), spawned near the player when close enough to that edge.
     ///
     /// Ported from: `WorldBorder.zCollisionEntity` (upstream commit b84ab9cb4). See
     /// [`Self::x_collision_entity`] for the registration-bypass note.
-    z_collision_entity: RwLock<Option<Arc<CachedEntity>>>,
+    z_collision_entity: RwLock<Option<Arc<NetworkEntity>>>,
 }
 
 impl WorldBorder {
@@ -358,9 +356,9 @@ impl WorldBorder {
         }
         if self.fog_shown.swap(warn, Ordering::Relaxed) != warn {
             if warn {
-                session.send_fog(WARNING_FOG);
+                session.send_fog(&[WARNING_FOG]);
             } else {
-                session.remove_fog(WARNING_FOG);
+                session.remove_fog(&[WARNING_FOG]);
             }
         }
     }
@@ -746,7 +744,8 @@ impl WorldBorder {
                     current
                 };
                 drop(x_slot);
-                entity.teleport(session, position.to_vek(), 0.0, 0.0, false);
+                let cx = Cx::new(session, entity.as_ref());
+                cx.class().move_absolute(cx, position, Rotation::default(), false, true);
             } else {
                 self.remove_collision_x(session);
             }
@@ -783,7 +782,8 @@ impl WorldBorder {
                     current
                 };
                 drop(z_slot);
-                entity.teleport(session, position.to_vek(), 0.0, 0.0, false);
+                let cx = Cx::new(session, entity.as_ref());
+                cx.class().move_absolute(cx, position, Rotation::default(), false, true);
             } else {
                 self.remove_collision_z(session);
             }
@@ -795,55 +795,19 @@ impl WorldBorder {
     /// doc for why).
     ///
     /// Ported from: `WorldBorder.buildCollisionEntity()`.
-    fn build_collision_entity(&self, session: &GeyserSession) -> Arc<CachedEntity> {
-        let geyser_id = session.entity_cache().read().next_entity_id();
-
+    fn build_collision_entity(&self, session: &GeyserSession) -> Arc<NetworkEntity> {
         // Changes on the next move
-        let player_position = session.player_entity().base().position();
-        let initial_position = Vec3f::new(
-            player_position.x,
-            player_position.y - BORDER_COLLISION_Y_DISTANCE,
-            player_position.z,
-        );
-
-        let entity = Arc::new(CachedEntity::with_position(
-            geyser_id,
-            COLLISION_ENTITY_IDENTIFIER,
-            initial_position,
-        ));
-        entity.base().set_flag(EntityFlag::Collidable, true);
-        entity.base().set_flag(EntityFlag::Invisible, true);
+        let position = session.player_entity().position().down(BORDER_COLLISION_Y_DISTANCE);
+        let entity = NetworkEntity::new(session, SpawnContext::new(&BORDER_COLLISION, position));
+        let cx = Cx::new(session, entity.as_ref());
+        cx.set_flag(EntityFlag::Collidable, true);
+        cx.set_flag(EntityFlag::Invisible, true);
         // These values should be safe? (Java's own comment - HEIGHT/WIDTH make the placeholder
         // a large-enough wall to reliably catch the player's movement.)
-        entity.base().set_bounding_box_height(25.0);
-        entity.base().set_bounding_box_width(10.0);
-
-        let mut metadata = entity.base().build_entity_data();
-        metadata.entries.insert(
-            entity_data_id::HITBOX,
-            // An empty compound without a name, in the format for the network
-            EntityDataValue::Nbt(vec![10, 0, 0]),
-        );
-
-        let packet = AddEntityPacket {
-            unique_entity_id: geyser_id as i64,
-            runtime_entity_id: geyser_id,
-            identifier: COLLISION_ENTITY_IDENTIFIER.to_string(),
-            position: (initial_position.x, initial_position.y, initial_position.z),
-            motion: (0.0, 0.0, 0.0),
-            rotation: (0.0, 0.0),
-            head_rotation: 0.0,
-            body_rotation: 0.0,
-            attributes: Vec::new(),
-            metadata,
-            properties: EntityProperties::default(),
-            entity_links: Vec::new(),
-            passenger_of_block_arguments: None,
-        };
-
-        entity.base().set_valid(true);
-        session.send_packet(&packet);
-
+        cx.base().set_bounding_box_height(25.0);
+        cx.base().set_bounding_box_width(10.0);
+        cx.put_nbt(entity_data_id::HITBOX, Compound::new());
+        cx.class().spawn(cx);
         entity
     }
 }
@@ -880,12 +844,9 @@ fn distance(a: Vec3f, b: Vec3f) -> f32 {
 /// [`WorldBorder::x_collision_entity`]'s doc).
 ///
 /// Ported from: `Entity.despawnEntity()`, as called by `WorldBorder.spawnOrMoveBorderCollision`.
-fn despawn_collision_entity(session: &GeyserSession, entity: &CachedEntity) {
-    if !entity.is_valid() {
-        return;
-    }
-    session.send_packet(&RemoveEntityPacket::new(entity.geyser_id() as i64));
-    entity.base().set_valid(false);
+fn despawn_collision_entity(session: &GeyserSession, entity: &NetworkEntity) {
+    let cx = Cx::new(session, entity);
+    cx.class().despawn(cx);
 }
 
 impl Default for WorldBorder {
@@ -900,9 +861,7 @@ mod collision_tests {
     //!
     //! The distance-threshold/zone decisions (`can_spawn_x_collision`/`can_spawn_z_collision`,
     //! `get_distance_to_border`, `is_within_bounds`, `is_inside_border_zone_at`) are pure
-    //! functions of border state, so they're tested directly here. `clear_collision` is tested
-    //! by populating the entity slots with a session-independent `CachedEntity` (no
-    //! `AddEntityPacket` needed to construct one) and checking they're dropped.
+    //! functions of border state, so they're tested directly here.
     //!
     //! `spawn_or_move_border_collision`/`move_border_collision`/`build_collision_entity`
     //! themselves need a real `GeyserSession` (to allocate a geyser id, read the player entity,
@@ -911,21 +870,18 @@ mod collision_tests {
     //! session-independent decision logic and leaving session-dependent packet flows to
     //! integration/e2e coverage (`e2e/auto-client/converge.sh`).
 
+    use bedrock_protocol_rs::packet::AddEntityPacket;
+    use bedrock_protocol_rs::types::EntityDataValue;
+
     use super::*;
 
     #[tokio::test]
     async fn a_wall_the_player_can_touch_is_spawned() {
-        use bedrock_protocol_rs::packet::VersionedPacket;
-        use bedrock_protocol_rs::types::VarIntRead;
-
         let session = GeyserSession::for_test().await;
         let border = centered_border(24.0);
         border.spawn_or_move_border_collision(&session, Vec3f::new(10.0, 64.0, 0.0));
 
-        let mut packet = session.sent_packets.lock().remove(0);
-        assert_eq!(packet.read_unsigned_var_int().unwrap(), 13);
-        let version = crate::network::DEFAULT_BEDROCK_PROTOCOL;
-        let packet = AddEntityPacket::deserialize(&mut packet, version).unwrap();
+        let packet = session.take_sent::<AddEntityPacket>().remove(0);
         assert!(packet.metadata.has_flag(bedrock_protocol_rs::types::EntityFlag::Collidable));
         let hitbox = packet.metadata.get(entity_data_id::HITBOX);
         assert_eq!(hitbox, Some(&EntityDataValue::Nbt(vec![10, 0, 0])));
@@ -1042,13 +998,11 @@ mod collision_tests {
         assert!(!border.is_inside_border_zone_at(101.0, 0.0, 1.0));
     }
 
-    #[test]
-    fn test_clear_collision_drops_both_placeholder_entities() {
-        let border = WorldBorder::new();
-        *border.x_collision_entity.write() =
-            Some(Arc::new(CachedEntity::new(100, COLLISION_ENTITY_IDENTIFIER)));
-        *border.z_collision_entity.write() =
-            Some(Arc::new(CachedEntity::new(101, COLLISION_ENTITY_IDENTIFIER)));
+    #[tokio::test]
+    async fn test_clear_collision_drops_both_placeholder_entities() {
+        let session = GeyserSession::for_test().await;
+        let border = centered_border(24.0);
+        border.spawn_or_move_border_collision(&session, Vec3f::new(10.0, 64.0, 10.0));
         assert!(border.x_collision_entity.read().is_some());
         assert!(border.z_collision_entity.read().is_some());
 

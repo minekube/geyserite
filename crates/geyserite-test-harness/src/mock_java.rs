@@ -93,8 +93,6 @@ struct QueuedPacket {
 struct ExpectedPacket {
     /// Packet ID
     packet_id: u32,
-    /// Packet name
-    name: String,
     /// Timestamp from capture
     timestamp_us: u64,
     /// Whether we've received this packet
@@ -190,7 +188,6 @@ impl MockJavaServer {
                     // This is a packet we expect to receive
                     expected_requests.push_back(ExpectedPacket {
                         packet_id: entry.packet_id,
-                        name: entry.packet_name.clone(),
                         timestamp_us: entry.timestamp_us,
                         received: false,
                     });
@@ -496,7 +493,7 @@ impl MockJavaSession {
 
             if data_length == 0 {
                 // Uncompressed - data is [packet_id][payload]
-                let (id, id_consumed) = read_varint(inner_data);
+                let (id, _) = read_varint(inner_data);
                 eprintln!("[MOCK JAVA READ] Compression format, uncompressed: data_length=0, packet_id={}", id);
                 (id, inner_data.to_vec())
             } else {
@@ -690,51 +687,6 @@ impl MockJavaSession {
             self.received_count()
         );
         Ok(())
-    }
-
-    /// Send responses until we hit the next expected request timestamp
-    async fn send_responses_until_next_request(&self) -> HarnessResult<usize> {
-        let mut sent = 0;
-
-        loop {
-            // Get next expected request timestamp
-            let next_request_ts = {
-                let requests = self.expected_requests.lock();
-                requests
-                    .iter()
-                    .find(|r| !r.received)
-                    .map(|r| r.timestamp_us)
-            };
-
-            // Get next response
-            let response = {
-                let mut queue = self.response_queue.lock();
-                if let Some(front) = queue.front() {
-                    // Send if no pending request or response comes before next request
-                    let should_send = next_request_ts
-                        .map(|ts| front.timestamp_us < ts)
-                        .unwrap_or(true);
-
-                    if should_send {
-                        queue.pop_front()
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            };
-
-            if let Some(packet) = response {
-                self.send_raw(&packet.data).await?;
-                tracing::debug!("Sent response: {} (id={})", packet.name, packet.packet_id);
-                sent += 1;
-            } else {
-                break;
-            }
-        }
-
-        Ok(sent)
     }
 
     /// Get count of packets received

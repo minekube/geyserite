@@ -45,16 +45,12 @@ pub(super) async fn bind(
         transport.max_mtu, transport.packet_limit, transport.global_packet_limit, transport.cookie_mode,
         transport.throttle
     );
-    let status_config = config.clone();
     Listener::bind(
         address,
         RakNetConfig {
             transport,
             broadcast_port: bedrock.broadcast_port,
-            status: Box::new(move |_| {
-                let players = geyser.session_manager().session_count();
-                bedrock_ping_handler::on_query(&status_config, u32::try_from(players).unwrap_or(u32::MAX))
-            }),
+            status: Box::new(move |client| bedrock_ping_handler::on_query(geyser, client)),
             accepts: Box::new(move |sender, client| {
                 attempts.fetch_add(1, Ordering::Relaxed);
                 senders.admit(sender.ip())

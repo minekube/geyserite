@@ -16,7 +16,6 @@ use bedrock_protocol_rs::packet::{
 use geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket;
 use geyserite_protocol_java::packets::common::GameMode;
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
 use crate::translator::PacketTranslator;
@@ -60,7 +59,7 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
                 session.change_game_mode(game_mode);
                 session.send_adventure_settings();
 
-                if player.is_on_ground() && game_mode == GameMode::Spectator {
+                if player.base().is_on_ground() && game_mode == GameMode::Spectator {
                     // The client would move strangely, because it thinks it is still on the ground
                     session.send_packet(&MovePlayerPacket {
                         runtime_entity_id: player.geyser_id(),
@@ -107,14 +106,8 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
                 ));
             }
             game_event::PLAY_ARROW_HIT_SOUND => {
-                session.send_packet(&PlaySoundPacket {
-                    sound: "random.orb".to_string(),
-                    position: player.bedrock_position(session).into(),
-                    volume: 0.5,
-                    pitch: 0.5,
-                    loop_count: 0,
-                    server_sound_handle: None,
-                });
+                let position = player.bedrock_position(session).into();
+                session.send_packet(&PlaySoundPacket::new("random.orb", position, 0.5, 0.5));
             }
             // 5: Java demo, 9: sting of a pufferfish, 12: limited crafting, 13: chunks follow
             _ => {}

@@ -17,10 +17,6 @@ pub mod legacy_hover;
 pub mod minecraft_locale;
 pub mod minecraft_translation_registry;
 
-pub use asterisk::{
-    censor_if_sensitive, is_sensitive_ip, set_show_sensitive, show_sensitive,
-    NON_SENSITIVE_ADDRESSES,
-};
 pub use chat_color::{
     chat_color_for, color_display_order, strip_color, to_ansi, TeamColor, AQUA, BLACK, BLUE, BOLD,
     DARK_AQUA, DARK_BLUE, DARK_GRAY, DARK_GREEN, DARK_PURPLE, DARK_RED, ESCAPE, GOLD, GRAY, GREEN,

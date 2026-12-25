@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use geyserite_protocol_java::packets::clientbound::Direction;
 
@@ -222,8 +223,9 @@ pub struct BedrockBlock {
     pub identifier: String,
     /// Whether this block can be waterlogged
     pub waterlogged: bool,
-    /// Exact Bedrock palette state properties used by moving block NBT.
-    pub states: HashMap<String, BedrockBlockStateValue>,
+    /// Exact Bedrock palette state properties used by moving block NBT. Shared, as every Java state
+    /// has its own copy of the block.
+    pub states: Arc<HashMap<String, BedrockBlockStateValue>>,
 }
 
 impl Default for BedrockBlock {
@@ -232,7 +234,7 @@ impl Default for BedrockBlock {
             runtime_id: 0,
             identifier: "minecraft:air".to_string(),
             waterlogged: false,
-            states: HashMap::new(),
+            states: Arc::default(),
         }
     }
 }

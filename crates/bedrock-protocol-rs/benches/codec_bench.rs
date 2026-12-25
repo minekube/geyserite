@@ -6,7 +6,7 @@ use bedrock_protocol_rs::packet::{
     SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,
 };
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
-use bytes::{Bytes, BytesMut};
+use bytes::BytesMut;
 use criterion::{black_box, criterion_group, criterion_main, Criterion, Throughput};
 
 fn varint_write_benchmark(c: &mut Criterion) {

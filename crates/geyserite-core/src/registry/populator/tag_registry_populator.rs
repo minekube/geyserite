@@ -44,7 +44,7 @@ impl TagRegistryPopulator {
     /// leaves the tag registry empty rather than panicking, matching this port's general
     /// "degrade, don't crash" pattern for populate-time ordering issues.
     pub fn populate() {
-        const PALETTES: [(i32, &str, &str); 6] = [
+        const PALETTES: [(i32, &str, &str); 9] = [
             (
                 924,
                 "26_0",
@@ -65,22 +65,12 @@ impl TagRegistryPopulator {
                 "26_30",
                 include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
             ),
-            // Ported from: TagRegistryPopulator.populate()'s `paletteVersions` list -
-            // protocol 2168 ("26.40") reuses the "26_30" item_tags.json verbatim (no
-            // `item_tags.26_40.json` exists upstream; both v1001 and v2168 map to
-            // `ObjectIntPair.of("26_30", ...)`).
-            (
-                2168,
-                "26_30",
-                include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
-            ),
-            // v2169 inherits v2168's codec and current item palette, so it also inherits the
-            // upstream 26.30 tags file.
-            (
-                2169,
-                "26_30",
-                include_str!("../../../../../resources/bedrock/item_tags.26_30.json"),
-            ),
+            // The tags didn't change since
+            (2168, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
+            (2169, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
+            (2193, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
+            (2225, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
+            (2259, "26_30", include_str!("../../../../../resources/bedrock/item_tags.26_30.json")),
         ];
 
         for (protocol_version, version_str, json) in PALETTES {
@@ -160,7 +150,7 @@ mod tests {
         ItemRegistries::load();
         TagRegistryPopulator::populate();
 
-        for protocol in [924, 944, 975, 1001, 2168, 2169] {
+        for protocol in [924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259] {
             let tags = Registries::tags()
                 .get(protocol)
                 .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));
@@ -194,7 +184,7 @@ mod tests {
         ItemRegistries::load();
         TagRegistryPopulator::populate();
 
-        for protocol in [924, 944, 975, 1001] {
+        for protocol in [924, 944, 975, 1001, 2193, 2225, 2259] {
             let tags = Registries::tags()
                 .get(protocol)
                 .unwrap_or_else(|| panic!("tag registry should be populated for v{protocol}"));

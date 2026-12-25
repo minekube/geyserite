@@ -56,7 +56,7 @@ jobs:
 
       - name: Start Geyserite proxy
         run: |
-          ./target/release/geyserite-standalone --config e2e/fixtures/config/test-config.yml &
+          ./target/release/geyserite --config e2e/fixtures/config/test-config.yml &
           echo "Waiting for Geyserite to start..."
           sleep 10
         env:
@@ -124,7 +124,7 @@ jobs:
 
       - name: Start Geyserite proxy (Floodgate mode)
         run: |
-          ./target/release/geyserite-standalone --config e2e/fixtures/config/test-config-floodgate.yml &
+          ./target/release/geyserite --config e2e/fixtures/config/test-config-floodgate.yml &
           echo "Waiting for Geyserite to start..."
           sleep 10
         env:

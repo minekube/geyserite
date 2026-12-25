@@ -32,6 +32,7 @@ captures/
 # Generated configs (keep config-*.yml templates)
 custom-skulls.yml
 permissions.yml
+!/resources/permissions.yml
 
 # Locale files (generated at runtime)
 locales/

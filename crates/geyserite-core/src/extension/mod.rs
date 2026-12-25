@@ -1,26 +1,30 @@
-//! Extension system for Geyserite
+//! Extensions, which are written in Rust and compiled into the program that starts Geyser. The ones
+//! for Java need a JVM and cannot run here.
 //!
-//! Ported from: org/geysermc/geyser/api/extension/
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/extension
+//! Ported from: org/geysermc/geyser/api/extension/Extension.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/extension/Extension.java
 
 pub mod command;
-pub mod container;
 pub mod description;
-pub mod event;
-pub mod event_bus;
-pub mod geyser_extension_loader;
-pub mod geyser_extension_manager;
-pub mod loader;
-pub mod logger;
-pub mod manager;
-pub mod traits;
+mod geyser_extension_manager;
 
-pub use container::GeyserExtensionContainer;
 pub use description::{Dependency, ExtensionDescription, InvalidDescriptionError, LoadOrder};
-pub use event_bus::ExtensionEventBus;
-pub use geyser_extension_loader::GeyserExtensionLoader;
 pub use geyser_extension_manager::GeyserExtensionManager;
-pub use loader::ExtensionLoader;
-pub use logger::ExtensionLogger;
-pub use manager::ExtensionManager;
-pub use traits::Extension;
+
+use crate::event::GeyserEventBus;
+
+/// Something that extends Geyser. It does its work in handlers of events.
+pub trait Extension: Send + Sync {
+    fn description(&self) -> &ExtensionDescription;
+
+    /// The command its commands are below.
+    fn root_command(&self) -> &str {
+        self.description().id()
+    }
+
+    /// Subscribes to events. Called once, before the first of them is fired.
+    fn enable(&self, events: &GeyserEventBus) -> anyhow::Result<()>;
+
+    /// Called when Geyser stops for good.
+    fn disable(&self) {}
+}

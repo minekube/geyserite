@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::network::{Connection, DisconnectReason};
 use futures::FutureExt;
-use tokio::sync::mpsc;
 
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
@@ -25,36 +24,20 @@ use crate::text::GeyserLocale;
 /// How often to look whether a client that says nothing is still there
 const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
-pub struct ConnectionHandler {
-    connections: mpsc::Receiver<Connection>,
-    privacy_policy: Arc<PrivacyPolicy>,
-}
+/// Creates the session of a new connection and starts to read its packets
+///
+/// Ported from: `GeyserServerInitializer.initSession`
+pub(super) fn init_session(geyser: &Geyser, connection: Connection) {
+    let inventory_translators = geyser.inventory_translator_registry().clone();
+    // The version of the client is only known after its first packet
+    let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
+    session.set_self_ref(&session);
+    WaypointCache::define_styles(&session, geyser.event_bus());
+    #[cfg(feature = "packet-capture")]
+    session.init_packet_capture(&geyser.config().advanced.packet_capture);
 
-impl ConnectionHandler {
-    pub(crate) fn new(connections: mpsc::Receiver<Connection>, privacy_policy: Arc<PrivacyPolicy>) -> Self {
-        Self { connections, privacy_policy }
-    }
-
-    /// Handles connections until the server stops
-    pub async fn run(&mut self) {
-        while let Some(connection) = self.connections.recv().await {
-            self.start_session(connection).await;
-        }
-    }
-
-    async fn start_session(&self, connection: Connection) {
-        let inventory_translators = Geyser::instance().inventory_translator_registry().clone();
-        let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
-        session.set_self_ref(&session);
-        WaypointCache::define_styles(&session, Geyser::instance().event_bus());
-        #[cfg(feature = "packet-capture")]
-        session.init_packet_capture(&Geyser::instance().config().advanced.packet_capture);
-
-        let privacy_policy = self.privacy_policy.clone();
-        tokio::spawn(async move {
-            handle_client(&session, &privacy_policy).await;
-        });
-    }
+    let privacy_policy = geyser.privacy_policy().clone();
+    tokio::spawn(async move { handle_client(&session, &privacy_policy).await });
 }
 
 /// Handles the packets of a client until its connection is closed. That ends the session, too.
@@ -106,10 +89,14 @@ async fn handle_packet(
     let playing = handler.is_playing();
     let handling = erosion::run_packet(session, PacketResult::Handled, handler.handle_packet_raw(id, data));
     match AssertUnwindSafe(handling).catch_unwind().await {
-        Ok(PacketResult::Handled | PacketResult::Unhandled) => {}
-        Ok(PacketResult::Disconnect) => {
+        Ok(PacketResult::Handled) => {}
+        Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
             session.disconnect("Invalid packet received!");
+        }
+        Ok(PacketResult::Failed) => {
+            tracing::error!("Exception caught in session of {}", privacy_policy.detail(&session.bedrock_username()));
+            session.disconnect("An internal error occurred!");
         }
         // A packet that can't be translated is lost, but the game goes on
         Err(panic) if playing => tracing::error!(
@@ -151,6 +138,9 @@ fn panic_message(panic: &(dyn Any + Send)) -> &str {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::DisconnectPacket;
+
+    use super::super::handler::packet_ids;
     use super::*;
     use crate::network::DownstreamSession;
 
@@ -176,18 +166,40 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_illegal_packet_leaves_the_java_server() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
-        let session = Arc::new(GeyserSession::for_test().await);
-        session.set_self_ref(&session);
-        session.set_downstream(downstream.clone());
+    async fn illegal_and_broken_packets_leave_the_java_server() {
+        let packets = [
+            (packet_ids::LOGIN, "An internal error occurred!"),
+            // Only a server starts the game
+            (11, "An internal error occurred!"),
+            // Clients move with their input instead of this packet
+            (19, "Invalid packet received!"),
+        ];
+        for (id, message) in packets {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (downstream, _reader) =
+                DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+            let session = GeyserSession::shared_for_test().await;
+            session.set_downstream(downstream.clone());
 
+            let mut handler = PacketHandler::new(session.clone());
+            let policy = Arc::new(PrivacyPolicy::new(false));
+            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+            assert!(session.is_closed(), "{id}");
+            assert!(downstream.is_closed(), "{id}");
+            let kick = session.take_sent::<DisconnectPacket>();
+            assert!(format!("{kick:?}").contains(message), "{id}: {kick:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn packets_that_nobody_needs_are_ignored() {
+        let session = GeyserSession::shared_for_test().await;
         let mut handler = PacketHandler::new(session.clone());
-        let login = super::super::handler::packet_ids::LOGIN;
         let policy = Arc::new(PrivacyPolicy::new(false));
-        handle_packet(&session, &mut handler, login, bytes::Bytes::from_static(&[0]), &policy).await;
-        assert!(session.is_closed());
-        assert!(downstream.is_closed());
+        // The skin of a player, and one that doesn't exist
+        for id in [93, 9999] {
+            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+        }
+        assert!(!session.is_closed());
     }
 }

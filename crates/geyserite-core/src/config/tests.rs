@@ -1,0 +1,346 @@
+//! Ported from: org/geysermc/geyser/configuration/ConfigLoaderTest.java
+//! Ported from: org/geysermc/geyser/configuration/ConfigMigrationsTest.java
+//! Ported from: org/geysermc/geyser/configuration/EnvironmentOverridesTest.java
+
+use std::fs;
+use std::path::PathBuf;
+
+use geyserite_api::{AuthType, SignalingMode, Transport};
+use tempfile::TempDir;
+use uuid::Uuid;
+
+use super::document::Document;
+use super::*;
+
+const PROXIES: [&str; 3] = ["advanced", "bedrock", "haproxy-protocol-whitelisted-ips"];
+
+struct Files(TempDir);
+
+impl Files {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    /// A file of the tests of Java, in the folder of this test.
+    fn copy(&self, name: &str) -> PathBuf {
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/config/testdata").join(name);
+        self.write(source.file_name().unwrap().to_str().unwrap(), &fs::read_to_string(&source).unwrap())
+    }
+
+    fn write(&self, name: &str, text: &str) -> PathBuf {
+        let file = self.0.path().join(name);
+        fs::write(&file, text).unwrap();
+        file
+    }
+
+    fn new_file(&self) -> PathBuf {
+        self.0.path().join("new/config.yml")
+    }
+}
+
+fn load(file: PathBuf) -> GeyserConfig {
+    ConfigLoader::new(file).load().unwrap()
+}
+
+/// The config of a file with these contents, and what it looks like after loading.
+fn migrate(yaml: &str) -> (GeyserConfig, Document) {
+    let files = Files::new();
+    let file = files.write("config.yml", yaml);
+    let config = load(file.clone());
+    (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
+}
+
+fn latest_comment(path: &[&str]) -> String {
+    let files = Files::new();
+    load(files.new_file());
+    let latest = Document::parse(&fs::read_to_string(files.new_file()).unwrap()).unwrap();
+    latest.comment(path).unwrap().to_owned()
+}
+
+fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
+    variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
+}
+
+/// A new file is what Java writes, byte for byte, and is left alone afterwards.
+#[test]
+fn creates_the_file_of_java() {
+    let files = Files::new();
+    let config = load(files.new_file());
+    let written = fs::read_to_string(files.new_file()).unwrap();
+    let uuid = config.metrics_uuid.to_string();
+    assert_ne!(config.metrics_uuid, Uuid::nil());
+    // The debugging option of this build isn't in Java
+    #[cfg(not(feature = "packet-capture"))]
+    assert_eq!(written.replace(&uuid, &Uuid::nil().to_string()), include_str!("default.yml"));
+
+    let modified = fs::metadata(files.new_file()).unwrap().modified().unwrap();
+    assert_eq!(load(files.new_file()).metrics_uuid.to_string(), uuid);
+    assert_eq!(fs::read_to_string(files.new_file()).unwrap(), written);
+    assert_eq!(fs::metadata(files.new_file()).unwrap().modified().unwrap(), modified);
+}
+
+#[test]
+fn migrates_the_default_of_version_4() {
+    let files = Files::new();
+    let file = files.copy("v4default.yml");
+    let config = load(file.clone());
+    assert_eq!(config.bedrock.transport, Transport::NetherNet);
+    load(files.new_file());
+    let written = fs::read_to_string(files.new_file()).unwrap();
+    let uuid = load(files.new_file()).metrics_uuid.to_string();
+    // The old file turned metrics on, and that is kept
+    let expected = written.replace(&uuid, &Uuid::nil().to_string()).replace("enable-metrics: false", "enable-metrics: true");
+    assert_eq!(fs::read_to_string(file).unwrap(), expected);
+}
+
+#[test]
+fn migrates_every_option_of_version_4() {
+    let files = Files::new();
+    let config = load(files.copy("all-changed.yml"));
+
+    assert_eq!((config.bedrock.address.as_str(), config.bedrock.port), ("127.0.0.1", 19122));
+    assert_eq!((config.bedrock.transport, config.bedrock.webrtc_port), (Transport::NetherNet, 0));
+
+    assert_eq!((config.remote.address.as_str(), config.remote.port), ("test.geysermc.org", 25564));
+    assert_eq!(config.remote.auth_type, AuthType::Floodgate);
+    assert!(config.remote.forward_hostname);
+
+    assert_eq!(config.motd.primary_motd, "Gayser");
+    assert_eq!(config.motd.secondary_motd, "Another Gayser server.");
+    assert!(!config.motd.passthrough_motd);
+    assert!(!config.motd.passthrough_player_counts);
+    assert_eq!((config.motd.ping_passthrough_interval, config.motd.max_players), (2, 99));
+
+    let gameplay = &config.gameplay;
+    assert!(!gameplay.command_suggestions);
+    assert!(gameplay.forward_player_ping);
+    assert_eq!(gameplay.cooldown_type, CooldownType::Crosshair);
+    assert_eq!(gameplay.server_name, "Gayser");
+    assert!(!gameplay.show_coordinates);
+    assert!(gameplay.disable_bedrock_scaffolding);
+    assert_eq!((gameplay.custom_skull_render_distance, gameplay.max_visible_custom_skulls), (19, 111));
+    assert!(!gameplay.enable_custom_content);
+    assert!(gameplay.nether_roof_workaround);
+    assert!(!gameplay.force_resource_packs);
+    assert!(gameplay.xbox_achievements_enabled);
+    assert_eq!(gameplay.unusable_space_block, "minecraft:apple");
+    assert!(gameplay.emotes_enabled);
+
+    let advanced = &config.advanced;
+    assert_eq!((advanced.cache_images, advanced.scoreboard_packet_threshold), (10, 10));
+    assert_eq!(advanced.floodgate_key_file, "keyyy.pem");
+    assert_eq!((advanced.bedrock.broadcast_port, advanced.bedrock.compression_level), (19133, 5));
+    assert_eq!(advanced.bedrock.haproxy_protocol_whitelisted_ips, ["127.0.0.1", "172.18.0.0/13"]);
+    assert!(advanced.bedrock.use_haproxy_protocol());
+    assert!(advanced.bedrock.validate_bedrock_login);
+    assert_eq!(advanced.bedrock.mtu, 1399);
+    assert!(advanced.java.use_haproxy_protocol);
+
+    assert_eq!(config.default_locale, "en_uk");
+    assert!(!config.log_player_ip_addresses);
+    assert!(!config.notify_on_new_bedrock_update);
+    assert_eq!(config.pending_authentication_timeout, 111);
+    assert_eq!(config.saved_user_logins, ["ThisExampleUsername", "ThisOther"]);
+    assert!(config.debug_mode);
+    assert!(!config.enable_metrics);
+    assert_eq!(config.metrics_uuid, Uuid::nil());
+    assert_eq!(config.config_version, CONFIG_VERSION);
+}
+
+#[test]
+fn migrates_legacy_values() {
+    let files = Files::new();
+    let config = load(files.copy("legacy.yml"));
+    assert_eq!(config.advanced.floodgate_key_file, "key.pem");
+    assert_eq!(config.gameplay.cooldown_type, CooldownType::Crosshair);
+
+    let config = load(files.copy("no-emotes-no-skulls.yml"));
+    assert_eq!(config.gameplay.max_visible_custom_skulls, 0);
+    assert!(!config.gameplay.emotes_enabled);
+}
+
+#[test]
+fn migrates_signaling_to_one_list() {
+    let config = load(Files::new().copy("v10-signaling.yml"));
+    // Each address once, built-in's first
+    let signaling = &config.bedrock.signaling;
+    assert_eq!(signaling.advertise_addresses, ["1.1.1.1", "play.example.com:19133", "8.8.8.8:19133"]);
+    assert!(!signaling.stun_discovery);
+    assert_eq!(signaling.mode, SignalingMode::Hybrid);
+    assert!(config.advanced.nxs.assisted_joins);
+}
+
+#[test]
+fn migrates_the_haproxy_switch() {
+    // The two old comments explain the removed switch, so the current one replaces them
+    for name in ["v11-haproxy-off.yml", "v11-haproxy-any.yml", "v11-haproxy-old-comment.yml"] {
+        let files = Files::new();
+        let file = files.copy(name);
+        // Listed while off, the proxies were ignored. On without any is off until they are listed.
+        let on = name == "v11-haproxy-old-comment.yml";
+        let config = load(file.clone());
+        assert_eq!(config.advanced.bedrock.haproxy_protocol_whitelisted_ips.len(), usize::from(on), "{name}");
+        assert_eq!(config.advanced.bedrock.prefer_signaling_proxy_address, on, "{name}");
+        let migrated = Document::parse(&fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(migrated.comment(&PROXIES), Some(latest_comment(&PROXIES).as_str()), "{name}");
+        assert!(migrated.get(&["advanced", "bedrock", "use-haproxy-protocol"]).is_none());
+    }
+}
+
+#[test]
+fn keeps_the_address_of_trusted_proxies() {
+    let prefers = |options: &str| {
+        let (config, _) = migrate(&format!("advanced:\n  bedrock:\n{options}config-version: 11\n"));
+        config.advanced.bedrock.prefer_signaling_proxy_address
+    };
+    assert!(prefers("    signaling-trusted-proxies:\n    - 10.0.0.1\n"));
+    assert!(!prefers("    compression-level: 6\n"));
+    // An explicit choice stays
+    assert!(!prefers("    signaling-trusted-proxies:\n    - 10.0.0.1\n    prefer-signaling-proxy-address: false\n"));
+}
+
+#[test]
+fn moves_the_raknet_transport() {
+    let transport = ["bedrock", "transport"];
+    let files = Files::new();
+    let file = files.copy("v11-raknet-only-removal.yml");
+    assert_eq!(load(file.clone()).bedrock.transport, Transport::NetherNet);
+    let migrated = Document::parse(&fs::read_to_string(file).unwrap()).unwrap();
+    // The comment no longer offers "raknet" either
+    assert_eq!(migrated.comment(&transport), Some(latest_comment(&transport).as_str()));
+
+    // Edited by hand at the current version, as an argument and as a variable, in any case
+    let (edited, _) = migrate(&format!("bedrock:\n  transport: raknet\nconfig-version: {CONFIG_VERSION}\n"));
+    assert_eq!(edited.bedrock.transport, Transport::NetherNet);
+    let overridden = ConfigLoader::new(files.new_file())
+        .arguments(environment(&[("bedrock.transport", "raknet")]))
+        .load()
+        .unwrap();
+    assert_eq!(overridden.bedrock.transport, Transport::NetherNet);
+    let overridden = ConfigLoader::new(files.new_file())
+        .environment(environment(&[("GEYSER_BEDROCK_TRANSPORT", "RakNet")]))
+        .load()
+        .unwrap();
+    assert_eq!(overridden.bedrock.transport, Transport::NetherNet);
+
+    // A comment of the user's own that mentions it stays
+    let (_, own) =
+        migrate("bedrock:\n  # Moved off \"raknet\" for the proxy\n  transport: RakNet\nconfig-version: 11\n");
+    assert_eq!(own.comment(&transport), Some("Moved off \"raknet\" for the proxy"));
+}
+
+#[test]
+fn keeps_comments_of_newer_files() {
+    let files = Files::new();
+    let file = files.copy("helpful-smp.yml");
+    let old = Document::parse(&fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(load(file.clone()).motd.primary_motd, "Very Helpful");
+    let new = Document::parse(&fs::read_to_string(&file).unwrap()).unwrap();
+    let path = ["gameplay", "nether-roof-workaround"];
+    assert_eq!(new.comment(&path), old.comment(&path));
+    assert!(new.comment(&path).is_some());
+}
+
+#[test]
+fn refuses_invalid_files() {
+    for name in ["invalid_enum.yml", "invalid_remote.yml", "port_out_of_range.yml"] {
+        let files = Files::new();
+        let file = files.copy(&format!("invalid/{name}"));
+        let before = fs::read_to_string(&file).unwrap();
+        assert!(ConfigLoader::new(&file).load().is_err(), "{name}");
+        assert_eq!(fs::read_to_string(&file).unwrap(), before, "{name} is left for the user to correct");
+    }
+    for option in ["advanced: { bedrock: { compression-level: 10 } }", "motd: { max-players: many }", "motd: 5"] {
+        let files = Files::new();
+        assert!(ConfigLoader::new(files.write("config.yml", option)).load().is_err(), "{option}");
+    }
+}
+
+#[test]
+fn converts_values_like_configurate() {
+    let (config, _) = migrate(&format!(
+        "java: {{ port: '25570', auth-type: OFFLINE }}\nmotd: {{ primary-motd: 5, passthrough-motd: 'no' }}\n\
+         saved-user-logins: Alex\nconfig-version: {CONFIG_VERSION}\n"
+    ));
+    assert_eq!((config.remote.port, config.remote.auth_type), (25570, AuthType::Offline));
+    assert_eq!((config.motd.primary_motd.as_str(), config.motd.passthrough_motd), ("5", false));
+    assert_eq!(config.saved_user_logins, ["Alex"]);
+}
+
+/// Files that Geyserite wrote before it had the format of Geyser.
+#[test]
+fn reads_files_of_older_geyserite_versions() {
+    for version in ["", "config-version: 7\n"] {
+        let (config, _) = migrate(&format!(
+            "bedrock:\n  address: 0.0.0.0:19140\n  webrtc-port: 19141\n  transport: both\n  motd1: One\n  motd2: Two\n  \
+             server_name: Old\n  enable_proxy_protocol: true\n  proxy_protocol_whitelist: [10.0.0.1]\nremote:\n  \
+             address: 10.1.1.1\n  port: 25570\n  auth-type: offline\n{version}"
+        ));
+        assert_eq!((config.bedrock.address.as_str(), config.bedrock.port), ("0.0.0.0", 19140));
+        assert_eq!((config.bedrock.webrtc_port, config.bedrock.transport), (19141, Transport::Both));
+        assert_eq!((config.motd.primary_motd.as_str(), config.motd.secondary_motd.as_str()), ("One", "Two"));
+        assert_eq!((config.remote.address.as_str(), config.remote.port), ("10.1.1.1", 25570));
+        assert_eq!(config.remote.auth_type, AuthType::Offline);
+        assert_eq!(config.advanced.bedrock.haproxy_protocol_whitelisted_ips, ["10.0.0.1"]);
+    }
+}
+
+#[test]
+fn takes_overrides_from_the_environment() {
+    let files = Files::new();
+    let config = ConfigLoader::new(files.new_file())
+        .environment(environment(&[
+            ("GEYSER_BEDROCK_PORT", "19200"),
+            ("GEYSER_JAVA_AUTH_TYPE", "floodgate"),
+            ("GEYSER_DEBUG_MODE", "true"),
+            ("GEYSER_MOTD_PRIMARY_MOTD", "a lovely motd"),
+            ("GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES", "play.example.com, 198.51.100.1, [2001:db8::1]:19133,,"),
+            ("GEYSER_SAVED_USER_LOGINS", ""),
+        ]))
+        .load()
+        .unwrap();
+    assert_eq!((config.bedrock.port, config.remote.auth_type), (19200, AuthType::Floodgate));
+    assert!(config.debug_mode);
+    assert_eq!(config.motd.primary_motd, "a lovely motd");
+    assert_eq!(
+        config.bedrock.signaling.advertise_addresses,
+        ["play.example.com", "198.51.100.1", "[2001:db8::1]:19133"]
+    );
+    assert!(config.saved_user_logins.is_empty());
+
+    let reloaded = load(files.new_file());
+    assert_eq!((reloaded.bedrock.port, reloaded.debug_mode), (19132, false), "nothing is written to the file");
+}
+
+#[test]
+fn names_variables_that_are_no_option() {
+    let mut root = serde_yaml::to_value(GeyserConfig::default()).unwrap();
+    let before = root.clone();
+    let unknown = environment::apply(
+        &mut root,
+        environment(&[
+            ("GEYSER_DOES_NOT_EXIST", "1"),
+            ("GEYSER_BEDROCK", "section"),
+            ("GEYSER_CONFIG_VERSION", "1"),
+            ("NOT_GEYSER_BEDROCK_PORT", "1"),
+            ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
+            ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
+            ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
+        ])
+        .into_iter(),
+    );
+    assert_eq!(unknown, ["GEYSER_BEDROCK", "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "GEYSER_DOES_NOT_EXIST"]);
+    assert_eq!(root, before);
+}
+
+#[test]
+fn takes_overrides_from_arguments() {
+    let files = Files::new();
+    let config = ConfigLoader::new(files.new_file())
+        .environment(environment(&[("GEYSER_BEDROCK_PORT", "19200")]))
+        .arguments(environment(&[("bedrock.port", "19300"), ("java.address", "10.1.1.1"), ("no.option", "1")]))
+        .load()
+        .unwrap();
+    assert_eq!((config.bedrock.port, config.remote.address.as_str()), (19300, "10.1.1.1"));
+    assert_eq!(load(files.new_file()).bedrock.port, 19132);
+}

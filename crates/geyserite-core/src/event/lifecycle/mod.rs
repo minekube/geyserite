@@ -4,21 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle
 
 pub mod define_commands;
-pub mod initialize;
 pub mod load_resource_packs;
-pub mod register_permission_checkers;
-pub mod register_permissions;
-pub mod reload;
-pub mod shutdown;
 
-pub use define_commands::{GeyserDefineCommandsEvent, GeyserDefineCommandsEventImpl};
-pub use geyserite_api::event::lifecycle::{GeyserDefineCustomSkullsEvent, SkullTextureType};
-pub use initialize::{GeyserPostInitializeEvent, GeyserPreInitializeEvent};
+pub use define_commands::GeyserDefineCommandsEvent;
+pub use geyserite_api::event::lifecycle::{
+    GeyserDefineCustomSkullsEvent, GeyserPostInitializeEvent, GeyserPostReloadEvent, GeyserPreInitializeEvent,
+    GeyserPreReloadEvent, GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionsEvent, GeyserShutdownEvent,
+    SkullTextureType,
+};
 #[allow(deprecated)]
 pub use load_resource_packs::GeyserLoadResourcePacksEvent;
-pub use register_permission_checkers::{
-    GeyserRegisterPermissionCheckersEvent, GeyserRegisterPermissionCheckersEventImpl,
-};
-pub use register_permissions::GeyserRegisterPermissionsEvent;
-pub use reload::{GeyserPostReloadEvent, GeyserPreReloadEvent};
-pub use shutdown::GeyserShutdownEvent;

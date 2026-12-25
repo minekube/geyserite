@@ -16,7 +16,10 @@ use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use parking_lot::Mutex;
 
 use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
-use super::{Entity, EntityFlag, JavaEntityType, Pose, Vec3f};
+use super::class::vehicle::BoatEntity;
+use super::class::{Cx, PlayerClass};
+use super::{BedrockAttribute, Entity, EntityFlag, GeyserAttributeType, Pose, Vec3f};
+use crate::translator::protocol::java::update_attributes::JavaAttributeType;
 use crate::input::InputLocksFlag;
 use crate::level::block::java_block::BlockClass;
 use crate::level::block::types::BlockState;
@@ -243,7 +246,7 @@ impl SessionPlayerEntity {
             EntityDataValue::Float(0.0),
         );
         self.base()
-            .set_entity_data(entity_data_id::EFFECT_AMBIENT, EntityDataValue::Byte(0));
+            .set_entity_data(entity_data_id::EFFECT_AMBIENCE, EntityDataValue::Byte(0));
         self.base().set_entity_data(
             entity_data_id::VISIBLE_MOB_EFFECTS,
             EntityDataValue::Long(0),
@@ -253,25 +256,14 @@ impl SessionPlayerEntity {
     /// Sends everything that changed about the player to the client
     pub fn update_bedrock_metadata(&self, session: &GeyserSession) {
         if self.base().is_valid() && (self.base().is_metadata_dirty() || self.base().flags_dirty()) {
-            self.base().clear_metadata_dirty();
             super::send_dirty_entity_data(session, self);
         }
     }
 
     /// The parrots on the shoulders are entities of their own on Bedrock
     pub fn move_shoulder_parrots(&self, session: &GeyserSession, teleported: bool) {
-        for right in [false, true] {
-            let Some(parrot) = self.shoulder_parrot(right) else { continue };
-            let base = self.base();
-            session.send_packet(&bedrock_protocol_rs::packet::MoveEntityAbsolutePacket {
-                runtime_entity_id: parrot,
-                position: self.position().into(),
-                rotation: base.bedrock_rotation().into(),
-                on_ground: true,
-                teleported,
-                ..Default::default()
-            });
-        }
+        let cx = Cx::new(session, self);
+        cx.class().find::<PlayerClass>().expect("it is a player").move_parrots(cx, teleported);
     }
 
     pub fn set_java_flags(&self, session: &GeyserSession, flags: i8) {
@@ -460,9 +452,8 @@ impl SessionPlayerEntity {
             resize(session, boat, 1.375, 0.5625);
         } else if vehicle.is_none() {
             let old = self.vehicle_entity(session).filter(|it| is_boat(it.as_ref()));
-            let definition = old.as_ref().and_then(|it| super::ENTITY_DEFINITIONS.get(it.java_entity_type()?));
-            if let (Some(boat), Some(definition)) = (old, definition) {
-                resize(session, boat.as_ref(), definition.width, definition.height);
+            if let Some(boat) = old {
+                resize(session, boat.as_ref(), boat.definition().width, boat.definition().height);
             }
         }
         self.set_vehicle(vehicle.map(|it| it.geyser_id()));
@@ -472,31 +463,71 @@ impl SessionPlayerEntity {
     /// Bedrock players leave a vehicle with a jump, Java players can't. So they may only press it
     /// if it makes the vehicle jump.
     pub fn lock_jump_in_vehicle(&self, session: &GeyserSession, vehicle: Option<&dyn Entity>) {
-        use JavaEntityType as T;
-        let is_locked = vehicle.is_some_and(|vehicle| match vehicle.java_entity_type() {
-            // A touch player has no other way to get out
-            Some(
-                T::Minecart | T::ChestMinecart | T::HopperMinecart | T::FurnaceMinecart
-                | T::TntMinecart | T::SpawnerMinecart | T::CommandBlockMinecart,
-            ) => false,
-            Some(
-                T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Camel
-                | T::Llama | T::TraderLlama | T::Nautilus | T::ZombieNautilus,
-            ) => !vehicle.base().get_flag(EntityFlag::Saddled),
-            _ => true,
+        let is_locked = vehicle.is_some_and(|vehicle| {
+            let cx = Cx::new(session, vehicle);
+            cx.class().does_jump_dismount(cx)
         });
         session.set_input_lock(InputLocksFlag::Jump, is_locked);
         session.update_input_locks();
     }
+
+    /// Some attributes are only used by Geyser. Returns whether it is one of them.
+    pub fn set_java_attribute(&self, kind: JavaAttributeType, value: f32) -> bool {
+        let kind = match kind {
+            JavaAttributeType::BlockInteractionRange => AttributeType::BlockInteractionRange,
+            JavaAttributeType::MiningEfficiency => AttributeType::MiningEfficiency,
+            JavaAttributeType::BlockBreakSpeed => AttributeType::BlockBreakSpeed,
+            JavaAttributeType::SubmergedMiningSpeed => AttributeType::SubmergedMiningSpeed,
+            _ => return false,
+        };
+        self.set_attribute(kind, AttributeData::new(value, 0.0, value));
+        true
+    }
+
+    /// The client loses its attributes when it respawns
+    pub fn remember_attribute(&self, kind: GeyserAttributeType, attribute: &BedrockAttribute) {
+        let kind = match kind {
+            GeyserAttributeType::MovementSpeed => AttributeType::MovementSpeed,
+            GeyserAttributeType::AttackDamage => AttributeType::AttackDamage,
+            GeyserAttributeType::Luck => AttributeType::Luck,
+            _ => return,
+        };
+        self.set_attribute(kind, AttributeData::new(attribute.value, attribute.min, attribute.max));
+    }
+
+    pub fn set_absorption(&self, session: &GeyserSession, hearts: f32) {
+        // Sometimes the client only takes them the second time, so they are remembered
+        let data = AttributeData { current: hearts, ..AttributeData::default_for(AttributeType::Absorption) };
+        self.set_attribute(AttributeType::Absorption, data);
+        self.send_attribute(session, AttributeType::Absorption, data);
+    }
+
+    pub fn health_attribute(&self) -> BedrockAttribute {
+        let max_health = self.max_health();
+        // Rounded up, as Bedrock takes less than half a heart for dead
+        BedrockAttribute::new("minecraft:health", 0.0, max_health, self.health().ceil(), max_health)
+    }
+
+    pub fn send_health(&self, session: &GeyserSession) {
+        Cx::new(session, self).send_attributes(&[self.health_attribute()]);
+    }
+
+    /// Sets how much air is left, in ticks
+    pub fn set_air_supply(&self, amount: i32) {
+        // The client needs the flag since 1.21, or it shows no bubbles. With it, they pop.
+        let last = self.last_air_supply.swap(amount, Ordering::AcqRel);
+        self.base().set_flag(EntityFlag::Breathing, amount >= last);
+        self.base().set_air_supply(amount);
+    }
 }
 
 fn is_boat(entity: &dyn Entity) -> bool {
-    matches!(entity.java_entity_type(), Some(JavaEntityType::Boat | JavaEntityType::ChestBoat))
+    entity.class().is::<BoatEntity>()
 }
 
 fn resize(session: &GeyserSession, entity: &dyn Entity, width: f32, height: f32) {
-    entity.base().set_bounding_box_width(width);
-    entity.base().set_bounding_box_height(height);
-    super::send_dirty_entity_data(session, entity);
+    let cx = Cx::new(session, entity);
+    cx.set_dimensions(width, height);
+    cx.update_bedrock_metadata();
 }
 

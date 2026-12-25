@@ -125,6 +125,12 @@ impl NetherNetListener {
             address.set_port(webrtc_port);
         }
 
+        // As clients get them, where port 0 stands for the media port
+        let mut announced = advertised.clone();
+        for address in announced.iter_mut().filter(|address| address.port() == 0) {
+            address.set_port(webrtc_port);
+        }
+
         let (accepted_sender, accepted) = mpsc::channel(ACCEPT_QUEUE);
         let discovered = Discovered::default();
         let mut tasks = vec![tokio::spawn(mux.clone().dispatch())];

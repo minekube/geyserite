@@ -6,10 +6,8 @@
 pub mod auth;
 pub mod block;
 pub mod bootstrap;
-pub mod camera;
 pub mod command;
 pub mod config;
-pub mod configuration;
 pub mod constants;
 pub mod dump;
 pub mod downstream_lifecycle_diagnostic;
@@ -21,7 +19,6 @@ pub mod geyser;
 pub mod geyser_impl;
 pub mod geyser_logger;
 pub mod impl_types;
-pub mod r#impl;
 pub mod input;
 pub mod inventory;
 pub mod item;
@@ -32,6 +29,7 @@ pub mod permissions;
 pub mod ping;
 pub(crate) mod privacy;
 pub mod registry;
+pub mod resources;
 pub mod scoreboard;
 pub mod session;
 pub mod skin;
@@ -43,7 +41,7 @@ pub use bootstrap::GeyserBootstrap;
 pub use constants::*;
 pub use geyser::Geyser;
 pub use geyser_impl::GeyserImpl;
-pub use geyser_logger::{ConsoleLogger, GeyserLogger};
+pub use geyser_logger::GeyserLogger;
 pub use permissions::Permissions;
 pub use downstream_lifecycle_diagnostic::{
     configure_downstream_lifecycle_diagnostic, validate_downstream_lifecycle_diagnostic_filename,

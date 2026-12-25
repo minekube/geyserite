@@ -9,13 +9,13 @@
 //! - Version-specific item data
 
 use once_cell::sync::Lazy;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use super::types::ItemMapping;
 use super::{ListRegistry, MappedRegistry, VersionedRegistry};
 
 /// Global item mappings populated during initialization
-static ITEM_MAPPINGS: OnceLock<crate::translator::item::ItemMappings> = OnceLock::new();
+static ITEM_MAPPINGS: OnceLock<Arc<crate::translator::item::ItemMappings>> = OnceLock::new();
 
 /// Item registries holder
 ///
@@ -42,8 +42,8 @@ impl ItemRegistries {
     /// Versioned item mappings (protocol version specific)
     ///
     /// Based on ITEMS in Java
-    pub fn items() -> &'static VersionedRegistry<crate::translator::item::ItemMappings> {
-        static REGISTRY: Lazy<VersionedRegistry<crate::translator::item::ItemMappings>> =
+    pub fn items() -> &'static VersionedRegistry<Arc<crate::translator::item::ItemMappings>> {
+        static REGISTRY: Lazy<VersionedRegistry<Arc<crate::translator::item::ItemMappings>>> =
             Lazy::new(VersionedRegistry::new);
         &REGISTRY
     }
@@ -56,12 +56,12 @@ impl ItemRegistries {
     }
 
     /// Get item mappings for a specific protocol version
-    pub fn get_mappings(protocol_version: i32) -> Option<crate::translator::item::ItemMappings> {
+    pub fn get_mappings(protocol_version: i32) -> Option<Arc<crate::translator::item::ItemMappings>> {
         Self::items().get(protocol_version)
     }
 
     /// Get item mappings for the default protocol version
-    pub fn get_default_mappings() -> Option<crate::translator::item::ItemMappings> {
+    pub fn get_default_mappings() -> Option<Arc<crate::translator::item::ItemMappings>> {
         use super::DEFAULT_BEDROCK_PROTOCOL;
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
@@ -78,6 +78,7 @@ impl ItemRegistries {
             Ok(versioned_mappings) => {
                 let mut default_mappings = None;
                 for (protocol_version, mappings) in versioned_mappings {
+                    let mappings = Arc::new(mappings);
                     let reverse_mappings = MappedRegistry::new();
                     for mapping in mappings.iter() {
                         reverse_mappings.register(mapping.bedrock_runtime_id, mapping.java_id);
@@ -112,7 +113,7 @@ impl ItemRegistries {
 
     /// Get the globally populated item mappings
     pub fn get_populated_mappings() -> Option<&'static crate::translator::item::ItemMappings> {
-        ITEM_MAPPINGS.get()
+        ITEM_MAPPINGS.get().map(Arc::as_ref)
     }
 }
 
@@ -127,7 +128,7 @@ mod tests {
     fn test_26_2_item_palettes_are_registered_by_protocol() {
         ItemRegistries::load();
 
-        for protocol in [924, 944, 975, 1001, 2168, 2169] {
+        for protocol in [924, 944, 975, 1001, 2168, 2169, 2193, 2225, 2259] {
             assert!(
                 ItemRegistries::get_mappings(protocol).is_some(),
                 "v{protocol} item palette should be registered"

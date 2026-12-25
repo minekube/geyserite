@@ -48,10 +48,10 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
         let mut attributes = Vec::new();
 
         // Health attribute
-        let health_attr = player.create_health_attribute();
+        let health_attr = player.health_attribute();
         attributes.push(create_bedrock_attribute(
             AttributeType::Health,
-            health_attr.current,
+            health_attr.value,
             health_attr.min,
             health_attr.max,
         ));
