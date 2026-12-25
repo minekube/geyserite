@@ -2790,10 +2790,15 @@ impl GeyserSession {
         let period = Duration::from_nanos((1_000_000_000.0 / self.tick_rate()).ceil() as u64);
         let ticking = tokio::spawn(async move {
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            // As with `scheduleAtFixedRate`, the next one only waits for its turn once this one is
+            // over. Late ones are made up for, but not all at once.
+            let turn = Arc::new(tokio::sync::Semaphore::new(1));
             loop {
                 interval.tick().await;
+                let Ok(permit) = turn.clone().acquire_owned().await else { return };
                 let Some(session) = session.upgrade() else { return };
-                session.execute_in_event_loop(|session| {
+                session.execute_in_event_loop(move |session| {
+                    let _permit = permit;
                     if !session.is_closed() {
                         let start = std::time::Instant::now();
                         session.tick();

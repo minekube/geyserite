@@ -244,6 +244,28 @@ mod tests {
         assert!(order.contains(&"outside") && order.contains(&"other"));
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ticks_do_not_pile_up() {
+        let session = session().await;
+        let start = Instant::now();
+        let ticks = session.ticks();
+        session.update_ticking_state(1000.0, false);
+        let (go_on, blocked) = channel::<()>();
+        session.execute_in_event_loop(move |_| _ = blocked.recv());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.event_loop.waiting.load(Ordering::Relaxed) <= 1);
+
+        // But the time that was lost is made up for, as in Java
+        go_on.send(()).unwrap();
+        for _ in 0..100 {
+            if (session.ticks() - ticks) as u128 + 50 >= start.elapsed().as_millis() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{} ticks in {:?}", session.ticks() - ticks, start.elapsed());
+    }
+
     #[tokio::test]
     async fn it_ends_with_the_session() {
         let session = session().await;
