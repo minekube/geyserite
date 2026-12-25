@@ -11,6 +11,7 @@ mod inventory;
 pub mod lifecycle;
 mod manager;
 pub mod pending_auth;
+mod movement;
 mod session;
 pub mod session_disconnect_listener;
 mod world;
@@ -21,7 +22,6 @@ pub use pending_auth::{AuthenticationTask, PendingMicrosoftAuthentication};
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{
     CustomFormElement, EntityRef, FormButton, FormButtonImage, GeyserSession,
-    TeleportCache, TeleportType,
 };
 #[cfg(test)]
 pub(crate) use session::{log_command_delivery, log_sent_chat_message};

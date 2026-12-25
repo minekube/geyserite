@@ -7,7 +7,6 @@
 
 use bedrock_protocol_rs::packet::{
         AttributeData, RespawnPacket, RespawnState, UpdateAttributesPacket, };
-    use bedrock_protocol_rs::types::Vector3f;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetHealthPacket;
 
@@ -32,9 +31,8 @@ impl PacketTranslator<ClientboundSetHealthPacket> for JavaSetHealthTranslator {
             // Needed as of 1.18.30 - when a player is revived from death,
             // we need to send a respawn packet to properly reset their state
             // This shouldn't trigger on a normal respawn because that sets health to 20
-            let pos = player.base().position();
             let respawn_packet = RespawnPacket {
-                position: Vector3f::new(pos.x, pos.y, pos.z),
+                position: player.bedrock_position(session).into(),
                 state: RespawnState::ServerReady,
                 runtime_entity_id: player.geyser_id(),
             };

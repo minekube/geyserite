@@ -1,255 +1,208 @@
-//! Block collision handling
+//! The boxes of a block, and how they move a player out of it
 //!
-//! Ported from:
-//! - org/geysermc/geyser/translator/collision/BlockCollision.java
-//! - org/geysermc/geyser/translator/collision/OtherCollision.java
-//! - org/geysermc/geyser/translator/collision/CollisionRemapper.java
-//!
-//! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/translator/collision
-//!
-//! Handles player collision with blocks for position correction.
+//! Ported from: org/geysermc/geyser/translator/collision/BlockCollision.java
+//! Ported from: org/geysermc/geyser/translator/collision/CollisionRemapper.java
+//! Ported from: org/geysermc/geyser/translator/collision/OtherCollision.java
+//! Ported from: org/geysermc/geyser/translator/collision/SolidCollision.java
 
-use crate::level::physics::{Axis, BoundingBox, Direction};
+use std::sync::Arc;
+
+use super::fixes::{
+    BellCollision, ChestCollision, ConduitCollision, DoorCollision, EndPortalCollision,
+    GlassPaneAndIronBarsCollision, LanternCollision, ScaffoldingCollision, SeaPickleCollision,
+    TrapdoorCollision,
+};
+use crate::level::block::types::BlockState;
+use crate::level::physics::{Axis, BoundingBox, Direction, COLLISION_TOLERANCE};
 use crate::session::GeyserSession;
 
-/// Collision tolerance constant
-pub const COLLISION_TOLERANCE: f64 = 0.00001;
+/// How far a side of a box can push the player away at most
+const PUSH_AWAY_TOLERANCE: f64 = COLLISION_TOLERANCE * 1.1;
 
-/// Player collision size (width/depth)
-pub const PLAYER_COLLISION_SIZE: f64 = 0.6;
-
-/// Block collision data
-///
-/// Contains bounding boxes for collision detection and position correction.
+/// The boxes of a block state, relative to the position of the block
 #[derive(Debug, Clone)]
 pub struct BlockCollision {
-    /// Bounding boxes that make up this collision shape
-    bounding_boxes: Vec<BoundingBox>,
-    /// Tolerance for push-away from faces
-    push_away_tolerance: f64,
-    /// Distance by which Bedrock's collision is taller than Java's for teleport placement.
-    ///
-    /// Ported from `BlockCollision.pushUpForTeleport()` and
-    /// `ChestCollision.pushUpForTeleport()`.
-    push_up_for_teleport: f64,
+    boxes: Arc<[BoundingBox]>,
+    fix: Option<CollisionFix>,
+}
+
+/// A block that differs between Java and Bedrock. In Java these are the subclasses.
+#[derive(Debug, Clone, Copy)]
+enum CollisionFix {
+    Bell(BellCollision),
+    Chest(ChestCollision),
+    Conduit(ConduitCollision),
+    Door(DoorCollision),
+    EndPortal(EndPortalCollision),
+    GlassPane(GlassPaneAndIronBarsCollision),
+    Lantern(LanternCollision),
+    Scaffolding(ScaffoldingCollision),
+    SeaPickle(SeaPickleCollision),
+    Trapdoor(TrapdoorCollision),
+}
+
+impl CollisionFix {
+    /// The names are the patterns of `@CollisionRemapper` on the Java classes
+    fn of(state: BlockState) -> Option<Self> {
+        Some(match state.block()?.id() {
+            "bell" => Self::Bell(BellCollision::new(state)),
+            "chest" => Self::Chest(ChestCollision),
+            "conduit" => Self::Conduit(ConduitCollision),
+            "end_portal_frame" => Self::EndPortal(EndPortalCollision::new(state)),
+            "lantern" | "soul_lantern" => Self::Lantern(LanternCollision::new(state)),
+            "scaffolding" => Self::Scaffolding(ScaffoldingCollision::new(state)),
+            "sea_pickle" => Self::SeaPickle(SeaPickleCollision),
+            name if name.ends_with("_door") => Self::Door(DoorCollision::new(state)?),
+            name if name.ends_with("_trapdoor") => Self::Trapdoor(TrapdoorCollision::new(state)?),
+            name if name.ends_with("copper_lantern") => {
+                Self::Lantern(LanternCollision::new(state))
+            }
+            name if name.ends_with("glass_pane") || name.ends_with("iron_bars") => {
+                Self::GlassPane(GlassPaneAndIronBarsCollision::new(state))
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// A box the player is in or right next to, given to a [`CollisionFix`]
+pub(super) struct TouchedBox<'a> {
+    /// The box at its place in the world
+    pub block: BoundingBox,
+    pub player: &'a mut BoundingBox,
+    /// The Y position of the block
+    pub block_y: i32,
+    /// The upper bound for floating point errors
+    pub ulp_x: f64,
+    pub ulp_z: f64,
+}
+
+impl TouchedBox<'_> {
+    pub fn push(&mut self, direction: Direction, max_distance: f64) {
+        self.block.push_out_of_bounding_box(self.player, direction, max_distance);
+    }
 }
 
 impl BlockCollision {
-    /// Create a new block collision
     pub fn new(boxes: Vec<BoundingBox>) -> Self {
-        Self {
-            bounding_boxes: boxes,
-            push_away_tolerance: COLLISION_TOLERANCE * 1.1,
-            push_up_for_teleport: 0.0,
+        Self { boxes: boxes.into(), fix: None }
+    }
+
+    /// The collision of a block state with the boxes the mappings have for it, `None` if a player
+    /// can walk through it
+    ///
+    /// Ported from: `CollisionRegistryLoader.instantiateCollision`
+    pub fn for_state(state: BlockState, default_boxes: &[BoundingBox]) -> Option<Self> {
+        // The mappings have no boxes for these because it depends on the block entity
+        if state.block().is_some_and(|block| block.id().ends_with("shulker_box")) {
+            return Some(Self::new(vec![BoundingBox::new(0.5, 0.5, 0.5, 1.0, 1.0, 1.0)]));
+        }
+        let fix = CollisionFix::of(state);
+        if fix.is_none() && default_boxes.is_empty() {
+            return None;
+        }
+        Some(Self { boxes: default_boxes.into(), fix })
+    }
+
+    pub fn bounding_boxes(&self) -> &[BoundingBox] {
+        &self.boxes
+    }
+
+    pub fn is_scaffolding(&self) -> bool {
+        matches!(self.fix, Some(CollisionFix::Scaffolding(_)))
+    }
+
+    /// How far to push a teleport up, if the player is on this block on Java but in it on Bedrock
+    pub fn push_up_for_teleport(&self) -> f64 {
+        match self.fix {
+            Some(CollisionFix::Chest(chest)) => chest.push_up_for_teleport(),
+            _ => 0.0,
         }
     }
 
-    /// Mark this collision as requiring an upward Bedrock teleport adjustment.
-    pub fn with_push_up_for_teleport(mut self, distance: f64) -> Self {
-        self.push_up_for_teleport = distance;
-        self
-    }
-
-    /// Distance to push a teleport up when Bedrock's collision is taller than Java's.
-    pub fn push_up_for_teleport(&self) -> f64 {
-        self.push_up_for_teleport
-    }
-
-    /// Get the bounding boxes
-    pub fn bounding_boxes(&self) -> &[BoundingBox] {
-        &self.bounding_boxes
-    }
-
-    /// Silently move player bounding box/position out of block when needed.
-    ///
-    /// Due to floating point errors, or because of block collision differences between
-    /// Java and Bedrock, the player could be slightly clipping into a block. We check
-    /// if the player is intersecting and push them out. This fixes NoCheatPlus's Passable
-    /// check and other anticheat checks.
-    ///
-    /// Ported from: BlockCollision.correctPosition(GeyserSession, int, int, int, BoundingBox)
+    /// Silently moves the box of the player out of the block
     pub fn correct_position(
         &self,
         session: &GeyserSession,
         x: i32,
         y: i32,
         z: i32,
-        player_collision: &mut BoundingBox,
+        player: &mut BoundingBox,
     ) {
-        self.correct_position_with_fix(session, x, y, z, player_collision, |_, _, _, _| {});
+        match self.fix {
+            Some(CollisionFix::Scaffolding(scaffolding)) => {
+                scaffolding.correct_position(self, session, (x, y, z), player);
+            }
+            Some(CollisionFix::Chest(chest)) => {
+                self.push_out(x, y, z, player);
+                chest.correct_position(self, session, (x, y, z), player);
+            }
+            _ => self.push_out(x, y, z, player),
+        }
     }
 
-    /// Same as [`Self::correct_position`], but invokes `fix` for each intersecting bounding
-    /// box instead of the (no-op) [`Self::correct_position_with_block`] hook.
+    /// Due to floating point errors, or because the block differs between the editions, the player
+    /// can be slightly in the block. Java's NoCheatPlus even wants a small gap to it. But players
+    /// who really are in a block stay there, so this only pushes them a very small distance.
     ///
-    /// This is the actual dispatch point block-specific fix wrapper types (`LanternCollision`,
-    /// `BellCollision`, `ConduitCollision`, `EndPortalCollision`, `SeaPickleCollision`,
-    /// `DoorCollision`, `TrapdoorCollision`, `GlassPaneAndIronBarsCollision`) must call instead
-    /// of `correct_position` - Rust has no virtual-dispatch equivalent of Java's `protected void
-    /// correctPosition(...)` override, so calling the plain `correct_position` on the composed
-    /// `BlockCollision` field only ever runs the base no-op hook, silently discarding whatever
-    /// block-specific push logic the wrapper type defines. Each of those fix files' own
-    /// `correct_position` method passes `|block_collision, player_collision, ulp_x, ulp_z|
-    /// self.correct_position_with_block(...)` as `fix` here to restore the Java override
-    /// behavior. See `fixes/*.rs` for the call sites.
-    ///
-    /// `fix` receives: the block's bounding box translated to world position, the player's
-    /// bounding box (already pushed out along all 6 faces by the base logic), and the
-    /// ULP-based push-away tolerances for the X and Z axes (matching Java's `ulpX`/`ulpZ`
-    /// locals in `BlockCollision.correctPosition`).
-    pub fn correct_position_with_fix(
-        &self,
-        // `session` is accepted (unused) to mirror Java's `BlockCollision.correctPosition`
-        // signature and keep call sites symmetrical with `correct_position`; none of the
-        // ported per-box fix hooks (Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/
-        // GlassPane) read it in their Java `protected correctPosition(...)` overrides either.
-        _session: &GeyserSession,
-        x: i32,
-        y: i32,
-        z: i32,
-        player_collision: &mut BoundingBox,
-        mut fix: impl FnMut(&BoundingBox, &mut BoundingBox, f64, f64),
-    ) {
-        let collision_expansion = COLLISION_TOLERANCE * 2.0;
-        // Make player collision slightly bigger to pick up on blocks that could cause
-        // problems with NoCheatPlus's Passable check.
-        player_collision.expand_xyz(collision_expansion, 0.0, collision_expansion);
+    /// Ported from: `BlockCollision.correctPosition`
+    pub(super) fn push_out(&self, x: i32, y: i32, z: i32, player: &mut BoundingBox) {
+        const EXPANSION: f64 = COLLISION_TOLERANCE * 2.0;
+        player.expand_xyz(EXPANSION, 0.0, EXPANSION);
 
-        for b in &self.bounding_boxes {
-            if !b.check_intersection_i(x, y, z, player_collision) {
+        for bounding_box in self.boxes.iter() {
+            if !bounding_box.check_intersection_i(x, y, z, player) {
                 continue;
             }
+            let mut block = *bounding_box;
+            block.translate(x as f64, y as f64, z as f64);
 
-            // Clone the bounding box and translate it to world position
-            let mut block_collision = *b;
-            block_collision.translate(x as f64, y as f64, z as f64);
+            let ulp_x = PUSH_AWAY_TOLERANCE.max(ulp(player.middle_x(), player.size_x(), x));
+            let ulp_z = PUSH_AWAY_TOLERANCE.max(ulp(player.middle_z(), player.size_z(), z));
+            let mut touched = TouchedBox { block, player, block_y: y, ulp_x, ulp_z };
+            touched.push(Direction::North, ulp_z);
+            touched.push(Direction::South, ulp_z);
+            touched.push(Direction::East, ulp_x);
+            touched.push(Direction::West, ulp_x);
+            touched.push(Direction::Up, PUSH_AWAY_TOLERANCE);
+            touched.push(Direction::Down, PUSH_AWAY_TOLERANCE);
 
-            // The ULP should give an upper bound on the floating point error
-            let x_ulp = ((player_collision.middle_x().abs() + player_collision.size_x() / 2.0)
-                .max((x.abs() + 1) as f64) as f32)
-                .abs()
-                * f32::EPSILON;
-            let z_ulp = ((player_collision.middle_z().abs() + player_collision.size_z() / 2.0)
-                .max((z.abs() + 1) as f64) as f32)
-                .abs()
-                * f32::EPSILON;
-            let x_push_away_tolerance = self.push_away_tolerance.max(x_ulp as f64);
-            let z_push_away_tolerance = self.push_away_tolerance.max(z_ulp as f64);
-
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::North,
-                z_push_away_tolerance,
-            );
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::South,
-                z_push_away_tolerance,
-            );
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::East,
-                x_push_away_tolerance,
-            );
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::West,
-                x_push_away_tolerance,
-            );
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::Up,
-                self.push_away_tolerance,
-            );
-            block_collision.push_out_of_bounding_box(
-                player_collision,
-                Direction::Down,
-                self.push_away_tolerance,
-            );
-
-            fix(
-                &block_collision,
-                player_collision,
-                x_push_away_tolerance,
-                z_push_away_tolerance,
-            );
+            match self.fix {
+                Some(CollisionFix::Bell(fix)) => fix.push(touched),
+                Some(CollisionFix::Conduit(fix)) => fix.push(touched),
+                Some(CollisionFix::Door(fix)) => fix.push(touched),
+                Some(CollisionFix::EndPortal(fix)) => fix.push(touched),
+                Some(CollisionFix::GlassPane(fix)) => fix.push(touched),
+                Some(CollisionFix::Lantern(fix)) => fix.push(touched),
+                Some(CollisionFix::SeaPickle(fix)) => fix.push(touched),
+                Some(CollisionFix::Trapdoor(fix)) => fix.push(touched),
+                Some(CollisionFix::Chest(_) | CollisionFix::Scaffolding(_)) | None => {}
+            }
         }
 
-        // Revert back to the old collision size.
-        player_collision.expand_xyz(-collision_expansion, 0.0, -collision_expansion);
+        player.expand_xyz(-EXPANSION, 0.0, -EXPANSION);
     }
 
-    /// Extension point for block-specific collision fixes.
-    ///
-    /// This is the base (no-op) implementation, used when [`Self::correct_position`] is
-    /// called directly (blocks with no block-specific fix). Fix wrapper types do NOT override
-    /// this - see [`Self::correct_position_with_fix`] for how they actually hook in.
-    ///
-    /// Ported from: BlockCollision.correctPosition(GeyserSession, int, int, int, BoundingBox, BoundingBox, double, double)
-    pub fn correct_position_with_block(
-        &self,
-        _session: &GeyserSession,
-        _x: i32,
-        _y: i32,
-        _z: i32,
-        _block_collision: &BoundingBox,
-        _player_collision: &mut BoundingBox,
-        _ulp_x: f64,
-        _ulp_z: f64,
-    ) {
-        // Default: no-op - block-specific fixes hook in via `correct_position_with_fix` instead.
+    pub fn check_intersection(&self, x: f64, y: f64, z: f64, player: &BoundingBox) -> bool {
+        self.boxes.iter().any(|it| it.check_intersection(x, y, z, player))
     }
 
-    /// Check if any bounding box intersects with the player collision
-    pub fn check_intersection(
-        &self,
-        x: f64,
-        y: f64,
-        z: f64,
-        player_collision: &BoundingBox,
-    ) -> bool {
-        self.bounding_boxes
-            .iter()
-            .any(|b| b.check_intersection(x, y, z, player_collision))
+    pub fn check_intersection_i(&self, x: i32, y: i32, z: i32, player: &BoundingBox) -> bool {
+        self.check_intersection(x as f64, y as f64, z as f64, player)
     }
 
-    /// Check intersection with integer position
-    pub fn check_intersection_i(
-        &self,
-        x: i32,
-        y: i32,
-        z: i32,
-        player_collision: &BoundingBox,
-    ) -> bool {
-        self.check_intersection(x as f64, y as f64, z as f64, player_collision)
-    }
-
-    /// Compute collision offset along an axis
+    /// How far a box can go along an axis before it hits this block
     pub fn compute_collision_offset(
         &self,
         x: f64,
         y: f64,
         z: f64,
-        bounding_box: &BoundingBox,
+        moving: &BoundingBox,
         axis: Axis,
         mut offset: f64,
     ) -> f64 {
-        for b in &self.bounding_boxes {
-            // Create offset box
-            let offset_box = BoundingBox::new(
-                b.middle_x() + x,
-                b.middle_y() + y,
-                b.middle_z() + z,
-                b.size_x(),
-                b.size_y(),
-                b.size_z(),
-            );
-            // Use the collision offset methods
-            offset = match axis {
-                Axis::X => offset_box.collision_offset_x(bounding_box, offset),
-                Axis::Y => offset_box.collision_offset_y(bounding_box, offset),
-                Axis::Z => offset_box.collision_offset_z(bounding_box, offset),
-            };
+        for bounding_box in self.boxes.iter() {
+            offset = bounding_box.max_offset((x, y, z), moving, axis, offset);
             if offset.abs() < COLLISION_TOLERANCE {
                 return 0.0;
             }
@@ -257,84 +210,80 @@ impl BlockCollision {
         offset
     }
 
-    /// Check if this collision is below the given bounding box
+    /// Whether the whole block is below a box
     pub fn is_below(&self, block_y: i32, bounding_box: &BoundingBox) -> bool {
-        let min_y = bounding_box.middle_y() - bounding_box.size_y() / 2.0;
-        for b in &self.bounding_boxes {
-            let offset = block_y as f64 + b.middle_y() + b.size_y() / 2.0 - min_y;
-            if offset > COLLISION_TOLERANCE {
-                return false;
-            }
-        }
-        true
+        self.boxes
+            .iter()
+            .all(|it| block_y as f64 + it.max_y() - bounding_box.min_y() <= COLLISION_TOLERANCE)
     }
 }
 
-impl Default for BlockCollision {
-    fn default() -> Self {
-        Self::new(Vec::new())
-    }
-}
-
-/// "Other" collision - basic collision that just uses the provided boxes
-///
-/// Ported from: OtherCollision.java
-pub type OtherCollision = BlockCollision;
-
-/// Collision remapper configuration
-///
-/// Ported from: CollisionRemapper.java annotation
-#[derive(Debug, Clone)]
-pub struct CollisionRemapperConfig {
-    /// Regex of block identifiers this collision applies to
-    pub regex: String,
-    /// Whether a new instance is needed for every block state
-    pub uses_params: bool,
-    /// Whether default bounding boxes should be passed to constructor
-    pub pass_default_boxes: bool,
-}
-
-impl CollisionRemapperConfig {
-    /// Create a new collision remapper config
-    pub fn new(regex: impl Into<String>) -> Self {
-        Self {
-            regex: regex.into(),
-            uses_params: false,
-            pass_default_boxes: false,
-        }
-    }
-
-    /// Set whether this uses params
-    pub fn with_params(mut self, uses_params: bool) -> Self {
-        self.uses_params = uses_params;
-        self
-    }
-
-    /// Set whether to pass default boxes
-    pub fn with_default_boxes(mut self, pass_default_boxes: bool) -> Self {
-        self.pass_default_boxes = pass_default_boxes;
-        self
-    }
+/// The biggest floating point error a coordinate of the player can have, as the client sends floats
+fn ulp(player_middle: f64, player_size: f64, block: i32) -> f64 {
+    let value = (player_middle.abs() + player_size / 2.0).max((block.abs() + 1) as f64) as f32;
+    (value.next_up() - value) as f64
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use crate::level::block::java_block::JavaBlock;
 
-    #[test]
-    fn test_empty_collision() {
-        let collision = BlockCollision::default();
-        assert!(collision.bounding_boxes().is_empty());
+    /// A state of a block with the given properties and a full block as its box
+    pub fn full_block(name: &str, properties: &[(&str, &str)]) -> BlockCollision {
+        let state = JavaBlock::by_identifier(name)
+            .unwrap()
+            .states()
+            .find(|state| properties.iter().all(|(key, value)| state.value(key) == Some(value)))
+            .unwrap_or_else(|| panic!("{name} has no {properties:?}"));
+        let boxes = [BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)];
+        BlockCollision::for_state(state, &boxes).unwrap()
+    }
+
+    /// Where a player ends up next to the block at 0, 0, 0
+    pub fn push(block: &BlockCollision, min: [f64; 3], max: [f64; 3]) -> BoundingBox {
+        let mut player = BoundingBox::from_min_max(min[0], min[1], min[2], max[0], max[1], max[2]);
+        block.push_out(0, 0, 0, &mut player);
+        player
+    }
+
+    /// Equal, except for rounding
+    pub fn assert_near(actual: f64, expected: f64) {
+        assert!((actual - expected).abs() < 1e-9, "expected {expected}, got {actual}");
     }
 
     #[test]
-    fn test_collision_remapper_config() {
-        let config = CollisionRemapperConfig::new(".*_slab")
-            .with_params(true)
-            .with_default_boxes(true);
+    fn a_player_right_next_to_a_block_gets_a_small_gap() {
+        let stone = full_block("stone", &[]);
+        let player = push(&stone, [1.0, 0.0, 0.2], [1.6, 1.8, 0.8]);
+        assert!(player.min_x() > 1.0 && player.min_x() < 1.0001, "{}", player.min_x());
+    }
 
-        assert_eq!(config.regex, ".*_slab");
-        assert!(config.uses_params);
-        assert!(config.pass_default_boxes);
+    #[test]
+    fn a_player_in_a_block_stays_there() {
+        let stone = full_block("stone", &[]);
+        let player = push(&stone, [0.2, 0.2, 0.2], [0.8, 2.0, 0.8]);
+        assert_eq!(player, BoundingBox::from_min_max(0.2, 0.2, 0.2, 0.8, 2.0, 0.8));
+    }
+
+    #[test]
+    fn the_error_grows_with_the_distance_to_the_center_of_the_world() {
+        assert_eq!(ulp(0.5, 0.6, 0), f32::EPSILON as f64);
+        assert_eq!(ulp(-1_000_000.0, 0.6, -1_000_001), 0.0625);
+    }
+
+    #[test]
+    fn only_blocks_with_boxes_have_a_collision() {
+        let state = |name: &str| JavaBlock::by_identifier(name).unwrap().states().next().unwrap();
+        assert!(BlockCollision::for_state(state("air"), &[]).is_none());
+        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &[]).unwrap();
+        assert_eq!(shulker_box.bounding_boxes().len(), 1);
+    }
+
+    #[test]
+    fn only_a_chest_pushes_teleports_up() {
+        assert_eq!(full_block("chest", &[]).push_up_for_teleport(), 0.075);
+        assert_eq!(full_block("trapped_chest", &[]).push_up_for_teleport(), 0.0);
+        assert_eq!(full_block("ender_chest", &[]).push_up_for_teleport(), 0.0);
     }
 }

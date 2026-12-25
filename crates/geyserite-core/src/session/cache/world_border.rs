@@ -31,8 +31,7 @@
 //! What *is* ported here, matching current Java exactly:
 //! - [`WorldBorder::spawn_or_move_border_collision`] - `WorldBorder.spawnOrMoveBorderCollision()`.
 //!   Called unconditionally from the Bedrock `PlayerAuthInput` dispatch path
-//!   (`crate::network::handler::NetworkHandler::handle_player_auth_input`, the live equivalent
-//!   of `BedrockMovePlayer.translate()`) on every packet once the player has spawned.
+//!   (`crate::translator::protocol::bedrock::move_player`) on every packet once the player has spawned.
 //! - [`WorldBorder::clear_collision`] - `WorldBorder.clearCollision()`. Called from the
 //!   respawn/dimension-change entity cleanup path
 //!   (`crate::translator::protocol::java::respawn`, the live equivalent of
@@ -41,18 +40,6 @@
 //!   dimension change.
 //! - `moveBorderCollision`/`buildCollisionEntity` -> [`WorldBorder::move_border_collision`] /
 //!   [`WorldBorder::build_collision_entity`] (private helpers of the above).
-//!
-//! What remains a genuinely separate, still-unported gap (not touched by b84ab9cb4, still real
-//! Java code, just not this feature): the single-argument, side-effect-free
-//! `WorldBorder.isPassingIntoBorderBoundaries(Vector3f)` (kept by b84ab9cb4, now documented in
-//! Java as "mostly meant for vehicles where the collision hacks don't work" - i.e. the
-//! Bedrock-physics collision entities above don't help a vehicle's larger hitbox) and
-//! `WorldBorder.correctMovement`/`limitMovement` (per-tick vehicle movement clamping used by
-//! `VehicleComponent`/`BoatVehicleComponent`). Both are still called from Java
-//! (`BedrockPlayerAuthInputTranslator`, `VehicleComponent.moveVehicle`,
-//! `BoatVehicleComponent.moveVehicle`) and still need a real Rust port - see
-//! `crate::translator::inventory::lectern`'s module doc for another call site referencing this
-//! same gap.
 
 use std::sync::Arc;
 
@@ -63,6 +50,7 @@ use bedrock_protocol_rs::packet::{AddEntityPacket, EntityProperties, RemoveEntit
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, Vec3f};
+use crate::level::physics::{BoundingBox, COLLISION_TOLERANCE};
 use crate::session::cache::entity_cache::CachedEntity;
 use crate::session::GeyserSession;
 
@@ -285,6 +273,46 @@ impl WorldBorder {
     pub fn is_inside_border_boundaries(&self, session: &GeyserSession) -> bool {
         let position = session.player_entity().position();
         self.is_inside_boundaries(position.x, position.z)
+    }
+
+    /// Whether a vehicle would leave the border, whose own collision doesn't stop vehicles. It may
+    /// come in again.
+    ///
+    /// Ported from: `WorldBorder.isPassingIntoBorderBoundaries`
+    pub fn is_passing_into_boundaries(&self, player: Vec3f, position: Vec3f) -> bool {
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        let (x, _, z) = position.block();
+        (x == min_x as i32 && player.x > position.x)
+            || (x == max_x as i32 && player.x < position.x)
+            || (z == min_z as i32 && player.z > position.z)
+            || (z == max_z as i32 && player.z < position.z)
+    }
+
+    /// Stops a movement at the border. A box that is already outside can move freely.
+    ///
+    /// Ported from: `WorldBorder.correctMovement`
+    pub fn correct_movement(
+        &self,
+        bounding_box: &BoundingBox,
+        (x, y, z): (f64, f64, f64),
+    ) -> (f64, f64, f64) {
+        let (min_x, min_z, max_x, max_z) = self.boundaries();
+        let limit_axis = |movement: f64, box_min: f64, box_max: f64, min: f64, max: f64| {
+            let room = if movement < 0.0 { box_min - min.floor() } else { max.ceil() - box_max };
+            if room < 0.0 {
+                None
+            } else if room < COLLISION_TOLERANCE {
+                Some(0.0)
+            } else {
+                Some(movement.clamp(-room, room))
+            }
+        };
+        let limited_x = limit_axis(x, bounding_box.min_x(), bounding_box.max_x(), min_x, max_x);
+        let limited_z = limit_axis(z, bounding_box.min_z(), bounding_box.max_z(), min_z, max_z);
+        match (limited_x, limited_z) {
+            (Some(x), Some(z)) => (x, y, z),
+            _ => (x, y, z),
+        }
     }
 
     /// Check if a position is within the warning boundaries
@@ -694,11 +722,7 @@ impl WorldBorder {
     fn build_collision_entity(&self, session: &GeyserSession) -> Arc<CachedEntity> {
         let geyser_id = session.entity_cache().read().next_entity_id();
 
-        // Initial position, will change on the next move - matches Java's
-        // `session.getPlayerEntity().getPosition().down(BORDER_COLLISION_Y_DISTANCE)`. Both
-        // this port and Java store `SessionPlayerEntity`'s position at Bedrock (eye) level, so
-        // this and `move_border_collision`'s later feet-level positions are transiently
-        // inconsistent for one tick - harmless since the entity is invisible.
+        // Changes on the next move
         let player_position = session.player_entity().base().position();
         let initial_position = Vec3f::new(
             player_position.x,
@@ -907,5 +931,31 @@ mod collision_tests {
     fn test_distance() {
         assert_eq!(distance(Vec3f::new(0.0, 0.0, 0.0), Vec3f::new(3.0, 4.0, 0.0)), 5.0);
         assert_eq!(distance(Vec3f::new(1.0, 1.0, 1.0), Vec3f::new(1.0, 1.0, 1.0)), 0.0);
+    }
+
+    fn border_of_ten() -> WorldBorder {
+        let border = WorldBorder::new();
+        border.create_static(10.0);
+        border
+    }
+
+    #[test]
+    fn a_vehicle_stops_at_the_border() {
+        let border = border_of_ten();
+        let vehicle = BoundingBox::new(4.0, 0.5, 0.0, 1.0, 1.0, 1.0);
+        assert_eq!(border.correct_movement(&vehicle, (2.0, -1.0, 0.25)), (0.5, -1.0, 0.25));
+        assert_eq!(border.correct_movement(&vehicle, (-2.0, 0.0, 0.0)), (-2.0, 0.0, 0.0));
+
+        let outside = BoundingBox::new(8.0, 0.5, 0.0, 1.0, 1.0, 1.0);
+        assert_eq!(border.correct_movement(&outside, (2.0, 0.0, 0.0)), (2.0, 0.0, 0.0));
+    }
+
+    #[test]
+    fn a_vehicle_passes_the_border_only_inwards() {
+        let border = border_of_ten();
+        let at = |x| Vec3f::new(x, 0.0, 0.0);
+        assert!(border.is_passing_into_boundaries(at(4.9), at(5.1)));
+        assert!(!border.is_passing_into_boundaries(at(5.3), at(5.1)));
+        assert!(!border.is_passing_into_boundaries(at(1.0), at(1.2)));
     }
 }

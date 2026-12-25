@@ -328,81 +328,62 @@ impl BoundingBox {
         self.bottom_center()
     }
 
-    /// Calculate the X offset to avoid collision with another bounding box
+    /// How far `moving` can go along `axis` before it hits this box, which stands at `position`
     ///
-    /// Returns the adjusted X movement that won't cause collision.
-    pub fn collision_offset_x(&self, other: &BoundingBox, offset_x: f64) -> f64 {
-        // Check if boxes overlap on Y and Z
-        if other.max_y() <= self.min_y() || other.min_y() >= self.max_y() {
-            return offset_x;
-        }
-        if other.max_z() <= self.min_z() || other.min_z() >= self.max_z() {
-            return offset_x;
+    /// Ported from: `BoundingBox.getMaxOffset`
+    pub fn max_offset(
+        &self,
+        position: (f64, f64, f64),
+        moving: &BoundingBox,
+        axis: Axis,
+        offset: f64,
+    ) -> f64 {
+        /// Boxes that touch by less than this do not overlap
+        const EPSILON: f64 = 1.0E-7;
+
+        let mut this = *self;
+        this.translate(position.0, position.1, position.2);
+
+        let overlaps = |axis: Axis| {
+            let distance = axis.choose(
+                this.middle_x - moving.middle_x,
+                this.middle_y - moving.middle_y,
+                this.middle_z - moving.middle_z,
+            );
+            this.get_size(axis) + moving.get_size(axis) - distance.abs() * 2.0 > EPSILON
+        };
+        if [Axis::X, Axis::Y, Axis::Z].into_iter().any(|other| other != axis && !overlaps(other)) {
+            return offset;
         }
 
-        // Calculate collision offset
-        if offset_x > 0.0 && other.max_x() <= self.min_x() {
-            let delta = self.min_x() - other.max_x();
-            if delta < offset_x {
-                return delta;
+        const TOLERANCE: f64 = -2.0 * super::COLLISION_TOLERANCE;
+        if offset > 0.0 {
+            let distance = this.get_min(axis) - moving.get_max(axis);
+            if distance >= TOLERANCE {
+                return distance.min(offset);
             }
-        } else if offset_x < 0.0 && other.min_x() >= self.max_x() {
-            let delta = self.max_x() - other.min_x();
-            if delta > offset_x {
-                return delta;
+        } else if offset < 0.0 {
+            let distance = moving.get_min(axis) - this.get_max(axis);
+            if distance >= TOLERANCE {
+                return (-distance).max(offset);
             }
         }
-        offset_x
+        offset
     }
 
-    /// Calculate the Y offset to avoid collision with another bounding box
-    pub fn collision_offset_y(&self, other: &BoundingBox, offset_y: f64) -> f64 {
-        // Check if boxes overlap on X and Z
-        if other.max_x() <= self.min_x() || other.min_x() >= self.max_x() {
-            return offset_y;
+    /// How far this box has to move towards `side` to touch that side of `other`
+    ///
+    /// Ported from: `BoundingBox.getIntersectionSize`
+    pub fn intersection_size(&self, other: &BoundingBox, side: super::Direction) -> f64 {
+        use super::Direction;
+        match side {
+            Direction::Down => self.max_y() - other.min_y(),
+            Direction::Up => other.max_y() - self.min_y(),
+            Direction::North => self.max_z() - other.min_z(),
+            Direction::South => other.max_z() - self.min_z(),
+            Direction::West => self.max_x() - other.min_x(),
+            Direction::East => other.max_x() - self.min_x(),
         }
-        if other.max_z() <= self.min_z() || other.min_z() >= self.max_z() {
-            return offset_y;
-        }
-
-        // Calculate collision offset
-        if offset_y > 0.0 && other.max_y() <= self.min_y() {
-            let delta = self.min_y() - other.max_y();
-            if delta < offset_y {
-                return delta;
-            }
-        } else if offset_y < 0.0 && other.min_y() >= self.max_y() {
-            let delta = self.max_y() - other.min_y();
-            if delta > offset_y {
-                return delta;
-            }
-        }
-        offset_y
-    }
-
-    /// Calculate the Z offset to avoid collision with another bounding box
-    pub fn collision_offset_z(&self, other: &BoundingBox, offset_z: f64) -> f64 {
-        // Check if boxes overlap on X and Y
-        if other.max_x() <= self.min_x() || other.min_x() >= self.max_x() {
-            return offset_z;
-        }
-        if other.max_y() <= self.min_y() || other.min_y() >= self.max_y() {
-            return offset_z;
-        }
-
-        // Calculate collision offset
-        if offset_z > 0.0 && other.max_z() <= self.min_z() {
-            let delta = self.min_z() - other.max_z();
-            if delta < offset_z {
-                return delta;
-            }
-        } else if offset_z < 0.0 && other.min_z() >= self.max_z() {
-            let delta = self.max_z() - other.min_z();
-            if delta > offset_z {
-                return delta;
-            }
-        }
-        offset_z
     }
 }
 

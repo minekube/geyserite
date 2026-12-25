@@ -6,6 +6,7 @@
 //! This translator handles attribute updates for living entities (health, speed, etc.).
 
 use crate::entity::{BedrockAttribute, GeyserAttributeType};
+use crate::entity::vehicle::VehicleTrait;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -342,7 +343,9 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                 _ => None,
             };
             if let Some(vehicle_attribute) = vehicle_attribute {
-                session.set_vehicle_attribute(entity.geyser_id(), vehicle_attribute, java_attr.calculate_value());
+                let value = java_attr.calculate_value();
+                let change = VehicleTrait::Attribute(vehicle_attribute, value);
+                session.change_vehicle_trait(entity.as_entity(), change);
             }
             // Check if this attribute maps to a Bedrock attribute
             if let Some(geyser_type) = java_attr
@@ -374,22 +377,14 @@ impl PacketTranslator<ClientboundUpdateAttributesPacket> for JavaUpdateAttribute
                         ));
                     }
                     JavaAttributeType::Scale => {
-                        // Scale is entity data on Bedrock, not an attribute
-                        // Send SetEntityDataPacket with SCALE value
-                        use bedrock_protocol_rs::packet::{SetEntityDataPacket, EntityProperties};
-                        use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
-
-                        let mut metadata = EntityDataMap::default();
-                        metadata.set(entity_data_id::SCALE, EntityDataValue::Float(value));
-
-                        let scale_packet = SetEntityDataPacket {
-                            runtime_entity_id: entity.geyser_id(),
-                            metadata,
-                            tick: session.world_cache().game_ticks() as u64,
-                            properties: EntityProperties::default(),
-                        };
-                        session.send_packet(&scale_packet);
-                        tracing::trace!("Set entity {} scale to {}", entity.geyser_id(), value);
+                        // It's not an attribute on Bedrock
+                        let scale = value.clamp(0.0625, 16.0);
+                        entity.base().set_attribute_scale(scale);
+                        if let Some(player) = entity.as_session_player() {
+                            session.collision_manager().set_scale(scale);
+                            session.collision_manager().move_player_bounding_box(player, player.position());
+                        }
+                        crate::entity::send_dirty_entity_data(session, entity.as_entity());
                     }
                     _ => {
                         // Standard attribute conversion
