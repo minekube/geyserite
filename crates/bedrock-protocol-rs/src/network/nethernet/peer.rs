@@ -20,6 +20,8 @@ use tracing::debug;
 
 use super::address::{AddressSource, SourcedAddress};
 use super::framing::{segment_count, segments, MessageAssembler};
+#[cfg(feature = "test-utils")]
+use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
@@ -173,6 +175,28 @@ pub(in crate::network) struct NetherNetChannel {
 }
 
 impl NetherNetChannel {
+    /// A channel of the player with this key. What is sent goes nowhere.
+    #[cfg(feature = "test-utils")]
+    pub fn for_test(player: Option<IdentityPublicKey>) -> Self {
+        let (commands, mut sent) = mpsc::unbounded_channel();
+        tokio::spawn(async move { while sent.recv().await.is_some() {} });
+        Self {
+            signaled: SourcedAddress::unknown(),
+            reported: SourcedAddress::unknown(),
+            commands,
+            messages: Mutex::new(mpsc::unbounded_channel().1),
+            shared: Arc::default(),
+            done: watch::channel(true).1,
+            binding: Arc::new(TransportIdentityBinding::new(move |key| Some(*key) == player)),
+            ticket: None,
+        }
+    }
+
+    #[cfg(feature = "test-utils")]
+    pub fn is_login_pending(&self) -> bool {
+        self.binding.is_pending()
+    }
+
     /// What an external provider calls this join.
     pub fn ticket(&self) -> Option<&Arc<str>> {
         self.ticket.as_ref()
@@ -218,6 +242,11 @@ impl NetherNetChannel {
     /// Checks the login chain's key against the identity that opened this transport, once.
     pub fn verify_login_key(&self, identity_public_key: &str) -> Result<(), &'static str> {
         self.binding.mismatch(identity_public_key)
+    }
+
+    /// Lets a player in that a trusted proxy vouches for, once.
+    pub fn accept_forwarded_identity(&self) -> Result<(), &'static str> {
+        self.binding.accept_forwarded_identity()
     }
 
     /// Queues a message on the reliable channel. Never waits: SCTP paces what is sent, and a client

@@ -230,6 +230,8 @@ pub struct Connection {
     outbound_sender: mpsc::Sender<OutboundRequest>,
     /// Whether the connection is closed
     closed: Arc<AtomicBool>,
+    /// Whether something arrived that was encrypted
+    received_encrypted: AtomicBool,
     /// Protocol version (set after negotiation)
     protocol_version: std::sync::atomic::AtomicI32,
 }
@@ -252,6 +254,28 @@ impl Connection {
             .parse()
             .expect("test peer socket address must parse");
         Self::from_rak(RakConnection::established(socket, peer, 576))
+    }
+
+    /// A NetherNet connection that the player with this key opened. There is nobody on the other end.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn for_nethernet_test(identity_public_key: &str) -> Self {
+        let player = super::nethernet::IdentityPublicKey::from_base64(identity_public_key);
+        Self::from_nethernet(NetherNetChannel::for_test(player))
+    }
+
+    /// Whether the player who opened the transport didn't log in yet.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn is_login_pending(&self) -> bool {
+        matches!(&*self.transport, Transport::NetherNet(channel) if channel.is_login_pending())
+    }
+
+    /// Pretends that the client sent something encrypted.
+    #[cfg(feature = "test-utils")]
+    #[doc(hidden)]
+    pub fn mark_received_encrypted(&self) {
+        self.received_encrypted.store(true, Ordering::Release);
     }
 
     /// Connects to a server over RakNet, as a client does.
@@ -311,6 +335,7 @@ impl Connection {
             encryption,
             outbound_sender,
             closed,
+            received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
         }
     }
@@ -334,6 +359,20 @@ impl Connection {
             Transport::RakNet(_) => Ok(()),
             Transport::NetherNet(channel) => channel.verify_login_key(identity_public_key),
         }
+    }
+
+    /// Like [`Self::verify_transport_identity`], for a player that a trusted proxy vouches for. The
+    /// proxy opened the transport, so there is no key of the player to compare.
+    pub fn accept_forwarded_identity(&self) -> Result<(), &'static str> {
+        match &*self.transport {
+            Transport::RakNet(_) => Ok(()),
+            Transport::NetherNet(channel) => channel.accept_forwarded_identity(),
+        }
+    }
+
+    /// Whether the client sent something encrypted, which proves that it knows the key.
+    pub fn has_received_encrypted(&self) -> bool {
+        self.received_encrypted.load(Ordering::Acquire)
     }
 
     /// Why the connection ended, unless this side closed it.
@@ -604,7 +643,11 @@ impl Connection {
             let batch = {
                 let mut encryption = self.encryption.lock().await;
                 match encryption.as_mut() {
-                    Some(encryption) => encryption.decrypt(data)?,
+                    Some(encryption) => {
+                        let batch = encryption.decrypt(data)?;
+                        self.received_encrypted.store(true, Ordering::Release);
+                        batch
+                    }
                     None => data,
                 }
             };

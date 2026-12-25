@@ -758,7 +758,12 @@ impl GeyserSession {
     /// A session that can give out references to itself, which most handlers and timers need
     #[cfg(test)]
     pub(crate) async fn shared_for_test() -> Arc<Self> {
-        let session = Arc::new(Self::for_test().await);
+        Self::shared_for_test_on(Connection::for_test().await)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shared_for_test_on(connection: Connection) -> Arc<Self> {
+        let session = Arc::new(Self::on_connection_for_test(connection));
         session.set_self_ref(&session);
         session
     }
@@ -3617,7 +3622,7 @@ impl GeyserSession {
         let packet_id = P::packet_id();
 
         // Get protocol version from upstream
-        let protocol_version = self.upstream.read().protocol_version() as i32;
+        let protocol_version = self.upstream.read().codec_version();
 
         // Serialize: VarInt packet ID + packet data
         let mut buf = BytesMut::new();
@@ -3739,12 +3744,6 @@ impl GeyserSession {
         self.upstream.read().connection().uses_bedrock_encryption()
     }
 
-    /// Checks that the login with this key comes from whoever opened the transport, or says why
-    /// not. A transport without identities of its own accepts every login.
-    pub fn verify_transport_identity(&self, identity_public_key: &str) -> Result<(), &'static str> {
-        self.upstream.read().connection().verify_transport_identity(identity_public_key)
-    }
-
     /// Send a filter text response to the Bedrock client
     ///
     /// Based on Java's Geyser filter text handling.
@@ -3776,7 +3775,7 @@ impl GeyserSession {
             use bytes::BytesMut;
 
             let packet_id = P::packet_id();
-            let protocol_version = self.protocol_version();
+            let protocol_version = self.upstream.read().codec_version();
 
             // Serialize: VarInt packet ID + packet data.
             //
@@ -4062,7 +4061,7 @@ impl GeyserSession {
         use bytes::BytesMut;
 
         // Get protocol version from upstream
-        let protocol_version = self.upstream.read().protocol_version() as i32;
+        let protocol_version = self.upstream.read().codec_version();
 
         // Serialize: VarInt packet ID + packet data (same as send_packet)
         let mut buf = BytesMut::new();
