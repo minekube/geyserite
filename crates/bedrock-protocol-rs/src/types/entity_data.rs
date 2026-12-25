@@ -433,7 +433,7 @@ pub mod entity_data_id {
     /// Carry block state (Int) - for enderman
     pub const CARRY_BLOCK_STATE: u32 = 23;
     /// Scale (Float)
-    pub const SCALE: u32 = 39;
+    pub const SCALE: u32 = 38;
     /// Leash holder entity ID (Long)
     pub const LEASH_HOLDER_EID: u32 = 41;
     /// Mark variant (Int) - secondary variant, e.g. cat/horse patterns

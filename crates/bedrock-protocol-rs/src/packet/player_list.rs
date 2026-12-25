@@ -323,14 +323,14 @@ impl VersionedPacket for PlayerListPacket {
     }
 }
 
-fn write_uuid(buf: &mut BytesMut, uuid: &Uuid) {
+pub(super) fn write_uuid(buf: &mut BytesMut, uuid: &Uuid) {
     let bytes = uuid.as_bytes();
     // Bedrock uses little-endian UUID format
     buf.put_u64_le(u64::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]]));
     buf.put_u64_le(u64::from_be_bytes([bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]]));
 }
 
-fn read_uuid(buf: &mut Bytes) -> Result<Uuid, ProtocolError> {
+pub(super) fn read_uuid(buf: &mut Bytes) -> Result<Uuid, ProtocolError> {
     if buf.remaining() < 16 {
         return Err(ProtocolError::BufferUnderflow);
     }
@@ -439,7 +439,7 @@ fn format_hex_argb(argb: u32) -> String {
     format!("#{:08X}", argb)
 }
 
-fn serialize_skin(buf: &mut BytesMut, skin: &SerializedSkin, version: i32) -> Result<(), ProtocolError> {
+pub(super) fn serialize_skin(buf: &mut BytesMut, skin: &SerializedSkin, version: i32) -> Result<(), ProtocolError> {
     if version >= 2168 {
         return serialize_skin_v2168(buf, skin);
     }
@@ -727,7 +727,7 @@ fn deserialize_skin_v2168(buf: &mut Bytes) -> Result<SerializedSkin, ProtocolErr
     })
 }
 
-fn deserialize_skin(buf: &mut Bytes, version: i32) -> Result<SerializedSkin, ProtocolError> {
+pub(super) fn deserialize_skin(buf: &mut Bytes, version: i32) -> Result<SerializedSkin, ProtocolError> {
     if version >= 2168 {
         return deserialize_skin_v2168(buf);
     }
