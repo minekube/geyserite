@@ -33,6 +33,6 @@ pub use session_disconnect_listener::{
 
 // Re-export dialog types for convenience
 pub use dialog::{
-    AfterAction, BuiltInDialog, CommandAction, Dialog, DialogAction, DialogButton,
-    DialogHolder, DialogInput, DialogInputType, DialogManager, DialogType, ParsedInputs,
+    AfterAction, BuiltInDialog, Dialog, DialogAction, DialogButton, DialogHolder, DialogInput, DialogManager,
+    DialogReference, ParsedInputs,
 };

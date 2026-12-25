@@ -44,6 +44,11 @@ pub fn convert_message_raw(message: &str, locale: &str) -> String {
     component::to_bedrock(&parse_component(message), locale, false)
 }
 
+/// Converts a component to the text for the client.
+pub fn convert_component(component: &serde_json::Value, locale: &str) -> String {
+    component::to_bedrock(component, locale, true)
+}
+
 /// Converts a component in NBT like [`convert_message_raw`].
 ///
 /// Ported from: `MessageTranslator.signTextFromNbtTag`
@@ -73,7 +78,7 @@ pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
 
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
-fn parse_component(message: &str) -> serde_json::Value {
+pub(crate) fn parse_component(message: &str) -> serde_json::Value {
     let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
     parsed.unwrap_or_else(|| message.into())
 }
@@ -576,11 +581,12 @@ impl MessageTranslator {
                 Some(serde_json::Value::Object(obj))
             }
             nbtx::Value::List(list) => {
-                let arr: Vec<serde_json::Value> = list
-                    .iter()
-                    .filter_map(Self::nbt_to_json)
-                    .collect();
-                Some(serde_json::Value::Array(arr))
+                // Java wraps the elements of a list that has different types in a map with an empty name
+                let unwrap = |value: &'_ nbtx::Value| match value {
+                    nbtx::Value::Compound(map) if map.len() == 1 && map.contains_key("") => Self::nbt_to_json(&map[""]),
+                    value => Self::nbt_to_json(value),
+                };
+                Some(serde_json::Value::Array(list.iter().filter_map(unwrap).collect()))
             }
             nbtx::Value::ByteArray(arr) => {
                 let values: Vec<serde_json::Value> = arr.iter()

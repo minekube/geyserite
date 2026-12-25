@@ -86,6 +86,13 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_damage_types(damages);
             }
+            "minecraft:dialog" => {
+                // The server only leaves out the data of packs that the client said it knows, and
+                // Geyserite knows none of the versions that have dialogs.
+                let dialog = |entry: RegistryEntry| (entry.id, entry.data.unwrap_or_else(|| NbtValue::Compound(HashMap::new())));
+                let dialogs = packet.entries.into_iter().map(dialog).collect();
+                session.registry_cache().write().load_dialogs(dialogs);
+            }
             "minecraft:chat_type" => {
                 let chats: Vec<_> = packet
                     .entries

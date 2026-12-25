@@ -234,9 +234,7 @@ pub use update_advancements::{
     ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
     JavaAdvancementType, JavaUpdateAdvancementsTranslator,
 };
-pub use server_links::{
-    ClientboundServerLinksPacket, JavaServerLinksTranslator, ServerLink, ServerLinkType,
-};
+pub use server_links::{JavaServerLinksTranslator, ServerLink};
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
@@ -277,10 +275,8 @@ pub use map_item_data::{
 };
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
-pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};
-pub use show_dialogue_configuration::{
-    ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
-};
+pub use show_dialog_game::JavaShowDialogGameTranslator;
+pub use show_dialogue_configuration::JavaShowDialogueConfigurationTranslator;
 pub use tracked_waypoint::{
     ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointIcon,
     WaypointIdentity, WaypointPayload,

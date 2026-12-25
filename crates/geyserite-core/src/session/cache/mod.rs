@@ -42,8 +42,6 @@ pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use effect_cache::EntityEffectCache;
 
-// Re-export dialog types from the new dialog module for backward compatibility
-pub use super::dialog::{Dialog, DialogManager};
 pub use entity_cache::EntityCache;
 pub use geyser_camera_data::GeyserCameraData;
 pub use structure_block::StructureBlockCache;

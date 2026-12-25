@@ -419,6 +419,11 @@ impl JavaPacketHandler {
             self.handle_clear_dialog(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundShowDialogGamePacket>() {
             self.handle_show_dialog_game(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundServerLinksPacket>() {
+            match ClientboundServerLinksPacket::deserialize(&mut data) {
+                Ok(packet) => crate::translator::protocol::java::JavaServerLinksTranslator.translate(&self.session, packet),
+                Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
+            }
         } else if Some(id) == registry.get_clientbound_id::<JavaWireTrackedWaypointPacket>() {
             self.handle_tracked_waypoint(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundLowDiskSpaceWarningPacket>() {
@@ -1290,22 +1295,7 @@ impl JavaPacketHandler {
 
     fn handle_show_dialog_game(&self, data: &mut Bytes) {
         match ClientboundShowDialogGamePacket::deserialize(data) {
-            Ok(pkt) => match pkt.dialog {
-                DialogHolder::Custom(nbt) => {
-                    let translator_pkt =
-                        crate::translator::protocol::java::show_dialog_game::ClientboundShowDialogGamePacket {
-                            dialog: nbt,
-                        };
-                    JavaShowDialogGameTranslator.translate(&self.session, translator_pkt);
-                }
-                DialogHolder::RegistryId(id) => {
-                    warn!(
-                        "ShowDialogGame referenced dialog registry entry {} - the \
-                         minecraft:dialog registry isn't ported yet, dropping this dialog",
-                        id
-                    );
-                }
-            },
+            Ok(pkt) => JavaShowDialogGameTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ShowDialogGame packet: {}", e),
         }
     }

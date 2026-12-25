@@ -31,11 +31,9 @@ impl PacketTranslator<ModalFormResponsePacket> for BedrockModalFormResponseTrans
             }
         }
 
-        // Not a Floodgate form - handle via internal form cache
-        self.handle_internal_form_response(session, &packet);
-
-        // Clear form tracking
+        // First forget the form, because its handler can open another one
         session.set_current_form_id(None);
+        self.handle_internal_form_response(session, &packet);
     }
 }
 

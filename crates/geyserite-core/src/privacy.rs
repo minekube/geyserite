@@ -400,26 +400,16 @@ mod tests {
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
-            crate::session::dialog::log_command_confirmation(text_sentinel.len(), true);
-            crate::session::dialog::log_url_form(text_sentinel.len());
-            crate::session::dialog::log_dialog_form(
-                text_sentinel.len(), crate::session::dialog::DialogType::Notice, 2,
-            );
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
                 text_sentinel.len(), text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::show_dialog_game::log_invalid_game_dialog();
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
-            crate::translator::protocol::java::show_dialogue_configuration::log_invalid_configuration_dialog();
-            crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
-            crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
-            crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
@@ -501,26 +491,16 @@ mod tests {
             crate::translator::protocol::java::system_chat::log_system_chat_send(false, text_sentinel.len());
             crate::session::log_command_delivery(text_sentinel.len(), true);
             crate::session::log_command_delivery(text_sentinel.len(), false);
-            crate::session::dialog::log_command_confirmation(text_sentinel.len(), true);
-            crate::session::dialog::log_url_form(text_sentinel.len());
-            crate::session::dialog::log_dialog_form(
-                text_sentinel.len(), crate::session::dialog::DialogType::Notice, 2,
-            );
             crate::translator::protocol::bedrock::filter_text::log_anvil_rename(
                 text_sentinel.len(), text_sentinel.len(),
             );
             crate::translator::protocol::bedrock::filter_text::log_filter_text_approved(text_sentinel.len());
-            crate::translator::protocol::java::show_dialog_game::log_invalid_game_dialog();
             crate::translator::protocol::java::inventory::open_screen::log_open_screen(
                 1, 2, text_sentinel.len(),
             );
             crate::translator::protocol::java::scoreboard::set_display_objective::log_display_objective(
                 "sidebar", text_sentinel.len(), false,
             );
-            crate::translator::protocol::java::show_dialogue_configuration::log_invalid_configuration_dialog();
-            crate::session::dialog::log_unavailable_dialog_key(text_sentinel.len());
-            crate::session::dialog::log_opening_dialog("notice", text_sentinel.len());
-            crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
             crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
@@ -621,24 +601,6 @@ mod tests {
                 include_str!("translator/protocol/java/scoreboard/set_display_objective.rs"),
                 "log_display_objective(position, packet.name.len(), packet.name.is_empty())",
                 "packet.name)",
-            ),
-            (
-                "configuration dialog NBT",
-                include_str!("translator/protocol/java/show_dialogue_configuration.rs"),
-                "log_invalid_configuration_dialog()",
-                "Failed to parse ShowDialogConfiguration dialog:",
-            ),
-            (
-                "dialog manager title",
-                include_str!("session/dialog/manager.rs"),
-                "log_opening_dialog(dialog.dialog_type, dialog.title.len())",
-                "Opening dialog: {:?}",
-            ),
-            (
-                "inline dialog JSON",
-                include_str!("session/dialog/action.rs"),
-                "log_inline_dialog_unsupported()",
-                "Inline dialog not yet supported: {:?}",
             ),
             (
                 "base inventory title",
