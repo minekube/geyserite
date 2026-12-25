@@ -9,6 +9,7 @@
 use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
 use bedrock_protocol_rs::types::entity_data_id;
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::entity::class::{stop_riding, Cx};
@@ -22,6 +23,9 @@ use geyserite_api::{EventBus, ServerDismountEntityEvent, ServerMountEntityEvent}
 // Re-export protocol packet for java_handler
 pub use geyserite_protocol_java::packets::ClientboundSetPassengersPacket;
 
+/// No real vehicle has that many
+const MAX_PASSENGERS: usize = 1024;
+
 /// Translator for Java set passengers packets
 pub struct JavaSetPassengersTranslator;
 
@@ -34,7 +38,12 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         let old_passengers = vehicle.base().passengers();
         let mut new_passengers: Vec<u64> = Vec::new();
 
-        for (i, &passenger_id) in packet.passenger_ids.iter().enumerate() {
+        // Nobody sits on a vehicle twice. Each one costs some packets, so a server must not be able to repeat them.
+        let mut seen = HashSet::new();
+        let passenger_ids: Vec<i32> =
+            packet.passenger_ids.into_iter().filter(|id| seen.insert(*id)).take(MAX_PASSENGERS).collect();
+        let count = passenger_ids.len();
+        for (i, passenger_id) in passenger_ids.into_iter().enumerate() {
             // Can be out of the range of the client. The server sends this again when it comes back.
             let Some(passenger) = session.get_entity_by_java_id(passenger_id) else { continue };
             let cx = passenger.cx(session);
@@ -48,7 +57,6 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             send_entity_link(session, vehicle_id, passenger.geyser_id(), link);
             new_passengers.push(passenger.geyser_id());
 
-            let count = packet.passenger_ids.len();
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
 
@@ -60,7 +68,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
         }
 
-        for id in old_passengers.into_iter().filter(|id| !new_passengers.contains(id)) {
+        let stay: HashSet<u64> = new_passengers.iter().copied().collect();
+        for id in old_passengers.into_iter().filter(|id| !stay.contains(id)) {
             let passenger = if id == player.geyser_id() {
                 EntityRef::SessionPlayer(player)
             } else {
@@ -331,6 +340,37 @@ mod tests {
         assert!(seat(player).0 > 0.0);
         let packet = riding(&session, boat.as_ref(), &[]);
         assert!(tick(&session, packet).iter().any(|(id, _)| *id == MOVE_VEHICLE));
+    }
+
+    #[tokio::test]
+    async fn a_passenger_sits_down_once_however_often_the_server_says_it() {
+        let (session, boat) = session_with(EntityType::OakBoat).await;
+        let pigs: Vec<_> =
+            (0..MAX_PASSENGERS as i32 + 2).map(|i| spawn(&session, 100 + i, EntityType::Pig, (8.5, 64.0, 8.5))).collect();
+        let ids = |pigs: &[Arc<dyn Entity>]| pigs.iter().map(|it| it.geyser_id()).collect::<Vec<_>>();
+        let links = || {
+            let packets = session.take_sent::<SetEntityLinkPacket>();
+            packets.iter().map(|it| (it.entity_link.to as u64, it.entity_link.link_type)).collect::<Vec<_>>()
+        };
+        links();
+
+        set_passengers(&session, &[101, 100, 101, 101, 100]);
+        assert_eq!(boat.base().passengers(), [pigs[1].geyser_id(), pigs[0].geyser_id()]);
+        assert_eq!(
+            links(),
+            [(pigs[1].geyser_id(), EntityLinkType::Rider), (pigs[0].geyser_id(), EntityLinkType::Passenger)]
+        );
+        set_passengers(&session, &[100, 100]);
+        assert_eq!(boat.base().passengers(), [pigs[0].geyser_id()]);
+        assert_eq!(
+            links(),
+            [(pigs[0].geyser_id(), EntityLinkType::Rider), (pigs[1].geyser_id(), EntityLinkType::Remove)]
+        );
+
+        let all: Vec<i32> = pigs.iter().map(|it| it.entity_id()).collect();
+        set_passengers(&session, &all);
+        assert_eq!(boat.base().passengers(), ids(&pigs[..MAX_PASSENGERS]));
+        assert_eq!(links().len(), MAX_PASSENGERS);
     }
 
     #[tokio::test]

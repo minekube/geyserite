@@ -211,7 +211,7 @@ impl fmt::Display for RuntimePlayerAddress {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::{self, Write};
     use std::process::Command;
@@ -244,6 +244,11 @@ mod tests {
     }
 
     fn capture_log(policy: &Arc<PrivacyPolicy>, emit: impl FnOnce(&Arc<PrivacyPolicy>)) -> String {
+        logged(|| emit(policy))
+    }
+
+    /// Everything that is logged in the meantime
+    pub(crate) fn logged(emit: impl FnOnce()) -> String {
         let output = Arc::new(Mutex::new(Vec::new()));
         let subscriber = tracing_subscriber::fmt()
             .with_ansi(false)
@@ -252,7 +257,7 @@ mod tests {
             .with_writer(LogBuffer(Arc::clone(&output)))
             .finish();
 
-        tracing::subscriber::with_default(subscriber, || emit(policy));
+        tracing::subscriber::with_default(subscriber, emit);
 
         let bytes = output.lock().expect("log buffer lock").clone();
         String::from_utf8(bytes).expect("tracing output is UTF-8")

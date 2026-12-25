@@ -6,7 +6,8 @@
 //! Ported from: org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-raknet/src/main/java/org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::hash_map::{Entry, HashMap};
+use std::collections::{BTreeMap, VecDeque};
 use std::net::IpAddr;
 
 use bytes::{BufMut, Bytes, BytesMut};
@@ -28,8 +29,6 @@ const ORDERING_ENTRY_OVERHEAD: usize = 2048;
 pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
 const MAX_SPLIT_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
-/// Split messages a peer can have in progress.
-const SPLIT_SLOTS: usize = 256;
 const PING_INTERVAL: i64 = 2000;
 
 /// How soon a message is sent among those waiting.
@@ -86,7 +85,8 @@ pub struct Session {
     /// Messages that were ever put into the ordering queues.
     ordering_queued: u64,
     ordering_queued_bytes: usize,
-    splits: Vec<Option<SplitPacket>>,
+    /// By their ID. Java only looks at its lowest 8 bits, and loses parts of messages that share them.
+    splits: HashMap<u16, SplitPacket>,
     split_queued_bytes: usize,
 
     last_ping_sent: Option<i64>,
@@ -128,7 +128,7 @@ impl Session {
             ordering_queues: Default::default(),
             ordering_queued: 0,
             ordering_queued_bytes: 0,
-            splits: (0..SPLIT_SLOTS).map(|_| None).collect(),
+            splits: HashMap::new(),
             split_queued_bytes: 0,
             last_ping_sent: None,
             ping: 0,
@@ -224,10 +224,8 @@ impl Session {
             return self.disconnect(now, DisconnectReason::QueueTooLong);
         }
         // First drop what the peer gave up on, so that it does not count against it
-        for slot in &mut self.splits {
-            if let Some(split) = slot.take_if(|split| split.expired(now)) {
-                release(&mut self.split_queued_bytes, split.size());
-            }
+        for (_, split) in self.splits.extract_if(|_, split| split.expired(now)) {
+            release(&mut self.split_queued_bytes, split.size());
         }
         if self.split_queued_bytes > MAX_SPLIT_QUEUED_BYTES {
             return self.disconnect(now, DisconnectReason::SplitQueueTooLong);
@@ -273,6 +271,7 @@ impl Session {
 
     fn receive_datagram(&mut self, now: i64, index: u32, frames: Vec<Frame>) -> Result<(), Malformed> {
         self.last_received = now;
+        let index = nearest(index, self.expected_datagram);
         if index >= self.expected_datagram {
             if index > self.expected_datagram {
                 self.outgoing_nacks.push_back(Range { start: self.expected_datagram, end: index - 1 });
@@ -313,7 +312,7 @@ impl Session {
 
     /// Marks a reliable frame as received. `None` if it is too far ahead to be real.
     fn is_new_reliable(&mut self, index: u32) -> Option<bool> {
-        let missed = i64::from(index) - i64::from(self.expected_reliable);
+        let missed = i64::from(nearest(index, self.expected_reliable)) - i64::from(self.expected_reliable);
         if missed >= MAX_RECEIVE_GAP {
             return None;
         }
@@ -339,25 +338,24 @@ impl Session {
     }
 
     fn reassemble(&mut self, now: i64, part: Part, payload: &Bytes) -> Result<Option<Bytes>, Malformed> {
-        let slot = &mut self.splits[usize::from(part.id) % SPLIT_SLOTS];
-        if let Some(other) = slot.as_ref().filter(|split| !split.matches(part)) {
-            // The slot is taken by an unrelated message. Rather lose this part than one in progress.
-            if !other.expired(now) {
+        let in_progress = self.splits.len();
+        let split = match self.splits.entry(part.id) {
+            // An unrelated message has the ID. Rather lose this part than one in progress.
+            Entry::Occupied(split) if !split.get().matches(part) => return Ok(None),
+            Entry::Occupied(split) => split.into_mut(),
+            Entry::Vacant(_) if in_progress >= MAXIMUM_SPLITS_IN_FLIGHT => {
+                // The part is acknowledged already, so without it the message would never arrive
+                self.disconnect(now, DisconnectReason::SplitQueueTooLong);
                 return Ok(None);
             }
-            release(&mut self.split_queued_bytes, other.size());
-            *slot = None;
-        }
-        let split = match slot {
-            Some(split) => split,
-            None => slot.insert(SplitPacket::new(part, now)?),
+            Entry::Vacant(entry) => entry.insert(SplitPacket::new(part, now)?),
         };
         let before = split.size();
         let message = split.add(part, payload)?;
         hold(&mut self.split_queued_bytes, split.size() - before);
         if message.is_some() {
             release(&mut self.split_queued_bytes, split.size());
-            *slot = None;
+            self.splits.remove(&part.id);
         }
         Ok(message)
     }
@@ -367,6 +365,7 @@ impl Session {
         let Some(&expected) = self.expected_ordered.get(channel) else {
             return Err(Malformed("unknown ordering channel"));
         };
+        let index = nearest(index, expected);
         let distance = i64::from(index) - i64::from(expected);
         if distance >= MAX_RECEIVE_GAP {
             self.disconnect(now, DisconnectReason::BadPacket);
@@ -456,10 +455,11 @@ impl Session {
 
     /// The next unacknowledged datagram in the range, unless it names some that were never sent.
     fn take_sent(&mut self, range: Range) -> Option<Datagram> {
-        if range.end >= self.next_datagram {
+        let [start, end] = [range.start, range.end].map(|index| nearest(index, self.next_datagram));
+        if start > end || end >= self.next_datagram {
             return None;
         }
-        let index = *self.sent.range(range.start..=range.end).next()?.0;
+        let index = *self.sent.range(start..=end).next()?.0;
         self.sent.remove(&index)
     }
 
@@ -518,9 +518,8 @@ impl Session {
             }
             // The peer would drop what is past these limits, so wait for acknowledgements
             if frame.reliability.is_reliable() {
-                let new_split = frame.part.is_some_and(|part| !self.splits_in_flight.contains_key(&part.id));
                 if self.reliable_window.len() >= RELIABLE_WINDOW_SIZE
-                    || (new_split && self.splits_in_flight.len() >= MAXIMUM_SPLITS_IN_FLIGHT)
+                    || frame.part.is_some_and(|part| must_wait(part.id, &self.splits_in_flight))
                 {
                     break;
                 }
@@ -605,6 +604,9 @@ impl Session {
         let mut next = self.next_weights[level as usize];
         if self.outgoing.is_empty() {
             self.next_weights = initial_weights();
+            // Java still gives this message the weight from before the pause. It then goes out after all that follow it,
+            // and the peer has to hold those until it arrives, or ends the session as they are too many.
+            next = self.next_weights[level as usize];
         } else if next >= self.last_minimum_weight {
             next = self.last_minimum_weight + step * level + level;
             self.next_weights[level as usize] = next + step * (level + 1) + level;
@@ -623,6 +625,22 @@ fn hold(count: &mut usize, size: usize) {
 /// becomes the maximum, which ends the session at the next tick.
 fn release(count: &mut usize, size: usize) {
     *count = count.checked_sub(size).unwrap_or(usize::MAX);
+}
+
+/// Whether the peer could lose parts of this split message if its first one is sent now. Java only counts how many
+/// are in flight. As a receiver it finds them by the lowest 8 bits of their ID, so they also have to be close together.
+/// Messages of the same priority go out one after the other, so none waits for one that is queued behind it.
+fn must_wait(id: u16, in_flight: &HashMap<u16, u32>) -> bool {
+    let is_far = |other: &u16| usize::from((id.wrapping_sub(*other) as i16).unsigned_abs()) >= MAXIMUM_SPLITS_IN_FLIGHT;
+    !in_flight.contains_key(&id) && (in_flight.len() >= MAXIMUM_SPLITS_IN_FLIGHT || in_flight.keys().any(is_far))
+}
+
+/// The index nearest to another one that ends with these 24 bits, as nothing more of it is sent. This is how RakNet
+/// itself, and so the Bedrock client, goes on when the indices start over after some days. Java does not go on.
+fn nearest(index: u32, to: u32) -> u32 {
+    let distance = (index.wrapping_sub(to) << 8) as i32 >> 8;
+    // Before the first one there is nothing, so that is far ahead
+    to.checked_add_signed(distance).unwrap_or(index)
 }
 
 fn initial_weights() -> [i64; 4] {

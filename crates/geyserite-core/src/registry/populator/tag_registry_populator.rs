@@ -78,8 +78,9 @@ impl TagRegistryPopulator {
                             // whose *Bedrock* identifier (not Java identifier) matches.
                             mappings
                                 .iter()
-                                .find(|mapping| &mapping.bedrock_identifier == bedrock_identifier)
+                                .filter(|mapping| &mapping.bedrock_identifier == bedrock_identifier)
                                 .map(|mapping| mapping.java_id)
+                                .min()
                         });
 
                     let Some(java_id) = java_id else {

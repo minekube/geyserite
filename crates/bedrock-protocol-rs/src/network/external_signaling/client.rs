@@ -6,7 +6,7 @@
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use serde_json::{json, Map, Value};
@@ -121,6 +121,7 @@ pub struct Client {
     commands: mpsc::Sender<Command>,
     game_outcomes: mpsc::Sender<Value>,
     shared: Arc<Shared>,
+    host: Weak<Host>,
 }
 
 /// Done once the host is registered, which can take as long as the provider wants. Without an answer
@@ -166,6 +167,7 @@ impl Client {
         let (game_outcomes, decided) = mpsc::channel(QUEUE);
         let (registered, registering) = oneshot::channel();
         let shared = Arc::new(Shared::default());
+        let serving = Arc::downgrade(&host);
         let provider = Provider {
             http: http_client(&config.origin)?,
             connectivity: ConnectivityLog::new(sink.clone(), config.finding.assisted, config.connection_checks),
@@ -198,12 +200,19 @@ impl Client {
             stopping: false,
         };
         tokio::spawn(provider.run(commanded, registered));
-        Ok((Self { commands, game_outcomes, shared }, registering))
+        Ok((Self { commands, game_outcomes, shared, host: serving }, registering))
     }
 
     /// What the provider confirmed last. `None` while it confirmed nothing that still holds.
     pub fn published(&self) -> Option<PublishedEndpoints> {
         self.shared.published.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// What became of the players the provider sent, and where they arrive. `None` once this host
+    /// takes no more of them.
+    pub fn diagnostics(&self) -> Option<Value> {
+        let host = self.host.upgrade().filter(|host| host.is_serving())?;
+        Some(json!({ "native": host.stats(), "bind": host.mux.bound_to() }))
     }
 
     /// How many milliseconds the provider's clock is ahead of this machine's, or 0 while they agree.

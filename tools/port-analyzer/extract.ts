@@ -3,15 +3,18 @@
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { join, relative, resolve, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
-import { extractPortedFromHeaders, buildJavaRefSet, JavaFiles, type UnknownJavaRef } from "./ported-from-parser.ts";
+import {
+  extractPortedFromHeaders, buildJavaRefSet, JavaFiles, readJavaHistory, type UnknownJavaRef, type UnknownJavaRefReason,
+} from "./ported-from-parser.ts";
 
 import { classifyComment, extractComments } from "./src/scanner/comment-scanner.js";
 import { findMacroCalls } from "./src/scanner/macro-scanner.js";
 import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
+import { findJavaFiles } from "./src/analyzer/java-files.js";
 import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
-import { EXCLUDED_IMPORT_PATTERNS, NOT_PORTED, STANDALONE_ENTRY_POINTS } from "./src/config.js";
+import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
 import type {
   ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
 } from "./src/types.js";
@@ -195,13 +198,6 @@ const OUTPUT_DIR = CONFIG.outputDir;
 const VERBOSE = CONFIG.verbose;
 
 // =============================================================================
-// Standalone Dependency Tracer
-// =============================================================================
-// Only analyze Java files reachable from the standalone CLI entry point
-// This excludes platform-specific code (Spigot, BungeeCord, Velocity, etc.)
-// and GUI code (standalone GUI is not ported, only CLI)
-
-// =============================================================================
 // External Upstream Dependencies
 // =============================================================================
 // Map external package prefixes to their upstream submodule paths and Rust crate locations
@@ -319,192 +315,6 @@ function externalImportToUpstreamPath(importStr: string): { javaPath: string; ma
   return null;
 }
 
-// Convert import statement to file path
-function importToFilePath(importStr: string): string | null {
-  // Match: import org.geysermc.geyser.something.Class;
-  // or: import static org.geysermc.geyser.something.Class.method;
-  const match = importStr.match(/^import\s+(?:static\s+)?([^;]+);/);
-  if (!match) return null;
-  
-  let className = match[1]!.trim();
-  
-  // For static imports, get the class part (before the last dot if it's a method)
-  // e.g., org.geysermc.geyser.Foo.BAR -> org.geysermc.geyser.Foo
-  // But we need to be careful - could be Foo.BAR (constant) or Foo.bar (method)
-  // The class name starts with uppercase, so we find the last uppercase segment
-  const parts = className.split(".");
-  const classNameParts: string[] = [];
-  for (const part of parts) {
-    classNameParts.push(part);
-    // If this part starts with uppercase and next part also starts with uppercase,
-    // the next part is likely an inner class or constant
-    if (part[0] === part[0]?.toUpperCase() && part[0] !== part[0]?.toLowerCase()) {
-      // Check if next part is likely a method/constant (lowercase start) - stop here
-      const nextIdx = parts.indexOf(part) + 1;
-      if (nextIdx < parts.length) {
-        const nextPart = parts[nextIdx]!;
-        if (nextPart[0] === nextPart[0]?.toLowerCase()) {
-          break; // Stop - we've found the class
-        }
-      }
-    }
-  }
-  className = classNameParts.join(".");
-  
-  // Convert to file path
-  const filePath = className.replace(/\./g, "/") + ".java";
-  return filePath;
-}
-
-// Result of extracting imports - separates internal Geyser imports from external upstream imports
-interface ExtractedImports {
-  internal: string[];  // org.geysermc.geyser imports (within Geyser repo)
-  external: { javaPath: string; mapping: UpstreamMapping }[];  // imports to tracked upstreams
-}
-
-// Extract imports from Java file content for dependency tracing
-function extractJavaImportsFromContent(content: string): ExtractedImports {
-  const result: ExtractedImports = { internal: [], external: [] };
-  const lines = content.split("\n");
-  
-  for (const line of lines) {
-    const trimmed = line.trim();
-    
-    if (trimmed.startsWith("import ")) {
-      // Check if this import should be excluded (platform-specific, GUI, etc.)
-      const shouldExclude = EXCLUDED_IMPORT_PATTERNS.some(p => p.test(trimmed));
-      if (shouldExclude) continue;
-      
-      // Check for internal Geyser imports (org.geysermc.geyser.*)
-      if (trimmed.includes("org.geysermc.geyser")) {
-        const filePath = importToFilePath(trimmed);
-        if (filePath) {
-          result.internal.push(filePath);
-        }
-      }
-      // Check for external upstream imports
-      else {
-        const external = externalImportToUpstreamPath(trimmed);
-        if (external) {
-          result.external.push(external);
-        }
-      }
-    }
-    
-    // Stop scanning after class declaration (imports are at the top)
-    if (trimmed.startsWith("public class ") || 
-        trimmed.startsWith("public interface ") ||
-        trimmed.startsWith("public enum ") ||
-        trimmed.startsWith("public record ") ||
-        trimmed.startsWith("class ") ||
-        trimmed.startsWith("interface ") ||
-        trimmed.startsWith("enum ") ||
-        trimmed.startsWith("record ")) {
-      break;
-    }
-  }
-  
-  return result;
-}
-
-// Resolve import path to actual file in Geyser repo
-async function resolveImportPath(importPath: string, geyserPath: string): Promise<string | null> {
-  // Try different source roots
-  const sourceRoots = [
-    "core/src/main/java",
-    "api/src/main/java", 
-    "bootstrap/standalone/src/main/java",
-  ];
-  
-  for (const root of sourceRoots) {
-    const fullPath = join(geyserPath, root, importPath);
-    try {
-      await readFile(fullPath);
-      return join(root, importPath);
-    } catch {
-      // File doesn't exist in this root - try next
-    }
-  }
-  
-  // External dependency (org.geysermc.api, org.geysermc.cumulus, etc.) - skip
-  return null;
-}
-
-// Build dependency graph starting from entry points
-async function buildStandaloneDependencyGraph(geyserPath: string): Promise<Set<string>> {
-  const reachable = new Set<string>();
-  const visited = new Set<string>();
-  const queue: string[] = [...STANDALONE_ENTRY_POINTS];
-  
-  console.log("📊 Building standalone dependency graph...");
-  
-  let processedCount = 0;
-  
-  while (queue.length > 0) {
-    const currentPath = queue.shift()!;
-    
-    if (visited.has(currentPath)) continue;
-    visited.add(currentPath);
-    
-    const fullPath = join(geyserPath, currentPath);
-    
-    try {
-      const content = await readFile(fullPath, "utf-8");
-      reachable.add(currentPath);
-      processedCount++;
-      
-      if (VERBOSE) {
-        console.log(`   Processing: ${currentPath}`);
-      }
-      
-      // Extract imports and queue internal ones (external upstream deps don't affect reachability)
-      const imports = extractJavaImportsFromContent(content);
-      
-      for (const importPath of imports.internal) {
-        // Try to resolve the import to an actual file
-        const resolved = await resolveImportPath(importPath, geyserPath);
-        if (resolved && !visited.has(resolved)) {
-          queue.push(resolved);
-        }
-      }
-      
-      // Progress indicator for large graphs
-      if (processedCount % 100 === 0) {
-        console.log(`   Processed ${processedCount} files, ${queue.length} in queue...`);
-      }
-    } catch (err) {
-      // File doesn't exist or can't be read - skip
-      if (VERBOSE) {
-        console.log(`   Skip (not found): ${currentPath}`);
-      }
-    }
-  }
-  
-  console.log(`   Found ${reachable.size} reachable Java files from standalone entry`);
-  
-  return reachable;
-}
-
-// Build the standalone dependency graph
-async function getStandaloneReachableFiles(geyserPath: string): Promise<Set<string>> {
-  return await buildStandaloneDependencyGraph(geyserPath);
-}
-
-// Check if a Java file path is reachable from standalone entry
-function isReachableFromStandalone(filePath: string, reachableFiles: Set<string>): boolean {
-  // Normalize path for comparison
-  const normalized = filePath.replace(/\\/g, "/");
-  
-  // Check if any reachable file matches
-  for (const reachable of reachableFiles) {
-    if (normalized.endsWith(reachable) || normalized.includes(reachable)) {
-      return true;
-    }
-  }
-  
-  return false;
-}
-
 // =============================================================================
 // Directory Walking
 // =============================================================================
@@ -573,41 +383,6 @@ async function compareTranslators(portedRefs: Map<string, string>): Promise<Tran
 // NEW: Java File Coverage (checks if Java files have Rust ports with "Ported from:")
 // =============================================================================
 
-async function findJavaGeyserFiles(reachableFiles: Set<string>): Promise<Map<string, string>> {
-  const files = new Map<string, string>();
-
-  // Scan all Java source directories
-  const sourceRoots = [
-    { dir: join(GEYSER_PATH, "core/src/main/java"), base: "core/src/main/java" },
-    { dir: join(GEYSER_PATH, "api/src/main/java"), base: "api/src/main/java" },
-    { dir: join(GEYSER_PATH, "bootstrap/standalone/src/main/java"), base: "bootstrap/standalone/src/main/java" },
-  ];
-
-  for (const { dir, base } of sourceRoots) {
-    try {
-      for await (const filePath of walkDir(dir, ".java")) {
-        const name = basename(filePath, ".java");
-        // Skip inner classes
-        if (name.includes("$")) continue;
-        
-        // Create a normalized path key for matching
-        const relPath = join(base, relative(dir, filePath));
-        
-        // Only include if reachable from standalone entry
-        if (!isReachableFromStandalone(relPath, reachableFiles)) {
-          continue;
-        }
-        
-        files.set(relPath, filePath);
-      }
-    } catch {
-      // Directory might not exist
-    }
-  }
-
-  return files;
-}
-
 interface JavaReferences {
   /** Java path from the package on -> Rust file that references it */
   ported: Map<string, string>;
@@ -631,39 +406,42 @@ async function readJavaReferences(sources: Map<string, string>, ignored: Set<str
       else missing.push({ file: relative(GEYSERITE_PATH, file), javaPath: ref });
     }
   }
-  const history = new JavaFiles(missing.length > 0 ? await listJavaHistory(upstream) : []);
-  return { ported, unknown: missing.map((it) => ({ ...it, inHistory: history.resolve(it.javaPath) !== null })) };
+  const { existing, removed } = missing.length > 0 ? await listJavaHistory(upstream) : { existing: [], removed: [] };
+  const [newer, deleted] = [new JavaFiles(existing), new JavaFiles(removed)];
+  const why = (javaPath: string): UnknownJavaRefReason => {
+    if (LIBRARIES_WITHOUT_SUBMODULE.some((it) => it.test(javaPath))) return "library";
+    if (newer.resolve(javaPath)) return "newer";
+    return deleted.resolve(javaPath) ? "removed" : "unknown";
+  };
+  return { ported, unknown: missing.map((it) => ({ ...it, why: why(it.javaPath) })) };
 }
 
-/** Every Java file that a fetched commit of the submodules has or had */
-async function listJavaHistory(upstream: string): Promise<string[]> {
+/** The Java files that the fetched commits of the submodules have, and those they once had */
+async function listJavaHistory(upstream: string): Promise<{ existing: string[]; removed: string[] }> {
   const repositories = await Array.fromAsync(new Bun.Glob("*/*/.git").scan({ cwd: upstream, dot: true, onlyFiles: false }));
   const logs = repositories.map(async (it) => {
     const cwd = join(upstream, it, "..");
-    return (await Bun.$`git log --all --format= --name-only -- '*.java'`.cwd(cwd).nothrow().quiet().text()).split("\n");
+    return (await Bun.$`git log --all --no-renames --format= --name-status -- '*.java'`.cwd(cwd).nothrow().quiet().text());
   });
-  return (await Promise.all(logs)).flat().filter(Boolean);
+  const histories = (await Promise.all(logs)).map(readJavaHistory);
+  return { existing: histories.flatMap((it) => it.existing), removed: histories.flatMap((it) => it.removed) };
+}
+
+function pathFromPackage(javaPath: string): string {
+  return javaPath.replace(/^.*src\/main\/java(?:-templates)?\//, "");
 }
 
 async function compareJavaFileCoverage(
-  reachableFiles: Set<string>,
+  javaFiles: Map<string, string>,
   portedRefs: Map<string, string>
 ): Promise<JavaFileCoverage[]> {
-  const javaFiles = await findJavaGeyserFiles(reachableFiles);
-
   const coverage: JavaFileCoverage[] = [];
 
-  for (const [javaRelPath, javaFullPath] of javaFiles) {
+  for (const javaRelPath of javaFiles.keys()) {
     const javaFileName = basename(javaRelPath, ".java");
 
-    // Normalize Java path by removing source root prefix (api/src/main/java/, core/src/main/java/, etc.)
-    // This allows matching against "Ported from:" headers which use org/geysermc/... format
-    const normalizedJavaPath = javaRelPath
-      .replace(/^api\/src\/main\/java\//, "")
-      .replace(/^core\/src\/main\/java\//, "")
-      .replace(/^bootstrap\/standalone\/src\/main\/java\//, "");
-
-    const rustPath = portedRefs.get(normalizedJavaPath) ?? null;
+    // Headers name the path from the package on
+    const rustPath = portedRefs.get(pathFromPackage(javaRelPath)) ?? null;
 
     coverage.push({
       javaFile: javaFileName,
@@ -712,13 +490,9 @@ async function extractJavaImports(javaPath: string): Promise<JavaImportsResult> 
       if (EXCLUDED_IMPORT_PATTERNS.some(p => p.test(trimmed))) continue;
       
       // Internal Geyser imports
-      if (trimmed.includes("org.geysermc.geyser")) {
-        const importRegex = /^import\s+(?:static\s+)?org\.geysermc\.geyser\.([^;]+);/;
-        const match = trimmed.match(importRegex);
-        if (match) {
-          const importPath = match[1]!.replace(/\./g, "/");
-          result.internal.push(`org/geysermc/geyser/${importPath}.java`);
-        }
+      const internal = trimmed.match(/^import\s+(?:static\s+)?(org\.geysermc\.(?:geyser|floodgate)\.[^;]+);/);
+      if (internal) {
+        result.internal.push(`${internal[1]!.replace(/\./g, "/")}.java`);
       }
       // External upstream imports
       else {
@@ -840,7 +614,7 @@ async function analyzeDependencies(
     dependencies.set(relPath, {
       javaFile: fileName,
       javaPath: relPath,
-      ported: portedFiles.has(relPath) || portedFiles.has(fileName),
+      ported: portedFiles.has(relPath),
       imports: [],
       externalImports: [],
       importedBy: [],
@@ -852,6 +626,8 @@ async function analyzeDependencies(
     });
   }
   
+  const byPackagePath = new Map([...javaFiles.keys()].map((path) => [pathFromPackage(path), path]));
+
   // Extract imports for each file (internal + external)
   let processedCount = 0;
   for (const [relPath, fullPath] of javaFiles) {
@@ -860,33 +636,9 @@ async function analyzeDependencies(
     
     // Process internal imports
     for (const imp of imports.internal) {
-      // Try to match the import against javaFiles keys
-      // imports are in format: org/geysermc/geyser/...
-      // javaFiles keys are in format: core/src/main/java/org/geysermc/geyser/... or api/src/main/java/org/geysermc/geyser/...
+      const matchedKey = byPackagePath.get(imp);
 
-      let matchedKey: string | null = null;
-
-      // Try exact match first
-      if (javaFiles.has(imp) && imp !== relPath) {
-        matchedKey = imp;
-      } else {
-        // Try prefixing with each source root
-        const prefixes = [
-          "core/src/main/java/",
-          "api/src/main/java/",
-          "bootstrap/standalone/src/main/java/"
-        ];
-
-        for (const prefix of prefixes) {
-          const prefixedPath = prefix + imp;
-          if (javaFiles.has(prefixedPath) && prefixedPath !== relPath) {
-            matchedKey = prefixedPath;
-            break;
-          }
-        }
-      }
-
-      if (matchedKey) {
+      if (matchedKey && matchedKey !== relPath) {
         dep.imports.push(matchedKey);
 
         // Update the importedBy for the target file
@@ -1301,10 +1053,13 @@ function formatPortingReport(
   }
 
   const references = [
-    { title: "❓ HEADERS THAT NAME A JAVA FILE NO UPSTREAM HAS", items: unknownJavaRefs.filter((it) => !it.inHistory) },
-    { title: "🕓 HEADERS THAT NAME A JAVA FILE THE PIN DOESN'T HAVE", items: unknownJavaRefs.filter((it) => it.inHistory) },
+    { title: "❓ HEADERS THAT NAME A JAVA FILE NO UPSTREAM EVER HAD", why: "unknown" },
+    { title: "🗑️ HEADERS THAT NAME A JAVA FILE ITS UPSTREAM HAS REMOVED OR MOVED", why: "removed" },
+    { title: "🕓 HEADERS THAT NAME A JAVA FILE OF A NEWER VERSION THAN THE ONE CHECKED OUT", why: "newer" },
+    { title: "📚 HEADERS THAT NAME A JAVA FILE OF A LIBRARY WITHOUT SUBMODULE", why: "library" },
   ];
-  for (const { title, items } of references) {
+  for (const { title, why } of references) {
+    const items = unknownJavaRefs.filter((it) => it.why === why);
     if (items.length === 0) continue;
     lines.push("=".repeat(80));
     lines.push(`${title} (${items.length})`);
@@ -1614,8 +1369,9 @@ async function main() {
     }
   }
 
-  // Build standalone dependency graph (cached)
-  const standaloneReachable = await getStandaloneReachableFiles(GEYSER_PATH);
+  const { files: javaFiles, leftOut } = await findJavaFiles(GEYSER_PATH);
+  console.log(`📂 ${javaFiles.size} Java files belong to Standalone, left out are:`);
+  for (const [reason, count] of leftOut) console.log(`   ${count}: ${reason}`);
 
   const references = await readJavaReferences(sources, new Set(orphanFiles));
 
@@ -1623,20 +1379,14 @@ async function main() {
   console.log("📊 Comparing Java/Rust translators...");
   const translatorStatuses = await compareTranslators(references.ported);
 
-  // Get Java file coverage (filtered by standalone reachability)
   console.log("📂 Checking Java file coverage...");
-  const javaFileCoverage = await compareJavaFileCoverage(standaloneReachable, references.ported);
+  const javaFileCoverage = await compareJavaFileCoverage(javaFiles, references.ported);
 
   // Analyze dependencies
   console.log("🔗 Analyzing Java dependencies...");
-  const javaFiles = await findJavaGeyserFiles(standaloneReachable);
   const portedFileSet = new Set(
     javaFileCoverage.filter((f) => f.ported).map((f) => f.javaPath)
   );
-  // Also add just the filename for matching
-  for (const f of javaFileCoverage.filter((f) => f.ported)) {
-    portedFileSet.add(f.javaFile);
-  }
   const dependencies = await analyzeDependencies(javaFiles, portedFileSet);
 
   const readyToPort = dependencies.filter((d) => d.readyToPort && !d.ported);
@@ -1657,7 +1407,8 @@ async function main() {
     javaFilesMissing: javaFileCoverage.filter((f) => !f.ported).length,
   };
 
-  const wrongRefs = references.unknown.filter((it) => !it.inHistory).length;
+  const refsBecause = (why: UnknownJavaRefReason) => references.unknown.filter((it) => it.why === why).length;
+  const wrongRefs = refsBecause("unknown");
 
   // Print summary
   console.log(`\n✅ Scanned ${stats.filesScanned} files`);
@@ -1674,7 +1425,10 @@ async function main() {
   console.log(`   🟢 Ready to port: ${readyToPort.length} files (all deps satisfied)`);
   console.log(`   🔴 Blocked: ${blockedFiles.length} files (waiting on deps)`);
   console.log(`   ⚪ Not ported for a known reason: ${notPorted.length} files`);
-  console.log(`   Headers that name a Java file no upstream has: ${wrongRefs}`);
+  console.log(`   Headers that name a Java file no upstream ever had: ${wrongRefs}`);
+  console.log(`   Headers that name one its upstream has removed: ${refsBecause("removed")}`);
+  console.log(`   Headers that name one of a newer version than the one checked out: ${refsBecause("newer")}`);
+  console.log(`   Headers that name one of a library without submodule: ${refsBecause("library")}`);
   console.log(`   Files that are never compiled: ${orphanFiles.length}`);
   console.log(`\n🔍 Stub functions: ${stubStats.total} (empty: ${stubStats.emptyBodies}, default returns: ${stubStats.defaultReturns}, panic/todo: ${stubStats.panicUnimplemented})\n`);
 
@@ -1835,7 +1589,7 @@ async function main() {
     }
     
     if (wrongRefs > 0) {
-      issues.push(`❌ ${wrongRefs} headers name a Java file that no upstream has`);
+      issues.push(`❌ ${wrongRefs} headers name a Java file that no upstream ever had`);
     }
 
     if (orphanFiles.length > 0) {
