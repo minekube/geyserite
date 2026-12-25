@@ -56,10 +56,10 @@ fn item(around: DataComponentType, depth: usize) -> Vec<u8> {
     })
 }
 
-/// Compounds in each other, all with the name `extra`, and the content of the last one
+/// Texts in each other, which are empty except for the last one with this content
 fn compounds(depth: usize, content: &[u8]) -> Vec<u8> {
     let mut nbt = vec![10];
-    nbt.extend(b"\x0a\0\x05extra".repeat(depth - 1));
+    nbt.extend(b"\x08\0\x04text\0\0\x0a\0\x05extra".repeat(depth - 1));
     nbt.extend(content);
     nbt.extend(vec![0; depth]);
     nbt
@@ -135,7 +135,7 @@ fn entities_end_before_the_stack_does() {
             assert!(server.send::<ClientboundSetEquipmentPacket>(equipment(MAX_NESTING)));
             assert!(!server.send::<ClientboundSetEquipmentPacket>(equipment(5000)));
         }
-        let particle = |depth| [&[0; 2 + 24 + 16][..], &[0, 0, 0, 1, ParticleType::Item as u8], &item(depth)].concat();
+        let particle = |depth| [&[ParticleType::Item as u8][..], &item(depth), &[0; 2 + 24 + 24], &[1, 0]].concat();
         assert!(server.send::<ClientboundLevelParticlesPacket>(particle(MAX_NESTING)));
         assert!(!server.send::<ClientboundLevelParticlesPacket>(particle(5000)));
     });
