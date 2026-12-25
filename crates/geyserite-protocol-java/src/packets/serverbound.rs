@@ -2708,35 +2708,26 @@ impl ServerboundPlayerInputPacket {
     }
 }
 
-/// Custom click action packet - sends a custom click action from dialog to server
+/// Runs a custom action on the server, from a dialog or a clicked text
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundCustomClickActionPacket.java
-///
-/// Added in 1.21.6 for dialog system support. Sends a custom action identifier
-/// along with optional NBT payload data.
-///
-/// Reference: https://wiki.vg/Protocol#Custom_Click_Action
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ServerboundCustomClickActionPacket {
-    /// The action identifier (resource location like "minecraft:submit")
     pub id: String,
-    /// Optional NBT payload data
     pub payload: Option<nbtx::Value>,
 }
 
 impl ServerboundCustomClickActionPacket {
-    // Packet ID 0x41 in 1.21.6 (position 65 in serverbound GAME state)
     pub const PACKET_ID: i32 = 0x44;
 
-    /// Maximum payload size
     const MAX_PAYLOAD_SIZE: usize = 65536;
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_string(buf, &self.id);
-
         let mut payload = BytesMut::new();
         match &self.payload {
             Some(tag) => crate::data::write_nbt(&mut payload, tag),
+            // The type of a missing tag
             None => payload.put_u8(0),
         }
         write_varint(buf, payload.len() as i32);
@@ -2745,29 +2736,17 @@ impl ServerboundCustomClickActionPacket {
 
     pub fn decode(buf: &mut Bytes) -> Result<Self> {
         let id = read_string(buf)?;
-
-        // Read length-prefixed payload
-        let payload_len = read_count(buf)?;
-
-        if payload_len > Self::MAX_PAYLOAD_SIZE {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                format!("CustomClickAction payload too large: {payload_len}"),
-            ));
+        let length = read_count(buf)?;
+        if length > Self::MAX_PAYLOAD_SIZE || length > buf.remaining() {
+            return Err(crate::error::JavaProtocolError::Decoding(format!(
+                "Invalid length of a custom click action payload: {length}"
+            )));
         }
-
-        if payload_len == 0 {
-            return Ok(Self { id, payload: None });
-        }
-
-        if buf.remaining() < payload_len {
-            return Err(crate::error::JavaProtocolError::Decoding(
-                "CustomClickAction payload incomplete".to_string(),
-            ));
-        }
-
-        let mut data = buf.copy_to_bytes(payload_len);
-        let payload = if data[0] == 0 { None } else { Some(crate::data::read_nbt(&mut data)?) };
-
+        let mut payload = buf.split_to(length);
+        let payload = match payload.first() {
+            None | Some(0) => None,
+            Some(_) => Some(crate::data::read_nbt(&mut payload)?),
+        };
         Ok(Self { id, payload })
     }
 }
