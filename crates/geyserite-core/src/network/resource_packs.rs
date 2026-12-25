@@ -33,9 +33,16 @@ const PACK_ERROR: &str = "disconnectionScreen.resourcePack";
 /// Consoles can't keep up with the chunks of a big pack without a pause
 const CHUNK_DELAY: Duration = Duration::from_millis(4 * 50);
 
+/// How many chunks a client can always ask for at once, however small the packs are
+const MIN_REQUESTED_CHUNKS: usize = 4096;
+/// Far more than a version ever has. It is held until its chunk is sent.
+const MAX_VERSION_LENGTH: usize = 256;
+
 /// The packs a client downloads. A task of its own sends the chunks, so it is shared.
 pub(super) struct PackTransfer {
     event: SessionLoadResourcePacksEventImpl,
+    /// All chunks there are, so nobody needs to wait for more
+    max_requests: usize,
     state: Mutex<TransferState>,
 }
 
@@ -71,7 +78,27 @@ impl PackTransfer {
                 vibrant_visuals_force_disabled: !session.allow_vibrant_visuals(),
             });
         }
-        Arc::new(Self { event, state: Mutex::default() })
+        let chunks: u64 = event.packs().values().map(|pack| pack.codec().size().div_ceil(CHUNK_SIZE as u64)).sum();
+        let max_requests = MIN_REQUESTED_CHUNKS.max(chunks as usize);
+        Arc::new(Self { event, max_requests, state: Mutex::default() })
+    }
+
+    /// Queues a chunk. Returns whether nobody sends chunks yet, or nothing if the client asks for too much.
+    fn request_chunk(&self, request: ResourcePackChunkRequestPacket) -> Option<bool> {
+        let mut state = self.state.lock();
+        let version_length = request.pack_version.as_ref().map_or(0, |version| version.len());
+        if state.chunks.len() >= self.max_requests || version_length > MAX_VERSION_LENGTH {
+            return None;
+        }
+        state.chunks.push_back(request);
+        Some(!state.sending_chunks)
+    }
+
+    /// Queues packs, unless the client asks for more than were offered
+    fn request_packs(&self, packs: Vec<String>) -> bool {
+        let mut state = self.state.lock();
+        state.packs.extend(packs);
+        state.packs.len() <= self.event.packs().len()
     }
 
     /// Ported from: `UpstreamPacketHandler.sendPackDataInfo`
@@ -204,8 +231,11 @@ impl PacketHandler {
             ResourcePackResponse::SendPacks => {
                 // Clients can send this without any pack, and expect no answer then
                 if !packet.pack_ids.is_empty() {
-                    transfer.state.lock().packs.extend(packet.pack_ids);
-                    transfer.send_next_pack(&session);
+                    if transfer.request_packs(packet.pack_ids) {
+                        transfer.send_next_pack(&session);
+                    } else {
+                        session.disconnect(PACK_ERROR);
+                    }
                 }
             }
             ResourcePackResponse::HaveAllPacks => { session.send_packet(&ResourcePackStackPacket {
@@ -228,13 +258,10 @@ impl PacketHandler {
         if self.session.is_closed() {
             return PacketResult::Handled;
         }
-        let sending = {
-            let mut state = transfer.state.lock();
-            state.chunks.push_back(packet);
-            state.sending_chunks
-        };
-        if !sending {
-            transfer.send_next_chunk(&self.session);
+        match transfer.request_chunk(packet) {
+            Some(true) => transfer.send_next_chunk(&self.session),
+            Some(false) => {}
+            None => self.session.disconnect(PACK_ERROR),
         }
         PacketResult::Handled
     }
@@ -266,4 +293,44 @@ fn log_in_known_player(session: &GeyserSession) -> bool {
     }
     let pending = session.xuid().and_then(|xuid| geyser.pending_microsoft_authentication().get_task(&xuid));
     pending.is_some_and(|login| login.result().is_some() && session.on_microsoft_login_complete(&login))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    async fn handler() -> (PacketHandler, Arc<PackTransfer>) {
+        let session = GeyserSession::shared_for_test().await;
+        let mut handler = PacketHandler::new(session.clone());
+        let transfer = PackTransfer::offer(&session);
+        // As if a chunk was just sent, so that the others wait
+        transfer.state.lock().sending_chunks = true;
+        handler.packs = Some(transfer.clone());
+        (handler, transfer)
+    }
+
+    #[tokio::test]
+    async fn a_client_can_only_ask_for_so_many_chunks() {
+        let (mut handler, transfer) = handler().await;
+        for _ in 0..transfer.max_requests {
+            handler.handle_resource_pack_chunk_request(Default::default());
+        }
+        assert!(!handler.session.is_closed());
+        handler.handle_resource_pack_chunk_request(Default::default());
+        assert!(handler.session.is_closed());
+
+        let (mut handler, _) = self::handler().await;
+        let pack_version = Some("1".repeat(MAX_VERSION_LENGTH + 1));
+        handler.handle_resource_pack_chunk_request(ResourcePackChunkRequestPacket { pack_version, ..Default::default() });
+        assert!(handler.session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_client_can_only_ask_for_packs_that_exist() {
+        let (mut handler, transfer) = handler().await;
+        let pack_ids = vec!["a".to_owned(); transfer.event.packs().len() + 1];
+        let response = ResourcePackResponse::SendPacks;
+        handler.handle_resource_pack_response(ResourcePackClientResponsePacket { response, pack_ids });
+        assert!(handler.session.is_closed());
+    }
 }

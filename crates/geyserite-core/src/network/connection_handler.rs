@@ -27,6 +27,9 @@ use crate::text::GeyserLocale;
 /// How often to look whether a client that says nothing is still there
 const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
+/// How many packets may wait for the Java server before the client has to wait, too
+const MAX_WAITING: usize = 4096;
+
 /// Creates the session of a new connection and starts to read its packets
 ///
 /// Ported from: `GeyserServerInitializer.initSession`
@@ -74,6 +77,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 for (id, data) in packets {
                     if !session.is_closed() {
                         handle_packet(session, &mut handler, id, data, privacy_policy).await;
+                        wait_for_server(session, &connection).await;
                     }
                 }
             }
@@ -95,6 +99,18 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 async fn closed(connection: &Connection) {
     while !connection.is_closed_async().await {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
+    }
+}
+
+/// Makes the client wait while the Java server reads slower than the client sends. If that takes too
+/// long, the queue of its transport is full and it has to leave.
+async fn wait_for_server(session: &GeyserSession, connection: &Connection) {
+    let behind = || {
+        let downstream = session.downstream().read();
+        downstream.as_ref().is_some_and(|downstream| !downstream.is_closed() && downstream.queued() > MAX_WAITING)
+    };
+    while behind() && !connection.is_closed() && connection.disconnect_reason().is_none() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 
@@ -195,6 +211,24 @@ mod tests {
         let outcomes = Arc::new(GameOutcomeReporter::new(Box::new(|_, _, _| unreachable!("nobody sent this player"))));
         init_session(Geyser::instance(), Connection::for_test().await, &outcomes);
         tokio::time::timeout(Duration::from_secs(5), handled.notified()).await.expect("nobody got the packet");
+    }
+
+    #[tokio::test]
+    async fn a_client_waits_for_a_slow_server() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+        let session = GeyserSession::shared_for_test().await;
+        session.set_downstream(downstream.clone());
+        let connection = session.upstream().read().connection();
+        for _ in 0..MAX_WAITING * 2 {
+            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 8192].into());
+            downstream.send_packet(&packet).unwrap();
+        }
+        let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
+        assert!(wait().await.is_err());
+        // Not if one of them is gone
+        downstream.close();
+        assert!(wait().await.is_ok());
     }
 
     #[tokio::test]
