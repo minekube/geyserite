@@ -1,308 +1,544 @@
-//! JSON custom item v2 definition readers.
+//! The definitions of custom items in a mappings file
 //!
-//! Ported from:
-//! - org/geysermc/geyser/registry/mappings/definition/ItemDefinitionReaders.java
-//! - org/geysermc/geyser/registry/mappings/definition/SingleDefinitionReader.java
-//! - org/geysermc/geyser/registry/mappings/definition/GroupDefinitionReader.java
-//! - org/geysermc/geyser/registry/mappings/definition/LegacyDefinitionReader.java
+//! Ported from: org/geysermc/geyser/registry/mappings/definition/GroupDefinitionReader.java
+//! Ported from: org/geysermc/geyser/registry/mappings/definition/ItemDefinitionReader.java
+//! Ported from: org/geysermc/geyser/registry/mappings/definition/ItemDefinitionReaders.java
+//! Ported from: org/geysermc/geyser/registry/mappings/definition/LegacyDefinitionReader.java
+//! Ported from: org/geysermc/geyser/registry/mappings/definition/SingleDefinitionReader.java
 
 use std::sync::Arc;
 
 use geyserite_api::{
-    add_component, item::custom::v2::component::java,
-    CreativeCategory, CustomItemBedrockOptionsBuilder, CustomItemDefinition, Holders,
-    CustomItemDefinitionBuilder, Identifier, ItemPredicateRef, PredicateStrategy,
+    CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder, Identifier,
+    PredicateStrategy, RangeDispatchProperty,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 
+use super::data_component_reader::read_data_component;
+use super::item_predicate_reader::read_predicate;
+use super::util::node_reader::{
+    boolean, creative_category, geyser_identifier, identifier, int, non_empty_string,
+    non_negative_int, one_of, MappingResult, Node,
+};
 use crate::item::custom_v2::{
     GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder,
 };
-use crate::item::custom_v2_predicates::{
-    GeyserChargeTypePredicate, GeyserFlagPredicate, GeyserHasComponentPredicate,
-    GeyserRangeDispatchPredicate, GeyserStringPredicate, GeyserTrimMaterialPredicate,
-};
+use crate::item::GeyserRangeDispatchPredicate;
+use crate::text::GeyserLocale;
+use crate::translator::text::convert_message;
 
-type ReadResult<T> = Result<T, String>;
+#[derive(Clone, Copy)]
+enum DefinitionType {
+    Single,
+    Group,
+    Legacy,
+}
 
+const DEFINITION_TYPES: &[(&str, DefinitionType)] = &[
+    ("definition", DefinitionType::Single),
+    ("group", DefinitionType::Group),
+    ("legacy", DefinitionType::Legacy),
+];
+
+const PREDICATE_STRATEGIES: &[(&str, PredicateStrategy)] =
+    &[("and", PredicateStrategy::And), ("or", PredicateStrategy::Or)];
+
+/// Reads a definition, or all those of a group. The ones before an error in a group are kept.
 pub fn read_definition(
-    data: &Value,
-    vanilla_item: Identifier,
-    parent_model: Option<Identifier>,
-) -> ReadResult<Vec<Arc<dyn CustomItemDefinition>>> {
-    let object = data.as_object().ok_or("item definition must be an object")?;
-    match object.get("type").and_then(Value::as_str).unwrap_or("definition") {
-        "definition" => read_single(object, parent_model),
-        "group" => read_group(object, vanilla_item, parent_model),
-        "legacy" => read_legacy(object, vanilla_item),
-        kind => Err(format!("unknown item definition type {kind}")),
-    }
-}
-
-fn read_group(object: &Map<String, Value>, vanilla_item: Identifier, parent_model: Option<Identifier>) -> ReadResult<Vec<Arc<dyn CustomItemDefinition>>> {
-    let model = optional_identifier(object, "model")?.or(parent_model);
-    let definitions = object.get("definitions").and_then(Value::as_array).ok_or("group definition requires definitions array")?;
-    let mut result = Vec::new();
-    for definition in definitions { result.extend(read_definition(definition, vanilla_item.clone(), model.clone())?); }
-    Ok(result)
-}
-
-fn read_single(object: &Map<String, Value>, parent_model: Option<Identifier>) -> ReadResult<Vec<Arc<dyn CustomItemDefinition>>> {
-    let bedrock_identifier = required_identifier(object, "name")?;
-    let model = optional_identifier(object, "model")?.or(parent_model).ok_or("item definition has no model")?;
-    let mut builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier, model);
-    read_base(&mut builder, object)?;
-    Ok(vec![Box::new(builder).build().map_err(|error| error.to_string())?])
-}
-
-fn read_legacy(object: &Map<String, Value>, vanilla_item: Identifier) -> ReadResult<Vec<Arc<dyn CustomItemDefinition>>> {
-    let bedrock_identifier = required_identifier(object, "name")?;
-    let custom_model_data = required_i32(object, "custom_model_data")?;
-    let mut builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier, vanilla_item);
-    builder.predicate(Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.custom_model_data_float(0) >= custom_model_data as f32));
-    read_base(&mut builder, object)?;
-    Ok(vec![Box::new(builder).build().map_err(|error| error.to_string())?])
-}
-
-fn read_base(builder: &mut GeyserCustomItemDefinitionBuilder, object: &Map<String, Value>) -> ReadResult<()> {
-    if let Some(name) = object.get("display_name").and_then(Value::as_str) { builder.display_name(name.to_owned()); }
-    if let Some(priority) = object.get("priority") { builder.priority(value_i32(priority, "priority")?); }
-    if let Some(strategy) = object.get("predicate_strategy").and_then(Value::as_str) {
-        builder.predicate_strategy(match strategy { "and" => PredicateStrategy::And, "or" => PredicateStrategy::Or, other => return Err(format!("unknown predicate strategy {other}")) });
-    }
-    if let Some(predicates) = object.get("predicate") { read_predicates(builder, predicates)?; }
-    if let Some(options) = object.get("bedrock_options") { read_bedrock_options(builder, options)?; }
-    if let Some(components) = object.get("components") {
-        let components = components.as_object().ok_or("components must be an object")?;
-        for (name, value) in components { read_component(builder, name, value)?; }
+    node: &Node,
+    vanilla_item: &Identifier,
+    parent_model: Option<&Identifier>,
+    consumer: &mut dyn FnMut(Arc<dyn CustomItemDefinition>),
+) -> MappingResult<()> {
+    let kind = node.optional("type", one_of("ItemDefinitionReaders", DEFINITION_TYPES))?;
+    let model = |context| {
+        let model = Node::new(node.value, context).optional("model", identifier)?;
+        Ok(model.or_else(|| parent_model.cloned()))
+    };
+    match kind.unwrap_or(DefinitionType::Single) {
+        DefinitionType::Group => {
+            const CONTEXT: &str = "group item definition";
+            let model = model(CONTEXT.to_string())?;
+            let Some(Value::Array(definitions)) = node.value.get("definitions") else {
+                return Err(Node::new(node.value, CONTEXT).error(
+                    "reading item definitions in group",
+                    "group has no definitions key, or it wasn't an array",
+                ));
+            };
+            for definition in definitions {
+                let node = Node::new(definition, CONTEXT);
+                read_definition(&node, vanilla_item, model.as_ref(), consumer)?;
+            }
+        }
+        DefinitionType::Single => {
+            let (identifier, context) = read_bedrock_identifier(node.value, "single")?;
+            let node = Node::new(node.value, context.clone());
+            let model =
+                model(context)?.ok_or_else(|| node.error("reading item model", "no model present"))?;
+            let builder = GeyserCustomItemDefinitionBuilder::new(identifier, model);
+            consumer(read_base(builder, &node)?);
+        }
+        DefinitionType::Legacy => {
+            let (identifier, context) = read_bedrock_identifier(node.value, "legacy")?;
+            let node = Node::new(node.value, context);
+            let data = f64::from(node.required("custom_model_data", int)?);
+            let mut builder = GeyserCustomItemDefinitionBuilder::new(identifier, vanilla_item.clone());
+            let property = RangeDispatchProperty::CustomModelData;
+            builder.predicate(Arc::new(GeyserRangeDispatchPredicate::new(property, data)));
+            consumer(read_base(builder, &node)?);
+        }
     }
     Ok(())
 }
 
-fn read_predicates(builder: &mut GeyserCustomItemDefinitionBuilder, value: &Value) -> ReadResult<()> {
-    match value {
-        Value::Object(object) => read_predicate(builder, object),
-        Value::Array(values) => values.iter().try_for_each(|value| read_predicate(builder, value.as_object().ok_or("predicate must be an object")?)),
-        _ => Err("predicate must be an object or array".into()),
-    }
+/// The identifier, and the context that makes its definition easy to find in the file
+fn read_bedrock_identifier(value: &Value, kind: &str) -> MappingResult<(Identifier, String)> {
+    let node = Node::new(value, format!("{kind} item definition"));
+    let identifier = node.required("bedrock_identifier", geyser_identifier)?;
+    let context = format!("item definition (bedrock identifier={identifier})");
+    Ok((identifier, context))
 }
 
-fn read_predicate(builder: &mut GeyserCustomItemDefinitionBuilder, object: &Map<String, Value>) -> ReadResult<()> {
-    let kind = required_str(object, "type")?;
-    let property = required_str(object, "property")?;
-    let expected = object.get("expected").and_then(Value::as_bool).unwrap_or(true);
-    let predicate: ItemPredicateRef = match kind {
-        "condition" => match property {
-            "broken" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| (!context.unbreakable() && context.max_damage() > 0 && context.damage() >= context.max_damage() - 1) == expected),
-            "damaged" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| (!context.unbreakable() && context.max_damage() > 0 && context.damage() >= 0) == expected),
-            "fishing_rod_cast" => Arc::new(move |context: &dyn geyserite_api::ItemPredicateContext| context.has_fishing_rod_cast() == expected),
-            "custom_model_data" => {
-                let index = non_negative_index(object, "index")?;
-                Arc::new(GeyserFlagPredicate { index, negated: !expected })
-            }
-            "has_component" => {
-                let component = required_identifier(object, "component")?;
-                Arc::new(GeyserHasComponentPredicate { component, negated: !expected })
-            }
-            other => return Err(format!("unknown condition property {other}")),
-        },
-        "match" => match property {
-            "custom_model_data" => {
-                let index = non_negative_index(object, "index")?;
-                let string = object.get("value").and_then(Value::as_str).map(ToOwned::to_owned);
-                Arc::new(GeyserStringPredicate { string, index, negated: false })
-            }
-            "trim_material" => {
-                let trim_material = required_identifier_value(object)?;
-                Arc::new(GeyserTrimMaterialPredicate { trim_material, negated: false })
-            }
-            "charge_type" => {
-                let charge_type = match required_str(object, "value")? {
-                    "arrow" => geyserite_api::ChargeType::Arrow,
-                    "rocket" => geyserite_api::ChargeType::Rocket,
-                    other => return Err(format!("unknown charge type {other}")),
-                };
-                Arc::new(GeyserChargeTypePredicate { charge_type, negated: false })
-            }
-            other => return Err(format!("unknown match property {other}")),
-        },
-        "range_dispatch" => {
-            let scale = object.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
-            if scale == 0.0 { return Err("range dispatch scale cannot be zero".into()); }
-            let threshold = object.get("threshold").and_then(Value::as_f64).ok_or("range dispatch requires numeric threshold")? / scale;
-            let index = non_negative_index(object, "index")?;
-            let normalized = object.get("normalize").and_then(Value::as_bool).unwrap_or(false);
-            match property {
-                "damage" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::Damage, threshold: if normalized { threshold } else { threshold as i32 as f64 }, index: 0, normalized, negated: false }),
-                "count" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::Count, threshold: if normalized { threshold } else { threshold as i32 as f64 }, index: 0, normalized, negated: false }),
-                "bundle_fullness" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::BundleFullness, threshold, index: 0, normalized: false, negated: false }),
-                "custom_model_data" => Arc::new(GeyserRangeDispatchPredicate { property: geyserite_api::RangeDispatchProperty::CustomModelData, threshold, index, normalized: false, negated: false }),
-                other => return Err(format!("unknown range dispatch property {other}")),
+fn read_base(
+    mut builder: GeyserCustomItemDefinitionBuilder,
+    node: &Node,
+) -> MappingResult<Arc<dyn CustomItemDefinition>> {
+    if let Some(priority) = node.optional("priority", int)? {
+        builder.priority(priority);
+    }
+    let definition = node.object()?;
+    if let Some(name) = definition.get("display_name") {
+        if !is_component(name) {
+            let error = format!("error while reading: {name} is not a text component");
+            return Err(node.error("reading display name", &error));
+        }
+        let locale = GeyserLocale::get_default_locale();
+        builder.display_name(convert_message(&name.to_string(), &locale));
+    }
+
+    let strategy =
+        node.optional("predicate_strategy", one_of("PredicateStrategy", PREDICATE_STRATEGIES))?;
+    if let Some(strategy) = strategy {
+        builder.predicate_strategy(strategy);
+    }
+    match definition.get("predicate") {
+        None => {}
+        Some(predicate @ Value::Object(_)) => {
+            builder.predicate(read_predicate(predicate, node)?);
+        }
+        Some(Value::Array(predicates)) => {
+            for predicate in predicates {
+                builder.predicate(read_predicate(predicate, node)?);
             }
         }
-        other => return Err(format!("unknown predicate type {other}")),
-    };
-    builder.predicate(predicate); Ok(())
-}
-
-fn read_bedrock_options(builder: &mut GeyserCustomItemDefinitionBuilder, value: &Value) -> ReadResult<()> {
-    let object = value.as_object().ok_or("bedrock_options must be an object")?;
-    let mut options = GeyserCustomItemBedrockOptionsBuilder::default();
-    if let Some(icon) = object.get("icon") { options.icon(Some(value_string(icon, "icon")?)); }
-    if let Some(value) = object.get("allow_offhand") { options.allow_offhand(value.as_bool().ok_or("allow_offhand must be boolean")?); }
-    if let Some(value) = object.get("display_handheld") { options.display_handheld(value.as_bool().ok_or("display_handheld must be boolean")?); }
-    if let Some(value) = object.get("protection_value") { options.protection_value(value_i32(value, "protection_value")?); }
-    if let Some(value) = object.get("creative_category") { options.creative_category(CreativeCategory::from_name(value.as_str().ok_or("creative_category must be string")?).ok_or("unknown creative category")?); }
-    if let Some(value) = object.get("creative_group") { options.creative_group(Some(value_string(value, "creative_group")?)); }
-    if let Some(values) = object.get("tags") { for value in values.as_array().ok_or("tags must be array")? { options.tag(Identifier::parse(value.as_str().ok_or("tag must be string")?).map_err(|e| e.to_string())?)?; } }
-    builder.bedrock_options(Box::new(options)); Ok(())
-}
-
-fn read_component(builder: &mut GeyserCustomItemDefinitionBuilder, name: &str, value: &Value) -> ReadResult<()> {
-    if let Some(name) = name.strip_prefix('!') { return builder.remove_component(Identifier::parse(name).map_err(|error| error.to_string())?); }
-    match name {
-        "minecraft:max_damage" => add_component(builder, &java::max_damage(), value_i32(value, name)?),
-        "minecraft:max_stack_size" => add_component(builder, &java::max_stack_size(), value_i32(value, name)?),
-        "minecraft:enchantable" => { let value = value.as_i64().or_else(|| value.get("value").and_then(Value::as_i64)).ok_or("enchantable must be int or object value")? as i32; add_component(builder, &java::enchantable(), value) }
-        "minecraft:enchantment_glint_override" => add_component(builder, &java::enchantment_glint_override(), value.as_bool().ok_or("glint override must be boolean")?),
-        "minecraft:piercing_weapon" => add_component(builder, &java::piercing_weapon(), java::JavaPiercingWeapon),
-        "minecraft:consumable" => { let object = value.as_object().ok_or("consumable must be object")?; let seconds = positive_number(object, "consume_seconds", 1.6)?; let animation = parse_animation(object.get("animation").map(|v| value_string(v, "animation")).transpose()?.as_deref().unwrap_or("eat"))?; add_component(builder, &java::consumable(), java::JavaConsumable::new(seconds, animation).map_err(str::to_owned)?) }
-        "minecraft:equippable" => { let slot = match required_str(value.as_object().ok_or("equippable must be object")?, "slot")? { "head" => java::EquipmentSlot::Head, "chest" => java::EquipmentSlot::Chest, "legs" => java::EquipmentSlot::Legs, "feet" => java::EquipmentSlot::Feet, "body" => java::EquipmentSlot::Body, "saddle" => java::EquipmentSlot::Saddle, other => return Err(format!("unknown equipment slot {other}")) }; add_component(builder, &java::equippable(), java::JavaEquippable { slot }) }
-        "minecraft:food" => { let object = value.as_object().ok_or("food must be object")?; let nutrition = object.get("nutrition").map(|v| non_negative_i32(v, "nutrition")).transpose()?.unwrap_or(0); let saturation = non_negative_number(object, "saturation", 0.0)?; let can_always_eat = object.get("can_always_eat").map(|value| value.as_bool().ok_or("can_always_eat must be boolean")).transpose()?.unwrap_or(false); add_component(builder, &java::food(), java::JavaFoodProperties::new(nutrition, saturation, can_always_eat).map_err(str::to_owned)?) }
-        "minecraft:use_cooldown" => { let object = value.as_object().ok_or("use cooldown must be object")?; let group = match object.get("cooldown_group") { Some(value) => Some(Identifier::parse(&value_string(value, "cooldown_group")?).map_err(|error| error.to_string())?), None => None }; add_component(builder, &java::use_cooldown(), java::JavaUseCooldown::new(required_positive_number(object, "seconds")?, group).map_err(str::to_owned)?) }
-        "minecraft:tool" => { let object = value.as_object().ok_or("tool must be object")?; let can_destroy_blocks_in_creative = object.get("can_destroy_blocks_in_creative").map(|value| value.as_bool().ok_or("can_destroy_blocks_in_creative must be boolean")).transpose()?.unwrap_or(true); add_component(builder, &java::tool(), java::JavaTool { rules: Vec::new(), default_mining_speed: 0.0, can_destroy_blocks_in_creative }) }
-        "minecraft:repairable" => add_component(builder, &java::repairable(), java::JavaRepairable { items: read_repairable(value)? }),
-        "minecraft:attack_range" => { let object = value.as_object().ok_or("attack range must be object")?; add_component(builder, &java::attack_range(), java::JavaAttackRange::new(bounded_number(object,"min_reach",0.0,0.0,64.0)?, bounded_number(object,"max_reach",3.0,0.0,64.0)?, bounded_number(object,"min_creative_reach",0.0,0.0,64.0)?, bounded_number(object,"max_creative_reach",5.0,0.0,64.0)?, bounded_number(object,"hitbox_margin",0.3,0.0,1.0)?).map_err(str::to_owned)?) }
-        "minecraft:kinetic_weapon" => { let object = value.as_object().ok_or("kinetic weapon must be object")?; let condition = object.get("dismount_conditions").map(|value| { let condition = value.as_object().ok_or("dismount conditions must be object")?; java::JavaKineticWeaponCondition::new(value_i32(condition.get("max_duration_ticks").ok_or("missing max_duration_ticks")?, "max_duration_ticks")?, number(condition,"min_speed",0.0)?, number(condition,"min_relative_speed",0.0)?).map_err(str::to_owned) }).transpose()?; add_component(builder, &java::kinetic_weapon(), java::JavaKineticWeapon::new(object.get("delay_ticks").map(|value| value_i32(value,"delay_ticks")).transpose()?.unwrap_or(0), condition).map_err(str::to_owned)?) }
-        "minecraft:swing_animation" => { let object = value.as_object().ok_or("swing animation must be object")?; let duration = object.get("duration").map(|v| positive_i32(v,"duration")).transpose()?.unwrap_or(6); add_component(builder, &java::swing_animation(), java::JavaSwingAnimation::new(duration).map_err(str::to_owned)?) }
-        "minecraft:use_effects" => { let object = value.as_object().ok_or("use effects must be object")?; let speed = bounded_number(object, "speed_multiplier", 0.2, 0.0, 1.0)?; add_component(builder, &java::use_effects(), java::JavaUseEffects::new(speed).map_err(str::to_owned)?) }
-        _ => Err(format!("unknown data component {name}")),
-    }.map_err(|error| error.to_string())
-}
-
-fn parse_animation(value: &str) -> ReadResult<java::ConsumeAnimation> { Ok(match value { "none" => java::ConsumeAnimation::None, "eat" => java::ConsumeAnimation::Eat, "drink" => java::ConsumeAnimation::Drink, "block" => java::ConsumeAnimation::Block, "bow" => java::ConsumeAnimation::Bow, "spear" => java::ConsumeAnimation::Spear, "crossbow" => java::ConsumeAnimation::Crossbow, "spyglass" => java::ConsumeAnimation::Spyglass, "brush" => java::ConsumeAnimation::Brush, _ => return Err(format!("unknown consume animation {value}")) }) }
-fn number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { Ok(object.get(key).map(|value| value.as_f64().ok_or_else(|| format!("{key} must be number")).map(|value| value as f32)).transpose()?.unwrap_or(fallback)) }
-fn bounded_number(object: &Map<String, Value>, key: &str, fallback: f32, min: f32, max: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if !(min..=max).contains(&value) { Err(format!("{key} must be in range [{min}, {max}]")) } else { Ok(value) } }
-fn non_negative_number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if value < 0.0 { Err(format!("{key} must be non-negative")) } else { Ok(value) } }
-fn positive_number(object: &Map<String, Value>, key: &str, fallback: f32) -> ReadResult<f32> { let value = number(object, key, fallback)?; if value <= 0.0 { Err(format!("{key} must be positive")) } else { Ok(value) } }
-fn required_positive_number(object: &Map<String, Value>, key: &str) -> ReadResult<f32> { if !object.contains_key(key) { return Err(format!("missing {key}")); } positive_number(object, key, 0.0) }
-fn optional_identifier(object: &Map<String, Value>, key: &str) -> ReadResult<Option<Identifier>> { object.get(key).map(|value| Identifier::parse(value.as_str().ok_or_else(|| format!("{key} must be string"))?).map_err(|error| error.to_string())).transpose() }
-fn required_identifier(object: &Map<String, Value>, key: &str) -> ReadResult<Identifier> { optional_identifier(object, key)?.ok_or_else(|| format!("missing {key}")) }
-fn required_str<'a>(object: &'a Map<String, Value>, key: &str) -> ReadResult<&'a str> { object.get(key).and_then(Value::as_str).ok_or_else(|| format!("missing or invalid {key}")) }
-fn value_i32(value: &Value, key: &str) -> ReadResult<i32> { value.as_i64().and_then(|value| i32::try_from(value).ok()).ok_or_else(|| format!("{key} must be integer")) }
-fn non_negative_i32(value: &Value, key: &str) -> ReadResult<i32> { let value = value_i32(value, key)?; if value < 0 { Err(format!("{key} must be non-negative")) } else { Ok(value) } }
-fn positive_i32(value: &Value, key: &str) -> ReadResult<i32> { let value = value_i32(value, key)?; if value <= 0 { Err(format!("{key} must be positive")) } else { Ok(value) } }
-fn required_i32(object: &Map<String, Value>, key: &str) -> ReadResult<i32> { object.get(key).ok_or_else(|| format!("missing {key}")).and_then(|value| value_i32(value, key)) }
-fn value_string(value: &Value, key: &str) -> ReadResult<String> { value.as_str().filter(|value| !value.is_empty()).map(ToOwned::to_owned).ok_or_else(|| format!("{key} must be non-empty string")) }
-fn non_negative_index(object: &Map<String, Value>, key: &str) -> ReadResult<usize> {
-    match object.get(key) {
-        Some(value) => usize::try_from(value_i32(value, key)?).map_err(|_| format!("{key} must be non-negative")),
-        None => Ok(0),
+        Some(_) => {
+            let error = "expected predicate key to be a list of predicates or a predicate";
+            return Err(node.error("reading predicates", error));
+        }
     }
-}
-fn required_identifier_value(object: &Map<String, Value>) -> ReadResult<Identifier> {
-    Identifier::parse(required_str(object, "value")?).map_err(|error| error.to_string())
+
+    if let Some(options) = definition.get("bedrock_options") {
+        builder.bedrock_options(read_bedrock_options(&node.inside(options, "bedrock options"))?);
+    }
+    match definition.get("components") {
+        None => {}
+        Some(Value::Object(components)) => {
+            for (key, value) in components {
+                read_data_component(&mut builder, key, value, node)?;
+            }
+        }
+        Some(_) => return Err(node.error("reading components", "components key must be an object")),
+    }
+    Box::new(builder).build().map_err(|error| node.error("building definition", &error.to_string()))
 }
 
-/// Exact `RepairableReader` shape: a single direct item, a direct-item array, or one `#tag`.
-/// Holder invariants are enforced by the shared API type before the component enters conversion.
-fn read_repairable(value: &Value) -> ReadResult<Holders> {
-    let object = value.as_object().ok_or("repairable must be object")?;
-    let items = object.get("items").ok_or("repairable requires items")?;
-    match items {
-        Value::String(item) if item.starts_with('#') => Ok(Holders::of_tag(Identifier::parse(&item[1..]).map_err(|error| error.to_string())?)),
-        Value::String(item) => Ok(Holders::of(Identifier::parse(item).map_err(|error| error.to_string())?)),
-        Value::Array(items) => Holders::of_many(items.iter().map(|item| {
-            Identifier::parse(item.as_str().ok_or("repairable items must be strings")?)
-                .map_err(|error| error.to_string())
-        }).collect::<ReadResult<Vec<_>>>()?).map_err(|error| error.to_string()),
-        _ => Err("repairable items must be a string or array".into()),
+fn read_bedrock_options(node: &Node) -> MappingResult<Box<dyn CustomItemBedrockOptionsBuilder>> {
+    let mut options = Box::new(GeyserCustomItemBedrockOptionsBuilder::default());
+    options.icon(node.optional("icon", non_empty_string)?);
+    if let Some(allow_offhand) = node.optional("allow_offhand", boolean)? {
+        options.allow_offhand(allow_offhand);
+    }
+    if let Some(display_handheld) = node.optional("display_handheld", boolean)? {
+        options.display_handheld(display_handheld);
+    }
+    if let Some(protection) = node.optional("protection_value", non_negative_int)? {
+        options.protection_value(protection);
+    }
+    if let Some(category) = node.optional("creative_category", creative_category)? {
+        options.creative_category(category);
+    }
+    options.creative_group(node.optional("creative_group", non_empty_string)?);
+    let tags = node.optional_array("tags", identifier)?;
+    options.tags(tags.map(|tags| tags.into_iter().collect()));
+    Ok(options)
+}
+
+/// Whether Java can read it as a text component
+fn is_component(value: &Value) -> bool {
+    const CONTENTS: [&str; 7] =
+        ["text", "translate", "score", "selector", "keybind", "nbt", "sprite"];
+    match value {
+        Value::Null => false,
+        Value::Array(components) => !components.is_empty() && components.iter().all(is_component),
+        Value::Object(component) => CONTENTS.iter().any(|key| component.contains_key(*key)),
+        _ => true,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use geyserite_api::item::custom::v2::component::java;
+    use geyserite_api::{
+        ChargeType, ChargedProjectile, CreativeCategory, Holders, ItemPredicateContext,
+        MinecraftPredicateContext,
+    };
+    use serde_json::json;
+
     use super::*;
 
     struct Context {
-        float: f32,
-        string: Option<String>,
+        dimension: Identifier,
+        components: Vec<Identifier>,
+        projectiles: Vec<ChargedProjectile>,
+        damage: i32,
+        fishing: bool,
     }
-    impl geyserite_api::MinecraftPredicateContext for Context {
-        fn dimension(&self) -> &Identifier { panic!("item mapping predicates do not query dimension") }
+
+    impl Default for Context {
+        fn default() -> Self {
+            Self {
+                dimension: id("overworld"),
+                components: vec![id("food")],
+                projectiles: vec![ChargedProjectile::new(ChargeType::Rocket, 1).unwrap()],
+                damage: 5,
+                fishing: false,
+            }
+        }
     }
-    impl geyserite_api::ItemPredicateContext for Context {
-        fn count(&self) -> i32 { 1 }
-        fn max_stack_size(&self) -> i32 { 64 }
-        fn damage(&self) -> i32 { 0 }
-        fn max_damage(&self) -> i32 { 0 }
-        fn has_fishing_rod_cast(&self) -> bool { false }
-        fn unbreakable(&self) -> bool { false }
-        fn bundle_fullness(&self) -> f32 { 0.0 }
-        fn trim_material(&self) -> Option<&Identifier> { None }
-        fn charged_projectiles(&self) -> &[geyserite_api::ChargedProjectile] { &[] }
-        fn components(&self) -> &[Identifier] { &[] }
-        fn custom_model_data_flag(&self, _: usize) -> bool { false }
-        fn custom_model_data_string(&self, _: usize) -> Option<&str> { self.string.as_deref() }
-        fn custom_model_data_float(&self, _: usize) -> f32 { self.float }
+
+    impl MinecraftPredicateContext for Context {
+        fn dimension(&self) -> &Identifier {
+            &self.dimension
+        }
+    }
+
+    impl ItemPredicateContext for Context {
+        fn count(&self) -> i32 {
+            32
+        }
+        fn max_stack_size(&self) -> i32 {
+            64
+        }
+        fn damage(&self) -> i32 {
+            self.damage
+        }
+        fn max_damage(&self) -> i32 {
+            10
+        }
+        fn has_fishing_rod_cast(&self) -> bool {
+            self.fishing
+        }
+        fn unbreakable(&self) -> bool {
+            false
+        }
+        fn bundle_fullness(&self) -> f32 {
+            0.5
+        }
+        fn trim_material(&self) -> Option<&Identifier> {
+            None
+        }
+        fn charged_projectiles(&self) -> &[ChargedProjectile] {
+            &self.projectiles
+        }
+        fn components(&self) -> &[Identifier] {
+            &self.components
+        }
+        fn custom_model_data_flag(&self, index: usize) -> bool {
+            index == 1
+        }
+        fn custom_model_data_string(&self, index: usize) -> Option<&str> {
+            (index == 0).then_some("7")
+        }
+        fn custom_model_data_float(&self, index: usize) -> f32 {
+            [1.5, 100.0].get(index).copied().unwrap_or(0.0)
+        }
+    }
+
+    fn id(text: &str) -> Identifier {
+        Identifier::parse(text).unwrap()
+    }
+
+    fn read(value: Value) -> (Vec<Arc<dyn CustomItemDefinition>>, Option<String>) {
+        let mut definitions = Vec::new();
+        let node = Node::new(&value, "item definition(s) for vanilla Java item minecraft:stick");
+        let result = read_definition(&node, &id("stick"), None, &mut |it| definitions.push(it));
+        (definitions, result.err().map(|error| error.message))
+    }
+
+    fn read_one(value: Value) -> Arc<dyn CustomItemDefinition> {
+        let (mut definitions, error) = read(value);
+        assert_eq!(error, None);
+        assert_eq!(definitions.len(), 1);
+        definitions.remove(0)
+    }
+
+    fn matches(predicate: Value, context: &Context) -> bool {
+        let definition = read_one(json!({
+            "bedrock_identifier": "wand", "model": "wand", "predicate": predicate
+        }));
+        definition.predicates()[0].test(context)
     }
 
     #[test]
-    fn v2_single_definition_preserves_components_and_predicate() {
-        let data: Value = serde_json::json!({"name":"example:wand", "model":"example:wand", "predicate":{"type":"range_dispatch","property":"custom_model_data","threshold":2}, "components":{"minecraft:max_stack_size":1,"minecraft:food":{"nutrition":3,"saturation":1.5}}});
-        let result = read_definition(&data, Identifier::parse("minecraft:stick").unwrap(), None).unwrap();
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0].bedrock_identifier().to_string(), "example:wand");
-        assert!(result[0].components().get(&java::food()).is_some());
+    fn every_option_is_read() {
+        let definition = read_one(json!({
+            "type": "definition",
+            "bedrock_identifier": "ruby_sword",
+            "model": "my_pack:ruby_sword",
+            "display_name": { "text": "Ruby", "color": "red", "extra": [" Sword"] },
+            "priority": 3,
+            "predicate_strategy": "or",
+            "bedrock_options": {
+                "icon": "ruby",
+                "allow_offhand": false,
+                "display_handheld": true,
+                "protection_value": 4,
+                "creative_category": "item_command_only",
+                "creative_group": "itemGroup.name.sword",
+                "tags": ["my_pack:sharp", "red"]
+            }
+        }));
+        assert_eq!(definition.bedrock_identifier().to_string(), "geyser_custom:ruby_sword");
+        assert_eq!(definition.model().to_string(), "my_pack:ruby_sword");
+        assert_eq!(definition.display_name(), "§r§cRuby Sword");
+        assert_eq!(definition.priority(), 3);
+        assert_eq!(definition.predicate_strategy(), PredicateStrategy::Or);
+        assert!(definition.old_item().is_none());
+        let options = definition.bedrock_options();
+        assert_eq!(definition.icon(), "ruby");
+        assert!(!options.allow_offhand() && options.display_handheld());
+        assert_eq!(options.protection_value(), 4);
+        assert_eq!(options.creative_category(), CreativeCategory::ItemCommandOnly);
+        assert_eq!(options.creative_group(), Some("itemGroup.name.sword"));
+        assert!(options.tags().contains(&id("minecraft:red")) && options.tags().len() == 2);
     }
 
     #[test]
-    fn predicates_use_java_value_keys_and_range_scale() {
-        let data: Value = serde_json::json!({
-            "name":"example:wand", "model":"example:wand",
-            "predicate":[
-                {"type":"match", "property":"custom_model_data", "index":1, "value":"selected"},
-                {"type":"range_dispatch", "property":"custom_model_data", "index":0, "threshold":8.0, "scale":2.0}
+    fn the_defaults_are_those_of_java() {
+        let definition =
+            read_one(json!({ "bedrock_identifier": "a:b/c", "model": "stick", "display_name": 5 }));
+        assert_eq!(definition.icon(), "a.b_c");
+        assert_eq!(definition.display_name(), "§r5");
+        assert!(definition.bedrock_options().allow_offhand());
+        assert_eq!(definition.bedrock_options().creative_category(), CreativeCategory::None);
+        assert_eq!(definition.predicate_strategy(), PredicateStrategy::And);
+
+        let definition = read_one(json!({ "bedrock_identifier": "wand", "model": "stick" }));
+        assert_eq!(definition.display_name(), "geyser_custom:wand");
+    }
+
+    #[test]
+    fn groups_pass_on_their_model_and_keep_what_was_read() {
+        let (definitions, error) = read(json!({
+            "type": "group",
+            "model": "my_pack:base",
+            "definitions": [
+                { "bedrock_identifier": "a" },
+                { "type": "GROUP", "definitions": [{ "bedrock_identifier": "b", "model": "own" }] },
+                { "bedrock_identifier": "minecraft:c" },
+                { "bedrock_identifier": "d" }
             ]
-        });
-        let definition = read_definition(&data, Identifier::parse("minecraft:stick").unwrap(), None).unwrap().remove(0);
-        let matching = Context { float: 4.0, string: Some("selected".into()) };
-        assert!(definition.predicates().iter().all(|predicate| predicate.test(&matching)));
-        let below_threshold = Context { float: 3.9, string: Some("selected".into()) };
-        assert!(!definition.predicates().iter().all(|predicate| predicate.test(&below_threshold)));
+        }));
+        let models: Vec<_> = definitions.iter().map(|it| it.model().to_string()).collect();
+        assert_eq!(models, ["my_pack:base", "minecraft:own"]);
+        assert_eq!(
+            error.unwrap(),
+            "While reading key \"bedrock_identifier\" in single item definition: namespace cannot \
+             be minecraft (node was \"minecraft:c\")"
+        );
+        let (_, error) = read(json!({ "type": "group" }));
+        assert!(error.unwrap().ends_with("group has no definitions key, or it wasn't an array"));
     }
 
     #[test]
-    fn repairable_reader_accepts_direct_entries_and_a_single_tag() {
-        let direct: Value = serde_json::json!({
-            "name":"example:tool", "model":"example:tool",
-            "components":{"minecraft:repairable":{"items":["minecraft:iron_ingot", "minecraft:gold_ingot"]}}
-        });
-        let definition = read_definition(&direct, Identifier::parse("minecraft:stick").unwrap(), None)
-            .unwrap().remove(0);
-        assert!(matches!(
-            definition.components().get(&java::repairable()).unwrap().items,
-            Holders::Entries(ref items) if items.len() == 2
-        ));
-
-        let tag: Value = serde_json::json!({
-            "name":"example:tag_tool", "model":"example:tag_tool",
-            "components":{"minecraft:repairable":{"items":"#minecraft:repairs_iron_armor"}}
-        });
-        let definition = read_definition(&tag, Identifier::parse("minecraft:stick").unwrap(), None)
-            .unwrap().remove(0);
-        assert!(matches!(
-            definition.components().get(&java::repairable()).unwrap().items,
-            Holders::Tag(ref tag) if tag.to_string() == "minecraft:repairs_iron_armor"
-        ));
+    fn legacy_definitions_use_the_vanilla_model() {
+        let definition = read_one(json!({
+            "type": "legacy", "bedrock_identifier": "wand", "custom_model_data": 2
+        }));
+        assert_eq!(definition.model(), &id("stick"));
+        let expected = GeyserRangeDispatchPredicate::new(RangeDispatchProperty::CustomModelData, 2.0);
+        assert!(definition.predicates()[0].is_equal(&expected));
     }
 
     #[test]
-    fn component_readers_reject_java_out_of_range_values() {
-        let invalid: Value = serde_json::json!({
-            "name":"example:invalid", "model":"example:invalid",
-            "components":{"minecraft:attack_range":{"max_reach":65.0}}
-        });
-        assert!(read_definition(&invalid, Identifier::parse("minecraft:stick").unwrap(), None).is_err());
+    fn conditions_can_be_negated() {
+        let condition = |property: &str, expected: bool, context: &Context| {
+            matches(
+                json!({ "type": "condition", "property": property, "expected": expected }),
+                context,
+            )
+        };
+        let mut context = Context::default();
+        assert!(condition("damaged", true, &context) && !condition("damaged", false, &context));
+        assert!(!condition("broken", true, &context));
+        context.damage = 9;
+        assert!(condition("broken", true, &context));
+        assert!(condition("fishing_rod_cast", false, &context));
+        assert!(matches(
+            json!({ "type": "condition", "property": "custom_model_data", "index": 1 }),
+            &context
+        ));
+        let has = |component: &str| {
+            let predicate =
+                json!({ "type": "condition", "property": "has_component", "component": component });
+            matches(predicate, &context)
+        };
+        assert!(has("food") && has("minecraft:food") && !has("minecraft:tool"));
+    }
+
+    #[test]
+    fn values_have_to_be_the_same() {
+        let context = Context::default();
+        let is = |property: &str, value: Value| {
+            matches(json!({ "type": "match", "property": property, "value": value }), &context)
+        };
+        assert!(is("charge_type", json!("rocket")) && !is("charge_type", json!("arrow")));
+        assert!(is("context_dimension", json!("overworld")));
+        assert!(!is("context_dimension", json!("my_pack:void")));
+        assert!(!is("trim_material", json!("quartz")));
+        // Numbers are texts too
+        assert!(is("custom_model_data", json!(7)) && !is("custom_model_data", json!("8")));
+    }
+
+    #[test]
+    fn thresholds_are_scaled_and_have_the_type_of_the_value() {
+        let context = Context::default();
+        let above = |mut predicate: Value| {
+            predicate["type"] = json!("range_dispatch");
+            matches(predicate, &context)
+        };
+        assert!(above(json!({ "property": "custom_model_data", "threshold": 3, "scale": 2 })));
+        assert!(!above(json!({ "property": "custom_model_data", "threshold": 1.6 })));
+        assert!(above(json!({ "property": "custom_model_data", "threshold": 100, "index": 1 })));
+        assert!(above(json!({ "property": "damage", "threshold": 5.9 })));
+        assert!(!above(json!({ "property": "damage", "threshold": 6 })));
+        assert!(above(json!({ "property": "damage", "threshold": 0.5, "normalize": true })));
+        assert!(!above(json!({ "property": "count", "threshold": 0.6, "normalize": true })));
+        assert!(above(json!({ "property": "bundle_fullness", "threshold": 0.5 })));
+        // Nothing is as much as infinity
+        assert!(!above(json!({ "property": "custom_model_data", "threshold": 1, "scale": 0 })));
+    }
+
+    #[test]
+    fn components_need_no_namespace() {
+        let definition = read_one(json!({
+            "bedrock_identifier": "wand", "model": "wand",
+            "components": {
+                "max_stack_size": 16,
+                "minecraft:max_damage": "250",
+                "consumable": { "animation": "drink" },
+                "equippable": { "slot": "chest" },
+                "food": { "nutrition": 2, "saturation": 1.5, "can_always_eat": true },
+                "use_cooldown": { "seconds": 1.5, "cooldown_group": "wands" },
+                "enchantable": { "value": 10 },
+                "tool": {},
+                "enchantment_glint_override": true,
+                "attack_range": { "max_reach": 4 },
+                "kinetic_weapon": {
+                    "delay_ticks": 3, "dismount_conditions": { "max_duration_ticks": 20 }
+                },
+                "piercing_weapon": {},
+                "swing_animation": {},
+                "use_effects": { "speed_multiplier": 1 },
+                "!repairable": {}
+            }
+        }));
+        let components = definition.components();
+        assert_eq!(components.key_set().count(), 14);
+        assert_eq!(components.get(&java::max_stack_size()), Some(&16));
+        assert_eq!(components.get(&java::max_damage()), Some(&250));
+        assert_eq!(components.get(&java::enchantable()), Some(&10));
+        let consumable = components.get(&java::consumable()).unwrap();
+        assert_eq!(consumable.consume_seconds, 1.6);
+        assert_eq!(consumable.animation, java::ConsumeAnimation::Drink);
+        let cooldown = components.get(&java::use_cooldown()).unwrap();
+        assert_eq!(cooldown.cooldown_group, Some(id("wands")));
+        assert_eq!(components.get(&java::attack_range()).unwrap().max_reach, 4.0);
+        assert_eq!(components.get(&java::swing_animation()).unwrap().duration, 6);
+        assert!(components.get(&java::tool()).unwrap().can_destroy_blocks_in_creative);
+        assert_eq!(definition.removed_components(), [id("repairable")]);
+    }
+
+    #[test]
+    fn repairable_is_an_item_a_list_or_a_tag() {
+        let items = |items: Value| {
+            let definition = read_one(json!({
+                "bedrock_identifier": "wand", "model": "wand",
+                "components": { "repairable": { "items": items } }
+            }));
+            definition.components().get(&java::repairable()).unwrap().items.clone()
+        };
+        assert_eq!(items(json!("stick")), Holders::of(id("stick")));
+        let two = [id("stick"), id("stone")];
+        assert_eq!(items(json!(["stick", "stone"])), Holders::of_many(two).unwrap());
+        assert_eq!(items(json!("#planks")), Holders::of_tag(id("planks")));
+    }
+
+    #[test]
+    fn errors_name_the_definition() {
+        let error = |key: &str, value: Value| {
+            let mut definition = json!({ "bedrock_identifier": "wand", "model": "wand" });
+            definition[key] = value;
+            let (definitions, error) = read(definition);
+            assert!(definitions.is_empty());
+            error.unwrap()
+        };
+        const ITEM: &str = "item definition (bedrock identifier=geyser_custom:wand)";
+        assert_eq!(
+            error("components", json!({ "attack_range": { "max_reach": 65 } })),
+            format!(
+                "While reading key \"max_reach\" in component attack_range in {ITEM}: number must \
+                 be in range [0.0, 64.0] (node was 65)"
+            )
+        );
+        assert_eq!(
+            error("components", json!({ "lore": [] })),
+            format!("While reading data components in {ITEM}: unknown data component lore")
+        );
+        assert_eq!(
+            error("components", json!({ "food": {}, "!food": {} })),
+            format!(
+                "While reading data components in component food in {ITEM}: \
+                 Tried to add earlier removed component minecraft:food"
+            )
+        );
+        assert_eq!(
+            error("predicate", json!([{ "type": "condition", "property": "burnt" }])),
+            format!(
+                "While reading key \"property\" in condition predicate in {ITEM}: unknown element \
+                 in enum ItemConditionProperty, must be one of [broken, damaged, \
+                 custom_model_data, has_component, fishing_rod_cast] (node was \"burnt\")"
+            )
+        );
+        assert_eq!(
+            error("predicate", json!({ "type": "maybe" })),
+            format!(
+                "While reading predicate in maybe predicate in {ITEM}: unknown predicate type maybe"
+            )
+        );
+        assert!(error("predicate", json!("condition")).starts_with("While reading predicates in"));
+        assert!(error("display_name", json!({})).starts_with("While reading display name in"));
+        assert!(error("bedrock_options", json!({ "icon": "" })).contains("in bedrock options in"));
+        let (_, error) = read(json!({ "bedrock_identifier": "wand" }));
+        assert_eq!(
+            error.unwrap(),
+            format!("While reading item model in {ITEM}: no model present")
+        );
+        let (_, error) = read(json!({ "name": "wand", "model": "wand" }));
+        assert_eq!(
+            error.unwrap(),
+            "While reading key \"bedrock_identifier\" in single item definition: \
+             key is required but was not present"
+        );
     }
 }

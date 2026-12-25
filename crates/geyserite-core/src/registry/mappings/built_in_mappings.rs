@@ -21,10 +21,7 @@ use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, Ge
 /// detect "is this call coming from Geyser's own built-ins" to skip warnings that only make
 /// sense for third-party extension registrations.
 ///
-/// Ported from: `BuiltInMappings.REGISTERING`. Java's `CustomItemRegistryPopulator` checks this to
-/// suppress its "overrides the vanilla item model without predicates" warning for
-/// `furnace_minecart` - that warning itself isn't ported in this port yet, so nothing consumes
-/// this flag today; it's still a real, correct accessor matching Java's public contract.
+/// Ported from: `BuiltInMappings.REGISTERING`
 static REGISTERING: AtomicBool = AtomicBool::new(false);
 
 /// Geyser's own built-in custom block/item registrations.
@@ -405,7 +402,10 @@ mod tests {
         BuiltInMappings::register_items(&mut event);
 
         let model = Identifier::minecraft("furnace_minecart").unwrap();
-        let definitions = registry.definitions_for(&model);
+        let all = geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar::definitions(
+            registry.as_ref(),
+        );
+        let definitions = &all[&model];
         assert_eq!(definitions.len(), 1);
         assert_eq!(
             definitions[0].bedrock_identifier(),

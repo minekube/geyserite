@@ -2241,15 +2241,7 @@ impl GeyserSession {
                 component_data: state.components.clone(),
             })
             .collect();
-        if let Some(geyser) = crate::geyser::Geyser::try_instance() {
-            item_definitions.extend(
-                geyser
-                    .custom_item_registry()
-                    .registered_for_protocol(self.protocol_version())
-                    .into_iter()
-                    .map(|registered| registered.bedrock_definition(self.protocol_version())),
-            );
-        }
+        item_definitions.extend(self.item_mappings().custom_item_definitions(self.protocol_version()));
         let block_items = self.item_mappings().custom_block_items().items.values();
         item_definitions.extend(block_items.map(|item| item.definition.clone()));
         self.send_packet(&ItemComponentPacket { items: item_definitions });

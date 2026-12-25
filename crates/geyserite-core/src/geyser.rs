@@ -262,14 +262,15 @@ impl Geyser {
 
         let custom_content = self.config().gameplay.enable_custom_content;
         if custom_content {
-            self.custom_item_registry.load(&self.event_bus);
+            let custom_mappings = self.config_folder().join("custom_mappings");
+            self.custom_item_registry.load(&custom_mappings, &self.event_bus);
         }
         // Before the blocks and the resource packs, which both depend on it
         custom_skull::populate(self).await;
         Registries::load();
         if custom_content {
-            for version in crate::network::SUPPORTED_PROTOCOLS {
-                custom_content::populate(&self.custom_item_registry, version.protocol);
+            for (index, version) in crate::network::SUPPORTED_PROTOCOLS.iter().enumerate() {
+                custom_content::populate(&self.custom_item_registry, version.protocol, index == 0);
             }
         }
 
