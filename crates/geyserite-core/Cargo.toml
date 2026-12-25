@@ -110,3 +110,7 @@ tracing-subscriber.workspace = true
 [[bench]]
 name = "session_load"
 harness = false
+
+[[bench]]
+name = "player_memory"
+harness = false

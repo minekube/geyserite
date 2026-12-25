@@ -150,6 +150,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn long_lists_keep_their_order_in_several_packets() {
+        let session = GeyserSession::for_test().await;
+        let entries: Vec<_> = (1..=40)
+            .map(|id| PlayerListEntry { name: Some(format!("Player{id}")), ..entry(Uuid::from_u128(id), true) })
+            .collect();
+        let packet =
+            ClientboundPlayerInfoUpdatePacket { actions: PlayerListEntryAction::new(ADD), entries: entries.clone() };
+        JavaPlayerInfoUpdateTranslator.translate(&session, packet);
+        let added: Vec<_> = session
+            .take_sent::<PlayerListPacket>()
+            .into_iter()
+            .map(|packet| match packet.action {
+                PlayerListAction::Add(entries) => entries,
+                action => panic!("{action:?}"),
+            })
+            .collect();
+        assert_eq!(added.iter().map(Vec::len).collect::<Vec<_>>(), [16, 16, 8]);
+        for (sent, entry) in added.concat().iter().zip(&entries) {
+            assert_eq!((sent.uuid, Some(&sent.name)), (entry.profile_id, entry.name.as_ref()));
+            let looks = crate::skin::provider::determine_fallback_skin_data(entry.profile_id);
+            assert_eq!((&sent.skin.skin_data[..], &*sent.skin.skin_id), (looks.skin.skin_data(), looks.skin.texture_url()));
+            assert_eq!(sent.skin.skin_resource_patch, *looks.geometry.geometry_name);
+            assert!(sent.skin.geometry_data.contains("geometry.humanoid"));
+            assert!(sent.trusted_skin && sent.skin.trusted && sent.skin.override_arm_size);
+        }
+    }
+
+    #[tokio::test]
     async fn only_the_own_skin_needs_no_signature() {
         let session = GeyserSession::for_test().await;
         let property = GameProfileProperty {

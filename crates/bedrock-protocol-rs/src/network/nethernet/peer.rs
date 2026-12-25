@@ -221,11 +221,16 @@ impl NetherNetChannel {
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
-            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
+            queued_to_send: self.queued_to_send(),
             unread: shared.unread.load(Ordering::Acquire),
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
+    }
+
+    /// See [`NetherNetStats::queued_to_send`]
+    pub fn queued_to_send(&self) -> usize {
+        self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
     }
 
     pub fn is_closed(&self) -> bool {
@@ -265,8 +270,7 @@ impl NetherNetChannel {
             )));
         }
         let shared = &self.shared;
-        let queued = shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire);
-        if queued + message.len() > MAX_QUEUED_BYTES {
+        if self.queued_to_send() + message.len() > MAX_QUEUED_BYTES {
             shared.end(DisconnectReason::QueueTooLong);
             let _ = self.commands.send(Command::Close);
             return Err(ConnectionError::Closed);

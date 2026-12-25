@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -89,6 +89,33 @@ struct OutboundWriterState {
     encryption: Arc<Mutex<Option<BedrockEncryption>>>,
     sink: Arc<dyn OutboundFrameSink>,
     closed: Arc<AtomicBool>,
+    unsent: Arc<AtomicUsize>,
+}
+
+/// A frame that counts for as long as RakNet keeps any part of it, which is until the client
+/// acknowledged them all.
+struct CountedFrame {
+    frame: BytesMut,
+    unsent: Arc<AtomicUsize>,
+}
+
+impl CountedFrame {
+    fn new(frame: BytesMut, unsent: &Arc<AtomicUsize>) -> Self {
+        unsent.fetch_add(frame.len(), Ordering::Relaxed);
+        Self { frame, unsent: unsent.clone() }
+    }
+}
+
+impl AsRef<[u8]> for CountedFrame {
+    fn as_ref(&self) -> &[u8] {
+        &self.frame
+    }
+}
+
+impl Drop for CountedFrame {
+    fn drop(&mut self) {
+        self.unsent.fetch_sub(self.frame.len(), Ordering::Relaxed);
+    }
 }
 
 enum OutboundRequest {
@@ -167,7 +194,7 @@ async fn run_outbound_writer(
                                 let mut frame = BytesMut::with_capacity(1 + encoded.len());
                                 frame.extend_from_slice(&[id]);
                                 frame.extend_from_slice(&encoded);
-                                frame.freeze()
+                                Bytes::from_owner(CountedFrame::new(frame, &state.unsent))
                             }
                             None => encoded,
                         };
@@ -230,6 +257,8 @@ pub struct Connection {
     outbound_sender: mpsc::Sender<OutboundRequest>,
     /// Whether the connection is closed
     closed: Arc<AtomicBool>,
+    /// The bytes of the frames that RakNet still keeps
+    unsent: Arc<AtomicUsize>,
     /// Whether something arrived that was encrypted
     received_encrypted: AtomicBool,
     /// Protocol version (set after negotiation)
@@ -316,6 +345,7 @@ impl Connection {
         let codec = Arc::new(Mutex::new(PacketCodec::uncompressed()));
         let encryption = Arc::new(Mutex::new(None));
         let closed = Arc::new(AtomicBool::new(false));
+        let unsent = Arc::new(AtomicUsize::new(0));
         let (outbound_sender, outbound_receiver) = mpsc::channel(OUTBOUND_QUEUE_CAPACITY);
         tokio::spawn(run_outbound_writer(
             outbound_receiver,
@@ -325,6 +355,7 @@ impl Connection {
                 encryption: encryption.clone(),
                 sink: outbound_sink,
                 closed: closed.clone(),
+                unsent: unsent.clone(),
             },
         ));
 
@@ -335,6 +366,7 @@ impl Connection {
             encryption,
             outbound_sender,
             closed,
+            unsent,
             received_encrypted: AtomicBool::new(false),
             protocol_version: std::sync::atomic::AtomicI32::new(0),
         }
@@ -440,6 +472,15 @@ impl Connection {
         match &*self.transport {
             Transport::RakNet(_) => None,
             Transport::NetherNet(channel) => Some(channel.stats()),
+        }
+    }
+
+    /// How many bytes the transport keeps, because the client didn't acknowledge them yet or
+    /// because they are still to be sent.
+    pub fn unsent(&self) -> usize {
+        match &*self.transport {
+            Transport::RakNet(_) => self.unsent.load(Ordering::Relaxed),
+            Transport::NetherNet(channel) => channel.queued_to_send(),
         }
     }
 

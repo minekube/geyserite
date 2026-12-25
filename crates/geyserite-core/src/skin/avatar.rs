@@ -70,7 +70,7 @@ impl Avatar {
     pub fn skin_id(&self) -> String {
         match self.textures.as_ref().and_then(|textures| textures.skin.as_ref()) {
             Some(skin) => skin.hash().to_string(),
-            None => determine_fallback_skin_data(self.uuid).skin.texture_url,
+            None => determine_fallback_skin_data(self.uuid).skin.texture_url.to_string(),
         }
     }
 }

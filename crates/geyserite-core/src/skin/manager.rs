@@ -3,10 +3,10 @@
 //! Ported from: org/geysermc/geyser/skin/SkinManager.java
 
 use std::future::Future;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{PlayerListEntry, PlayerListSkin};
+use bedrock_protocol_rs::packet::PlayerListSkin;
 use futures::FutureExt;
 use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
 use uuid::Uuid;
@@ -14,11 +14,11 @@ use uuid::Uuid;
 use super::avatar::Avatar;
 use super::provider::{self, Loader};
 use super::textures::Textures;
-use super::types::{Cape, GameProfileData, Skin, SkinData, SkinGeometry};
+use super::types::{GameProfileData, SkinData, SkinGeometry};
 use crate::auth::{offline_uuid, ClientData};
 use crate::session::cache::waypoint_cache::uses_26_10_waypoint_packet;
 use crate::session::GeyserSession;
-use crate::util::player_list_utils;
+use crate::util::player_list_utils::{self, SharedEntry};
 
 /// The geometry of players who don't bring their own
 const GEOMETRY: &str = include_str!("../../resources/bedrock/geometries/geo.json");
@@ -35,7 +35,7 @@ static PROFILES: LazyLock<Loader<ProfileKey, ResolvableProfile>> = LazyLock::new
 /// Builds a player list entry with the skin if it is already loaded, and a default one otherwise.
 ///
 /// Ported from: `SkinManager.buildEntryFromCachedSkin`
-pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) -> PlayerListEntry {
+pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) -> SharedEntry {
     build_colored_entry(session, avatar, entry_color(session, &avatar.uuid))
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn build_colored_entry(
     session: &GeyserSession,
     avatar: &Avatar,
     color: u32,
-) -> PlayerListEntry {
+) -> SharedEntry {
     let data = GameProfileData::from_textures(avatar.textures.as_deref());
     let mut skin = None;
     let mut cape = None;
@@ -77,21 +77,16 @@ pub(crate) fn build_colored_entry(
             fallback
         }
     };
-    build_entry(session, avatar, &shown, color)
+    build_entry(session, avatar, shown, color)
 }
 
-fn build_entry(
-    session: &GeyserSession,
-    avatar: &Avatar,
-    shown: &SkinData,
-    color: u32,
-) -> PlayerListEntry {
+fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData, color: u32) -> SharedEntry {
     player_list_utils::build_entry_manually(
         session,
         avatar.uuid,
         &avatar.username,
         avatar.geyser_id,
-        serialized_skin(session, &shown.skin, &shown.cape, &shown.geometry),
+        SharedSkin::new(session, shown),
         color,
     )
 }
@@ -100,7 +95,7 @@ fn build_entry(
 pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinData) {
     // Since 1.21.130 the client takes the skin from the player list, and no longer cares for the
     // skin packet. This works for everyone, whether they are listed or not.
-    let entry = build_entry(session, avatar, shown, entry_color(session, &avatar.uuid));
+    let entry = build_entry(session, avatar, shown.clone(), entry_color(session, &avatar.uuid));
     let avatar = avatar.clone();
     // Slight delay ensures skins are actually shown
     session.schedule_in_event_loop(Duration::from_millis(100), move |session| {
@@ -109,39 +104,69 @@ pub fn send_skin_packet(session: &GeyserSession, avatar: &Avatar, shown: &SkinDa
     });
 }
 
+/// What the client gets as the skin of a player. The pictures and the geometry belong to everyone
+/// who shows the same ones. Together they have up to 40 KB, so [`Self::serialized`] only copies them
+/// when they are written.
+///
 /// Ported from: `SkinManager.getSkin`
-pub(super) fn serialized_skin(
-    session: &GeyserSession,
-    skin: &Skin,
-    cape: &Cape,
-    geometry: &SkinGeometry,
-) -> PlayerListSkin {
-    let geometry_data = match geometry.geometry_data() {
-        blank if blank.trim().is_empty() => GEOMETRY,
-        data => data,
-    };
-    // Only images with a size that Bedrock knows get here
-    let (skin_width, skin_height) = provider::image_size(skin.skin_data()).unwrap_or_default();
-    let (cape_width, cape_height) = provider::image_size(cape.cape_data()).unwrap_or_default();
-    PlayerListSkin {
-        skin_id: skin.texture_url.clone(),
-        skin_resource_patch: geometry.geometry_name.clone(),
-        skin_width,
-        skin_height,
-        skin_data: skin.skin_data().to_vec(),
-        cape_width,
-        cape_height,
-        cape_data: cape.cape_data().to_vec(),
-        geometry_data: geometry_data.to_string(),
-        geometry_data_engine_version: session.bedrock_game_version(),
-        cape_id: cape.cape_id.clone(),
-        full_skin_id: skin.texture_url.clone(),
-        arm_size: "wide".to_string(),
-        skin_color: "#0".to_string(),
-        premium: true,
-        override_arm_size: true,
-        trusted: true,
-        ..Default::default()
+#[derive(Clone)]
+pub struct SharedSkin {
+    pub(super) skin_id: Arc<str>,
+    pub(super) shown: SkinData,
+    pub(super) override_arm_size: bool,
+    game_version: String,
+}
+
+impl SharedSkin {
+    pub(super) fn new(session: &GeyserSession, shown: SkinData) -> Self {
+        Self {
+            skin_id: shown.skin.texture_url.clone(),
+            shown,
+            override_arm_size: true,
+            game_version: session.bedrock_game_version(),
+        }
+    }
+
+    fn geometry_data(&self) -> &str {
+        match self.shown.geometry.geometry_data() {
+            blank if blank.trim().is_empty() => GEOMETRY,
+            data => data,
+        }
+    }
+
+    /// About how many bytes it has on the wire, rather too many
+    pub(crate) fn size(&self) -> usize {
+        let shown = &self.shown;
+        let texts = [&*self.skin_id, &*self.skin_id, &*shown.cape.cape_id, &*shown.geometry.geometry_name];
+        let texts: usize = texts.iter().map(|text| text.len()).sum();
+        shown.skin.skin_data().len() + shown.cape.cape_data().len() + self.geometry_data().len() + texts + 256
+    }
+
+    pub(crate) fn serialized(&self) -> PlayerListSkin {
+        let SkinData { skin, cape, geometry } = &self.shown;
+        // Only images with a size that Bedrock knows get here
+        let (skin_width, skin_height) = provider::image_size(skin.skin_data()).unwrap_or_default();
+        let (cape_width, cape_height) = provider::image_size(cape.cape_data()).unwrap_or_default();
+        PlayerListSkin {
+            skin_id: self.skin_id.to_string(),
+            skin_resource_patch: geometry.geometry_name.to_string(),
+            skin_width,
+            skin_height,
+            skin_data: skin.skin_data().to_vec(),
+            cape_width,
+            cape_height,
+            cape_data: cape.cape_data().to_vec(),
+            geometry_data: self.geometry_data().to_string(),
+            geometry_data_engine_version: self.game_version.clone(),
+            cape_id: cape.cape_id.to_string(),
+            full_skin_id: self.skin_id.to_string(),
+            arm_size: "wide".to_string(),
+            skin_color: "#0".to_string(),
+            premium: true,
+            override_arm_size: self.override_arm_size,
+            trusted: true,
+            ..Default::default()
+        }
     }
 }
 
@@ -235,7 +260,7 @@ pub fn handle_bedrock_skin(player: Uuid, client_data: &ClientData) {
         provider::store_bedrock_skin(player, &skin.skin_id, &skin.skin_data);
         if skin.skin_resource_patch.len() + skin.geometry_data.len() <= MAX_GEOMETRY_SIZE {
             let geometry =
-                SkinGeometry::new(skin.skin_resource_patch.clone(), skin.geometry_data.clone());
+                SkinGeometry::new(skin.skin_resource_patch.as_str(), skin.geometry_data.as_str());
             provider::store_bedrock_geometry(player, geometry);
         }
     } else {
@@ -302,7 +327,7 @@ mod tests {
                 panic!("the player has to be in the list");
             };
             assert_eq!(entries[0].uuid, uuid);
-            assert_eq!(entries[0].skin.skin_id, shown.skin.texture_url);
+            assert_eq!(entries[0].skin.skin_id, *shown.skin.texture_url);
             assert_eq!(entries[0].color, 0xFFC0_C0C0);
             match sent.next().map(|packet| packet.action) {
                 Some(PlayerListAction::Remove(uuids)) => assert!(!listed && uuids == [uuid]),

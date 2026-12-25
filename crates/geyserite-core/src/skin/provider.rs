@@ -138,7 +138,7 @@ pub(crate) fn image_size(image: &[u8]) -> Option<(u32, u32)> {
 pub fn empty_serialized_skin() -> PlayerListSkin {
     // `SerializedSkin` wraps the legacy geometry name into a resource patch. The name Geyser
     // gives it already is one, so it ends up in there twice.
-    let geometry_name = serde_json::Value::from(SkinGeometry::slim().geometry_name).to_string();
+    let geometry_name = serde_json::Value::from(SkinGeometry::slim().geometry_name()).to_string();
     PlayerListSkin {
         skin_id: "skinId".to_string(),
         skin_resource_patch: format!("{{\"geometry\" : {{\"default\" : {geometry_name}}}}}"),
@@ -587,9 +587,9 @@ mod tests {
         crate::skin::manager::handle_bedrock_skin(uuid, &client_data);
 
         let shown = fallback_skin_data(uuid, true);
-        assert_eq!(shown.skin.texture_url, "own skin");
+        assert_eq!(&*shown.skin.texture_url, "own skin");
         assert_eq!(shown.skin.skin_data(), [7; 64 * 64 * 4]);
-        assert_eq!(shown.cape.cape_id, "own cape");
+        assert_eq!(&*shown.cape.cape_id, "own cape");
         assert_eq!(shown.geometry, SkinGeometry::new("own patch", "own geometry"));
 
         // Someone else with the same ids gets their own images

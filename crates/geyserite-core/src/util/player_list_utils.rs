@@ -3,57 +3,71 @@
 //! Ported from: org/geysermc/geyser/util/PlayerListUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java
 
-use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerListSkin};
+use bedrock_protocol_rs::packet::{
+    write_added_entries, PlayerListAction, PlayerListEntry, PlayerListPacket, BUILD_PLATFORM_UNKNOWN,
+};
 use std::sync::LazyLock;
 use uuid::Uuid;
 
 use crate::session::GeyserSession;
+use crate::skin::manager::SharedSkin;
 
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
 
-/// Player list action type (maps to Java's PlayerListPacket.Action)
-#[derive(Debug, Clone, Copy)]
-pub enum PlayerListActionType {
-    /// Add players to the list
-    Add,
-    /// Remove players from the list
-    Remove,
+/// Java puts [`MAX_PLAYER_LIST_PACKET_ENTRIES`] into a packet here as well, but every entry brings a
+/// skin of up to 40 KB, and a whole packet has to be in memory to be sent. The client can't tell the
+/// difference: each entry only adds its own player, the entries keep their order and the packets
+/// their place among the others, and the client gets more than one packet for long lists anyway.
+const MAX_ADDED_ENTRIES: usize = 16;
+
+/// An entry that adds a player. Unlike [`PlayerListEntry`] it has no picture of its own, so it is
+/// cheap to keep until the client gets it.
+#[derive(Clone)]
+pub struct SharedEntry {
+    uuid: Uuid,
+    entity_id: i64,
+    name: String,
+    xuid: String,
+    color: u32,
+    skin: SharedSkin,
 }
 
-/// Sends a player list packet to the client with the given entries.
-/// If there are too many provided entries, multiple packets will be sent.
-///
-/// # Arguments
-/// * `session` - The Geyser session
-/// * `entries` - The list of player list packet entries to send
-/// * `action` - The action to perform with the player list
-pub fn batch_send_player_list_add(
-    session: &GeyserSession,
-    entries: Vec<PlayerListEntry>,
-) {
-    if entries.len() > MAX_PLAYER_LIST_PACKET_ENTRIES {
-        let batches =
-            entries.len() / MAX_PLAYER_LIST_PACKET_ENTRIES
-                + if entries.len() % MAX_PLAYER_LIST_PACKET_ENTRIES > 0 {
-                    1
-                } else {
-                    0
-                };
-
-        for i in 0..batches {
-            let start = i * MAX_PLAYER_LIST_PACKET_ENTRIES;
-            let end = std::cmp::min(start + MAX_PLAYER_LIST_PACKET_ENTRIES, entries.len());
-
-            let packet = PlayerListPacket {
-                action: PlayerListAction::Add(entries[start..end].to_vec()),
-            };
-            session.send_packet(&packet);
+impl SharedEntry {
+    fn build(&self) -> PlayerListEntry {
+        PlayerListEntry {
+            uuid: self.uuid,
+            entity_id: self.entity_id,
+            name: self.name.clone(),
+            xuid: self.xuid.clone(),
+            platform_chat_id: String::new(),
+            build_platform: BUILD_PLATFORM_UNKNOWN,
+            skin: self.skin.serialized(),
+            teacher: false,
+            host: false,
+            sub_client: false,
+            color: self.color,
+            trusted_skin: true,
         }
-    } else {
-        let packet = PlayerListPacket {
-            action: PlayerListAction::Add(entries),
-        };
-        session.send_packet(&packet);
+    }
+
+    /// About how many bytes it has on the wire, rather too many
+    fn size(&self) -> usize {
+        self.skin.size() + self.name.len() + self.xuid.len() + 64
+    }
+}
+
+/// Adds the players to the list, with [`MAX_ADDED_ENTRIES`] in a packet. Each packet is written when
+/// it is its turn to be sent.
+///
+/// Ported from: `PlayerListUtils.batchSendPlayerList`
+pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<SharedEntry>) {
+    let mut entries = entries.into_iter().peekable();
+    while entries.peek().is_some() {
+        let entries: Vec<_> = entries.by_ref().take(MAX_ADDED_ENTRIES).collect();
+        let size = entries.iter().map(SharedEntry::size).sum();
+        session.send_large_packet::<PlayerListPacket>(size, move |buf, version| {
+            write_added_entries(entries.iter().map(SharedEntry::build), buf, version)
+        });
     }
 }
 
@@ -105,21 +119,15 @@ pub fn for_skull_player_entity(
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
-    skin: PlayerListSkin,
-) -> PlayerListEntry {
-    PlayerListEntry {
+    skin: SharedSkin,
+) -> SharedEntry {
+    SharedEntry {
         uuid,
         entity_id: geyser_id as i64,
         name: username.to_string(),
         xuid: String::new(),
-        platform_chat_id: String::new(),
-        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        skin,
-        teacher: false,
-        host: false,
-        sub_client: false,
         color: LIGHT_GRAY_ARGB,
-        trusted_skin: true,
+        skin,
     }
 }
 
@@ -132,9 +140,9 @@ pub fn build_entry_manually(
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
-    skin: PlayerListSkin,
+    skin: SharedSkin,
     color: u32,
-) -> PlayerListEntry {
+) -> SharedEntry {
     // This attempts to find the XUID of the player so profile images show up for Xbox accounts
     let xuid = get_player_xuid(session, uuid);
 
@@ -146,20 +154,7 @@ pub fn build_entry_manually(
         uuid
     };
 
-    PlayerListEntry {
-        uuid: entry_uuid,
-        entity_id: geyser_id as i64,
-        name: username.to_string(),
-        xuid,
-        platform_chat_id: String::new(),
-        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        skin,
-        teacher: false,
-        host: false,
-        sub_client: false,
-        color,
-        trusted_skin: true,
-    }
+    SharedEntry { uuid: entry_uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid, color, skin }
 }
 
 /// Send skin using player list add/remove sequence
@@ -176,14 +171,11 @@ pub fn build_entry_manually(
 /// * `persistent` - If true, don't remove from player list (entity stays listed)
 pub fn send_skin_using_player_list(
     session: &GeyserSession,
-    entry: PlayerListEntry,
+    entry: SharedEntry,
     entity_uuid: Uuid,
     persistent: bool,
 ) {
-    let add_packet = PlayerListPacket {
-        action: PlayerListAction::Add(vec![entry]),
-    };
-    session.send_packet(&add_packet);
+    batch_send_player_list_add(session, vec![entry]);
 
     if !persistent {
         let remove_packet = PlayerListPacket {

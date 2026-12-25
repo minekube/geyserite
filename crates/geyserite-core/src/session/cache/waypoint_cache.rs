@@ -38,6 +38,7 @@ use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::skin::manager::build_colored_entry;
+use crate::util::player_list_utils::batch_send_player_list_add;
 use crate::skin::Avatar;
 use crate::translator::protocol::java::tracked_waypoint::{
     color_to_argb, WaypointData, WaypointPayload,
@@ -708,7 +709,7 @@ impl WaypointCache {
         // Not through the session, because this cache is locked right now
         let color = self.get_color(&player.uuid()).unwrap_or_default().to_argb();
         let entry = build_colored_entry(session, &Avatar::player(player), color);
-        session.send_packet(&PlayerListPacket::add(vec![entry]));
+        batch_send_player_list_add(session, vec![entry]);
     }
 
     /// Get waypoint color for a player UUID
