@@ -297,14 +297,14 @@ impl Story {
                 told.push(format!("{name} {}={}", metadata_name(id), show(state, value)));
             }
         }
-        if packet.metadata.flags != 0 {
-            for flag in (0..EntityFlag::COUNT).filter_map(EntityFlag::from_bit_index) {
-                let (is, was) = (packet.metadata.has_flag(flag), known.has_flag(flag));
-                if is != was {
-                    told.push(format!("{name} {}{flag:?}", if is { '+' } else { '-' }));
-                }
+        let was = known.flags;
+        // Only the groups of flags that are in the packet
+        known.flags.extend(packet.metadata.flags);
+        for flag in (0..EntityFlag::COUNT).filter_map(EntityFlag::from_bit_index) {
+            let is = known.flags.has(flag);
+            if is != was.has(flag) {
+                told.push(format!("{name} {}{flag:?}", if is { "+" } else { "-" }));
             }
-            known.flags = packet.metadata.flags;
         }
         told.extend(packet.properties.int_properties.iter().map(|it| format!("{name} property {}={}", it.index, it.value)));
         told
