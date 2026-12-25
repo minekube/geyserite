@@ -47,6 +47,39 @@ the server.
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 
+## The same as the Java Geyser
+
+The same players do the same things through Geyserite and through the original Geyser Standalone, on
+the same Paper server, and every packet they get is compared, field by field:
+
+```bash
+cargo test -p geyserite-test-harness --test compare                          # everything, about half an hour
+cargo test -p geyserite-test-harness --test compare -- join containers       # only scenarios with these in their names
+cargo test -p geyserite-test-harness --test compare -- --list
+cargo test -p geyserite-test-harness --test compare -- join --show=PlayerList  # both versions of a packet
+```
+
+The Java Geyser runs as the container `geyserite-compare-java`. It is the build that speaks to the
+Java version of this checkout, `JavaBuild` in `src/process.rs` names it and its hash, and it is
+downloaded once into `target/tmp/java-geyser`. The server is `geyserite-compare-paper`, whose data
+pack has a dimension with every block there is. Both containers are removed at the end.
+
+What has no meaning is made equal before: ids of entities and scores, blocks and items by their
+names, the order of what Java takes out of hash maps, how many packets move an entity to its place.
+`tests/compare/known.rs` lists what is meant to differ, with the reason. Everything else is a
+finding: the Java source of the pin decides who is right. Three examples of each kind are printed,
+`--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
+
+The packets are only kept in memory and the players are made up, as `CAPTURE_ARTIFACT_POLICY.md`
+wants it. The report has values of single fields, so don't commit it.
+
+| Variable | Description |
+|----------|-------------|
+| `GEYSERITE_BIN` | Another binary of the proxy instead of the one of this checkout |
+| `GEYSERITE_LIVE_KEEP_PAPER` | Lets both servers run at the end and uses the Paper server again |
+| `GEYSERITE_COMPARE_PAPER_NAME`, `GEYSERITE_COMPARE_JAVA_NAME` | Other names for the containers |
+| `GEYSERITE_COMPARE_PAPER_PORT`, `GEYSERITE_COMPARE_RCON_PORT` | The ports of the Paper server, 25582 and 25583 |
+
 ## Clients and servers that misbehave
 
 These need no Docker, only the proxy and a small Java server of their own:

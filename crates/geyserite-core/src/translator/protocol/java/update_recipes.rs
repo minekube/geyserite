@@ -91,8 +91,8 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.set_old_smithing_table(old_smithing_table);
         crafting_data_packet.potion_mix_data = potion_mixes(session.item_mappings(), &packet.item_sets);
 
-        // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
-        // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
+        // Group stonecutter recipes by the Java id of the input. Only the order of the ones with
+        // the same input matters.
         let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
         let registries = session.java_registries();
         for recipe in &packet.stonecutter_recipes {

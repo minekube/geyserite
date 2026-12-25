@@ -58,11 +58,11 @@ impl Avatar {
     }
 
     /// Ported from: `AvatarEntity.isListed`
-    pub fn is_listed(&self, session: &GeyserSession) -> bool {
+    pub fn is_listed(&self) -> bool {
         match &self.kind {
-            Kind::Own => session.player_entity().is_listed(),
             Kind::Player(player) => player.is_listed(),
-            Kind::Other => false,
+            // The own player is not among the ones that the server lists or unlists
+            Kind::Own | Kind::Other => false,
         }
     }
 

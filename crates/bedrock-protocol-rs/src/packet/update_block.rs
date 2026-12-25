@@ -122,6 +122,11 @@ impl UpdateBlockPacket {
         }
     }
 
+    /// The same without any flags
+    pub fn without_flags(self) -> Self {
+        Self { flags: HashSet::new(), ..self }
+    }
+
     fn flags_to_bits(&self) -> u32 {
         let mut bits: u32 = 0;
         for flag in &self.flags {

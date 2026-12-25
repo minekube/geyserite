@@ -48,8 +48,9 @@ struct Color {
     id: usize,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 enum Format {
+    #[default]
     Reset,
     Color(Color),
     Decoration(usize),
@@ -99,14 +100,15 @@ struct LegacyWriter {
     depth: usize,
     /// The style that was written last
     current: Style,
-    last_written: Option<Format>,
+    /// Nothing is the same as a reset
+    last_written: Format,
     colors: usize,
     without_colors: bool,
 }
 
 impl LegacyWriter {
     fn write(&mut self, format: Format) {
-        if self.last_written != Some(format) {
+        if self.last_written != format {
             let code = match format {
                 Format::Reset => Some('r'),
                 Format::Color(color) => Some(color.code),
@@ -116,7 +118,7 @@ impl LegacyWriter {
             let Some(code) = code else { return };
             push_code(&mut self.output, code);
         }
-        self.last_written = Some(format);
+        self.last_written = format;
     }
 
     fn write_full_style(&mut self, style: Style) {
@@ -169,7 +171,7 @@ impl Output for LegacyWriter {
             self.write(Format::Reset);
         }
         let ended = self.current.decorations.iter().zip(style.decorations).any(|(old, new)| *old && !new);
-        if color_changed || ended || self.last_written == Some(Format::Reset) {
+        if color_changed || ended || self.last_written == Format::Reset {
             self.write_full_style(style);
         } else {
             for index in 0..DECORATION_KEYS.len() {
@@ -726,8 +728,9 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
-        // Java still resets them
-        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "a§rb");
+        // So there is nothing to reset
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true,"color":"red"},"b"]"#), "§ca§rb");
     }
 
     #[test]

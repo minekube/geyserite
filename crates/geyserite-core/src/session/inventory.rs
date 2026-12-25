@@ -220,6 +220,10 @@ impl GeyserSession {
     /// Like [`Self::item_data`], but doesn't tell the client again what a bundle contains
     fn item_data_without_contents(&self, item: &GeyserItemStack) -> ItemData {
         let mut data = ItemTranslator::translate_to_bedrock(self, item).to_item_data();
+        if !data.is_air() {
+            data.net_id = item.net_id();
+            data.using_net_id = true;
+        }
         if let Some(bundle) = item.bundle_data().filter(|_| !item.is_empty()) {
             if bundle.bundle_id() == -1 {
                 tracing::warn!("Bundle ID should not be -1!");

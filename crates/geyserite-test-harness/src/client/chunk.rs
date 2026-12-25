@@ -26,13 +26,32 @@ pub struct Section {
     blocks: Box<[u32]>,
 }
 
+/// Everything a chunk says, as it was sent
+pub struct Contents {
+    /// The layers of each section by its height. The second one has the water.
+    pub sections: BTreeMap<i32, Vec<Box<[u32]>>>,
+    /// Of every section of the dimension. An empty one is the same as the one below.
+    pub biomes: Vec<Box<[u32]>>,
+    pub block_entities: Vec<nbtx::NbtMap>,
+}
+
 pub struct Chunk {
     sections: HashMap<i32, Section>,
     /// Where they are and what they say, in network NBT
     pub block_entities: Vec<nbtx::NbtMap>,
 }
 
-impl Chunk {
+impl Height {
+    pub fn of(dimension: i32) -> Self {
+        match dimension {
+            0 => Self { lowest: -4, count: 24 },
+            1 => Self { lowest: 0, count: 8 },
+            _ => Self { lowest: 0, count: 16 },
+        }
+    }
+}
+
+impl Contents {
     pub fn read(packet: &LevelChunkPacket, height: Height, palette: &Palette) -> Result<Self> {
         ensure!(!packet.request_sub_chunks && !packet.cache_enabled, "the client does not ask for sections here");
         let mut data = Bytes::from(packet.data.clone());
@@ -42,14 +61,15 @@ impl Chunk {
             packet.sub_chunk_count,
             height.count
         );
-        let mut sections = HashMap::new();
+        let mut sections = BTreeMap::new();
         for index in 0..packet.sub_chunk_count as i32 {
-            let (y, section) = Section::read(&mut data, palette).with_context(|| format!("section {index}"))?;
+            let (y, layers) = read_layers(&mut data, palette).with_context(|| format!("section {index}"))?;
             ensure!(y == height.lowest + index, "section {index} says it is at {y}");
-            sections.insert(y, section);
+            sections.insert(y, layers);
         }
+        let mut biomes = Vec::with_capacity(height.count);
         for index in 0..height.count {
-            read_storage(&mut data, true).with_context(|| format!("biomes of section {index}"))?;
+            biomes.push(read_storage(&mut data, true).with_context(|| format!("biomes of section {index}"))?);
         }
         let border_blocks = data.try_get_u8().context("the border blocks")?;
         ensure!(border_blocks == 0, "{border_blocks} border blocks, which only Education Edition has");
@@ -59,7 +79,16 @@ impl Chunk {
             let raw = read_network_nbt_compound_raw(&mut data).with_context(|| format!("block entity {index}"))?;
             block_entities.push(read_nbt(&raw).with_context(|| format!("block entity {index}"))?);
         }
-        Ok(Self { sections, block_entities })
+        Ok(Self { sections, biomes, block_entities })
+    }
+}
+
+impl Chunk {
+    pub fn read(packet: &LevelChunkPacket, height: Height, palette: &Palette) -> Result<Self> {
+        let contents = Contents::read(packet, height, palette)?;
+        let blocks = |layers: Vec<Box<[u32]>>| layers.into_iter().next().unwrap_or_else(|| palette.nothing());
+        let sections = contents.sections.into_iter().map(|(y, layers)| (y, Section { blocks: blocks(layers) })).collect();
+        Ok(Self { sections, block_entities: contents.block_entities })
     }
 
     /// The runtime id of a block, or nothing where the server sent no section
@@ -69,7 +98,7 @@ impl Chunk {
 
     pub fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32, palette: &Palette) {
         let section = self.sections.entry(y >> 4);
-        let section = section.or_insert_with(|| Section { blocks: vec![palette.air; BLOCKS].into() });
+        let section = section.or_insert_with(|| Section { blocks: palette.nothing() });
         section.blocks[index(x, y, z)] = block;
     }
 }
@@ -78,24 +107,21 @@ fn index(x: i32, y: i32, z: i32) -> usize {
     ((x & 15) << 8 | (z & 15) << 4 | (y & 15)) as usize
 }
 
-impl Section {
-    fn read(data: &mut Bytes, palette: &Palette) -> Result<(i32, Self)> {
-        let version = data.try_get_u8()?;
-        ensure!(version == 9, "version {version}");
-        let layers = data.try_get_u8()?;
-        let y = i32::from(data.try_get_i8()?);
-        let mut blocks = vec![palette.air; BLOCKS].into_boxed_slice();
-        for layer in 0..layers {
-            let ids = read_storage(data, false).with_context(|| format!("layer {layer}"))?;
-            if let Some(unknown) = ids.iter().find(|id| **id as usize >= palette.names.len()) {
-                bail!("layer {layer} has the block {unknown}, but there are only {}", palette.names.len());
-            }
-            if layer == 0 {
-                blocks = ids;
-            }
+/// The height of a section and its layers
+fn read_layers(data: &mut Bytes, palette: &Palette) -> Result<(i32, Vec<Box<[u32]>>)> {
+    let version = data.try_get_u8()?;
+    ensure!(version == 9, "version {version}");
+    let count = data.try_get_u8()?;
+    let y = i32::from(data.try_get_i8()?);
+    let mut layers = Vec::with_capacity(count.into());
+    for layer in 0..count {
+        let ids = read_storage(data, false).with_context(|| format!("layer {layer}"))?;
+        if let Some(unknown) = ids.iter().find(|id| **id as usize >= palette.names.len()) {
+            bail!("layer {layer} has the block {unknown}, but there are only {}", palette.names.len());
         }
-        Ok((y, Self { blocks }))
+        layers.push(ids);
     }
+    Ok((y, layers))
 }
 
 /// A palette with the indices of 16x16x16 blocks or biomes
@@ -139,6 +165,8 @@ pub fn read_nbt(raw: &[u8]) -> Result<nbtx::NbtMap> {
 #[derive(Clone)]
 pub struct Palette {
     names: Vec<Arc<str>>,
+    /// The properties of each of them, for messages
+    states: Vec<Arc<str>>,
     air: u32,
 }
 
@@ -158,15 +186,27 @@ impl Palette {
         // Since 26.50 the server describes some blocks of the game as well
         for block in custom.iter().filter(|block| !known.contains(&*block.name)) {
             let states = states_of(&read_nbt(&block.nbt)?).with_context(|| format!("the block {}", block.name))?;
-            self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states));
+            self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states.len()));
+            self.states.extend(states);
         }
-        Self::numbered(self.names)
+        Self::numbered(self.names.into_iter().zip(self.states).collect())
     }
 
-    fn numbered(mut names: Vec<Arc<str>>) -> Result<Self> {
-        names.sort_by_cached_key(|name| hash(name));
+    fn numbered(mut blocks: Vec<(Arc<str>, Arc<str>)>) -> Result<Self> {
+        blocks.sort_by_cached_key(|(name, _)| hash(name));
+        let (names, states): (Vec<_>, Vec<_>) = blocks.into_iter().unzip();
         let air = names.iter().position(|name| &**name == "minecraft:air").context("there is no air")? as u32;
-        Ok(Self { names, air })
+        Ok(Self { names, states, air })
+    }
+
+    /// The name of a block with its properties
+    pub fn describe(&self, runtime_id: u32) -> String {
+        let state = self.states.get(runtime_id as usize).map_or("", |state| state);
+        format!("{}[{state}]", self.name(runtime_id))
+    }
+
+    fn nothing(&self) -> Box<[u32]> {
+        vec![self.air; BLOCKS].into()
     }
 
     pub fn name(&self, runtime_id: u32) -> &str {
@@ -174,21 +214,32 @@ impl Palette {
     }
 }
 
-/// How many combinations of values the properties of a block have
-fn states_of(block: &nbtx::NbtMap) -> Result<usize> {
-    let Some(nbtx::Value::List(properties)) = block.get("properties") else {
-        return Ok(1);
+/// All combinations of values the properties of a block have. The first property changes the fastest.
+fn states_of(block: &nbtx::NbtMap) -> Result<Vec<Arc<str>>> {
+    use nbtx::Value;
+    let Some(Value::List(properties)) = block.get("properties") else {
+        return Ok(vec!["".into()]);
     };
-    properties
-        .iter()
-        .map(|property| match property {
-            nbtx::Value::Compound(property) => match property.get("enum") {
-                Some(nbtx::Value::List(values)) => Ok(values.len()),
-                _ => bail!("a property without values"),
-            },
-            _ => bail!("a property that is not a compound"),
-        })
-        .product()
+    let mut states: Vec<BTreeMap<&str, String>> = vec![BTreeMap::new()];
+    for property in properties {
+        let Value::Compound(property) = property else { bail!("a property that is not a compound") };
+        let (Some(Value::String(name)), Some(Value::List(values))) = (property.get("name"), property.get("enum")) else {
+            bail!("a property without a name or values")
+        };
+        let with = |value: &Value| {
+            let value = match value {
+                Value::String(value) => value.clone(),
+                Value::Byte(value) => value.to_string(),
+                Value::Int(value) => value.to_string(),
+                other => format!("{other:?}"),
+            };
+            states.iter().map(|state| state.iter().map(|(name, value)| (*name, value.clone())).chain([(&**name, value.clone())]).collect())
+                .collect::<Vec<_>>()
+        };
+        states = values.iter().flat_map(with).collect();
+    }
+    let describe = |state: BTreeMap<&str, String>| state.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>();
+    Ok(states.into_iter().map(|state| describe(state).join(",").into()).collect())
 }
 
 /// FNV-1 with 64 bits
@@ -199,18 +250,41 @@ fn hash(name: &str) -> u64 {
 }
 
 fn read_palette(version: &str) -> Result<Palette> {
+    let blocks = read_blocks(version)?;
+    let blocks = blocks.iter().map(|block| Ok((Arc::from(block_name(block)?), Arc::from(states(block)))));
+    Palette::numbered(blocks.collect::<Result<_>>()?)
+}
+
+fn states(block: &valence_nbt::Compound) -> String {
+    use valence_nbt::Value;
+    let Some(Value::Compound(states)) = block.get("states") else {
+        return String::new();
+    };
+    let states = states.iter().map(|(name, value)| match value {
+        Value::String(value) => format!("{name}={value}"),
+        Value::Byte(value) => format!("{name}={value}"),
+        Value::Int(value) => format!("{name}={value}"),
+        other => format!("{name}={other:?}"),
+    });
+    states.collect::<Vec<_>>().join(",")
+}
+
+fn block_name(block: &valence_nbt::Compound) -> Result<&str> {
+    match block.get("name") {
+        Some(valence_nbt::Value::String(name)) => Ok(name),
+        _ => bail!("a block has no name"),
+    }
+}
+
+fn read_blocks(version: &str) -> Result<Vec<valence_nbt::Compound>> {
     let file = format!("{}/../../resources/bedrock/block_palette.{version}.nbt", env!("CARGO_MANIFEST_DIR"));
     let mut data = Vec::new();
     GzDecoder::new(std::fs::File::open(&file)?).read_to_end(&mut data)?;
-    let (palette, _): (valence_nbt::Compound, String) = valence_nbt::from_binary(&mut data.as_slice())?;
-    let Some(valence_nbt::Value::List(valence_nbt::List::Compound(blocks))) = palette.get("blocks") else {
-        bail!("there are no blocks in {file}");
-    };
-    let names = blocks.iter().map(|block| match block.get("name") {
-        Some(valence_nbt::Value::String(name)) => Ok(Arc::from(&**name)),
-        _ => bail!("a block has no name"),
-    });
-    Palette::numbered(names.collect::<Result<_>>()?)
+    let (mut palette, _): (valence_nbt::Compound, String) = valence_nbt::from_binary(&mut data.as_slice())?;
+    match palette.remove("blocks") {
+        Some(valence_nbt::Value::List(valence_nbt::List::Compound(blocks))) => Ok(blocks),
+        _ => bail!("there are no blocks in {file}"),
+    }
 }
 
 #[cfg(test)]

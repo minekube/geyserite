@@ -24,10 +24,10 @@ use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
-pub use chunk::read_nbt;
+pub use chunk::{read_nbt, Contents, Palette};
 pub use items::{chest, own, result, Order, Slot, CURSOR, RESULT};
 pub use login::{Player, SKIN_SIZE};
-pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY, OFFHAND, UI};
+pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY, OFFHAND, UI};
 
 /// A version of the game
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,8 +82,8 @@ pub struct Options {
     pub server: SocketAddr,
     pub transport: Transport,
     pub version: Version,
-    /// Whether to remember every packet, which costs memory in long runs
-    pub keeps_history: bool,
+    /// Which packets to remember, which costs memory in long runs
+    pub keeps: Keeps,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
 }
@@ -140,7 +140,7 @@ impl Client {
         let protocol_version = options.version.protocol;
         connection.set_protocol_version(protocol_version);
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
-        let mut state = ClientState::new(options.version, options.keeps_history);
+        let mut state = ClientState::new(options.version, options.keeps);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {

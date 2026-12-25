@@ -128,6 +128,24 @@ async fn a_respawn_in_the_same_world_is_not_a_dimension_change() {
     assert!(!session.is_spawned());
 }
 
+/// Those that a new player has too
+#[tokio::test]
+async fn a_respawn_resets_the_flags_of_the_player() {
+    use EntityFlag::*;
+    let session = session().await;
+    session.player_entity().base().set_flag(OnFire, true);
+    let packets = respawn(&session, spawn_info(OVERWORLD, "minecraft:overworld"));
+
+    let metadata = all::<SetEntityDataPacket>(&packets, SetEntityDataPacket::PACKET_ID);
+    let flags = metadata.iter().rev().map(|packet| packet.metadata.flags).find(|flags| !flags.is_empty()).unwrap();
+    let set = |flag| flags.has(flag);
+    for flag in [HasCollision, HasGravity, CanShowName, CanClimb, HiddenWhenInvisible, PushTowardsClosestSpace] {
+        assert!(set(flag), "{flag:?}");
+    }
+    // The player hears their own steps
+    assert!(!set(Silent) && !set(OnFire));
+}
+
 #[tokio::test]
 async fn a_world_of_the_same_bedrock_dimension_needs_another_one_in_between() {
     let session = session().await;

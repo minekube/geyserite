@@ -72,17 +72,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     let limited = should_limit_player_list_entries(session);
     for entry in entries {
         let uuid = entry.profile_id;
-        if uuid == session.player_entity().base().uuid() {
-            let player = session.player_entity();
-            if entry.listed && !limited {
-                to_add.push(build_entry_from_cached_skin(session, &Avatar::own(session)));
-            } else if !entry.listed && player.is_listed() {
-                to_remove.push(session.tab_list_uuid());
-            }
-            player.set_listed(entry.listed);
-            continue;
-        }
-
+        // The own player is not among them, it gets into the list together with its skin
         let player = session.entity_cache().read().get_player_entity(&uuid);
         let Some(player) = player else {
             tracing::debug!(
@@ -114,7 +104,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::skin::web::testing::textures_property;
+    use crate::auth::{AuthChainData, AuthPayloadKind, IdentityData};
+    use crate::skin::{manager, provider, web::testing::textures_property};
 
     fn update(session: &GeyserSession, actions: u8, entry: PlayerListEntry) -> Vec<PlayerListAction> {
         let actions = PlayerListEntryAction::new(actions);
@@ -145,6 +136,40 @@ mod tests {
         assert!(matches!(sent.as_slice(), [PlayerListAction::Remove(removed)] if removed == &[uuid]));
         assert!(!player.is_listed());
         assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(uuid, false)).is_empty());
+    }
+
+    /// It is added with the UUID that the client knows. The one that is removed right after is the
+    /// UUID of the Java server, so the client keeps the entry.
+    #[tokio::test]
+    async fn the_own_player_gets_into_the_list_with_its_skin() {
+        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let uuid = Uuid::from_u128(4);
+        session.player_entity().base().set_uuid(uuid);
+        let client_uuid = Uuid::from_u128(5);
+        session.set_auth_chain_data(AuthChainData {
+            payload_kind: AuthPayloadKind::Token,
+            identity: IdentityData { uuid: client_uuid, ..Default::default() },
+            xbox_authed: false,
+            chain: Vec::new(),
+            token: None,
+            client_data_jwt: String::new(),
+        });
+        session.set_uuid(uuid);
+        let own = PlayerListEntry { properties: vec![], ..entry(uuid, true) };
+        assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, own).is_empty());
+
+        let shown = provider::determine_fallback_skin_data(uuid);
+        manager::send_skin_packet(&session, &Avatar::own(&session), &shown);
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let sent = session.take_sent::<PlayerListPacket>();
+        let [PlayerListAction::Add(added), PlayerListAction::Remove(removed)] =
+            [&sent[0].action, &sent[1].action]
+        else {
+            panic!("{sent:?}")
+        };
+        assert_eq!((added[0].name.as_str(), removed.as_slice()), (session.username().as_str(), &[uuid][..]));
+        assert_eq!(added[0].uuid, client_uuid);
     }
 
     #[tokio::test]

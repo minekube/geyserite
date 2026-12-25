@@ -65,7 +65,10 @@ impl Updater {
         let translator = holder.translator();
         let item = |slot| session.item_data(&holder.item(session, slot));
 
-        send_player_slots(session, holder);
+        // The crafter shows its grid first
+        if !matches!(self, Self::Crafter) {
+            send_player_slots(session, holder);
+        }
 
         let send_contents = |contents| {
             let id = holder.bedrock_id() as u32;
@@ -93,6 +96,7 @@ impl Updater {
             }
             Self::Crafter => {
                 send_contents(own_contents(translator.player_offset()));
+                send_player_slots(session, holder);
                 // The result doesn't come after the grid
                 self.update_slot(session, holder, translator.window_size() - 1);
             }

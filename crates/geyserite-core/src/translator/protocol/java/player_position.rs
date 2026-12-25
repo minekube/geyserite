@@ -91,7 +91,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.id,
             teleport_type,
         )));
-        player.move_absolute(session, destination, yaw, pitch, yaw, false, true);
+        player.move_absolute(session, destination, yaw, pitch, player.base().head_yaw(), false, true);
 
         // Bedrock ignores teleports to almost the same place, so it would never confirm it
         if old.distance_squared(destination) < 0.001
@@ -254,6 +254,18 @@ mod tests {
         assert_eq!(moves.len(), 1);
         assert_eq!(moves[0].mode, MoveMode::Teleport);
         assert_eq!(moves[0].position, Vector3f::new(10.5, 64.0 + PLAYER_OFFSET, 4.5));
+    }
+
+    /// Java keeps the old one until the client says where it looks
+    #[tokio::test]
+    async fn a_teleport_does_not_turn_the_head() {
+        let session = standing_player().await;
+        session.player_entity().base().set_head_yaw(30.0);
+        session.sent_packets.lock().clear();
+        translate(&session, teleport(vector(2.5, 64.0, 2.5), &[])).await;
+        let moves = session.take_sent::<MovePlayerPacket>();
+        let rotations: Vec<_> = moves.iter().map(|it| (it.rotation.x, it.rotation.y, it.rotation.z)).collect();
+        assert_eq!(rotations, [(10.0, 90.0, 30.0)]);
     }
 
     #[tokio::test]

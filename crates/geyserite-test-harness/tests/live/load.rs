@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use futures::future::try_join_all;
-use geyserite_test_harness::client::{Client, Options, Transport, INVENTORY, VERSIONS};
+use geyserite_test_harness::client::{Client, Keeps, Options, Transport, INVENTORY, VERSIONS};
 use tokio::time::{interval, sleep, Instant};
 
 use crate::live::{Live, GROUND};
@@ -68,7 +68,7 @@ async fn play(live: &Live, index: usize, end: Instant) -> Result<usize> {
     let options = Options {
         transport: if index / GUEST % 2 == 0 { Transport::RakNet } else { Transport::NetherNet },
         version: VERSIONS[index % VERSIONS.len()],
-        keeps_history: false,
+        keeps: Keeps::Nothing,
         ..live.options()
     };
     let (x, z) = (6000 + (index % 5) as i32 * 8, (index / 5) as i32 * 8);

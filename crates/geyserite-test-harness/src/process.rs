@@ -93,10 +93,35 @@ impl Drop for JavaGeyserProcess {
     }
 }
 
-/// The container of the Paper server. With another name and other ports, several checkouts can test
-/// at the same time.
-fn paper_container() -> String {
-    std::env::var("GEYSERITE_LIVE_PAPER_NAME").unwrap_or_else(|_| "geyserite-e2e-paper".to_owned())
+/// One of the Paper servers of `e2e/docker-compose.yml`. With another name and other ports, several
+/// checkouts can test at the same time.
+#[derive(Debug, Clone, Copy)]
+pub struct PaperServer {
+    service: &'static str,
+    container: (&'static str, &'static str),
+    port: (&'static str, u16),
+    console: (&'static str, u16),
+}
+
+impl PaperServer {
+    pub const LIVE: Self = Self {
+        service: "paper-live",
+        container: ("GEYSERITE_LIVE_PAPER_NAME", "geyserite-e2e-paper"),
+        port: ("GEYSERITE_LIVE_PAPER_PORT", 25580),
+        console: ("GEYSERITE_LIVE_RCON_PORT", 25581),
+    };
+    /// Its world shows every block there is
+    pub const COMPARE: Self = Self {
+        service: "paper-compare",
+        container: ("GEYSERITE_COMPARE_PAPER_NAME", "geyserite-compare-paper"),
+        port: ("GEYSERITE_COMPARE_PAPER_PORT", 25582),
+        console: ("GEYSERITE_COMPARE_RCON_PORT", 25583),
+    };
+
+    fn container(&self) -> String {
+        let (variable, default) = self.container;
+        std::env::var(variable).unwrap_or_else(|_| default.to_owned())
+    }
 }
 
 /// The first start downloads the server
@@ -111,14 +136,14 @@ pub struct Paper {
 
 impl Paper {
     /// Starts the server with a new world, or uses the one that runs if it may.
-    pub async fn start(reuses: bool) -> Result<Self> {
-        let port = port_from("GEYSERITE_LIVE_PAPER_PORT", 25580)?;
-        let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from("GEYSERITE_LIVE_RCON_PORT", 25581)?));
+    pub async fn start(server: PaperServer, reuses: bool) -> Result<Self> {
+        let port = port_from(server.port.0, server.port.1)?;
+        let console = SocketAddr::from((Ipv4Addr::LOCALHOST, port_from(server.console.0, server.console.1)?));
         if !reuses {
-            Self::remove().await?;
+            Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", server.service]).await?;
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
@@ -132,8 +157,8 @@ impl Paper {
         }
     }
 
-    pub async fn remove() -> Result<()> {
-        docker(&["rm", "-f", &paper_container()]).await
+    pub async fn remove(server: PaperServer) -> Result<()> {
+        docker(&["rm", "-f", &server.container()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -324,6 +349,122 @@ impl Drop for Geyserite {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
+    }
+}
+
+/// A build of the Java Geyser
+struct JavaBuild {
+    url: &'static str,
+    sha256: &'static str,
+    config_version: i32,
+    /// The protocol of the newest Bedrock version it knows
+    bedrock: i32,
+    /// What it needs in the `bedrock` section for clients that come over RakNet
+    transport: &'static str,
+}
+
+impl JavaBuild {
+    /// The one that speaks to the same Java servers as this checkout
+    fn of_this_version() -> Result<Self> {
+        match geyserite_protocol_java::MINECRAFT_VERSION {
+            "26.2" => Ok(Self {
+                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.11.2/builds/1231/downloads/standalone",
+                sha256: "555575927aaeb722c62a537c6afbd3db826aa3571c8e2d727f8d1c1a225bd8d9",
+                config_version: 7,
+                bedrock: 2169,
+                transport: "",
+            }),
+            "26.4" | "26.4.1" => Ok(Self {
+                url: "https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone",
+                sha256: "4bf5b58ff1b56508c1df0059f2954d31611305d7f7ca622cbb28bc578206c2be",
+                config_version: 12,
+                bedrock: 2259,
+                // Nobody outside has to know about the tests
+                transport: "  transport: both\n  signaling:\n    stun-discovery: false\n",
+            }),
+            other => bail!("there is no Java Geyser known for Minecraft {other}"),
+        }
+    }
+
+    fn is(&self, jar: &Path) -> bool {
+        use sha2::{Digest, Sha256};
+        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == self.sha256)
+    }
+}
+
+fn java_geyser_container() -> String {
+    std::env::var("GEYSERITE_COMPARE_JAVA_NAME").unwrap_or_else(|_| "geyserite-compare-java".to_owned())
+}
+
+/// The original, in a container
+pub struct JavaGeyser {
+    pub address: SocketAddr,
+}
+
+impl JavaGeyser {
+    /// The protocol of the newest Bedrock version it knows
+    pub fn newest_bedrock() -> Result<i32> {
+        Ok(JavaBuild::of_this_version()?.bedrock)
+    }
+
+    /// The directory keeps what is downloaded for the next time.
+    pub async fn start(directory: &Path, java_port: u16) -> Result<Self> {
+        std::fs::create_dir_all(directory)?;
+        let build = JavaBuild::of_this_version()?;
+        let jar = directory.join("geyser.jar");
+        if !build.is(&jar) {
+            let file = jar.to_string_lossy();
+            let status = Command::new("curl").args(["-fsSL", "-o", &file, build.url]).status().await?;
+            ensure!(status.success(), "the Java Geyser can not be downloaded");
+            ensure!(build.is(&jar), "{} is not the build this test knows", build.url);
+        }
+        let JavaBuild { config_version, transport, .. } = build;
+        std::fs::write(
+            directory.join("config.yml"),
+            format!(
+                "bedrock:
+  address: 0.0.0.0
+  port: 19132
+{transport}java:
+  address: host.docker.internal
+  port: {java_port}
+  auth-type: offline
+advanced:
+  bedrock:
+    validate-bedrock-login: false
+enable-metrics: false
+config-version: {config_version}
+"
+            ),
+        )?;
+        Self::remove().await?;
+        let port = free_port()?;
+        let volume = format!("{}:/geyser", directory.canonicalize()?.display());
+        let published = format!("127.0.0.1:{port}:19132/udp");
+        docker(&[
+            "run", "-d", "--name", &java_geyser_container(), "--cpus", "2", "--memory", "1500m", "-v", &volume, "-w", "/geyser",
+            "-p", &published, "--add-host", "host.docker.internal:host-gateway",
+            // The image of the Paper server, so there is nothing else to download
+            "--entrypoint", "java", "itzg/minecraft-server:java25", "-Xmx1g",
+            // As for our proxy, all players come from the same address
+            "-DGeyser.RakRateLimitingDisabled=true", "-jar", "geyser.jar", "--nogui",
+        ])
+        .await?;
+        let deadline = Instant::now() + PAPER_PATIENCE;
+        while !Self::log().await?.contains("! Run /geyser help for help!") {
+            ensure!(Instant::now() < deadline, "the Java Geyser does not run:\n{}", Self::log().await?);
+            sleep(Duration::from_millis(500)).await;
+        }
+        Ok(Self { address: SocketAddr::from((Ipv4Addr::LOCALHOST, port)) })
+    }
+
+    pub async fn log() -> Result<String> {
+        let output = Command::new("docker").args(["logs", &java_geyser_container()]).output().await?;
+        Ok(String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned())
+    }
+
+    pub async fn remove() -> Result<()> {
+        docker(&["rm", "-f", &java_geyser_container()]).await
     }
 }
 

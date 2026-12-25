@@ -224,17 +224,17 @@ impl CommandRegistry {
             if !self.has_permission(source, &root.permission) || !known.insert(root.name.clone()) {
                 continue;
             }
+            let mut usable: Vec<_> =
+                root.commands.iter().filter(|command| self.has_permission(source, &command.permission)).collect();
+            // Cloud keeps them in this order
+            usable.sort_unstable_by(|a, b| a.name.cmp(&b.name));
             commands.push(CommandData {
                 name: root.name.clone(),
-                description: self.description(&root.name, &source.locale()),
+                // Cloud doesn't know the description
+                description: String::new(),
                 flags: not_cheat(),
                 aliases: Some(aliases(&root.name, std::slice::from_ref(&root.name))),
-                overloads: root
-                    .commands
-                    .iter()
-                    .filter(|command| self.has_permission(source, &command.permission))
-                    .flat_map(|command| overloads(command))
-                    .collect(),
+                overloads: usable.into_iter().flat_map(|command| overloads(command)).collect(),
                 ..Default::default()
             });
         }
@@ -381,12 +381,14 @@ fn overloads(command: &GeyserCommand) -> Vec<CommandOverloadData> {
     let ways: Vec<Vec<CommandParamData>> = match command.arguments {
         Arguments::None => vec![vec![]],
         Arguments::One(only) => vec![vec![argument(only)]],
-        Arguments::Subcommands(subcommands) => subcommands
-            .iter()
-            .map(|(name, following)| {
-                std::iter::once(literal(name, vec![(*name).to_owned()])).chain(following.map(argument)).collect()
-            })
-            .collect(),
+        Arguments::Subcommands(subcommands) => {
+            let mut subcommands = subcommands.to_vec();
+            subcommands.sort_unstable_by_key(|(name, _)| *name);
+            let way = |(name, following): (&str, Option<Argument>)| {
+                std::iter::once(literal(name, vec![name.to_owned()])).chain(following.map(argument)).collect()
+            };
+            subcommands.into_iter().map(way).collect()
+        }
     };
     ways.into_iter()
         .map(|way| CommandOverloadData {

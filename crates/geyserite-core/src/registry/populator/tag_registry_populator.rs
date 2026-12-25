@@ -24,6 +24,8 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use indexmap::IndexMap;
+
 use super::{read_resource, PALETTES};
 use crate::registry::{ItemRegistries, Registries};
 
@@ -49,7 +51,8 @@ impl TagRegistryPopulator {
             let read = read_resource(path).and_then(|json| {
                 serde_json::from_slice(&json).map_err(|error| format!("Bad {path}: {error}"))
             });
-            let bedrock_tags: HashMap<String, Vec<String>> = match read {
+            // In the order of the file: of tags with the same items, the last one counts
+            let bedrock_tags: IndexMap<String, Vec<String>> = match read {
                 Ok(tags) => tags,
                 Err(error) => {
                     tracing::error!("{error}");
@@ -145,6 +148,16 @@ mod tests {
                 "expected {expected_planks:?} to resolve to minecraft:planks for v{protocol}"
             );
         }
+    }
+
+    #[test]
+    fn the_last_tag_with_the_same_items_counts() {
+        ItemRegistries::load();
+        TagRegistryPopulator::populate();
+        let tags = Registries::tags().get(2169).unwrap();
+        let has = |name: &str| tags.values().any(|tag| tag == name);
+        assert!(has("minecraft:wool") && !has("minecraft:sulfur_cube_archetype_light"));
+        assert!(has("minecraft:stone_tool_materials") && !has("minecraft:stone_crafting_materials"));
     }
 
     /// Every entry the populator inserts must satisfy the invariants it establishes: sorted,

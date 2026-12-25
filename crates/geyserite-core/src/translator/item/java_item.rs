@@ -116,19 +116,9 @@ fn translate_nbt(
             }
         }
         "minecraft:firework_rocket" => {
-            let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return };
-            if fireworks.is_empty() {
-                return;
+            if let Some(fireworks) = fireworks(tag) {
+                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
             }
-            components.put(
-                DataComponentType::Fireworks,
-                DataComponentValue::Fireworks(Fireworks {
-                    flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
-                    explosions: compounds(fireworks.get("Explosions"))
-                        .filter_map(explosion)
-                        .collect(),
-                }),
-            );
         }
         "minecraft:firework_star" => {
             let Some(Value::Compound(item)) = tag.get("FireworksItem") else { return };
@@ -176,6 +166,18 @@ fn translate_nbt(
         }
         _ => {}
     }
+}
+
+/// Ported from: `FireworkRocketItem.translateNbtToJava`
+pub(super) fn fireworks(tag: &Compound) -> Option<Fireworks> {
+    let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return None };
+    if fireworks.is_empty() {
+        return None;
+    }
+    Some(Fireworks {
+        flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
+        explosions: compounds(fireworks.get("Explosions")).filter_map(explosion).collect(),
+    })
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToJava`
@@ -258,10 +260,10 @@ mod tests {
             })
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();
-        // Java misses the cocoa beans as well: its mapping has a damage value, the creative item
-        // has none
-        let cocoa_beans = mappings.get_by_identifier("minecraft:cocoa_beans").unwrap();
-        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0)]);
+        // Java misses them as well. The mapping of the cocoa beans has a damage value, the creative
+        // item has none. Java has no empty map that shows the player.
+        let id = |identifier| mappings.get_bedrock_definition(identifier).unwrap();
+        assert_eq!(missing, [(id("minecraft:cocoa_beans"), 0), (id("minecraft:empty_map"), 2)]);
     }
 
     #[test]

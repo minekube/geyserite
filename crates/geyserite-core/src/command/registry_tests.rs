@@ -257,10 +257,11 @@ fn clients_see_the_commands_they_may_use() {
     let all = exported(&Source::default(), &[]);
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].name, "geyser");
-    assert_eq!(all[0].description, "The main command for Geyser");
+    assert_eq!(all[0].description, "", "the client gets none, as in Java");
     let first_names = |command: &CommandData| -> Vec<String> {
         command.overloads.iter().map(|overload| overload.parameters[0].name.clone()).collect()
     };
+    assert!(first_names(&all[0]).is_sorted());
     assert_eq!(first_names(&all[0]).iter().filter(|name| *name == "nethernet").count(), 5);
 
     let some = exported(&player(), &[]);
