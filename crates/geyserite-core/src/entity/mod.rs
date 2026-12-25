@@ -27,6 +27,8 @@ pub mod vehicle;
 mod attribute_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tower_tests;
 
 pub use base::{
     degrees_to_bedrock_rotation,

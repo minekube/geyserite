@@ -846,12 +846,9 @@ impl EntityBase {
         self.set_flag(EntityFlag::Gliding, (java_flags & 0x80u8 as i8) != 0); // Elytra flying
     }
 
-    /// Reset all entity flags to defaults
-    ///
-    /// Called during respawn when not keeping metadata
+    /// Forgets all of them
     pub fn reset_flags(&self) {
-        *self.flags.write() =
-            EntityFlags::from([EntityFlag::HasCollision, EntityFlag::HasGravity, EntityFlag::CanClimb]);
+        *self.flags.write() = EntityFlags::default();
         self.flags_dirty.store(true, Ordering::Release);
     }
 

@@ -236,19 +236,23 @@ impl SessionPlayerEntity {
         self.base().set_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION, EntityDataValue::Int(dimension));
     }
 
-    /// Reset entity metadata
-    ///
-    /// Called on server switching / respawn to clear effects and visual state.
+    /// Makes the body that of a new player, after a death or when another server takes over.
     pub fn reset_metadata(&self, session: &GeyserSession) {
-        // Reset base entity fields. Note: this is the local session player - their own nametag
-        // is never rendered back to them by Bedrock, so (unlike `PlayerEntity::reset_metadata`
-        // below, for *other* players) there's no `username` to fall back to here.
-        self.base().set_nametag(String::new());
-        self.base().set_silent(false);
-        // Reset entity flags to defaults
-        self.base().reset_flags();
+        let base = self.base();
+        base.reset_flags();
+        base.set_scale(1.0);
+        base.set_attribute_scale(1.0);
+        base.set_silent(false);
+        let cx = Cx::new(session, self);
+        cx.class().initialize_metadata(cx);
+        let player = cx.class().find::<PlayerClass>().expect("it is a player");
+        player.set_left_parrot(cx, None);
+        player.set_right_parrot(cx, None);
+        // Java forgets this one, and then collides with the size from the server before
+        let collision = session.collision_manager();
+        collision.set_scale(1.0);
+        collision.resize_player_bounding_box(self);
         self.set_used_item_hand(Hand::MainHand);
-        self.set_air_supply(self.base().air_supply_max().into());
 
         self.reset_absorption(session);
 
