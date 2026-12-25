@@ -17,6 +17,7 @@ pub mod creative_category;
 pub mod dimension;
 pub mod entity_utils;
 pub mod expiring_cache;
+pub(crate) mod fair_queue;
 pub mod fraction;
 pub mod glider_utils;
 pub mod interaction_result;

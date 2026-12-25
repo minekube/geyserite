@@ -4776,6 +4776,8 @@ pub enum EquipmentSlotJava {
 }
 
 impl EquipmentSlotJava {
+    pub const COUNT: usize = 8;
+
     pub fn from_ordinal(ordinal: i32) -> Option<Self> {
         match ordinal {
             0 => Some(Self::MainHand),

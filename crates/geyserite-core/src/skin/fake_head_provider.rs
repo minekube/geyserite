@@ -54,7 +54,7 @@ fn set_head(session: &GeyserSession, avatar: Avatar, profile: &ResolvableProfile
     let Some(session) = session.get_arc() else { return };
     let resolved = resolve_profile(profile);
     let profile = profile.clone();
-    tokio::spawn(async move {
+    tokio::spawn(super::web::for_session(session.session_id(), async move {
         let skin = profile_textures(&resolved.await).and_then(|textures| textures.skin);
         let Some(head) = skin else { return };
         session.entity_cache().read().custom_heads().write().insert(avatar.uuid, profile);
@@ -65,7 +65,7 @@ fn set_head(session: &GeyserSession, avatar: Avatar, profile: &ResolvableProfile
                 crate::privacy::runtime_detail(&avatar.username)
             ),
         }
-    });
+    }));
 }
 
 /// Ported from: `FakeHeadProvider.restoreOriginalSkin`

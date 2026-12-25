@@ -41,6 +41,11 @@ pub struct EventLoop {
     waiting: AtomicUsize,
 }
 
+/// The session whose task runs in this thread right now, see [`GeyserSession::session_id`]
+pub(crate) fn current_session() -> Option<u64> {
+    CURRENT.get()
+}
+
 impl GeyserSession {
     /// From now on what happens waits for its turn. Until then, as in most tests, it happens at
     /// once.

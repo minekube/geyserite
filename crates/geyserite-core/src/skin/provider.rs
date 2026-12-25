@@ -73,7 +73,7 @@ where
         if let Some(value) = self.loaded.get(&key) {
             return futures::future::ready(value).boxed().shared();
         }
-        let task = tokio::spawn({
+        let task = tokio::spawn(super::web::for_session(super::web::session_id(), {
             let key = key.clone();
             async move {
                 let value = load.await;
@@ -82,7 +82,7 @@ where
                 loading.remove(&key);
                 value
             }
-        });
+        }));
         let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
         loading.insert(key, running.clone());
         running

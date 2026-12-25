@@ -245,10 +245,10 @@ pub fn profile_textures(profile: &ResolvableProfile) -> Option<Textures> {
 /// Ported from: `SkinManager.requestAndHandleSkinAndCape`
 pub fn request_and_handle_skin_and_cape(session: &GeyserSession, avatar: Avatar) {
     let Some(session) = session.get_arc() else { return };
-    tokio::spawn(async move {
+    tokio::spawn(super::web::for_session(session.session_id(), async move {
         let shown = provider::request_skin_data(&avatar, &session).await;
         send_skin_packet(&session, &avatar, &shown);
-    });
+    }));
 }
 
 /// Keeps what a Bedrock player looks like, for the others on this proxy.
@@ -365,6 +365,19 @@ mod tests {
         let resolved = resolve_profile(&unresolved(None, Some(uuid))).await;
         assert_eq!(resolved.name.as_deref(), Some("FromUuid"));
         assert_eq!(resolved.properties.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_a_few_requests_run_at_once() {
+        use std::sync::atomic::Ordering;
+
+        let profiles: Vec<_> = (0..200).map(|index| unresolved(Some(&format!("OneOfMany{index}")), None)).collect();
+        futures::future::join_all(profiles.iter().map(resolve_profile)).await;
+        for profile in &profiles {
+            let name = profile.name.as_ref().unwrap();
+            assert_eq!(requests(&format!("https://api.mojang.com/users/profiles/minecraft/{name}")), 1);
+        }
+        assert!(crate::skin::web::testing::MOST_RUNNING.load(Ordering::SeqCst) <= 14);
     }
 
     #[tokio::test]
