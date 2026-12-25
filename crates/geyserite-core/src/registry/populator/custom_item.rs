@@ -161,7 +161,7 @@ impl CustomItemDefinitionRegistrar for CustomItemRegistry {
         if definition.bedrock_identifier().is_vanilla() {
             return Err(format!("N{item})' bedrock identifier's namespace is minecraft!"));
         }
-        if usize::try_from(java_id).is_ok_and(|id| id < JAVA_ITEM_ID_ORDER.len()) {
+        if usize::try_from(java_id).map_or(true, |id| id < JAVA_ITEM_ID_ORDER.len()) {
             return Err(format!(
                 "N{item}) is attempting to overwrite a vanilla Minecraft item! (item network ID \
                  taken)"
@@ -309,13 +309,15 @@ mod tests {
         assert_eq!(definition.bedrock_identifier().to_string(), "geyser_custom:wand");
         assert_eq!(definition.predicates().len(), 1);
 
-        let coin = || {
+        let coin = |java_id| {
             let mut coin = GeyserNonVanillaCustomItemData::builder();
-            coin.name("coin".to_string()).identifier("mymod:coin".to_string()).java_id(7000);
+            coin.name("coin".to_string()).identifier("mymod:coin".to_string()).java_id(java_id);
             Arc::new(coin.build().unwrap())
         };
-        event.register_old_non_vanilla(coin()).unwrap();
-        assert!(event.register_old_non_vanilla(coin()).is_err());
+        assert!(event.register_old_non_vanilla(coin(-5)).is_err());
+        assert!(event.register_old_non_vanilla(coin(1)).is_err());
+        event.register_old_non_vanilla(coin(7000)).unwrap();
+        assert!(event.register_old_non_vanilla(coin(7000)).is_err());
         assert_eq!(event.existing_non_vanilla_custom_items().len(), 1);
         let coin = Identifier::parse("mymod:coin").unwrap();
         assert_eq!(event.non_vanilla_custom_item_definitions()[&coin][0].java_id(), 7000);

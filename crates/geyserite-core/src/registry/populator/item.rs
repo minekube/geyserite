@@ -424,14 +424,15 @@ impl ItemMappingsBuilder {
                 bedrock_block_runtime_id: block,
                 bedrock_runtime_id,
                 bedrock_identifier: bedrock_identifier.clone(),
+                vanilla_bedrock_identifier: bedrock_identifier.clone(),
                 java_identifier: java_identifier.clone(),
                 translation_string: is_java_only.then(|| {
                     let kind = if entry.is_block { "block" } else { "item" };
                     format!("{kind}.{}", java_identifier.replace(':', "."))
                 }),
                 is_block: entry.is_block,
-                is_entity_placer: entry.is_entity_placer,
-                default_block_state_id: entry.first_block_runtime_id,
+                is_entity_placer: used.is_entity_placer,
+                default_block_state_id: used.first_block_runtime_id,
                 bedrock_data: used.bedrock_data,
             });
         }
@@ -655,6 +656,25 @@ mod tests {
         let mappings = mappings(2259);
         let is_java_only = |name| mappings.get_by_identifier(name).unwrap().translation_string.is_some();
         assert!(is_java_only("minecraft:tipped_arrow") && !is_java_only("minecraft:furnace_minecart"));
+    }
+
+    /// Bedrock has to know that a custom item for it places something
+    #[test]
+    fn an_item_that_is_shown_as_a_block_places_that_block() {
+        let json = read_resource("resources/mappings/items.json").unwrap();
+        let own: IndexMap<String, JavaItemEntry> = serde_json::from_slice(&json).unwrap();
+        let mut differ = 0;
+        for (palette, version) in PALETTES {
+            let Some(helper) = ConversionHelper::for_protocol_version(version) else { continue };
+            let mappings = mappings(version);
+            for mapping in mappings.iter() {
+                let used = mappings.get_by_identifier(helper.remap_item(&mapping.java_identifier)).unwrap();
+                let block = mapping.default_block_state_id;
+                assert_eq!(block, used.default_block_state_id, "{palette} {}", mapping.java_identifier);
+                differ += usize::from(block != own[&mapping.java_identifier].first_block_runtime_id);
+            }
+        }
+        assert_ne!(differ, 0);
     }
 
     /// The client looks up all the IDs we send in the list it got when it joined

@@ -12,6 +12,7 @@ use geyserite_api::{
 use geyserite_protocol_java::data::component::{
     CustomModelData, DataComponentType, DataComponents, TrimMaterialHolder,
 };
+use geyserite_protocol_java::packets::ItemStackJava;
 
 use crate::inventory::GeyserItemStack;
 use crate::item::GeyserCustomMappingData;
@@ -19,7 +20,8 @@ use crate::registry::java::JavaRegistries;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
-use crate::util::fraction::Fraction;
+use crate::translator::inventory::bundle::calculate_bundle_weight;
+use crate::translator::inventory::RequestInfo;
 
 pub struct CustomItemTranslator;
 
@@ -60,6 +62,7 @@ impl CustomItemTranslator {
 
 /// What the predicates of custom items can ask about an item
 struct GeyserItemPredicateContext<'a> {
+    session: &'a GeyserSession,
     components: &'a DataComponents,
     /// Those that the server took away from the item
     patch: Option<&'a DataComponents>,
@@ -68,13 +71,13 @@ struct GeyserItemPredicateContext<'a> {
     component_identifiers: OnceLock<Vec<Identifier>>,
     charged_projectiles: Vec<ChargedProjectile>,
     fishing_rod_cast: bool,
-    bundle_fullness: f32,
+    bundle_fullness: OnceLock<f32>,
     trim_material: Option<Identifier>,
 }
 
 impl<'a> GeyserItemPredicateContext<'a> {
     fn new(
-        session: &GeyserSession,
+        session: &'a GeyserSession,
         item: &'a GeyserItemStack,
         components: &'a DataComponents,
     ) -> Self {
@@ -95,6 +98,7 @@ impl<'a> GeyserItemPredicateContext<'a> {
             TrimMaterialHolder::Custom(_) => None,
         });
         Self {
+            session,
             components,
             patch: item.component_patch(),
             count: item.amount(),
@@ -103,9 +107,7 @@ impl<'a> GeyserItemPredicateContext<'a> {
             component_identifiers: OnceLock::new(),
             charged_projectiles: projectiles.collect(),
             fishing_rod_cast: session.has_fishing_rod_cast(),
-            bundle_fullness: components
-                .get_item_stack_list(DataComponentType::BundleContents)
-                .map_or(0.0, |stacks| bundle_weight(session, stacks).to_f32()),
+            bundle_fullness: OnceLock::new(),
             trim_material,
         }
     }
@@ -151,7 +153,18 @@ impl ItemPredicateContext for GeyserItemPredicateContext<'_> {
     }
 
     fn bundle_fullness(&self) -> f32 {
-        self.bundle_fullness
+        *self.bundle_fullness.get_or_init(|| {
+            let contents = self.components.get_item_stack_list(DataComponentType::BundleContents);
+            let items = contents.unwrap_or_default().iter().map(|item| {
+                self.session.item_from_java(&ItemStackJava {
+                    item_id: item.item_id,
+                    count: item.count,
+                    data_components: item.data_components.clone(),
+                })
+            });
+            let max_stack_size = |item: &GeyserItemStack| self.session.max_stack_size(item);
+            calculate_bundle_weight(&items.collect::<Vec<_>>(), &max_stack_size).to_f32()
+        })
     }
 
     fn trim_material(&self) -> Option<&Identifier> {
@@ -184,29 +197,13 @@ impl ItemPredicateContext for GeyserItemPredicateContext<'_> {
     }
 }
 
-/// Java's `BundleInventoryTranslator.calculateBundleWeight`, applied directly to the protocol
-/// templates stored in `BUNDLE_CONTENTS`. It retains nested bundle weights and per-item default
-/// component resolution instead of collapsing the wire list to a count.
-fn bundle_weight(session: &GeyserSession, stacks: &[geyserite_protocol_java::data::component::ItemStackTemplate]) -> Fraction {
-    stacks.iter().fold(Fraction::ZERO, |weight, stack| {
-        let nested = stack.data_components.get_item_stack_list(DataComponentType::BundleContents)
-            .map(|contents| Fraction::new(1, 16) + bundle_weight(session, contents));
-        let per_item = nested.unwrap_or_else(|| {
-            let max_stack_size = session.item_mappings().get_mapping(stack.item_id).map_or(64, |mapping| {
-                GeyserItemStack::with_data_components(stack.item_id, stack.count, stack.data_components.clone())
-                    .gather_components(&mapping.java_identifier, &session.component_cache().read())
-                    .get_int(DataComponentType::MaxStackSize)
-                    .unwrap_or(64)
-            });
-            Fraction::new(1, max_stack_size)
-        });
-        weight + per_item * Fraction::new(stack.count, 1)
-    })
-}
-
 #[cfg(test)]
 mod tests {
-    use geyserite_protocol_java::data::component::{DataComponentValue, ItemStackTemplate};
+    use std::collections::HashMap;
+
+    use geyserite_protocol_java::data::component::{
+        BeehiveOccupant, DataComponentValue, ItemStackTemplate, TypedEntityData,
+    };
     use serde_json::json;
 
     use super::*;
@@ -354,6 +351,54 @@ mod tests {
         // This also counts if the server took it away
         food.mark_removed(DataComponentType::Food);
         assert_eq!(stick(food), "my_pack:food");
+    }
+
+    #[tokio::test]
+    async fn bundles_are_shown_by_how_full_they_are() {
+        let level = |name: &str, threshold: f32| {
+            json!({
+                "type": "definition",
+                "bedrock_identifier": name,
+                "predicate": {
+                    "type": "range_dispatch",
+                    "property": "bundle_fullness",
+                    "threshold": threshold
+                }
+            })
+        };
+        let definitions = [level("my_pack:half", 0.5), level("my_pack:full", 1.0)];
+        let group = json!({ "type": "group", "model": "my_pack:bag", "definitions": definitions });
+        let file = json!({ "format_version": 2, "items": { "minecraft:bundle": [group] } });
+        let session = session_with(&[file]).await;
+        let bundle = |item: &str, count, data_components| {
+            let item_id = session.item_mappings().get_by_identifier(item).unwrap().java_id;
+            let contents = vec![ItemStackTemplate { item_id, count, data_components }];
+            let mut components = model("my_pack:bag");
+            let contents = DataComponentValue::ItemStackList(contents);
+            components.put(DataComponentType::BundleContents, contents);
+            shown(&session, "minecraft:bundle", components)
+        };
+        let none = DataComponents::new;
+        assert_eq!(bundle("minecraft:stone", 31, none()), "minecraft:bundle");
+        assert_eq!(bundle("minecraft:stone", 32, none()), "my_pack:half");
+        assert_eq!(bundle("minecraft:egg", 16, none()), "my_pack:full");
+
+        // A nest with bees fills it
+        let mut bees = DataComponents::new();
+        let entity_data = TypedEntityData { type_id: 0, tag: nbtx::Value::Compound(HashMap::new()) };
+        let bee = BeehiveOccupant { entity_data, ticks_in_hive: 0, min_ticks_in_hive: 0 };
+        bees.put(DataComponentType::Bees, DataComponentValue::Bees(vec![bee]));
+        assert_eq!(bundle("minecraft:bee_nest", 1, none()), "minecraft:bundle");
+        assert_eq!(bundle("minecraft:bee_nest", 1, bees), "my_pack:full");
+
+        // Nonsense of a server doesn't stop the session
+        for size in [0, -1, i32::MIN, i32::MAX] {
+            let mut components = DataComponents::new();
+            components.put(DataComponentType::MaxStackSize, DataComponentValue::Int(size));
+            for count in [i32::MIN, 0, 1, i32::MAX] {
+                bundle("minecraft:stone", count, components.clone());
+            }
+        }
     }
 
     #[tokio::test]
