@@ -11,7 +11,7 @@ use geyserite_protocol_java::packets::clientbound::{
 
 use crate::entity::PlayerListing;
 use crate::session::GeyserSession;
-use crate::skin::manager::build_entry_from_cached_skin;
+use crate::skin::manager::{build_entry_from_cached_skin, has_cached_skin, request_and_handle_skin_and_cape};
 use crate::skin::{Avatar, Textures};
 use crate::translator::PacketTranslator;
 use crate::util::player_list_utils::{
@@ -78,6 +78,9 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     let mut to_add = Vec::new();
     let mut to_remove = Vec::new();
     let (mut added, mut removed) = (HashSet::new(), HashSet::new());
+    // They are listed with a default skin for now. Java leaves it at that until they spawn again, but only
+    // forgets a skin after an hour. Here that can happen sooner, see `provider::MAX_SKINS`.
+    let mut without_skin = Vec::new();
     let limited = should_limit_player_list_entries(session);
     for entry in entries {
         let uuid = entry.profile_id;
@@ -104,7 +107,13 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
         };
         if entry.listed && !limited {
             if added.insert(uuid) {
-                to_add.push(build_entry_from_cached_skin(session, &Avatar::listed(&player)));
+                let avatar = Avatar::listed(&player);
+                to_add.push(build_entry_from_cached_skin(session, &avatar));
+                // Who isn't there yet gets the skin with the spawn
+                let is_visible = session.entity_cache().read().get_entity_by_uuid(&uuid).is_some();
+                if is_visible && !has_cached_skin(&avatar) {
+                    without_skin.push(avatar);
+                }
             }
         } else if !entry.listed && player.is_listed() && removed.insert(uuid) {
             to_remove.push(player.tab_list_uuid());
@@ -114,6 +123,9 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
 
     if !to_add.is_empty() {
         batch_send_player_list_add(session, to_add);
+    }
+    for avatar in without_skin {
+        request_and_handle_skin_and_cape(session, avatar);
     }
     if !to_remove.is_empty() {
         batch_send_player_list_remove(session, to_remove);
@@ -187,6 +199,30 @@ mod tests {
             let player = session.entity_cache().read().get_player(&other).unwrap();
             assert_eq!(player.is_listed(), order[1]);
         }
+    }
+
+    #[tokio::test]
+    async fn who_is_seen_already_gets_a_skin_that_was_forgotten() {
+        use crate::entity::PlayerEntity;
+        use crate::skin::web::testing::answer_skin;
+
+        let session = GeyserSession::shared_for_test().await;
+        let textures = Textures::parse(&answer_skin("forgotten", [3, 2, 1, 255])).unwrap();
+        let [seen, listed] = [5, 6].map(|id| {
+            let player = PlayerEntity::new(id, Uuid::from_u128(id.into()), Some("Alex".into()), Some(Arc::new(textures.clone())));
+            let player = Arc::new(player);
+            session.entity_cache().read().add_player_entity(player.clone());
+            player
+        });
+        seen.send_player(&session);
+        for player in [&listed, &seen] {
+            let first = update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(player.uuid(), true));
+            assert!(matches!(&first[..], [PlayerListAction::Add(entries)] if entries[0].skin.skin_id.starts_with("geysermc:")));
+        }
+        let PlayerListAction::Add(entries) = session.wait_for_sent::<PlayerListPacket>().await.action else { panic!() };
+        assert_eq!((entries[0].uuid, &entries[0].skin.skin_data[..4]), (seen.uuid(), &[3, 2, 1, 255][..]));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(session.take_sent::<PlayerListPacket>().is_empty(), "nobody sees the other one");
     }
 
     #[tokio::test]

@@ -73,6 +73,12 @@ pub fn build_entry_from_cached_skin(session: &GeyserSession, avatar: &Avatar) ->
     build_entry(session, avatar, shown)
 }
 
+/// Whether [`build_entry_from_cached_skin`] shows the skin of the server, or there is none
+pub fn has_cached_skin(avatar: &Avatar) -> bool {
+    let data = GameProfileData::from_textures(avatar.textures.as_deref());
+    data.is_none_or(|data| provider::cached_skin(&data.skin_url).is_some())
+}
+
 fn build_entry(session: &GeyserSession, avatar: &Avatar, shown: SkinData) -> SharedEntry {
     player_list_utils::build_entry_manually(
         session,

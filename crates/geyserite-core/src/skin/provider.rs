@@ -99,9 +99,14 @@ where
     }
 }
 
-/// How many bytes of skins and of capes are remembered, which are more than 1000 skins. Java has no
-/// limit. A skin that is forgotten too early comes from the folder or from Mojang again. Players who
-/// are seen already keep theirs, as the client has it.
+/// How many bytes of skins and of capes are remembered, which are more than 1000 skins.
+///
+/// A decision that differs from Java, which only forgets them after an hour: 100 players have to fit into
+/// 64 MB, and on a large server the skins of an hour alone would be 16 to 24 MB. Together with the painted
+/// heads and the profiles all skins that are only remembered have 5 MB at most. What wasn't used the longest
+/// goes first. If it is needed again it comes from the image folder, or from Mojang if `cache-images` is 0.
+/// Until then a player who is listed again has a default skin for a moment. Who is seen already keeps the
+/// skin, as the client has it. What Bedrock players brought isn't limited by this, it stays until they leave.
 const MAX_SKINS: usize = 3 * 1024 * 1024;
 const MAX_CAPES: usize = 512 * 1024;
 
