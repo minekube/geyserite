@@ -74,14 +74,14 @@ services:
   # and removes it. Its world is new every time and its console is open to the runner over RCON.
   paper-live:
     image: itzg/minecraft-server:java25
-    container_name: geyserite-e2e-paper
+    container_name: "${GEYSERITE_LIVE_PAPER_NAME:-geyserite-e2e-paper}"
     profiles: [live]
     environment:
       EULA: "TRUE"
       TYPE: PAPER
       # Follows geyserite_protocol_java::MINECRAFT_VERSION
-      VERSION: "26.2"
-      PAPER_BUILD: "121"
+      VERSION: "26.4.1"
+      PAPER_BUILD: "90"
       MEMORY: 1200M
       ONLINE_MODE: "FALSE"
       ENFORCE_SECURE_PROFILE: "FALSE"
@@ -100,6 +100,8 @@ services:
       SIMULATION_DISTANCE: 4
       ACCEPTS_TRANSFERS: "TRUE"
       COPY_CONFIG_DEST: /data
+      # With them Paper would not import our bukkit.yml
+      SKIP_DOWNLOAD_DEFAULTS: "TRUE"
     ports:
       - "127.0.0.1:${GEYSERITE_LIVE_PAPER_PORT:-25580}:25565"
       - "127.0.0.1:${GEYSERITE_LIVE_RCON_PORT:-25581}:25575"
