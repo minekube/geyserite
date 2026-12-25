@@ -63,4 +63,19 @@ mod tests {
         let names: Vec<_> = tag.compounds("Items").map(|item| item.string("Name")).collect();
         assert_eq!(names, ["", "minecraft:diamond_sword", ""]);
     }
+
+    #[tokio::test]
+    async fn potions_keep_their_kind() {
+        let healing = compound([("potion", string("minecraft:healing"))]);
+        let potion = compound([
+            ("Slot", Value::Byte(0)),
+            ("id", string("minecraft:potion")),
+            ("count", Value::Int(1)),
+            ("components", compound([("minecraft:potion_contents", healing)])),
+        ]);
+        let java = map([("Items", Value::List(vec![potion]))]);
+        let tag = translate("oak_shelf", &[], Some(java)).await;
+        let healing = i32::from(crate::inventory::Potion::Healing.bedrock_id());
+        assert_eq!(tag.compounds("Items").next().unwrap().int("Damage"), healing);
+    }
 }
