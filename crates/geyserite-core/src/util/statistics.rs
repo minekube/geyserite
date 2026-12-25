@@ -95,6 +95,7 @@ pub enum CustomStatistic {
     InteractWithCraftingTable,
     OpenChest,
     SleepInBed,
+    SleepInStrawBed,
     OpenShulkerBox,
     OpenBarrel,
     InteractWithBlastFurnace,
@@ -187,6 +188,7 @@ impl CustomStatistic {
             Self::InteractWithCraftingTable => "stat.minecraft.interact_with_crafting_table",
             Self::OpenChest => "stat.minecraft.open_chest",
             Self::SleepInBed => "stat.minecraft.sleep_in_bed",
+            Self::SleepInStrawBed => "stat.minecraft.sleep_in_straw_bed",
             Self::OpenShulkerBox => "stat.minecraft.open_shulker_box",
             Self::OpenBarrel => "stat.minecraft.open_barrel",
             Self::InteractWithBlastFurnace => "stat.minecraft.interact_with_blast_furnace",
@@ -584,6 +586,14 @@ mod tests {
             CustomStatistic::WalkOneCm.translation_key(),
             "stat.minecraft.walk_one_cm"
         );
+    }
+
+    #[test]
+    fn custom_statistics_have_the_ids_of_java_26_4() {
+        assert_eq!(CustomStatistic::from_id(60), Some(CustomStatistic::SleepInBed));
+        assert_eq!(CustomStatistic::from_id(61), Some(CustomStatistic::SleepInStrawBed));
+        assert_eq!(CustomStatistic::from_id(77), Some(CustomStatistic::InteractWithSmithingTable));
+        assert_eq!(CustomStatistic::from_id(78), None);
     }
 
     #[test]

@@ -25,28 +25,23 @@ pub use geyserite_protocol_java::packets::{ClientboundBlockEventPacket, BlockPos
 
 /// Block IDs for block event interpretation (from MCProtocolLib)
 ///
-/// These are global block-state registry IDs and shift whenever new blocks are added to a
-/// Minecraft release - they are NOT tied to `ClientboundBlockEventPacket`'s wire shape (which
-/// hasn't changed), just kept in sync with whatever block-state ID space the connected client's
-/// protocol version uses. Renumbered for protocol 776 (26.2) - the copper chest and decorated
-/// pot ranges shifted up (new block states inserted earlier in the registry between 26.1 and
-/// 26.2); matches MCProtocolLib's `ClientboundBlockEventPacket` constants at commit `5b6f7a1c`
-/// on `upstream/GeyserMC/MCProtocolLib`'s unmerged `feature/26.2` branch.
+/// They change with every Java version that adds blocks, unlike the packet itself. The values are the
+/// constants of `ClientboundBlockEventPacket` for Java 26.4.1.
 mod block_ids {
-    pub const NOTE_BLOCK: i32 = 109;
-    pub const STICKY_PISTON: i32 = 128;
-    pub const PISTON: i32 = 138;
-    pub const MOB_SPAWNER: i32 = 198;
-    pub const CHEST: i32 = 201;
-    pub const ENDER_CHEST: i32 = 400;
-    pub const TRAPPED_CHEST: i32 = 470;
-    pub const END_GATEWAY: i32 = 667;
-    pub const SHULKER_BOX_LOWER: i32 = 677;
-    pub const SHULKER_BOX_HIGHER: i32 = 693;
-    pub const BELL: i32 = 848;
-    pub const COPPER_CHEST_LOWER: i32 = 1108;
-    pub const COPPER_CHEST_HIGHER: i32 = 1115;
-    pub const DECORATED_POT: i32 = 1183;
+    pub const NOTE_BLOCK: i32 = 118;
+    pub const STICKY_PISTON: i32 = 138;
+    pub const PISTON: i32 = 149;
+    pub const MOB_SPAWNER: i32 = 242;
+    pub const CHEST: i32 = 245;
+    pub const ENDER_CHEST: i32 = 455;
+    pub const TRAPPED_CHEST: i32 = 527;
+    pub const END_GATEWAY: i32 = 734;
+    pub const SHULKER_BOX_LOWER: i32 = 745;
+    pub const SHULKER_BOX_HIGHER: i32 = 761;
+    pub const BELL: i32 = 948;
+    pub const COPPER_CHEST_LOWER: i32 = 1222;
+    pub const COPPER_CHEST_HIGHER: i32 = 1229;
+    pub const DECORATED_POT: i32 = 1298;
 }
 
 /// Direction for pistons and bells
@@ -590,28 +585,15 @@ mod tests {
         assert_eq!(packet.block_id, block_ids::PISTON);
     }
 
-    /// New in protocol 776 (26.2): copper chest / decorated pot block-state ID ranges shifted
-    /// up from their 26.1 values (COPPER_CHEST_LOWER/HIGHER: 1081-1088 -> 1108-1115,
-    /// DECORATED_POT: 1155 -> 1183). Matches MCProtocolLib's
-    /// `ClientboundBlockEventPacket` constants at commit `5b6f7a1c`.
     #[test]
-    fn copper_chest_and_decorated_pot_ids_match_26_2() {
-        use block_ids::{COPPER_CHEST_HIGHER, COPPER_CHEST_LOWER, DECORATED_POT};
-
-        assert_eq!(COPPER_CHEST_LOWER, 1108);
-        assert_eq!(COPPER_CHEST_HIGHER, 1115);
-        assert_eq!(DECORATED_POT, 1183);
-
-        // The copper chest range recognized by the block-event chest-animation branch
-        // (`block_id == CHEST || ... || (block_id >= SHULKER_BOX_LOWER && ...) ||
-        // (block_id >= COPPER_CHEST_LOWER && block_id <= COPPER_CHEST_HIGHER)`) must cover
-        // both range endpoints, and must NOT accept the old (pre-26.2) 1081 lower bound.
-        let is_copper_chest =
-            |id: i32| id >= COPPER_CHEST_LOWER && id <= COPPER_CHEST_HIGHER;
-        assert!(is_copper_chest(COPPER_CHEST_LOWER));
-        assert!(is_copper_chest(COPPER_CHEST_HIGHER));
-        assert!(!is_copper_chest(1081), "stale 26.1 lower bound must not match");
-        assert!(!is_copper_chest(COPPER_CHEST_HIGHER + 1));
+    fn the_ids_are_those_of_java_26_4() {
+        use block_ids::*;
+        let ids = [
+            NOTE_BLOCK, STICKY_PISTON, PISTON, MOB_SPAWNER, CHEST, ENDER_CHEST, TRAPPED_CHEST,
+            END_GATEWAY, SHULKER_BOX_LOWER, SHULKER_BOX_HIGHER, BELL, COPPER_CHEST_LOWER,
+            COPPER_CHEST_HIGHER, DECORATED_POT,
+        ];
+        assert_eq!(ids, [118, 138, 149, 242, 245, 455, 527, 734, 745, 761, 948, 1222, 1229, 1298]);
     }
 
     #[test]
