@@ -14,8 +14,8 @@ and the shared
 
 The former protocol-898 goldens contained raw packet bytes, did not carry enough
 provenance, and do not match the current Bedrock protocol. They were removed
-from the active tree. Their manifest and non-executed migration tests live under
-`tests/quarantine/protocol-898/`; they must not be used as CI references.
+from the active tree. Their manifest is in `tests/quarantine/protocol-898/`; they
+must not be used as CI references.
 
 M0 metadata traces are useful for packet order, IDs, directions, sizes, timing,
 and bounded codec verdicts. They cannot prove byte-exact Java Geyser parity or
