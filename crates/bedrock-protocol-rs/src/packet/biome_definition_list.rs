@@ -226,7 +226,8 @@ pub struct IndexedBiomeDefinition {
 /// Ported from: org.cloudburstmc.protocol.bedrock.data.biome.BiomeDefinitionData.java
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BiomeDefinitionData {
-    pub id: Option<i16>,
+    /// Only custom biomes have one, from 30000 to 65534
+    pub id: Option<u16>,
     pub temperature: f32,
     pub downfall: f32,
     pub foliage_snow: f32,
@@ -638,7 +639,7 @@ fn write_definition_v844(
     definition: &BiomeDefinitionData,
     version: i32,
 ) -> Result<(), ProtocolError> {
-    buf.put_i16_le(definition.id.unwrap_or(-1));
+    buf.put_u16_le(definition.id.unwrap_or(u16::MAX));
     buf.put_f32_le(definition.temperature);
     buf.put_f32_le(definition.downfall);
     buf.put_f32_le(definition.foliage_snow);
@@ -1075,9 +1076,9 @@ fn read_definition_v844(
     buf: &mut Bytes,
     version: i32,
 ) -> Result<BiomeDefinitionData, ProtocolError> {
-    let raw_id = read_i16(buf)?;
+    let raw_id = read_u16(buf)?;
     Ok(BiomeDefinitionData {
-        id: (raw_id != -1).then_some(raw_id),
+        id: (raw_id != u16::MAX).then_some(raw_id),
         temperature: read_f32(buf)?,
         downfall: read_f32(buf)?,
         foliage_snow: read_f32(buf)?,
@@ -1465,13 +1466,6 @@ fn read_u8(buf: &mut Bytes) -> Result<u8, ProtocolError> {
         return Err(ProtocolError::BufferUnderflow);
     }
     Ok(buf.get_u8())
-}
-
-fn read_i16(buf: &mut Bytes) -> Result<i16, ProtocolError> {
-    if buf.remaining() < 2 {
-        return Err(ProtocolError::BufferUnderflow);
-    }
-    Ok(buf.get_i16_le())
 }
 
 fn read_u16(buf: &mut Bytes) -> Result<u16, ProtocolError> {

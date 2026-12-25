@@ -19,10 +19,9 @@ pub use bedrock::SessionSkinApplyEvent;
 pub use connection::{
     Cancellable, ConnectionEvent, ConnectionEventData, ConnectionRequestEvent,
 };
-#[allow(deprecated)]
 pub use lifecycle::{
     GeyserDefineCommandsEvent,
-    GeyserDefineCustomSkullsEvent, GeyserLoadResourcePacksEvent, GeyserPostInitializeEvent,
+    GeyserDefineCustomSkullsEvent, GeyserPostInitializeEvent,
     GeyserPostReloadEvent, GeyserPreInitializeEvent, GeyserPreReloadEvent,
     GeyserRegisterPermissionCheckersEvent,
     GeyserRegisterPermissionsEvent, GeyserShutdownEvent, SkullTextureType,
