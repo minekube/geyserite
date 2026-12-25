@@ -52,7 +52,7 @@ const MAX_CHOICES: usize = 20_000;
 /// here the memory of all players would be gone, and other players wait for the same thread. So
 /// everything that is looked at costs something, also if nothing comes of it, and once the budget is
 /// used up the rest is ignored until the server sends its recipes anew. A player who knows all recipes
-/// of vanilla uses about a tenth of it.
+/// of vanilla uses about a quarter of it, even if every recipe had nine ingredients.
 #[derive(Debug)]
 pub struct RecipeBudget {
     left: usize,
@@ -88,7 +88,7 @@ impl<'a> Choices<'a> {
 }
 
 impl RecipeBudget {
-    const ALL: usize = 32 * 1024 * 1024;
+    const ALL: usize = 16 * 1024 * 1024;
     /// How much of it one recipe of Java may use
     const FOR_ONE: usize = 4 * 1024 * 1024;
     /// For an item that a recipe offers, which takes about 100 ns
@@ -260,8 +260,10 @@ fn translate_choices(
                 display,
             );
             let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
+            // Everything that the item has is translated again for each potion
+            let size = display.written_len();
             for potion in Potion::VALUES {
-                if !choices.look_at(1) || !choices.budget.translate_item() {
+                if !choices.look_at(1) || !choices.budget.translate_item() || !choices.budget.spend(size) {
                     return None;
                 }
                 stack.set_potion_contents(potion.to_component());

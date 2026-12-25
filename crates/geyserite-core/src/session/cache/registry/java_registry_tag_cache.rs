@@ -14,10 +14,13 @@ use super::received::{Fingerprint, Received};
 use super::tag_cache::{TagCache, Tags};
 use super::RegistryDefaults;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
+use crate::level::bedrock_dimension::bedrock_nether_id;
 use crate::util::shared::Shared;
 
 /// All players of a server have the same registries and tags, and most servers have the same ones
-static REGISTRIES: LazyLock<Shared<Fingerprint, NetworkedRegistries>> = LazyLock::new(Shared::default);
+///
+/// The id of the nether for Bedrock belongs to them, because the dimensions have it and the config can change it.
+static REGISTRIES: LazyLock<Shared<(Fingerprint, i32), NetworkedRegistries>> = LazyLock::new(Shared::default);
 static TAGS: LazyLock<Shared<u64, TagCache>> = LazyLock::new(Shared::default);
 
 #[derive(Debug, Default)]
@@ -71,8 +74,8 @@ impl JavaRegistryTagCache {
             return;
         }
         let received = std::mem::take(&mut state.received);
-        let fingerprint = received.fingerprint();
-        let networked = REGISTRIES.get(&fingerprint).unwrap_or_else(|| REGISTRIES.insert(fingerprint, read(&received)));
+        let key = (received.fingerprint(), bedrock_nether_id());
+        let networked = REGISTRIES.get(&key).unwrap_or_else(|| REGISTRIES.insert(key, read(&received)));
         state.registries = state.registries.with_networked(networked);
     }
 
@@ -303,6 +306,25 @@ mod tests {
         assert_eq!(same.get().raw_tag(&ItemTag::PLANKS), [8, 9]);
         assert_eq!(sound(&same).as_deref(), Some("own:one"));
         assert_eq!(other.get().raw_tag(&ItemTag::PLANKS), [9]);
+    }
+
+    /// The config can be loaded again with another workaround for the roof of the nether
+    #[test]
+    fn registries_with_another_nether_are_not_the_same() {
+        let nether = [("minecraft:the_nether", None)];
+        let entries = || nether.iter().map(|(id, data)| entry(id, data.clone())).collect();
+        let mut received = Received::default();
+        received.add(JavaRegistries::DIMENSION_TYPE.name.to_string(), entries());
+        // Of a player who joined before
+        let key = (received.fingerprint(), bedrock_nether_id() + 1);
+        let earlier = REGISTRIES.insert(key, Arc::default());
+
+        let cache = JavaRegistryTagCache::default();
+        cache.load_registry_data(JavaRegistries::DIMENSION_TYPE.name.to_string(), entries());
+        cache.freeze();
+        assert!(!Arc::ptr_eq(cache.get().networked(), &earlier));
+        let nether = cache.get().registry(JavaRegistries::DIMENSION_TYPE).get(0).unwrap().bedrock_id;
+        assert_eq!(nether, bedrock_nether_id());
     }
 
     #[test]

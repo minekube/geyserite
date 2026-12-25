@@ -20,6 +20,7 @@ use parking_lot::{Mutex, RwLock};
 
 use super::recipe::{bedrock_recipe_id, FurnaceRecipeType, GeyserSmithingRecipe, GeyserStonecutterData, RecipeData};
 use super::recipe_util::RecipeBudget;
+use super::SlotDisplay;
 use crate::util::shared::Shared;
 
 /// How many recipes are kept that were learned from their result. The server makes one for every item
@@ -68,9 +69,11 @@ impl StoredRecipe {
         }
     }
 
-    /// How many bytes are kept for it
+    /// About how many bytes are kept for it
     pub fn size(&self) -> usize {
-        self.display.len()
+        // An empty slot is one byte for the server, but not here
+        let exact = self.exact.as_ref().map_or(0, |_| self.display.len() * size_of::<SlotDisplay>());
+        self.display.len() + exact
     }
 
     fn display(&self) -> Option<RecipeDisplayData> {
@@ -403,7 +406,7 @@ mod tests {
     use geyserite_protocol_java::data::ItemStackTemplate;
 
     use super::*;
-    use crate::inventory::recipe::{GeyserShapelessRecipe, SlotDisplay};
+    use crate::inventory::recipe::GeyserShapelessRecipe;
 
     fn shapeless(item: i32) -> RecipeDisplayData {
         RecipeDisplayData::Shapeless {

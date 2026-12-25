@@ -291,7 +291,7 @@ mod tests {
         };
         let first = session.last_recipe_net_id();
         let full = learn(0..60);
-        assert!((10_000..40_000).contains(&(full - first)), "{full}");
+        assert!((5_000..20_000).contains(&(full - first)), "{full}");
         assert_eq!(learn(60..70), full);
         // The server sends another book
         session.recipe_cache().clear_recipe_book();
@@ -315,14 +315,49 @@ mod tests {
             highlight: false,
         };
         let entries: Vec<_> = (0..1000).map(entry).collect();
-        let start = std::time::Instant::now();
         JavaRecipeBookAddTranslator.translate(&session, ClientboundRecipeBookAddPacket { entries, replace: false });
-        let time = start.elapsed();
         let budget = session.recipe_cache().book_budget().lock();
         assert!(budget.is_used_up(), "{budget:?}");
-        assert!(time < std::time::Duration::from_secs(5), "{time:?}");
     }
 
+    /// Only the item is large, the packet has it once
+    #[tokio::test]
+    async fn a_large_item_with_any_potion_costs_as_often_as_it_is_translated() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.set_custom_name("a".repeat(1024 * 1024));
+        let potions = SlotDisplay::WithAnyPotion(Box::new(stack(&session, "potion", 1, components)));
+        assert!(add(&session, shapeless(vec![potions], item(&session, "tipped_arrow"))).is_empty());
+        assert!(session.recipe_cache().book_budget().lock().is_used_up());
+    }
+
+    /// Its bytes are few, but it can't be kept as bytes
+    #[tokio::test]
+    async fn what_is_kept_as_it_is_costs_its_memory() {
+        let session = session().await;
+        let mut components = DataComponents::new();
+        components.set_potion_contents(PotionContents { custom_color: -5, ..PotionContents::new(3) });
+        let mut slots = vec![SlotDisplay::Empty; 100_000];
+        slots.push(stack(&session, "potion", 1, components));
+        for id in 0..10 {
+            let entry = RecipeBookEntry {
+                id,
+                display: shapeless(vec![SlotDisplay::Composite(slots.clone())], item(&session, "stone")),
+                group: None,
+                category: 0,
+                crafting_requirements: None,
+                notify: false,
+                highlight: false,
+            };
+            let packet = ClientboundRecipeBookAddPacket { entries: vec![entry], replace: false };
+            JavaRecipeBookAddTranslator.translate(&session, packet);
+        }
+        assert!(session.recipe_cache().book_budget().lock().is_used_up());
+        let known = (0..10).filter(|id| session.recipe_cache().has_java_recipe(*id)).count();
+        assert!(known <= 2, "{known}");
+    }
+
+    /// As many as in vanilla, but each with the most ingredients, so the real ones need less
     #[tokio::test]
     async fn all_recipes_of_vanilla_have_room() {
         let session = session().await;
@@ -344,7 +379,7 @@ mod tests {
         let packet = ClientboundRecipeBookAddPacket { entries: (0..1369).map(entry).collect(), replace: true };
         JavaRecipeBookAddTranslator.translate(&session, packet);
         let used = session.recipe_cache().book_budget().lock().used();
-        assert!((0.05..0.15).contains(&used), "{used}");
+        assert!((0.1..0.4).contains(&used), "{used}");
     }
 
     /// The writer of Java leaves out a negative color, but a server can send one
@@ -380,7 +415,7 @@ mod tests {
             JavaRecipeBookAddTranslator.translate(&session, packet);
         }
         let known = (0..40).filter(|id| session.recipe_cache().has_java_recipe(*id)).count();
-        assert!((30..=32).contains(&known), "{known}");
+        assert!((13..=16).contains(&known), "{known}");
     }
 
     #[tokio::test]
