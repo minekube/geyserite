@@ -3,9 +3,11 @@
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+
+use crate::auth::saved_auth_chains::SavedAuthChains;
 
 use crate::config::GeyserConfig;
 use crate::util::floodgate::FloodgateCipher;
@@ -70,11 +72,10 @@ pub struct Geyser {
     connection_handler_task: RwLock<Option<JoinHandle<()>>>,
     /// Updates the scoreboards that change too often to do it right away (set after start)
     scoreboard_updater: RwLock<Option<ScoreboardUpdater>>,
-    /// Saved authentication chains for users in saved_user_logins config.
-    /// Maps Bedrock username -> JSON-serialized auth chain.
-    ///
-    /// Based on Java's GeyserImpl.savedRefreshTokens
-    saved_auth_chains: RwLock<HashMap<String, String>>,
+    /// The Microsoft logins of players in the config, if players need one at all
+    saved_auth_chains: RwLock<Option<SavedAuthChains>>,
+    shutting_down: AtomicBool,
+    reloading: AtomicBool,
     /// Pending Microsoft authentication tasks.
     /// Caches auth tasks by XUID so users can disconnect and reconnect
     /// while their authentication is pending.
@@ -96,7 +97,7 @@ impl Geyser {
 
             // Create pending auth cache with configured timeout
             let auth_timeout = config.pending_authentication_timeout;
-            let pending_auth = PendingMicrosoftAuthentication::new_with_privacy_policy(auth_timeout, privacy_policy.clone());
+            let pending_auth = PendingMicrosoftAuthentication::new(auth_timeout);
 
             let extension_manager =
                 Arc::new(RwLock::new(GeyserExtensionManager::with_default_directory()));
@@ -134,7 +135,9 @@ impl Geyser {
                 accept_task: RwLock::new(None),
                 connection_handler_task: RwLock::new(None),
                 scoreboard_updater: RwLock::new(None),
-                saved_auth_chains: RwLock::new(HashMap::new()),
+                saved_auth_chains: RwLock::new(None),
+                shutting_down: AtomicBool::new(false),
+                reloading: AtomicBool::new(false),
                 pending_microsoft_authentication: Arc::new(pending_auth),
             }
         })
@@ -263,13 +266,18 @@ impl Geyser {
             self.skin_uploader.get_or_init(FloodgateSkinUploader::start);
         }
 
+        if config.remote.auth_type == geyserite_api::AuthType::Online {
+            // Not done before, so that nothing is written for servers that don't need it
+            *self.saved_auth_chains.write() = Some(SavedAuthChains::load(self.config_folder(), &config.saved_user_logins));
+        }
+
         // Spawn the accept loop task
         let accept_task = tokio::spawn(async move {
             server.accept_loop().await;
         });
 
         // Spawn the connection handler task
-        let mut handler = ConnectionHandler::new_with_privacy_policy(connection_rx, self.privacy_policy.clone());
+        let mut handler = ConnectionHandler::new(connection_rx, self.privacy_policy.clone());
         let handler_task = tokio::spawn(async move {
             handler.run().await;
         });
@@ -300,11 +308,10 @@ impl Geyser {
         }
 
         info!("Shutting down Geyserite...");
+        self.shutting_down.store(true, Ordering::Release);
 
         // Disconnect all sessions
-        self.session_manager
-            .disconnect_all("Server shutting down")
-            .await;
+        self.session_manager.disconnect_all("geyser.core.shutdown.kick.message");
 
         if let Some(updater) = self.scoreboard_updater.write().take() {
             updater.shutdown();
@@ -331,6 +338,7 @@ impl Geyser {
         self.extension_manager.write().disable_extensions();
 
         *self.started.write() = false;
+        self.shutting_down.store(false, Ordering::Release);
         info!("Geyserite shutdown complete");
         Ok(())
     }
@@ -370,6 +378,11 @@ impl Geyser {
         self.skin_uploader.get()
     }
 
+    /// The config, or the default one without an instance, as in tests
+    pub fn current_config() -> GeyserConfig {
+        Self::try_instance().map_or_else(GeyserConfig::default, Self::config)
+    }
+
     /// Get the current configuration
     pub fn config(&self) -> GeyserConfig {
         self.config.read().clone()
@@ -395,48 +408,27 @@ impl Geyser {
         *self.started.read()
     }
 
-    /// Get the saved authentication chain for a user, if any.
-    ///
-    /// Returns the JSON-serialized auth chain for users in the saved_user_logins
-    /// config who have previously authenticated.
-    ///
-    /// Based on Java's GeyserImpl.authChainFor()
+    /// Whether nobody can join anymore
+    pub fn is_shutting_down(&self) -> bool {
+        self.shutting_down.load(Ordering::Acquire)
+    }
+
+    pub fn is_reloading(&self) -> bool {
+        self.reloading.load(Ordering::Acquire)
+    }
+
+    /// The Microsoft login of a player that was kept, as JSON
     pub fn auth_chain_for(&self, bedrock_username: &str) -> Option<String> {
-        self.saved_auth_chains.read().get(bedrock_username).cloned()
+        self.saved_auth_chains.read().as_ref()?.get(bedrock_username)
     }
 
-    /// Save an authentication chain for a user.
-    ///
-    /// This stores the auth chain in memory (and could persist to disk).
-    /// Only called for users in the saved_user_logins config.
-    ///
-    /// Based on Java's GeyserImpl.saveAuthChain()
-    pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain_json: String) {
-        // Only save for users in the config
-        let config = self.config.read();
-        if config
-            .saved_user_logins
-            .contains(&bedrock_username.to_string())
-        {
-            drop(config); // Release read lock before acquiring write
-            self.saved_auth_chains
-                .write()
-                .insert(bedrock_username.to_string(), auth_chain_json);
-            tracing::debug!("Saved auth chain for {}", self.privacy_policy.detail(bedrock_username));
+    /// Keeps the Microsoft login of a player, if the config has them in `saved-user-logins`
+    pub fn save_auth_chain(&self, bedrock_username: &str, auth_chain: String) {
+        if !self.config.read().saved_user_logins.iter().any(|name| name == bedrock_username) {
+            return;
         }
-    }
-
-    /// Remove a saved authentication chain for a user.
-    ///
-    /// Called when the saved auth chain becomes invalid (e.g., on refresh token failure).
-    pub fn remove_auth_chain(&self, bedrock_username: &str) {
-        if self
-            .saved_auth_chains
-            .write()
-            .remove(bedrock_username)
-            .is_some()
-        {
-            tracing::debug!("Removed saved auth chain for {}", self.privacy_policy.detail(bedrock_username));
+        if let Some(chains) = self.saved_auth_chains.read().as_ref() {
+            chains.insert(bedrock_username, auth_chain);
         }
     }
 
@@ -463,6 +455,7 @@ impl Geyser {
     /// have the bootstrap pattern.
     pub fn reload_geyser(&self) {
         info!("Reloading Geyser configuration...");
+        self.reloading.store(true, Ordering::Release);
 
         // Fire pre-reload event with the real standalone extension manager.
         let extension_manager_any: Arc<dyn std::any::Any + Send + Sync> =
@@ -483,6 +476,7 @@ impl Geyser {
         let mut post_event =
             crate::event::GeyserPostReloadEvent::new(extension_manager_any, event_bus_any);
         self.event_bus.fire(&mut post_event);
+        self.reloading.store(false, Ordering::Release);
 
         info!("Geyser configuration reloaded");
     }

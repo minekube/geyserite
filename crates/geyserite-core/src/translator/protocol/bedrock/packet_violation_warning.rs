@@ -7,7 +7,6 @@
 //! These indicate protocol issues that developers need to know about.
 
 use bedrock_protocol_rs::packet::PacketViolationWarningPacket;
-use geyserite_api::GeyserConnection;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

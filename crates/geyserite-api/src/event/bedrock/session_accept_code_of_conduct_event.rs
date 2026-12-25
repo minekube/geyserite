@@ -5,6 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
+use crate::Event;
 
 /// Fired when a player accepts a code of conduct sent by the Java server
 ///
@@ -75,6 +76,8 @@ impl SessionAcceptCodeOfConductEvent {
         self.connection_event.connection()
     }
 }
+
+impl Event for SessionAcceptCodeOfConductEvent {}
 
 #[cfg(test)]
 mod tests {

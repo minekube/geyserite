@@ -61,7 +61,7 @@ pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
 
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
-fn parse_component(message: &str) -> serde_json::Value {
+pub(crate) fn parse_component(message: &str) -> serde_json::Value {
     let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
     parsed.unwrap_or_else(|| message.into())
 }

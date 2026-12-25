@@ -96,7 +96,6 @@ pub mod open_sign_editor;
 pub mod cooldown;
 pub mod custom_payload;
 pub mod finish_configuration;
-pub mod login_finished;
 pub mod recipe_book_add;
 pub mod recipe_book_remove;
 pub mod select_advancements_tab;
@@ -244,16 +243,11 @@ pub use finish_configuration::{
 pub use start_configuration::{
     ClientboundStartConfigurationPacket, JavaStartConfigurationTranslator,
 };
-pub use login_finished::{
-    ClientboundLoginFinishedPacket, GameProfile, JavaLoginFinishedTranslator,
-};
 pub use recipe_book_add::{
     ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator, RecipeDisplay, RecipeEntry,
 };
 pub use recipe_book_remove::{ClientboundRecipeBookRemovePacket, JavaRecipeBookRemoveTranslator};
-pub use select_known_packs::{
-    ClientboundSelectKnownPacksPacket, JavaSelectKnownPacksTranslator, KnownPack,
-};
+pub use select_known_packs::JavaSelectKnownPacksTranslator;
 pub use commands::JavaCommandsTranslator;
 // Re-export types from geyserite-protocol-java for convenience
 pub use geyserite_protocol_java::data::{CommandNode, CommandParser, CommandProperties};

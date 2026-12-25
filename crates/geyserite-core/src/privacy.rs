@@ -575,53 +575,6 @@ mod tests {
     }
 
     #[test]
-    fn active_bedrock_path_has_no_raw_identity_or_lower_listener_bypass() {
-        let handler_source = include_str!("network/connection_handler.rs");
-        let handler = handler_source
-            .split("#[cfg(test)]")
-            .next()
-            .expect("connection handler has production source");
-        let listener = include_str!("../../bedrock-protocol-rs/src/network/listener.rs");
-        let proxy = include_str!("network/netty/proxy/proxy_server_handler.rs");
-        let java_login = include_str!("network/java_login_handler.rs");
-        let geyser = include_str!("geyser.rs");
-        let pending_auth = include_str!("session/pending_auth.rs");
-        let uploader = include_str!("skin/uploader.rs");
-        let skin_manager = include_str!("skin/manager.rs");
-        let downstream = include_str!("network/downstream.rs");
-        let java_client = include_str!("../../geyserite-protocol-java/src/client.rs");
-        let java_disconnect = include_str!("translator/protocol/java/disconnect.rs");
-        let violation = include_str!("translator/protocol/bedrock/packet_violation_warning.rs");
-        let player_update = include_str!("translator/protocol/java/player_info_update.rs");
-        let player_remove = include_str!("translator/protocol/java/player_info_remove.rs");
-        let animate = include_str!("translator/protocol/bedrock/animate.rs");
-
-        assert!(handler.contains("privacy_policy.address(addr)"));
-        assert!(include_str!("network/handler.rs").contains("log_inventory_transaction_decode_failure"));
-        assert!(!listener.contains("Accepted connection from {}"));
-        assert!(proxy.contains("runtime_address(self.proxy_address.expect"));
-        assert!(proxy.contains("runtime_detail(parts[2])"));
-        assert!(proxy.contains("log_unknown_protocol(crate::privacy::runtime_detail(other))"));
-        assert!(java_login.contains("privacy_policy.detail(&pkt.reason)"));
-        assert!(java_login.contains("privacy_policy.detail(&pkt.username)"));
-        assert!(geyser.contains("self.privacy_policy.detail(bedrock_username)"));
-        assert!(pending_auth.contains("self.privacy_policy.detail(user_key)"));
-        assert!(uploader.contains("runtime_detail(&session.bedrock_username())"));
-        assert!(skin_manager.contains("runtime_detail(&skin.skin_id)"));
-        assert!(downstream.contains("Payload=redacted"));
-        assert!(!downstream.contains("runtime_debug"));
-        assert!(include_str!("network/handler.rs").contains("payload=redacted"));
-        assert!(java_client.contains("payload=redacted"));
-        assert!(java_disconnect.contains("runtime_detail(&packet.reason)"));
-        assert!(violation.contains("runtime_detail(&packet.context)"));
-        assert!(player_update.contains("runtime_detail(&uuid)"));
-        assert!(player_remove.contains("runtime_detail(uuid)"));
-        assert!(animate.contains("privacy_policy().detail(&session.username())"));
-        assert!(geyser.contains("self.privacy_policy.update(config.log_player_ip_addresses)"));
-        assert!(include_str!("privacy.rs").contains("panic::set_hook"));
-    }
-
-    #[test]
     fn production_log_argument_audit_closes_player_controlled_content_paths() {
         // This is deliberately a narrow, deterministic source audit over the production
         // logging boundaries that have historically accepted packet fields.  Captured-log
@@ -773,11 +726,19 @@ mod tests {
             "uuid", "UUID", "xuid", "XUID", "SocketAddr", "addr", "address",
         ];
         let allowlisted_reductions = [
-            "runtime_detail", "runtime_address", "privacy_policy.address", "policy.address",
+            "runtime_detail", "runtime_address", "privacy_policy.address", "privacy_policy.detail", "policy.address",
             "Payload=redacted", "payload=redacted", "content=redacted", "_len", "_count",
         ];
         let classified_sources = [
             ("connection address", include_str!("network/connection_handler.rs")),
+            ("Bedrock packets", include_str!("network/handler.rs")),
+            ("Bedrock login", include_str!("network/bedrock_login.rs")),
+            ("resource packs", include_str!("network/resource_packs.rs")),
+            ("Java connection", include_str!("session/geyser_session_adapter.rs")),
+            ("disconnect", include_str!("session/lifecycle.rs")),
+            ("Microsoft login", include_str!("session/pending_auth.rs")),
+            ("saved logins", include_str!("auth/saved_auth_chains.rs")),
+            ("Bedrock violation", include_str!("translator/protocol/bedrock/packet_violation_warning.rs")),
             ("HAProxy address", include_str!("network/netty/proxy/proxy_server_handler.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),

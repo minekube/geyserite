@@ -6,7 +6,6 @@
 //! Handles code of conduct display from Java servers (1.21.5+).
 //! Shows the server's rules/guidelines to players.
 
-use geyserite_api::GeyserConnection;
 use crate::session::cache::{FormResponse, FormValue};
 use crate::session::{CustomFormElement, GeyserSession};
 use crate::translator::PacketTranslator;

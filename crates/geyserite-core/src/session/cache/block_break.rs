@@ -26,7 +26,6 @@ use bedrock_protocol_rs::packet::{
     level_events, LevelEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
-use geyserite_api::GeyserConnection;
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction as JavaDirection, Hand, PlayerActionStatus,

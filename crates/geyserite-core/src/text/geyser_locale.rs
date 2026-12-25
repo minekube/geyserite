@@ -204,21 +204,30 @@ impl GeyserLocale {
         };
 
         // Replace & with § for color codes
-        let mut message = format_string.replace('&', "\u{00a7}");
+        Self::format(&format_string.replace('&', "\u{00a7}"), args)
+    }
 
-        // Replace format arguments ({0}, {1}, etc.)
-        if !args.is_empty() {
-            // Escape single quotes for MessageFormat-style formatting
-            message = message.replace('\'', "''");
-
-            // Replace {0}, {1}, etc. format arguments
-            for (i, arg) in args.iter().enumerate() {
-                let format_arg = format!("{{{}}}", i);
-                message = message.replace(&format_arg, arg);
+    /// Fills in the arguments. What looks like `{0}` in an argument stays as it is.
+    fn format(message: &str, args: &[&str]) -> String {
+        let mut formatted = String::with_capacity(message.len());
+        let mut rest = message;
+        while let Some((before, after)) = rest.split_once('{') {
+            formatted += before;
+            let argument = after.split_once('}').and_then(|(index, after)| {
+                index.parse::<usize>().ok().and_then(|index| args.get(index)).map(|argument| (argument, after))
+            });
+            match argument {
+                Some((argument, after)) => {
+                    formatted += argument;
+                    rest = after;
+                }
+                None => {
+                    formatted.push('{');
+                    rest = after;
+                }
             }
         }
-
-        message
+        formatted + rest
     }
 
     /// Parse a .properties file content
@@ -354,12 +363,6 @@ impl GeyserLocale {
         LOCALE_MAPPINGS.read().unwrap().contains_key(&locale)
     }
 
-    /// Clear all loaded locales (useful for tests)
-    pub fn clear() {
-        LOCALE_MAPPINGS.write().unwrap().clear();
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-    }
-
     /// Get the number of loaded locales
     pub fn loaded_count() -> usize {
         LOCALE_MAPPINGS.read().unwrap().len()
@@ -412,8 +415,6 @@ geyser.test.unicode=Hello \u0057orld
     #[test]
     #[serial]
     fn test_locale_string_formatting() {
-        GeyserLocale::clear();
-
         // Manually insert test translations
         {
             let mut mappings = LOCALE_MAPPINGS.write().unwrap();
@@ -430,10 +431,9 @@ geyser.test.unicode=Hello \u0057orld
                 "geyser.test.color".to_string(),
                 "&cRed &aGreen &bBlue".to_string(),
             );
-            mappings.insert("en_US".to_string(), en_us);
+            // Other tests need the rest of it
+            mappings.entry("en_US".to_string()).or_default().extend(en_us);
         }
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-
         assert_eq!(
             GeyserLocale::get_player_locale_string("geyser.test.simple", "en_US", &[]),
             "Simple message"
@@ -452,22 +452,19 @@ geyser.test.unicode=Hello \u0057orld
     #[test]
     #[serial]
     fn test_locale_fallback() {
-        GeyserLocale::clear();
-
         // Set up en_US with all translations
         {
             let mut mappings = LOCALE_MAPPINGS.write().unwrap();
             let mut en_us = HashMap::new();
             en_us.insert("key.both".to_string(), "English Both".to_string());
             en_us.insert("key.en_only".to_string(), "English Only".to_string());
-            mappings.insert("en_US".to_string(), en_us);
+            // Other tests need the rest of it
+            mappings.entry("en_US".to_string()).or_default().extend(en_us);
 
             let mut fr_fr = HashMap::new();
             fr_fr.insert("key.both".to_string(), "French Both".to_string());
-            mappings.insert("fr_FR".to_string(), fr_fr);
+            mappings.entry("fr_FR".to_string()).or_default().extend(fr_fr);
         }
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-
         // fr_FR has its own translation
         assert_eq!(
             GeyserLocale::get_player_locale_string("key.both", "fr_FR", &[]),

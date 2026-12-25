@@ -1,0 +1,586 @@
+//! The life of the connection to the Java server
+//!
+//! Ported from: org/geysermc/geyser/session/GeyserSessionAdapter.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/ClientListener.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
+
+use std::future::Future;
+use std::io;
+use std::net::SocketAddr;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+
+use geyserite_api::{AuthType, RemoteServer};
+use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
+use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
+use geyserite_protocol_java::ProtocolState;
+use serde_json::{json, Value};
+
+use super::GeyserSession;
+use crate::downstream_lifecycle_diagnostic::{
+    record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
+};
+use crate::geyser::Geyser;
+use crate::network::downstream::{proxy_protocol_header, DownstreamReader, DownstreamSession, ReadError};
+use crate::network::java_config_handler::JavaConfigHandler;
+use crate::network::java_handler::JavaPacketHandler;
+use crate::network::java_login_handler::JavaLoginHandler;
+use crate::privacy::runtime_detail;
+use crate::text::GeyserLocale;
+use crate::translator::text::convert_message;
+use crate::util::floodgate;
+
+const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
+
+/// What went wrong with the connection
+#[derive(Debug)]
+pub enum DisconnectCause {
+    /// The server wants to ask Mojang about a player who has no Java account here
+    UnexpectedEncryption,
+    /// Nobody answered
+    Connect(String),
+    Other(String),
+}
+
+/// Connects the session to its server and stays until one of them leaves
+pub async fn run(session: Arc<GeyserSession>, transferring: bool) {
+    watch(session.clone(), run_connection(session, transferring)).await;
+}
+
+/// Ends the session if handling its connection panics. Otherwise the player would stay on the
+/// server, with nobody to answer it.
+async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()> + Send + 'static) {
+    if tokio::spawn(connection).await.is_err_and(|error| error.is_panic()) {
+        session.disconnect_with(&generic_reason(&"An internal error occurred"));
+    }
+}
+
+async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
+    let server = session.remote_server();
+    let (downstream, reader) = match connect(&session, &server).await {
+        Ok(connection) => connection,
+        Err(error) => {
+            record(Lifecycle::TcpConnectFailed);
+            let reason = generic_reason(&error);
+            let cause = match error.kind() {
+                io::ErrorKind::ConnectionRefused | io::ErrorKind::TimedOut | io::ErrorKind::NetworkUnreachable => {
+                    DisconnectCause::Connect(error.to_string())
+                }
+                _ => DisconnectCause::Other(error.to_string()),
+            };
+            if !session.is_closed() {
+                disconnected(&session, &reason, Some(cause));
+            }
+            return;
+        }
+    };
+    record(Lifecycle::TcpConnected);
+    session.set_downstream(downstream.clone());
+    // The player may have left while the server took its time to answer
+    if session.is_disconnecting() {
+        downstream.close();
+        return;
+    }
+
+    let Some(profile) = session.java_profile() else { return };
+    let hostname = match handshake_hostname(&session, &server) {
+        Ok(hostname) => hostname,
+        Err(error) => {
+            const MESSAGE: &str = "geyser.auth.floodgate.encrypt_fail";
+            tracing::error!("{} {error}", GeyserLocale::get_locale_string_log(MESSAGE));
+            session.disconnect(&session.translate(MESSAGE));
+            return;
+        }
+    };
+    let intent = if transferring { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+    send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
+    downstream.set_state_sync(ProtocolState::Login);
+    send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
+
+    connected(&session, &server, &profile.name);
+    receive(&session, &downstream, reader).await;
+    record(Lifecycle::DownstreamClosed);
+}
+
+fn send<P: geyserite_protocol_java::registry::MinecraftPacket + 'static>(
+    downstream: &DownstreamSession,
+    packet: &P,
+    queued: Lifecycle,
+) {
+    // Fails only if the connection is gone, which reading notices as well
+    record(if downstream.send(packet).is_ok() { queued } else { Lifecycle::DownstreamSendFailed });
+}
+
+async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
+    let address = resolve(server).await?;
+    let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
+    let preamble = haproxy.then(|| proxy_protocol_header(session.address(), address));
+    #[allow(unused_mut)]
+    let (mut downstream, reader) = DownstreamSession::connect(address, preamble).await?;
+    #[cfg(feature = "packet-capture")]
+    if let Some(session) = session.get_arc() {
+        downstream.capture_for(Arc::downgrade(&session));
+    }
+    Ok((downstream, reader))
+}
+
+/// Java prefers IPv4 if a name has addresses of both kinds
+async fn resolve(server: &RemoteServer) -> io::Result<SocketAddr> {
+    let addresses: Vec<_> = tokio::net::lookup_host((server.address.as_str(), server.port)).await?.collect();
+    addresses
+        .iter()
+        .find(|address| address.is_ipv4())
+        .or(addresses.first())
+        .copied()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the server name has no address"))
+}
+
+/// The name of the server the player joins. Floodgate gets who they are with it.
+///
+/// Ported from: `GeyserSessionAdapter.packetSending`
+fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow::Result<String> {
+    let client_data = session.client_data();
+    let forward = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.forward_hostname);
+    let hostname = match &client_data {
+        Some(client_data) if forward => join_address(&client_data.server_address).to_owned(),
+        _ => server.address.clone(),
+    };
+    if server.auth_type != AuthType::Floodgate {
+        // A null character would let the player pretend to be somebody else
+        floodgate::validate_java_handshake_hostname(&hostname)?;
+        return Ok(hostname);
+    }
+    let cipher = Geyser::try_instance()
+        .and_then(Geyser::floodgate_cipher)
+        .ok_or_else(|| anyhow::anyhow!("there is no Floodgate key"))?;
+    let client_data = client_data.ok_or_else(|| anyhow::anyhow!("the player didn't tell about their device"))?;
+    let subscriber = Geyser::try_instance().and_then(Geyser::skin_uploader).and_then(|uploader| uploader.subscriber());
+    let suffix = |subscriber| {
+        cipher.hostname_suffix(
+            &hostname,
+            &client_data.game_version,
+            &session.bedrock_username(),
+            &session.xuid().unwrap_or_default(),
+            client_data.device_os as i32,
+            &client_data.language_code,
+            client_data.ui_profile as i32,
+            client_data.current_input_mode as i32,
+            session.address().ip(),
+            subscriber,
+        )
+    };
+    // Without the subscriber we send the skins to the server ourselves, so a name that would get
+    // too long can do without it
+    let hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str()))).or_else(|_| suffix(None))?;
+    floodgate::validate_floodgate_java_handshake_hostname(&hostname)?;
+    Ok(hostname)
+}
+
+/// The address the player entered, without the port
+///
+/// Ported from: `GeyserSession.joinAddress`
+fn join_address(server_address: &str) -> &str {
+    server_address.rsplit_once(':').map_or(server_address, |(host, _)| host)
+}
+
+/// Ported from: `GeyserSessionAdapter.connected`
+fn connected(session: &GeyserSession, server: &RemoteServer, name: &str) {
+    session.set_logging_in(false);
+    session.set_logged_in(true);
+    let bedrock_name = runtime_detail(&session.bedrock_username()).to_string();
+    let args = [&bedrock_name, &runtime_detail(name).to_string(), &runtime_detail(&server.address).to_string()];
+    tracing::info!(
+        "{}",
+        GeyserLocale::get_locale_string_log_args("geyser.network.remote.connect", &args.map(String::as_str))
+    );
+    if let Some(profile) = session.java_profile() {
+        session.set_uuid(profile.id);
+        session.set_username(profile.name.clone());
+        session.player_entity().base().set_uuid(profile.id);
+    }
+}
+
+/// Ported from: `GeyserSessionAdapter.disconnected`
+pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<DisconnectCause>) {
+    session.set_logging_in(false);
+    let server = session.remote_server();
+    let locale = session.locale();
+
+    let better_message = match cause {
+        Some(DisconnectCause::UnexpectedEncryption) if server.auth_type != AuthType::Floodgate => {
+            // They may be looking for Floodgate
+            tracing::warn!(
+                "{}",
+                GeyserLocale::get_locale_string_log_args(
+                    "geyser.network.remote.floodgate_explanation_standalone",
+                    &[FLOODGATE_DOWNLOAD_LOCATION]
+                )
+            );
+            Some("geyser.network.remote.authentication_type_mismatch")
+        }
+        Some(DisconnectCause::UnexpectedEncryption) => {
+            tracing::warn!("{}", GeyserLocale::get_locale_string_log("geyser.network.remote.floodgate_login_error_standalone"));
+            Some("geyser.network.remote.floodgate_login_error")
+        }
+        Some(DisconnectCause::Connect(_)) => Some("geyser.network.remote.server_offline"),
+        _ => None,
+    }
+    .map(|key| session.translate(key));
+
+    let message = better_message.clone().unwrap_or_else(|| convert_message(&reason.to_string(), &locale));
+    let args = [
+        runtime_detail(&session.bedrock_username()).to_string(),
+        runtime_detail(&server.address).to_string(),
+        runtime_detail(&message).to_string(),
+    ];
+    tracing::info!(
+        "{}",
+        GeyserLocale::get_locale_string_log_args("geyser.network.remote.disconnect", &args.each_ref().map(String::as_str))
+    );
+    if let Some(DisconnectCause::Connect(error) | DisconnectCause::Other(error)) = &cause {
+        tracing::error!("{}", runtime_detail(error));
+    }
+
+    // Not logged in means that the session ended already and left the server because of it
+    if (!session.is_closed() && session.is_logged_in()) || cause.is_some() {
+        match better_message {
+            Some(message) => session.disconnect(&message),
+            None => session.disconnect_with(reason),
+        }
+    }
+    session.set_logged_in(false);
+}
+
+/// Leaves the server, if that didn't happen yet
+pub fn leave(session: &GeyserSession, downstream: &DownstreamSession, reason: &Value, cause: Option<DisconnectCause>) {
+    if downstream.close() {
+        disconnected(session, reason, cause);
+    }
+}
+
+pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
+    json!({"translate": "disconnect.genericReason", "with": [format!("Internal Exception: {error}")]})
+}
+
+/// Handles the packets of the server until the connection ends
+async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, mut reader: DownstreamReader) {
+    let login = JavaLoginHandler::new(session.clone(), downstream.clone());
+    let configuration = JavaConfigHandler::new(session.clone());
+    let game = JavaPacketHandler::new(session.clone());
+    loop {
+        let packet = match reader.read().await {
+            Ok(packet) => packet,
+            Err(ReadError::Closed) => return,
+            Err(error) => {
+                record(Lifecycle::DownstreamReceiveFailed);
+                let (reason, cause) = match error {
+                    ReadError::TimedOut => (
+                        json!({"translate": "disconnect.timeout"}),
+                        Some(DisconnectCause::Other("The Java server doesn't answer anymore".into())),
+                    ),
+                    ReadError::Failed(error) => (generic_reason(&error), Some(DisconnectCause::Other(error))),
+                    ReadError::Closed | ReadError::EndOfStream => (json!({"translate": "disconnect.endOfStream"}), None),
+                };
+                leave(session, downstream, &reason, cause);
+                return;
+            }
+        };
+        match downstream.state_sync() {
+            ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
+            state => translate(state, &packet, || match state {
+                ProtocolState::Configuration => configuration.handle_packet(packet.id, packet.data.clone()),
+                _ => game.handle_packet(&packet),
+            }),
+        }
+        tokio::task::yield_now().await;
+    }
+}
+
+/// A packet that can't be translated is lost, but the game goes on.
+///
+/// Ported from: `PacketTranslatorRegistry.translate0`
+fn translate(state: ProtocolState, packet: &RawPacket, translator: impl FnOnce()) {
+    if let Err(panic) = catch_unwind(AssertUnwindSafe(translator)) {
+        let name = MINECRAFT_CODEC
+            .get_registry(state)
+            .and_then(|registry| registry.get_clientbound_definition(packet.id))
+            .map_or("of an unknown type", |definition| definition.name());
+        let error = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        tracing::error!(
+            "{} {}",
+            GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[name]),
+            runtime_detail(error)
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::DisconnectPacket;
+    use bytes::BytesMut;
+    use geyserite_protocol_java::codec::PacketCodec;
+    use geyserite_protocol_java::packets::clientbound::ClientboundDisconnectPacket;
+    use geyserite_protocol_java::packets::login::*;
+    use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
+    use geyserite_protocol_java::registry::MinecraftPacket;
+    use rsa::pkcs8::EncodePublicKey;
+    use rsa::{Pkcs1v15Encrypt, RsaPrivateKey};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use uuid::Uuid;
+
+    use super::*;
+
+    /// The other end of the connection
+    struct Server {
+        stream: TcpStream,
+        received: BytesMut,
+        codec: PacketCodec,
+        state: ProtocolState,
+        encrypted: bool,
+    }
+
+    impl Server {
+        /// Waits for a player and what they say first
+        async fn accept(listener: &TcpListener) -> (Self, ClientIntentionPacket, ServerboundLoginHelloPacket) {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut server = Self {
+                stream,
+                received: BytesMut::new(),
+                codec: PacketCodec::new(),
+                state: ProtocolState::Handshake,
+                encrypted: false,
+            };
+            let intention = server.expect().await;
+            server.state = ProtocolState::Login;
+            let hello = server.expect().await;
+            (server, intention, hello)
+        }
+
+        /// The next packet, `None` if the player left
+        async fn read(&mut self) -> Option<RawPacket> {
+            loop {
+                if let Some(packet) = self.codec.decode(&mut self.received).unwrap() {
+                    return Some(packet);
+                }
+                let mut bytes = [0; 1024];
+                let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
+                let count = reading.await.expect("the player says nothing").unwrap();
+                if count == 0 {
+                    return None;
+                }
+                if self.encrypted {
+                    self.codec.decrypt_in_place(&mut bytes[..count]);
+                }
+                self.received.extend_from_slice(&bytes[..count]);
+            }
+        }
+
+        async fn expect<P: MinecraftPacket + 'static>(&mut self) -> P {
+            let mut packet = self.read().await.expect("the player left");
+            let id = MINECRAFT_CODEC.get_registry(self.state).unwrap().get_serverbound_id::<P>();
+            assert_eq!(Some(packet.id), id);
+            P::deserialize(&mut packet.data).unwrap()
+        }
+
+        async fn send<P: MinecraftPacket + 'static>(&mut self, packet: &P) {
+            let id = MINECRAFT_CODEC.get_registry(self.state).unwrap().get_clientbound_id::<P>().unwrap();
+            let mut data = BytesMut::new();
+            packet.serialize(&mut data);
+            let bytes = self.codec.encode(&RawPacket::new(id, data.freeze())).unwrap();
+            self.stream.write_all(&bytes).await.unwrap();
+        }
+
+        /// Lets the player in, up to the configuration of the game
+        async fn let_in(&mut self) {
+            let finished = ClientboundLoginFinishedPacket {
+                profile_id: Uuid::from_u128(5),
+                username: "Renamed".into(),
+                properties: Vec::new(),
+                session_id: Uuid::from_u128(6),
+            };
+            self.send(&finished).await;
+            self.expect::<ServerboundLoginAcknowledgedPacket>().await;
+            self.state = ProtocolState::Configuration;
+            let _brand = self.read().await.unwrap();
+            self.expect::<ServerboundClientInformationPacket>().await;
+        }
+
+        /// Reads until the player is gone
+        async fn left(mut self) {
+            while self.read().await.is_some() {}
+        }
+    }
+
+    async fn player(auth_type: AuthType) -> (Arc<GeyserSession>, TcpListener) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        *session.remote_server.write() = RemoteServer {
+            address: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            auth_type,
+            ..Default::default()
+        };
+        (session, listener)
+    }
+
+    async fn joined() -> (Arc<GeyserSession>, Server) {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Some Name");
+        let (mut server, ..) = Server::accept(&listener).await;
+        server.let_in().await;
+        (session, server)
+    }
+
+    async fn ended(session: &GeyserSession) {
+        let waiting = async {
+            while !session.is_closed() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("the session goes on");
+    }
+
+    fn kick_message(session: &GeyserSession) -> String {
+        let mut sent = session.take_sent::<DisconnectPacket>();
+        assert_eq!(sent.len(), 1);
+        sent.remove(0).kick_message
+    }
+
+    #[tokio::test]
+    async fn joins_a_server_in_offline_mode() {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Some Name");
+        let (mut server, intention, hello) = Server::accept(&listener).await;
+        assert_eq!(intention.protocol_version, PROTOCOL_VERSION);
+        assert_eq!(intention.hostname, "127.0.0.1");
+        assert_eq!(intention.port, listener.local_addr().unwrap().port());
+        assert!(matches!(intention.intent, HandshakeIntent::Login));
+        assert_eq!(hello.username, "Some_Name");
+        assert_eq!(Some(hello.profile_id), session.java_profile().map(|profile| profile.id));
+
+        server.send(&ClientboundLoginCompressionPacket::new(16)).await;
+        server.codec.enable_compression(16);
+        server.let_in().await;
+        assert!(session.is_logged_in());
+        assert_eq!(session.username(), "Renamed");
+        assert_eq!(session.player_uuid(), Uuid::from_u128(5));
+    }
+
+    #[tokio::test]
+    async fn encrypts_the_connection_without_asking_mojang() {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Name");
+        let (mut server, ..) = Server::accept(&listener).await;
+
+        let private_key = RsaPrivateKey::new(&mut rand::thread_rng(), 1024).unwrap();
+        let public_key = private_key.to_public_key().to_public_key_der().unwrap().into_vec();
+        server.send(&ClientboundLoginHelloPacket::new(String::new(), public_key, vec![1, 2, 3, 4], false)).await;
+        let answer: ServerboundKeyPacket = server.expect().await;
+        assert_eq!(private_key.decrypt(Pkcs1v15Encrypt, &answer.encrypted_challenge).unwrap(), [1, 2, 3, 4]);
+        let secret = private_key.decrypt(Pkcs1v15Encrypt, &answer.shared_secret).unwrap();
+        server.codec.enable_encryption(&secret);
+        server.encrypted = true;
+        server.let_in().await;
+        assert!(session.is_logged_in());
+    }
+
+    #[tokio::test]
+    async fn an_offline_player_cannot_join_a_server_in_online_mode() {
+        for (auth_type, message) in [
+            (AuthType::Offline, "geyser.network.remote.authentication_type_mismatch"),
+            (AuthType::Floodgate, "geyser.network.remote.floodgate_login_error"),
+        ] {
+            let (session, listener) = player(AuthType::Offline).await;
+            session.authenticate("Name");
+            let (mut server, ..) = Server::accept(&listener).await;
+            session.remote_server.write().auth_type = auth_type;
+            server.send(&ClientboundLoginHelloPacket::new(String::new(), vec![1], vec![2], true)).await;
+            server.left().await;
+            ended(&session).await;
+            assert_eq!(kick_message(&session), session.translate(message));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_player_hears_that_the_server_is_offline() {
+        let (session, listener) = player(AuthType::Offline).await;
+        drop(listener);
+        session.authenticate("Name");
+        ended(&session).await;
+        assert_eq!(kick_message(&session), session.translate("geyser.network.remote.server_offline"));
+    }
+
+    #[tokio::test]
+    async fn a_player_hears_why_the_server_kicked_them() {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Name");
+        let (mut server, ..) = Server::accept(&listener).await;
+        server.send(&ClientboundLoginDisconnectPacket::new(r#"{"text":"Not today"}"#.into())).await;
+        server.left().await;
+        ended(&session).await;
+        assert_eq!(kick_message(&session), "Not today");
+
+        let (session, mut server) = joined().await;
+        server.send(&ClientboundDisconnectPacket { reason: r#"{"text":"Enough"}"#.into() }).await;
+        server.left().await;
+        ended(&session).await;
+        assert_eq!(kick_message(&session), "Enough");
+    }
+
+    #[tokio::test]
+    async fn the_session_ends_with_the_connection() {
+        let (session, server) = joined().await;
+        drop(server);
+        ended(&session).await;
+        assert!(!session.is_logged_in());
+        assert_eq!(session.take_sent::<DisconnectPacket>().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_player_leaves_the_server_with_the_session() {
+        let (session, server) = joined().await;
+        session.disconnect("violation");
+        assert!(session.is_closed());
+        server.left().await;
+        assert_eq!(kick_message(&session), "violation");
+    }
+
+    #[tokio::test]
+    async fn a_player_who_is_gone_does_not_join() {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Name");
+        // Connecting didn't start yet, because there is only one thread
+        session.disconnect("bye");
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert_eq!(stream.read(&mut [0; 64]).await.unwrap(), 0);
+        assert_eq!(kick_message(&session), "bye");
+    }
+
+    #[tokio::test]
+    async fn a_failure_inside_ends_both_connections() {
+        let (session, listener) = player(AuthType::Offline).await;
+        let watching = watch(session.clone(), {
+            let session = session.clone();
+            async move {
+                let server = session.remote_server();
+                let (downstream, _reader) = connect(&session, &server).await.unwrap();
+                session.set_downstream(downstream);
+                panic!("a mistake");
+            }
+        });
+        let (accepted, ()) = tokio::join!(listener.accept(), watching);
+        let (mut stream, _) = accepted.unwrap();
+        assert!(session.is_closed());
+        assert_eq!(stream.read(&mut [0; 64]).await.unwrap(), 0);
+    }
+}

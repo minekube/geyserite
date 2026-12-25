@@ -14,7 +14,6 @@
 //!
 //! The connection request filtering logic from this handler is implemented in:
 //! - `GeyserServer::on_connection_request()` - called by rak-rs connection events
-//! - `RakGeyserRateLimiter` - handles rate limiting via rak-rs callbacks
 //!
 //! ## Why These Types Exist
 //!

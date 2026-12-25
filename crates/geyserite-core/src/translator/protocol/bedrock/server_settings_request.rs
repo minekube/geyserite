@@ -51,10 +51,9 @@ impl PacketTranslator<ServerSettingsRequestPacket> for BedrockServerSettingsRequ
         // a ServerSettingsResponsePacket instead, sent after a 1 second delay
         // to work around MCPE-94012.
         let (form_id, form_data) = settings_utils::build_form_and_register(session);
-        session.schedule_packet_delayed(
-            SERVER_SETTINGS_RESPONSE_DELAY,
-            ServerSettingsResponsePacket::new(form_id, form_data),
-        );
+        session.schedule_in_event_loop(SERVER_SETTINGS_RESPONSE_DELAY, move |session| {
+            session.send_packet(&ServerSettingsResponsePacket::new(form_id, form_data));
+        });
 
         tracing::debug!("Opening server settings form (form_id={})", form_id);
     }

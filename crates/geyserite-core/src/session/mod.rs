@@ -6,8 +6,9 @@
 pub mod auth;
 pub mod cache;
 pub mod dialog;
-pub mod event;
+pub mod geyser_session_adapter;
 mod inventory;
+pub mod lifecycle;
 mod manager;
 pub mod pending_auth;
 mod session;
@@ -15,10 +16,7 @@ pub mod session_disconnect_listener;
 mod world;
 
 pub use manager::SessionManager;
-pub use pending_auth::{
-    AuthenticationResult, AuthenticationTask, AuthTaskState,
-    PendingMicrosoftAuthentication,
-};
+pub use pending_auth::{AuthenticationTask, PendingMicrosoftAuthentication};
 // MsaDeviceCode is now in auth::microsoft
 pub use crate::auth::microsoft::MsaDeviceCode;
 pub use session::{
@@ -27,9 +25,6 @@ pub use session::{
 };
 #[cfg(test)]
 pub(crate) use session::{log_command_delivery, log_sent_chat_message};
-pub use session_disconnect_listener::{
-    DisconnectComponent, SessionDisconnectEventImpl, SessionDisconnectListener,
-};
 
 // Re-export dialog types for convenience
 pub use dialog::{
