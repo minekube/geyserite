@@ -1,7 +1,6 @@
 //! A set of addresses and CIDR ranges, such as the proxies allowed to speak for a client.
 //!
 //! Ported from: org/cloudburstmc/netty/util/nethernet/IpRangeSet.java
-//! Ported from: org/geysermc/geyser/network/CIDRMatcher.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/util/nethernet/IpRangeSet.java
 
 use std::fmt;

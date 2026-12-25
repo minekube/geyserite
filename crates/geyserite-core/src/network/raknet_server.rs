@@ -1,7 +1,8 @@
 //! RakNet as configured: its limits, and which proxies may speak for a client.
 //!
 //! Ported from: org/geysermc/geyser/network/RaknetServer.java
-//! Ported from: org/geysermc/geyser/network/netty/handler/RakConnectionRequestHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakConnectionRequestHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakServerInitializer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/RaknetServer.java
 //!
 //! What Java reads from system properties comes from environment variables here, such as

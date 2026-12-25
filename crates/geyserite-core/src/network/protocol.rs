@@ -1,7 +1,7 @@
 //! Protocol version handling - manages supported Bedrock protocol versions
 //!
-//! Ported from: org/geysermc/geyser/network/GameProtocol.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GameProtocol.java
+//! Ported from: org/geysermc/geyser/network/bedrock/GameProtocol.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/GameProtocol.java
 //!
 //! Each Bedrock codec can accept multiple Minecraft version strings (patch releases
 //! that don't change the wire protocol). Java's `SUPPORTED_BEDROCK_VERSIONS` is a flat

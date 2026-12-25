@@ -1,10 +1,11 @@
 //! What a Bedrock client sees of this server before it joins.
 //!
 //! Ported from: org/geysermc/geyser/network/BedrockPingHandler.java
-//! Ported from: org/geysermc/geyser/network/netty/handler/RakPingHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/raknet/RakPingHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java
 
 use std::net::SocketAddr;
+use std::sync::LazyLock;
 
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::{EventBus, GeyserBedrockPingEvent};
@@ -23,10 +24,16 @@ use crate::translator::text::convert_to_plain_text_lenient;
 /// The MOTD, sub-MOTD and Minecraft version combined cannot reach this length.
 const MAGIC_RAKNET_LENGTH: usize = 338;
 
+/// Whether the debug log mentions pings, which come all the time. The system property
+/// `Geyser.PrintPingsInDebugMode` in Java.
+static PRINT_DEBUG_PINGS: LazyLock<bool> = LazyLock::new(|| {
+    std::env::var("GEYSER_PRINT_PINGS_IN_DEBUG_MODE").map_or(true, |value| value.eq_ignore_ascii_case("true"))
+});
+
 /// The answer to a ping of this client.
 pub(crate) fn on_query(geyser: &Geyser, address: SocketAddr) -> ServerStatus {
     let config = geyser.config();
-    if config.debug_mode {
+    if config.debug_mode && *PRINT_DEBUG_PINGS {
         let address = geyser.privacy_policy().address(address).to_string();
         debug!("{}", GeyserLocale::get_locale_string_log_args("geyser.network.pinged", &[&address]));
     }

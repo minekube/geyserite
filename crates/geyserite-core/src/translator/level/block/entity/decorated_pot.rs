@@ -1,5 +1,6 @@
 //! The patterns on the sides of a decorated pot
 //!
+//! Ported from: org/geysermc/geyser/registry/loader/PotPatternRegistryLoader.java
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/DecoratedPotBlockEntityTranslator.java
 
 use std::collections::HashMap;

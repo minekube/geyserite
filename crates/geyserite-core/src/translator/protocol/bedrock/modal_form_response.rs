@@ -2,7 +2,7 @@
 //!
 //! Java handles these in `UpstreamPacketHandler.handle(ModalFormResponsePacket)`.
 //!
-//! Ported from: org/geysermc/geyser/network/UpstreamPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
 
 use bedrock_protocol_rs::packet::ModalFormResponsePacket;
 

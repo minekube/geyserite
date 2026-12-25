@@ -3,7 +3,7 @@
 //! Starts with the legacy uploader, and switches to the skin conversion api once the Global API
 //! says that it has it.
 //!
-//! Ported from: org/geysermc/geyser/skin/FloodgateSkinUploader.java
+//! Ported from: org/geysermc/geyser/skin/uploader/FloodgateSkinUploader.java
 
 mod conversion;
 mod data;

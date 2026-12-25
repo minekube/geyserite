@@ -126,6 +126,9 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
     reason: "keeps Adventure from failing at old hover events, the text conversion in Rust reads no hover events",
   },
   { pattern: /\/BoatItem\.java$/, reason: "class without behavior" },
+  { pattern: /\/level\/block\/Blocks\.java$/, reason: "generated from the data of Minecraft, Rust reads the blocks from the mappings" },
+  { pattern: /\/GeyserExtensionClassLoader\.java$/, reason: "loads extensions from jars, the ones in Rust are compiled into the program" },
+  { pattern: /\/raknet\/Bootstraps\.java$/, reason: "lets several sockets share the RakNet port, Rust reads all players from one" },
 ];
 
 // =============================================================================

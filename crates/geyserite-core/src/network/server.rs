@@ -1,6 +1,6 @@
 //! Accepts Bedrock players. Starts and stops the listeners, as `GeyserImpl` does in Java.
 //!
-//! Ported from: org/geysermc/geyser/network/netty/GeyserServer.java
+//! Ported from: org/geysermc/geyser/GeyserImpl.java
 
 use std::future::Future;
 use std::net::{SocketAddr, UdpSocket};
