@@ -20,18 +20,16 @@ pub(super) fn segment_count(length: usize) -> Option<usize> {
     (segments <= MAX_SEGMENTS).then_some(segments)
 }
 
-/// The segments of a message, in order. An empty message has none.
+/// Takes the next segment off a message. There is none once the message is empty.
 ///
-/// The caller has checked the length with [`segment_count`].
-pub(super) fn segments(message: &[u8]) -> impl Iterator<Item = Vec<u8>> + '_ {
-    let chunks = message.chunks(MAX_SEGMENT_PAYLOAD);
-    let count = chunks.len();
-    chunks.enumerate().map(move |(index, chunk)| {
-        let mut segment = Vec::with_capacity(1 + chunk.len());
-        segment.push((count - 1 - index) as u8);
-        segment.extend_from_slice(chunk);
-        segment
-    })
+/// The caller has checked the length of the whole message with [`segment_count`].
+pub(super) fn next_segment(message: &mut Bytes) -> Option<Vec<u8>> {
+    let following = message.len().div_ceil(MAX_SEGMENT_PAYLOAD).checked_sub(1)?;
+    let payload = message.split_to(message.len().min(MAX_SEGMENT_PAYLOAD));
+    let mut segment = Vec::with_capacity(1 + payload.len());
+    segment.push(following as u8);
+    segment.extend_from_slice(&payload);
+    Some(segment)
 }
 
 /// Framing the reliable channel cannot continue past.
@@ -136,6 +134,11 @@ impl MessageAssembler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn segments(message: &[u8]) -> impl Iterator<Item = Vec<u8>> {
+        let mut rest = Bytes::copy_from_slice(message);
+        std::iter::from_fn(move || next_segment(&mut rest))
+    }
 
     fn join(assembler: &mut MessageAssembler, frames: &[&[u8]]) -> Vec<Bytes> {
         frames
