@@ -149,9 +149,10 @@ fn trade_tag(
         trade.price_multiplier,
         session.max_stack_size(&GeyserItemStack::new(trade.cost_a.item_id, 1)),
     );
+    let (uses, max_uses) = trade_uses(trade);
     compound([
         ("netId", Value::Int(index as i32 + 1)),
-        ("maxUses", Value::Int(if trade.out_of_stock { 0 } else { trade.max_uses })),
+        ("maxUses", Value::Int(max_uses)),
         ("traderExp", Value::Int(trade.xp)),
         ("priceMultiplierA", Value::Float(trade.price_multiplier)),
         ("priceMultiplierB", Value::Float(0.0)),
@@ -164,9 +165,23 @@ fn trade_tag(
         ("tier", Value::Int((villager_level - 1).max(0))),
         ("buyA", item_tag(session, &cost_a, price_a)),
         ("buyB", item_tag(session, &cost_b, cost_b.amount())),
-        ("uses", Value::Int(trade.uses)),
+        ("uses", Value::Int(uses)),
         ("rewardExp", Value::Byte(1)),
     ])
+}
+
+/// How often a trade was used and how often it can be. Bedrock treats a negative maximum as
+/// unlimited, and shift-clicks or touches compute the difference of both, which overflows for
+/// negative uses. So the uses are at least 0, and the maximum moves with them to keep the uses left.
+fn trade_uses(trade: &VillagerTradeOffer) -> (i32, i32) {
+    let uses = trade.uses.max(0);
+    let max_uses = if trade.out_of_stock {
+        0
+    } else {
+        let max_uses = i64::from(trade.max_uses) - i64::from(trade.uses) + i64::from(uses);
+        max_uses.clamp(0, i64::from(i32::MAX)) as i32
+    };
+    (uses, max_uses)
 }
 
 /// Bedrock expects all price adjustments to be applied to the item's count
@@ -241,6 +256,15 @@ mod tests {
             price_multiplier: 0.05,
             demand: 0,
         };
+
+        let uses = |uses, max_uses, out_of_stock| {
+            trade_uses(&VillagerTradeOffer { uses, max_uses, out_of_stock, ..trade.clone() })
+        };
+        assert_eq!(uses(1, 12, false), (1, 12));
+        assert_eq!(uses(12, 12, true), (12, 0));
+        assert_eq!(uses(-5, 12, false), (0, 17), "17 uses are left");
+        assert_eq!(uses(i32::MIN, i32::MAX, false), (0, i32::MAX), "no overflow");
+        assert_eq!(uses(0, -1, false), (0, 0), "negative would be unlimited");
 
         let Value::Compound(tag) = trade_tag(&session, 0, &trade, 1) else { panic!() };
         let cost = tag.compound("buyA").unwrap();
