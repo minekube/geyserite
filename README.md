@@ -55,8 +55,9 @@ Bedrock Edition 26.60 and newer connects over NetherNet (WebRTC), which is the d
 Bedrock port, 19132, for **TCP and UDP**: signaling uses TCP, the connection itself UDP. Players add the
 server by address and port as before.
 
-If players reach the server at an address its machine does not have, such as behind a router, in
-Docker, or from an Android emulator (`10.0.2.2`), list that address:
+Behind a router, Geyserite asks public STUN servers for its public address (`stun-discovery`). If players
+reach the server at another address its machine does not have, such as in Docker, or from an Android
+emulator (`10.0.2.2`), list that address. STUN is not asked then:
 
 ```yaml
 bedrock:

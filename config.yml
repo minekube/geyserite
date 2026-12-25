@@ -39,11 +39,13 @@ bedrock:
     # The addresses sent to connecting players for the NetherNet WebRTC connection,
     # e.g. play.example.com, 198.51.100.1 or [2001:db8::1]:19133. If no port is given, the NetherNet UDP port is used.
     # You can list an address this machine does not have, such as your public IP, if your router forwards that port
-    # to this machine. Leave empty to use this machine's own addresses, plus the address the player typed in.
+    # to this machine. You need to set up the port forwarding yourself.
+    # With "webrtc-proxy-protocol-relays" set under "advanced.bedrock", list the relays here instead.
+    # Leave empty to use this machine's own addresses, plus the public address found with "stun-discovery".
     advertise-addresses: []
 
-    # Finding the public address through STUN is not supported yet. List it above instead.
-    stun-discovery: false
+    # Finds this server's public address through public STUN servers when "advertise-addresses" is empty.
+    stun-discovery: true
 
     # Settings for built-in signaling. Only used in the "builtin" and "hybrid" modes.
     builtin:
