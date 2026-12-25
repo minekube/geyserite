@@ -11,10 +11,8 @@
 use bytes::{Bytes, BytesMut};
 use tracing::debug;
 
-use super::{
-    DisconnectReason, MAX_ADVERTISED_MESSAGE_SIZE, MAX_RECEIVED_MESSAGE_SIZE, MAX_SEGMENTS,
-    MAX_SEGMENT_PAYLOAD,
-};
+use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_RECEIVED_MESSAGE_SIZE, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD};
+use crate::network::DisconnectReason;
 
 /// How many segments a message takes, or `None` when its countdown cannot number them.
 pub(super) fn segment_count(length: usize) -> Option<usize> {

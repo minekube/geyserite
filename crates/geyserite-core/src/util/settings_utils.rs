@@ -1,34 +1,22 @@
 //! The form with the settings of a player
 //!
 //! Ported from: org/geysermc/geyser/util/SettingsUtils.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/SettingsUtils.java
 
 use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
-use crate::session::cache::{CooldownType, Difficulty, FormResponse, FormResponseHandler, FormValue};
-use crate::session::{CustomFormElement, GeyserSession};
+use crate::session::cache::{CooldownType, Difficulty};
+use crate::session::form::{Form, FormValues};
+use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 
-const ICON: &str = "textures/ui/settings_glyph_color_2x.png";
-/// In the order of the dropdown
+/// In the order of the options
 const COOLDOWN_TYPES: [CooldownType; 3] = [CooldownType::Crosshair, CooldownType::Hotbar, CooldownType::Disabled];
 
-/// For the settings command
-pub fn send_form(session: &GeyserSession) {
-    let (title, elements, handler) = build_form(session);
-    session.send_custom_form_with_icon(&title, ICON, &elements, handler);
-}
-
-/// For the settings screen of the client, which wants the form in a packet of its own.
-/// Returns the id of the form and its JSON.
-pub fn register_form(session: &GeyserSession) -> (u32, String) {
-    let (title, elements, handler) = build_form(session);
-    session.build_and_register_custom_form(&title, Some(ICON), &elements, Some(handler))
-}
-
-fn build_form(session: &GeyserSession) -> (String, Vec<CustomFormElement>, FormResponseHandler) {
-    let locale = session.locale();
-    let translate = |key: &str| translate_entry(key, &locale);
-    let mut elements = Vec::new();
+pub fn build_form(session: &GeyserSession) -> Form {
+    let mut form = Form::custom("geyser.settings.title.main")
+        .translated(translate_entry, &session.locale())
+        .icon_path("textures/ui/settings_glyph_color_2x.png");
 
     let preferences = session.preferences_cache().read();
     let show_coordinates = preferences.allow_show_coordinates;
@@ -36,55 +24,49 @@ fn build_form(session: &GeyserSession) -> (String, Vec<CustomFormElement>, FormR
     let custom_skulls = preferences.has_custom_skulls();
 
     if show_coordinates || cooldown_shown || custom_skulls {
-        elements.push(CustomFormElement::label(translate("geyser.settings.title.client")));
+        form = form.label("geyser.settings.title.client");
     }
     if show_coordinates {
-        let label = translate("%createWorldScreen.showCoordinates");
-        elements.push(CustomFormElement::toggle(label, preferences.prefers_show_coordinates));
+        form = form.toggle("%createWorldScreen.showCoordinates", preferences.prefers_show_coordinates);
     }
     if cooldown_shown {
-        let options = ["options.attack.crosshair", "options.attack.hotbar", "options.off"].map(translate);
-        let current = COOLDOWN_TYPES.iter().position(|it| *it == preferences.cooldown_preference);
-        elements.push(CustomFormElement::dropdown(
-            translate("options.attackIndicator"),
-            options.to_vec(),
-            current.unwrap_or(0),
-        ));
+        let options = ["options.attack.crosshair", "options.attack.hotbar", "options.off"];
+        let current = COOLDOWN_TYPES.iter().position(|cooldown| *cooldown == preferences.cooldown_preference);
+        form = form.dropdown("options.attackIndicator", &options, current.unwrap_or_default());
     }
     if custom_skulls {
-        let label = translate("geyser.settings.option.customSkulls");
-        elements.push(CustomFormElement::toggle(label, preferences.prefers_custom_skulls));
+        form = form.toggle("geyser.settings.option.customSkulls", preferences.prefers_custom_skulls);
     }
+    drop(preferences);
 
-    let handler = session.form_handler(move |session, response| {
-        apply_difficulty_fix(session);
-        let FormResponse::CustomData(answers) = response else { return };
-        let mut answers = answers.iter().filter(|answer| !matches!(answer, FormValue::Null));
-        // The server may have forbidden coordinates while the form was open
-        if show_coordinates && session.preferences_cache().read().allow_show_coordinates {
-            if let Some(FormValue::Bool(prefers)) = answers.next() {
-                session.preferences_cache().write().prefers_show_coordinates = *prefers;
+    let apply = move |session: &GeyserSession, mut values: FormValues| {
+        if show_coordinates {
+            let show = values.next_toggle();
+            // The server can have forbidden the coordinates while the form was open
+            if session.preferences_cache().read().allow_show_coordinates {
+                session.preferences_cache().write().prefers_show_coordinates = show;
                 session.update_show_coordinates();
             }
         }
         if cooldown_shown {
-            if let Some(FormValue::Number(index)) = answers.next() {
-                if let Some(cooldown) = COOLDOWN_TYPES.get(*index as usize) {
-                    session.preferences_cache().write().cooldown_preference = *cooldown;
-                }
+            if let Some(cooldown) = COOLDOWN_TYPES.get(values.next_index()) {
+                session.preferences_cache().write().cooldown_preference = *cooldown;
             }
         }
         if custom_skulls {
-            if let Some(FormValue::Bool(prefers)) = answers.next() {
-                session.preferences_cache().write().prefers_custom_skulls = *prefers;
-            }
+            session.preferences_cache().write().prefers_custom_skulls = values.next_toggle();
         }
-    });
-    (translate("geyser.settings.title.main"), elements, handler)
+    };
+    form.on_values(move |session, values| {
+        apply_difficulty_fix(session);
+        if let Some(values) = values {
+            apply(session, values);
+        }
+    })
 }
 
-/// Players can always eat in peaceful worlds, which is why Bedrock usually doesn't know about them.
-/// The settings screen showed the real difficulty, so this hides it again.
+/// In peaceful difficulty the client doesn't let players eat, which Java does. So it only knows
+/// about it while the settings are open.
 fn apply_difficulty_fix(session: &GeyserSession) {
     if session.world_cache().difficulty() == Difficulty::Peaceful {
         session.send_packet(&SetDifficultyPacket { difficulty: Difficulty::Easy.to_id() });
@@ -93,7 +75,7 @@ fn apply_difficulty_fix(session: &GeyserSession) {
 
 fn translate_entry(key: &str, locale: &str) -> String {
     if key.starts_with('%') {
-        // Bedrock will translate
+        // The client translates these
         key.to_string()
     } else if key.starts_with("geyser.") {
         GeyserLocale::get_player_locale_string(key, locale, &[])
@@ -103,5 +85,47 @@ fn translate_entry(key: &str, locale: &str) -> String {
 }
 
 #[cfg(test)]
-#[path = "settings_utils_tests.rs"]
-mod tests;
+mod tests {
+    use bedrock_protocol_rs::packet::GameRulesChangedPacket;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_settings_are_applied() {
+        let session = GeyserSession::shared_for_test().await;
+        session.world_cache().set_difficulty(Difficulty::Peaceful);
+        session.set_reduced_debug_info(false);
+        session.take_sent::<GameRulesChangedPacket>();
+        let coordinates_allowed = session.preferences_cache().read().allow_show_coordinates;
+        assert!(coordinates_allowed);
+
+        build_form(&session).respond(&session, "[null,false,2,false]");
+        let preferences = session.preferences_cache().read();
+        assert!(!preferences.prefers_show_coordinates);
+        assert_eq!(preferences.cooldown_preference, CooldownType::Disabled);
+        assert!(!preferences.prefers_custom_skulls);
+        drop(preferences);
+        assert_eq!(session.take_sent::<GameRulesChangedPacket>().len(), 1);
+        let difficulty = session.take_sent::<SetDifficultyPacket>();
+        assert_eq!(difficulty[0].difficulty, Difficulty::Easy.to_id());
+
+        // The form always shows what is set at the moment
+        let form: serde_json::Value = serde_json::from_str(&build_form(&session).json()).unwrap();
+        let defaults: Vec<_> = form["content"].as_array().unwrap().iter().map(|field| &field["default"]).collect();
+        assert_eq!(serde_json::json!(defaults), serde_json::json!([null, false, 2, false]));
+    }
+
+    #[tokio::test]
+    async fn coordinates_the_server_forbids_are_no_setting() {
+        let session = GeyserSession::shared_for_test().await;
+        session.set_reduced_debug_info(false);
+        let form = build_form(&session);
+        session.set_reduced_debug_info(true);
+        session.take_sent::<GameRulesChangedPacket>();
+        form.respond(&session, "[null,false,0,true]");
+        assert!(session.preferences_cache().read().prefers_show_coordinates);
+        assert!(session.take_sent::<GameRulesChangedPacket>().is_empty());
+
+        assert!(!build_form(&session).json().contains("showCoordinates"));
+    }
+}

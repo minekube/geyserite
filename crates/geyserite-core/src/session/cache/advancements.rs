@@ -13,7 +13,8 @@ use indexmap::IndexMap;
 use parking_lot::Mutex;
 
 use crate::level::GeyserAdvancement;
-use crate::session::{FormButton, GeyserSession};
+use crate::session::form::Form;
+use crate::session::GeyserSession;
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
 
@@ -101,7 +102,7 @@ impl AdvancementsCache {
 
     fn show_categories(&self, session: &GeyserSession) {
         let locale = session.locale();
-        let (ids, buttons): (Vec<_>, Vec<_>) = {
+        let (ids, titles): (Vec<_>, Vec<_>) = {
             let mut cache = self.0.lock();
             cache.form_open = true;
             let categories = cache.stored.values().filter(|advancement| {
@@ -110,7 +111,7 @@ impl AdvancementsCache {
             categories
                 .map(|category| {
                     let title = convert_message(&category.display.title, &locale);
-                    (category.id.clone(), FormButton::new(title))
+                    (category.id.clone(), title)
                 })
                 .unzip()
         };
@@ -121,7 +122,8 @@ impl AdvancementsCache {
         } else {
             String::new()
         };
-        session.send_button_form(&title, &content, &buttons, move |session, button| {
+        let form = titles.iter().fold(Form::simple(&title).content(&content), |form, title| form.button(title));
+        session.send_form(form.on_button(move |session, button| {
             let cache = session.advancements_cache();
             let Some(button) = button else {
                 cache.0.lock().form_open = false;
@@ -130,12 +132,12 @@ impl AdvancementsCache {
             seen_advancements(session, ServerboundSeenAdvancementsPacket::OpenedTab(ids[button].clone()));
             cache.0.lock().category = Some(ids[button].clone());
             cache.show_category(session);
-        });
+        }));
     }
 
     fn show_category(&self, session: &GeyserSession) {
         let locale = session.locale();
-        let (title, content, ids, mut buttons) = {
+        let (title, content, ids, titles) = {
             let cache = self.0.lock();
             let category = cache.category.as_ref().and_then(|category| cache.stored.get(category));
             let Some(category) = category else { return };
@@ -146,24 +148,23 @@ impl AdvancementsCache {
                     && cache.is_visible(advancement)
                     && advancement.root_id(&cache.stored) == category.id
             });
-            let (ids, buttons): (Vec<_>, Vec<_>) = listed
+            let (ids, titles): (Vec<_>, Vec<_>) = listed
                 .map(|advancement| {
                     let earned = cache.is_earned(advancement);
                     let color = if earned { advancement.display_color() } else { "" };
                     let title = convert_message(&advancement.display.title, &default_locale);
-                    (advancement.id.clone(), FormButton::new(format!("{color}{title}\n")))
+                    (advancement.id.clone(), format!("{color}{title}\n"))
                 })
                 .unzip();
             (
                 convert_message(&category.display.title, &locale),
                 convert_message(&category.display.description, &locale),
                 ids,
-                buttons,
+                titles,
             )
         };
-        buttons.push(back_button(&locale));
-
-        session.send_button_form(&title, &content, &buttons, move |session, button| {
+        let form = titles.iter().fold(Form::simple(&title).content(&content), |form, title| form.button(title));
+        session.send_form(form.button(&back(&locale)).on_button(move |session, button| {
             let cache = session.advancements_cache();
             match button.map(|button| ids.get(button)) {
                 Some(Some(advancement)) => cache.show_advancement(session, advancement),
@@ -175,7 +176,7 @@ impl AdvancementsCache {
                 // The category stays, the player sees it again the next time like in Java
                 None => cache.closed(session),
             }
-        });
+        }));
     }
 
     /// Shows an advancement like this:
@@ -227,13 +228,14 @@ impl AdvancementsCache {
             (convert_message(&advancement.display.title, &GeyserLocale::get_default_locale()), content)
         };
 
-        session.send_button_form(&title, &content, &[back_button(&locale)], |session, button| {
+        let form = Form::simple(&title).content(&content).button(&back(&locale));
+        session.send_form(form.on_button(|session, button| {
             let cache = session.advancements_cache();
             match button {
                 Some(_) => cache.show_category(session),
                 None => cache.closed(session),
             }
-        });
+        }));
     }
 
     fn closed(&self, session: &GeyserSession) {
@@ -258,8 +260,8 @@ impl Advancements {
     }
 }
 
-fn back_button(locale: &str) -> FormButton {
-    FormButton::new(GeyserLocale::get_player_locale_string("gui.back", locale, &[]))
+fn back(locale: &str) -> String {
+    GeyserLocale::get_player_locale_string("gui.back", locale, &[])
 }
 
 fn seen_advancements(session: &GeyserSession, packet: ServerboundSeenAdvancementsPacket) {

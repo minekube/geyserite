@@ -129,13 +129,9 @@ impl EntitySpectateHelper {
         };
         session.send_packet(&reset);
 
-        session.schedule_packet_delayed(
-            Duration::from_millis(150),
-            CameraInstructionPacket {
-                clear: Some(true),
-                ..Default::default()
-            },
-        );
+        session.schedule_in_event_loop(Duration::from_millis(150), |session| {
+            session.send_packet(&CameraInstructionPacket { clear: Some(true), ..Default::default() });
+        });
     }
 
     /// Cycle to the next camera view (first-person -> third-person back -> third-person front)

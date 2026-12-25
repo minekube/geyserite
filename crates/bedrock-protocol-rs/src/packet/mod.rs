@@ -181,6 +181,7 @@ mod update_equip;
 mod update_soft_enum;
 mod update_sub_chunk_blocks;
 mod update_trade;
+mod voxel_shapes;
 mod v944_new_packets;
 
 pub use add_entity::{
@@ -444,6 +445,7 @@ pub use update_sub_chunk_blocks::{
     BlockChangeMessageType, SubChunkBlockChangeEntry, UpdateSubChunkBlocksPacket,
 };
 pub use update_trade::UpdateTradePacket;
+pub use voxel_shapes::{VoxelShape, VoxelShapesPacket};
 pub use v944_new_packets::{
     DataDrivenScreenCloseReason, LocatorBarAction, LocatorBarPacket, LocatorBarPayload,
     LocatorBarWaypoint, LocatorBarWorldPosition, PartyChangedPacket, PartyInfo,

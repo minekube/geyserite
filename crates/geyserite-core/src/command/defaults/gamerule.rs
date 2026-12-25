@@ -48,7 +48,7 @@ impl GeyserCommand for GameruleCommand {
 
     fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
-            session.request_gamerules();
+            session.game_rule_handler().request_gamerules(&session);
         }
     }
 }

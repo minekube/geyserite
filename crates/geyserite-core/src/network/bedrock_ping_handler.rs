@@ -3,9 +3,7 @@
 //! Ported from: org/geysermc/geyser/network/BedrockPingHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java
 //!
-//! Answers NetherNet pings only. rak-rs answers RakNet pings itself, from what the listener was
-//! created with. As there, nothing is passed through from the Java server yet, and
-//! `GeyserBedrockPingEvent` is not fired.
+//! Nothing is passed through from the Java server yet, and `GeyserBedrockPingEvent` is not fired.
 
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 

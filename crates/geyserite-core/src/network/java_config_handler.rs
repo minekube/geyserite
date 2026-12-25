@@ -14,9 +14,10 @@ use std::sync::Arc;
 use bytes::Bytes;
 use tracing::warn;
 
+use super::java_packet::read;
+
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::clientbound::*;
-use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 
 use crate::session::GeyserSession;
@@ -60,10 +61,6 @@ impl JavaConfigHandler {
             return;
         };
 
-        // Log the expected ID for FinishConfiguration
-        let finish_config_id = registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>();
-        tracing::info!("[CONFIG HANDLER] FinishConfiguration expected at id={:?}, received id={}", finish_config_id, id);
-
         // Dispatch based on packet ID
         if Some(id) == registry.get_clientbound_id::<ClientboundFinishConfigurationPacket>() {
             tracing::info!("[CONFIG] Handling FinishConfiguration packet (id={})", id);
@@ -102,14 +99,14 @@ impl JavaConfigHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
-            tracing::info!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
+            tracing::debug!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
         }
     }
 
     // === Packet handlers ===
 
     fn handle_finish_configuration(&self, data: &mut Bytes) {
-        match ClientboundFinishConfigurationPacket::deserialize(data) {
+        match read::<ClientboundFinishConfigurationPacket>(data) {
             Ok(_pkt) => {
                 // `finish_config_seen` means this packet was successfully decoded, not merely
                 // that an incoming frame selected this handler.
@@ -124,29 +121,22 @@ impl JavaConfigHandler {
     }
 
     fn handle_select_known_packs(&self, data: &mut Bytes) {
-        match ClientboundSelectKnownPacksPacket::deserialize(data) {
+        match read::<ClientboundSelectKnownPacksPacket>(data) {
             Ok(pkt) => {
                 crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
                     crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksSeen,
                 );
-                let known_packs: Vec<crate::translator::protocol::java::select_known_packs::KnownPack> = pkt
-                    .known_packs
-                    .into_iter()
-                    .map(|p| crate::translator::protocol::java::select_known_packs::KnownPack {
-                        namespace: p.namespace,
-                        id: p.id,
-                        version: p.version,
-                    })
-                    .collect();
-                let translator_pkt = crate::translator::protocol::java::select_known_packs::ClientboundSelectKnownPacksPacket { known_packs };
-                JavaSelectKnownPacksTranslator.translate(&self.session, translator_pkt);
+                JavaSelectKnownPacksTranslator.translate(&self.session, pkt);
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
+                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksResponseQueued,
+                );
             }
             Err(e) => warn!("Failed to decode SelectKnownPacks packet: {}", e),
         }
     }
 
     fn handle_registry_data(&self, data: &mut Bytes) {
-        match ClientboundRegistryDataPacket::deserialize(data) {
+        match read::<ClientboundRegistryDataPacket>(data) {
             Ok(pkt) => {
                 // Convert protocol packet to translator packet
                 let translator_pkt = crate::translator::protocol::java::registry_data::ClientboundRegistryDataPacket {
@@ -160,7 +150,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_update_enabled_features(&self, data: &mut Bytes) {
-        match ClientboundUpdateEnabledFeaturesPacket::deserialize(data) {
+        match read::<ClientboundUpdateEnabledFeaturesPacket>(data) {
             Ok(pkt) => {
                 let translator_pkt = crate::translator::protocol::java::update_enabled_features::ClientboundUpdateEnabledFeaturesPacket {
                     features: pkt.features,
@@ -172,52 +162,42 @@ impl JavaConfigHandler {
     }
 
     fn handle_server_links(&self, data: &mut Bytes) {
-        match ClientboundServerLinksPacket::deserialize(data) {
+        match read::<ClientboundServerLinksPacket>(data) {
             Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
         }
     }
 
     fn handle_code_of_conduct(&self, data: &mut Bytes) {
-        match ClientboundCodeOfConductPacket::deserialize(data) {
-            Ok(pkt) => {
-                let translator_pkt = crate::translator::protocol::java::code_of_conduct::ClientboundCodeOfConductPacket {
-                    code_of_conduct: pkt.content,
-                };
-                JavaCodeOfConductTranslator.translate(&self.session, translator_pkt);
-            }
+        match read::<ClientboundCodeOfConductPacket>(data) {
+            Ok(pkt) => JavaCodeOfConductTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode CodeOfConduct packet: {}", e),
         }
     }
 
     fn handle_cookie_request(&self, data: &mut Bytes) {
-        match ClientboundCookieRequestPacket::deserialize(data) {
+        match read::<ClientboundCookieRequestPacket>(data) {
             Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode CookieRequest packet: {}", e),
         }
     }
 
     fn handle_store_cookie(&self, data: &mut Bytes) {
-        match ClientboundStoreCookiePacket::deserialize(data) {
+        match read::<ClientboundStoreCookiePacket>(data) {
             Ok(pkt) => JavaStoreCookieTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode StoreCookie packet: {}", e),
         }
     }
 
     fn handle_show_dialog_configuration(&self, data: &mut Bytes) {
-        match ClientboundShowDialogConfigurationPacket::deserialize(data) {
-            Ok(pkt) => {
-                let translator_pkt = crate::translator::protocol::java::show_dialogue_configuration::ClientboundShowDialogConfigurationPacket {
-                    dialog: pkt.dialog,
-                };
-                JavaShowDialogueConfigurationTranslator.translate(&self.session, translator_pkt);
-            }
+        match read::<ClientboundShowDialogConfigurationPacket>(data) {
+            Ok(pkt) => JavaShowDialogueConfigurationTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ShowDialogConfiguration packet: {}", e),
         }
     }
 
     fn handle_keep_alive(&self, data: &mut Bytes) {
-        match ClientboundKeepAlivePacket::deserialize(data) {
+        match read::<ClientboundKeepAlivePacket>(data) {
             Ok(pkt) => {
                 // Reuse Game state translator - same packet format
                 JavaKeepAliveTranslator.translate(&self.session, pkt);
@@ -227,7 +207,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_disconnect(&self, data: &mut Bytes) {
-        match ClientboundDisconnectPacket::deserialize(data) {
+        match read::<ClientboundDisconnectPacket>(data) {
             Ok(pkt) => {
                 JavaDisconnectTranslator.translate(&self.session, pkt);
             }
@@ -236,7 +216,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_transfer(&self, data: &mut Bytes) {
-        match ClientboundTransferPacket::deserialize(data) {
+        match read::<ClientboundTransferPacket>(data) {
             Ok(pkt) => {
                 JavaTransferPacketTranslator.translate(&self.session, pkt);
             }
@@ -245,7 +225,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_custom_payload(&self, data: &mut Bytes) {
-        match ClientboundCustomPayloadPacket::deserialize(data) {
+        match read::<ClientboundCustomPayloadPacket>(data) {
             Ok(pkt) => {
                 JavaCustomPayloadTranslator.translate(&self.session, pkt);
             }
@@ -254,7 +234,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_resource_pack_push(&self, data: &mut Bytes) {
-        match ClientboundResourcePackPushPacket::deserialize(data) {
+        match read::<ClientboundResourcePackPushPacket>(data) {
             Ok(pkt) => {
                 // Translator re-exports the protocol packet directly
                 JavaResourcePackPushTranslator.translate(&self.session, pkt);
@@ -264,7 +244,7 @@ impl JavaConfigHandler {
     }
 
     fn handle_update_tags(&self, data: &mut Bytes) {
-        match ClientboundUpdateTagsPacket::deserialize(data) {
+        match read::<ClientboundUpdateTagsPacket>(data) {
             Ok(pkt) => {
                 JavaUpdateTagsTranslator.translate(&self.session, pkt);
             }
@@ -273,17 +253,14 @@ impl JavaConfigHandler {
     }
 
     fn handle_clear_dialog(&self, data: &mut Bytes) {
-        match ClientboundClearDialogPacket::deserialize(data) {
-            Ok(_pkt) => {
-                let translator_pkt = crate::translator::protocol::java::clear_dialog::ClientboundClearDialogPacket;
-                JavaClearDialogTranslator.translate(&self.session, translator_pkt);
-            }
+        match read::<ClientboundClearDialogPacket>(data) {
+            Ok(pkt) => JavaClearDialogTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode ClearDialog packet: {}", e),
         }
     }
 
     fn handle_ping(&self, data: &mut Bytes) {
-        match ClientboundPingPacket::deserialize(data) {
+        match read::<ClientboundPingPacket>(data) {
             Ok(pkt) => {
                 // Respond to ping during configuration
                 use crate::translator::protocol::java::JavaPingTranslator;

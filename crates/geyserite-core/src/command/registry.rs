@@ -58,6 +58,8 @@ impl CommandRegistry {
             Arc::new(defaults::VersionCommand::new()),
             Arc::new(defaults::AdvancementsCommand::new()),
             Arc::new(defaults::AdvancedTooltipsCommand::new()),
+            Arc::new(defaults::CustomOptionsCommand::new()),
+            Arc::new(defaults::QuickActionsCommand::new()),
             Arc::new(defaults::GameruleCommand::new()),
         ];
 

@@ -86,7 +86,7 @@ impl AttributeType {
             AttributeType::Health => 20.0,
             AttributeType::MaxHealth => 20.0,
             AttributeType::Hunger => 20.0,
-            AttributeType::Saturation => 5.0,
+            AttributeType::Saturation => 20.0,
             AttributeType::MovementSpeed => 0.1,
             AttributeType::AttackDamage => 1.0,
             AttributeType::Absorption => 0.0,
@@ -121,7 +121,7 @@ impl AttributeData {
             AttributeType::Health | AttributeType::MaxHealth => Self::new(default, 0.0, 20.0),
             AttributeType::Hunger => Self::new(default, 0.0, 20.0),
             AttributeType::Saturation => Self::new(default, 0.0, 20.0),
-            AttributeType::MovementSpeed => Self::new(default, 0.0, 1.0),
+            AttributeType::MovementSpeed => Self::new(default, 0.0, 1024.0),
             AttributeType::AttackDamage => Self::new(default, 0.0, 2048.0),
             // Bedrock usually has at most 16, but plugins can give more
             AttributeType::Absorption => Self::new(default, 0.0, 1024.0),

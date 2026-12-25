@@ -1,18 +1,20 @@
-//! URL-based resource pack codec
+//! A resource pack that clients download from a URL
 //!
 //! Ported from: org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/pack/url/GeyserUrlPackCodec.java
 
+use std::io;
+use std::sync::Arc;
+
+use geyserite_api::pack::{PackCodec, PathPackCodec, ReadSeek, UrlPackCodec};
+
 use crate::pack::path::GeyserPathPackCodec;
 use crate::pack::{GeyserResourcePack, ResourcePackHolder};
 use crate::registry::loader::ResourcePackLoader;
-use crate::GeyserImpl;
-use geyserite_api::pack::{PackCodec, ReadSeek};
-use std::io;
+use crate::registry::Registries;
+use crate::text::GeyserLocale;
 
-/// URL-based resource pack codec
-///
-/// Downloads resource packs from a URL and uses a path codec as a fallback.
+/// Clients that can't reach the URL get the copy that Geyserite downloaded
 #[derive(Clone)]
 pub struct GeyserUrlPackCodec {
     url: String,
@@ -20,153 +22,66 @@ pub struct GeyserUrlPackCodec {
 }
 
 impl GeyserUrlPackCodec {
-    /// Creates a new URL pack codec
-    ///
-    /// # Arguments
-    /// * `url` - The URL to download the pack from
-    ///
-    /// # Panics
-    /// Panics if the URL is invalid
     pub fn new(url: String) -> Self {
-        Self {
-            url,
-            fallback: None,
+        Self { url, fallback: None }
+    }
+
+    /// Downloads the pack, if that didn't happen yet
+    pub async fn create(mut self) -> Result<GeyserResourcePack, String> {
+        if self.fallback.is_none() {
+            self.fallback = Some(ResourcePackLoader::download_pack(&self.url, false).await?);
         }
+        ResourcePackLoader::read_url_pack(self)
     }
 
-    /// Creates a new URL pack codec with a fallback
-    ///
-    /// # Arguments
-    /// * `url` - The URL to download the pack from
-    /// * `fallback` - The path codec to use as a fallback
-    pub fn new_with_fallback(url: String, fallback: GeyserPathPackCodec) -> Self {
-        Self {
-            url,
-            fallback: Some(fallback),
+    /// The downloaded pack. Only packs that `create` returned are known to clients.
+    pub fn fallback(&self) -> &GeyserPathPackCodec {
+        self.fallback.as_ref().expect("the pack was not downloaded yet")
+    }
+}
+
+/// Looks whether the pack at the URL is another one now, after a client was unable to download it
+pub async fn test_for_changes(url: String, holder: ResourcePackHolder) {
+    if let Err(error) = update(&url, &holder).await {
+        tracing::error!("{} {error}", GeyserLocale::get_locale_string_log_args("geyser.resource_pack.broken", &[&url]));
+        Registries::resource_packs().remove(&holder.uuid());
+    }
+}
+
+async fn update(url: &str, holder: &ResourcePackHolder) -> Result<(), String> {
+    let fallback = ResourcePackLoader::download_pack(url, true).await?;
+    let pack = ResourcePackLoader::read_pack(fallback.path())?.with_content_key(holder.pack().content_key().to_owned());
+    if pack.uuid() == holder.uuid() {
+        let (old, new) = (holder.version(), pack.manifest().header.version);
+        if *old == new {
+            tracing::info!("No version or pack change detected: Was the resource pack server down?");
+            return Ok(());
         }
+        tracing::info!("Detected a new resource pack version ({new}, old version {old}) for pack at {url}!");
+    } else {
+        tracing::info!("Detected a new resource pack at the url {url}!");
+        Registries::resource_packs().remove(&holder.uuid());
     }
 
-    /// Creates a new URL pack codec with a path to the downloaded pack
-    ///
-    /// # Arguments
-    /// * `url` - The URL the pack was downloaded from
-    /// * `path` - The path to the downloaded pack file
-    pub fn new_with_path(url: String, path: std::path::PathBuf) -> Self {
-        Self {
-            url,
-            fallback: Some(GeyserPathPackCodec::new(path)),
-        }
-    }
-
-    /// Returns the SHA256 hash of the resource pack
-    ///
-    /// # Panics
-    /// Panics if create() has not been called yet
-    pub fn sha256(&self) -> Vec<u8> {
-        self.fallback
-            .as_ref()
-            .expect("must call create() before attempting to get the sha256!")
-            .sha256()
-    }
-
-    /// Returns the size of the resource pack file
-    ///
-    /// # Panics
-    /// Panics if create() has not been called yet
-    pub fn size(&self) -> u64 {
-        self.fallback
-            .as_ref()
-            .expect("must call create() before attempting to get the size!")
-            .size()
-    }
-
-    /// Serializes the resource pack to a seekable byte channel
-    ///
-    /// # Panics
-    /// Panics if create() has not been called yet
-    pub fn serialize(&self) -> io::Result<std::fs::File> {
-        self.fallback
-            .as_ref()
-            .expect("must call create() before attempting to serialize!!")
-            .serialize()
-    }
-
-    /// Returns the URL of the resource pack
-    pub fn url(&self) -> &str {
-        &self.url
-    }
-
-    /// Returns the fallback path codec
-    pub fn fallback(&self) -> Option<&GeyserPathPackCodec> {
-        self.fallback.as_ref()
-    }
-
-    /// Creates a resource pack from this codec
-    ///
-    /// Note: This is a simplified implementation - the full implementation
-    /// requires async support for downloading packs.
-    pub fn create(&mut self) -> Result<GeyserResourcePack, String> {
-        if self.fallback.is_some() {
-            ResourcePackLoader::read_pack_from_url(self)
-        } else {
-            Err("Fallback not set - must download pack first".to_string())
-        }
-    }
-
-    /// Tests whether Geyser's "mirror" of the remote pack needs to be updated.
-    ///
-    /// This is triggered if a Bedrock client is unable to download a pack.
-    /// The method asynchronously downloads the pack to check for version changes.
-    ///
-    /// # Arguments
-    /// * `holder` - The current resource pack holder with the originally known manifest
-    ///
-    /// # Implementation Note
-    ///
-    /// The full implementation requires spawning an async task to:
-    /// 1. Force-download the pack from the URL (bypass cache)
-    /// 2. Parse the new manifest and compare UUIDs/versions with the holder
-    /// 3. If changed: remove old pack from registry, register new pack with updated codec
-    /// 4. If unchanged: log that the resource pack server may have been down
-    ///
-    /// This is deferred until the async task spawning infrastructure is in place.
-    pub fn test_for_changes(&self, _: &ResourcePackHolder) {
-        // Requires async task spawning to download and compare pack versions
-        // See Java implementation for the version comparison logic
-        GeyserImpl::instance()
-            .logger()
-            .debug("test_for_changes: async pack version checking not yet implemented");
-    }
+    let codec = GeyserUrlPackCodec { url: url.to_owned(), fallback: Some(fallback) };
+    let holder = holder.clone().with_pack(pack.with_codec(Arc::new(codec)));
+    Registries::resource_packs().insert(holder.uuid(), holder);
+    Ok(())
 }
 
 impl PackCodec for GeyserUrlPackCodec {
     fn sha256(&self) -> Vec<u8> {
-        self.fallback
-            .as_ref()
-            .expect("must call create() before attempting to get the sha256!")
-            .sha256()
+        self.fallback().sha256()
     }
 
     fn size(&self) -> u64 {
-        self.fallback
-            .as_ref()
-            .expect("must call create() before attempting to get the size!")
-            .size()
+        self.fallback().size()
     }
 
     fn serialize(&self) -> io::Result<Box<dyn ReadSeek>> {
-        let fallback = self
-            .fallback
-            .as_ref()
-            .expect("must call create() before attempting to serialize!");
-        // Explicitly call the trait method, not the inherent method
-        PackCodec::serialize(fallback)
+        PackCodec::serialize(self.fallback())
     }
 
-    /// This is a Rust-specific type-check helper with no Java equivalent (Java
-    /// uses `instanceof UrlPackCodec` where needed instead). Correctly overrides
-    /// the `PackCodec` trait's `false` default since this concrete type is a URL
-    /// codec by construction.
     fn is_url_codec(&self) -> bool {
         true
     }
@@ -176,7 +91,7 @@ impl PackCodec for GeyserUrlPackCodec {
     }
 }
 
-impl geyserite_api::pack::UrlPackCodec for GeyserUrlPackCodec {
+impl UrlPackCodec for GeyserUrlPackCodec {
     fn url(&self) -> &str {
         &self.url
     }

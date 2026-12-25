@@ -22,7 +22,7 @@ use super::framing::{segment_count, segments, MessageAssembler};
 use super::identity::{PlayerIdentity, TransportIdentityBinding};
 use super::mux::{Datagram, Route};
 use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
-use crate::network::{Connection, ConnectionError};
+use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a client has from its offer until both data channels are open.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -33,22 +33,6 @@ const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 const GOODBYE_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long closing holds its caller up. The connection keeps draining on its own.
 const CLOSE_WAIT: Duration = Duration::from_millis(500);
-
-/// Why a connection ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DisconnectReason {
-    ClosedByRemotePeer,
-    /// The client can no longer be reached.
-    ConnectionLost,
-    /// The encrypted transport broke.
-    TransportFailed,
-    /// The client broke the framing.
-    BadPacket,
-    /// More waits to be sent, or to be read, than the connection may hold.
-    QueueTooLong,
-    /// The client sent a message over the size limit.
-    SplitQueueTooLong,
-}
 
 /// How far a join got before it failed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

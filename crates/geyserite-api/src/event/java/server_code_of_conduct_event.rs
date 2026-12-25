@@ -5,6 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
+use crate::Event;
 
 /// Fired when the Java server sends a code of conduct during the configuration phase
 ///
@@ -75,6 +76,8 @@ impl ServerCodeOfConductEvent {
         self.connection_event.connection()
     }
 }
+
+impl Event for ServerCodeOfConductEvent {}
 
 #[cfg(test)]
 mod tests {

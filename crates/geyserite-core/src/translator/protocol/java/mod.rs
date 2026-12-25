@@ -93,7 +93,6 @@ pub mod open_sign_editor;
 pub mod cooldown;
 pub mod custom_payload;
 pub mod finish_configuration;
-pub mod login_finished;
 pub mod recipe_book_add;
 pub mod recipe_book_remove;
 pub mod select_advancements_tab;
@@ -119,7 +118,7 @@ pub mod update_recipes;
 
 pub use add_entity::JavaAddEntityTranslator;
 pub use award_stats::JavaAwardStatsTranslator;
-pub use code_of_conduct::{ClientboundCodeOfConductPacket, JavaCodeOfConductTranslator};
+pub use code_of_conduct::JavaCodeOfConductTranslator;
 pub use block_destruction::{
     BlockBreakStage, ClientboundBlockDestructionPacket, JavaBlockDestructionTranslator,
 };
@@ -221,7 +220,7 @@ pub use open_sign_editor::{ClientboundOpenSignEditorPacket, JavaOpenSignEditorTr
 pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
 pub use select_advancements_tab::JavaSelectAdvancementsTabTranslator;
 pub use update_advancements::JavaUpdateAdvancementsTranslator;
-pub use server_links::{ClientboundServerLinksPacket, JavaServerLinksTranslator};
+pub use server_links::JavaServerLinksTranslator;
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{
     ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
@@ -229,16 +228,11 @@ pub use finish_configuration::{
 pub use start_configuration::{
     ClientboundStartConfigurationPacket, JavaStartConfigurationTranslator,
 };
-pub use login_finished::{
-    ClientboundLoginFinishedPacket, GameProfile, JavaLoginFinishedTranslator,
-};
 pub use recipe_book_add::{
     ClientboundRecipeBookAddPacket, JavaRecipeBookAddTranslator,
 };
 pub use recipe_book_remove::JavaRecipeBookRemoveTranslator;
-pub use select_known_packs::{
-    ClientboundSelectKnownPacksPacket, JavaSelectKnownPacksTranslator, KnownPack,
-};
+pub use select_known_packs::JavaSelectKnownPacksTranslator;
 pub use commands::JavaCommandsTranslator;
 // Re-export types from geyserite-protocol-java for convenience
 pub use geyserite_protocol_java::data::{CommandNode, CommandParser, CommandProperties};
@@ -251,16 +245,14 @@ pub use resource_pack_push::{
     ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator, ResourcePackStatus,
 };
 pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAckTranslator};
-pub use clear_dialog::{ClientboundClearDialogPacket, JavaClearDialogTranslator};
-pub use cookie_request::{ClientboundCookieRequestPacket, JavaCookieRequestTranslator};
-pub use store_cookie::{ClientboundStoreCookiePacket, JavaStoreCookieTranslator};
+pub use clear_dialog::JavaClearDialogTranslator;
+pub use cookie_request::JavaCookieRequestTranslator;
+pub use store_cookie::JavaStoreCookieTranslator;
 pub use map_item_data::JavaMapItemDataTranslator;
 pub use move_minecart::{ClientboundMoveMinecartPacket, JavaMoveMinecartTranslator, MinecartStep};
 pub use move_vehicle::{ClientboundMoveVehiclePacket, JavaMoveVehicleTranslator};
-pub use show_dialog_game::{ClientboundShowDialogGamePacket, JavaShowDialogGameTranslator};
-pub use show_dialogue_configuration::{
-    ClientboundShowDialogConfigurationPacket, JavaShowDialogueConfigurationTranslator,
-};
+pub use show_dialog_game::JavaShowDialogGameTranslator;
+pub use show_dialogue_configuration::JavaShowDialogueConfigurationTranslator;
 pub use tracked_waypoint::{
     ClientboundTrackedWaypointPacket, JavaTrackedWaypointTranslator, WaypointData, WaypointIcon,
     WaypointIdentity, WaypointPayload,
