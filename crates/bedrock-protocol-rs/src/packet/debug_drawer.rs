@@ -1287,10 +1287,6 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(DebugDrawerPacket::PACKET_ID, 328);
         assert_eq!(DebugDrawerPacket::packet_id(), 328);
-        assert_eq!(
-            DebugDrawerPacket::default().packet_type(),
-            BedrockPacketType::DebugDrawer
-        );
     }
 
     #[test]

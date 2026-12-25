@@ -534,7 +534,7 @@ impl Wire for EntityDataMap {
             }
         }
 
-        let mut entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
+        let entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
             buf.write_unsigned_var_int(id);
             buf.write_unsigned_var_int(value.format() as u32);
             if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
@@ -608,11 +608,12 @@ mod tests {
         ];
 
         for value in values {
+            let mut map = EntityDataMap::new();
+            map.entries.insert(4, value.clone());
             let mut buf = BytesMut::new();
-            value.serialize(&mut buf);
-            let mut read_buf = buf.freeze();
-            let decoded = EntityDataValue::deserialize(&mut read_buf, value.format()).unwrap();
-            assert_eq!(value, decoded);
+            map.write(&mut buf, 924).unwrap();
+            let decoded = EntityDataMap::read(&mut buf.freeze(), 924).unwrap();
+            assert_eq!(decoded.entries[&4], value);
         }
     }
 
@@ -639,15 +640,15 @@ mod tests {
         map.flags_extended = 1 << 2;
 
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 2168);
+        map.write(&mut buf, 2168).unwrap();
         assert_eq!(buf[..6], [3, 0, 7, 7, 4, 92]); // flag 1 as zigzag 4, and none of the others
-        let decoded = EntityDataMap::deserialize(&mut buf.freeze(), 2168).unwrap();
+        let decoded = EntityDataMap::read(&mut buf.freeze(), 2168).unwrap();
         assert_eq!(decoded.flags, map.flags);
         assert_eq!(decoded.flags_extended, map.flags_extended);
 
         // v944 has no third group
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 944);
+        map.write(&mut buf, 944).unwrap();
         assert_eq!(buf[0], 2);
     }
 
@@ -661,10 +662,10 @@ mod tests {
         map.entries.insert(38, EntityDataValue::Float(1.5)); // SCALE
 
         let mut buf = BytesMut::new();
-        map.serialize(&mut buf, 291);
+        map.write(&mut buf, 924).unwrap();
 
         let mut read_buf = buf.freeze();
-        let decoded = EntityDataMap::deserialize(&mut read_buf, 291).unwrap();
+        let decoded = EntityDataMap::read(&mut read_buf, 924).unwrap();
 
         assert!(decoded.has_flag(EntityFlag::OnFire));
         assert!(decoded.has_flag(EntityFlag::Sneaking));
@@ -686,7 +687,7 @@ mod tests {
 
         // count=1, id=38, format=Float(3), value=0.5f LE
         let mut old_buf = BytesMut::new();
-        map.serialize(&mut old_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION - 1);
+        map.write(&mut old_buf, 2167).unwrap();
         assert_eq!(
             &old_buf[..],
             &[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
@@ -695,7 +696,7 @@ mod tests {
 
         // Same, with the format ordinal repeated as a raw byte.
         let mut new_buf = BytesMut::new();
-        map.serialize(&mut new_buf, ENTITY_DATA_REPEATED_FORMAT_VERSION);
+        map.write(&mut new_buf, 2168).unwrap();
         assert_eq!(
             &new_buf[..],
             &[0x01, 0x26, 0x03, 0x03, 0x00, 0x00, 0x00, 0x3f][..],
@@ -703,7 +704,7 @@ mod tests {
         );
 
         let mut read = new_buf.freeze();
-        let decoded = EntityDataMap::deserialize(&mut read, ENTITY_DATA_REPEATED_FORMAT_VERSION)
+        let decoded = EntityDataMap::read(&mut read, 2168)
             .expect("v2168 payload must round-trip");
         assert_eq!(decoded.entries.get(&38), Some(&EntityDataValue::Float(0.5)));
         assert_eq!(read.len(), 0, "decode must consume the whole payload");
@@ -717,7 +718,7 @@ mod tests {
         // count=1, id=38, format=Float(3), repeated byte=Byte(0) -> mismatch
         let mut bad = Bytes::from_static(&[0x01, 0x26, 0x03, 0x00, 0x00, 0x00, 0x00, 0x3f]);
         assert!(
-            EntityDataMap::deserialize(&mut bad, ENTITY_DATA_REPEATED_FORMAT_VERSION).is_err(),
+            EntityDataMap::read(&mut bad, 2168).is_err(),
             "mismatched repeated format byte must be rejected"
         );
     }

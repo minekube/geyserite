@@ -114,7 +114,7 @@ mod tests {
             8,  // Name length = 8 (VarInt)
             b'e', b'n', b't', b'i', b't', b'i', b'e', b's', // Name = "entities"
             8,    // List element type = string
-            2,    // List length = 2 (VarInt)
+            4,    // List length = 2 (signed VarInt)
             3,    // String 1 length = 3 (VarInt)
             b'p', b'i', b'g', // "pig"
             3,    // String 2 length = 3 (VarInt)

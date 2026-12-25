@@ -6,7 +6,7 @@
 
 use bytes::{Bytes, BytesMut};
 
-use super::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
+use super::{ProtocolError, ProtocolResult};
 use crate::wire::{wire_enum, Codec, Wire, WireInt, U8};
 
 wire_enum! {

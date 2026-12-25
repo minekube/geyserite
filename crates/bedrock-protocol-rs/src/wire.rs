@@ -371,6 +371,7 @@ impl<T: Wire> Codec<T> for Own {
 pub(crate) mod prelude {
     pub(crate) use super::wire_enum;
     pub use super::Wire;
+    #[allow(unused_imports)]
     pub use crate::types::{Vector2f, Vector3f, Vector3i};
     pub use bedrock_protocol_macros::{BedrockPacket, Wire};
 }

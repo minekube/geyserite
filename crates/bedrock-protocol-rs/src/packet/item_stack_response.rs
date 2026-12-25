@@ -7,8 +7,8 @@ use bytes::{BufMut, Bytes, BytesMut};
 use crate::types::{ContainerSlotType, FullContainerName, ProtocolResult, VarIntRead, VarIntWrite};
 use crate::wire::{Codec, TwiceOpt, Own, VarInt, U8};
 
-/// What became of a request. Everything but `Ok` is a reason why it failed.
 wire_enum! {
+    /// What became of a request. Everything but `Ok` is a reason why it failed.
     pub enum ItemStackResponseStatus {
         Ok = 0,
         Error = 1,

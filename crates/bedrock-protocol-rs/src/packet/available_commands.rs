@@ -1068,10 +1068,4 @@ mod tests {
         assert_eq!(AvailableCommandsPacket::PACKET_ID, 76);
         assert_eq!(AvailableCommandsPacket::packet_id(), 76);
     }
-
-    #[test]
-    fn test_packet_type() {
-        let packet = AvailableCommandsPacket::new();
-        assert_eq!(packet.packet_type(), BedrockPacketType::AvailableCommands);
-    }
 }

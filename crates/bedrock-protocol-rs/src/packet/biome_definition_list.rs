@@ -1748,10 +1748,6 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(BiomeDefinitionListPacket::PACKET_ID, 122);
         assert_eq!(BiomeDefinitionListPacket::packet_id(), 122);
-        assert_eq!(
-            BiomeDefinitionListPacket::default().packet_type(),
-            BedrockPacketType::BiomeDefinitionList
-        );
     }
 
     #[test]

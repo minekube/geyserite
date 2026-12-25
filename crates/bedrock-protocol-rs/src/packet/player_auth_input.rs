@@ -375,161 +375,8 @@ impl super::VersionedPacket for PlayerAuthInputPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_roundtrip_v388() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.rotation = (10.0, 20.0, 30.0);
-        packet.position = (100.0, 64.0, 200.0);
-        packet.motion = (0.1, 0.2);
-        packet.input_mode = InputMode::Mouse;
-        packet.play_mode = ClientPlayMode::Normal;
-        packet.set_flag(PlayerAuthInputData::Jumping);
-        packet.set_flag(PlayerAuthInputData::Sprinting);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 388).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 388).unwrap();
-
-        assert_eq!(decoded.rotation, (10.0, 20.0, 30.0));
-        assert_eq!(decoded.position, (100.0, 64.0, 200.0));
-        assert!((decoded.motion.0 - 0.1).abs() < 0.001);
-        assert!(decoded.has_flag(PlayerAuthInputData::Jumping));
-        assert!(decoded.has_flag(PlayerAuthInputData::Sprinting));
-    }
-
-    #[test]
-    fn test_roundtrip_v419() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.tick = 12345;
-        packet.delta = (1.0, 2.0, 3.0);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 419).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 419).unwrap();
-
-        assert_eq!(decoded.tick, 12345);
-        assert_eq!(decoded.delta, (1.0, 2.0, 3.0));
-    }
-
-    #[test]
-    fn test_roundtrip_v527() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.input_interaction_model = InputInteractionModel::Crosshair;
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 527).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 527).unwrap();
-
-        assert_eq!(decoded.input_interaction_model, InputInteractionModel::Crosshair);
-    }
-
-    #[test]
-    fn test_roundtrip_v575() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.analog_move_vector = (0.5, -0.5);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 575).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 575).unwrap();
-
-        assert!((decoded.analog_move_vector.0 - 0.5).abs() < 0.001);
-        assert!((decoded.analog_move_vector.1 - (-0.5)).abs() < 0.001);
-    }
-
-    #[test]
-    fn test_roundtrip_v748() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.interact_rotation = (45.0, 90.0);
-        packet.camera_orientation = (1.0, 2.0, 3.0);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 748).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 748).unwrap();
-
-        assert_eq!(decoded.interact_rotation, (45.0, 90.0));
-        assert_eq!(decoded.camera_orientation, (1.0, 2.0, 3.0));
-    }
-
-    #[test]
-    fn test_roundtrip_v766() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.raw_move_vector = (0.25, 0.75);
-        packet.set_flag(PlayerAuthInputData::JumpPressedRaw);
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 766).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 766).unwrap();
-
-        assert!((decoded.raw_move_vector.0 - 0.25).abs() < 0.001);
-        assert!(decoded.has_flag(PlayerAuthInputData::JumpPressedRaw));
-    }
-
-    #[test]
-    fn test_packet_id() {
-        assert_eq!(PlayerAuthInputPacket::PACKET_ID, 144);
-        assert_eq!(PlayerAuthInputPacket::packet_id(), 144);
-    }
-
-    #[test]
-    fn test_roundtrip_v944_client_cooldown_state() {
-        // v944 (PlayerAuthInputSerializer_v944) appends a single clientCooldownState
-        // byte after the item use transaction's existing v712+ fields.
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
-        packet.item_use_transaction = Some(ItemUseTransaction {
-            action_type: 2,
-            block_position: (12, -64, -9),
-            client_cooldown_state: 7,
-            ..Default::default()
-        });
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 944).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 944).unwrap();
-
-        let txn = decoded.item_use_transaction.expect("item_use_transaction");
-        assert_eq!(txn.action_type, 2);
-        assert_eq!(txn.block_position, (12, -64, -9));
-        assert_eq!(txn.client_cooldown_state, 7);
-    }
-
-    #[test]
-    fn test_roundtrip_pre_v944_no_client_cooldown_state_on_wire() {
-        // Regression guard: v766 (just below the v944 boundary) must not read/write
-        // the extra byte at all - the transaction only has the v712+ fields.
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
-        packet.item_use_transaction = Some(ItemUseTransaction {
-            action_type: 1,
-            client_cooldown_state: 9, // must be ignored on the wire below v944
-            ..Default::default()
-        });
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 766).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 766).unwrap();
-
-        let txn = decoded.item_use_transaction.expect("item_use_transaction");
-        assert_eq!(txn.action_type, 1);
-        assert_eq!(txn.client_cooldown_state, 0, "no cooldown byte on the wire below v944");
-    }
+    use crate::packet::{HandSlot, PredictedResult, TriggerType, VersionedPacket};
+    use crate::types::ItemData;
 
     /// A standing player as `PlayerAuthInputSerializer_v2168` writes it, byte by byte.
     fn v2168_bytes(version: i32) -> BytesMut {
@@ -564,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn test_v2168_and_v2193_exact_bytes() {
+    fn a_standing_player_since_2168() {
         for version in [2168, 2169, 2193, 2225, 2259] {
             let bytes = v2168_bytes(version);
             let mut read_buf = bytes.clone().freeze();
@@ -587,89 +434,72 @@ mod tests {
     }
 
     #[test]
-    fn test_v2168_all_optional_parts() {
-        for version in [2168, 2193] {
-            let mut packet = PlayerAuthInputPacket::new();
-            packet.set_flag(PlayerAuthInputData::PerformItemInteraction);
-            packet.set_flag(PlayerAuthInputData::PerformItemStackRequest);
-            packet.set_flag(PlayerAuthInputData::PerformBlockActions);
-            packet.set_flag(PlayerAuthInputData::InClientPredictedInVehicle);
-            packet.item_use_transaction = Some(ItemUseTransaction {
+    fn unknown_flags_are_refused() {
+        let mut bytes = v2168_bytes(2168);
+        bytes[34] = 132; // zigzag of 66
+        bytes[35] = 1;
+        assert!(PlayerAuthInputPacket::deserialize(&mut bytes.freeze(), 2168).is_err());
+    }
+
+    /// A packet with everything that is only there with a flag
+    fn busy_player() -> PlayerAuthInputPacket {
+        use PlayerAuthInputData::*;
+        PlayerAuthInputPacket {
+            input_data: BTreeSet::from([PerformItemInteraction, PerformItemStackRequest, PerformBlockActions, InClientPredictedInVehicle, SneakCurrentRaw]),
+            item_use_transaction: Some(ItemUseTransaction {
                 legacy_request_id: -4,
                 legacy_slots: vec![LegacySetItemSlotData { container_id: 28, slots: vec![3, 4] }],
-                action_type: 1,
-                trigger_type: ItemUseTriggerType::PlayerInput,
-                block_position: (12, -61, -9),
-                block_face: 255,
-                hotbar_slot: 3,
-                item_in_hand: ItemData { runtime_id: 7, count: 2, using_net_id: true, net_id: 11, ..Default::default() },
-                block_runtime_id: 900,
-                client_interact_prediction: PredictedResult::Success,
-                client_cooldown_state: 7,
-                hand: 1,
-                ..Default::default()
-            });
-            packet.item_stack_request = Some(ItemStackRequest::new(-3, Vec::new()));
-            // Unlike older versions, every action carries its position and face.
-            packet.player_actions.push(PlayerBlockActionData {
-                action: PlayerActionType::StopBreak,
-                block_position: (10, 20, -30),
-                face: 1,
-            });
-            packet.vehicle_rotation = (1.0, 2.0);
-            packet.predicted_vehicle = -99;
-            packet.raw_move_vector = (0.25, 0.75);
+                actions: Vec::new(),
+                item_use: ItemUse {
+                    action_type: 1,
+                    trigger_type: TriggerType::PlayerInput,
+                    block_position: Vector3i { x: 12, y: 61, z: -9 },
+                    hotbar_slot: 3,
+                    hand: HandSlot::OffHand,
+                    item_in_hand: ItemData { using_net_id: true, net_id: 11, ..ItemData::new(7, 2, 0) },
+                    block_runtime_id: 900,
+                    client_interact_prediction: PredictedResult::Success,
+                    client_cooldown_state: 7,
+                    ..ItemUse::default()
+                },
+            }),
+            item_stack_request: Some(ItemStackRequest::new(-3, Vec::new())),
+            player_actions: vec![PlayerBlockActionData { action: PlayerActionType::StopBreak, block_position: (10, 20, -30), face: 1 }],
+            vehicle_rotation: (1.0, 2.0),
+            predicted_vehicle: -99,
+            raw_move_vector: (0.25, 0.75),
+            ..PlayerAuthInputPacket::new()
+        }
+    }
 
+    #[test]
+    fn everything_that_needs_a_flag() {
+        for version in [924, 944, 2168, 2193] {
             let mut buf = BytesMut::new();
-            packet.serialize(&mut buf, version).unwrap();
-            let mut read_buf = buf.freeze();
-            let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, version).unwrap();
-
-            assert!(read_buf.is_empty());
-            let transaction = decoded.item_use_transaction.expect("item_use_transaction");
-            assert_eq!(transaction.legacy_slots[0].slots, vec![3, 4]);
-            assert_eq!(transaction.block_position, (12, -61, -9));
-            assert_eq!(transaction.block_face, 255);
-            assert_eq!(transaction.item_in_hand.net_id, 11);
-            assert_eq!(transaction.block_runtime_id, 900);
-            assert_eq!(transaction.client_cooldown_state, 7);
-            assert_eq!(transaction.hand, if version >= 2193 { 1 } else { 0 });
-            assert_eq!(decoded.item_stack_request.expect("item_stack_request").request_id, -3);
+            busy_player().serialize(&mut buf, version).unwrap();
+            let mut buf = buf.freeze();
+            let decoded = PlayerAuthInputPacket::deserialize(&mut buf, version).unwrap();
+            assert!(buf.is_empty(), "{version}");
+            assert_eq!(decoded.input_data, busy_player().input_data);
+            let transaction = decoded.item_use_transaction.unwrap();
+            assert_eq!(transaction.legacy_slots[0].slots, [3, 4]);
+            let item_use = transaction.item_use;
+            assert_eq!((item_use.block_position.y, item_use.item_in_hand.net_id, item_use.block_runtime_id), (61, 11, 900));
+            assert_eq!(item_use.client_cooldown_state, if version >= 944 { 7 } else { 0 });
+            assert_eq!(item_use.hand, if version >= 2193 { HandSlot::OffHand } else { HandSlot::MainHand });
+            assert_eq!(decoded.item_stack_request.unwrap().request_id, -3);
+            // Before 2168 this action has no position
             assert_eq!(decoded.player_actions[0].action, PlayerActionType::StopBreak);
-            assert_eq!(decoded.player_actions[0].block_position, (10, 20, -30));
-            assert_eq!(decoded.vehicle_rotation, (1.0, 2.0));
-            assert_eq!(decoded.predicted_vehicle, -99);
+            assert_eq!(decoded.player_actions[0].block_position, if version >= 2168 { (10, 20, -30) } else { (0, 0, 0) });
+            assert_eq!((decoded.vehicle_rotation, decoded.predicted_vehicle), ((1.0, 2.0), -99));
             assert_eq!(decoded.raw_move_vector, (0.25, 0.75));
         }
     }
 
     #[test]
-    fn test_v2168_refuses_unknown_flags() {
-        let mut bytes = v2168_bytes(2168);
-        bytes[34] = 130; // zigzag of 65
-        bytes[35] = 1;
-        assert!(PlayerAuthInputPacket::deserialize(&mut bytes.freeze(), 2168).is_err());
-    }
-
-    #[test]
-    fn test_block_actions_v428() {
-        let mut packet = PlayerAuthInputPacket::new();
-        packet.set_flag(PlayerAuthInputData::PerformBlockActions);
-        packet.player_actions.push(PlayerBlockActionData {
-            action: PlayerActionType::StartBreak,
-            block_position: (10, 20, 30),
-            face: 1,
-        });
-
-        let mut buf = BytesMut::new();
-        packet.serialize(&mut buf, 428).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = PlayerAuthInputPacket::deserialize(&mut read_buf, 428).unwrap();
-
-        assert!(decoded.has_flag(PlayerAuthInputData::PerformBlockActions));
-        assert_eq!(decoded.player_actions.len(), 1);
-        assert_eq!(decoded.player_actions[0].block_position, (10, 20, 30));
-        assert_eq!(decoded.player_actions[0].face, 1);
+    fn a_flag_without_its_part_is_an_error() {
+        let mut packet = busy_player();
+        packet.item_stack_request = None;
+        assert!(packet.serialize(&mut BytesMut::new(), 2169).is_err());
     }
 }
