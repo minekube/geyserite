@@ -186,8 +186,8 @@ impl Palette {
         // Since 26.50 the server describes some blocks of the game as well
         for block in custom.iter().filter(|block| !known.contains(&*block.name)) {
             let states = states_of(&read_nbt(&block.nbt)?).with_context(|| format!("the block {}", block.name))?;
-            self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states));
-            self.states.extend((0..states).map(|state| Arc::from(format!("state {state}"))));
+            self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states.len()));
+            self.states.extend(states);
         }
         Self::numbered(self.names.into_iter().zip(self.states).collect())
     }
@@ -214,21 +214,32 @@ impl Palette {
     }
 }
 
-/// How many combinations of values the properties of a block have
-fn states_of(block: &nbtx::NbtMap) -> Result<usize> {
-    let Some(nbtx::Value::List(properties)) = block.get("properties") else {
-        return Ok(1);
+/// All combinations of values the properties of a block have. The first property changes the fastest.
+fn states_of(block: &nbtx::NbtMap) -> Result<Vec<Arc<str>>> {
+    use nbtx::Value;
+    let Some(Value::List(properties)) = block.get("properties") else {
+        return Ok(vec!["".into()]);
     };
-    properties
-        .iter()
-        .map(|property| match property {
-            nbtx::Value::Compound(property) => match property.get("enum") {
-                Some(nbtx::Value::List(values)) => Ok(values.len()),
-                _ => bail!("a property without values"),
-            },
-            _ => bail!("a property that is not a compound"),
-        })
-        .product()
+    let mut states: Vec<BTreeMap<&str, String>> = vec![BTreeMap::new()];
+    for property in properties {
+        let Value::Compound(property) = property else { bail!("a property that is not a compound") };
+        let (Some(Value::String(name)), Some(Value::List(values))) = (property.get("name"), property.get("enum")) else {
+            bail!("a property without a name or values")
+        };
+        let with = |value: &Value| {
+            let value = match value {
+                Value::String(value) => value.clone(),
+                Value::Byte(value) => value.to_string(),
+                Value::Int(value) => value.to_string(),
+                other => format!("{other:?}"),
+            };
+            states.iter().map(|state| state.iter().map(|(name, value)| (*name, value.clone())).chain([(&**name, value.clone())]).collect())
+                .collect::<Vec<_>>()
+        };
+        states = values.iter().flat_map(with).collect();
+    }
+    let describe = |state: BTreeMap<&str, String>| state.iter().map(|(name, value)| format!("{name}={value}")).collect::<Vec<_>>();
+    Ok(states.into_iter().map(|state| describe(state).join(",").into()).collect())
 }
 
 /// FNV-1 with 64 bits

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use geyserite_test_harness::compare::Finding;
 
 /// The packet, a part of the path of the field, and why it may differ
-const KNOWN: [(&str, &str, &str); 11] = [
+const KNOWN: [(&str, &str, &str); 13] = [
     ("CameraPresets", "follow_orbit", LATER),
     ("CameraPresets", "fixed_boom", LATER),
     ("CameraPresets", "geysermc:spectator", LATER),
@@ -17,7 +17,10 @@ const KNOWN: [(&str, &str, &str); 11] = [
     ("ItemComponent", "geyser_custom:", HASH_MAP),
     ("SyncEntityProperty", "sulfur_cube_archetype\"].enum order", HASH_MAP),
     ("PlaySound", "ambient.weather.", "the pitch of thunder is random"),
+    ("SpawnParticleEffect", "minecraft:glow_particle\"", COLOR),
+    ("SpawnParticleEffect", "minecraft:wax_particle\"", COLOR),
 ];
+const COLOR: &str = "has one of two colors at random";
 const LATER: &str = "comes from a later version of Geyser";
 const HASH_MAP: &str = "the Java Geyser takes it out of a hash map";
 

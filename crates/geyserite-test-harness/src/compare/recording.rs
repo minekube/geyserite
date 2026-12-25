@@ -249,6 +249,13 @@ fn tidy(packet: &str, tree: &mut Tree) {
             tree.get_mut("crafting_data").map(|recipes| *recipes = Tree::List(sorted));
             ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
         }
+        "SpawnParticleEffect" => {
+            // It is JSON, which the Java Geyser writes with spaces
+            if let Some(Tree::Leaf(json)) = tree.get_mut("molang_variables_json") {
+                json.retain(|character| character != ' ');
+            }
+            return;
+        }
         "BiomeDefinitionList" => {
             // The same as bytes
             tree.get_mut("biomes_data").map(std::mem::take);
@@ -292,8 +299,28 @@ fn sorted_recipes(mut recipes: Vec<Tree>) -> Vec<Tree> {
             recipe.get_mut("net_id").map(std::mem::take);
         }
     }
-    recipes.sort_by_cached_key(|recipe| recipe.get("recipe_id").map(Tree::to_string));
-    recipes
+    let mut variants: BTreeMap<String, Vec<Tree>> = BTreeMap::new();
+    for recipe in recipes {
+        let id = recipe.get("recipe_id").map(Tree::to_string).unwrap_or_default();
+        let id = id.rsplit_once('_').map_or(&*id, |(id, _)| id).to_owned();
+        variants.entry(id).or_default().push(recipe);
+    }
+    variants.into_values().flat_map(sorted_variants).collect()
+}
+
+/// A recipe has one variant for each item that can be used. The items come out of a hash set.
+fn sorted_variants(mut variants: Vec<Tree>) -> Vec<Tree> {
+    const IDS: [&str; 2] = ["recipe_id", "net_id"];
+    let ids = variants.iter_mut().map(|recipe| IDS.map(|field| recipe.get_mut(field).map(std::mem::take)));
+    let mut ids: Vec<_> = ids.collect();
+    ids.sort_by_cached_key(|ids| ids.each_ref().map(|id| id.as_ref().map(Tree::to_string)));
+    let mut variants = sorted_by_name(variants);
+    for (recipe, ids) in variants.iter_mut().zip(ids) {
+        for (field, id) in IDS.into_iter().zip(ids) {
+            recipe.get_mut(field).zip(id).map(|(field, id)| *field = id);
+        }
+    }
+    variants
 }
 
 fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
@@ -308,6 +335,10 @@ fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
     }
     sorted_by_name(commands)
 }
+
+/// Packets about things that do not depend on each other: entities come in the order in which the
+/// server sends its chunks, for example
+const UNORDERED: [&str; 5] = ["AddEntity", "AddItemEntity", "RemoveEntity", "SyncEntityProperty", "ToastRequest"];
 
 /// Compares the steps of two recordings of the same scenario. The order of packets of different types
 /// does not count.
@@ -329,7 +360,7 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
         for packet in types {
             let of = |step: &Step| {
                 let packets = step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect();
-                Tree::List(if packet == "SyncEntityProperty" { sorted_by_name(packets) } else { packets })
+                Tree::List(if UNORDERED.contains(&packet) { sorted_by_name(packets) } else { packets })
             };
             add(packet, diff("", &of(java), &of(rust)));
         }

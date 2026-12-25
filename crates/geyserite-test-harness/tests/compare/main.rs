@@ -3,9 +3,11 @@
 //!
 //! The packets stay in memory. Only the fields that differ are printed.
 
+mod effects;
 mod entities;
 mod items;
 mod known;
+mod people;
 mod stage;
 mod world;
 
@@ -56,6 +58,14 @@ async fn main() -> Result<ExitCode> {
         world::block_entities after build_block_entities,
         entities::every_entity after summon_all,
         items::every_item,
+        items::with_components,
+        items::containers,
+        items::of_entities,
+        effects::every_sound,
+        effects::every_particle,
+        people::screens,
+        people::conditions,
+        people::others,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     ensure!(options.iter().all(|it| matches!(&**it, "--list" | "--all") || it.starts_with("--show=")), "{USAGE}");
@@ -151,12 +161,18 @@ async fn play(scenario: &Scenario, stage: Stage<'_>, proxy: &str, problems: &mut
         Ok(Err(error)) => problems.push(format!("{proxy}: {error:#}")),
         Err(_) => problems.push(format!("{proxy}: not done after {LONGEST:?}")),
     }
+    if !problems.is_empty() {
+        // Whoever is still there keeps nothing for the next scenario. Nobody has to be there.
+        if let Err(error) = stage.reset("@a").await {
+            problems.push(format!("{proxy}: the players keep what they have: {error:#}"));
+        }
+    }
     let (recording, joined) = stage.finish();
     for watch in joined {
         watch.close().await;
-        // What our codec does not write as the Java Geyser does. That takes metadata and NBT out of hash
-        // maps, whose order the game does not care about.
-        let problems_of = watch.problems().into_iter().filter(|problem| proxy == "Rust" || !is_order(problem));
+        // What our codec does not write as it was. Metadata and NBT come out of hash maps, whose order the
+        // game does not care about.
+        let problems_of = watch.problems().into_iter().filter(|problem| !is_order(problem));
         problems.extend(problems_of.map(|problem| format!("{proxy}: {}: {problem}", watch.name())));
     }
     recording
