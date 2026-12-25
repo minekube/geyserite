@@ -17,7 +17,7 @@ mod network_entity;
 pub mod player;
 pub mod pose;
 pub mod riding;
-mod session_player;
+pub(crate) mod session_player;
 pub mod skull;
 pub mod spectate;
 mod vanilla_entities;

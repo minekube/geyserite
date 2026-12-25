@@ -9,6 +9,7 @@ use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundPlayerPositionPacket, PositionElement,
 };
+use geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket;
 
 use crate::entity::Vec3f;
 use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
@@ -30,7 +31,8 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         // Java clients ignore it too in a vehicle
         if player.is_in_vehicle() {
             let position = (old.x as f64, old.y as f64, old.z as f64);
-            session.accept_teleport(packet.id, position, player.java_yaw(), player.base().pitch());
+            accept_teleport(session, packet.id, position, player.java_yaw(), player.base().pitch());
+            player.set_pending_bed_interaction(None);
             return;
         }
 
@@ -46,10 +48,14 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             .clamp(-90.0, 90.0);
         let yaw = packet.y_rot + relative(relatives.is_y_rot_relative(), player.base().yaw());
 
-        session.accept_teleport(packet.id, position, yaw, pitch);
+        let pending_bed = player.pending_bed_interaction();
+        player.set_pending_bed_interaction(None);
+
+        // The teleport is only accepted after everything else was sent, see `accept_teleport`
         let destination = Vec3f::new(position.0 as f32, position.1 as f32, position.2 as f32);
         if !session.is_spawned() {
             spawn(session, &packet, destination);
+            accept_teleport(session, packet.id, position, yaw, pitch);
             return;
         }
 
@@ -64,6 +70,13 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             delta =
                 x_y_rot(delta, (old_pitch - pitch).to_radians(), (old_yaw - yaw).to_radians());
         }
+        // The client is in the bed already, and would leave it
+        let is_to_bed = pending_bed.is_some_and(|bed| bed.expected_teleport_position() == position);
+        if is_to_bed && delta == Vec3f::zero() {
+            accept_teleport(session, packet.id, position, yaw, pitch);
+            return;
+        }
+
         let keeps_velocity = delta.distance_squared(Vec3f::zero()) > 1.0e-8;
         let teleport_type =
             if keeps_velocity { TeleportType::KeepVelocity } else { TeleportType::Normal };
@@ -93,7 +106,32 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             player.base().set_motion(delta);
             player.send_motion(session);
         }
+        accept_teleport(session, packet.id, position, yaw, pitch);
     }
+}
+
+/// Tells the Java server that the player teleported, as soon as the client did.
+///
+/// The server compares the position with where the player was at the start of the tick. If it gets
+/// the answer in the same tick, it teleports a player in a bed again, and again.
+fn accept_teleport(
+    session: &GeyserSession,
+    id: i32,
+    (x, y, z): (f64, f64, f64),
+    yaw: f32,
+    pitch: f32,
+) {
+    let packet = ServerboundAcceptTeleportationPacket { teleport_id: id, x, y, z, yaw, pitch };
+    let reconfig_count = session.reconfig_count();
+    let session_ref = session.weak();
+    session.send_network_latency_stack_packet(id.into(), true, move || {
+        let Some(session) = session_ref.upgrade() else { return };
+        // A client that loads another server answers late. The ids start again there, so that
+        // server would think that this is about its own teleport.
+        if session.reconfig_count() == reconfig_count {
+            session.send_java_packet(&packet);
+        }
+    });
 }
 
 /// The first teleport puts the player into the world
@@ -147,20 +185,24 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, VersionedPacket};
+    use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::Bytes;
     use geyserite_protocol_java::data::EntityType;
     use geyserite_protocol_java::packets::clientbound::{PositionFlags, Vec3d};
-    use geyserite_protocol_java::packets::serverbound::{
-        ServerboundAcceptTeleportationPacket, ServerboundClientTickEndPacket,
-        ServerboundMovePlayerPosRotPacket,
-    };
+    use geyserite_protocol_java::packets::serverbound::ServerboundClientTickEndPacket;
 
     use super::*;
     use crate::entity::player::PLAYER_OFFSET;
+    use crate::entity::session_player::PendingBedInteraction;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
         encoded, spawn, standing, standing_player, tick,
     };
 
+    const ACCEPT: i32 = ServerboundAcceptTeleportationPacket::PACKET_ID;
     const TICK_END: i32 = ServerboundClientTickEndPacket::PACKET_ID;
 
     fn vector(x: f64, y: f64, z: f64) -> Vec3d {
@@ -182,37 +224,41 @@ mod tests {
         }
     }
 
-    fn translate(
+    async fn player() -> Arc<GeyserSession> {
+        let session = Arc::new(standing_player().await);
+        session.set_self_ref(&session);
+        session
+    }
+
+    /// What the server gets once the client answered
+    async fn answer(session: &GeyserSession) -> Vec<(i32, Bytes)> {
+        session.poll_latency_ping().expect("the client was asked if it teleported")();
+        assert!(session.poll_latency_ping().is_none());
+        // It comes with the event loop
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        std::mem::take(&mut *session.sent_java_packets.lock())
+    }
+
+    async fn translate(
         session: &GeyserSession,
         packet: ClientboundPlayerPositionPacket,
     ) -> Vec<(i32, Bytes)> {
         JavaPlayerPositionTranslator.translate(session, packet);
-        std::mem::take(&mut *session.sent_java_packets.lock())
+        assert!(!session.sent_java_packets.lock().iter().any(|(id, _)| *id == ACCEPT));
+        answer(session).await
     }
 
-    /// The server wants to hear the exact target right after the id
     fn accepted(x: f64, y: f64, z: f64, yaw: f32, pitch: f32) -> Vec<(i32, Bytes)> {
-        vec![
-            (
-                ServerboundAcceptTeleportationPacket::PACKET_ID,
-                encoded(|buf| ServerboundAcceptTeleportationPacket { teleport_id: 5, x, y, z, yaw, pitch }.encode(buf)),
-            ),
-            (
-                ServerboundMovePlayerPosRotPacket::PACKET_ID,
-                encoded(|buf| {
-                    ServerboundMovePlayerPosRotPacket::new(x, y, z, yaw, pitch, false, false)
-                        .encode(buf);
-                }),
-            ),
-        ]
+        let packet = ServerboundAcceptTeleportationPacket { teleport_id: 5, x, y, z, yaw, pitch };
+        vec![(ACCEPT, encoded(|buf| packet.encode(buf)))]
     }
 
     #[tokio::test]
     async fn teleports_can_be_relative_to_the_player() {
         use PositionElement::{X, Y};
-        let session = standing_player().await;
+        let session = player().await;
         session.sent_packets.lock().clear();
-        let sent = translate(&session, teleport(vector(2.0, 0.0, 4.5), &[X, Y]));
+        let sent = translate(&session, teleport(vector(2.0, 0.0, 4.5), &[X, Y])).await;
         assert_eq!(sent, accepted(10.5, 64.0, 4.5, 90.0, 10.0));
         assert_eq!(session.player_entity().position(), Vec3f::new(10.5, 64.0, 4.5));
 
@@ -224,10 +270,10 @@ mod tests {
 
     #[tokio::test]
     async fn the_client_does_not_move_before_it_did_the_teleport() {
-        let session = standing_player().await;
+        let session = player().await;
         let mut old = standing(&session, &[]);
         old.position.0 += 0.2;
-        translate(&session, teleport(vector(2.5, 64.0, 2.5), &[]));
+        translate(&session, teleport(vector(2.5, 64.0, 2.5), &[])).await;
         assert!(session.unconfirmed_teleport().is_some());
         let sent = tick(&session, old);
         assert!(sent.iter().all(|(id, _)| *id == TICK_END), "{sent:?}");
@@ -240,26 +286,26 @@ mod tests {
 
     #[tokio::test]
     async fn a_teleport_to_the_same_place_needs_no_answer_of_the_client() {
-        let session = standing_player().await;
+        let session = player().await;
         let mut packet = teleport(vector(8.5, 64.0, 8.5), &[]);
         (packet.y_rot, packet.x_rot) = (0.0, 0.0);
-        assert_eq!(translate(&session, packet), accepted(8.5, 64.0, 8.5, 0.0, 0.0));
+        assert_eq!(translate(&session, packet).await, accepted(8.5, 64.0, 8.5, 0.0, 0.0));
         assert!(session.unconfirmed_teleport().is_none());
     }
 
     #[tokio::test]
     async fn passengers_stay_in_their_vehicle() {
-        let session = standing_player().await;
+        let session = player().await;
         let horse = spawn(&session, 7, EntityType::Horse, (8.5, 64.0, 8.5));
         session.player_entity().set_vehicle(Some(horse.geyser_id()));
-        let sent = translate(&session, teleport(vector(2.5, 80.0, 2.5), &[]));
+        let sent = translate(&session, teleport(vector(2.5, 80.0, 2.5), &[])).await;
         assert_eq!(sent, accepted(8.5, 64.0, 8.5, 0.0, 0.0));
         assert_eq!(session.player_entity().position(), Vec3f::new(8.5, 64.0, 8.5));
     }
 
     #[tokio::test]
     async fn the_first_teleport_puts_the_player_into_the_world() {
-        let session = standing_player().await;
+        let session = player().await;
         session.set_spawned(false);
         session.send_floodgate_skin(crate::skin::ConvertedSkin {
             value: "java".to_string(),
@@ -267,7 +313,7 @@ mod tests {
         });
         assert!(session.sent_java_packets.lock().is_empty());
         session.sent_packets.lock().clear();
-        let mut sent = translate(&session, teleport(vector(-0.5, 70.0, 3.5), &[]));
+        let mut sent = translate(&session, teleport(vector(-0.5, 70.0, 3.5), &[])).await;
         let skin = sent.iter().position(|(_, packet)| packet.ends_with(b"java\0signed"));
         sent.remove(skin.expect("the skin has waited for the player to spawn"));
         assert_eq!(sent, accepted(-0.5, 70.0, 3.5, 90.0, 10.0));
@@ -282,5 +328,57 @@ mod tests {
         assert_eq!(modes, [MoveMode::Respawn, MoveMode::Teleport]);
         assert!(moves.iter().all(|packet| packet.position == position));
         assert_eq!(session.last_chunk_position(), Some((-1, 0)));
+    }
+
+    /// Otherwise the client could answer before it knows about the teleport
+    #[tokio::test]
+    async fn the_client_is_asked_after_the_teleport_was_sent() {
+        let session = player().await;
+        session.sent_packets.lock().clear();
+        let mut packet = teleport(vector(2.5, 64.0, 2.5), &[]);
+        packet.delta_movement = vector(0.0, 1.0, 0.0);
+        JavaPlayerPositionTranslator.translate(&session, packet);
+        let mut ping_id = bytes::BytesMut::new();
+        ping_id.write_unsigned_var_int(NetworkStackLatencyPacket::packet_id());
+        assert!(session.sent_packets.lock().last().unwrap().starts_with(&ping_id));
+        let pings = session.take_sent::<NetworkStackLatencyPacket>();
+        assert_eq!(pings.len(), 1);
+        assert_eq!((pings[0].timestamp, pings[0].needs_response), (5, true));
+    }
+
+    #[tokio::test]
+    async fn another_server_does_not_hear_about_old_teleports() {
+        let session = player().await;
+        JavaPlayerPositionTranslator.translate(&session, teleport(vector(2.5, 64.0, 2.5), &[]));
+        session.increase_reconfig_count();
+        assert_eq!(answer(&session).await, []);
+        let sent = translate(&session, teleport(vector(2.5, 64.0, 2.5), &[])).await;
+        assert_eq!(sent, accepted(2.5, 64.0, 2.5, 90.0, 10.0));
+    }
+
+    #[tokio::test]
+    async fn the_client_does_not_hear_about_the_teleport_into_a_bed() {
+        let bed = PendingBedInteraction { head_position: (3, 64, -2), y_offset: 0.6875 };
+        let into_bed = || teleport(vector(3.5, 64.6875, -1.5), &[]);
+        let session = player().await;
+        let player = session.player_entity();
+
+        player.set_pending_bed_interaction(Some(bed));
+        let sent = translate(&session, into_bed()).await;
+        assert_eq!(sent, accepted(3.5, 64.6875, -1.5, 90.0, 10.0));
+        assert!(session.take_sent::<MovePlayerPacket>().is_empty());
+        assert_eq!(player.position(), Vec3f::new(8.5, 64.0, 8.5));
+        assert_eq!(player.pending_bed_interaction(), None);
+
+        // A second one is something else, and so is one to another place or with a motion
+        let mut moving = into_bed();
+        moving.delta_movement = vector(0.0, 0.1, 0.0);
+        let elsewhere = teleport(vector(3.5, 64.5, -1.5), &[]);
+        for (packet, pending) in [(into_bed(), None), (moving, Some(bed)), (elsewhere, Some(bed))] {
+            player.set_pending_bed_interaction(pending);
+            translate(&session, packet).await;
+            assert_eq!(session.take_sent::<MovePlayerPacket>().len(), 1);
+            assert_eq!(player.pending_bed_interaction(), None);
+        }
     }
 }
