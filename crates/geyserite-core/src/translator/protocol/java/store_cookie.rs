@@ -1,4 +1,4 @@
-//! Java store cookie translator
+//! Keeps a cookie of a server for the server the player is sent to
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaStoreCookieTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaStoreCookieTranslator.java

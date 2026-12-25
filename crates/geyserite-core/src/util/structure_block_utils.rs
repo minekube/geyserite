@@ -80,7 +80,6 @@ pub fn calculate_offset(
 pub fn send_java_structure_packet(
     session: &GeyserSession,
     position: Vector3i,
-    size: Vector3i,
     mode: UpdateStructureBlockMode,
     action: UpdateStructureBlockAction,
     settings: &StructureSettings,
@@ -98,6 +97,7 @@ pub fn send_java_structure_packet(
         Rotation::Rotate270 => JavaStructureRotation::Counterclockwise90,
         Rotation::None => JavaStructureRotation::None,
     };
+    let Vector3i { x: size_x, y: size_y, z: size_z } = settings.size;
     let offset = settings.offset;
     let (x, y, z) = session.structure_block_cache().read().bedrock_offset().unwrap_or_default();
     let packet = ServerboundSetStructureBlockPacket {
@@ -110,9 +110,9 @@ pub fn send_java_structure_packet(
         offset_x: (offset.x - x) as i8,
         offset_y: (offset.y - y) as i8,
         offset_z: (offset.z - z) as i8,
-        size_x: size.x as u8,
-        size_y: size.y as u8,
-        size_z: size.z as u8,
+        size_x: size_x as u8,
+        size_y: size_y as u8,
+        size_z: size_z as u8,
         mirror,
         rotation,
         metadata: String::new(),
@@ -125,3 +125,7 @@ pub fn send_java_structure_packet(
     };
     session.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
 }
+
+#[cfg(test)]
+#[path = "structure_block_utils_tests.rs"]
+mod tests;

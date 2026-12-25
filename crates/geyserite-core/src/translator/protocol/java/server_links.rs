@@ -1,4 +1,4 @@
-//! Java server links translator
+//! Remembers the links of the server for the server links dialog
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaServerLinksTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaServerLinksTranslator.java

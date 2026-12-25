@@ -550,6 +550,8 @@ pub struct GeyserSession {
     book_edit_cache: BookEditCache,
     /// Preferences cache for client settings
     preferences_cache: RwLock<PreferencesCache>,
+    /// Whether items show their debug info, like F3+H on Java
+    advanced_tooltips: AtomicBool,
     /// Registry cache for server-sent registries (dimensions, biomes, etc.)
     registry_cache: RwLock<RegistryCache>,
     /// Resolved default item data components cache (Java 26.2's `ResolvableComponent` system)
@@ -852,6 +854,7 @@ impl GeyserSession {
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
+            advanced_tooltips: AtomicBool::new(false),
             registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
@@ -1149,8 +1152,12 @@ impl GeyserSession {
         self.server_links.read().clone()
     }
 
-    pub fn update_statistics(&self, statistics: HashMap<Statistic, i32>) {
-        self.statistics.write().extend(statistics);
+    pub fn update_statistics(&self, changed: HashMap<Statistic, i32>) {
+        let mut statistics = self.statistics.write();
+        if statistics.is_empty() {
+            statistics.extend(crate::util::statistics::untouched_statistics());
+        }
+        statistics.extend(changed);
     }
 
     pub fn statistics(&self) -> HashMap<Statistic, i32> {
@@ -1453,7 +1460,8 @@ impl GeyserSession {
 
     /// Set game mode (0=survival, 1=creative, 2=adventure, 3=spectator)
     pub fn set_game_mode(&self, mode: u32) {
-        self.game_mode.store(mode, Ordering::Release);
+        let previous = self.game_mode.swap(mode, Ordering::AcqRel);
+        self.hide_hud_of_spectators(previous, mode);
     }
 
     /// Get OP permission level
@@ -1484,15 +1492,10 @@ impl GeyserSession {
         self.op_permission_level() >= 2
     }
 
-    /// Shows the coordinates if the player, the config and the server allow it
-    ///
-    /// Ported from: `PreferencesCache.updateShowCoordinates`
+    /// Tells the client to show or hide the coordinates
     pub fn update_show_coordinates(&self) {
-        let allowed = !self.reduced_debug_info() && Geyser::current_config().gameplay.show_coordinates;
-        let mut preferences = self.preferences_cache().write();
-        preferences.set_allow_show_coordinates(allowed);
-        let show = allowed && preferences.prefers_show_coordinates();
-        drop(preferences);
+        let reduced_debug_info = self.reduced_debug_info();
+        let show = self.preferences_cache.write().update_show_coordinates(reduced_debug_info);
         self.send_bedrock_game_rule("showcoordinates", show);
     }
 
@@ -1507,30 +1510,6 @@ impl GeyserSession {
             game_rules: vec![GameRuleData::bool_rule(name, value)],
         };
         self.send_packet(&packet);
-    }
-
-    /// Set a boolean game rule on the Java server
-    ///
-    /// Sends a command to the Java server to update the game rule
-    pub fn set_game_rule(&self, java_id: &str, value: bool) {
-        // Update local cache
-        self.world_cache().set_game_rule_by_id(java_id, value);
-
-        // Send command to Java server
-        let command = format!("gamerule {} {}", java_id, value);
-        self.send_command(&command);
-    }
-
-    /// Set an integer game rule on the Java server
-    ///
-    /// Sends a command to the Java server to update the game rule
-    pub fn set_game_rule_int(&self, java_id: &str, value: i32) {
-        // Update local cache
-        self.world_cache().set_game_rule_int_by_id(java_id, value);
-
-        // Send command to Java server
-        let command = format!("gamerule {} {}", java_id, value);
-        self.send_command(&command);
     }
 
     /// Check if we've sent the StartGame packet
@@ -3010,18 +2989,16 @@ impl GeyserSession {
     /// Ported from: Java's GeyserSession.tick() method
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
+        crate::translator::level::block::entity::piston::tick_pistons(self);
+        self.world_border.tick();
+        self.world_border.show(self);
+
         // Determine if game should update (not frozen, or has step ticks)
         let stepping = self.step_ticks.load(Ordering::Acquire) > 0;
         if stepping {
             self.step_ticks.fetch_sub(1, Ordering::AcqRel);
         }
-        let game_should_update = stepping || !self.ticking_frozen.load(Ordering::Acquire);
-
-        crate::translator::level::block::entity::piston::tick_pistons(self);
-
-        // Tick world border resize animation (always)
-        self.world_border.tick();
-        self.world_border.show(self);
+        let game_should_update = stepping || !self.is_ticking_frozen();
 
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
@@ -3060,9 +3037,6 @@ impl GeyserSession {
 
         // Tick waypoint cache
         self.waypoint_cache.write().tick(self);
-
-        // Expire Java item cooldown groups.
-        self.world_cache.tick_cooldowns(self.ticks());
 
         // Flush all queued immediately packets (entity lerping, etc.)
         // Based on Java's: upstream.getSession().getPeer().sendPacketsImmediately(...)
@@ -3736,31 +3710,6 @@ impl GeyserSession {
         crate::util::cooldown_utils::set_cooldown_hit_time(self);
     }
 
-    /// Broadcast an emote to all other sessions
-    ///
-    /// Emotes are Bedrock-only - this sends the emote packet to all other
-    /// connected Bedrock players so they can see the emote animation.
-    ///
-    /// Based on BedrockEmoteTranslator.playEmote from Java Geyser.
-    pub fn broadcast_emote_to_others(
-        &self,
-        java_id: i32,
-        xuid: &str,
-        emote_id: &str,
-        duration: i32,
-    ) {
-        use crate::Geyser;
-
-        let source_uuid = {
-            let uuid = self.uuid.read();
-            *uuid
-        };
-
-        // Use the session manager to broadcast the emote
-        let session_manager = Geyser::instance().session_manager();
-        session_manager.broadcast_emote(source_uuid, java_id, xuid, emote_id, duration);
-    }
-
     /// Send rename item packet to the Java server
     ///
     /// Used when renaming an item in an anvil. The server validates the rename
@@ -4361,14 +4310,6 @@ impl GeyserSession {
         }
     }
 
-    /// Tick all tracked waypoints (re-centers azimuth waypoints on the
-    /// player's current position and resends if they moved enough).
-    ///
-    /// Based on Java's `getWaypointCache().tick()` method.
-    pub fn tick_waypoints(&self) {
-        self.waypoint_cache.write().tick(self);
-    }
-
     /// Get the locator-bar tint color tracked for a player's waypoint, if any.
     ///
     /// Based on Java's `WaypointCache.getWaypointColor(UUID)` method.
@@ -4898,14 +4839,12 @@ impl GeyserSession {
     ///
     /// When enabled, items show additional debug info (like F3+H on Java).
     pub fn advanced_tooltips(&self) -> bool {
-        self.preferences_cache.read().advanced_tooltips()
+        self.advanced_tooltips.load(Ordering::Acquire)
     }
 
     /// Set the advanced tooltips setting
     pub fn set_advanced_tooltips(&self, enabled: bool) {
-        self.preferences_cache
-            .write()
-            .set_advanced_tooltips(enabled);
+        self.advanced_tooltips.store(enabled, Ordering::Release);
     }
 
     /// Shows the advancements that the player looked at last.

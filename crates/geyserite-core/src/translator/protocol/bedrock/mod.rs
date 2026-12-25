@@ -92,6 +92,7 @@ pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdat
 pub use command_block_update::{
     BedrockCommandBlockMode, BedrockCommandBlockUpdateTranslator, ServerboundCommandBlockUpdatePacket,
 };
+pub use request_permissions::BedrockRequestPermissionsTranslator;
 pub use structure_block_update::BedrockStructureBlockUpdateTranslator;
 pub use structure_template_data_request::BedrockStructureTemplateDataRequestTranslator;
 

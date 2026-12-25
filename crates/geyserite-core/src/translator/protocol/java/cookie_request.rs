@@ -1,4 +1,4 @@
-//! Java cookie request translator
+//! Gives a server the cookie it asks for
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/entity/player/JavaCookieRequestTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaCookieRequestTranslator.java

@@ -356,7 +356,7 @@ impl GeyserSession {
         }
     }
 
-    fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
+    pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
         let downstream = self.downstream.read();
         let Some(downstream) = downstream.as_ref() else {
             #[cfg(test)]

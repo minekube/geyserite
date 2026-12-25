@@ -1,34 +1,34 @@
-//! Fired when a Bedrock player performs an emote, before others see it
+//! Called when a Bedrock player performs an emote, before other players see it
 //!
 //! Ported from: org/geysermc/geyser/api/event/bedrock/ClientEmoteEvent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/bedrock/ClientEmoteEvent.java
 
-use crate::connection::GeyserConnection;
 use crate::Event;
 
-/// Fired when a Bedrock player performs an emote, before others see it
+/// The player always sees their own emote, even if this event is cancelled
 pub struct ClientEmoteEvent {
-    connection: Box<dyn GeyserConnection>,
+    player_geyser_id: u64,
     emote_id: String,
     silent: bool,
     cancelled: bool,
 }
 
 impl ClientEmoteEvent {
-    pub fn new(connection: Box<dyn GeyserConnection>, emote_id: String) -> Self {
-        Self { connection, emote_id, silent: false, cancelled: false }
+    pub fn new(player_geyser_id: u64, emote_id: String) -> Self {
+        Self { player_geyser_id, emote_id, silent: false, cancelled: false }
     }
 
-    pub fn connection(&self) -> &dyn GeyserConnection {
-        &*self.connection
+    /// The session of the player, like in the other events that core fires
+    pub fn player_geyser_id(&self) -> u64 {
+        self.player_geyser_id
     }
 
-    /// The emote as the client sent it. It doesn't have to exist.
+    /// Sent by the client as it is, so this may not be an emote that exists
     pub fn emote_id(&self) -> &str {
         &self.emote_id
     }
 
-    /// Whether the emote is not announced in the chat
+    /// Whether the emote is played without announcing it in the chat
     pub fn silent(&self) -> bool {
         self.silent
     }
@@ -37,7 +37,6 @@ impl ClientEmoteEvent {
         self.silent = silent;
     }
 
-    /// Whether other players don't see the emote. The player themselves always does.
     pub fn is_cancelled(&self) -> bool {
         self.cancelled
     }

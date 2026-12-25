@@ -63,7 +63,7 @@ impl GameRuleHandler {
         }
         self.set_state(State::Shown);
 
-        let mut rules: Vec<(GameRule, String)> = packet
+        let mut rules: Vec<(&GameRule, String)> = packet
             .values
             .iter()
             .filter_map(|(key, value)| match GameRule::from_key(&key.to_string()) {
@@ -74,25 +74,25 @@ impl GameRuleHandler {
                 }
             })
             .collect();
-        rules.sort_by_key(|(rule, _)| (rule.category().id(), rule.key()));
+        rules.sort_by_key(|(rule, _)| (rule.category, rule.name));
 
         let locale = session.locale();
         let mut form = Form::custom(&convert_message(r#"{"translate":"editGamerule.title"}"#, &locale));
         let mut category = None;
         for (rule, value) in &rules {
-            if category.replace(rule.category()) != Some(rule.category()) {
-                form = form.label(&rule.category().label(&locale));
+            if category.replace(rule.category) != Some(rule.category) {
+                form = form.label(&rule.category.label(&locale));
             }
             let label = rule.label(&locale);
-            form = match rule.rule_type() {
-                GameRuleType::Boolean => form.toggle(&label, value.eq_ignore_ascii_case("true")),
-                GameRuleType::Integer => form.input(&label, value, value),
+            form = match rule.value {
+                GameRuleType::Bool => form.toggle(&label, value.eq_ignore_ascii_case("true")),
+                GameRuleType::Int { .. } => form.input(&label, value, value),
             };
         }
         session.send_form(form.on_values(move |session, values| {
             if let Some(mut values) = values {
                 let changes: Vec<_> =
-                    rules.iter().filter_map(|(rule, previous)| change(*rule, previous, &mut values)).collect();
+                    rules.iter().filter_map(|(rule, previous)| change(rule, previous, &mut values)).collect();
                 if session.op_permission_level() >= 2 && !changes.is_empty() {
                     session.send_java_packet(&ServerboundSetGameRulePacket::new(changes.into_iter().collect()));
                 }
@@ -118,15 +118,15 @@ fn show_waiting_form(session: &GeyserSession) {
 /// The new value of a rule, if the player changed it to one that is allowed
 ///
 /// Ported from: `GameRuleHandler.handleUpdate`
-fn change(rule: GameRule, previous: &str, values: &mut FormValues) -> Option<(ResourceKey, String)> {
-    let (changed, value) = match rule.rule_type() {
-        GameRuleType::Boolean => {
+fn change(rule: &GameRule, previous: &str, values: &mut FormValues) -> Option<(ResourceKey, String)> {
+    let (changed, value) = match rule.value {
+        GameRuleType::Bool => {
             let value = values.next_toggle();
             (previous.eq_ignore_ascii_case("true") != value, value.to_string())
         }
-        GameRuleType::Integer => {
+        GameRuleType::Int { min, max } => {
             let value: i32 = values.next_text().parse().ok()?;
-            (rule.validate_int(value) && previous.parse() != Ok(value), value.to_string())
+            ((min..=max).contains(&value) && previous.parse() != Ok(value), value.to_string())
         }
     };
     changed.then(|| (ResourceKey::parse(&rule.key()), value))

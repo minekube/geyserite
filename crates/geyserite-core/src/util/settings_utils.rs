@@ -5,7 +5,6 @@
 
 use bedrock_protocol_rs::packet::SetDifficultyPacket;
 
-use crate::geyser::Geyser;
 use crate::session::cache::{CooldownType, Difficulty};
 use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
@@ -19,25 +18,24 @@ pub fn build_form(session: &GeyserSession) -> Form {
         .translated(translate_entry, &session.locale())
         .icon_path("textures/ui/settings_glyph_color_2x.png");
 
-    let config = Geyser::current_config().gameplay;
     let preferences = session.preferences_cache().read();
-    let show_coordinates = preferences.allow_show_coordinates();
-    let cooldown_shown = config.cooldown_type != CooldownType::Disabled;
-    let custom_skulls = config.max_visible_custom_skulls != 0;
+    let show_coordinates = preferences.allow_show_coordinates;
+    let cooldown_shown = preferences.has_cooldown();
+    let custom_skulls = preferences.has_custom_skulls();
 
     if show_coordinates || cooldown_shown || custom_skulls {
         form = form.label("geyser.settings.title.client");
     }
     if show_coordinates {
-        form = form.toggle("%createWorldScreen.showCoordinates", preferences.prefers_show_coordinates());
+        form = form.toggle("%createWorldScreen.showCoordinates", preferences.prefers_show_coordinates);
     }
     if cooldown_shown {
         let options = ["options.attack.crosshair", "options.attack.hotbar", "options.off"];
-        let current = COOLDOWN_TYPES.iter().position(|cooldown| *cooldown == preferences.cooldown_preference());
+        let current = COOLDOWN_TYPES.iter().position(|cooldown| *cooldown == preferences.cooldown_preference);
         form = form.dropdown("options.attackIndicator", &options, current.unwrap_or_default());
     }
     if custom_skulls {
-        form = form.toggle("geyser.settings.option.customSkulls", preferences.prefers_custom_skulls());
+        form = form.toggle("geyser.settings.option.customSkulls", preferences.prefers_custom_skulls);
     }
     drop(preferences);
 
@@ -45,18 +43,18 @@ pub fn build_form(session: &GeyserSession) -> Form {
         if show_coordinates {
             let show = values.next_toggle();
             // The server can have forbidden the coordinates while the form was open
-            if session.preferences_cache().read().allow_show_coordinates() {
-                session.preferences_cache().write().set_prefers_show_coordinates(show);
+            if session.preferences_cache().read().allow_show_coordinates {
+                session.preferences_cache().write().prefers_show_coordinates = show;
                 session.update_show_coordinates();
             }
         }
         if cooldown_shown {
             if let Some(cooldown) = COOLDOWN_TYPES.get(values.next_index()) {
-                session.preferences_cache().write().set_cooldown_preference(*cooldown);
+                session.preferences_cache().write().cooldown_preference = *cooldown;
             }
         }
         if custom_skulls {
-            session.preferences_cache().write().set_prefers_custom_skulls(values.next_toggle());
+            session.preferences_cache().write().prefers_custom_skulls = values.next_toggle();
         }
     };
     form.on_values(move |session, values| {
@@ -98,14 +96,14 @@ mod tests {
         session.world_cache().set_difficulty(Difficulty::Peaceful);
         session.set_reduced_debug_info(false);
         session.take_sent::<GameRulesChangedPacket>();
-        let coordinates_allowed = session.preferences_cache().read().allow_show_coordinates();
+        let coordinates_allowed = session.preferences_cache().read().allow_show_coordinates;
         assert!(coordinates_allowed);
 
         build_form(&session).respond(&session, "[null,false,2,false]");
         let preferences = session.preferences_cache().read();
-        assert!(!preferences.prefers_show_coordinates());
-        assert_eq!(preferences.cooldown_preference(), CooldownType::Disabled);
-        assert!(!preferences.prefers_custom_skulls());
+        assert!(!preferences.prefers_show_coordinates);
+        assert_eq!(preferences.cooldown_preference, CooldownType::Disabled);
+        assert!(!preferences.prefers_custom_skulls);
         drop(preferences);
         assert_eq!(session.take_sent::<GameRulesChangedPacket>().len(), 1);
         let difficulty = session.take_sent::<SetDifficultyPacket>();
@@ -125,7 +123,7 @@ mod tests {
         session.set_reduced_debug_info(true);
         session.take_sent::<GameRulesChangedPacket>();
         form.respond(&session, "[null,false,0,true]");
-        assert!(session.preferences_cache().read().prefers_show_coordinates());
+        assert!(session.preferences_cache().read().prefers_show_coordinates);
         assert!(session.take_sent::<GameRulesChangedPacket>().is_empty());
 
         assert!(!build_form(&session).json().contains("showCoordinates"));
