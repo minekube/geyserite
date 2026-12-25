@@ -182,6 +182,16 @@ mod update_soft_enum;
 mod update_sub_chunk_blocks;
 mod update_trade;
 mod v944_new_packets;
+mod audio_content;
+mod record_started;
+mod set_player_furnace_options;
+mod matchmaking;
+mod stonecutter_set_recipe;
+mod set_passenger_of_block;
+mod serverbound_cursor_item_drag;
+mod chat;
+mod player_toggle_armor_visibility_request;
+mod virtual_container;
 
 pub use add_entity::{
     AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, PassengerEmoteType,
@@ -241,13 +251,7 @@ pub use chunk_radius_updated::ChunkRadiusUpdatedPacket;
 pub use client_cache_blob_status::ClientCacheBlobStatusPacket;
 pub use client_cheat_ability::ClientCheatAbilityPacket;
 pub use client_to_server_handshake::ClientToServerHandshakePacket;
-pub use clientbound_attribute_layer_sync::{
-    AttributeLayerData, AttributeLayerSettings, AttributeLayerSyncPayload, AttributeLayerWeight,
-    BoolAttributeData, BoolAttributeOperation, ClientboundAttributeLayerSyncPacket, Color255Rgba,
-    ColorAttributeData, ColorAttributeOperation, EnvironmentAttributeData, FloatAttributeData,
-    FloatAttributeOperation, LayerAttributeData, RemoveEnvironmentAttributesData,
-    UpdateAttributeLayerSettingsData, UpdateEnvironmentAttributesData,
-};
+pub use clientbound_attribute_layer_sync::*;
 pub use clientbound_close_form::ClientboundCloseFormPacket;
 pub use clientbound_control_scheme_set::ClientboundControlSchemeSetPacket;
 pub use clientbound_data_store::ClientboundDataStorePacket;
@@ -258,7 +262,7 @@ pub use clientbound_map_item_data::{
     ClientboundMapItemDataPacket, MapDecoration, MapTrackedObject,
 };
 pub use command_output::{CommandOutputMessage, CommandOutputPacket, CommandOutputType};
-pub use command_request::{CommandOriginData, CommandOriginType, CommandRequestPacket};
+pub use command_request::{CommandOriginData, CommandRequestPacket};
 pub use container_close::ContainerClosePacket;
 pub use container_open::{ContainerOpenPacket, ContainerType};
 pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
@@ -271,7 +275,9 @@ pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
 };
 pub use death_info::DeathInfoPacket;
-pub use debug_drawer::{Color, DebugDrawerPacket, DebugShape, DebugShapeData, DebugShapeType};
+pub use debug_drawer::{
+    DebugArrow, DebugCone, DebugCylinder, DebugDrawerPacket, DebugEllipsoid, DebugPyramid, DebugShape, DebugShapeKind, DebugText,
+};
 pub use dimension_data::{DimensionDataPacket, DimensionDefinition};
 pub use disconnect::{DisconnectFailReason, DisconnectPacket};
 pub use emote::{EmoteFlag, EmotePacket};
@@ -330,7 +336,7 @@ pub use packet_violation_warning::{
     PacketViolationWarningPacket, ViolationSeverity, ViolationType,
 };
 pub use photo_info_request::PhotoInfoRequestPacket;
-pub use play_sound::PlaySoundPacket;
+pub use play_sound::{PlaySoundPacket, SoundAttachOptions};
 pub use play_status::{PlayStatus, PlayStatusPacket};
 pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
@@ -364,9 +370,7 @@ pub use resource_pack_chunk_data::ResourcePackChunkDataPacket;
 pub use resource_pack_chunk_request::ResourcePackChunkRequestPacket;
 pub use resource_pack_client_response::{ResourcePackClientResponsePacket, ResourcePackResponse};
 pub use resource_pack_data_info::{ResourcePackDataInfoPacket, ResourcePackType};
-pub use resource_pack_stack::{
-    ExperimentData as StackExperimentData, ResourcePackStackEntry, ResourcePackStackPacket,
-};
+pub use resource_pack_stack::{EditorPackType, ResourcePackStackEntry, ResourcePackStackPacket};
 pub use resource_packs_info::{ResourcePackEntry, ResourcePacksInfoPacket};
 pub use respawn::{RespawnPacket, RespawnState};
 pub use script_custom_event::ScriptCustomEventPacket;
@@ -485,3 +489,13 @@ pub trait VersionedPacket: Sized {
     /// Deserialize this packet from a specific protocol version
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError>;
 }
+pub use audio_content::*;
+pub use record_started::*;
+pub use set_player_furnace_options::*;
+pub use matchmaking::*;
+pub use stonecutter_set_recipe::*;
+pub use set_passenger_of_block::*;
+pub use serverbound_cursor_item_drag::*;
+pub use chat::*;
+pub use player_toggle_armor_visibility_request::*;
+pub use virtual_container::*;

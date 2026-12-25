@@ -10,6 +10,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::marker::PhantomData;
 
+use crate::packet::VersionedPacket;
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 
@@ -86,6 +87,24 @@ macro_rules! wire_enum {
     };
 }
 pub(crate) use wire_enum;
+
+/// An enum whose ids are the positions of its names. [`Name`] writes it as its name.
+pub trait Named: WireInt {
+    const NAMES: &'static [&'static str];
+}
+
+pub struct Name;
+impl<T: Named> Codec<T> for Name {
+    fn write(value: &T, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
+        buf.write_string(T::NAMES[value.to_wire() as usize]);
+        Ok(())
+    }
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<T> {
+        let name = buf.read_string()?;
+        let id = T::NAMES.iter().position(|known| *known == name);
+        T::from_wire(id.ok_or_else(|| ProtocolError::DeserializeError(format!("unknown name {name}")))? as i64)
+    }
+}
 
 /// Lets the number codecs carry an enum that already has `TryFrom` for its ids.
 macro_rules! wire_id {
@@ -426,6 +445,17 @@ impl<T: Wire> Codec<T> for Own {
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<T> {
         T::read(buf, version)
+    }
+}
+
+/// A whole packet inside of another one
+pub struct Packet;
+impl<T: VersionedPacket> Codec<T> for Packet {
+    fn write(value: &T, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        value.serialize(buf, version)
+    }
+    fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<T> {
+        T::deserialize(buf, version)
     }
 }
 

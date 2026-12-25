@@ -107,14 +107,8 @@ impl PacketTranslator<ClientboundGameEventPacket> for JavaGameEventTranslator {
                 ));
             }
             game_event::PLAY_ARROW_HIT_SOUND => {
-                session.send_packet(&PlaySoundPacket {
-                    sound: "random.orb".to_string(),
-                    position: player.bedrock_position(session).into(),
-                    volume: 0.5,
-                    pitch: 0.5,
-                    loop_count: 0,
-                    server_sound_handle: None,
-                });
+                let position = player.bedrock_position(session).into();
+                session.send_packet(&PlaySoundPacket::new("random.orb", position, 0.5, 0.5));
             }
             // 5: Java demo, 9: sting of a pufferfish, 12: limited crafting, 13: chunks follow
             _ => {}

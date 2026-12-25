@@ -275,23 +275,23 @@ packets! {
     348 ClientboundUpdateSoundDataPacket Client 1001..;
     349 SendPartyDestinationCookiePacket Client 1001..;
     350 PartyDestinationCookieResponsePacket Server 1001..;
-    //NEW 351 SetPlayerFurnaceOptionsPacket Both 2193..;
-    //NEW 352 RecordStartedPacket Client 2193..;
-    //NEW 353 ClientboundMatchmakingStatePacket Client 2225..;
-    //NEW 354 ServerboundStonecutterSetRecipePacket Server 2225..;
-    //NEW 355 ClientboundStonecutterSetRecipePacket Client 2225..;
-    //NEW 356 ServerboundMatchmakingCancelPacket Server 2225..;
-    //NEW 357 SetPassengerOfBlockPacket Both 2225..;
-    //NEW 358 ServerboundCursorItemDragPacket Server 2225..;
-    //NEW 359 ClientboundPlayAudioContentPacket Client 2225..;
-    //NEW 360 ServerboundRegisterAudioContentPacket Server 2225..;
-    //NEW 361 ChatPacket Both 2259..;
-    //NEW 362 ServerboundRequestOnlineMusicPlaybackPacket Server 2259..;
-    //NEW 363 ClientboundOnlineMusicPlaybackResponsePacket Client 2259..;
-    //NEW 364 PlayerToggleArmorVisibilityRequestPacket Server 2259..;
-    //NEW 365 ClientboundMusicPlaybackFailurePacket Client 2259..;
-    //NEW 366 VirtualContainerOpenPacket Client 2259..;
-    //NEW 367 VirtualContainerClosePacket Both 2259..;
+    351 SetPlayerFurnaceOptionsPacket Both 2193..;
+    352 RecordStartedPacket Client 2193..;
+    353 ClientboundMatchmakingStatePacket Client 2225..;
+    354 ServerboundStonecutterSetRecipePacket Server 2225..;
+    355 ClientboundStonecutterSetRecipePacket Client 2225..;
+    356 ServerboundMatchmakingCancelPacket Server 2225..;
+    357 SetPassengerOfBlockPacket Both 2225..;
+    358 ServerboundCursorItemDragPacket Server 2225..;
+    359 ClientboundPlayAudioContentPacket Client 2225..;
+    360 ServerboundRegisterAudioContentPacket Server 2225..;
+    361 ChatPacket Both 2259..;
+    362 ServerboundRequestOnlineMusicPlaybackPacket Server 2259..;
+    363 ClientboundOnlineMusicPlaybackResponsePacket Client 2259..;
+    364 PlayerToggleArmorVisibilityRequestPacket Server 2259..;
+    365 ClientboundMusicPlaybackFailurePacket Client 2259..;
+    366 VirtualContainerOpenPacket Client 2259..;
+    367 VirtualContainerClosePacket Both 2259..;
 }
 
 #[cfg(test)]

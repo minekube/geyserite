@@ -5,8 +5,8 @@
 
 use bytes::{BufMut, Bytes, BytesMut};
 
-use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite};
-use crate::wire::{prelude::*, read_list, write_list, Codec, OptSince, U8};
+use crate::types::{ProtocolResult, VarIntRead, VarIntWrite};
+use crate::wire::{prelude::*, read_list, write_list, Codec, Name, Named, OptSince, U8};
 
 wire_enum! {
     pub enum CameraEase {
@@ -45,14 +45,16 @@ wire_enum! {
     }
 }
 
-const EASE_NAMES: [&str; 32] = [
-    "linear", "spring", "in_sine", "out_sine", "in_out_sine", "in_quad",
-    "out_quad", "in_out_quad", "in_cubic", "out_cubic", "in_out_cubic", "in_quart",
-    "out_quart", "in_out_quart", "in_quint", "out_quint", "in_out_quint", "in_expo",
-    "out_expo", "in_out_expo", "in_circ", "out_circ", "in_out_circ", "in_back",
-    "out_back", "in_out_back", "in_elastic", "out_elastic", "in_out_elastic", "in_bounce",
-    "out_bounce", "in_out_bounce",
-];
+impl Named for CameraEase {
+    const NAMES: &'static [&'static str] = &[
+        "linear", "spring", "in_sine", "out_sine", "in_out_sine", "in_quad",
+        "out_quad", "in_out_quad", "in_cubic", "out_cubic", "in_out_cubic", "in_quart",
+        "out_quart", "in_out_quart", "in_quint", "out_quint", "in_out_quint", "in_expo",
+        "out_expo", "in_out_expo", "in_circ", "out_circ", "in_out_circ", "in_back",
+        "out_back", "in_out_back", "in_elastic", "out_elastic", "in_out_elastic", "in_bounce",
+        "out_bounce", "in_out_bounce",
+    ];
+}
 
 wire_enum! {
     pub enum CameraSplineType {
@@ -61,34 +63,18 @@ wire_enum! {
     }
 }
 
-const SPLINE_TYPE_NAMES: [&str; 2] = ["catmullrom", "linear"];
-
-/// The number of a name in the list
-fn read_name(buf: &mut Bytes, names: &[&str]) -> ProtocolResult<i64> {
-    let name = buf.read_string()?;
-    let id = names.iter().position(|known| *known == name);
-    id.map(|id| id as i64).ok_or_else(|| ProtocolError::DeserializeError(format!("unknown name {name}")))
+impl Named for CameraSplineType {
+    const NAMES: &'static [&'static str] = &["catmullrom", "linear"];
 }
 
 /// The name of the ease since version 944, its id before
 pub(super) struct Ease;
 impl Codec<CameraEase> for Ease {
     fn write(ease: &CameraEase, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
-        if version >= 944 { EaseName::write(ease, buf, version) } else { U8::write(ease, buf, version) }
+        if version >= 944 { Name::write(ease, buf, version) } else { U8::write(ease, buf, version) }
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<CameraEase> {
-        if version >= 944 { EaseName::read(buf, version) } else { U8::read(buf, version) }
-    }
-}
-
-pub(super) struct EaseName;
-impl Codec<CameraEase> for EaseName {
-    fn write(ease: &CameraEase, buf: &mut BytesMut, _: i32) -> ProtocolResult<()> {
-        buf.write_string(EASE_NAMES[*ease as usize]);
-        Ok(())
-    }
-    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<CameraEase> {
-        crate::wire::WireInt::from_wire(read_name(buf, &EASE_NAMES)?)
+        if version >= 944 { Name::read(buf, version) } else { U8::read(buf, version) }
     }
 }
 
@@ -246,8 +232,8 @@ pub(super) struct NamedSpline;
 impl Codec<CameraSplineInstruction> for NamedSpline {
     fn write(spline: &CameraSplineInstruction, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         spline.total_time.write(buf, version)?;
-        buf.write_string(SPLINE_TYPE_NAMES[spline.spline_type as usize]);
-        spline.write_with::<OptSince<2225, EaseName>>(buf, version)?;
+        Name::write(&spline.spline_type, buf, version)?;
+        spline.write_with::<OptSince<2225, Name>>(buf, version)?;
         if (944..2225).contains(&version) {
             spline.write_source(buf);
         }
@@ -256,9 +242,9 @@ impl Codec<CameraSplineInstruction> for NamedSpline {
 
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<CameraSplineInstruction> {
         let total_time = Wire::read(buf, version)?;
-        let spline_type = crate::wire::WireInt::from_wire(read_name(buf, &SPLINE_TYPE_NAMES)?)?;
+        let spline_type = Name::read(buf, version)?;
         let mut spline = CameraSplineInstruction { total_time, spline_type, ..Default::default() };
-        spline.read_with::<OptSince<2225, EaseName>>(buf, version)?;
+        spline.read_with::<OptSince<2225, Name>>(buf, version)?;
         if (944..2225).contains(&version) {
             spline.read_source(buf)?;
         }

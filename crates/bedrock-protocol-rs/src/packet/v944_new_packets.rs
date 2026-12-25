@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::limits;
 
 // ============================================================================
 // ResourcePacksReadyForValidationPacket (ID 340, serverbound)
@@ -102,7 +103,7 @@ impl VersionedPacket for PartyChangedPacket {
         }
         let party = if buf.get_u8() != 0 {
             Some(PartyInfo {
-                party_id: buf.read_string()?,
+                party_id: buf.read_string_max(if version >= 975 { 49 } else { limits::STRING })?,
                 is_party_leader: if version >= 975 {
                     buf.read_bool()?
                 } else {

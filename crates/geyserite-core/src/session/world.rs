@@ -133,10 +133,17 @@ impl GeyserSession {
 
         self.send_packet(&DimensionDataPacket {
             definitions: vec![DimensionDefinition {
+                id: "minecraft:overworld".to_string(),
+                maximum_height: max_y,
+                minimum_height: min_y,
+                // The generator of empty worlds
+                generator_type: 5,
                 // Clients crash without the type of the overworld
                 dimension_type: 3,
-                // 5 is the generator of empty worlds
-                ..DimensionDefinition::new("minecraft:overworld", max_y, min_y, 5)
+                pack_id: crate::util::INTEGRATED_PACK_UUID,
+                default_biome: String::new(),
+                cloud_height: 192,
+                render_clouds: true,
             }],
         });
     }

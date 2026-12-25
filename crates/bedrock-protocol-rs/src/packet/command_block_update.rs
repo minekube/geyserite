@@ -1,11 +1,97 @@
-//! Command block update packet.
+//! The player edits a command block, or a minecart with one
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/CommandBlockUpdatePacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/CommandBlockUpdatePacket.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut}; use crate::packet::VersionedPacket; use crate::types::{ProtocolError,VarIntRead,VarIntWrite,Vector3i};
-#[derive(Debug,Clone,Copy,PartialEq,Eq,Default)]#[repr(u8)]pub enum CommandBlockMode{#[default]Impulse,Repeat,Chain}
-impl CommandBlockMode{fn read(value:u32)->Result<Self,ProtocolError>{match value{0=>Ok(Self::Impulse),1=>Ok(Self::Repeat),2=>Ok(Self::Chain),_=>Err(ProtocolError::InvalidEnumValue(value as i32))}}}
-#[derive(Debug,Clone,Default)]pub struct CommandBlockUpdatePacket{pub is_block:bool,pub block_position:Vector3i,pub mode:CommandBlockMode,pub redstone_mode:bool,pub conditional:bool,pub minecart_runtime_entity_id:u64,pub command:String,pub last_output:String,pub name:String,pub filtered_name:String,pub output_tracked:bool,pub tick_delay:u32,pub executing_on_first_tick:bool}
-impl CommandBlockUpdatePacket{pub const PACKET_ID:u32=78;}
-impl VersionedPacket for CommandBlockUpdatePacket{fn packet_id()->u32{Self::PACKET_ID}fn serialize(&self,b:&mut BytesMut,v:i32)->Result<(),ProtocolError>{b.write_bool(self.is_block);if self.is_block{self.block_position.serialize_block_position(b, v);b.write_unsigned_var_int(self.mode as u32);b.write_bool(self.redstone_mode);b.write_bool(self.conditional)}else{b.write_unsigned_var_long(self.minecart_runtime_entity_id)}b.write_string(&self.command);b.write_string(&self.last_output);b.write_string(&self.name);if v>=776{b.write_string(&self.filtered_name)}b.write_bool(self.output_tracked);if v>=361{b.put_u32_le(self.tick_delay);b.write_bool(self.executing_on_first_tick)}Ok(())}fn deserialize(b:&mut Bytes,v:i32)->Result<Self,ProtocolError>{let is_block=b.read_bool()?;let(mut block_position,mut mode,mut redstone_mode,mut conditional,mut minecart_runtime_entity_id)=(Vector3i::zero(),CommandBlockMode::Impulse,false,false,0);if is_block{block_position=Vector3i::deserialize_block_position(b, v)?;mode=CommandBlockMode::read(b.read_unsigned_var_int()?)?;redstone_mode=b.read_bool()?;conditional=b.read_bool()?}else{minecart_runtime_entity_id=b.read_unsigned_var_long()?}let command=b.read_string()?;let last_output=b.read_string()?;let name=b.read_string()?;let filtered_name=if v>=776{b.read_string()?}else{String::new()};let output_tracked=b.read_bool()?;let(tick_delay,executing_on_first_tick)=if v>=361{if b.remaining()<4{return Err(ProtocolError::BufferUnderflow)}(b.get_u32_le(),b.read_bool()?)}else{(0,false)};Ok(Self{is_block,block_position,mode,redstone_mode,conditional,minecart_runtime_entity_id,command,last_output,name,filtered_name,output_tracked,tick_delay,executing_on_first_tick})}}
+use bytes::{Bytes, BytesMut};
+
+use super::VersionedPacket;
+use crate::types::ProtocolResult;
+use crate::wire::prelude::*;
+use crate::wire::{BlockPos, Codec, VarUint, VarUlong};
+
+wire_enum! {
+    pub enum CommandBlockMode {
+        Impulse = 0,
+        Repeat = 1,
+        Chain = 2,
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CommandBlockUpdatePacket {
+    pub is_block: bool,
+    // Only for a block
+    pub block_position: Vector3i,
+    pub mode: CommandBlockMode,
+    pub redstone_mode: bool,
+    pub conditional: bool,
+    /// Only for a minecart
+    pub minecart_runtime_entity_id: u64,
+    pub command: String,
+    pub last_output: String,
+    pub name: String,
+    pub filtered_name: String,
+    pub output_tracked: bool,
+    pub tick_delay: u32,
+    pub executing_on_first_tick: bool,
+    /// Since 2259
+    pub last_output_is_raw_message: bool,
+}
+
+impl CommandBlockUpdatePacket {
+    /// Packet ID constant
+    pub const PACKET_ID: u32 = 78;
+}
+
+impl VersionedPacket for CommandBlockUpdatePacket {
+    fn packet_id() -> u32 {
+        Self::PACKET_ID
+    }
+
+    fn serialize(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        self.is_block.write(buf, version)?;
+        if self.is_block {
+            BlockPos::write(&self.block_position, buf, version)?;
+            VarUint::write(&self.mode, buf, version)?;
+            self.redstone_mode.write(buf, version)?;
+            self.conditional.write(buf, version)?;
+        } else {
+            VarUlong::write(&self.minecart_runtime_entity_id, buf, version)?;
+        }
+        self.command.write(buf, version)?;
+        self.last_output.write(buf, version)?;
+        self.name.write(buf, version)?;
+        self.filtered_name.write(buf, version)?;
+        self.output_tracked.write(buf, version)?;
+        self.tick_delay.write(buf, version)?;
+        self.executing_on_first_tick.write(buf, version)?;
+        if version >= 2259 {
+            self.last_output_is_raw_message.write(buf, version)?;
+        }
+        Ok(())
+    }
+
+    fn deserialize(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
+        let mut packet = Self { is_block: Wire::read(buf, version)?, ..Default::default() };
+        if packet.is_block {
+            packet.block_position = BlockPos::read(buf, version)?;
+            packet.mode = VarUint::read(buf, version)?;
+            packet.redstone_mode = Wire::read(buf, version)?;
+            packet.conditional = Wire::read(buf, version)?;
+        } else {
+            packet.minecart_runtime_entity_id = VarUlong::read(buf, version)?;
+        }
+        packet.command = Wire::read(buf, version)?;
+        packet.last_output = Wire::read(buf, version)?;
+        packet.name = Wire::read(buf, version)?;
+        packet.filtered_name = Wire::read(buf, version)?;
+        packet.output_tracked = Wire::read(buf, version)?;
+        packet.tick_delay = Wire::read(buf, version)?;
+        packet.executing_on_first_tick = Wire::read(buf, version)?;
+        if version >= 2259 {
+            packet.last_output_is_raw_message = Wire::read(buf, version)?;
+        }
+        Ok(packet)
+    }
+}

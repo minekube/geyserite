@@ -775,7 +775,6 @@ impl PacketHandler {
                         .gameplay()
                         .force_resource_packs()
                         || self.integrated_pack_active(),
-                    behavior_packs: Vec::new(),
                     resource_packs: self
                         .resource_pack_load_event
                         .as_ref()
@@ -784,6 +783,7 @@ impl PacketHandler {
                     experiments: Vec::new(),
                     experiments_previously_toggled: false,
                     has_editor_packs: false,
+                    editor_pack_types: Vec::new(),
                 };
                 if let Err(e) = self.session.send_packet_async(&stack_packet).await {
                     warn!("Failed to send ResourcePackStack: {:?}", e);

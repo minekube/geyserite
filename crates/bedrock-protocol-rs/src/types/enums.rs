@@ -135,6 +135,8 @@ pub enum ParticleType {
     RedPoplarLeaves,
     /// v2168+ (`Bedrock_v2168.PARTICLE_TYPES.insert(104, ...)`)
     YellowPoplarLeaves,
+    /// v2225+
+    IceBallBreak,
 }
 
 impl LevelEventType for ParticleType {}
@@ -429,8 +431,8 @@ const PARTICLE_TYPES_V975: [ParticleType; 102] = [
     ParticleType::SulfurCube,
 ];
 
-// `Bedrock_v2168.PARTICLE_TYPES`: appends 3 new entries to the v975-inherited map.
-const PARTICLE_TYPES_V2168: [ParticleType; 105] = [
+// `Bedrock_v2225.PARTICLE_TYPES`: 3 new entries since v2168 and one since v2225.
+const PARTICLE_TYPES_V2225: [ParticleType; 106] = [
     ParticleType::Undefined,
     ParticleType::Bubble,
     ParticleType::BubbleManual,
@@ -536,11 +538,14 @@ const PARTICLE_TYPES_V2168: [ParticleType; 105] = [
     ParticleType::OrangePoplarLeaves,
     ParticleType::RedPoplarLeaves,
     ParticleType::YellowPoplarLeaves,
+    ParticleType::IceBallBreak,
 ];
 
 fn particle_type_map(version: i32) -> &'static [ParticleType] {
-    if version >= 2168 {
-        &PARTICLE_TYPES_V2168
+    if version >= 2225 {
+        &PARTICLE_TYPES_V2225
+    } else if version >= 2168 {
+        &PARTICLE_TYPES_V2225[..105]
     } else if version >= 975 {
         &PARTICLE_TYPES_V975
     } else if version >= 944 {
