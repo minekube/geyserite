@@ -6,14 +6,17 @@
 //! Each session has its own EntityCache to handle entities that may only
 //! be visible to that player (e.g., vanished players).
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
+use bedrock_protocol_rs::packet::RemoveEntityPacket;
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::RwLock;
 use uuid::Uuid;
 
+use crate::entity::spectate::EntitySpectateHelper;
 use crate::entity::{Entity, EntityBase, JavaEntityType, PlayerEntity, Vec3f};
 use crate::session::GeyserSession;
 use crate::util::InteractiveTag;
@@ -259,26 +262,11 @@ impl EntityCache {
         new_geyser_id
     }
 
-    /// Spawn an entity - caches it and marks as valid
-    ///
-    /// Returns true if the entity was spawned.
-    /// If the entity is tickable, it's added to the tick list.
-    ///
-    /// Ported from: Java's EntityCache.spawnEntity(). Team-based nametag styling
-    /// (`Scoreboard.entityRegistered()` in Java) is applied separately by the caller once
-    /// it has a `&GeyserSession` - see `add_entity.rs`'s use of `entity::apply_initial_team_nametag`.
-    pub fn spawn_entity(&self, entity: Arc<dyn Entity>) -> bool {
-        if self.cache_entity(entity.clone()) {
-            entity.spawn();
-
-            // If entity is tickable, add to tick list
-            if entity.is_tickable() {
-                self.tickable_entity_ids.write().insert(entity.geyser_id());
-            }
-
-            true
-        } else {
-            false
+    /// Marks a cached entity as spawned, and starts ticking it if necessary.
+    fn mark_spawned(&self, entity: &dyn Entity) {
+        entity.spawn();
+        if entity.is_tickable() {
+            self.tickable_entity_ids.write().insert(entity.geyser_id());
         }
     }
 
@@ -318,11 +306,7 @@ impl EntityCache {
         Some(entity)
     }
 
-    /// Get all cached entities (including player entities, which are also inserted into the
-    /// general entity map).
-    ///
-    /// Ported from: Java's `session.getEntityCache().getEntities().values()`, used by
-    /// `Team`/`Scoreboard` to refresh nametag styling for every entity managed by a team.
+    /// Get all cached entities. Players are only in here while they're spawned.
     pub fn all_entities(&self) -> Vec<Arc<dyn Entity>> {
         self.entities.read().values().cloned().collect()
     }
@@ -375,32 +359,19 @@ impl EntityCache {
         None
     }
 
-    /// Add a player entity to the cache
+    /// Add a player of the player list. It isn't spawned by that, so it isn't an entity yet.
     ///
-    /// This stores the player in both the general entity cache and the
-    /// player-specific cache for UUID lookup.
+    /// Returns whether the player is new. Like on Java, one that already exists is kept.
     ///
-    /// Ported from: Java's EntityCache.addPlayerEntity(). Team-based nametag styling is not
-    /// relevant here (players' nametags always default to their username; team styling for
-    /// players is applied the same way as any other entity, via the scoreboard translator).
-    pub fn add_player_entity(&self, player: Arc<PlayerEntity>) {
-        let uuid = player.uuid();
-        let geyser_id = player.geyser_id();
-
-        // Check if player already exists (putIfAbsent behavior)
-        {
-            let players = self.player_entities.read();
-            if players.contains_key(&uuid) {
-                return;
+    /// Ported from: `EntityCache.addPlayerEntity(PlayerEntity)`
+    pub fn add_player_entity(&self, player: Arc<PlayerEntity>) -> bool {
+        match self.player_entities.write().entry(player.uuid()) {
+            Entry::Occupied(_) => false,
+            Entry::Vacant(entry) => {
+                entry.insert(player);
+                true
             }
         }
-
-        // Add to player entities map
-        self.player_entities.write().insert(uuid, player.clone());
-        // Also add to general entity map for ID lookups
-        self.entities
-            .write()
-            .insert(geyser_id, player.clone() as Arc<dyn Entity>);
     }
 
     /// Get a player entity by UUID
@@ -408,25 +379,11 @@ impl EntityCache {
         self.player_entities.read().get(uuid).cloned()
     }
 
-    /// Remove a player entity by UUID
+    /// Remove a player of the player list. The entity stays until the Java server removes it.
     ///
-    /// Returns the removed player entity if found.
-    ///
-    /// Ported from: Java's EntityCache.removePlayerEntity().
+    /// Ported from: `EntityCache.removePlayerEntity(UUID)`
     pub fn remove_player_entity(&self, uuid: &Uuid) -> Option<Arc<PlayerEntity>> {
-        let player = self.player_entities.write().remove(uuid)?;
-        let geyser_id = player.geyser_id();
-
-        // Also remove from general entity map
-        self.entities.write().remove(&geyser_id);
-        if !uuid.is_nil() {
-            self.uuid_to_geyser_id.write().remove(uuid);
-        }
-
-        // Don't remove from ID mappings - the entity wasn't spawned via cache_entity
-        // The player entity spawning happens separately from the general entity spawn flow
-
-        Some(player)
+        self.player_entities.write().remove(uuid)
     }
 
     /// Get all player entities (for tab list updates)
@@ -445,21 +402,6 @@ impl EntityCache {
             .filter(|player| player.username().as_deref() == Some(name))
             .cloned()
             .collect()
-    }
-
-    /// Run a function for each cached player entity
-    ///
-    /// Ported from: Java's EntityCache.forEachPlayerEntity(Consumer<PlayerEntity>)
-    /// Iterates over all player entities while holding the lock.
-    /// Try to minimize the amount of work done in the callback.
-    pub fn for_each_player_entity<F>(&self, mut f: F)
-    where
-        F: FnMut(&Arc<PlayerEntity>),
-    {
-        let players = self.player_entities.read();
-        for player in players.values() {
-            f(player);
-        }
     }
 
     /// Get the number of cached entities
@@ -487,77 +429,11 @@ impl EntityCache {
         self.tickable_entity_ids.write().clear();
     }
 
-    /// Clear only player entities (used during configuration phase transition)
-    pub fn clear_player_entities(&mut self) {
-        use crate::entity::Entity;
-
-        // Remove player entities from the entities map
-        let player_uuids: Vec<_> = self.player_entities.read().keys().cloned().collect();
-
-        for uuid in player_uuids {
-            if let Some(player_entity) = self.player_entities.write().remove(&uuid) {
-                // Despawn the entity
-                player_entity.despawn();
-
-                // Remove from ID mappings
-                let java_id = player_entity.base().entity_id();
-                let geyser_id = player_entity.geyser_id();
-
-                self.java_to_geyser_id.write().remove(&java_id);
-                self.geyser_to_java_id.write().remove(&geyser_id);
-                self.entities.write().remove(&geyser_id);
-                if !uuid.is_nil() {
-                    self.uuid_to_geyser_id.write().remove(&uuid);
-                }
-            }
-        }
-    }
-
-    /// Clear all non-player entities (used during dimension change)
+    /// Clears the player list. Spawned players stay until the entities are removed.
     ///
-    /// Removes all entities except player entities, as players persist across dimensions.
-    pub fn clear_non_player_entities(&mut self) -> Vec<Arc<dyn Entity>> {
-        // Get all non-player entity IDs
-        let player_geyser_ids: std::collections::HashSet<_> = self
-            .player_entities
-            .read()
-            .values()
-            .map(|e| e.geyser_id())
-            .collect();
-
-        // Collect non-player entity IDs to remove
-        let entities_to_remove: Vec<_> = self
-            .entities
-            .read()
-            .iter()
-            .filter(|(id, _)| !player_geyser_ids.contains(*id))
-            .map(|(id, _)| *id)
-            .collect();
-
-        // Remove each non-player entity and return it so the session can run
-        // cross-cache teardown hooks after releasing this cache lock.
-        let mut removed_entities = Vec::with_capacity(entities_to_remove.len());
-        for geyser_id in entities_to_remove {
-            if let Some(entity) = self.entities.write().remove(&geyser_id) {
-                // Despawn the entity
-                entity.despawn();
-
-                // Remove from ID mappings
-                let java_id = entity.entity_id();
-                self.java_to_geyser_id.write().remove(&java_id);
-                self.geyser_to_java_id.write().remove(&geyser_id);
-                if !entity.uuid().is_nil() {
-                    self.uuid_to_geyser_id.write().remove(&entity.uuid());
-                }
-
-                // Remove from tickable list
-                self.tickable_entity_ids.write().remove(&geyser_id);
-                removed_entities.push(entity);
-            }
-        }
-
-        tracing::debug!("Cleared non-player entities from cache");
-        removed_entities
+    /// Ported from: `EntityCache.removeAllPlayerEntities()`
+    pub fn clear_player_entities(&self) {
+        self.player_entities.write().clear();
     }
 
     /// Remove all boss bars
@@ -570,36 +446,73 @@ impl EntityCache {
         // This method is kept for backwards compatibility
     }
 
-    /// Tick all tickable entities
-    ///
-    /// Ported from: Java's GeyserSession.tick() entity loop
-    /// Called each game tick to update tickable entities like items and projectiles.
-    ///
-    /// Parameters:
-    /// - `session`: The session reference for sending packets
-    /// - `game_should_update`: Whether the game is not frozen (tick() is called)
-    pub fn tick_entities(&self, session: &GeyserSession, game_should_update: bool) {
-        // Get tickable entity IDs (copy to avoid holding lock during tick)
-        let tickable_ids: Vec<u64> = self.tickable_entity_ids.read().iter().copied().collect();
-
-        // Tick each entity
+    /// Get the entities that are ticked
+    pub fn tickable_entities(&self) -> Vec<Arc<dyn Entity>> {
         let entities = self.entities.read();
-        for geyser_id in tickable_ids {
-            if let Some(entity) = entities.get(&geyser_id) {
-                // draw_tick() is called every tick regardless of frozen state
-                entity.draw_tick(session);
-
-                // tick() is only called when game is not frozen
-                if game_should_update {
-                    entity.tick(session);
-                }
-            }
-        }
+        let ids = self.tickable_entity_ids.read();
+        ids.iter().filter_map(|id| entities.get(id).cloned()).collect()
     }
 
     /// Get the number of tickable entities
     pub fn tickable_count(&self) -> usize {
         self.tickable_entity_ids.read().len()
+    }
+}
+
+/// The parts of `EntityCache` that involve the client or other caches. None of them is called while
+/// the entity cache is locked.
+impl GeyserSession {
+    /// Caches an entity, so that everything it needs is known before it's sent to the client.
+    /// The caller does that right after this.
+    ///
+    /// Returns false if the entity already exists, then it must not be sent.
+    ///
+    /// Ported from: `EntityCache.spawnEntity(Entity)`
+    pub fn spawn_entity(&self, entity: &Arc<dyn Entity>) -> bool {
+        if !self.entity_cache().write().cache_entity(entity.clone()) {
+            return false;
+        }
+        // The name it has in its team is part of the spawn packet
+        self.scoreboard().entity_registered(self, entity);
+        self.entity_cache().read().mark_spawned(entity.as_ref());
+        self.waypoint_add_entity(entity.as_ref());
+        true
+    }
+
+    /// Removes an entity from the client and all caches.
+    ///
+    /// Ported from: `EntityCache.removeEntity(Entity)` and `Entity.despawnEntity()`
+    pub fn remove_entity(&self, entity: &Arc<dyn Entity>) {
+        if self.spectated_entity().is_some_and(|spectated| Arc::ptr_eq(&spectated, entity)) {
+            EntitySpectateHelper::stop(self);
+        }
+        // A later teleport for this entity is meant for the player who sat on it
+        let player = self.player_entity();
+        if entity.base().passengers().contains(&player.geyser_id()) {
+            player.set_removed_player_vehicle_id(Some(entity.entity_id()));
+        }
+        match entity.java_entity_type() {
+            Some(JavaEntityType::FishingBobber) => self.remove_local_fishing_hook(entity.entity_id()),
+            // Stops the elytra boost if this was the last rocket
+            Some(JavaEntityType::FireworkRocket) => self.despawn_firework_rocket(entity.geyser_id()),
+            _ => {}
+        }
+
+        if entity.is_spawned() {
+            self.send_packet(&RemoveEntityPacket::new(entity.geyser_id() as i64));
+        }
+        self.entity_cache().write().remove_entity_by_geyser_id(entity.geyser_id());
+        self.scoreboard().entity_removed(entity);
+        self.waypoint_remove_entity(entity.as_ref());
+    }
+
+    /// Ported from: `EntityCache.removeAllEntities()`
+    pub fn remove_all_entities(&self) {
+        self.world_border().clear_collision();
+        let entities = self.entity_cache().read().all_entities();
+        for entity in &entities {
+            self.remove_entity(entity);
+        }
     }
 }
 

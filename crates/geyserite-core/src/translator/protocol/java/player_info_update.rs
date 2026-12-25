@@ -53,6 +53,7 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                 if is_self {
                     // Update our own player's username and skin
                     if let Some(ref name) = name {
+                        session.set_username(name.clone());
                         session.player_entity().base().set_nametag(name.clone());
                     }
                     session.player_entity().set_textures_property(textures_property);
@@ -73,7 +74,10 @@ impl PacketTranslator<ClientboundPlayerInfoUpdatePacket> for JavaPlayerInfoUpdat
                         textures_property,
                     ));
 
-                    session.entity_cache().write().add_player_entity(player);
+                    let added = session.entity_cache().write().add_player_entity(player.clone());
+                    if added {
+                        session.scoreboard().player_registered(session, &player);
+                    }
 
                     tracing::debug!(
                         "Added player entity: {} (UUID: {}, Geyser ID: {})",

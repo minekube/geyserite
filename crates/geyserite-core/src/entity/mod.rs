@@ -68,7 +68,7 @@ pub mod variant;
 pub mod vehicle;
 
 pub use base::{
-    apply_initial_team_nametag, degrees_to_bedrock_rotation,
+    degrees_to_bedrock_rotation,
     refresh_nametag_after_passengers_change, send_dirty_entity_data, Entity, EntityBase,
     EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };

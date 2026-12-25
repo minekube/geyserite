@@ -1,187 +1,95 @@
-//! Score reference for scoreboard entries
+//! A score of an objective, shared by all slots that display it.
 //!
 //! Ported from: org/geysermc/geyser/scoreboard/ScoreReference.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/ScoreReference.java
 
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
-use std::time::{SystemTime, UNIX_EPOCH};
+use parking_lot::RwLock;
 
-/// A reference to a score in a scoreboard objective
-#[derive(Debug, Clone)]
+use super::{Ids, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
+use crate::translator::text::convert_message_raw;
+
 pub struct ScoreReference {
-    /// The name of the score owner (player/entity)
     name: String,
+    state: RwLock<State>,
+}
 
-    /// Whether this score is hidden (sidebar exclusive feature)
-    /// Scores starting with '#' are hidden
-    hidden: bool,
-
-    /// Display name for this score
-    display_name: Option<String>,
-
-    /// The numeric score value
+struct State {
     score: i32,
-
-    /// Number formatting for the score
+    display_name: Option<String>,
     number_format: Option<NumberFormat>,
-
-    /// Timestamp of last update (milliseconds since epoch)
     last_update: i64,
 }
 
 impl ScoreReference {
-    /// Default value for last_update when score is new
-    pub const LAST_UPDATE_DEFAULT: i64 = -1;
-
-    /// Special value indicating the score has been removed
-    const LAST_UPDATE_REMOVE: i64 = -2;
-
-    /// Creates a new ScoreReference
-    /// Note: In Java, displayName is a Component that gets converted to String via MessageTranslator
-    /// For simplicity, we accept Option<String> directly
     pub fn new(
-        name: String,
+        name: &str,
         score: i32,
-        display_name: Option<String>,
+        display_name: Option<&str>,
         number_format: Option<NumberFormat>,
+        locale: &str,
     ) -> Self {
-        // Hidden is a sidebar exclusive feature - entries starting with '#' are hidden
-        let hidden = name.starts_with('#');
-
-        let mut score_ref = Self {
-            name,
-            hidden,
-            display_name: None,
-            score: 0,
-            number_format: None,
-            last_update: Self::LAST_UPDATE_DEFAULT,
-        };
-
-        score_ref.update_properties(score, display_name, number_format);
-        score_ref.last_update = Self::LAST_UPDATE_DEFAULT;
-
-        score_ref
+        let display_name = display_name.map(|name| convert_message_raw(name, locale));
+        let state = State { score, display_name, number_format, last_update: LAST_UPDATE_DEFAULT };
+        Self { name: name.to_string(), state: RwLock::new(state) }
     }
 
-    /// Gets the name of the score owner
+    pub fn update_properties(
+        &self,
+        score: i32,
+        display_name: Option<&str>,
+        number_format: Option<NumberFormat>,
+        locale: &str,
+        ids: &mut Ids,
+    ) {
+        let display_name = display_name.map(|name| convert_message_raw(name, locale));
+        let mut state = self.state.write();
+        if state.score == score && state.display_name == display_name && state.number_format == number_format {
+            return;
+        }
+        state.score = score;
+        state.display_name = display_name;
+        state.number_format = number_format;
+        drop(state);
+        self.mark_changed(ids);
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// Checks if this score is hidden
+    /// Whether the score is left out of the sidebar. The other slots do show it.
     pub fn hidden(&self) -> bool {
-        self.hidden
+        self.name.starts_with('#')
     }
 
-    /// Gets the display name
-    pub fn display_name(&self) -> Option<&str> {
-        self.display_name.as_deref()
-    }
-
-    /// Sets the display name, marking as changed if different
-    pub fn set_display_name(&mut self, display_name: Option<String>) {
-        if self.display_name != display_name {
-            self.display_name = display_name;
-            self.mark_changed();
-        }
-    }
-
-    /// Gets the score value
     pub fn score(&self) -> i32 {
-        self.score
+        self.state.read().score
     }
 
-    /// Sets the score value, marking as changed if different
-    fn set_score(&mut self, score: i32) {
-        if self.score != score {
-            self.score = score;
-            self.mark_changed();
-        }
+    pub fn display_name(&self) -> Option<String> {
+        self.state.read().display_name.clone()
     }
 
-    /// Gets the number format
-    pub fn number_format(&self) -> Option<&NumberFormat> {
-        self.number_format.as_ref()
+    pub fn number_format(&self) -> Option<NumberFormat> {
+        self.state.read().number_format.clone()
     }
 
-    /// Sets the number format, marking as changed if different
-    fn set_number_format(&mut self, number_format: Option<NumberFormat>) {
-        if self.number_format != number_format {
-            self.number_format = number_format;
-            self.mark_changed();
-        }
-    }
-
-    /// Updates all properties of this score reference
-    pub fn update_properties(
-        &mut self,
-        score: i32,
-        display_name: Option<String>,
-        number_format: Option<NumberFormat>,
-    ) {
-        self.set_score(score);
-        self.set_display_name(display_name);
-        self.set_number_format(number_format);
-    }
-
-    /// Gets the timestamp of the last update
     pub fn last_update(&self) -> i64 {
-        self.last_update
+        self.state.read().last_update
     }
 
-    /// Checks if this score has been removed
     pub fn is_removed(&self) -> bool {
-        self.last_update == Self::LAST_UPDATE_REMOVE
+        self.last_update() == LAST_UPDATE_REMOVE
     }
 
-    /// Marks this score as changed, updating the timestamp
-    pub fn mark_changed(&mut self) {
-        if self.last_update == Self::LAST_UPDATE_REMOVE {
-            return;
+    pub fn mark_changed(&self, ids: &mut Ids) {
+        let mut state = self.state.write();
+        if state.last_update != LAST_UPDATE_REMOVE {
+            state.last_update = ids.next_update();
         }
-        self.last_update = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
     }
 
-    /// Marks this score as deleted
-    pub fn mark_deleted(&mut self) {
-        self.last_update = Self::LAST_UPDATE_REMOVE;
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_hidden_detection() {
-        // Scores starting with # are hidden
-        let hidden_name = "#hidden_score".to_string();
-        assert!(hidden_name.starts_with('#'));
-
-        let visible_name = "player".to_string();
-        assert!(!visible_name.starts_with('#'));
-    }
-
-    #[test]
-    fn test_mark_changed() {
-        let mut score = ScoreReference::new("player".to_string(), 10, None, None);
-
-        assert_eq!(score.last_update(), ScoreReference::LAST_UPDATE_DEFAULT);
-
-        score.mark_changed();
-        assert!(score.last_update() > 0);
-    }
-
-    #[test]
-    fn test_is_removed() {
-        let mut score = ScoreReference::new("player".to_string(), 10, None, None);
-
-        assert!(!score.is_removed());
-
-        score.mark_deleted();
-        assert!(score.is_removed());
+    pub fn mark_deleted(&self) {
+        self.state.write().last_update = LAST_UPDATE_REMOVE;
     }
 }

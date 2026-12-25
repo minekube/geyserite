@@ -12,7 +12,6 @@ use bedrock_protocol_rs::packet::{
     AddEntityPacket, AddItemEntityPacket, EntityLinkData, EntityLinkType, EntityProperties,
     SpawnExperienceOrbPacket,
 };
-use bedrock_protocol_rs::types::EntityDataMap;
 
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, Direction, ObjectData,
@@ -244,23 +243,16 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             entity.mark_as_projectile(entity_type);
         }
 
-        // Cache the entity
-        {
-            let cache = session.entity_cache().write();
-            if !cache.spawn_entity(entity.clone()) {
-                tracing::debug!("Entity {} already exists in cache", packet.entity_id);
-                return;
-            }
+        // The scoreboard learns about the entity here, so the packet below already has the name
+        // that the entity has in its team
+        let spawned: Arc<dyn Entity> = entity.clone();
+        if !session.spawn_entity(&spawned) {
+            tracing::debug!("Entity {} already exists in cache", packet.entity_id);
+            return;
         }
-        session.waypoint_add_entity(entity.as_ref());
-
-        // If this entity is already a member of a scoreboard team (e.g. a team referencing
-        // its UUID was set up before it spawned), apply team-styled nametag now so the
-        // initial AddEntityPacket already carries the right name (Team.onEntitySpawn in Java).
-        crate::entity::apply_initial_team_nametag(session, entity.as_ref());
 
         // Build entity metadata
-        let mut metadata = entity.base.build_entity_data();
+        let mut metadata = entity.base.build_dirty_entity_data();
 
         // For falling blocks, add block runtime ID to metadata
         if entity_type == JavaEntityType::FallingBlock {
@@ -676,7 +668,7 @@ impl CachedEntityWithType {
             head_rotation: self.base.head_yaw(),
             body_rotation: self.base.yaw(),
             attributes: Vec::new(),
-            metadata: EntityDataMap::default(),
+            metadata: self.base.build_dirty_entity_data(),
             properties: EntityProperties::default(),
             entity_links: vec![link],
         };
@@ -868,14 +860,13 @@ impl CachedEntityWithType {
     fn removed_in_void(&self, session: &GeyserSession) -> bool {
         let min_y = session.dimension_min_y();
         if self.base.position().y < (min_y as f32 - 64.0) {
-            session.waypoint_remove_entity(self);
-            session
+            let entity = session
                 .entity_cache()
-                .write()
-                .remove_entity_by_geyser_id(self.base.geyser_id());
-
-            use bedrock_protocol_rs::packet::RemoveEntityPacket;
-            session.send_packet(&RemoveEntityPacket::new(self.base.geyser_id() as i64));
+                .read()
+                .get_entity_by_geyser_id(self.base.geyser_id());
+            if let Some(entity) = entity {
+                session.remove_entity(&entity);
+            }
 
             tracing::trace!(
                 "Projectile entity {} removed in void",
@@ -1043,6 +1034,11 @@ impl Entity for CachedEntityWithType {
 
     fn java_entity_type(&self) -> Option<JavaEntityType> {
         *self.java_type.read()
+    }
+
+    /// Teams hide the names of all living entities, except those of armor stands
+    fn nametag_ignores_team_visibility(&self) -> bool {
+        self.java_entity_type() == Some(JavaEntityType::ArmorStand)
     }
 
     fn handles_interaction_results(&self) -> bool {
@@ -1833,13 +1829,8 @@ impl JavaAddEntityTranslator {
         ));
         entity.set_java_entity_type(JavaEntityType::Item);
 
-        let spawned = {
-            let cache = session.entity_cache().write();
-            cache.spawn_entity(entity.clone())
-        };
-        if spawned {
-            session.waypoint_add_entity(entity.as_ref());
-        }
+        let entity: Arc<dyn Entity> = entity;
+        session.spawn_entity(&entity);
     }
 
     /// Spawn a fishing bobber with owner linking
@@ -1897,19 +1888,15 @@ impl JavaAddEntityTranslator {
             definition.offset,
         ));
 
-        // Cache the entity
-        {
-            let cache = session.entity_cache().write();
-            if !cache.spawn_entity(entity.clone()) {
-                tracing::debug!("Entity {} already exists in cache", packet.entity_id);
-                return false;
-            }
+        let spawned: Arc<dyn Entity> = entity.clone();
+        if !session.spawn_entity(&spawned) {
+            tracing::debug!("Entity {} already exists in cache", packet.entity_id);
+            return false;
         }
         if cast_by_session_player {
             session.add_local_fishing_hook(packet.entity_id);
             entity.mark_as_fishing_hook(owner_geyser_id);
         }
-        session.waypoint_add_entity(entity.as_ref());
 
         // Create entity link to owner (fishing line)
         let link = EntityLinkData::new(
@@ -1938,7 +1925,7 @@ impl JavaAddEntityTranslator {
             head_rotation: packet.head_yaw,
             body_rotation: packet.yaw,
             attributes: Vec::new(),
-            metadata: EntityDataMap::default(),
+            metadata: entity.base.build_dirty_entity_data(),
             properties: EntityProperties::default(),
             entity_links: vec![link],
         };

@@ -1,236 +1,119 @@
-//! Belowname display slot - shows scores below player names
-//!
 //! Ported from: org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/scoreboard/display/slot/BelownameDisplaySlot.java
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use parking_lot::RwLock;
+use geyserite_protocol_java::packets::clientbound::NumberFormat;
+use serde_json::Value;
 
-use std::sync::atomic::{AtomicI64, Ordering};
-
-use crate::entity::PlayerEntity;
+use super::display_slot::SlotContext;
+use crate::entity::{send_dirty_entity_data, PlayerEntity};
 use crate::scoreboard::display::score::BelownameDisplayScore;
 use crate::scoreboard::{Objective, ScoreReference, UpdateType};
 use crate::session::GeyserSession;
-use crate::text::chat_color;
-use crate::translator::text::{convert_message, convert_message_raw};
-use geyserite_protocol_java::data::NbtComponentSerializer;
-use geyserite_protocol_java::packets::clientbound::NumberFormat;
+use crate::text::RESET;
+use crate::translator::text::{convert_message, convert_message_raw, MessageTranslator};
 
-/// Display slot that shows scores below player names
-///
-/// When belowname is the display slot, every player entity will show a score
-/// below their name. When the objective is added, updated or removed, all
-/// player entities must be updated. When an individual score changes, only
-/// that player needs updating.
+/// Shows a text below the name of every player, even of those without a score. A change of the
+/// objective affects all of them, a change of a score only one.
+#[derive(Default)]
 pub struct BelownameDisplaySlot {
-    /// The session this display slot belongs to
-    session: Arc<GeyserSession>,
-    /// The objective being displayed
-    objective: Arc<RwLock<Objective>>,
-    /// Display scores by player geyser ID
-    display_scores: RwLock<HashMap<u64, BelownameDisplayScore>>,
-    /// Current update type
-    update_type: RwLock<UpdateType>,
-    /// Counter for generating unique score IDs
-    next_score_id: AtomicI64,
+    /// By the id of the player
+    scores: HashMap<u64, BelownameDisplayScore>,
 }
 
 impl BelownameDisplaySlot {
-    /// Create a new belowname display slot
-    pub fn new(session: Arc<GeyserSession>, objective: Arc<RwLock<Objective>>) -> Self {
-        Self {
-            session,
-            objective,
-            display_scores: RwLock::new(HashMap::new()),
-            update_type: RwLock::new(UpdateType::Add),
-            next_score_id: AtomicI64::new(0),
-        }
-    }
-
-    /// Get the next unique score ID
-    fn next_id(&self) -> i64 {
-        self.next_score_id.fetch_add(1, Ordering::Relaxed)
-    }
-
-    /// Render the display slot
-    ///
-    /// Called when scores need to be updated on the Bedrock client.
-    pub fn render(&self) {
-        let update_type = *self.update_type.read();
-
-        // Remove is handled in remove()
+    pub fn render(&mut self, update_type: UpdateType, context: &mut SlotContext) {
         if update_type == UpdateType::Add {
-            self.session.entity_cache().read().for_each_player_entity(|player| {
-                self.player_registered(player);
-            });
+            for player in all_players(context.session) {
+                self.player_registered(context, &player);
+            }
             return;
         }
 
-        if update_type == UpdateType::Update {
-            let objective = self.objective.read();
-            self.session.entity_cache().read().for_each_player_entity(|player| {
-                if let Some(username) = player.username() {
-                    let reference = objective.scores().get(&username).cloned();
-                    self.set_below_name_text(player, reference.as_ref());
-                }
-            });
-            *self.update_type.write() = UpdateType::Nothing;
-            return;
-        }
-
-        // Handle individual score updates
-        let display_scores = self.display_scores.read();
-        for score in display_scores.values() {
-            // Only update if the score has changed
+        let mut updated = HashSet::new();
+        for (id, score) in &mut self.scores {
             if !score.should_update() {
                 continue;
             }
-
-            if score.reference_removed() {
-                self.clear_below_name_text(&score.player);
-                continue;
+            updated.insert(*id);
+            if score.reference.is_removed() {
+                set_text(context, &score.player, None);
+            } else {
+                score.mark_updated();
+                set_text(context, &score.player, Some(&score.reference));
             }
-
-            // Update the display
-            self.set_below_name_text(&score.player, Some(&score.reference));
-        }
-    }
-
-    /// Remove this display slot
-    ///
-    /// Clears the below name text for all players.
-    pub fn remove(&self) {
-        *self.update_type.write() = UpdateType::Remove;
-        self.session.entity_cache().read().for_each_player_entity(|player| {
-            self.clear_below_name_text(player);
-        });
-    }
-
-    /// Add a score to this display slot
-    pub fn add_score(&self, reference: &ScoreReference) {
-        self.add_display_score_for_name(reference);
-    }
-
-    /// Called when a player entity is registered
-    pub fn player_registered(&self, player: &Arc<PlayerEntity>) {
-        let reference = self.score_for_player(player);
-        self.set_below_name_text(player, reference.as_ref());
-
-        // Keep track of score when the player is active
-        if let Some(ref reference) = reference {
-            // We already set the text, so we only have to update once the score does
-            let mut score = self.add_display_score(player.clone(), reference.clone());
-            score.mark_updated();
-        }
-    }
-
-    /// Called when a player entity is removed
-    pub fn player_removed(&self, player: &PlayerEntity) {
-        self.display_scores.write().remove(&player.geyser_id());
-    }
-
-    /// Add display scores for all players matching the reference name
-    fn add_display_score_for_name(&self, reference: &ScoreReference) {
-        let players = self.session.entity_cache().read().get_players_by_name(reference.name());
-        for player in players {
-            self.add_display_score(player, reference.clone());
-        }
-    }
-
-    /// Add a display score for a specific player
-    fn add_display_score(&self, player: Arc<PlayerEntity>, reference: ScoreReference) -> BelownameDisplayScore {
-        let id = self.next_id();
-        let score = BelownameDisplayScore::new(id, reference, player.clone());
-        self.display_scores.write().insert(player.geyser_id(), score.clone());
-        score
-    }
-
-    /// Set the below name text for a player
-    fn set_below_name_text(&self, player: &PlayerEntity, reference: Option<&ScoreReference>) {
-        let text = self.calculate_below_name_text(reference);
-        player.set_below_name_text(Some(&text));
-        player.update_bedrock_metadata();
-    }
-
-    /// Clear the below name text for a player
-    fn clear_below_name_text(&self, player: &PlayerEntity) {
-        player.set_below_name_text(None);
-        player.update_bedrock_metadata();
-    }
-
-    /// Calculate the text to display below a player's name
-    fn calculate_below_name_text(&self, reference: Option<&ScoreReference>) -> String {
-        let objective = self.objective.read();
-
-        // Even if the player doesn't have a score, as long as belowname is on,
-        // Java behavior is to show them with a score of 0
-        let mut score = 0;
-        let mut number_format: Option<&NumberFormat> = None;
-
-        if let Some(ref reference) = reference {
-            score = reference.score();
-            number_format = reference.number_format();
         }
 
-        // Fall back to objective's number format
-        if number_format.is_none() {
-            number_format = objective.number_format();
-        }
-
-        let locale = self.session.locale();
-        let number_string = match number_format {
-            Some(NumberFormat::Blank) => String::new(),
-            Some(NumberFormat::Fixed(value)) => {
-                convert_message_raw(value, &locale)
-            }
-            Some(NumberFormat::Styled(style)) => {
-                // Build a compound with the style and the score text
-                if let nbtx::Value::Compound(mut style_map) = style.clone() {
-                    style_map.insert("text".to_string(), nbtx::Value::String(score.to_string()));
-                    let json = NbtComponentSerializer::tag_component_to_json(&nbtx::Value::Compound(style_map));
-                    convert_message(&json, &locale)
-                } else {
-                    score.to_string()
+        if update_type == UpdateType::Update {
+            for player in all_players(context.session) {
+                if !updated.contains(&player.geyser_id()) {
+                    set_text(context, &player, score_of(context.objective, &player));
                 }
             }
-            None => score.to_string(),
-        };
-
-        format!("{} {}{}", number_string, chat_color::RESET, objective.display_name())
+        }
     }
 
-    /// Get the score reference for a player
-    fn score_for_player(&self, player: &PlayerEntity) -> Option<ScoreReference> {
-        player.username().and_then(|username| {
-            self.objective.read().scores().get(&username).cloned()
-        })
+    pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>) {
+        let players = session.entity_cache().read().get_players_by_name(reference.name());
+        for player in players {
+            self.scores.insert(player.geyser_id(), BelownameDisplayScore::new(player, reference.clone()));
+        }
     }
 
-    /// Set the update type
-    pub fn set_update_type(&self, update_type: UpdateType) {
-        *self.update_type.write() = update_type;
+    pub fn player_registered(&mut self, context: &mut SlotContext, player: &Arc<PlayerEntity>) {
+        let reference = score_of(context.objective, player);
+        set_text(context, player, reference);
+        if let Some(reference) = reference {
+            let mut score = BelownameDisplayScore::new(player.clone(), reference.clone());
+            score.mark_updated();
+            self.scores.insert(player.geyser_id(), score);
+        }
     }
 
-    /// Get the update type
-    pub fn update_type(&self) -> UpdateType {
-        *self.update_type.read()
+    pub fn player_removed(&mut self, player: &PlayerEntity) {
+        self.scores.remove(&player.geyser_id());
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_calculate_below_name_text_no_format() {
-        // Without a session we can't easily test, but we can verify the formatting logic
-        let score = 42;
-        let display_name = "Health";
-        let expected = format!("{} {}{}", score, chat_color::RESET, display_name);
-        assert!(expected.contains("42"));
-        assert!(expected.contains("Health"));
+/// Clears the text of all players.
+pub fn clear(session: &GeyserSession) {
+    for player in all_players(session) {
+        player.set_below_name_text(None);
+        send_dirty_entity_data(session, player.as_ref());
     }
+}
+
+fn all_players(session: &GeyserSession) -> Vec<Arc<PlayerEntity>> {
+    session.entity_cache().read().all_player_entities()
+}
+
+fn score_of<'a>(objective: &'a Objective, player: &PlayerEntity) -> Option<&'a Arc<ScoreReference>> {
+    objective.score(&player.username()?)
+}
+
+fn set_text(context: &SlotContext, player: &PlayerEntity, reference: Option<&Arc<ScoreReference>>) {
+    let text = below_name_text(context.objective, reference, &context.session.locale());
+    player.set_below_name_text(Some(&text));
+    send_dirty_entity_data(context.session, player);
+}
+
+fn below_name_text(objective: &Objective, reference: Option<&Arc<ScoreReference>>, locale: &str) -> String {
+    // Java shows a score of 0 for a player that doesn't have one
+    let score = reference.map_or(0, |reference| reference.score());
+    let number_format = reference.and_then(|reference| reference.number_format());
+    let number = match number_format.as_ref().or(objective.number_format()) {
+        None => score.to_string(),
+        Some(NumberFormat::Blank) => String::new(),
+        Some(NumberFormat::Fixed(text)) => convert_message_raw(text, locale),
+        Some(NumberFormat::Styled(style)) => {
+            let mut component = match MessageTranslator::nbt_to_json(style) {
+                Some(Value::Object(style)) => style,
+                _ => serde_json::Map::new(),
+            };
+            component.insert("text".to_string(), score.to_string().into());
+            convert_message(&Value::Object(component).to_string(), locale)
+        }
+    };
+    format!("{number} {RESET}{}", objective.display_name())
 }

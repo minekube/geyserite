@@ -9,10 +9,9 @@
 use parking_lot::RwLock;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
-use std::sync::Arc;
 
 use crate::level::{GameRule, GameRuleType, GeyserWorldManager};
-use crate::scoreboard::scoreboard_updater::ScoreboardSession;
+use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
 use crate::level::block::update::update_block;
@@ -96,9 +95,8 @@ pub struct WorldCache {
     /// Game rule values (integer rules)
     game_rules_int: RwLock<HashMap<GameRule, i32>>,
 
-    /// Scoreboard session for packet rate throttling
-    /// Initialized lazily when first scoreboard packet is processed
-    scoreboard_session: RwLock<Option<Arc<ScoreboardSession>>>,
+    /// Counts the scoreboard packets, to update Bedrock less often if there are a lot of them
+    scoreboard_session: ScoreboardSession,
 }
 
 /// Minecraft difficulty levels
@@ -164,7 +162,7 @@ impl WorldCache {
             should_client_tick_clock: AtomicBool::new(true),
             game_rules_bool: RwLock::new(game_rules_bool),
             game_rules_int: RwLock::new(game_rules_int),
-            scoreboard_session: RwLock::new(None),
+            scoreboard_session: ScoreboardSession::default(),
         }
     }
 
@@ -680,16 +678,8 @@ impl WorldCache {
 
     // ==================== Scoreboard ====================
 
-    /// Get the scoreboard session for packet rate throttling
-    ///
-    /// Returns None if no scoreboard session has been created yet.
-    pub fn scoreboard_session(&self) -> Option<Arc<ScoreboardSession>> {
-        self.scoreboard_session.read().clone()
-    }
-
-    /// Set the scoreboard session
-    pub fn set_scoreboard_session(&self, session: Arc<ScoreboardSession>) {
-        *self.scoreboard_session.write() = Some(session);
+    pub fn scoreboard_session(&self) -> &ScoreboardSession {
+        &self.scoreboard_session
     }
 }
 
