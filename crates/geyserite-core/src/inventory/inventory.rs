@@ -512,6 +512,10 @@ impl Inventory {
             );
             return;
         }
+        if slot == 0 && !item.is_same_item(&self.items[slot]) {
+            // Java forgets the recipe chosen in a stonecutter with every other input
+            self.stonecutter_button = -1;
+        }
         self.items[slot] = item;
     }
 
@@ -721,6 +725,22 @@ mod tests {
         assert!(!inv.get_item(0).is_empty());
         assert_eq!(inv.get_item(0).java_id(), 1);
         assert_eq!(inv.get_item(0).amount(), 64);
+    }
+
+    #[test]
+    fn a_stonecutter_forgets_its_recipe_with_another_input() {
+        let mut stonecutter = Inventory::new(1, 2, Some(ContainerType::Stonecutter));
+        stonecutter.set_item(0, GeyserItemStack::new(1, 5));
+        stonecutter.stonecutter_button = 3;
+        stonecutter.set_item(0, GeyserItemStack::new(1, 4));
+        stonecutter.set_item(1, GeyserItemStack::new(2, 1));
+        assert_eq!(stonecutter.stonecutter_button, 3);
+
+        stonecutter.set_item(0, GeyserItemStack::EMPTY);
+        assert_eq!(stonecutter.stonecutter_button, -1);
+        stonecutter.stonecutter_button = 3;
+        stonecutter.set_item(0, GeyserItemStack::new(2, 4));
+        assert_eq!(stonecutter.stonecutter_button, -1);
     }
 
     #[test]
