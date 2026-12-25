@@ -2,10 +2,10 @@
 
 use std::collections::HashMap;
 use std::io::Read;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use anyhow::{bail, ensure, Context, Result};
-use bedrock_protocol_rs::packet::LevelChunkPacket;
+use bedrock_protocol_rs::packet::{BlockPropertyData, LevelChunkPacket};
 use bedrock_protocol_rs::types::nbt::read_network_nbt_compound_raw;
 use bedrock_protocol_rs::types::VarIntRead;
 use bytes::{Buf, Bytes};
@@ -31,7 +31,7 @@ pub struct Chunk {
 }
 
 impl Chunk {
-    pub fn read(packet: &LevelChunkPacket, height: Height) -> Result<Self> {
+    pub fn read(packet: &LevelChunkPacket, height: Height, palette: &Palette) -> Result<Self> {
         ensure!(!packet.request_sub_chunks && !packet.cache_enabled, "the client does not ask for sections here");
         let mut data = Bytes::from(packet.data.clone());
         ensure!(
@@ -42,7 +42,7 @@ impl Chunk {
         );
         let mut sections = HashMap::new();
         for index in 0..packet.sub_chunk_count as i32 {
-            let (y, section) = Section::read(&mut data).with_context(|| format!("section {index}"))?;
+            let (y, section) = Section::read(&mut data, palette).with_context(|| format!("section {index}"))?;
             ensure!(y == height.lowest + index, "section {index} says it is at {y}");
             sections.insert(y, section);
         }
@@ -65,9 +65,9 @@ impl Chunk {
         Some(self.sections.get(&(y >> 4))?.blocks[index(x, y, z)])
     }
 
-    pub fn set_block(&mut self, x: i32, y: i32, z: i32, block: u32) {
+    pub fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32, palette: &Palette) {
         let section = self.sections.entry(y >> 4);
-        let section = section.or_insert_with(|| Section { blocks: vec![air(); BLOCKS].into() });
+        let section = section.or_insert_with(|| Section { blocks: vec![palette.air; BLOCKS].into() });
         section.blocks[index(x, y, z)] = block;
     }
 }
@@ -77,16 +77,16 @@ fn index(x: i32, y: i32, z: i32) -> usize {
 }
 
 impl Section {
-    fn read(data: &mut Bytes) -> Result<(i32, Self)> {
+    fn read(data: &mut Bytes, palette: &Palette) -> Result<(i32, Self)> {
         let version = data.try_get_u8()?;
         ensure!(version == 9, "version {version}");
         let layers = data.try_get_u8()?;
         let y = i32::from(data.try_get_i8()?);
-        let mut blocks = vec![air(); BLOCKS].into_boxed_slice();
+        let mut blocks = vec![palette.air; BLOCKS].into_boxed_slice();
         for layer in 0..layers {
             let ids = read_storage(data, false).with_context(|| format!("layer {layer}"))?;
-            if let Some(unknown) = ids.iter().find(|id| **id as usize >= palette().len()) {
-                bail!("layer {layer} has the block {unknown}, but there are only {}", palette().len());
+            if let Some(unknown) = ids.iter().find(|id| **id as usize >= palette.names.len()) {
+                bail!("layer {layer} has the block {unknown}, but there are only {}", palette.names.len());
             }
             if layer == 0 {
                 blocks = ids;
@@ -133,13 +133,66 @@ pub fn read_nbt(raw: &[u8]) -> Result<nbtx::NbtMap> {
     Ok(nbtx::NbtMap::from_map(value))
 }
 
-/// The names of all blocks of the newest version, by runtime id
-pub fn palette() -> &'static [String] {
-    static PALETTE: OnceLock<Vec<String>> = OnceLock::new();
-    PALETTE.get_or_init(|| read_palette().expect("the block palette of this repository can be read"))
+/// The names of all blocks a server knows, by runtime id
+#[derive(Clone)]
+pub struct Palette {
+    names: Vec<Arc<str>>,
+    air: u32,
 }
 
-fn read_palette() -> Result<Vec<String>> {
+impl Palette {
+    /// Those of the game itself
+    pub fn vanilla() -> Self {
+        static VANILLA: OnceLock<Palette> = OnceLock::new();
+        VANILLA.get_or_init(|| read_palette().expect("the palette of this repository can be read")).clone()
+    }
+
+    /// Adds the blocks a server has of its own. The client then numbers all of them by the hashes of
+    /// their names, which has to come out as the numbers of the server.
+    pub fn with(mut self, custom: &[BlockPropertyData]) -> Result<Self> {
+        for block in custom {
+            let states = states_of(&read_nbt(&block.nbt)?).with_context(|| format!("the block {}", block.name))?;
+            self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states));
+        }
+        Self::numbered(self.names)
+    }
+
+    fn numbered(mut names: Vec<Arc<str>>) -> Result<Self> {
+        names.sort_by_cached_key(|name| hash(name));
+        let air = names.iter().position(|name| &**name == "minecraft:air").context("there is no air")? as u32;
+        Ok(Self { names, air })
+    }
+
+    pub fn name(&self, runtime_id: u32) -> &str {
+        self.names.get(runtime_id as usize).map_or("an unknown block", |name| name)
+    }
+}
+
+/// How many combinations of values the properties of a block have
+fn states_of(block: &nbtx::NbtMap) -> Result<usize> {
+    let Some(nbtx::Value::List(properties)) = block.get("properties") else {
+        return Ok(1);
+    };
+    properties
+        .iter()
+        .map(|property| match property {
+            nbtx::Value::Compound(property) => match property.get("enum") {
+                Some(nbtx::Value::List(values)) => Ok(values.len()),
+                _ => bail!("a property without values"),
+            },
+            _ => bail!("a property that is not a compound"),
+        })
+        .product()
+}
+
+/// FNV-1 with 64 bits
+fn hash(name: &str) -> u64 {
+    name.bytes().fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
+        hash.wrapping_mul(0x100_0000_01b3) ^ u64::from(byte)
+    })
+}
+
+fn read_palette() -> Result<Palette> {
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/bedrock/block_palette.26_40.nbt");
     let mut data = Vec::new();
     GzDecoder::new(std::fs::File::open(file)?).read_to_end(&mut data)?;
@@ -147,20 +200,29 @@ fn read_palette() -> Result<Vec<String>> {
     let Some(valence_nbt::Value::List(valence_nbt::List::Compound(blocks))) = palette.get("blocks") else {
         bail!("there are no blocks in {file}");
     };
-    blocks
-        .iter()
-        .map(|block| match block.get("name") {
-            Some(valence_nbt::Value::String(name)) => Ok(name.clone()),
-            _ => bail!("a block has no name"),
-        })
-        .collect()
+    let names = blocks.iter().map(|block| match block.get("name") {
+        Some(valence_nbt::Value::String(name)) => Ok(Arc::from(&**name)),
+        _ => bail!("a block has no name"),
+    });
+    Palette::numbered(names.collect::<Result<_>>()?)
 }
 
-pub fn block_name(runtime_id: u32) -> &'static str {
-    palette().get(runtime_id as usize).map_or("an unknown block", String::as_str)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn air() -> u32 {
-    static AIR: OnceLock<u32> = OnceLock::new();
-    *AIR.get_or_init(|| palette().iter().position(|name| name == "minecraft:air").expect("there is air") as u32)
+    #[test]
+    fn own_blocks_shift_the_others() {
+        let vanilla = Palette::vanilla();
+        let count = vanilla.names.len();
+        let sorted = vanilla.names.windows(2).all(|pair| hash(&pair[0]) <= hash(&pair[1]));
+        assert!(sorted);
+        // An empty compound in network NBT
+        let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0] };
+        let palette = vanilla.with(&[block]).unwrap();
+        assert_eq!(palette.names.len(), count + 1);
+        let id = palette.names.iter().position(|name| &**name == "geyser:test").unwrap() as u32;
+        assert_eq!(palette.name(id), "geyser:test");
+        assert_eq!(palette.name(palette.air), "minecraft:air");
+    }
 }

@@ -10,7 +10,7 @@ use bedrock_protocol_rs::BedrockPacket;
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
-use super::chunk::{block_name, read_nbt, Chunk, Height};
+use super::chunk::{read_nbt, Chunk, Height, Palette};
 use super::PROTOCOL;
 
 /// The eyes of a player, which is the position Bedrock uses for them
@@ -55,10 +55,12 @@ pub struct ClientState {
     pub containers: HashMap<u32, Vec<ItemData>>,
     pub open_container: Option<ContainerOpenPacket>,
     pub hotbar_slot: u8,
+    pub(super) last_request: i32,
     pub entities: HashMap<u64, SeenEntity>,
     pub metadata: EntityDataMap,
     pub players: HashMap<Uuid, PlayerListEntry>,
     pub chunks: HashMap<(i32, i32), Chunk>,
+    palette: Option<Palette>,
     /// Block entities that were sent on their own, by where they are
     pub block_entities: HashMap<(i32, i32, i32), nbtx::NbtMap>,
     /// Everything received, without the chunks. Empty if nobody wants to look at it.
@@ -73,7 +75,7 @@ pub struct ClientState {
 
 impl ClientState {
     pub(super) fn new(keeps_history: bool) -> Self {
-        Self { keeps_history, ..Self::default() }
+        Self { keeps_history, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {
@@ -141,6 +143,10 @@ impl ClientState {
         }
         on! {
             StartGamePacket => |p| {
+                match Palette::vanilla().with(&p.block_properties) {
+                    Ok(palette) => self.palette = Some(palette),
+                    Err(error) => self.problem(format!("StartGame has broken blocks: {error:#}")),
+                }
                 self.runtime_id = p.runtime_entity_id;
                 self.unique_id = p.unique_entity_id;
                 self.position = p.player_position;
@@ -173,11 +179,8 @@ impl ClientState {
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        if said != (Some(at.x), Some(at.y), Some(at.z)) || nbt.get_string("id").is_none() {
-                            self.problem(format!(
-                                "BlockEntityData for {} {} {} says it is {:?} at {said:?}",
-                                at.x, at.y, at.z, nbt.get_string("id"),
-                            ));
+                        if said != (Some(at.x), Some(at.y), Some(at.z)) {
+                            self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
                     }
@@ -311,7 +314,11 @@ impl ClientState {
             1 => Height { lowest: 0, count: 8 },
             _ => Height { lowest: 0, count: 16 },
         };
-        match Chunk::read(packet, height) {
+        let Some(palette) = &self.palette else {
+            self.problem(format!("{place} came before the blocks were known"));
+            return;
+        };
+        match Chunk::read(packet, height, palette) {
             Ok(chunk) => {
                 self.chunks.insert((packet.chunk_x, packet.chunk_z), chunk);
             }
@@ -320,8 +327,8 @@ impl ClientState {
     }
 
     fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32) {
-        if let Some(chunk) = self.chunks.get_mut(&(x >> 4, z >> 4)) {
-            chunk.set_block(x, y, z, block);
+        if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
+            chunk.set_block((x, y, z), block, palette);
         }
     }
 
@@ -355,8 +362,8 @@ impl ClientState {
     }
 
     /// The name of a block, or nothing where no chunk is loaded
-    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<&'static str> {
-        self.chunks.get(&(x >> 4, z >> 4))?.block(x, y, z).map(block_name)
+    pub fn block(&self, x: i32, y: i32, z: i32) -> Option<&str> {
+        Some(self.palette.as_ref()?.name(self.block_id(x, y, z)?))
     }
 
     pub fn block_id(&self, x: i32, y: i32, z: i32) -> Option<u32> {
@@ -370,10 +377,13 @@ impl ClientState {
         self.item_names.get(&item.runtime_id).map_or("an unknown item", String::as_str)
     }
 
+    pub fn item(&self, container: u32, slot: usize) -> Option<&ItemData> {
+        self.containers.get(&container)?.get(slot)
+    }
+
     /// What is in a slot, as its name and count
     pub fn slot(&self, container: u32, slot: usize) -> (&str, u16) {
-        let item = self.containers.get(&container).and_then(|items| items.get(slot));
-        item.map_or(("minecraft:air", 0), |item| (self.item_name(item), item.count))
+        self.item(container, slot).map_or(("minecraft:air", 0), |item| (self.item_name(item), item.count))
     }
 
     pub fn player(&self, name: &str) -> Option<&SeenEntity> {

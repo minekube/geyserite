@@ -6,6 +6,7 @@
 mod join;
 mod live;
 mod players;
+mod world;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -39,6 +40,13 @@ async fn main() -> Result<ExitCode> {
         players::keep_what_is_theirs,
         players::see_each_other,
         players::come_and_go,
+        world::chunks,
+        world::blocks_change,
+        world::break_and_place,
+        world::chest,
+        world::death,
+        world::dimensions,
+        world::long_teleports,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {

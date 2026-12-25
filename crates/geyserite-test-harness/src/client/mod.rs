@@ -1,6 +1,7 @@
 //! A Bedrock client without a window. It joins like a real one over RakNet or NetherNet, sends its
 //! input 20 times a second and remembers what the server told it.
 
+mod actions;
 mod chunk;
 mod login;
 mod state;
@@ -21,7 +22,8 @@ use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
-pub use chunk::{block_name, palette, read_nbt};
+pub use actions::EntityClick;
+pub use chunk::read_nbt;
 pub use login::{Player, SKIN_SIZE};
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 
@@ -214,10 +216,7 @@ impl Client {
     /// Lets the player walk straight ahead and returns when they are there.
     pub async fn walk_to(&self, x: f32, z: f32) -> Result<()> {
         *lock(&self.shared.destination) = Some((x, z));
-        self.until(&format!("they walked to {x} {z}"), |state| {
-            (state.position.x - x).abs() < 0.01 && (state.position.z - z).abs() < 0.01
-        })
-        .await
+        self.until(&format!("they walked to {x} {z}"), |_| lock(&self.shared.destination).is_none()).await
     }
 
     /// Lets somebody else look at the client, also after it left
@@ -373,25 +372,22 @@ impl Shared {
         input.input_data.extend([Input::BlockBreakingDelayEnabled, Input::VerticalCollision]);
         if std::mem::take(&mut state.teleported) {
             input.input_data.insert(Input::HandleTeleport);
-            *lock(&self.destination) = None;
         } else {
             let mut destination = lock(&self.destination);
             if let Some((x, z)) = *destination {
                 let (dx, dz) = (x - state.position.x, z - state.position.z);
                 let distance = dx.hypot(dz);
-                let step = (WALK_SPEED / distance).min(1.0);
-                if distance > 0.0 {
-                    state.yaw = (-dx).atan2(dz).to_degrees();
-                    input.motion = (0.0, 1.0);
-                    input.input_data.insert(Input::Up);
+                input.motion = (0.0, 1.0);
+                input.input_data.insert(Input::Up);
+                state.yaw = (-dx).atan2(dz).to_degrees();
+                if distance > WALK_SPEED {
+                    let step = WALK_SPEED / distance;
                     input.delta = (dx * step, input.delta.1, dz * step);
-                    state.position = Vector3f::new(
-                        state.position.x + dx * step,
-                        state.position.y,
-                        state.position.z + dz * step,
-                    );
-                }
-                if step >= 1.0 {
+                    state.position.x += dx * step;
+                    state.position.z += dz * step;
+                } else {
+                    input.delta = (dx, input.delta.1, dz);
+                    (state.position.x, state.position.z) = (x, z);
                     *destination = None;
                 }
             }
