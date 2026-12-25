@@ -11,6 +11,7 @@ use std::sync::Arc;
 use geyserite_api::EventRegistrar;
 use parking_lot::RwLock;
 
+use super::load_order::load_order;
 use super::{Extension, ExtensionDescription};
 use crate::event::GeyserEventBus;
 use crate::text::GeyserLocale;
@@ -52,8 +53,7 @@ impl GeyserExtensionManager {
             tracing::warn!("Cannot load extension {name}, as it is written for Java. Geyserite only runs extensions written for it.");
         }
 
-        let enabled: Vec<_> = self
-            .extensions()
+        let enabled: Vec<_> = load_order(self.extensions())
             .into_iter()
             .filter(|extension| {
                 let name = extension.description().name();
