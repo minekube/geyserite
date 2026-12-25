@@ -14,8 +14,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use str0m::channel::ChannelId;
-use str0m::net::{Protocol, Receive};
-use str0m::{Event, IceConnectionState, Input, Output, Rtc};
+use str0m::{Event, IceConnectionState, Input, Output};
 use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
 
@@ -23,8 +22,7 @@ use super::address::{AddressSource, SourcedAddress};
 use super::framing::{segment_count, segments, MessageAssembler};
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
-use super::names::LongNames;
-use super::transport::Link;
+use super::transport::{Link, Wire};
 use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
@@ -301,12 +299,7 @@ pub(in crate::network) struct Joining {
 
 /// The task that runs one client's connection.
 pub(in crate::network) struct Peer {
-    rtc: Rtc,
-    names: Option<LongNames>,
-    route: Route,
-    datagrams: mpsc::Receiver<Datagram>,
-    /// This side of each address family, see [`super::mux::local_side`].
-    local: Vec<SocketAddr>,
+    wire: Wire,
     commands: mpsc::UnboundedReceiver<Command>,
     messages: mpsc::UnboundedSender<Bytes>,
     shared: Arc<Shared>,
@@ -356,11 +349,7 @@ impl Peer {
             ticket: joining.ticket.as_ref().map(|ticket| ticket.id.clone()),
         };
         Self {
-            rtc: link.rtc,
-            names: link.names,
-            route,
-            datagrams,
-            local,
+            wire: Wire::new(link, route, datagrams, local),
             commands,
             messages,
             shared,
@@ -404,7 +393,7 @@ impl Peer {
             reason: failed,
             progress: self.progress,
             port,
-            relayed: self.route.is_relayed(),
+            relayed: self.wire.route.is_relayed(),
         })
     }
 
@@ -440,7 +429,7 @@ impl Peer {
             }
 
             tokio::select! {
-                datagram = self.datagrams.recv() => match datagram {
+                datagram = self.wire.datagrams.recv() => match datagram {
                     Some(datagram) => self.receive(datagram)?,
                     None => return Ok(()),
                 },
@@ -460,7 +449,7 @@ impl Peer {
     /// Sends and handles everything the transport has, and returns when it wants to be woken.
     async fn drain(&mut self) -> Result<Instant, Ended> {
         loop {
-            match self.rtc.poll_output() {
+            match self.wire.rtc.poll_output() {
                 Ok(Output::Timeout(wake)) => return Ok(wake),
                 Ok(Output::Transmit(datagram)) => {
                     // STUN goes everywhere, DTLS only along the selected pair
@@ -469,7 +458,7 @@ impl Peer {
                     {
                         self.on_path(datagram.destination);
                     }
-                    self.transmit(&datagram.contents, datagram.destination).await;
+                    self.wire.transmit(&datagram).await;
                 }
                 Ok(Output::Event(event)) => self.on_event(event)?,
                 Err(error) => return Err(failed(&error)),
@@ -477,37 +466,12 @@ impl Peer {
         }
     }
 
-    async fn transmit(&mut self, contents: &[u8], destination: SocketAddr) {
-        let translated = self.names.as_ref().and_then(|names| names.leaving(contents));
-        self.route.send(translated.as_deref().unwrap_or(contents), destination).await;
-    }
-
     fn input(&mut self, input: Input) -> Result<(), Ended> {
-        self.rtc.handle_input(input).map_err(|error| failed(&error))
+        self.wire.rtc.handle_input(input).map_err(|error| failed(&error))
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
-        let Datagram { source, relay, mut contents } = datagram;
-        if let Some(names) = self.names.as_ref().filter(|_| contents[0] < 4) {
-            let Some(translated) = names.arriving(&contents) else {
-                return Ok(());
-            };
-            contents = translated.into();
-        }
-        let Some(&destination) = self.local.iter().find(|local| local.is_ipv4() == source.is_ipv4()) else {
-            return Ok(());
-        };
-        let Ok(received) = Receive::new(Protocol::Udp, source, destination, &contents) else {
-            return Ok(()); // Not something WebRTC sends
-        };
-        let input = Input::Receive(Instant::now(), received);
-        if !self.rtc.accepts(&input) {
-            return Ok(());
-        }
-        if contents[0] < 4 {
-            self.route.authenticated(source, relay);
-        }
-        self.input(input)
+        self.wire.receive(datagram).map_err(|error| failed(&error))
     }
 
     fn on_event(&mut self, event: Event) -> Result<(), Ended> {
@@ -553,13 +517,13 @@ impl Peer {
             UNRELIABLE_CHANNEL_LABEL => (&mut self.unreliable, false),
             _ => {
                 debug!("Closing a data channel no Bedrock client opens");
-                self.rtc.direct_api().close_data_channel(id);
+                self.wire.rtc.direct_api().close_data_channel(id);
                 return Ok(());
             }
         };
         if slot.is_some() {
             debug!("Closing a second data channel of one kind");
-            self.rtc.direct_api().close_data_channel(id);
+            self.wire.rtc.direct_api().close_data_channel(id);
             return Ok(());
         }
         *slot = Some(DataChannel {
@@ -590,7 +554,7 @@ impl Peer {
 
     /// What the other end of a path is. A TURN relay counts as one only by the client's word.
     fn media_at(&self, remote: SocketAddr) -> SourcedAddress {
-        let via = self.route.relay_of(remote);
+        let via = self.wire.route.relay_of(remote);
         let source = if self.turn_relays.contains(&remote) {
             AddressSource::Turn
         } else if via.is_some() {
@@ -610,7 +574,7 @@ impl Peer {
             return; // Not connected yet
         };
         let media = self.media_at(remote);
-        if taken.gives_way_to(media, self.route.is_relayed()) {
+        if taken.gives_way_to(media, self.wire.route.is_relayed()) {
             debug!("A NetherNet connection moved off its TURN relay");
             self.media = Some(media);
             let reported = SourcedAddress::reported(self.signaled, media, self.prefer_proxied);
@@ -642,7 +606,7 @@ impl Peer {
     fn send(&mut self, message: &[u8]) -> Result<(), Ended> {
         self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
         let id = self.reliable.as_ref().map(|channel| channel.id);
-        let Some(mut channel) = id.and_then(|id| self.rtc.channel(id)) else {
+        let Some(mut channel) = id.and_then(|id| self.wire.rtc.channel(id)) else {
             return Ok(()); // Closing already
         };
         for segment in segments(message) {
@@ -658,32 +622,32 @@ impl Peer {
     /// What the transport has not seen acknowledged.
     fn held(&mut self) -> usize {
         let id = self.reliable.as_ref().map(|channel| channel.id);
-        id.and_then(|id| self.rtc.channel(id))
+        id.and_then(|id| self.wire.rtc.channel(id))
             .map_or(0, |mut channel| channel.buffered_amount())
     }
 
     /// Tells the client that the connection is over, so that it need not find out by itself.
     async fn goodbye(&mut self) {
-        if self.rtc.close().is_err() {
+        if self.wire.rtc.close().is_err() {
             return;
         }
         let deadline = Instant::now() + GOODBYE_TIMEOUT;
-        while self.rtc.is_alive() && Instant::now() < deadline {
+        while self.wire.rtc.is_alive() && Instant::now() < deadline {
             let wake = loop {
-                match self.rtc.poll_output() {
+                match self.wire.rtc.poll_output() {
                     Ok(Output::Timeout(wake)) => break wake.min(deadline),
                     Ok(Output::Transmit(datagram)) => {
-                        self.transmit(&datagram.contents, datagram.destination).await;
+                        self.wire.transmit(&datagram).await;
                     }
                     Ok(Output::Event(_)) => {}
                     Err(_) => return,
                 }
             };
-            if !self.rtc.is_alive() {
+            if !self.wire.rtc.is_alive() {
                 return;
             }
             let handled = tokio::select! {
-                Some(datagram) = self.datagrams.recv() => self.receive(datagram),
+                Some(datagram) = self.wire.datagrams.recv() => self.receive(datagram),
                 () = tokio::time::sleep_until(wake.into()) => self.input(Input::Timeout(Instant::now())),
             };
             if handled.is_err() {

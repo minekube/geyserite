@@ -4,8 +4,11 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use str0m::config::{DtlsCert, DtlsVersion, Fingerprint};
-use str0m::{Candidate, IceCreds, Rtc};
+use str0m::net::{Protocol, Receive, Transmit};
+use str0m::{Candidate, IceCreds, Input, Rtc, RtcError};
+use tokio::sync::mpsc;
 
+use super::mux::{Datagram, Route};
 use super::names::LongNames;
 use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_QUEUED_BYTES};
 
@@ -25,6 +28,52 @@ pub(in crate::network) struct Parties {
 pub(in crate::network) struct Link {
     pub rtc: Rtc,
     pub names: Option<LongNames>,
+}
+
+/// A connection on the shared port.
+pub(in crate::network) struct Wire {
+    pub rtc: Rtc,
+    names: Option<LongNames>,
+    pub route: Route,
+    pub datagrams: mpsc::Receiver<Datagram>,
+    /// This side of each address family, see [`super::mux::local_side`].
+    local: Vec<SocketAddr>,
+}
+
+impl Wire {
+    pub fn new(link: Link, route: Route, datagrams: mpsc::Receiver<Datagram>, local: Vec<SocketAddr>) -> Self {
+        Self { rtc: link.rtc, names: link.names, route, datagrams, local }
+    }
+
+    pub async fn transmit(&mut self, datagram: &Transmit) {
+        let translated = self.names.as_ref().and_then(|names| names.leaving(&datagram.contents));
+        let contents = translated.as_deref().unwrap_or(&datagram.contents);
+        self.route.send(contents, datagram.destination).await;
+    }
+
+    pub fn receive(&mut self, datagram: Datagram) -> Result<(), RtcError> {
+        let Datagram { source, relay, mut contents } = datagram;
+        if let Some(names) = self.names.as_ref().filter(|_| contents[0] < 4) {
+            let Some(translated) = names.arriving(&contents) else {
+                return Ok(());
+            };
+            contents = translated.into();
+        }
+        let Some(&destination) = self.local.iter().find(|local| local.is_ipv4() == source.is_ipv4()) else {
+            return Ok(());
+        };
+        let Ok(received) = Receive::new(Protocol::Udp, source, destination, &contents) else {
+            return Ok(()); // Not something WebRTC sends
+        };
+        let input = Input::Receive(Instant::now(), received);
+        if !self.rtc.accepts(&input) {
+            return Ok(());
+        }
+        if contents[0] < 4 {
+            self.route.authenticated(source, relay);
+        }
+        self.rtc.handle_input(input)
+    }
 }
 
 /// `sides` are where this side is, see [`super::mux::local_side`].

@@ -29,7 +29,7 @@ const TRANSLATED_PRIORITY: u32 = (100 << 24) | (65535 << 8) | 255;
 
 /// The part of an offer a data channel transport needs.
 #[derive(Debug, PartialEq, Eq)]
-pub(super) struct Offer {
+pub(in crate::network) struct Offer {
     pub ice_ufrag: String,
     pub ice_pwd: String,
     /// The hash function and the digest of the certificate the peer will present.
@@ -83,7 +83,7 @@ impl Offer {
 }
 
 /// Where a candidate points and what kind it is.
-pub(super) fn endpoint_of(candidate: &str) -> Option<(SocketAddr, String)> {
+pub(in crate::network) fn endpoint_of(candidate: &str) -> Option<(SocketAddr, String)> {
     let candidate = Candidate::of(candidate)?;
     Some((candidate.endpoint()?, candidate.kind()?.to_owned()))
 }

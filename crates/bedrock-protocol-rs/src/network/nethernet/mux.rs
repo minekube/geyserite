@@ -129,6 +129,14 @@ impl UdpMux {
         (endpoint.port() == 0 || endpoint.port() == self.port) && held(endpoint.ip())
     }
 
+    /// Whether the port takes traffic of a family.
+    pub fn takes(&self, ipv6: bool) -> bool {
+        match self.bound {
+            Some(bound) => bound.is_ipv6() == ipv6,
+            None => self.ipv6 || !ipv6,
+        }
+    }
+
     /// The addresses of this host a client could reach the port at, IPv4 first.
     pub fn hosts(&self) -> Vec<SocketAddr> {
         let mut addresses: Vec<IpAddr> = match self.bound {

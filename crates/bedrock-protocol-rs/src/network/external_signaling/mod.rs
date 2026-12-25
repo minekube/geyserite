@@ -9,11 +9,13 @@ mod admission;
 mod connectivity;
 mod contract;
 mod crypto;
+mod endpoints;
 mod host;
 mod host_identity;
 mod log;
 mod origin;
 mod profile;
+mod publisher;
 mod state_store;
 #[cfg(test)]
 mod testing;
