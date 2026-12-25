@@ -121,14 +121,15 @@ pub async fn horse(live: &Live) -> Result<()> {
         input.input_data.insert(PlayerAuthInputData::SneakDown);
         input.input_data.insert(PlayerAuthInputData::Sneaking);
     });
-    steve.input(|input| {
-        input.input_data.insert(PlayerAuthInputData::StopSneaking);
-    });
     steve
         .packet::<SetEntityLinkPacket>(since, "they are off the horse", |it| {
             it.entity_link.link_type == EntityLinkType::Remove
         })
         .await?;
+    // Not earlier: the server only looks once per tick whether they sneak
+    steve.input(|input| {
+        input.input_data.insert(PlayerAuthInputData::StopSneaking);
+    });
     live.server_says("execute as Steve on vehicle run data get entity @s Tame", "").await?;
     live.command("kill @e[type=horse,tag=live]").await?;
     is_gone(&steve, horse).await?;
