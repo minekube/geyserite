@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(session.skull_cache().read().defined_block((1, 2, 3)), None);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_head_with_only_a_name_is_shown_once_its_skin_is_known() {
         let id = "7125ba8b1c864508b92bb5c042ccfe2b";
         answer(

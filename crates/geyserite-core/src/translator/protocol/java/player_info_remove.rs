@@ -76,7 +76,7 @@ mod tests {
     use crate::entity::PlayerEntity;
     use crate::skin::{manager, provider, Avatar};
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_late_skin_does_not_bring_a_player_back() {
         let session = GeyserSession::shared_for_test().await;
         let uuid = Uuid::from_u128(81);
