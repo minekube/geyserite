@@ -11,7 +11,7 @@ import { findUnderscoreArgs } from "./src/scanner/underscore-scanner.js";
 import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanner.js";
 import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
-import { EXCLUDED_IMPORT_PATTERNS, NOT_PORTED, STANDALONE_ENTRY_POINTS } from "./src/config.js";
+import { BASE_API, EXCLUDED_IMPORT_PATTERNS, NOT_PORTED, STANDALONE_ENTRY_POINTS } from "./src/config.js";
 import type {
   ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
 } from "./src/types.js";
@@ -620,7 +620,7 @@ async function readJavaReferences(sources: Map<string, string>, ignored: Set<str
   const files = async (dir: string) => Array.fromAsync(new Bun.Glob("**/*.{java,template}").scan(dir));
   // Of Geyser, only the revision to compare with counts
   const libraries = (await files(upstream)).filter((it) => !it.startsWith("GeyserMC/Geyser/"));
-  const java = new JavaFiles([...libraries, ...(await files(GEYSER_PATH))]);
+  const java = new JavaFiles([...libraries, ...BASE_API, ...(await files(GEYSER_PATH))]);
   const ported = new Map<string, string>();
   const missing: { file: string; javaPath: string }[] = [];
   for (const [file, content] of sources) {

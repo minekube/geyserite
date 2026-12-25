@@ -200,3 +200,13 @@ export const UPSTREAM_MAPPINGS: UpstreamMapping[] = [
     rustSrcPath: "",
   },
 ];
+
+/** The files of the library base-api 1.0.3 that Geyser's API needs. There is no submodule of GeyserMC/api. */
+export const BASE_API = [
+  "org/geysermc/api/Geyser.java",
+  "org/geysermc/api/GeyserApiBase.java",
+  "org/geysermc/api/connection/Connection.java",
+  "org/geysermc/api/util/BedrockPlatform.java",
+  "org/geysermc/api/util/InputMode.java",
+  "org/geysermc/api/util/UiProfile.java",
+];
