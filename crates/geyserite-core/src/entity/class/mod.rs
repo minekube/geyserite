@@ -41,7 +41,7 @@ pub mod variants;
 pub mod vehicle;
 
 pub use decoration::*;
-pub use entity::Root;
+pub use entity::{stop_riding, Root};
 pub use player::{AvatarEntity, MannequinEntity, PlayerClass, SessionPlayerClass};
 
 pub type FoodTag = Tag<RegistryUnit>;
@@ -134,6 +134,7 @@ entity_methods! {
     fn set_freezing(cx, ticks: i32) -> f32 { entity::set_freezing(cx, ticks) }
     fn is_shaking(_cx) -> bool { false }
     fn does_jump_dismount(_cx) -> bool { true }
+    fn set_vehicle(cx, vehicle: Option<u64>) { cx.base().set_vehicle(vehicle) }
     /// Called after the entities that ride this one changed
     fn passengers_changed(_cx) {}
 

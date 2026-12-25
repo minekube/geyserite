@@ -11,6 +11,7 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use std::sync::Arc;
 
+use crate::entity::class::{stop_riding, Cx};
 use crate::entity::{riding, Entity, EntityApiView, JavaEntityType as T, Vec3f};
 use crate::entity::vehicle::VehicleKind;
 use crate::session::{EntityRef, GeyserSession};
@@ -44,7 +45,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             send_entity_link(session, vehicle_id, passenger.geyser_id(), link);
             new_passengers.push(passenger.geyser_id());
 
-            passenger.base().set_vehicle(Some(vehicle_id));
+            let cx = passenger.cx(session);
+            cx.class().set_vehicle(cx, Some(vehicle_id));
             let count = packet.passenger_ids.len();
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
@@ -62,7 +64,7 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                 EntityRef::Cached(cached)
             };
             send_entity_link(session, vehicle_id, id, EntityLinkType::Remove);
-            passenger.base().set_vehicle(None);
+            stop_riding(passenger.cx(session), vehicle_entity);
             if passenger.is_session_player() {
                 dismount(session, vehicle_entity);
             }
@@ -125,7 +127,7 @@ pub fn remove_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
         }
         let passenger = session.entity_cache().read().get_entity_by_geyser_id(id);
         if let Some(passenger) = passenger {
-            passenger.base().set_vehicle(None);
+            stop_riding(Cx::new(session, passenger.as_ref()), vehicle);
             riding::stand_up(session, passenger.as_ref());
         }
     }
