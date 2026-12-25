@@ -4,9 +4,6 @@ use crate::stage::{Stage, GROUND};
 
 /// Everything a client gets until it stands in the world
 pub async fn join(stage: &Stage<'_>) -> Result<()> {
-    // Nobody is new to the server when they are recorded
-    let steve = stage.join_over(stage.elsewhere, "Steve").await?;
-    stage.leave(steve).await?;
     let steve = stage.join("Steve").await?;
     stage.leave(steve).await
 }

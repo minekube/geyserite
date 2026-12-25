@@ -90,6 +90,12 @@ async fn main() -> Result<ExitCode> {
         ] {
             paper.run(command).await?;
         }
+        // The Java Geyser sends other things to the first player: the ids of its recipes start at one, and it
+        // tells that it loads the language
+        for proxy in [java.address, rust.address] {
+            let stage = Stage::new(&paper, proxy, proxy);
+            stage.leave(stage.join_over(proxy, "Steve").await?).await?;
+        }
         let mut known = known::Known::default();
         let mut count = 0;
         for scenario in chosen {
@@ -108,7 +114,7 @@ async fn main() -> Result<ExitCode> {
             for packet in &shown {
                 for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
                     for (step, tree) in recording.packets_of(packet) {
-                        println!("{proxy} {}, {}: {}", step.player, step.name, short(&tree.to_string()));
+                        println!("{proxy} {}, {}: {tree}", step.player, step.name);
                     }
                 }
             }

@@ -57,7 +57,7 @@ impl<'a> Stage<'a> {
         let client = self.join_over(self.proxy, name).await?;
         self.joined.lock().unwrap_or_else(PoisonError::into_inner).push(client.watch());
         self.settle(&client).await?;
-        sleep(CHUNKS).await;
+        self.all_chunks(&client).await;
         self.end_step(&client, "join").await?;
         Ok(client)
     }
@@ -101,13 +101,17 @@ impl<'a> Stage<'a> {
             })
             .await?;
         // Empty chunks can come first
+        self.all_chunks(client).await;
+        Ok(())
+    }
+
+    async fn all_chunks(&self, client: &Client) {
         let count = || client.state().received.get("LevelChunk").copied();
         let mut last = None;
         while last != count() {
             last = count();
             sleep(CHUNKS).await;
         }
-        Ok(())
     }
 
     /// Runs commands and records what the client got because of them.

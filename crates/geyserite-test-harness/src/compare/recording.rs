@@ -245,8 +245,17 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "AvailableCommands" => ("commands", sorted_commands(list(tree, "commands"))),
         "ItemComponent" => ("items", sorted_by_name(list(tree, "items"))),
         "CraftingData" => {
-            let sorted = sorted_by_name(list(tree, "potion_mix_data"));
-            ("potion_mix_data", sorted)
+            let sorted = sorted_recipes(list(tree, "crafting_data"));
+            tree.get_mut("crafting_data").map(|recipes| *recipes = Tree::List(sorted));
+            ("potion_mix_data", sorted_by_name(list(tree, "potion_mix_data")))
+        }
+        "BiomeDefinitionList" => {
+            // The same as bytes
+            tree.get_mut("biomes_data").map(std::mem::take);
+            let Some(biomes) = tree.get_mut("biomes") else { return };
+            let sorted = sorted_by_name(list(biomes, "definitions"));
+            biomes.get_mut("definitions").map(|definitions| *definitions = Tree::List(sorted));
+            return;
         }
         "CreativeContent" => {
             let mut contents = list(tree, "contents");
@@ -268,6 +277,23 @@ fn tidy(packet: &str, tree: &mut Tree) {
 fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
     values.sort_by_cached_key(Tree::to_string);
     values
+}
+
+fn sorted_recipes(mut recipes: Vec<Tree>) -> Vec<Tree> {
+    for recipe in recipes.iter_mut() {
+        let is = |field: &str, value: &str| recipe.get(field).and_then(Tree::as_leaf).is_some_and(|it| it == value);
+        let (is_multi, is_stonecutter) = (is("recipe_type", "Multi"), is("tag", "\"stonecutter\"") || is("tag", "stonecutter"));
+        // The others have a random one
+        if !is_multi {
+            recipe.get_mut("uuid").map(std::mem::take);
+        }
+        // They count up in the order of a hash map
+        if is_stonecutter {
+            recipe.get_mut("net_id").map(std::mem::take);
+        }
+    }
+    recipes.sort_by_cached_key(|recipe| recipe.get("recipe_id").map(Tree::to_string));
+    recipes
 }
 
 fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
@@ -302,7 +328,8 @@ pub fn compare_steps(java: &Recording, rust: &Recording) -> Vec<Finding> {
         let types: BTreeSet<&str> = java.packets.iter().chain(&rust.packets).map(|(name, _)| *name).collect();
         for packet in types {
             let of = |step: &Step| {
-                Tree::List(step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect())
+                let packets = step.packets.iter().filter(|(name, _)| *name == packet).map(|(_, tree)| tree.clone()).collect();
+                Tree::List(if packet == "SyncEntityProperty" { sorted_by_name(packets) } else { packets })
             };
             add(packet, diff("", &of(java), &of(rust)));
         }
