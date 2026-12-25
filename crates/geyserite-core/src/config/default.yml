@@ -35,8 +35,8 @@ bedrock:
   # Only used with the "nethernet" and "both" transports. Changes require a restart.
   signaling:
     # How Bedrock players find this server when using NetherNet.
-    # "builtin": Geyser runs its own signaling server on the Bedrock port, over TCP. This does not work if the Java server
-    # uses the same port (for example with "clone-remote-port"). In that case, Geyser automatically falls back to "nxs".
+    # "builtin": Geyser runs its own signaling server on the Bedrock port, over TCP. This does not work if another
+    # program, such as the Java server, uses the same port. Geyser never contacts the external signaling service then.
     # "nxs": Geyser registers this server with the external signaling service configured in "nxs.endpoint" below.
     # "hybrid": uses "builtin" and "nxs" at the same time.
     mode: builtin
@@ -71,7 +71,7 @@ bedrock:
         # You can also use "file:/path/to/password" to read it from a file, which is safer than writing it here.
         password: ''
 
-    # Settings for the external signaling service. Only used in the "nxs" and "hybrid" modes, or when built-in signaling cannot run.
+    # Settings for the external signaling service. Only used in the "nxs" and "hybrid" modes.
     nxs:
       # Access token for the signaling service, or file:/path/to/token to read it from a file. Leave empty to register without an account.
       token: ''
