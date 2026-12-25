@@ -1,7 +1,7 @@
 //! Client data parsing from Bedrock login
 //!
-//! Ported from: org/geysermc/geyser/session/auth/ClientData.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/ClientData.java
+//! Ported from: org/geysermc/geyser/session/auth/BedrockClientData.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/auth/BedrockClientData.java
 //!
 //! The client data JWT contains device info, skin data, and player preferences.
 
@@ -28,7 +28,7 @@ pub struct ClientData {
     pub device_id: String,
     /// Game version string
     pub game_version: String,
-    /// Language code (e.g., "en_US")
+    /// The language, always in the form `en_US`
     pub language_code: String,
     /// Input mode (touch, keyboard, controller)
     pub current_input_mode: InputMode,
@@ -458,7 +458,7 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
         device_model: payload.device_model.unwrap_or_default(),
         device_id: payload.device_id.unwrap_or_default(),
         game_version: payload.game_version.unwrap_or_default(),
-        language_code: payload.language_code.unwrap_or_default(),
+        language_code: payload.language_code.filter(|code| is_language_code(code)).unwrap_or_else(|| "en_US".to_owned()),
         current_input_mode: InputMode::from_i32(payload.current_input_mode),
         default_input_mode: InputMode::from_i32(payload.default_input_mode),
         ui_profile: UIProfile::from_i32(payload.ui_profile),
@@ -473,6 +473,12 @@ pub fn parse_client_data(jwt: &str) -> Result<ClientData, ClientDataError> {
             .zip(payload.waterdog_xuid.filter(|xuid| !xuid.trim().is_empty()))
             .map(|(ip, xuid)| WaterdogIdentity { ip, xuid }),
     })
+}
+
+/// Whether the code looks like the ones Bedrock sends, such as `en_US`
+fn is_language_code(code: &str) -> bool {
+    let is_part = |part: &str| matches!(part.len(), 2 | 3) && part.bytes().all(|letter| letter.is_ascii_alphabetic());
+    code.split_once('_').is_some_and(|(language, country)| is_part(language) && is_part(country))
 }
 
 /// Decode base64 skin data
@@ -518,6 +524,18 @@ mod tests {
         ));
         let skin = parse_client_data(&token).unwrap().skin;
         assert_eq!((skin.skin_resource_patch.as_str(), skin.geometry_data.as_str()), ("patch", "geometry"));
+    }
+
+    #[test]
+    fn only_the_name_of_a_language_is_one() {
+        let language = |code: &str| parse_client_data(&jwt(&format!(r#"{{"LanguageCode":"{code}"}}"#))).unwrap().language_code;
+        for code in ["de_DE", "nb_NO", "fil_PHL"] {
+            assert_eq!(language(code), code);
+        }
+        for code in ["", "de", "de_", "d_DE", "de_DE_1", "../en_US", "en_US/x", "de-DE", "e1_US"] {
+            assert_eq!(language(code), "en_US", "{code}");
+        }
+        assert_eq!(parse_client_data(&jwt("{}")).unwrap().language_code, "en_US");
     }
 
     #[test]

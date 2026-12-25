@@ -1020,19 +1020,10 @@ impl GeyserSession {
             .store(accepted, Ordering::Release);
     }
 
-    /// Get the player's locale
-    ///
-    /// Based on Java's `getLocale()` method.
-    /// Returns the player's language/locale setting from the Bedrock client.
-    /// Falls back to "en_US" if client data is not available.
+    /// The language of the player, or the one of the console while nobody knows it
     pub fn locale(&self) -> String {
-        // Get locale from client data if available (set during login)
-        self.client_data
-            .read()
-            .as_ref()
-            .map(|data| data.language_code.clone())
-            .filter(|code| !code.is_empty())
-            .unwrap_or_else(|| "en_US".to_string())
+        let language = self.client_data.read().as_ref().map(|data| data.language_code.clone());
+        language.filter(|code| !code.is_empty()).unwrap_or_else(GeyserLocale::get_default_locale)
     }
 
     /// The language of the player, without downloading its translations
