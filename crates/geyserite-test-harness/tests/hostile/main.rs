@@ -362,3 +362,23 @@ async fn offers_without_a_connection() -> Result<()> {
     ensure!(left <= files, "{left} files are open and before it were {files}");
     hostile.check(1, &other).await
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_player_and_the_health_check() -> Result<()> {
+    let mut hostile = Hostile::start("play").await?;
+    ensure!(hostile.proxy.is_healthy().await?, "nobody can join");
+    let client = hostile.join("Alex").await?;
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(30) {
+        client.walk_to(12.5, 8.5).await?;
+        client.walk_to(8.5, 8.5).await?;
+    }
+    ensure!(hostile.server.online() == 1 && hostile.proxy.is_healthy().await?);
+    client.leave().await;
+    sleep(Duration::from_secs(2)).await;
+    ensure!(hostile.server.online() == 0, "still {}", hostile.server.online());
+    println!("{:.0} MiB at most, {:.0} MiB at the end", hostile.proxy.peak_memory()?, hostile.proxy.memory().await?);
+    hostile.proxy.stop().await?;
+    ensure!(!hostile.proxy.is_healthy().await?, "healthy without a proxy");
+    Ok(())
+}
