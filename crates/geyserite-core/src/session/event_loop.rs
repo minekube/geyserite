@@ -279,7 +279,8 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedRecei
     }
 }
 
-fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+/// Runs something for a session. If it fails, that ends in the log.
+pub(crate) fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     let Err(panic) = catch_unwind(AssertUnwindSafe(|| erosion::run(session, || task(session)))) else { return };
     tracing::error!(
         "Error thrown in session of {}: {}",
