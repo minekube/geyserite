@@ -24,7 +24,7 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
 pub use chunk::read_nbt;
-pub use login::{Player, SKIN_SIZE};
+pub use login::{Player, Skin, SKIN_SIZE};
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 
 /// A version of the game
@@ -107,6 +107,8 @@ struct Shared {
     /// What goes into the next inputs, one after the other
     inputs: Mutex<std::collections::VecDeque<Change>>,
     destination: Mutex<Option<(f32, f32)>>,
+    /// Where to go after that, again and again
+    route: Mutex<std::collections::VecDeque<(f32, f32)>>,
 }
 
 pub struct Client {
@@ -160,6 +162,7 @@ impl Client {
             changes: watch::Sender::new(0),
             inputs: Mutex::default(),
             destination: Mutex::default(),
+            route: Mutex::default(),
         });
         let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
@@ -253,6 +256,13 @@ impl Client {
     pub async fn walk_to(&self, x: f32, z: f32) -> Result<()> {
         *self.shared.destination.lock() = Some((x, z));
         self.until(&format!("they walked to {x} {z}"), |_| self.shared.destination.lock().is_none()).await
+    }
+
+    /// Lets the player walk from one of these places to the next until the end, without waiting for it.
+    pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
+        let mut route = self.shared.route.lock();
+        route.extend(places);
+        *self.shared.destination.lock() = route.front().copied();
     }
 
     /// Lets somebody else look at the client, also after it left
@@ -424,7 +434,10 @@ impl Shared {
                 } else {
                     input.delta = (dx, input.delta.1, dz);
                     (state.position.x, state.position.z) = (x, z);
-                    *destination = None;
+                    let mut route = self.route.lock();
+                    let next = 1.min(route.len());
+                    route.rotate_left(next);
+                    *destination = route.front().copied();
                 }
             }
         }

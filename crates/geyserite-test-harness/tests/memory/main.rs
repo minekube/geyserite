@@ -49,23 +49,28 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, ensure, Context, Result};
+use base64::Engine;
 use bytes::Bytes;
 use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundSetChunkCacheCenterPacket,
+    ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
 };
-use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
+use geyserite_protocol_java::packets::serverbound::{
+    ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+};
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
-use geyserite_test_harness::client::{Client, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Options, Player, Skin, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
 use tokio::time::{interval, sleep, Instant};
+use uuid::Uuid;
 
 use numbers::{at, Numbers};
 use server::Server;
-use traffic::Place;
+use traffic::{Place, Terrain};
 
 const VIEW_DISTANCE: i32 = 8;
 /// That a player knows, as in the benchmark
@@ -77,6 +82,10 @@ const LEVEL_CHUNKS_LOAD_START: u8 = 13;
 const TICK: Duration = Duration::from_millis(50);
 /// They are far away from each other in one, so that nobody sees a chunk of another world
 const CHUNKS_BETWEEN_WORLDS: i32 = 100;
+/// How far everybody walks before they turn around, in chunks
+const WALKS: i32 = 40;
+/// The players that the player list has besides those of the benchmark
+const CROWD: u128 = 90;
 /// Nothing that was needed to join counts as what a player needs
 const SETTLE: Duration = Duration::from_secs(5);
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -93,6 +102,7 @@ struct Settings {
     playing: Duration,
     /// Before the first player and after the last one
     rest: Duration,
+    walks: bool,
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
@@ -101,7 +111,7 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk"];
         ensure!(
             args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -128,6 +138,11 @@ impl Settings {
             mobs: number("--mobs", 120)? as i32,
             playing: Duration::from_secs(number("--seconds", 20)?.into()),
             rest: Duration::from_secs(number("--rest", 5)?.into()),
+            walks: match value("--walk").as_deref() {
+                None | Some("no") => false,
+                Some("yes") => true,
+                Some(_) => bail!("--walk takes yes or no"),
+            },
             proxy: value("--proxy"),
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
@@ -142,7 +157,7 @@ async fn main() -> Result<()> {
     let settings = Settings::from_args()?;
     let trips = Trips::default();
     let server = {
-        let (trips, worlds, traffic) = (trips.clone(), settings.worlds, Arc::new(Traffic::new(settings.mobs)));
+        let (trips, worlds, traffic) = (trips.clone(), settings.worlds, Arc::new(Traffic::new(&settings)));
         let players = settings.players.last().copied().unwrap_or(0);
         // Somebody else's proxy can be on another machine
         let address = match settings.proxy {
@@ -221,11 +236,14 @@ async fn measure(
     };
     let mut clients = Vec::new();
     let mut joins = Vec::new();
+    let mut walking = 0;
     for &count in &settings.players {
         while clients.len() < count {
             let started = Instant::now();
             let name = format!("Bot{}", clients.len());
-            clients.push(Client::join(Player::new(&name), &options).await?);
+            let mut player = Player::new(&name);
+            player.skin = Some(skin(clients.len()));
+            clients.push(Client::join(player, &options).await?);
             joins.push(started.elapsed());
             *joined = clients.len();
         }
@@ -236,6 +254,13 @@ async fn measure(
                 println!("{} got {} of {CHUNKS} chunks. {:?}", client.name(), state.chunks.len(), state.problems());
             }
             all?;
+        }
+        if settings.walks {
+            for client in clients.iter().skip(walking) {
+                let at = { let at = client.state().position; (at.x, at.z) };
+                client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
+            }
+            walking = clients.len();
         }
         sleep(SETTLE).await;
 
@@ -254,6 +279,8 @@ async fn measure(
         if let Some(proxy) = &mut proxy {
             ensure!(proxy.is_running()?, "the proxy does not run anymore");
         }
+        let seen = clients.iter().map(|client| client.state().chunks.len()).min().unwrap_or(0);
+        ensure!(!settings.walks || seen > CHUNKS, "somebody does not get on, or got no new chunks");
         let gone = clients.iter().filter(|client| client.has_ended()).count();
         ensure!(gone == 0 && server.online() == count, "{gone} of {count} players were sent away");
     }
@@ -283,7 +310,11 @@ type Trips = Arc<Mutex<Vec<Duration>>>;
 /// processor than the proxy.
 struct Traffic {
     mobs: i32,
+    /// Whether everybody walks
+    walks: bool,
     worlds: Mutex<HashMap<Place, Bytes>>,
+    /// The chunks with the same x that somebody saw last, for each world
+    columns: Mutex<HashMap<(Place, i32), Bytes>>,
     ticks: Mutex<HashMap<(Place, i32), Bytes>>,
 }
 
@@ -291,8 +322,14 @@ impl Traffic {
     /// After as many ticks everything begins again
     const TICKS: i32 = 200;
 
-    fn new(mobs: i32) -> Self {
-        Self { mobs, worlds: Mutex::default(), ticks: Mutex::default() }
+    fn new(settings: &Settings) -> Self {
+        Self {
+            mobs: settings.mobs,
+            walks: settings.walks,
+            worlds: Mutex::default(),
+            columns: Mutex::default(),
+            ticks: Mutex::default(),
+        }
     }
 
     fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Bytes> {
@@ -301,7 +338,30 @@ impl Traffic {
 
     fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {
         let tick = tick % Self::TICKS;
-        encoded(&self.ticks, (place, tick), codec, || traffic::tick(place, tick, self.mobs))
+        encoded(&self.ticks, (place, tick), codec, || {
+            if !self.walks {
+                return traffic::tick(place, tick, self.mobs);
+            }
+            // The blocks that change are where the player is by then
+            let mut packets = traffic::moves(tick, self.mobs);
+            packets.extend(traffic::metadata(tick, self.mobs / 6));
+            if tick % 5 == 0 {
+                packets.extend(traffic::scores(tick));
+            }
+            packets
+        })
+    }
+}
+
+impl Traffic {
+    /// The chunks that come into view at this x
+    fn column(&self, place: Place, x: i32, codec: &mut PacketCodec) -> Result<Bytes> {
+        // The others of the world come right behind
+        self.columns.lock().unwrap().retain(|(other, at), _| *other != place || (at - x).abs() % (2 * VIEW_DISTANCE) < 4);
+        encoded(&self.columns, (place, x), codec, || {
+            let terrain = |z| if (x + z) % 4 == 0 { Terrain::Mixed } else { Terrain::Surface };
+            (-VIEW_DISTANCE..=VIEW_DISTANCE).map(|z| traffic::chunk(x, z, terrain(z))).collect()
+        })
     }
 }
 
@@ -321,6 +381,45 @@ fn encoded<K: Eq + Hash>(
         bytes.extend_from_slice(&codec.encode(&packet)?);
     }
     Ok(known.entry(key).or_insert(bytes.into()).clone())
+}
+
+/// Half of the players made a character in the game, the others chose a picture
+fn skin(player: usize) -> Skin {
+    let skin = login::client_data(player).skin;
+    Skin {
+        pixels: skin.skin_data.to_vec(),
+        size: skin.skin_image_width as usize,
+        geometry: skin.geometry_data.to_string(),
+        is_persona: skin.persona_skin,
+        animations: skin.animations.iter().map(|animation| animation.image_data.to_vec()).collect(),
+    }
+}
+
+/// Everybody of a full server is in the player list, but most of them are somewhere else
+fn crowd() -> ClientboundPlayerInfoUpdatePacket {
+    use PlayerListEntryAction as Action;
+    let entry = |index: u128| {
+        let id = Uuid::from_u128(0x6000_0000 + index);
+        let textures = format!(
+            r#"{{"timestamp":1790000000000,"profileId":"{}","profileName":"Crowd{index}","signatureRequired":true,"textures":{{"SKIN":{{"url":"http://textures.minecraft.net/texture/crowd{index}"}}}}}}"#,
+            id.simple(),
+        );
+        PlayerListEntry {
+            name: Some(format!("Crowd{index}")),
+            properties: vec![GameProfileProperty {
+                name: "textures".into(),
+                value: base64::engine::general_purpose::STANDARD.encode(textures),
+                signature: Some("A".repeat(684)),
+            }],
+            listed: true,
+            latency: 20,
+            ..PlayerListEntry::new(id)
+        }
+    };
+    ClientboundPlayerInfoUpdatePacket {
+        actions: Action::new(Action::ADD_PLAYER | Action::UPDATE_LISTED | Action::UPDATE_LATENCY | Action::UPDATE_GAME_MODE),
+        entries: (0..CROWD).map(entry).collect(),
+    }
 }
 
 /// The world of a player, as on a proxy for many servers
@@ -350,6 +449,7 @@ async fn play(mut player: server::Player, players: usize, worlds: usize, traffic
     for packet in login::game(index, place, RECIPES) {
         player.stream.write_all(&player.codec.encode(&packet)?).await?;
     }
+    player.send(ProtocolState::Game, &crowd()).await?;
     player.send(ProtocolState::Game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 }).await?;
     player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: place.0, chunk_z: 0 }).await?;
     let world = traffic.join(place, &mut player.codec)?;
@@ -362,6 +462,10 @@ async fn play(mut player: server::Player, players: usize, worlds: usize, traffic
 
     let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
     let keep_alive = game.get_serverbound_id::<ServerboundKeepAlivePacket>().context("a packet of the game")?;
+    let moved = game.get_serverbound_id::<ServerboundMovePlayerPosPacket>().context("a packet of the game")?;
+    let moved_and_turned = game.get_serverbound_id::<ServerboundMovePlayerPosRotPacket>().context("a packet of the game")?;
+    // The chunk of the player, the server sends the ones around it
+    let mut center = place.0;
     let started = Instant::now();
     let mut ticks = interval(TICK);
     let mut tick = 0;
@@ -376,11 +480,35 @@ async fn play(mut player: server::Player, players: usize, worlds: usize, traffic
                         let sent = ServerboundKeepAlivePacket::deserialize(&mut packet.data)?.id;
                         trips.lock().unwrap().push(started.elapsed().saturating_sub(Duration::from_micros(sent as u64)));
                     }
+                    let x = if packet.id == moved {
+                        ServerboundMovePlayerPosPacket::deserialize(&mut packet.data)?.x
+                    } else if packet.id == moved_and_turned {
+                        ServerboundMovePlayerPosRotPacket::deserialize(&mut packet.data)?.x
+                    } else {
+                        continue;
+                    };
+                    let chunk = (x / 16.0).floor() as i32;
+                    while traffic.walks && chunk != center {
+                        let step = (chunk - center).signum();
+                        let gone = center - step * VIEW_DISTANCE;
+                        center += step;
+                        player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: center, chunk_z: 0 }).await?;
+                        for z in -VIEW_DISTANCE..=VIEW_DISTANCE {
+                            player.send(ProtocolState::Game, &ClientboundForgetLevelChunkPacket { x: gone, z }).await?;
+                        }
+                        let column = traffic.column(place, center + step * VIEW_DISTANCE, &mut player.codec)?;
+                        player.stream.write_all(&column).await?;
+                    }
                 }
             }
             _ = ticks.tick() => {
                 tick += 1;
                 player.stream.write_all(&traffic.tick(place, tick, &mut player.codec)?).await?;
+                if traffic.walks {
+                    for packet in traffic::block_updates(Place(center), tick) {
+                        player.stream.write_all(&player.codec.encode(&packet)?).await?;
+                    }
+                }
                 if tick % 10 == 0 {
                     let id = started.elapsed().as_micros() as i64;
                     let packet = traffic::packet(ClientboundKeepAlivePacket { id });
