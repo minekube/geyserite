@@ -36,6 +36,7 @@ async fn main() -> Result<ExitCode> {
     let scenarios = scenarios![
         join::raknet,
         join::nethernet,
+        join::every_version,
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
@@ -77,11 +78,12 @@ async fn main() -> Result<ExitCode> {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
     let binary = proxy_binary()?;
+    let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
     let result = async {
         let paper = Paper::start(keeps_paper).await?;
-        let proxy = Geyserite::start(&binary, paper.port).await?;
+        let proxy = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
         println!("Paper and the proxy run after {:.1} s", started.elapsed().as_secs_f32());
         let mut live = Live::new(paper, proxy).await?;
         let mut failed = Vec::new();
@@ -97,7 +99,7 @@ async fn main() -> Result<ExitCode> {
                 failed.push(*name);
             }
         }
-        let log = Path::new(env!("CARGO_TARGET_TMPDIR")).join("proxy.log");
+        let log = directory.join("proxy.log");
         live.proxy.save_log(&log)?;
         println!("The log of the proxy is in {}", log.display());
         live.stop().await.context("the proxy does not stop")?;

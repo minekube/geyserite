@@ -76,9 +76,9 @@ fn may_fly(state: &ClientState) -> bool {
 pub async fn see_each_other(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", 200, 0).await?;
     let alex = live.join_at("Alex", 203, 0).await?;
-    live.command("give Steve minecraft:diamond_pickaxe").await?;
+    live.command("item replace entity Steve weapon.mainhand with minecraft:diamond_pickaxe").await?;
     live.command("item replace entity Steve armor.chest with minecraft:iron_chestplate").await?;
-    live.command("give Alex minecraft:torch 3").await?;
+    live.command("item replace entity Alex weapon.mainhand with minecraft:torch 3").await?;
 
     sees(&alex, &steve, "a pickaxe", |state, steve| state.item_name(&steve.hand) == "minecraft:diamond_pickaxe").await?;
     sees(&alex, &steve, "a chestplate", |state, steve| {

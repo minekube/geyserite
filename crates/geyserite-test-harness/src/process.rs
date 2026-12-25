@@ -191,14 +191,13 @@ pub struct Geyserite {
     pub address: SocketAddr,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
-    directory: PathBuf,
 }
 
 impl Geyserite {
-    pub async fn start(binary: &Path, java_port: u16) -> Result<Self> {
+    /// The directory keeps what the proxy downloads for the next time.
+    pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
-        let directory = std::env::temp_dir().join(format!("geyserite-live-{port}"));
-        std::fs::create_dir_all(&directory)?;
+        std::fs::create_dir_all(directory)?;
         let config = directory.join("config.yml");
         std::fs::write(
             &config,
@@ -220,7 +219,7 @@ advanced:
         let mut process = std::process::Command::new(binary)
             .arg("--config")
             .arg(&config)
-            .current_dir(&directory)
+            .current_dir(directory)
             .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
             .env("NO_COLOR", "1")
             // Nobody outside has to know about the tests
@@ -237,14 +236,18 @@ advanced:
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, process, log, directory };
+        let mut proxy = Self { address, process, log };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
-        while !proxy.log_since(0).iter().any(|line| line.contains("Geyserite is now running!")) {
+        while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
             if let Some(status) = proxy.process.try_wait()? {
                 bail!("the proxy stops with {status} at the start:\n{}", proxy.log_since(0).join("\n"));
             }
-            ensure!(Instant::now() < deadline, "the proxy does not run after {PROXY_PATIENCE:?}");
+            ensure!(
+                Instant::now() < deadline,
+                "the proxy does not run after {PROXY_PATIENCE:?}:\n{}",
+                proxy.log_since(0).join("\n")
+            );
             sleep(Duration::from_millis(50)).await;
         }
         Ok(proxy)
@@ -293,7 +296,6 @@ impl Drop for Geyserite {
     fn drop(&mut self) {
         let _ = self.process.kill();
         let _ = self.process.wait();
-        let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
 

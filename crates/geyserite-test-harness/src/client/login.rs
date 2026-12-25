@@ -14,7 +14,7 @@ use p384::pkcs8::{DecodePublicKey, EncodePublicKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use super::PROTOCOL;
+use super::Version;
 
 pub const SKIN_SIZE: usize = 64 * 64 * 4;
 
@@ -66,18 +66,18 @@ impl Player {
         claims.as_object().cloned().context("the claims are an object")
     }
 
-    pub fn login_packet(&self) -> Result<LoginPacket> {
+    pub fn login_packet(&self, version: Version) -> Result<LoginPacket> {
         Ok(LoginPacket {
-            protocol_version: PROTOCOL,
+            protocol_version: version.protocol,
             auth_payload: AuthPayload::Token {
                 token: self.sign(&Value::Object(self.claims()?))?,
                 auth_type: AuthType::SelfSigned,
             },
-            client_data_jwt: self.sign(&self.client_data())?,
+            client_data_jwt: self.sign(&self.client_data(version))?,
         })
     }
 
-    fn client_data(&self) -> Value {
+    fn client_data(&self, version: Version) -> Value {
         let patch = json!({ "geometry": { "default": "geometry.humanoid.custom" } });
         json!({
             "AnimatedImageData": [],
@@ -94,7 +94,7 @@ impl Player {
             "DeviceId": format!("device-of-{}", self.name),
             "DeviceModel": "geyserite-test-harness",
             "DeviceOS": 1,
-            "GameVersion": "1.26.45",
+            "GameVersion": version.name,
             "GuiScale": 0,
             "LanguageCode": "en_US",
             "MaxViewDistance": 16,

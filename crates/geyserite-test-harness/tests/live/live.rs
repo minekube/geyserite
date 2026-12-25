@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::{bail, ensure, Result};
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, PATIENCE};
+use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -72,6 +72,7 @@ impl Live {
         Options {
             server: self.proxy.address,
             transport: Transport::RakNet,
+            version: NEWEST,
             keeps_history: true,
             downloads_packs: false,
         }
@@ -147,5 +148,5 @@ impl Live {
 }
 
 fn is_error(line: &str) -> bool {
-    line.contains(" ERROR ") || line.contains("panicked at")
+    line.contains(" ERROR] ") || line.contains("panicked at")
 }

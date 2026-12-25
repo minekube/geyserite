@@ -10,7 +10,7 @@ use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -18,6 +18,7 @@ use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::Vector3f;
 use bedrock_protocol_rs::BedrockPacket;
+use parking_lot::{Mutex, MutexGuard};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
@@ -27,8 +28,35 @@ pub use chunk::read_nbt;
 pub use login::{Player, SKIN_SIZE};
 pub use state::{ClientState, SeenEntity, ARMOR, EYES, INVENTORY};
 
-/// The version the clients speak, which is the one of the current game
-pub const PROTOCOL: i32 = 2169;
+/// A version of the game
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Version {
+    pub protocol: i32,
+    pub name: &'static str,
+    /// Of the file with its blocks
+    palette: &'static str,
+}
+
+/// Every version the proxy supports, the oldest first
+pub const VERSIONS: [Version; 9] = [
+    Version { protocol: 924, name: "26.0", palette: "26_0" },
+    Version { protocol: 944, name: "26.10", palette: "26_10" },
+    Version { protocol: 975, name: "26.20", palette: "26_20" },
+    Version { protocol: 1001, name: "26.30", palette: "26_30" },
+    Version { protocol: 2168, name: "26.40", palette: "26_40" },
+    Version { protocol: 2169, name: "26.45", palette: "26_40" },
+    Version { protocol: 2193, name: "26.50", palette: "26_50" },
+    Version { protocol: 2225, name: "26.60", palette: "26_60" },
+    Version { protocol: 2259, name: "26.70", palette: "26_70" },
+];
+
+pub const NEWEST: Version = VERSIONS[VERSIONS.len() - 1];
+
+impl Default for Version {
+    fn default() -> Self {
+        NEWEST
+    }
+}
 
 /// How long something may take that normally takes a moment
 pub const PATIENCE: Duration = Duration::from_secs(10);
@@ -48,6 +76,7 @@ pub enum Transport {
 pub struct Options {
     pub server: SocketAddr,
     pub transport: Transport,
+    pub version: Version,
     /// Whether to remember every packet, which costs memory in long runs
     pub keeps_history: bool,
     /// Whether the client has to download the resource packs, as on the first visit
@@ -103,9 +132,10 @@ impl Client {
                 Connection::connect_nethernet(options.server, &player.key, &player.claims()?).await?
             }
         };
-        connection.set_protocol_version(PROTOCOL);
-        connection.send(&RequestNetworkSettingsPacket { protocol_version: PROTOCOL }).await?;
-        let mut state = ClientState::new(options.keeps_history);
+        let protocol_version = options.version.protocol;
+        connection.set_protocol_version(protocol_version);
+        connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
+        let mut state = ClientState::new(options.version, options.keeps_history);
         // Only what follows this packet is compressed
         let settings = connection.recv().await?;
         let [(id, payload)] = &settings[..] else {
@@ -116,7 +146,7 @@ impl Client {
             bail!("the first packet has the id {id} instead of the network settings: {}", ended(&state));
         };
         connection.enable_compression(usize::from(settings.compression_threshold), 1).await;
-        connection.send(&player.login_packet()?).await?;
+        connection.send(&player.login_packet(options.version)?).await?;
 
         let shared = Arc::new(Shared {
             connection,
@@ -210,13 +240,13 @@ impl Client {
 
     /// Changes the input of the next tick. Several changes go into one tick each.
     pub fn input(&self, change: impl FnOnce(&mut PlayerAuthInputPacket) + Send + 'static) {
-        lock(&self.shared.inputs).push_back(Box::new(change));
+        self.shared.inputs.lock().push_back(Box::new(change));
     }
 
     /// Lets the player walk straight ahead and returns when they are there.
     pub async fn walk_to(&self, x: f32, z: f32) -> Result<()> {
-        *lock(&self.shared.destination) = Some((x, z));
-        self.until(&format!("they walked to {x} {z}"), |_| lock(&self.shared.destination).is_none()).await
+        *self.shared.destination.lock() = Some((x, z));
+        self.until(&format!("they walked to {x} {z}"), |_| self.shared.destination.lock().is_none()).await
     }
 
     /// Lets somebody else look at the client, also after it left
@@ -260,7 +290,7 @@ impl Watch {
 
     /// What was wrong with the packets
     pub fn problems(&self) -> Vec<String> {
-        self.shared.state().problems.clone()
+        self.shared.state().problems()
     }
 }
 
@@ -303,10 +333,6 @@ impl Drop for LostClient {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 fn as_packet<P: Any>(packet: &dyn BedrockPacket) -> Option<&P> {
     packet.as_any().downcast_ref()
 }
@@ -331,7 +357,8 @@ fn summary(state: &ClientState, since: Moment) -> String {
 
 impl Shared {
     fn state(&self) -> MutexGuard<'_, ClientState> {
-        lock(&self.state)
+        // A test that holds the state while it asks for it again would wait forever
+        self.state.try_lock_for(PATIENCE).expect("somebody holds the state of the client")
     }
 
     /// Sends the input of the player, as a client does 20 times a second
@@ -373,7 +400,7 @@ impl Shared {
         if std::mem::take(&mut state.teleported) {
             input.input_data.insert(Input::HandleTeleport);
         } else {
-            let mut destination = lock(&self.destination);
+            let mut destination = self.destination.lock();
             if let Some((x, z)) = *destination {
                 let (dx, dz) = (x - state.position.x, z - state.position.z);
                 let distance = dx.hypot(dz);
@@ -395,7 +422,7 @@ impl Shared {
         input.position = (state.position.x, state.position.y, state.position.z);
         input.rotation = (0.0, state.yaw, state.yaw);
         input.interact_rotation = (0.0, state.yaw);
-        if let Some(change) = lock(&self.inputs).pop_front() {
+        if let Some(change) = self.inputs.lock().pop_front() {
             change(&mut input);
         }
         input
@@ -520,5 +547,21 @@ impl Session {
 
     async fn respond_to_packs(&self, response: ResourcePackResponse, pack_ids: Vec<String>) -> Result<()> {
         Ok(self.shared.connection.send(&ResourcePackClientResponsePacket { response, pack_ids }).await?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use geyserite_core::network::protocol::SUPPORTED_PROTOCOLS;
+
+    use super::VERSIONS;
+
+    #[test]
+    fn clients_speak_every_version_of_the_proxy() {
+        let supported: Vec<_> = SUPPORTED_PROTOCOLS.iter().map(|it| it.protocol).collect();
+        assert_eq!(VERSIONS.map(|it| it.protocol).as_slice(), supported);
+        for (version, supported) in VERSIONS.iter().zip(SUPPORTED_PROTOCOLS) {
+            assert!(supported.minecraft_versions.contains(&version.name));
+        }
     }
 }

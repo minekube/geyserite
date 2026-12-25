@@ -1,5 +1,7 @@
 //! What a player does with the mouse, sent as the real client sends it
 
+use std::time::Duration;
+
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{ContainerSlotType, ItemData, Vector3f, Vector3i};
@@ -7,6 +9,9 @@ use bedrock_protocol_rs::types::{ContainerSlotType, ItemData, Vector3f, Vector3i
 use super::{Client, INVENTORY};
 
 pub const TOP: i32 = 1;
+/// Nobody clicks faster. Geyser ignores a second click on the same block within 110 ms, because some
+/// clients send every click twice.
+const BETWEEN_CLICKS: Duration = Duration::from_millis(150);
 
 impl Client {
     /// Takes a slot of the hotbar into the hand.
@@ -38,7 +43,9 @@ impl Client {
                 ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
             }
         };
-        self.send(&click).await
+        self.send(&click).await?;
+        tokio::time::sleep(BETWEEN_CLICKS).await;
+        Ok(())
     }
 
     /// Clicks on an entity with what is in the hand.
@@ -132,8 +139,9 @@ impl Client {
 
     /// Runs a command in the chat, with its slash.
     pub async fn run(&self, command: &str) -> Result<()> {
-        let origin = self.state().players.values().find(|it| it.name == self.name()).map(|it| it.uuid);
-        self.send(&CommandRequestPacket::player_command(command, origin.unwrap_or_default())).await
+        let uuid = self.state().players.values().find(|it| it.name == self.name()).map(|it| it.uuid);
+        let command_origin_data = CommandOriginData { uuid: uuid.unwrap_or_default(), ..Default::default() };
+        self.send(&CommandRequestPacket { command: command.to_owned(), command_origin_data, ..Default::default() }).await
     }
 }
 

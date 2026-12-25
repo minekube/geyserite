@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use anyhow::{ensure, Result};
 use bedrock_protocol_rs::packet::{ResourcePackChunkDataPacket, ResourcePacksInfoPacket};
-use geyserite_test_harness::client::{Moment, Options, Transport, PATIENCE};
+use geyserite_test_harness::client::{Moment, Options, Transport, PATIENCE, VERSIONS};
 
-use crate::live::Live;
+use crate::live::{Live, GROUND};
 
 pub async fn raknet(live: &Live) -> Result<()> {
     twice(live, &live.options()).await
@@ -28,6 +28,23 @@ async fn twice(live: &Live, options: &Options) -> Result<()> {
             .await?;
         steve.leave().await;
     }
+    Ok(())
+}
+
+/// Everybody can play together, whichever version of the game they have.
+pub async fn every_version(live: &Live) -> Result<()> {
+    let steve = live.join_at("Steve", 50, 0).await?;
+    for version in VERSIONS {
+        let alex = live.join_with("Alex", &Options { version, ..live.options() }).await?;
+        live.teleport(&alex, 52, GROUND, 0).await?;
+        steve.until(&format!("they see Alex with {}", version.name), |state| state.player("Alex").is_some()).await?;
+        alex.until("they see Steve", |state| state.player("Steve").is_some()).await?;
+        let below = alex.state().block(52, GROUND - 1, 0).map(str::to_owned);
+        ensure!(below.as_deref() == Some("minecraft:grass_block"), "Alex stands on {below:?} with {}", version.name);
+        alex.leave().await;
+        steve.until("Alex is gone", |state| state.player("Alex").is_none()).await?;
+    }
+    steve.leave().await;
     Ok(())
 }
 

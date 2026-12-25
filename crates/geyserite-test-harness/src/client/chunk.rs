@@ -1,8 +1,8 @@
 //! Reads chunks the way the client does. A real client crashes or shows a hole where this fails.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::{BlockPropertyData, LevelChunkPacket};
@@ -10,6 +10,8 @@ use bedrock_protocol_rs::types::nbt::read_network_nbt_compound_raw;
 use bedrock_protocol_rs::types::VarIntRead;
 use bytes::{Buf, Bytes};
 use flate2::read::GzDecoder;
+
+use super::Version;
 
 const BLOCKS: usize = 16 * 16 * 16;
 
@@ -142,15 +144,19 @@ pub struct Palette {
 
 impl Palette {
     /// Those of the game itself
-    pub fn vanilla() -> Self {
-        static VANILLA: OnceLock<Palette> = OnceLock::new();
-        VANILLA.get_or_init(|| read_palette().expect("the palette of this repository can be read")).clone()
+    pub fn vanilla(version: Version) -> Self {
+        static KNOWN: Mutex<BTreeMap<&str, Palette>> = Mutex::new(BTreeMap::new());
+        let mut known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+        let read = || read_palette(version.palette).expect("the palettes of this repository can be read");
+        known.entry(version.palette).or_insert_with(read).clone()
     }
 
     /// Adds the blocks a server has of its own. The client then numbers all of them by the hashes of
     /// their names, which has to come out as the numbers of the server.
     pub fn with(mut self, custom: &[BlockPropertyData]) -> Result<Self> {
-        for block in custom {
+        let known: HashSet<Arc<str>> = self.names.iter().cloned().collect();
+        // Since 26.50 the server describes some blocks of the game as well
+        for block in custom.iter().filter(|block| !known.contains(&*block.name)) {
             let states = states_of(&read_nbt(&block.nbt)?).with_context(|| format!("the block {}", block.name))?;
             self.names.extend(std::iter::repeat_n(Arc::from(&*block.name), states));
         }
@@ -192,10 +198,10 @@ fn hash(name: &str) -> u64 {
     })
 }
 
-fn read_palette() -> Result<Palette> {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/bedrock/block_palette.26_40.nbt");
+fn read_palette(version: &str) -> Result<Palette> {
+    let file = format!("{}/../../resources/bedrock/block_palette.{version}.nbt", env!("CARGO_MANIFEST_DIR"));
     let mut data = Vec::new();
-    GzDecoder::new(std::fs::File::open(file)?).read_to_end(&mut data)?;
+    GzDecoder::new(std::fs::File::open(&file)?).read_to_end(&mut data)?;
     let (palette, _): (valence_nbt::Compound, String) = valence_nbt::from_binary(&mut data.as_slice())?;
     let Some(valence_nbt::Value::List(valence_nbt::List::Compound(blocks))) = palette.get("blocks") else {
         bail!("there are no blocks in {file}");
@@ -213,13 +219,14 @@ mod tests {
 
     #[test]
     fn own_blocks_shift_the_others() {
-        let vanilla = Palette::vanilla();
+        let vanilla = Palette::vanilla(Version::default());
         let count = vanilla.names.len();
         let sorted = vanilla.names.windows(2).all(|pair| hash(&pair[0]) <= hash(&pair[1]));
         assert!(sorted);
         // An empty compound in network NBT
         let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0] };
-        let palette = vanilla.with(&[block]).unwrap();
+        let grass = BlockPropertyData { name: "minecraft:grass_block".to_owned(), ..block.clone() };
+        let palette = vanilla.with(&[block, grass]).unwrap();
         assert_eq!(palette.names.len(), count + 1);
         let id = palette.names.iter().position(|name| &**name == "geyser:test").unwrap() as u32;
         assert_eq!(palette.name(id), "geyser:test");

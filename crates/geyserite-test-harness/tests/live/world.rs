@@ -102,8 +102,8 @@ pub async fn break_and_place(live: &Live) -> Result<()> {
     is_block(&alex, (1200, GROUND, 2), "minecraft:air").await?;
     is_block(&steve, (1200, GROUND, 2), "minecraft:air").await?;
 
-    live.command("give Steve minecraft:torch").await?;
-    live.command("give Steve minecraft:oak_planks 3").await?;
+    live.command("item replace entity Steve hotbar.0 with minecraft:torch").await?;
+    live.command("item replace entity Steve hotbar.1 with minecraft:oak_planks 3").await?;
     steve.until("they have planks", |state| state.slot(INVENTORY, 1).0 == "minecraft:oak_planks").await?;
     steve.hold(1).await?;
     steve.click_block(1201, GROUND - 1, 2).await?;

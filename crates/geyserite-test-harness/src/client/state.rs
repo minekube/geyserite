@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::*;
@@ -11,12 +12,17 @@ use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
 use super::chunk::{read_nbt, Chunk, Height, Palette};
-use super::PROTOCOL;
+use super::Version;
 
 /// The eyes of a player, which is the position Bedrock uses for them
 pub const EYES: f32 = 1.62;
 /// The same mistake in every packet should not fill the memory
 const MAX_PROBLEMS: usize = 50;
+/// Geyser keeps these until the end of its tick (`queuedImmediatelyPackets`), so they may come after
+/// the packet that removes the entity. Dropped items also move before they appear, because they
+/// appear with their metadata. The game ignores both.
+const WAIT_FOR_THE_TICK: [&str; 2] = ["MoveEntityDelta", "SetEntityMotion"];
+const LATE: Duration = Duration::from_millis(500);
 
 pub const INVENTORY: u32 = 0;
 pub const ARMOR: u32 = 120;
@@ -37,6 +43,7 @@ pub struct SeenEntity {
 
 #[derive(Default)]
 pub struct ClientState {
+    version: Version,
     pub runtime_id: u64,
     pub unique_id: i64,
     pub spawned: bool,
@@ -57,6 +64,10 @@ pub struct ClientState {
     pub hotbar_slot: u8,
     pub(super) last_request: i32,
     pub entities: HashMap<u64, SeenEntity>,
+    /// What the entities were that are gone, to explain packets that still are about them
+    gone: HashMap<u64, (String, Instant)>,
+    /// Entities that moved but have not appeared so far, with the packet that said so
+    early: HashMap<u64, String>,
     pub metadata: EntityDataMap,
     pub players: HashMap<Uuid, PlayerListEntry>,
     pub chunks: HashMap<(i32, i32), Chunk>,
@@ -70,12 +81,12 @@ pub struct ClientState {
     /// Why the connection ended
     pub ended: Option<String>,
     /// What a real client could not have understood
-    pub problems: Vec<String>,
+    problems: Vec<String>,
 }
 
 impl ClientState {
-    pub(super) fn new(keeps_history: bool) -> Self {
-        Self { keeps_history, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps_history: bool) -> Self {
+        Self { version, keeps_history, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {
@@ -84,13 +95,19 @@ impl ClientState {
         }
     }
 
+    /// Everything that was wrong until now
+    pub fn problems(&self) -> Vec<String> {
+        let early = self.early.iter().map(|(id, packet)| format!("{packet} is for the entity {id}, which never appeared"));
+        self.problems.iter().cloned().chain(early).collect()
+    }
+
     /// Reads a packet and takes note of what it says. The packet has to be exactly what our own
     /// codec writes, byte for byte.
     pub(super) fn receive(&mut self, id: u32, payload: Bytes) -> Option<Arc<dyn BedrockPacket>> {
-        let codec = codec(PROTOCOL).expect("the newest version has a codec");
+        let codec = codec(self.version.protocol).expect("every version has a codec");
         // The other bits say which player of a splitscreen it is for
         let Some(definition) = codec.definition(id & 0x3FF) else {
-            self.problem(format!("got a packet with the id {id}, which {PROTOCOL} does not have"));
+            self.problem(format!("got a packet with the id {id}, which {} does not have", self.version.name));
             return None;
         };
         let name = definition.name;
@@ -143,7 +160,7 @@ impl ClientState {
         }
         on! {
             StartGamePacket => |p| {
-                match Palette::vanilla().with(&p.block_properties) {
+                match Palette::vanilla(self.version).with(&p.block_properties) {
                     Ok(palette) => self.palette = Some(palette),
                     Err(error) => self.problem(format!("StartGame has broken blocks: {error:#}")),
                 }
@@ -275,7 +292,13 @@ impl ClientState {
             AddPaintingPacket => |p| {
                 self.add_entity(name, p.runtime_entity_id, plain(p.unique_entity_id, "minecraft:painting", p.position));
             };
-            RemoveEntityPacket => |p| self.entities.retain(|_, entity| entity.unique_id != p.unique_entity_id);
+            RemoveEntityPacket => |p| self.entities.retain(|id, entity| {
+                let stays = entity.unique_id != p.unique_entity_id;
+                if !stays {
+                    self.gone.insert(*id, (entity.identifier.clone(), Instant::now()));
+                }
+                stays
+            });
             MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id {
                 if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                     entity.position = p.position;
@@ -340,13 +363,24 @@ impl ClientState {
         if self.entities.values().any(|other| other.unique_id == unique_id) {
             self.problem(format!("{name} adds {}, but its id already belongs to another entity", entity.identifier));
         }
+        self.early.remove(&runtime_id);
         self.entities.insert(runtime_id, entity);
     }
 
     /// The entity a packet is about. That it exists finds packets with an id that means something else.
     fn entity(&mut self, packet: &str, runtime_id: u64) -> Option<&mut SeenEntity> {
         if !self.entities.contains_key(&runtime_id) {
-            self.problem(format!("{packet} is for the entity {runtime_id}, which the client does not know"));
+            let waits = WAIT_FOR_THE_TICK.contains(&packet);
+            let why = match self.gone.get(&runtime_id) {
+                Some((_, gone)) if waits && gone.elapsed() < LATE => return None,
+                Some((entity, _)) => format!("was a {entity} and is gone"),
+                None if waits => {
+                    self.early.insert(runtime_id, packet.to_owned());
+                    return None;
+                }
+                None => "never appeared".to_owned(),
+            };
+            self.problem(format!("{packet} is for the entity {runtime_id}, which {why}"));
         }
         self.entities.get_mut(&runtime_id)
     }
@@ -420,9 +454,6 @@ fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
     known.entries.extend(update.entries.iter().map(|(id, value)| (*id, value.clone())));
     if update.flags != 0 {
         known.flags = update.flags;
-    }
-    if update.flags_extended != 0 {
-        known.flags_extended = update.flags_extended;
     }
 }
 

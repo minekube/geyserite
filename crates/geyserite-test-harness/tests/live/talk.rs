@@ -46,9 +46,13 @@ pub async fn commands(live: &Live) -> Result<()> {
     alex.run(&block("bricks")).await?;
     alex.until("their command placed bricks", |state| state.block(4101, GROUND, 3) == Some("minecraft:brick_block"))
         .await?;
+    // Everybody may use the one, but the other needs a permission and then is a command for the server
+    let since = steve.now();
+    steve.run("/geyser ping").await?;
+    reads(&steve, since, "Your current ping is").await?;
     let since = steve.now();
     steve.run("/geyser version").await?;
-    reads(&steve, since, "This server is running Geyser").await?;
+    reads(&steve, since, "Unknown or incomplete command").await?;
     live.command("deop Alex").await?;
     steve.leave().await;
     alex.leave().await;
