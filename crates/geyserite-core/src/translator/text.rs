@@ -18,6 +18,7 @@ use crate::session::GeyserSession;
 use crate::text::chat_decoration::{chat_style, ChatDecoration, Parameter};
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::component;
+use crate::translator::component_node::Node;
 use crate::util::get_character_width;
 
 pub use crate::translator::bedrock_style_writer::BedrockStyle;
@@ -41,21 +42,21 @@ const ERROR_MESSAGE: &str = "§cReport to Geyser";
 ///
 /// Ported from: `MessageTranslator.convertMessage(Component, String)`
 pub fn convert_message(message: &str, locale: &str) -> String {
-    component::to_bedrock(&parse_component(message), locale, true)
+    component::to_bedrock(&Node::parse(message), locale, true)
 }
 
 /// Converts a Java message like [`convert_message`], but without the leading reset.
 ///
 /// Ported from: `MessageTranslator.convertMessageRaw(Component, String)`
 pub fn convert_message_raw(message: &str, locale: &str) -> String {
-    component::to_bedrock(&parse_component(message), locale, false)
+    component::to_bedrock(&Node::parse(message), locale, false)
 }
 
 /// Converts a Java message to Bedrock's legacy format without the colors of its components.
 ///
 /// Ported from: `MessageTranslator.convertNoColorMessage(Component, String)`
 pub fn convert_no_color_message(message: &str, locale: &str) -> String {
-    component::to_bedrock_without_colors(&parse_component(message), locale)
+    component::to_bedrock_without_colors(&Node::parse(message), locale)
 }
 
 /// Converts a Java message for a place where the Bedrock client already puts its own format codes
@@ -73,7 +74,7 @@ pub fn convert_message_after_client_style(
     client: BedrockStyle,
     trailing: Option<BedrockStyle>,
 ) -> String {
-    component::to_bedrock_after(&parse_component(message), locale, client, trailing)
+    component::to_bedrock_after(&Node::parse(message), locale, client, trailing)
 }
 
 /// Converts a text in Java's legacy format.
@@ -294,7 +295,7 @@ fn add_line(line: String, lines: &mut String) {
 ///
 /// Ported from: `MessageTranslator.convertToPlainText(Component, String)`
 pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
-    component::to_plain_text(&parse_component(message), locale)
+    component::to_plain_text(&Node::parse(message), locale)
 }
 
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
@@ -481,7 +482,7 @@ pub fn convert_message_for_tooltip(message: &str, locale: &str) -> String {
 /// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
-    let component = if is_object { serde_json::from_str(message).ok() } else { None };
+    let component = if is_object { serde_json::from_str::<Node>(message).ok() } else { None };
     match component {
         Some(component) => component::to_plain_text(&component, locale),
         None => component::legacy_to_plain_text(message),
