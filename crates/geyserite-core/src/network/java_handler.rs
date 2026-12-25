@@ -31,6 +31,7 @@ use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
     ClientboundTrackedWaypointPacket, WaypointData, WaypointIcon, WaypointIdentity, WaypointPayload,
+    JavaAddEntityMotionTranslator,
     JavaAddEntityTranslator,
     JavaAnimateTranslator,
     JavaAwardStatsTranslator,
@@ -209,6 +210,8 @@ impl JavaPacketHandler {
             return;
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityPacket>() {
             self.handle_add_entity(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundAddEntityMotionPacket>() {
+            self.handle_add_entity_motion(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundAnimatePacket>() {
             self.handle_animate(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundSwingAnimationPacket>() {
@@ -611,6 +614,13 @@ impl JavaPacketHandler {
         match read::<ClientboundMoveVehiclePacket>(data) {
             Ok(pkt) => JavaMoveVehicleTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MoveVehicle packet: {}", e),
+        }
+    }
+
+    fn handle_add_entity_motion(&self, data: &mut Bytes) {
+        match read::<ClientboundAddEntityMotionPacket>(data) {
+            Ok(pkt) => JavaAddEntityMotionTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode AddEntityMotion packet: {}", e),
         }
     }
 
