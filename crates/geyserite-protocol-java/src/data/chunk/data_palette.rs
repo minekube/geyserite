@@ -54,11 +54,13 @@ impl DataPalette {
 
         let palette = if bits_per_entry <= palette_type.max_bits_per_entry() {
             let count = read_varint(buf)?;
-            let mut states = Vec::with_capacity(count.clamp(0, 256) as usize);
-            for _ in 0..count {
-                states.push(read_varint(buf)?);
+            // More of them have no number, and there would be no room for a changed block
+            if count > 1 << bits_per_entry {
+                return Err(JavaProtocolError::Decoding(format!(
+                    "A palette with {bits_per_entry} bits per entry has {count} states"
+                )));
             }
-            Palette::List(states)
+            Palette::List((0..count).map(|_| read_varint(buf)).collect::<Result<_>>()?)
         } else {
             Palette::Global
         };
@@ -229,5 +231,20 @@ mod tests {
         let palette = DataPalette::read(&mut buf, PaletteType::BlockState, 30_000).unwrap();
         assert!(!buf.has_remaining());
         assert_eq!([0, 1, 2].map(|x| palette.get(x, 0, 0)), [1, 8197, 0]);
+    }
+
+    #[test]
+    fn a_list_palette_has_no_more_states_than_its_bits_allow() {
+        let read = |count: u8| {
+            let mut data = vec![4, count];
+            data.extend(0..count);
+            data.extend([0; 256 * 8]);
+            DataPalette::read(&mut data.into(), PaletteType::BlockState, 30_000)
+        };
+        let mut palette = read(16).unwrap();
+        assert_eq!(palette.set(0, 0, 0, 99), 0);
+        assert_eq!([palette.get(0, 0, 0), palette.get(1, 0, 0)], [99, 0]);
+        assert!(read(17).is_err());
+        assert!(read(20).is_err());
     }
 }
