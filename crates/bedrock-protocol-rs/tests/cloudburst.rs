@@ -14,7 +14,8 @@ fn hex(text: &str) -> Vec<u8> {
 }
 
 /// These have a map or a JSON object in them. Java writes the entries in another order.
-const UNORDERED: [&str; 5] = ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket"];
+const UNORDERED: [&str; 6] =
+    ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket", "SubClientLoginPacket"];
 
 fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, String> {
     let codec = codec(version).ok_or("unknown version")?;

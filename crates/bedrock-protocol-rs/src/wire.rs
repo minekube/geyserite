@@ -11,7 +11,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::marker::PhantomData;
 
 use crate::packet::VersionedPacket;
-use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
+use crate::types::nbt::{read_network_nbt_compound_raw, read_network_nbt_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 
 pub use crate::types::item::{ItemInstance, NetworkItemStack, StackSince};
@@ -345,6 +345,17 @@ impl Codec<Vec<u8>> for NetworkNbt {
     }
 }
 
+/// `writeTag` of any type, kept as its bytes
+pub struct NetworkTag;
+impl Codec<Vec<u8>> for NetworkTag {
+    fn write(value: &Vec<u8>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
+        NetworkNbt::write(value, buf, version)
+    }
+    fn read(buf: &mut Bytes, _: i32) -> ProtocolResult<Vec<u8>> {
+        read_network_nbt_raw(buf)
+    }
+}
+
 /// `writeByteArray` and `writeByteBuf`
 pub struct ByteArray;
 impl Codec<Vec<u8>> for ByteArray {
@@ -412,15 +423,15 @@ impl<T, C: Codec<T>, const SINCE: i32> Codec<Option<T>> for OptSince<SINCE, C> {
     }
 }
 
-/// A list with the length as `writeIntLE`
-pub struct LeList<C>(PhantomData<C>);
-impl<T, C: Codec<T>> Codec<Vec<T>> for LeList<C> {
+/// A list with the length as `writeIntLE`, with at most `MAX` entries
+pub struct LeList<C, const MAX: usize = { limits::LIST }>(PhantomData<C>);
+impl<T, C: Codec<T>, const MAX: usize> Codec<Vec<T>> for LeList<C, MAX> {
     fn write(value: &Vec<T>, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         buf.put_u32_le(value.len() as u32);
         value.iter().try_for_each(|entry| C::write(entry, buf, version))
     }
     fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Vec<T>> {
-        let len = check_len(u32::read(buf, version)? as usize, limits::LIST)?;
+        let len = check_len(u32::read(buf, version)? as usize, MAX)?;
         read_entries(buf, len, |buf| C::read(buf, version))
     }
 }

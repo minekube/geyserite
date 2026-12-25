@@ -2299,6 +2299,7 @@ impl GeyserSession {
             AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
             GameRulesChangedPacket, GameType, PlayStatusPacket, SetCommandsEnabledPacket,
             SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
+            VoxelShapesPacket,
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
 
@@ -2316,6 +2317,10 @@ impl GeyserSession {
         };
 
         self.extend_overworld();
+
+        if self.protocol_version() >= 975 {
+            self.send_packet(&VoxelShapesPacket::default());
+        }
 
         // Build StartGamePacket using the new bedrock-protocol-rs structure
         let start_game = StartGamePacket {
