@@ -380,6 +380,11 @@ mod tests {
         JavaRecipeBookAddTranslator.translate(&session, packet);
         let used = session.recipe_cache().book_budget().lock().used();
         assert!((0.1..0.4).contains(&used), "{used}");
+
+        // Those of a large modpack have it as well
+        let packet = ClientboundRecipeBookAddPacket { entries: (1369..5000).map(entry).collect(), replace: false };
+        JavaRecipeBookAddTranslator.translate(&session, packet);
+        assert!((0..5000).all(|id| !session.recipe_cache().bedrock_ids(&[id]).is_empty()));
     }
 
     /// The writer of Java leaves out a negative color, but a server can send one
