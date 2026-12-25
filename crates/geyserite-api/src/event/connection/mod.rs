@@ -6,7 +6,9 @@
 pub mod connection_event;
 pub mod connection_request_event;
 pub mod geyser_bedrock_ping_event;
+pub mod session_define_custom_waypoints_event;
 
 pub use connection_event::*;
 pub use connection_request_event::*;
 pub use geyser_bedrock_ping_event::*;
+pub use session_define_custom_waypoints_event::*;

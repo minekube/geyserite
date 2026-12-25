@@ -21,6 +21,7 @@ use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
+use crate::session::cache::WaypointCache;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
@@ -93,6 +94,7 @@ impl ConnectionHandler {
         let inventory_translators = Geyser::instance().inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, inventory_translators));
         session.set_self_ref(&session);
+        WaypointCache::define_styles(&session, Geyser::instance().event_bus());
         #[cfg(feature = "packet-capture")]
         session.init_packet_capture(&Geyser::instance().config().advanced.packet_capture);
 
