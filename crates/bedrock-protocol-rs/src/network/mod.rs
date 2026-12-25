@@ -15,6 +15,7 @@ mod listener;
 mod error;
 mod ip_range_set;
 mod packet_codec;
+mod deflate;
 mod encryption;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
