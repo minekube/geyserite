@@ -399,15 +399,14 @@ dependencies = [
 name = "bedrock-protocol-rs"
 version = "0.1.0"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "aes-gcm 0.10.3",
  "base64 0.22.1",
  "bedrock-protocol-macros",
  "bimap",
  "bytes",
- "cipher 0.4.4",
  "criterion",
- "ctr 0.9.2",
+ "ctr 0.10.1",
  "derive_more",
  "flate2",
  "futures",
@@ -597,11 +596,11 @@ checksum = "6d43a04d8753f35258c91f8ec639f792891f748a1edbd759cf1dcea3382ad83c"
 
 [[package]]
 name = "cfb8"
-version = "0.8.1"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "014c0a0e1ad0dae6a86c082db2f9bd7fe8c2c734227047d0d8b4d4a3a094a1e1"
+checksum = "7f2b823af3723db9d6326eed3102949445a3323378bab7d6ecb9107ff3cb9a08"
 dependencies = [
- "cipher 0.4.4",
+ "cipher 0.5.3",
 ]
 
 [[package]]
@@ -1793,11 +1792,10 @@ dependencies = [
 name = "geyserite-protocol-java"
 version = "0.1.0"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "async-trait",
  "bytes",
  "cfb8",
- "cipher 0.4.4",
  "flate2",
  "nbtx",
  "once_cell",
@@ -3645,7 +3643,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.60.2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
