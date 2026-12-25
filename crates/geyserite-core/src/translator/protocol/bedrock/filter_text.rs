@@ -39,9 +39,9 @@ impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslat
             (Some(holder), Some(ContainerType::Anvil)) => {
                 let name = anvil::rename(session, &holder, &packet.text);
                 log_anvil_rename(packet.text.len(), name.len());
-                session.send_filter_text_response(name);
                 // Refreshes the cost
                 InventoryHolderRef::Container(holder).update_slot(session, 1);
+                session.send_filter_text_response(name);
             }
             _ => {
                 log_filter_text_approved(packet.text.len());

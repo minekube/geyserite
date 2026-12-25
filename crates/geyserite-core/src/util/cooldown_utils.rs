@@ -36,7 +36,7 @@ mod chat_color {
 /// Ported from: `CooldownUtils.setCooldownHitTime`. Called whenever the player attacks
 /// something (from the various translators that detect an attack).
 pub fn set_cooldown_hit_time(session: &GeyserSession) {
-    if session.preferences_cache().read().cooldown_preference() == CooldownType::Disabled {
+    if session.preferences_cache().read().cooldown_preference == CooldownType::Disabled {
         return;
     }
     let attack_speed = session.attack_speed();
@@ -62,7 +62,7 @@ pub fn tick_cooldown(session: &GeyserSession) {
         return; // No attack indicator in spectator
     }
 
-    let preference = session.preferences_cache().read().cooldown_preference();
+    let preference = session.preferences_cache().read().cooldown_preference;
     if preference == CooldownType::Disabled {
         return;
     }

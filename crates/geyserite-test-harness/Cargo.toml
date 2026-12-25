@@ -30,7 +30,7 @@ flate2 = { workspace = true }
 snap = "1.1"
 
 # RakNet client for mock Bedrock connections - our maintained fork
-rak-rs = { path = "../rak-rs", default-features = false, features = ["async_tokio", "mcpe"] }
+rak-rs = { path = "../rak-rs" }
 
 # Internal crates - reuse geyserite-debug types
 geyserite-debug = { workspace = true }

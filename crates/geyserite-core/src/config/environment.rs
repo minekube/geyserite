@@ -12,7 +12,16 @@ use tracing::{info, warn};
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 1] = ["GEYSER_ADDITIONAL_HEADERS"];
+const NON_CONFIG_KEYS: [&str; 8] = [
+    "GEYSER_ADDITIONAL_HEADERS",
+    "GEYSER_MAX_CONNECTIONS_PER_ADDRESS",
+    "GEYSER_NO_PLAYER_LIST_PS",
+    "GEYSER_RAK_GLOBAL_PACKET_LIMIT",
+    "GEYSER_RAK_PACKET_LIMIT",
+    "GEYSER_RAK_RATE_LIMITING_DISABLED",
+    "GEYSER_RAK_SEND_COOKIE",
+    "GEYSER_TRUSTED_PROXIES_FETCH",
+];
 /// Options that exist, just not in Standalone.
 const PLUGIN_KEYS: [&str; 5] = [
     "GEYSER_BEDROCK_CLONE_REMOTE_PORT",

@@ -89,7 +89,7 @@ impl FormCache {
     /// Create a new empty form cache
     pub fn new() -> Self {
         Self {
-            form_id_counter: AtomicU32::new(1), // Start at 1
+            form_id_counter: AtomicU32::new(0),
             forms: RwLock::new(HashMap::new()),
         }
     }

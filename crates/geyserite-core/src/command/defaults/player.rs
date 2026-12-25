@@ -24,7 +24,7 @@ pub fn offhand() -> GeyserCommand {
 }
 
 pub fn settings() -> GeyserCommand {
-    command("settings", settings_utils::build_and_send_form)
+    command("settings", settings_utils::send_form)
 }
 
 pub fn statistics() -> GeyserCommand {
@@ -35,7 +35,7 @@ pub fn statistics() -> GeyserCommand {
 }
 
 pub fn advancements() -> GeyserCommand {
-    command("advancements", GeyserSession::open_advancements_menu)
+    command("advancements", |session| session.advancements_cache().show(session))
 }
 
 pub fn tooltips() -> GeyserCommand {

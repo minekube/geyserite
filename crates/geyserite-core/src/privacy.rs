@@ -727,11 +727,12 @@ mod tests {
             "uuid", "UUID", "xuid", "XUID", "SocketAddr", "addr", "address",
         ];
         let allowlisted_reductions = [
-            "runtime_detail", "runtime_address", "privacy_policy.address", "policy.address",
+            "runtime_detail", "privacy_policy.address", "policy.address",
             "Payload=redacted", "payload=redacted", "content=redacted", "_len", "_count",
         ];
         let classified_sources = [
             ("connection address", include_str!("network/connection_handler.rs")),
+            ("connection request address", include_str!("network/connection_requests.rs")),
             ("downstream packet", include_str!("network/downstream.rs")),
             ("Java login identity", include_str!("network/java_login_handler.rs")),
             ("skin uploader identity", include_str!("skin/uploader/legacy.rs")),

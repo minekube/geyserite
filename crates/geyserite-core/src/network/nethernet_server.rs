@@ -145,8 +145,10 @@ pub(super) fn refuse_unsupported(config: &GeyserConfig) -> anyhow::Result<()> {
              certificate."
         );
     }
+    // RakNet can be behind them, signaling can't
+    let proxies_only = advanced.use_haproxy_protocol() && !config.bedrock.transport.raknet();
     for (setting, used) in [
-        ("advanced.bedrock.haproxy-protocol-whitelisted-ips", advanced.use_haproxy_protocol()),
+        ("advanced.bedrock.haproxy-protocol-whitelisted-ips", proxies_only),
         ("advanced.bedrock.signaling-trusted-proxies", !advanced.signaling_trusted_proxies.is_empty()),
         ("advanced.bedrock.webrtc-proxy-protocol-relays", !advanced.webrtc_proxy_protocol_relays.is_empty()),
         ("advanced.bedrock.prefer-signaling-proxy-address", advanced.prefer_signaling_proxy_address),
@@ -157,6 +159,9 @@ pub(super) fn refuse_unsupported(config: &GeyserConfig) -> anyhow::Result<()> {
                  players connect directly."
             );
         }
+    }
+    if std::env::var_os("GEYSER_ADDITIONAL_HEADERS").is_some() {
+        warn!("GEYSER_ADDITIONAL_HEADERS is ignored, as Geyserite does not support it yet.");
     }
     Ok(())
 }

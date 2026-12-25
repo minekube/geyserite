@@ -1,8 +1,4 @@
-//! Accepts Bedrock players.
-//!
-//! Ported from: org/geysermc/geyser/network/RaknetServer.java
-//! Ported from: org/geysermc/geyser/network/ConnectionRequests.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/RaknetServer.java
+//! Accepts Bedrock players. Starts and stops the listeners, as `GeyserImpl` does in Java.
 
 use std::future::Future;
 use std::net::{SocketAddr, UdpSocket};
@@ -12,15 +8,13 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::network::nethernet::NetherNetListener;
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
-use geyserite_api::EventBus;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 
 use super::connection_handler::init_session;
-use super::{bedrock_ping_handler, nethernet_server};
+use super::{connection_requests, nethernet_server, raknet_server};
 use crate::config::GeyserConfig;
-use crate::event::ConnectionRequestEvent;
 use crate::geyser::Geyser;
 use crate::text::GeyserLocale;
 
@@ -61,15 +55,13 @@ impl RunningServer {
         // RakNet takes the UDP side of the Bedrock port; NetherNet signaling its TCP side, and WebRTC
         // the UDP side too if RakNet is not running
         if config.bedrock.transport.raknet() {
-            match start_raknet(geyser, config, address).await {
+            match raknet_server::bind(geyser, config, address, server.connection_attempts.clone()).await {
                 Ok(mut listener) => {
                     server.ports.push(address);
                     let accepting = server.accepting(geyser);
                     server.tasks.push(tokio::spawn(async move {
                         accepting.run(&mut listener).await;
-                        if let Err(error) = listener.stop().await {
-                            warn!("Could not stop RakNet: {error}");
-                        }
+                        listener.close().await;
                     }));
                     log_started(&config.bedrock.address, address.port());
                 }
@@ -134,17 +126,30 @@ struct Accepting {
 /// A listener of either kind.
 trait Accept: Send {
     fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send;
+
+    /// Lets extensions refuse a client before it has a session.
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, client: SocketAddr) -> bool;
 }
 
 impl Accept for Listener {
     fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
         Listener::accept(self)
     }
+
+    fn admits(&self, _: &Geyser, _: &AtomicU32, _: SocketAddr) -> bool {
+        // RakNet asked before the handshake already
+        true
+    }
 }
 
 impl Accept for NetherNetListener {
     fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send {
         NetherNetListener::accept(self)
+    }
+
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, client: SocketAddr) -> bool {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        connection_requests::accept(geyser, client, None, None)
     }
 }
 
@@ -157,8 +162,7 @@ impl Accepting {
             };
             match accepted {
                 Ok(connection) => {
-                    self.attempts.fetch_add(1, Ordering::Relaxed);
-                    if may_connect(self.geyser, connection.address()) {
+                    if listener.admits(self.geyser, &self.attempts, connection.address()) {
                         init_session(self.geyser, connection).await;
                     } else {
                         connection.close().await;
@@ -173,31 +177,6 @@ impl Accepting {
             }
         }
     }
-}
-
-/// Lets extensions refuse a client before it has a session.
-fn may_connect(geyser: &Geyser, address: SocketAddr) -> bool {
-    let shown = geyser.privacy_policy().address(address);
-    let mut event = ConnectionRequestEvent::new(address, None);
-    geyser.event_bus().fire(&mut event);
-    if event.is_cancelled() {
-        debug!("Connection request from {shown} was cancelled using the API!");
-        return false;
-    }
-    debug!("{}", GeyserLocale::get_locale_string_log_args("geyser.network.attempt_connect", &[&shown.to_string()]));
-    true
-}
-
-async fn start_raknet(
-    geyser: &'static Geyser,
-    config: &GeyserConfig,
-    address: SocketAddr,
-) -> Result<Listener, ConnectionError> {
-    let bedrock = &config.advanced.bedrock;
-    let status = move |client| bedrock_ping_handler::on_query(geyser, client);
-    let mut listener = Listener::new_raknet(address, bedrock.mtu, bedrock.broadcast_port, status).await?;
-    listener.start().await?;
-    Ok(listener)
 }
 
 fn log_started(address: &str, port: u16) {
