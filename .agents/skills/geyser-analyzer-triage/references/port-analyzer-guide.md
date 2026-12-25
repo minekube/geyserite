@@ -47,7 +47,7 @@ all their dependencies are ported, `blocked` if not. For each of them:
 ```bash
 jq '.readyToPort | sort_by(-.priority) | .[] | [.javaFile, .priority]' output/dependencies.json
 jq '.notPorted' output/dependencies.json
-jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.inHistory | not)))' output/porting.json
+jq '.missingHeaders, .orphanFiles, (.unknownJavaRefs | map(select(.why == "unknown" or .why == "removed")))' output/porting.json
 ```
 
 ## Comments (`actionable.json`)

@@ -20,6 +20,7 @@ describe("findJavaFiles", () => {
       `${STANDALONE}/GeyserStandaloneBootstrap.java`,
       "common/src/main/java/org/geysermc/floodgate/util/DeviceOs.java",
       `${CORE}/GeyserImpl.java`,
+      "core/src/main/java-templates/org/geysermc/geyser/BuildData.java",
       `${CORE}/translator/protocol/java/JavaPingTranslator.java`,
     ];
     const others = [

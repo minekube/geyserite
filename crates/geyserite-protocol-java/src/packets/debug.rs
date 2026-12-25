@@ -2,7 +2,7 @@
 //!
 //! Ported from:
 //! - org/geysermc/mcprotocollib/protocol/data/game/debug/
-//! - org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundDebugSamplePacket.java
+//! - org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/debug/ClientboundDebugSamplePacket.java
 //! - org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/debug/
 //! - org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundDebugSubscriptionRequestPacket.java
 

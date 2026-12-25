@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { checkForPortedHeader, findOrphanFiles, findRustOnlyReason, findTestFiles } from "../src/analyzer/header-checker.js";
-import { extractPortedFromHeaders, JavaFiles } from "../ported-from-parser.js";
+import { extractPortedFromHeaders, JavaFiles, readJavaHistory } from "../ported-from-parser.js";
 
 const core = "/repo/crates/geyserite-core";
 const check = (content: string, file = "src/a.rs") => checkForPortedHeader(content, `${core}/${file}`, "/repo");
@@ -94,4 +94,9 @@ test("JavaFiles knows the files that are generated from templates", () => {
   expect(files.resolve("org/math/Vector3i.java")).toBe("org/math/Vector3i.java");
   expect(files.resolve("org/math/Vector3f.java")).toBeNull();
   expect(files.resolve("org/math/GenericMath.java")).toBe("org/math/GenericMath.java");
+});
+
+test("readJavaHistory takes the newest commit that touched a file", () => {
+  const log = ["D\ta/Old.java", "A\tb/Old.java", "", "M\ta/Old.java", "A\ta/Back.java", "D\ta/Back.java"].join("\n");
+  expect(readJavaHistory(log)).toEqual({ existing: ["b/Old.java", "a/Back.java"], removed: ["a/Old.java"] });
 });

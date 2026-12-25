@@ -3,7 +3,9 @@
 import { readdir, readFile, writeFile, mkdir } from "fs/promises";
 import { join, relative, resolve, extname, basename } from "path";
 import { generateStatsSVG, SVG_FILENAME, uploadToGist } from "./generate-svg.ts";
-import { extractPortedFromHeaders, buildJavaRefSet, JavaFiles, type UnknownJavaRef } from "./ported-from-parser.ts";
+import {
+  extractPortedFromHeaders, buildJavaRefSet, JavaFiles, readJavaHistory, type UnknownJavaRef, type UnknownJavaRefReason,
+} from "./ported-from-parser.ts";
 
 import { classifyComment, extractComments } from "./src/scanner/comment-scanner.js";
 import { findMacroCalls } from "./src/scanner/macro-scanner.js";
@@ -12,7 +14,7 @@ import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanne
 import { findJavaFiles } from "./src/analyzer/java-files.js";
 import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
-import { EXCLUDED_IMPORT_PATTERNS, NOT_PORTED } from "./src/config.js";
+import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
 import type {
   ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
 } from "./src/types.js";
@@ -521,22 +523,29 @@ async function readJavaReferences(sources: Map<string, string>, ignored: Set<str
       else missing.push({ file: relative(GEYSERITE_PATH, file), javaPath: ref });
     }
   }
-  const history = new JavaFiles(missing.length > 0 ? await listJavaHistory(upstream) : []);
-  return { ported, unknown: missing.map((it) => ({ ...it, inHistory: history.resolve(it.javaPath) !== null })) };
+  const { existing, removed } = missing.length > 0 ? await listJavaHistory(upstream) : { existing: [], removed: [] };
+  const [newer, deleted] = [new JavaFiles(existing), new JavaFiles(removed)];
+  const why = (javaPath: string): UnknownJavaRefReason => {
+    if (LIBRARIES_WITHOUT_SUBMODULE.some((it) => it.test(javaPath))) return "library";
+    if (newer.resolve(javaPath)) return "newer";
+    return deleted.resolve(javaPath) ? "removed" : "unknown";
+  };
+  return { ported, unknown: missing.map((it) => ({ ...it, why: why(it.javaPath) })) };
 }
 
-/** Every Java file that a fetched commit of the submodules has or had */
-async function listJavaHistory(upstream: string): Promise<string[]> {
+/** The Java files that the fetched commits of the submodules have, and those they once had */
+async function listJavaHistory(upstream: string): Promise<{ existing: string[]; removed: string[] }> {
   const repositories = await Array.fromAsync(new Bun.Glob("*/*/.git").scan({ cwd: upstream, dot: true, onlyFiles: false }));
   const logs = repositories.map(async (it) => {
     const cwd = join(upstream, it, "..");
-    return (await Bun.$`git log --all --format= --name-only -- '*.java'`.cwd(cwd).nothrow().quiet().text()).split("\n");
+    return (await Bun.$`git log --all --no-renames --format= --name-status -- '*.java'`.cwd(cwd).nothrow().quiet().text());
   });
-  return (await Promise.all(logs)).flat().filter(Boolean);
+  const histories = (await Promise.all(logs)).map(readJavaHistory);
+  return { existing: histories.flatMap((it) => it.existing), removed: histories.flatMap((it) => it.removed) };
 }
 
 function pathFromPackage(javaPath: string): string {
-  return javaPath.replace(/^.*src\/main\/java\//, "");
+  return javaPath.replace(/^.*src\/main\/java(?:-templates)?\//, "");
 }
 
 async function compareJavaFileCoverage(
@@ -1161,10 +1170,13 @@ function formatPortingReport(
   }
 
   const references = [
-    { title: "❓ HEADERS THAT NAME A JAVA FILE NO UPSTREAM HAS", items: unknownJavaRefs.filter((it) => !it.inHistory) },
-    { title: "🕓 HEADERS THAT NAME A JAVA FILE THE PIN DOESN'T HAVE", items: unknownJavaRefs.filter((it) => it.inHistory) },
+    { title: "❓ HEADERS THAT NAME A JAVA FILE NO UPSTREAM EVER HAD", why: "unknown" },
+    { title: "🗑️ HEADERS THAT NAME A JAVA FILE ITS UPSTREAM HAS REMOVED OR MOVED", why: "removed" },
+    { title: "🕓 HEADERS THAT NAME A JAVA FILE OF A NEWER VERSION THAN THE ONE CHECKED OUT", why: "newer" },
+    { title: "📚 HEADERS THAT NAME A JAVA FILE OF A LIBRARY WITHOUT SUBMODULE", why: "library" },
   ];
-  for (const { title, items } of references) {
+  for (const { title, why } of references) {
+    const items = unknownJavaRefs.filter((it) => it.why === why);
     if (items.length === 0) continue;
     lines.push("=".repeat(80));
     lines.push(`${title} (${items.length})`);
@@ -1512,7 +1524,8 @@ async function main() {
     javaFilesMissing: javaFileCoverage.filter((f) => !f.ported).length,
   };
 
-  const wrongRefs = references.unknown.filter((it) => !it.inHistory).length;
+  const refsBecause = (why: UnknownJavaRefReason) => references.unknown.filter((it) => it.why === why).length;
+  const wrongRefs = refsBecause("unknown");
 
   // Print summary
   console.log(`\n✅ Scanned ${stats.filesScanned} files`);
@@ -1529,7 +1542,10 @@ async function main() {
   console.log(`   🟢 Ready to port: ${readyToPort.length} files (all deps satisfied)`);
   console.log(`   🔴 Blocked: ${blockedFiles.length} files (waiting on deps)`);
   console.log(`   ⚪ Not ported for a known reason: ${notPorted.length} files`);
-  console.log(`   Headers that name a Java file no upstream has: ${wrongRefs}`);
+  console.log(`   Headers that name a Java file no upstream ever had: ${wrongRefs}`);
+  console.log(`   Headers that name one its upstream has removed: ${refsBecause("removed")}`);
+  console.log(`   Headers that name one of a newer version than the one checked out: ${refsBecause("newer")}`);
+  console.log(`   Headers that name one of a library without submodule: ${refsBecause("library")}`);
   console.log(`   Files that are never compiled: ${orphanFiles.length}`);
   console.log(`\n🔍 Stub functions: ${stubStats.total} (empty: ${stubStats.emptyBodies}, default returns: ${stubStats.defaultReturns}, panic/todo: ${stubStats.panicUnimplemented})\n`);
 
@@ -1694,7 +1710,7 @@ async function main() {
     }
     
     if (wrongRefs > 0) {
-      issues.push(`❌ ${wrongRefs} headers name a Java file that no upstream has`);
+      issues.push(`❌ ${wrongRefs} headers name a Java file that no upstream ever had`);
     }
 
     if (orphanFiles.length > 0) {
