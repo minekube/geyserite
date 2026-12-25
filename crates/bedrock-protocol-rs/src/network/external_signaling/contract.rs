@@ -29,6 +29,19 @@ pub(super) const CHALLENGE: &[&str] = &[
 pub(super) const REGISTRATION: &[&str] =
     &["protocol", "provider", "registrationId", "instanceId", "keyId", "leaseGeneration"];
 
+/// The largest number every implementation of the protocol can tell from the next one.
+pub(super) const MAX_WHOLE: u64 = (1 << 53) - 1;
+
+/// Whether this is the hexadecimal name of a run of the host, or of a join.
+pub(super) fn is_id(text: &str) -> bool {
+    text.len() == 32 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Whether a provider may call a host that.
+pub(super) fn is_instance_id(text: &str) -> bool {
+    (1..=128).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+}
+
 /// Checks that a document has these fields and speaks this protocol.
 pub(super) fn require(document: &Value, fields: &[&str]) -> Result<(), String> {
     if let Some(field) = fields.iter().find(|field| document[**field].is_null()) {
@@ -53,6 +66,7 @@ pub(super) fn whole(document: &Value, field: &str) -> Result<u64, String> {
     value
         .as_u64()
         .or_else(|| value.as_f64().filter(|n| n.fract() == 0.0 && (0.0..9e15).contains(n)).map(|n| n as u64))
+        .filter(|number| *number <= MAX_WHOLE)
         .ok_or_else(|| format!("Invalid provider field: {field}"))
 }
 

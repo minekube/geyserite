@@ -157,6 +157,11 @@ pub(super) struct Admission {
 }
 
 impl Admission {
+    /// The key the token was sealed with.
+    pub fn key_id(&self) -> &str {
+        &self.key.id
+    }
+
     /// Whether a login is signed by the player the token was issued to.
     pub fn is_for(&self, login_key: &IdentityPublicKey) -> bool {
         self.key.identity_binding(&self.audience, login_key) == self.claims.identity_binding
@@ -216,6 +221,11 @@ impl AdmissionKeys {
     /// Whether a key is in use, and stays so until a time.
     pub fn holds(&self, id: &str, now: u64, until: u64) -> bool {
         self.installed().iter().any(|key| key.id == id && key.retire_after > now && key.retire_after >= until)
+    }
+
+    /// Whether the key of a token is still in use.
+    pub fn uses(&self, admission: &Admission, now: u64) -> bool {
+        self.installed().iter().any(|key| *key == admission.key && key.retire_after > now)
     }
 
     /// Opens the token a client named as this side of the connection. `None` for everything that is

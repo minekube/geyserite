@@ -112,6 +112,11 @@ impl UdpMux {
         self.port
     }
 
+    /// Whether only clients on this machine can reach the port.
+    pub fn is_loopback(&self) -> bool {
+        self.bound.is_some_and(|bound| bound.is_loopback())
+    }
+
     /// Whether every client comes through a PROXY protocol relay.
     pub fn is_relayed(&self) -> bool {
         !self.relays.is_empty()
@@ -300,6 +305,11 @@ impl UdpMux {
             checked: HashSet::new(),
         };
         (route, receiver)
+    }
+
+    /// Whether this side of a connection is called that already.
+    pub fn is_registered(&self, ufrag: &str) -> bool {
+        self.routes().peers.contains_key(ufrag)
     }
 
     /// Hands a datagram to a connection that was not registered when it arrived.

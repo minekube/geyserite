@@ -19,10 +19,11 @@ use serde_json::{json, Value};
 use str0m::config::Fingerprint;
 use str0m::ice::StunMessage;
 use str0m::IceCreds;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore};
 use tracing::{debug, warn};
 
 use super::admission::{audience, Admission, AdmissionKeys};
+use super::diagnostics::Diagnostics;
 use super::host_identity::HostIdentity;
 use super::unix_millis;
 use crate::network::nethernet::{
@@ -35,6 +36,8 @@ use crate::network::Connection;
 const MAX_SESSIONS: usize = 1024;
 /// Tokens remembered so that nobody uses one twice.
 const MAX_CLAIMS: usize = 8192;
+/// Players this host helps to connect at once.
+const MAX_ASSISTED: usize = 32;
 /// Reports waiting to be fetched.
 const MAX_EVENTS: usize = 256;
 /// How long a player has from the first packet until both data channels are open.
@@ -56,7 +59,7 @@ pub(super) struct Event {
 impl Event {
     pub const FAILED: &'static str = "ticket.failed";
     pub const OPEN: &'static str = "ticket.data_channels_open";
-    const SEEN: &'static str = "ticket.ice_seen";
+    pub const SEEN: &'static str = "ticket.ice_seen";
 
     pub fn to_json(&self) -> Value {
         let mut event = json!({
@@ -89,6 +92,9 @@ pub(super) struct Host {
     /// Tells this start of the host from every other one.
     pub incarnation: String,
     pub keys: AdmissionKeys,
+    /// One permit for each player this host may help at once.
+    pub assisted: Arc<Semaphore>,
+    pub diagnostics: Diagnostics,
     accepted: mpsc::Sender<Connection>,
     admitted: Mutex<Admitted>,
     events: Mutex<VecDeque<Event>>,
@@ -104,6 +110,8 @@ impl Host {
             identity,
             keys: AdmissionKeys::new(audience(&incarnation)),
             incarnation,
+            assisted: Arc::new(Semaphore::new(MAX_ASSISTED)),
+            diagnostics: Diagnostics::default(),
             accepted,
             admitted: Mutex::default(),
             events: Mutex::default(),
@@ -134,7 +142,7 @@ impl Host {
         events.drain(..taken).collect()
     }
 
-    fn report(&self, ticket: &Arc<str>, stage: &'static str, reason: &'static str, remote: Option<SocketAddr>) {
+    pub fn report(&self, ticket: &Arc<str>, stage: &'static str, reason: &'static str, remote: Option<SocketAddr>) {
         let mut events = self.events.lock().unwrap_or_else(PoisonError::into_inner);
         if events.len() < MAX_EVENTS {
             events.push_back(Event { ticket: ticket.clone(), stage, reason, occurred_at: unix_millis(), remote });
@@ -143,6 +151,10 @@ impl Host {
 
     fn admitted(&self) -> MutexGuard<'_, Admitted> {
         self.admitted.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn has_room(&self) -> bool {
+        self.admitted().sessions.len() < MAX_SESSIONS
     }
 
     /// Looks at the first packet of a connection. Only a real token from its owner has any effect.
@@ -157,12 +169,17 @@ impl Host {
         let Some(admission) = self.keys.open(local, remote, now) else {
             return;
         };
-        if !check.verify(admission.local_password.as_bytes(), hmac_sha1) || admission.claims.is_diagnostic() {
+        if !check.verify(admission.local_password.as_bytes(), hmac_sha1) {
             return;
         }
         let ticket = admission.id.clone();
-        if let Err(reason) = self.let_in(admission, first, now) {
-            debug!("Refused a player of the external signaling provider ({ticket}): {reason}");
+        let (who, taken) = if admission.claims.is_diagnostic() {
+            ("check", self.check(admission, first))
+        } else {
+            ("player", self.let_in(admission, first, now))
+        };
+        if let Err(reason) = taken {
+            debug!("Refused a {who} of the external signaling provider ({ticket}): {reason}");
         }
     }
 

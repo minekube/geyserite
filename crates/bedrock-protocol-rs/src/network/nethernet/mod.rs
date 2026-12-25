@@ -42,7 +42,7 @@ pub(super) use mux::{local_side, Datagram, UdpMux};
 pub(super) use names::check;
 pub(super) use names::hmac_sha1;
 pub(super) use peer::{Joining, NetherNetChannel, Peer, Ticket};
-pub(super) use sdp::{endpoint_of, expanded, Offer};
+pub(super) use sdp::{answer_from, endpoint_of, expanded, Offer};
 pub(super) use stun::discover;
 pub(super) use transport::{answering, Link, Parties, Wire};
 

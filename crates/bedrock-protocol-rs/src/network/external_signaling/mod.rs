@@ -6,9 +6,13 @@
 //! player into the ICE credentials, so the player's first packet is all that arrives here.
 
 mod admission;
+mod announcer;
+mod assisted;
 mod connectivity;
 mod contract;
+mod control;
 mod crypto;
+mod diagnostics;
 mod endpoints;
 mod host;
 mod host_identity;

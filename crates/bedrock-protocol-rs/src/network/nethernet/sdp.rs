@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::fmt::Write;
 use std::net::{IpAddr, SocketAddr};
 
+use str0m::IceCreds;
 use tracing::{debug, warn};
 
 use super::endpoint::{parse_ip, scope, Scope};
@@ -154,6 +155,24 @@ impl Answer<'_> {
         sdp.push_str("a=end-of-candidates\r\n");
         sdp
     }
+}
+
+/// The answer of a host that chose its certificate and names before, with the one way to reach it.
+pub(in crate::network) fn answer_from(side: &IceCreds, certificate: &str, endpoint: SocketAddr, kind: &str) -> String {
+    let (_, digest) = fingerprint(certificate).expect("this host's own certificate");
+    let gathered = Answer {
+        session_id: rand::random(),
+        fingerprint: &digest,
+        mid: "0",
+        dtls_active: true,
+        ice_ufrag: &side.ufrag,
+        ice_pwd: &side.pass,
+        hosts: &[],
+    };
+    let own = format!("a=candidate:1 1 UDP 2130706431 {} {} typ {kind}", expanded(endpoint.ip()), endpoint.port());
+    let gathered = gathered.write();
+    let before = gathered.strip_suffix("a=end-of-candidates\r\n").expect("every answer ends that way");
+    format!("{before}{own}\r\na=end-of-candidates\r\n")
 }
 
 /// The first is what libjuice gives a single IPv4 host, each further one takes the next lower

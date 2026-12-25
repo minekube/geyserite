@@ -505,6 +505,21 @@ async fn a_client_that_went_silent_is_gone_after_a_while() {
     drop(players);
 }
 
+/// A STUN server that sees everyone at one address.
+pub(in crate::network) async fn stun_server(mapped: SocketAddr) -> SocketAddr {
+    let stun = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let address = stun.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut buffer = [0; 512];
+        loop {
+            let (_, from) = stun.recv_from(&mut buffer).await.unwrap();
+            let transaction = buffer[8..20].try_into().unwrap();
+            stun.send_to(&super::stun::message::response(&transaction, mapped), from).await.unwrap();
+        }
+    });
+    address
+}
+
 #[tokio::test]
 async fn answers_carry_what_a_stun_server_sees() {
     let stun = UdpSocket::bind("127.0.0.1:0").await.unwrap();

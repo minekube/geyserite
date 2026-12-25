@@ -104,6 +104,12 @@ pub(in crate::network) struct HostPort {
     port: u16,
 }
 
+impl From<SocketAddr> for HostPort {
+    fn from(endpoint: SocketAddr) -> Self {
+        Self { host: endpoint.ip().to_string(), port: endpoint.port() }
+    }
+}
+
 impl HostPort {
     /// Reads `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, and nothing else.
     pub fn parse(value: &str, default_port: u16) -> Option<Self> {
