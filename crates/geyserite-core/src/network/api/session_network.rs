@@ -106,7 +106,12 @@ impl GeyserSession {
     /// Sends a packet to the client that is written already. Returns whether it was queued.
     pub(crate) fn send_raw_packet(&self, packet_id: u32, data: &[u8]) -> bool {
         let packet = PacketData { id: packet_id as i32, data: Bytes::copy_from_slice(data) };
-        self.send_packet_bytes(bedrock_packet_bytes(&packet), UpstreamSession::send).inspect_err(log_failure).unwrap_or(false)
+        self.send_written_packet(bedrock_packet_bytes(&packet))
+    }
+
+    /// The same for a packet that has its id in front, such as one that many players get
+    pub(crate) fn send_written_packet(&self, packet: Bytes) -> bool {
+        self.send_packet_bytes(packet, UpstreamSession::send).inspect_err(log_failure).unwrap_or(false)
     }
 
     fn send_packet_bytes(&self, packet: Bytes, send: fn(&UpstreamSession, Bytes) -> bool) -> Result<bool, NetworkApiError> {

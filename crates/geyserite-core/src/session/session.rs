@@ -2204,39 +2204,26 @@ impl GeyserSession {
     /// Ported from: org/geysermc/geyser/session/GeyserSession.java (sendStartGameResponsePackets)
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
-        use crate::registry::populator::get_bedrock_item_definitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
-            CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
         static ENTITY_IDENTIFIERS: &[u8] =
             include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
 
-        // ItemComponentPacket - all item definitions
-        // For v776+, item definitions must be sent via ItemComponentPacket
+        // All items of this session's version, as the runtime IDs move between Bedrock releases. With the
+        // items of another one, every ID that the server sends later would name a different item. Shields
+        // would even break the packets, as they are 8 bytes longer than any other item.
         // Ported from: GeyserSession.connect() - componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values())
-        // Must be this session's negotiated palette: runtime IDs move between Bedrock releases,
-        // so announcing a different palette's table than the one behind `item_mappings()` makes
-        // every ID the server later sends name a different item on the client - including
-        // colliding with minecraft:shield, whose item format is 8 bytes longer than any other's.
-        let bedrock_items = get_bedrock_item_definitions(self.protocol_version());
-        let mut item_definitions: Vec<ItemDefinition> = bedrock_items
-            .iter()
-            .map(|state| ItemDefinition {
-                identifier: state.name.clone(),
-                runtime_id: state.id as i16,
-                component_based: state.component_based,
-                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
-                component_data: state.components.clone(),
-            })
-            .collect();
-        item_definitions.extend(self.item_mappings().custom_item_definitions(self.protocol_version()));
-        let block_items = self.item_mappings().custom_block_items().items.values();
-        item_definitions.extend(block_items.map(|item| item.definition.clone()));
-        self.send_packet(&ItemComponentPacket { items: item_definitions });
+        let (protocol, codec) = {
+            let upstream = self.upstream.read();
+            (upstream.protocol_version(), upstream.codec_version())
+        };
+        let items = self.item_mappings().packets(protocol, codec);
+        if let Some(definitions) = items.definitions {
+            self.send_written_packet(definitions);
+        }
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -2260,20 +2247,10 @@ impl GeyserSession {
 
         self.define_camera_presets();
 
-        // CreativeContentPacket - creative inventory items
-        //
-        // Populated from `resources/bedrock/creative_items.*.json`, parsed at startup by
-        // `registry::populator::item::ItemMappingsBuilder::load_creative_items` into
-        // `session.item_mappings().creative_item_groups()` / `.creative_items()`.
-        //
-        // Java reference: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
-        // (itemMappings.getCreativeItems() / getCreativeItemGroups()).
-        let mappings = self.item_mappings();
-        let creative_content = CreativeContentPacket::with_groups(
-            mappings.creative_item_groups().to_vec(),
-            mappings.creative_items().to_vec(),
-        );
-        self.send_packet(&creative_content);
+        // Ported from: GeyserSession.connect() - itemMappings.getCreativeItems() and getCreativeItemGroups()
+        if let Some(creative_content) = items.creative_content {
+            self.send_written_packet(creative_content);
+        }
     }
 
     /// Send Java client settings to the server
@@ -4809,6 +4786,55 @@ mod connect_tests {
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    /// The packets with the items are only made for the first player of a version. They have to be the
+    /// same as if they were made for each of them.
+    #[tokio::test]
+    async fn players_of_a_version_share_the_packets_with_its_items() {
+        use bedrock_protocol_rs::packet::{CreativeContentPacket, ItemComponentPacket, VersionedPacket};
+        use bedrock_protocol_rs::types::VarIntWrite;
+
+        fn written<P: VersionedPacket>(packet: P, codec: i32) -> bytes::Bytes {
+            let mut bytes = bytes::BytesMut::new();
+            bytes.write_unsigned_var_int(P::packet_id());
+            packet.serialize(&mut bytes, codec).unwrap();
+            bytes.freeze()
+        }
+        async fn join(protocol: i32, game: &str) -> (GeyserSession, [bytes::Bytes; 2]) {
+            let session = GeyserSession::for_test().await;
+            session.upstream().write().set_protocol_version(protocol);
+            session.upstream().write().update_codec(game);
+            session.connect();
+            let sent = session.sent_packets.lock().clone();
+            let item_packets = [ItemComponentPacket::packet_id(), CreativeContentPacket::packet_id()].map(|id| {
+                let mut start = bytes::BytesMut::new();
+                start.write_unsigned_var_int(id);
+                let mut found = sent.iter().filter(|packet| packet.starts_with(&start));
+                let packet = found.next().unwrap().clone();
+                assert!(found.next().is_none());
+                packet
+            });
+            (session, item_packets)
+        }
+
+        crate::registry::Registries::load();
+        let versions = crate::network::SUPPORTED_PROTOCOLS.iter().map(|version| (version.protocol, ""));
+        for (protocol, game) in versions.chain([(2168, "1.26.40")]) {
+            let (session, first) = join(protocol, game).await;
+            let (_, second) = join(protocol, game).await;
+            let codec = session.upstream().read().codec_version();
+            let mappings = session.item_mappings();
+            let items = mappings.item_definitions(protocol).collect();
+            let (groups, contents) = (mappings.creative_item_groups().to_vec(), mappings.creative_items().to_vec());
+            let expected = [
+                written(ItemComponentPacket { items }, codec),
+                written(CreativeContentPacket::with_groups(groups, contents), codec),
+            ];
+            assert!(first == expected, "{protocol} {game}");
+            let places = |packets: &[bytes::Bytes; 2]| packets.each_ref().map(|packet| packet.as_ptr());
+            assert_eq!(places(&first), places(&second), "{protocol} {game}");
         }
     }
 
