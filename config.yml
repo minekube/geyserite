@@ -18,8 +18,32 @@ bedrock:
   address: 0.0.0.0:19132
 
   # The port that will Geyser will listen on for incoming Bedrock connections.
-  # Since Minecraft: Bedrock Edition uses UDP, this port must allow UDP traffic.
+  # Built-in signaling uses this port over TCP (and UDP if "webrtc-port" is not set), and RakNet uses it over UDP.
   port: 19132
+
+  # The UDP port used for NetherNet connections. When set to 0, Geyser uses the port set above.
+  # Players connect to it directly, so forward it when behind a router.
+  webrtc-port: 0
+
+  # How Bedrock players can connect. Changes require a restart.
+  # "nethernet": the new connection method for Bedrock Edition. It needs signaling, see "signaling" below.
+  # "both": accepts NetherNet and RakNet. Each needs its own UDP port, see "port" and "webrtc-port".
+  transport: nethernet
+
+  # Signaling is how Bedrock players find this server to set up a NetherNet WebRTC connection to it.
+  signaling:
+    # "builtin": Geyserite runs its own signaling server on the Bedrock port, over TCP. The external
+    # signaling service ("nxs" and "hybrid" in Geyser) is not supported yet.
+    mode: builtin
+
+    # The addresses sent to connecting players for the NetherNet WebRTC connection,
+    # e.g. play.example.com, 198.51.100.1 or [2001:db8::1]:19133. If no port is given, the NetherNet UDP port is used.
+    # You can list an address this machine does not have, such as your public IP, if your router forwards that port
+    # to this machine. Leave empty to use this machine's own addresses, plus the address the player typed in.
+    advertise-addresses: []
+
+    # Finding the public address through STUN is not supported yet. List it above instead.
+    stun-discovery: false
 
 # Network settings for the Java server connection
 java:

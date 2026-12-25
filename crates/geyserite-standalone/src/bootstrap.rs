@@ -63,7 +63,7 @@ impl GeyserBootstrap for StandaloneBootstrap {
                 return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
             }
         }
-        Geyser::init(self.config.clone(), floodgate_cipher);
+        Geyser::init(self.config.clone(), floodgate_cipher).set_config_folder(self.config_folder());
 
         // Java always loads the en_us Minecraft locale after its asset cache is ready, even when
         // the configured default locale differs. It is the translation fallback for every player.

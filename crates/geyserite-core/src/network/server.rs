@@ -4,14 +4,17 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/netty/GeyserServer.java
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::network::{Connection, Listener};
+use bedrock_protocol_rs::network::nethernet::NetherNetListener;
+use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use parking_lot::RwLock;
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
+use super::nethernet_server;
 use super::protocol::{DEFAULT_BEDROCK_PROTOCOL, DEFAULT_BEDROCK_VERSION};
 use crate::config::GeyserConfig;
 use crate::privacy::PrivacyPolicy;
@@ -23,10 +26,17 @@ pub const SERVER_NAME: &str = "Geyserite";
 /// Bedrock server that listens for and handles incoming connections
 ///
 /// Based on Java Geyser's GeyserServer class which uses Netty + CloudburstMC Protocol.
-/// This Rust implementation uses bedrock-protocol-rs with rak-rs for RakNet.
+/// This Rust implementation uses bedrock-protocol-rs, with rak-rs for RakNet and str0m for NetherNet.
+/// NetherNet always runs once bound, RakNet only with the "both" transport.
 pub struct GeyserServer {
-    /// The underlying Bedrock listener
+    /// The RakNet listener
     listener: Option<Listener>,
+
+    /// The NetherNet listener, which also answers signaling
+    nethernet: Option<NetherNetListener>,
+
+    /// Where the config lives, and the identity of this server next to it
+    config_folder: PathBuf,
 
     /// Socket address the server is bound to
     address: SocketAddr,
@@ -88,6 +98,8 @@ impl GeyserServer {
 
         Self {
             listener: None,
+            nethernet: None,
+            config_folder: PathBuf::new(),
             address,
             config,
             connection_attempts: AtomicU32::new(0),
@@ -99,11 +111,25 @@ impl GeyserServer {
         }
     }
 
+    /// Keeps the state that outlives a restart in this folder instead of the working directory.
+    pub fn with_config_folder(mut self, config_folder: PathBuf) -> Self {
+        self.config_folder = config_folder;
+        self
+    }
+
     /// Bind the server to its configured address
     ///
-    /// Based on GeyserServer.bind() in Java
+    /// Based on GeyserImpl.startInstance() in Java: RakNet takes the UDP side of the Bedrock port,
+    /// NetherNet signaling its TCP side, and WebRTC the UDP side too if RakNet is not running.
     pub async fn bind(&mut self) -> anyhow::Result<()> {
         info!("Starting Bedrock server on {}", self.address);
+
+        let nethernet =
+            nethernet_server::bind(self.config.clone(), &self.config_folder, self.privacy_policy.clone()).await?;
+        self.nethernet = Some(nethernet);
+        if !self.config.bedrock.transport.raknet() {
+            return Ok(());
+        }
 
         let listener = Listener::new_raknet(
             self.config.bedrock.motd1.clone(),
@@ -127,12 +153,12 @@ impl GeyserServer {
     /// This spawns a task that accepts connections and creates sessions.
     /// Based on the accept loop in GeyserServerInitializer.initSession()
     pub async fn start(&mut self, connection_tx: mpsc::Sender<Connection>) -> anyhow::Result<()> {
-        let listener = self
-            .listener
-            .as_mut()
-            .ok_or_else(|| anyhow::anyhow!("Server not bound"))?;
-
-        listener.start().await?;
+        if self.nethernet.is_none() {
+            anyhow::bail!("Server not bound");
+        }
+        if let Some(listener) = self.listener.as_mut() {
+            listener.start().await?;
+        }
         self.connection_tx = Some(connection_tx);
         *self.running.write() = true;
 
@@ -162,16 +188,13 @@ impl GeyserServer {
                 break;
             }
 
-            // Get the listener, breaking if not available
-            let listener = match self.listener.as_mut() {
-                Some(l) => l,
-                None => {
-                    error!("Listener not available");
-                    break;
-                }
+            // Both only wait on a channel, so nothing is lost when the other one is first
+            let accepted = tokio::select! {
+                accepted = accept_raknet(&mut self.listener) => accepted,
+                accepted = accept_nethernet(&mut self.nethernet) => accepted,
             };
 
-            match listener.accept().await {
+            match accepted {
                 Ok(connection) => {
                     self.connection_attempts.fetch_add(1, Ordering::Relaxed);
                     let addr = connection.address();
@@ -283,6 +306,9 @@ impl GeyserServer {
         info!("Shutting down Bedrock server");
         *self.running.write() = false;
 
+        if let Some(nethernet) = self.nethernet.as_mut() {
+            nethernet.stop();
+        }
         if let Some(listener) = self.listener.as_mut() {
             if let Err(e) = listener.stop().await {
                 error!("Error stopping listener: {:?}", e);
@@ -305,5 +331,27 @@ impl GeyserServer {
     /// Check if the server is running
     pub fn is_running(&self) -> bool {
         *self.running.read()
+    }
+}
+
+/// The next RakNet client. Never returns if RakNet is off.
+async fn accept_raknet(listener: &mut Option<Listener>) -> Result<Connection, ConnectionError> {
+    match listener {
+        Some(listener) => listener.accept().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The next NetherNet client. Reports once that the listener is gone, and never returns after that.
+async fn accept_nethernet(listener: &mut Option<NetherNetListener>) -> Result<Connection, ConnectionError> {
+    match listener {
+        Some(running) => {
+            let accepted = running.accept().await;
+            if accepted.is_err() {
+                *listener = None;
+            }
+            accepted
+        }
+        None => std::future::pending().await,
     }
 }

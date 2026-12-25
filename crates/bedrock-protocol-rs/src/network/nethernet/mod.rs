@@ -1,0 +1,40 @@
+//! NetherNet, the transport of Bedrock 26.60 and later: WebRTC data channels, set up over HTTP.
+//!
+//! A client pings and joins over HTTP on the Bedrock TCP port ([`signaling`]). Every joined client
+//! then talks to one shared UDP port ([`mux`]), where a task of its own runs its connection
+//! ([`peer`]). Messages carry the same batches as RakNet, without the 0xFE frame ID and without
+//! Bedrock encryption, since DTLS encrypts them already.
+//!
+//! Ported from: org/cloudburstmc/netty/channel/nethernet/NetherNetConstants.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/NetherNetConstants.java
+
+mod endpoint;
+mod framing;
+mod identity;
+mod listener;
+mod mux;
+mod peer;
+mod sdp;
+mod signaling;
+mod status;
+
+pub use identity::{AnyToken, Claims, IdentityPublicKey, OperatorIdentity, TokenTrust};
+pub use listener::{NetherNetConfig, NetherNetListener};
+pub use peer::{DisconnectReason, JoinFailure};
+pub use status::ServerStatus;
+
+pub(super) use peer::NetherNetChannel;
+
+const RELIABLE_CHANNEL_LABEL: &str = "ReliableDataChannel";
+const UNRELIABLE_CHANNEL_LABEL: &str = "UnreliableDataChannel";
+
+/// The largest SCTP message sent, which retail clients take at most, less the countdown byte.
+const MAX_SEGMENT_PAYLOAD: usize = 10_000 - 1;
+/// What the countdown byte can number.
+const MAX_SEGMENTS: usize = 256;
+/// The largest SCTP message this side takes, announced in the answer.
+const MAX_ADVERTISED_MESSAGE_SIZE: usize = 262_144;
+/// The largest message put together from segments.
+const MAX_RECEIVED_MESSAGE_SIZE: usize = 8 * 1024 * 1024;
+/// How much may wait to be sent to one client before its connection is given up.
+const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;

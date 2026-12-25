@@ -4,7 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/network
 //!
 //! This module contains:
-//! - `server`: GeyserServer - the Bedrock listener that accepts connections
+//! - `server`: GeyserServer - accepts Bedrock connections over NetherNet, and RakNet if configured
+//! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
+//! - `bedrock_ping_handler`: what a client sees of this server before it joins
 //! - `upstream`: UpstreamSession - wrapper around Bedrock client connections
 //! - `downstream`: DownstreamSession - wrapper around Java server connections
 //! - `protocol`: Protocol version handling and constants
@@ -16,12 +18,14 @@
 //! - `bedrock_listener`: BedrockListener - listener configuration trait
 
 pub mod bedrock_listener;
+mod bedrock_ping_handler;
 pub mod connection_handler;
 pub mod downstream;
 pub mod handler;
 pub mod java_config_handler;
 pub mod java_handler;
 pub mod java_login_handler;
+mod nethernet_server;
 pub mod netty;
 pub mod protocol;
 pub mod remote_server;

@@ -612,14 +612,14 @@ mod tests {
         assert_eq!(name, "stat.custom.9999");
         assert_eq!(format, StatisticFormat::Integer);
 
-        // Unknown block stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 99999);
-        assert_eq!(name, "block.id.99999");
+        // Unknown block stat. Other tests may load the registry, so the ID is one it never has
+        let (name, format) = get_stat_name_and_format(StatisticCategory::BreakBlock, 9_999_999);
+        assert_eq!(name, "block.id.9999999");
         assert_eq!(format, StatisticFormat::Integer);
 
         // Unknown item stat
-        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 99999);
-        assert_eq!(name, "item.id.99999");
+        let (name, format) = get_stat_name_and_format(StatisticCategory::CraftItem, 9_999_999);
+        assert_eq!(name, "item.id.9999999");
         assert_eq!(format, StatisticFormat::Integer);
 
         // Entity stat - uses ENTITY_DEFINITIONS which is always populated.
@@ -672,11 +672,11 @@ mod tests {
         // too, but dirt is block 9 and state 10
         assert_eq!(get_block_name(9), Some("block.minecraft.dirt".to_string()));
         assert_eq!(get_block_name(-1), None);
-        assert_eq!(get_block_name(99999), None);
+        assert_eq!(get_block_name(9_999_999), None);
     }
 
     #[test]
     fn test_get_item_name_fallback() {
-        assert_eq!(get_item_name(99999), None);
+        assert_eq!(get_item_name(9_999_999), None);
     }
 }

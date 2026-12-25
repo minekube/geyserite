@@ -6363,6 +6363,18 @@ impl GeyserSession {
         Ok(())
     }
 
+    /// Whether the login still has to agree on a key for the Bedrock encryption. NetherNet does
+    /// not, because DTLS already encrypts the data channel.
+    pub fn uses_bedrock_encryption(&self) -> bool {
+        self.upstream.read().connection().uses_bedrock_encryption()
+    }
+
+    /// Checks that the login with this key comes from whoever opened the transport, or says why
+    /// not. A transport without identities of its own accepts every login.
+    pub fn verify_transport_identity(&self, identity_public_key: &str) -> Result<(), &'static str> {
+        self.upstream.read().connection().verify_transport_identity(identity_public_key)
+    }
+
     /// Send a filter text response to the Bedrock client
     ///
     /// Based on Java's Geyser filter text handling.

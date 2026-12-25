@@ -802,6 +802,21 @@ impl PacketHandler {
             return PacketResult::Disconnect;
         }
 
+        // The login has to come from whoever opened the transport, or a client could join as a
+        // player whose login it got hold of. Always holds for RakNet, which knows no identities.
+        if let Err(reason) = self.session.verify_transport_identity(identity_key) {
+            info!(
+                "Refused a login from {}, {reason}",
+                Geyser::instance().privacy_policy().address(self.session.address())
+            );
+            self.session
+                .close(&crate::text::GeyserLocale::get_locale_string_log(
+                    "geyser.network.remote.invalid_xbox_account",
+                ))
+                .await;
+            return PacketResult::Disconnect;
+        }
+
         // Parse client data (device info, skin) only after its signature has been checked.
         let client_data = match parse_client_data(&auth_chain.client_data_jwt) {
             Ok(data) => data,
@@ -863,22 +878,26 @@ impl PacketHandler {
         self.session.set_auth_chain_data(auth_chain.clone());
         self.session.set_client_data(client_data.clone());
 
-        // This packet is the final plaintext batch. Only after it has been written can the
-        // stateful AES-CTR transport be enabled; all subsequent client/server batches encrypt.
-        let handshake = match create_encryption_handshake(identity_key) {
-            Ok(handshake) => handshake,
-            Err(error) => {
-                warn!("Unable to create Bedrock encryption handshake: {error}");
-                self.session
-                    .close("Authentication error: encryption handshake")
-                    .await;
+        // Without it the login is finished right away: NetherNet encrypts everything itself and has
+        // just been bound to the key of this login.
+        if self.session.uses_bedrock_encryption() {
+            // This packet is the final plaintext batch. Only after it has been written can the
+            // stateful AES-CTR transport be enabled; all subsequent client/server batches encrypt.
+            let handshake = match create_encryption_handshake(identity_key) {
+                Ok(handshake) => handshake,
+                Err(error) => {
+                    warn!("Unable to create Bedrock encryption handshake: {error}");
+                    self.session
+                        .close("Authentication error: encryption handshake")
+                        .await;
+                    return PacketResult::Disconnect;
+                }
+            };
+            if let Err(error) = self.session.send_handshake_and_enable_encryption(
+                &ServerToClientHandshakePacket::new(handshake.jwt), handshake.encryption_key).await {
+                warn!("Failed to send Bedrock encryption handshake: {error}");
                 return PacketResult::Disconnect;
             }
-        };
-        if let Err(error) = self.session.send_handshake_and_enable_encryption(
-            &ServerToClientHandshakePacket::new(handshake.jwt), handshake.encryption_key).await {
-            warn!("Failed to send Bedrock encryption handshake: {error}");
-            return PacketResult::Disconnect;
         }
 
         // Process player skin via SkinManager

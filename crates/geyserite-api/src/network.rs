@@ -26,11 +26,85 @@ impl AuthType {
     }
 }
 
+/// How Bedrock players can connect.
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (BedrockConfig.Transport)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Transport {
+    /// WebRTC data channels, which Bedrock Edition uses since 26.60
+    #[default]
+    NetherNet,
+    /// NetherNet, and RakNet for older clients. Each needs its own UDP port
+    Both,
+}
+
+impl Transport {
+    /// Whether RakNet clients are accepted.
+    pub fn raknet(self) -> bool {
+        self == Self::Both
+    }
+}
+
+/// How Bedrock players find this server when using NetherNet.
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (SignalingConfig.Mode)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SignalingMode {
+    /// This server answers players itself, on the Bedrock port over TCP
+    #[default]
+    Builtin,
+    /// An external signaling service. Not supported yet
+    Nxs,
+    /// Both of them. Not supported yet
+    Hybrid,
+}
+
+/// Signaling is how Bedrock players find this server to set up a NetherNet connection to it.
+///
+/// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (SignalingConfig)
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct SignalingConfig {
+    pub mode: SignalingMode,
+    /// The addresses sent to connecting players for the NetherNet connection, such as
+    /// `play.example.com`, `198.51.100.1` or `[2001:db8::1]:19133`. Without a port, the NetherNet
+    /// UDP port is used. When empty, this machine's own addresses are sent, plus the address the
+    /// player typed in.
+    pub advertise_addresses: Vec<String>,
+    /// Asks public STUN servers for this machine's address. Not supported yet, therefore off by
+    /// default, unlike in Java
+    pub stun_discovery: bool,
+    pub builtin: BuiltinSignalingConfig,
+}
+
+/// Settings for built-in signaling.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BuiltinSignalingConfig {
+    pub https: SignalingHttpsConfig,
+}
+
+/// Settings for serving built-in signaling over HTTPS. Not supported yet.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SignalingHttpsConfig {
+    pub certificate: String,
+}
+
 /// Configuration for the Bedrock listener
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct BedrockListener {
-    /// Address to bind to
+    /// Address to bind to. Built-in signaling uses its port over TCP, and over UDP it belongs to
+    /// RakNet if that is on, else to NetherNet
     pub address: SocketAddr,
+    /// The UDP port of NetherNet connections, 0 for the port in `address`
+    #[serde(rename = "webrtc-port")]
+    pub webrtc_port: u16,
+    pub transport: Transport,
+    pub signaling: SignalingConfig,
     /// MOTD to display
     pub motd1: String,
     pub motd2: String,
@@ -52,6 +126,9 @@ impl Default for BedrockListener {
     fn default() -> Self {
         Self {
             address: "0.0.0.0:19132".parse().unwrap(),
+            webrtc_port: 0,
+            transport: Transport::default(),
+            signaling: SignalingConfig::default(),
             motd1: "Geyserite".to_string(),
             motd2: "".to_string(),
             server_name: "Geyserite".to_string(),

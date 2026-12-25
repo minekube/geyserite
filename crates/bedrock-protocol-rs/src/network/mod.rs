@@ -1,11 +1,12 @@
 //! Networking layer for Bedrock protocol
 //!
-//! This module provides RakNet-based networking for Bedrock Edition,
-//! wrapping the rak-rs library with our packet serialization system.
+//! This module provides RakNet and NetherNet networking for Bedrock Edition,
+//! behind one `Connection` with our packet serialization system.
 //!
 //! ## Architecture
 //!
-//! - `Listener` - Server listener that accepts incoming connections
+//! - `Listener` - Server listener that accepts incoming RakNet connections
+//! - `nethernet` - The same for NetherNet (WebRTC), and its HTTP signaling
 //! - `Connection` - Individual client connection with packet send/recv
 //! - `ConnectionError` - Network error types
 //!
@@ -31,6 +32,7 @@ mod listener;
 mod error;
 mod packet_codec;
 mod encryption;
+pub mod nethernet;
 
 pub use connection::Connection;
 pub use listener::Listener;
