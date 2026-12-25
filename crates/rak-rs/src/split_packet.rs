@@ -12,6 +12,8 @@ use crate::protocol::{Malformed, MAXIMUM_RECEIVED_SPLIT_COUNT};
 
 /// A peer that takes longer for one message is lagging severely, or gone.
 const EXPIRES_AFTER: i64 = 30_000;
+/// Charged per part on top of its payload, or empty ones would cost a peer nothing.
+const PART_OVERHEAD: usize = 64;
 
 #[derive(Debug)]
 pub(crate) struct SplitPacket {
@@ -20,7 +22,7 @@ pub(crate) struct SplitPacket {
     created: i64,
     /// Only those that arrived, so an announced count alone costs no memory.
     parts: BTreeMap<u32, Bytes>,
-    size: usize,
+    payload_size: usize,
 }
 
 impl SplitPacket {
@@ -28,7 +30,7 @@ impl SplitPacket {
         if part.count < 2 || part.count as usize > MAXIMUM_RECEIVED_SPLIT_COUNT {
             return Err(Malformed("split message with too few or too many parts"));
         }
-        Ok(Self { id: part.id, count: part.count, created: now, parts: BTreeMap::new(), size: 0 })
+        Ok(Self { id: part.id, count: part.count, created: now, parts: BTreeMap::new(), payload_size: 0 })
     }
 
     /// Whether the part was cut from this message.
@@ -46,20 +48,20 @@ impl SplitPacket {
         }
         // Copied, as a small part would keep the whole datagram it came in
         self.parts.insert(part.index, Bytes::copy_from_slice(payload));
-        self.size += payload.len();
+        self.payload_size += payload.len();
         if self.parts.len() < self.count as usize {
             return Ok(None);
         }
-        let mut message = BytesMut::with_capacity(self.size);
+        let mut message = BytesMut::with_capacity(self.payload_size);
         for part in self.parts.values() {
             message.extend_from_slice(part);
         }
         Ok(Some(message.freeze()))
     }
 
-    /// Payload bytes held so far.
+    /// Bytes held so far.
     pub fn size(&self) -> usize {
-        self.size
+        self.payload_size + self.parts.len() * PART_OVERHEAD
     }
 
     pub fn expired(&self, now: i64) -> bool {
@@ -80,15 +82,15 @@ mod tests {
         let mut split = SplitPacket::new(part(3, 0), 0).unwrap();
         assert_eq!(split.size(), 0);
         assert_eq!(split.add(part(3, 0), &Bytes::from(vec![1; 100])), Ok(None));
-        assert_eq!(split.size(), 100);
+        assert_eq!(split.size(), 100 + PART_OVERHEAD);
         // A duplicate must not be counted twice
         assert_eq!(split.add(part(3, 0), &Bytes::from(vec![9; 100])), Ok(None));
-        assert_eq!(split.size(), 100);
+        assert_eq!(split.size(), 100 + PART_OVERHEAD);
         assert_eq!(split.add(part(3, 2), &Bytes::from(vec![3; 25])), Ok(None));
-        assert_eq!(split.size(), 125);
+        assert_eq!(split.size(), 125 + 2 * PART_OVERHEAD);
         let message = split.add(part(3, 1), &Bytes::from(vec![2; 50])).unwrap().unwrap();
         assert_eq!(message[..], [vec![1; 100], vec![2; 50], vec![3; 25]].concat());
-        assert_eq!(split.size(), 175);
+        assert_eq!(split.size(), 175 + 3 * PART_OVERHEAD);
     }
 
     #[test]

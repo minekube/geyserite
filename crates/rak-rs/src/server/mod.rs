@@ -35,6 +35,7 @@ use crate::proxy_protocol;
 
 /// Connections that wait for [`Listener::accept`] before more are turned away.
 const ACCEPT_QUEUE: usize = 256;
+const CLEANUP_INTERVAL: i64 = 1000;
 /// The default of most systems is too small for the bursts of several players loading chunks.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
 
@@ -121,6 +122,7 @@ impl Listener {
             children: HashMap::new(),
             next_child: 0,
             clients: HashMap::new(),
+            next_cleanup: 0,
             accept,
             ended_sender,
         };
@@ -187,6 +189,8 @@ struct Server {
     next_child: u64,
     /// The client behind each address of a proxy, and when it was last heard of.
     clients: HashMap<SocketAddr, (SocketAddr, i64)>,
+    /// When to forget those that are gone. Not for each new one, as anybody can send from many ports.
+    next_cleanup: i64,
     accept: mpsc::Sender<Connection>,
     ended_sender: mpsc::UnboundedSender<(SocketAddr, u64)>,
 }
@@ -282,7 +286,10 @@ impl Server {
             debug!("Dropped a datagram whose PROXY header names no client");
             return None;
         };
-        self.clients.retain(|_, (_, seen)| now - *seen < expires_after);
+        if now >= self.next_cleanup {
+            self.next_cleanup = now + CLEANUP_INTERVAL;
+            self.clients.retain(|_, (_, seen)| now - *seen < expires_after);
+        }
         self.clients.insert(sender, (client, now));
         Some(client)
     }

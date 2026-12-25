@@ -288,7 +288,7 @@ fn holds_only_so_many_parts_and_drops_old_ones() {
     }
     let mut held = session();
     fill(&mut held, 0);
-    assert_eq!(held.split_queued_bytes, SPLIT_SLOTS * 30 * 1200);
+    assert!(held.split_queued_bytes > SPLIT_SLOTS * 30 * 1200);
     held.tick(10);
     assert_eq!(held.closed(), Some(DisconnectReason::SplitQueueTooLong));
 
@@ -365,4 +365,81 @@ fn only_datagrams_of_the_peer_keep_a_session_open() {
     }
     assert_eq!(pair.server.closed(), Some(DisconnectReason::TimedOut));
     assert!((10_000..=10_050).contains(&(pair.now - silent_since)), "{}", pair.now - silent_since);
+}
+
+#[test]
+fn a_datagram_is_resent_once_however_often_it_is_reported_lost() {
+    let mut pair = Pair::new();
+    for _ in 0..200 {
+        pair.send(vec![0xfe; 1200]);
+    }
+    pair.run(1000, |_, _| true);
+    for _ in 0..100 {
+        pair.send(vec![0xfd; 1200]);
+    }
+    // They get lost on their way
+    pair.run(10, |from_server, _| !from_server);
+    let (in_flight, sent) = (pair.server.sent.len(), pair.server.next_datagram);
+    assert!(in_flight > 50);
+
+    let all = |end| Range { start: 0, end };
+    let mut ranges: VecDeque<Range> = (0..180).map(|more| all(sent - 1 + more * in_flight as u32)).collect();
+    let nack = encode_ranges(true, &mut ranges, 1300);
+    assert!(ranges.is_empty());
+    pair.server.receive(pair.now, nack).unwrap();
+    pair.server.tick(pair.now + 10);
+    assert!((pair.server.next_datagram - sent) as usize <= in_flight + 50, "{}", pair.server.next_datagram - sent);
+}
+
+#[test]
+fn parts_without_content_count_too() {
+    let mut session = session();
+    let mut index = 0;
+    for id in 0..32u16 {
+        for part in 0..MAXIMUM_RECEIVED_SPLIT_COUNT as u32 - 1 {
+            let part = Part { count: MAXIMUM_RECEIVED_SPLIT_COUNT as u32, id, index: part };
+            let frame = Frame { part: Some(part), reliability: Reliability::Unreliable, ..frame(0, Vec::new()) };
+            session.receive(0, datagram(index, vec![frame])).unwrap();
+            index += 1;
+        }
+        session.tick(0);
+    }
+    assert_eq!(session.closed(), Some(DisconnectReason::SplitQueueTooLong));
+}
+
+#[test]
+fn nothing_a_peer_sends_panics() {
+    use rand::{rngs::StdRng, Rng, SeedableRng};
+
+    let mut random = StdRng::seed_from_u64(1);
+    for _ in 0..3000 {
+        let mut pair = Pair::new();
+        pair.send(vec![0xfe; 20_000]);
+        pair.run(30, |_, _| true);
+        for _ in 0..random.gen_range(1..30) {
+            let small = random.gen_range(0..300);
+            let mut bytes = match random.gen_range(0..3) {
+                0 => (0..random.gen_range(0..200)).map(|_| random.gen()).collect::<Vec<u8>>(),
+                1 => {
+                    let part = Part { count: random.gen_range(0..5), id: random.gen_range(0..3), index: random.gen_range(0..5) };
+                    let content = (0..random.gen_range(0..20)).map(|_| random.gen_range(0..32)).collect();
+                    let frame = Frame { part: random.gen::<bool>().then_some(part), ..ordered(small, small / 2, content) };
+                    datagram(small, vec![frame.clone(), frame]).to_vec()
+                }
+                _ => {
+                    let (start, end) = (random.gen_range(0..40), random.gen_range(0..40));
+                    encode_ranges(random.gen(), &mut VecDeque::from([Range { start, end }]), 100).to_vec()
+                }
+            };
+            if random.gen::<bool>() && !bytes.is_empty() {
+                let index = random.gen_range(0..bytes.len());
+                bytes[index] = random.gen();
+            }
+            // Broken ones end the session
+            let _ = pair.server.receive(pair.now, bytes.into());
+            pair.now += random.gen_range(0..20);
+            pair.server.tick(pair.now);
+            while pair.server.poll_transmit().is_some() || pair.server.poll_message().is_some() {}
+        }
+    }
 }
