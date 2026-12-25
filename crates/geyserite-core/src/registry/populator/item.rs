@@ -13,6 +13,8 @@ use crate::config::GameplayConfig;
 use crate::geyser::Geyser;
 use crate::registry::types::{BedrockBlock, BedrockBlockStateValue, BlockMappings, ItemMapping};
 use crate::registry::BlockRegistries;
+use crate::translator::item::item_details::creative_rocket;
+use crate::translator::item::item_translator::item_nbt_bytes;
 use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
@@ -196,12 +198,6 @@ impl ItemMappingsBuilder {
         let mut net_id: u32 = 0;
 
         for item_json in &file.items {
-            // JAVA_ONLY_ITEM_FILTER (Java): the damage=2 `empty_map` variant is Bedrock-only
-            // and has no Java equivalent.
-            if item_json.id == "minecraft:empty_map" && item_json.damage == 2 {
-                continue;
-            }
-
             let Some(&bedrock_runtime_id) = self.bedrock_name_to_id.get(&item_json.id) else {
                 tracing::debug!(
                     "Unknown item definition with identifier {} when loading creative items",
@@ -305,6 +301,14 @@ impl ItemMappingsBuilder {
                 group_json.name.clone(),
                 icon,
             ));
+        }
+
+        // The groups keep the rocket as it was
+        for entry in items.iter_mut().zip(&item_identifiers).filter(|(_, id)| *id == "minecraft:firework_rocket") {
+            let nbt_data = &mut entry.0.item.nbt_data;
+            if let Ok(nbtx::Value::Compound(tag)) = nbtx::from_le_bytes(&mut nbt_data.as_slice()) {
+                *nbt_data = item_nbt_bytes(nbtx::Value::Compound(creative_rocket(&tag)));
+            }
         }
 
         tracing::debug!(
@@ -699,11 +703,9 @@ mod tests {
             let json = read_resource(&format!("resources/bedrock/creative_items.{palette}.json")).unwrap();
             let json: CreativeItemsFile = serde_json::from_slice(&json).unwrap();
             assert_eq!(groups.len(), json.groups.len(), "{palette}");
-            // All but the map that Java doesn't have
-            let empty_map = mappings.get_bedrock_definition("minecraft:empty_map").unwrap();
-            let maps: Vec<_> = items.iter().filter(|it| it.item.runtime_id == empty_map).collect();
-            assert_eq!((maps.len(), maps[0].item.damage), (1, 0), "{palette}");
-            assert_eq!(items.len(), json.items.len() - 1, "{palette}");
+            // Java wants to leave the map with a locator out, but it looks at the data value before
+            // it has read it. So all items after it have the same ids as in Java.
+            assert_eq!(items.len(), json.items.len(), "{palette}");
 
             for (entry, net_id) in items.iter().zip(1..) {
                 assert_eq!(entry.net_id, net_id, "{palette}");
@@ -716,6 +718,34 @@ mod tests {
             let book = items.iter().find(|entry| entry.item.runtime_id == book).unwrap();
             assert!(!book.item.nbt_data.is_empty(), "{palette}");
         }
+    }
+
+    #[test]
+    fn rockets_in_the_creative_menu_tell_what_is_in_them() {
+        let mappings = mappings(2259);
+        let rocket = mappings.get_bedrock_definition("minecraft:firework_rocket").unwrap();
+        let rockets = mappings.creative_items().iter().filter(|entry| entry.item.runtime_id == rocket);
+        let lore: Vec<Vec<String>> = rockets
+            .map(|rocket| {
+                let tag = nbtx::from_le_bytes(&mut rocket.item.nbt_data.as_slice()).unwrap();
+                let nbtx::Value::Compound(tag) = tag else { panic!("{tag:?}") };
+                assert!(tag.contains_key("Fireworks"));
+                let nbtx::Value::Compound(display) = &tag["display"] else { panic!("{tag:?}") };
+                let nbtx::Value::List(lore) = &display["Lore"] else { panic!("{display:?}") };
+                let line = |line: &nbtx::Value| match line {
+                    nbtx::Value::String(line) => line.clone(),
+                    line => panic!("{line:?}"),
+                };
+                lore.iter().map(line).collect()
+            })
+            .collect();
+        assert_eq!(
+            lore[0],
+            [r#"{"rawtext":[{"translate":"§r"},{"translate":"item.fireworks.flight"},{"translate":" 1"}]}"#]
+        );
+        // One without a star, and one for each color
+        assert_eq!(lore.len(), 17);
+        assert!(lore[1..].iter().all(|lore| lore.len() == 3 && lore[1].contains("item.fireworksCharge.type.0")));
     }
 
     #[test]

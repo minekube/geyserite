@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
-    InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
+    InventoryTransactionType, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
@@ -26,6 +26,7 @@ use nbtx::Value;
 
 use super::*;
 use crate::entity::class::Cx;
+use crate::inventory::GeyserItemStack;
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -433,6 +434,43 @@ async fn text_comes_and_goes_with_its_entity() {
 
     session.remove_entity(&text);
     assert_eq!(shown(), [false]);
+}
+
+/// Only the items in an inventory have one, the client refers to them with it
+#[tokio::test]
+async fn what_a_mob_holds_has_no_net_id() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let sword = item(&session, "minecraft:iron_sword");
+    let stack = GeyserItemStack::from(&sword);
+    wear(&session, 5, EquipmentSlotJava::MainHand, sword);
+    let held = session.take_sent::<MobEquipmentPacket>().pop().unwrap().item;
+    assert!(!held.is_air());
+    assert_eq!((held.using_net_id, held.net_id), (false, 0));
+    let in_inventory = session.item_data(&stack);
+    assert_eq!((in_inventory.using_net_id, in_inventory.net_id), (true, stack.net_id()));
+}
+
+#[tokio::test]
+async fn an_entity_without_a_name_has_no_name_data() {
+    let session = session().await;
+    let pig = spawn(&session, 5, EntityType::Pig as i32);
+    let name = || pig.base().build_entity_data().entries.get(&entity_data_id::NAME).cloned();
+    assert_eq!(name(), None);
+    pig.base().set_nametag("Porky".to_string());
+    assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
+}
+
+#[tokio::test]
+async fn the_heart_of_a_warden_gets_faster_with_its_anger() {
+    const ANGER: u8 = 16;
+    let session = session().await;
+    let warden = spawn(&session, 5, EntityType::Warden as i32);
+    let interval =
+        || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
+    assert_eq!(interval(), Some(EntityDataValue::Int(0)));
+    set_data(&session, 5, ANGER, EntityMetadataValue::Int(80));
+    assert_eq!(interval(), Some(EntityDataValue::Int(10)));
 }
 
 #[tokio::test]

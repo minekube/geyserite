@@ -33,7 +33,8 @@ impl EntityClass for WardenEntity {
 
     fn initialize_metadata(&self, cx: Cx) {
         self.parent.initialize_metadata(cx);
-        cx.put_int(entity_data_id::HEARTBEAT_INTERVAL_TICKS, CALM_HEARTBEAT);
+        // In Java the delay has no value yet at this point, so the client gets one with its anger
+        cx.put_int(entity_data_id::HEARTBEAT_INTERVAL_TICKS, 0);
     }
 
     fn set_pose(&self, cx: Cx, pose: Pose) {

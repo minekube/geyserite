@@ -54,14 +54,14 @@ impl ItemTranslator {
         item: &GeyserItemStack,
     ) -> BedrockItemData {
         if item.is_empty() {
-            return BedrockItemData::AIR;
+            return BedrockItemData::air();
         }
 
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
             tracing::warn!("No item mapping for java_id={}", item.java_id());
-            return BedrockItemData::AIR;
+            return BedrockItemData::air();
         }
         let mapping = mapping.unwrap();
 
@@ -72,7 +72,6 @@ impl ItemTranslator {
             // maximum network count, even when the Java item declares a larger max stack size.
             count: item.amount().min(crate::item::BEDROCK_MAX_STACK_SIZE) as u16,
             damage: mapping.bedrock_data as i16,
-            net_id: item.net_id(),
             nbt: None,
             block_runtime_id: 0,
             can_place: Vec::new(),
@@ -138,7 +137,7 @@ impl ItemTranslator {
     pub fn bedrock_definition(session: &GeyserSession, item: &GeyserItemStack) -> i32 {
         let mappings = session.item_mappings();
         let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
-            return BedrockItemData::AIR.runtime_id;
+            return BedrockItemData::air().runtime_id;
         };
         let components =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
@@ -244,8 +243,6 @@ pub struct BedrockItemData {
     pub count: u16,
     /// Item damage/meta value
     pub damage: i16,
-    /// Network ID for item stack tracking
-    pub net_id: i32,
     /// NBT data (serialized)
     pub nbt: Option<Vec<u8>>,
     /// Block runtime ID for block items
@@ -271,19 +268,9 @@ pub struct BedrockItemData {
 }
 
 impl BedrockItemData {
-    /// Empty/air item
-    pub const AIR: BedrockItemData = BedrockItemData {
-        runtime_id: 0,
-        count: 0,
-        damage: 0,
-        net_id: 0,
-        nbt: None,
-        block_runtime_id: 0,
-        can_place: Vec::new(),
-        can_break: Vec::new(),
-        has_blocking_ticks: false,
-        identifier: String::new(),
-    };
+    pub fn air() -> Self {
+        Self { identifier: "minecraft:air".to_string(), ..Self::default() }
+    }
 
     /// Check if this is an empty item
     pub fn is_empty(&self) -> bool {
@@ -314,8 +301,6 @@ impl BedrockItemData {
             self.count,
             self.damage as i32,
         );
-        item.net_id = self.net_id;
-        item.using_net_id = self.net_id != 0;
         item.block_runtime_id = self.block_runtime_id;
         if let Some(ref nbt) = self.nbt {
             item.nbt_data = nbt.clone();
@@ -1177,7 +1162,7 @@ mod tests {
 
     #[test]
     fn test_air_item() {
-        assert!(BedrockItemData::AIR.is_empty());
+        assert!(BedrockItemData::air().is_empty());
     }
 
     #[test]
