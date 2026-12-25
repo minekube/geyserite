@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
     AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
-    InventoryTransactionType, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
+    InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
@@ -457,7 +457,10 @@ async fn an_entity_without_a_name_has_no_name_data() {
     let pig = spawn(&session, 5, EntityType::Pig as i32);
     let name = || pig.base().build_entity_data().entries.get(&entity_data_id::NAME).cloned();
     assert_eq!(name(), None);
-    pig.base().set_nametag("Porky".to_string());
+    // As for players, whose name is known without it
+    pig.base().set_nametag("Pig".to_string());
+    assert_eq!(name(), None);
+    pig.set_custom_name(Some("Porky".to_string()), &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()));
     assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
 }
 
