@@ -2,6 +2,8 @@
 //!
 //! Numbers of the network format are zigzag VarInts, also the ones that count the entries of a
 //! list. Lengths of text are plain VarInts. The entries of int and long arrays have a fixed size.
+//!
+//! No Java counterpart: Geyser gets this from the library org.cloudburstmc.nbt.
 
 use std::io::Read;
 
