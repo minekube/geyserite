@@ -62,7 +62,7 @@ async fn main() -> Result<ExitCode> {
         talk::commands,
         talk::dialogs,
         talk::transfer,
-        load::twenty_players,
+        load::twenty_at_once,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {

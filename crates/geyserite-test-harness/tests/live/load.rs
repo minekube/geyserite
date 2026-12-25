@@ -23,7 +23,7 @@ pub fn duration() -> Result<Duration> {
 }
 
 /// Nobody gets stuck, because every step waits for its result, and the memory does not grow.
-pub async fn twenty_players(live: &Live) -> Result<()> {
+pub async fn twenty_at_once(live: &Live) -> Result<()> {
     let idle = live.proxy.memory().await?;
     let end = Instant::now() + duration()?;
     let (rounds, samples) = tokio::try_join!(
