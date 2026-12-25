@@ -29,7 +29,7 @@ impl EntityClass for StriderEntity {
 
     fn tick(&self, cx: Cx) {
         self.parent.tick(cx);
-        cx.session.tick_vehicle_boost(cx.entity);
+        cx.session.tick_vehicle_boost(cx.entity, "warped_fungus_on_a_stick");
     }
 
     /// The server can put striders on each other in a circle, or more of them than fit on the stack.

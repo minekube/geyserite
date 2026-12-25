@@ -83,10 +83,8 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
         };
         if entry.listed && !limited {
             to_add.push(build_entry_from_cached_skin(session, &Avatar::player(&player)));
-            session.waypoint_list_player(&player);
         } else if !entry.listed && player.is_listed() {
             to_remove.push(player.tab_list_uuid());
-            session.waypoint_unlist_player(&player);
         }
         player.set_listed(entry.listed);
     }

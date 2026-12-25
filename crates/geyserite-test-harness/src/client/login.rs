@@ -94,7 +94,7 @@ impl Player {
             "DeviceId": format!("device-of-{}", self.name),
             "DeviceModel": "geyserite-test-harness",
             "DeviceOS": 1,
-            "GameVersion": version.name,
+            "GameVersion": format!("1.{}", version.name),
             "GuiScale": 0,
             "LanguageCode": "en_US",
             "MaxViewDistance": 16,

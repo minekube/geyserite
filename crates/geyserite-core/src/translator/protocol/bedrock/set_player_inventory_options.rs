@@ -13,61 +13,6 @@ use bedrock_protocol_rs::packet::{
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
-/// Inventory layout
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InventoryLayout {
-    /// None/default
-    None,
-    /// Survival layout
-    Survival,
-    /// Recipe book
-    RecipeBook,
-    /// Creative layout
-    Creative,
-}
-
-/// Left tab index
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InventoryLeftTab {
-    /// None
-    None,
-    /// Construction tab
-    Construction,
-    /// Equipment tab
-    Equipment,
-    /// Items tab
-    Items,
-    /// Nature tab
-    Nature,
-    /// Search tab
-    Search,
-    /// Survival tab (new)
-    Survival,
-}
-
-/// Right tab index
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InventoryRightTab {
-    /// None
-    None,
-    /// Full screen tab
-    FullScreen,
-    /// Crafting tab
-    Crafting,
-    /// Armor tab
-    Armor,
-}
-
-/// Bedrock set player inventory options packet (legacy export)
-#[derive(Debug, Clone)]
-pub struct ServerboundSetPlayerInventoryOptionsPacket {
-    pub left_tab: InventoryLeftTab,
-    pub right_tab: InventoryRightTab,
-    pub filtering: bool,
-    pub inventory_layout: InventoryLayout,
-    pub crafting_layout: InventoryLayout,
-}
-
 /// Translator for Bedrock set player inventory options packets
 pub struct BedrockSetPlayerInventoryOptionsTranslator;
 
@@ -130,14 +75,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_inventory_options() {
-        let packet = ServerboundSetPlayerInventoryOptionsPacket {
-            left_tab: InventoryLeftTab::Construction,
-            right_tab: InventoryRightTab::Crafting,
-            filtering: true,
-            inventory_layout: InventoryLayout::Creative,
-            crafting_layout: InventoryLayout::RecipeBook,
-        };
-        assert!(packet.filtering);
+    fn the_recipe_book_is_open_on_its_tabs() {
+        use InventoryTabLeft as Left;
+        use InventoryTabRight as Right;
+        for (left_tab, right_tab, open) in [
+            (Left::None, Right::None, false),
+            (Left::Survival, Right::Armor, false),
+            (Left::None, Right::FullScreen, false),
+            (Left::Survival, Right::Crafting, true),
+            (Left::RecipeConstruction, Right::None, true),
+            (Left::RecipeSearch, Right::Armor, true),
+        ] {
+            let packet = SetPlayerInventoryOptionsPacket { left_tab, right_tab, ..Default::default() };
+            assert_eq!(is_book_open(&packet), open, "{packet:?}");
+        }
     }
 }

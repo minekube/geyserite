@@ -236,7 +236,6 @@ impl EntityClass for PlayerClass {
             // They are only in a limited list because they were sent together with their skin
             if should_limit_player_list_entries(cx.session) {
                 batch_send_player_list_remove(cx.session, vec![player.tab_list_uuid()]);
-                cx.session.waypoint_unlist_player(player);
             }
             player.reset();
         }
