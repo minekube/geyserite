@@ -229,12 +229,9 @@ fn play_jukebox_song(session: &GeyserSession, packet: &ClientboundLevelEventPack
     session.send_packet(&TextPacket {
         text_type: TextType::JukeboxPopup,
         needs_translation: true,
-        source_name: String::new(),
         message: "record.nowPlaying".to_string(),
         parameters: vec![song.description],
-        xuid: String::new(),
-        platform_chat_id: String::new(),
-        filtered_message: String::new(),
+        ..Default::default()
     });
 }
 

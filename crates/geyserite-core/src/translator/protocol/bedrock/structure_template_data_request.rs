@@ -57,7 +57,6 @@ impl PacketTranslator<StructureTemplateDataRequestPacket>
         send_java_structure_packet(
             session,
             position,
-            Vector3i::zero(),
             UpdateStructureBlockMode::Load,
             UpdateStructureBlockAction::LoadStructure,
             &settings,

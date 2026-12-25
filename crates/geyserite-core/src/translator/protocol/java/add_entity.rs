@@ -314,7 +314,6 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             identifier: selected_definition.identifier().to_string(),
-            entity_type: 0, // Not used in v313+
             position: (spawn_position.x, spawn_position.y, spawn_position.z),
             motion: (
                 packet.velocity_x as f32,
@@ -328,6 +327,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
             metadata,
             properties,
             entity_links: Vec::new(),
+            passenger_of_block_arguments: None,
         };
 
         session.send_packet(&bedrock_packet);
@@ -685,7 +685,6 @@ impl CachedEntityWithType {
             unique_entity_id: new_geyser_id as i64,
             runtime_entity_id: new_geyser_id,
             identifier: self.entity_type.clone(),
-            entity_type: 0,
             position: (position.x, position.y + self.offset, position.z),
             motion: (0.0, 0.0, 0.0),
             rotation: (self.base.pitch(), self.base.yaw()),
@@ -695,6 +694,7 @@ impl CachedEntityWithType {
             metadata: self.base.build_dirty_entity_data(),
             properties: EntityProperties::default(),
             entity_links: vec![link],
+            passenger_of_block_arguments: None,
         };
         session.send_packet(&bedrock_packet);
 
@@ -1956,7 +1956,6 @@ impl JavaAddEntityTranslator {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             identifier: definition.identifier.to_string(),
-            entity_type: 0,
             position: (
                 packet.x as f32,
                 packet.y as f32 + definition.offset,
@@ -1974,6 +1973,7 @@ impl JavaAddEntityTranslator {
             metadata: entity.base.build_dirty_entity_data(),
             properties: EntityProperties::default(),
             entity_links: vec![link],
+            passenger_of_block_arguments: None,
         };
 
         session.send_packet(&bedrock_packet);

@@ -18,7 +18,7 @@ use bedrock_protocol_macros::BedrockPacket;
 #[packet(id = 113, internal = true)]
 pub struct SetLocalPlayerAsInitializedPacket {
     /// The runtime entity ID of the local player
-    #[wire(varulong)]
+    #[wire(VarUlong)]
     pub runtime_entity_id: u64,
 }
 

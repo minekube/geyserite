@@ -64,7 +64,7 @@ impl VersionedPacket for ClientboundDataStorePacket {
         let count = buf.read_unsigned_var_int()? as usize;
 
         // Read each action
-        let mut updates = Vec::with_capacity(count);
+        let mut updates = Vec::new();
         for _ in 0..count {
             updates.push(DataStoreActionType::read_from(buf)?);
         }

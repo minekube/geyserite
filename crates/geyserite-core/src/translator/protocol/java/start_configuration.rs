@@ -1,67 +1,36 @@
 //! Java start configuration translator
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaStartConfigurationTranslator.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/ClientListener.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaStartConfigurationTranslator.java
-//!
-//! Handles the transition from play phase to configuration phase.
-//! This occurs during dimension changes or when the server needs to reconfigure.
+
+use geyserite_protocol_java::packets::serverbound::ServerboundConfigurationAcknowledgedPacket;
+use geyserite_protocol_java::ProtocolState;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::chunk;
 
-/// Java start configuration packet
-///
-/// Sent when the server wants to transition back to configuration phase
-/// (e.g., for dimension changes in 1.20.2+).
+/// The server configures the player again, for example because a proxy switches servers
 #[derive(Debug, Clone)]
 pub struct ClientboundStartConfigurationPacket;
 
-/// Translator for Java start configuration packets
 pub struct JavaStartConfigurationTranslator;
 
 impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigurationTranslator {
     fn translate(&self, session: &GeyserSession, _: ClientboundStartConfigurationPacket) {
         // The next server may not have Erosion
         session.erosion().reset();
+        session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
+        if let Some(downstream) = session.downstream().read().as_ref() {
+            downstream.set_state_sync(ProtocolState::Configuration);
+        }
 
-        // Reset code of conduct state
+        // Reset code of conduct being accepted
         session.set_accepted_code_of_conduct(false);
 
-        // Send empty chunks to the player to prepare for reconfiguration
-        // This clears the world before dimension change
-        let player_pos = session.player_entity().base().position();
-        let render_distance = session.server_render_distance();
-        chunk::send_empty_chunks(
-            session,
-            player_pos.x.floor() as i32,
-            player_pos.z.floor() as i32,
-            render_distance,
-            false, // not extended
-        );
-
-        tracing::debug!("Starting configuration phase transition");
-    }
-}
-
-impl JavaStartConfigurationTranslator {
-    pub fn new() -> Self {
-        Self
-    }
-}
-
-impl Default for JavaStartConfigurationTranslator {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_packet_creation() {
-        let _packet = ClientboundStartConfigurationPacket;
+        let position = session.player_entity().base().position();
+        let (x, z) = (position.x.floor() as i32, position.z.floor() as i32);
+        chunk::send_empty_chunks(session, x, z, session.server_render_distance(), false);
     }
 }

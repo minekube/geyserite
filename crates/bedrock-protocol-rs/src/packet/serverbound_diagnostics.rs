@@ -3,11 +3,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ServerboundDiagnosticsPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ServerboundDiagnosticsPacket.java
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 macro_rules! memory_categories {
@@ -210,20 +209,6 @@ pub struct ServerboundDiagnosticsPacket {
     pub system_categories: Vec<SystemCategory>,
 }
 
-impl BedrockPacket for ServerboundDiagnosticsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ServerboundDiagnostics
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 impl VersionedPacket for ServerboundDiagnosticsPacket {
     fn packet_id() -> u32 {
         315
@@ -375,7 +360,7 @@ fn read_array<T>(
             "diagnostics array contains {len} entries, maximum is 4095"
         )));
     }
-    let mut values = Vec::with_capacity(len);
+    let mut values = Vec::new();
     for _ in 0..len {
         values.push(read(buf)?);
     }

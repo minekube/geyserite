@@ -168,13 +168,14 @@ fn translate_chunk(
     output.put_u8(0); // Border blocks - Edu edition only
     output.put_slice(&block_entities.data);
 
-    Ok(LevelChunkPacket::new(
-        packet.x,
-        packet.z,
-        bedrock_dimension_id,
-        section_count as u32,
-        output.to_vec(),
-    ))
+    Ok(LevelChunkPacket {
+        chunk_x: packet.x,
+        chunk_z: packet.z,
+        dimension_id: bedrock_dimension_id,
+        sub_chunk_count: section_count as u32,
+        data: output.to_vec(),
+        ..Default::default()
+    })
 }
 
 /// The layers of a section

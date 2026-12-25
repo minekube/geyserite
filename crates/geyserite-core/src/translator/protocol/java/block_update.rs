@@ -184,3 +184,38 @@ impl Default for JavaBlockUpdateTranslator {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::LevelSoundEventPacket;
+    use geyserite_protocol_java::packets::clientbound::BlockChangeEntry;
+
+    use super::*;
+    use crate::level::block::java_block::JavaBlock;
+    use crate::translator::protocol::bedrock::player_auth_input::tests::standing_player;
+
+    fn stone() -> i32 {
+        JavaBlock::by_identifier("minecraft:stone").unwrap().states().next().unwrap().java_id()
+    }
+
+    fn update(session: &GeyserSession, block: i32) {
+        let entry = BlockChangeEntry { position: BlockPos { x: 1, y: 70, z: 2 }, block };
+        JavaBlockUpdateTranslator.translate(session, ClientboundBlockUpdatePacket { entry });
+    }
+
+    #[tokio::test]
+    async fn only_a_block_that_changes_sounds_like_it_was_placed() {
+        let session = standing_player().await;
+        session.set_last_block_place_position(Some((1, 70, 2)));
+        let item = session.item_mappings().get_by_identifier("minecraft:stone").unwrap().java_id;
+        session.set_last_block_placed_item_id(Some(item));
+
+        update(&session, 0);
+        assert!(session.take_sent::<LevelSoundEventPacket>().is_empty());
+        assert_eq!(session.last_block_place_position(), Some((1, 70, 2)));
+
+        update(&session, stone());
+        assert_eq!(session.take_sent::<LevelSoundEventPacket>().len(), 1);
+        assert_eq!(session.last_block_place_position(), None);
+    }
+}

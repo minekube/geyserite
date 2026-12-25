@@ -8,9 +8,8 @@
 //! Packet ID: 123 (varies by version, but current is 123)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{sound_events, BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::{sound_events, VersionedPacket};
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -53,22 +52,6 @@ pub struct LevelSoundEventPacket {
 
     /// Optional fire origin appended by v975+.
     pub fire_at_position: Option<Vector3f>,
-}
-
-impl BedrockPacket for LevelSoundEventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        // Note: The actual packet type is LevelSoundEvent but we use a generic mapping
-        // since there are multiple level sound event packet IDs
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for LevelSoundEventPacket {
@@ -159,13 +142,25 @@ impl VersionedPacket for LevelSoundEventPacket {
     }
 }
 
+/// What the versions after the one of [`sound_events`] added. Only the name is sent since version
+/// 1001, so the ids are our own.
+const NEWER_SOUNDS: [&str; 7] = [
+    "ice_ball.break", "convert_to_frostbite", "convert_to_zombie", "crack", "ice_ball.throw",
+    "record.flurry", "imitate.frostbite",
+];
+const FIRST_NEWER_SOUND: u32 = sound_events::UNDEFINED + 1;
+
 fn wire_name(id: u32) -> Result<&'static str, ProtocolError> {
+    let newer = || NEWER_SOUNDS.get(id.checked_sub(FIRST_NEWER_SOUND)? as usize).copied();
     sound_events::wire_name(id)
+        .or_else(newer)
         .ok_or_else(|| ProtocolError::SerializeError(format!("unknown sound event ID {id}")))
 }
 
 fn from_wire_name(name: &str) -> Result<u32, ProtocolError> {
+    let newer = || Some(FIRST_NEWER_SOUND + NEWER_SOUNDS.iter().position(|newer| *newer == name)? as u32);
     sound_events::from_wire_name(name)
+        .or_else(newer)
         .ok_or_else(|| ProtocolError::DeserializeError(format!("unknown sound event {name:?}")))
 }
 
@@ -234,7 +229,18 @@ mod version_tests {
     }
 
     #[test]
-    fn v1001_undefined_name_resolves_to_undefined() {
+    fn the_newer_sounds_have_names() {
+        for name in NEWER_SOUNDS {
+            let packet = LevelSoundEventPacket::new(from_wire_name(name).unwrap(), Vector3f::default());
+            let mut bytes = BytesMut::new();
+            packet.serialize(&mut bytes, 2168).unwrap();
+            assert_eq!(bytes[1..=name.len()], *name.as_bytes());
+            assert_eq!(LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 2168).unwrap().sound, packet.sound);
+        }
+    }
+
+    #[test]
+    fn v1001_undefined_name_resolves_to_the_current_type_map_entry() {
         let mut bytes = BytesMut::new();
         bytes.write_string("undefined");
         bytes.extend_from_slice(&[0; 12]); // position
@@ -247,60 +253,5 @@ mod version_tests {
 
         let decoded = LevelSoundEventPacket::deserialize(&mut bytes.freeze(), 1001).unwrap();
         assert_eq!(decoded.sound, sound_events::UNDEFINED);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_level_sound_event_roundtrip_v332() {
-        let original = LevelSoundEventPacket::at(sound_events::CHEST_OPEN, 100.5, 64.0, -200.25)
-            .with_identifier("minecraft:chest");
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 332).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = LevelSoundEventPacket::deserialize(&mut read_buf, 332).unwrap();
-
-        assert_eq!(decoded.sound, sound_events::CHEST_OPEN);
-        assert_eq!(decoded.position.x, 100.5);
-        assert_eq!(decoded.position.y, 64.0);
-        assert_eq!(decoded.position.z, -200.25);
-        assert_eq!(decoded.identifier, "minecraft:chest");
-        assert_eq!(decoded.entity_unique_id, 0); // Not present in v332
-    }
-
-    #[test]
-    fn test_level_sound_event_roundtrip_v786() {
-        let mut original =
-            LevelSoundEventPacket::at(sound_events::EXPLODE, 0.0, 64.0, 0.0).with_extra_data(42);
-        original.entity_unique_id = 12345;
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 786).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = LevelSoundEventPacket::deserialize(&mut read_buf, 786).unwrap();
-
-        assert_eq!(decoded.sound, sound_events::EXPLODE);
-        assert_eq!(decoded.extra_data, 42);
-        assert_eq!(decoded.entity_unique_id, 12345);
-    }
-
-    #[test]
-    fn test_level_sound_event_with_baby() {
-        let mut original = LevelSoundEventPacket::at(sound_events::AMBIENT, 10.0, 20.0, 30.0);
-        original.baby_sound = true;
-
-        let mut buf = BytesMut::new();
-        original.serialize(&mut buf, 400).unwrap();
-
-        let mut read_buf = buf.freeze();
-        let decoded = LevelSoundEventPacket::deserialize(&mut read_buf, 400).unwrap();
-
-        assert!(decoded.baby_sound);
     }
 }

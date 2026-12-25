@@ -6,9 +6,8 @@
 //! Packet ID: 108
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Action type for score updates
@@ -153,20 +152,6 @@ impl SetScorePacket {
     }
 }
 
-impl BedrockPacket for SetScorePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::SetScore
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
-}
-
 /// Wire names written alongside each entry's type ordinal at v2168+
 /// (`SetScoreSerializer_v2168.TYPES`), indexed by [`ScorerType`]'s ordinal. Read back and
 /// discarded by the real deserializer; kept only for exact byte parity.
@@ -237,7 +222,7 @@ impl VersionedPacket for SetScorePacket {
         let action = ScoreAction::from_u8(buf.get_u8());
 
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut infos = Vec::with_capacity(count);
+        let mut infos = Vec::new();
 
         for _ in 0..count {
             let scoreboard_id = buf.read_var_long()?;

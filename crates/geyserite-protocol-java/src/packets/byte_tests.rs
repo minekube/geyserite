@@ -627,3 +627,18 @@ fn use_item_on() {
     assert!(!used.inside_block && used.world_border_hit);
     assert_eq!(used.sequence, 7);
 }
+
+#[test]
+fn custom_click_action() {
+    let click = |payload| ServerboundCustomClickActionPacket { id: "a:b".to_string(), payload };
+    let value = nbtx::Value::Compound([("k".to_string(), nbtx::Value::Byte(5))].into());
+    // After the length comes the type of the tag, 10 is a compound. The 0 at the end closes it.
+    let tag = bytes![[7, 10, 1, 0, 1], *b"k", [5, 0]];
+    for (packet, payload) in [(click(Some(value)), tag), (click(None), vec![1, 0])] {
+        let expected = bytes![text("a:b"), payload];
+        let mut written = bytes::BytesMut::new();
+        packet.encode(&mut written);
+        assert_eq!(written.to_vec(), expected);
+        assert_eq!(ServerboundCustomClickActionPacket::decode(&mut expected.into()).unwrap(), packet);
+    }
+}

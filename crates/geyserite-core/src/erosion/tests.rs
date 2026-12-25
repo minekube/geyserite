@@ -9,6 +9,7 @@ use std::time::Duration;
 use bedrock_protocol_rs::packet::{BlockEntityDataPacket, LevelSoundEventPacket, UpdateBlockPacket};
 use bytes::{Buf, BufMut, BytesMut};
 use futures::FutureExt;
+use geyserite_api::GeyserConnection;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
@@ -25,6 +26,8 @@ use crate::level::block::java_block::{state, JavaBlock};
 use crate::level::physics::BlockPositionIterator;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::session::cache::PistonAction;
+use crate::session::geyser_session_adapter::handle_game_packet;
+use crate::session::lifecycle::SessionConnection;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{place, standing_player};
 use crate::translator::protocol::java::custom_payload::JavaCustomPayloadTranslator;
 use crate::translator::PacketTranslator;
@@ -311,7 +314,9 @@ async fn closing_cancels_what_waits() {
         }
     });
     next_requests(&session).await;
-    session.close("Bye").await;
+    // Extensions disconnect players this way
+    SessionConnection::new(session.clone()).disconnect("Bye");
+    assert!(session.is_closed());
     assert_eq!(lookup.await.unwrap(), None);
     assert!(!went_on.load(Ordering::Acquire));
 
@@ -428,7 +433,7 @@ async fn another_handshake_starts_again() {
 
     serve(&session, [((0, 0, 0), 9)]);
     assert_eq!(spawn(&session, |session| session.get_block_at(0, 0, 0)).await.unwrap(), Some(9));
-    session.close("Bye").await;
+    session.disconnect("Bye");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -470,7 +475,7 @@ async fn the_server_moves_pistons() {
     // The server already removed the head, but the client still shows it
     let updates = session.take_sent::<UpdateBlockPacket>();
     assert!(updates.iter().any(|it| (it.block_position_x, it.block_position_z) == (7, 8)));
-    session.close("Bye").await;
+    session.disconnect("Bye");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -495,7 +500,7 @@ async fn block_events_of_pistons_only_count_if_nothing_is_pulled() {
     handle_game_packet(&session, &game, piston_event(1)).await;
     settle(&session).await;
     assert_eq!(action(&session), Some((PistonAction::Pulling, true, 0)));
-    session.close("Bye").await;
+    session.disconnect("Bye");
 
     // Here it pulled the stone
     let (game, session) = game_with(vec![piston, ((7, 64, 8), stone())]).await;
@@ -505,7 +510,7 @@ async fn block_events_of_pistons_only_count_if_nothing_is_pulled() {
     handle_game_packet(&session, &game, piston_event(2)).await;
     settle(&session).await;
     assert_eq!(action(&session), Some((PistonAction::CancelledMidPush, true, 0)));
-    session.close("Bye").await;
+    session.disconnect("Bye");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
@@ -573,7 +578,7 @@ async fn the_player_and_vehicles_collide_with_the_blocks_of_the_server() {
         session.collision_manager().correct_player_position(session);
     });
     assert_eq!(corrected.await.unwrap(), Some(()));
-    session.close("Bye").await;
+    session.disconnect("Bye");
 }
 
 mod unix_socket {
@@ -619,7 +624,7 @@ mod unix_socket {
         // Nothing went over the connection to the server
         assert!(session.sent_java_packets.lock().is_empty());
 
-        session.close("Bye").await;
+        session.disconnect("Bye");
         assert_eq!(socket.read(&mut [0]).await.unwrap(), 0);
     }
 

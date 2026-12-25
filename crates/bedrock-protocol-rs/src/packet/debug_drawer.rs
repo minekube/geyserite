@@ -16,7 +16,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f};
 
 /// Packet ID: 328
@@ -40,20 +40,6 @@ impl DebugDrawerPacket {
     /// Add a shape to the packet
     pub fn add_shape(&mut self, shape: DebugShape) {
         self.shapes.push(shape);
-    }
-}
-
-impl BedrockPacket for DebugDrawerPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::DebugDrawer
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
@@ -87,7 +73,7 @@ impl VersionedPacket for DebugDrawerPacket {
 
     fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
         let count = buf.read_unsigned_var_int()? as usize;
-        let mut shapes = Vec::with_capacity(count);
+        let mut shapes = Vec::new();
         for _ in 0..count {
             let shape = if version >= 1001 {
                 read_shape_v1001(buf)?
@@ -1301,10 +1287,6 @@ mod tests {
     fn test_packet_id() {
         assert_eq!(DebugDrawerPacket::PACKET_ID, 328);
         assert_eq!(DebugDrawerPacket::packet_id(), 328);
-        assert_eq!(
-            DebugDrawerPacket::default().packet_type(),
-            BedrockPacketType::DebugDrawer
-        );
     }
 
     #[test]

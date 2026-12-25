@@ -33,6 +33,9 @@ pub trait NbtMapExt {
         self.string_or_none(key).unwrap_or_default()
     }
 
+    /// Ported from: `NbtMap.getBoolean(String, boolean)`
+    fn bool_or(&self, key: &str, default: bool) -> bool;
+
     fn compounds<'a>(&'a self, key: &str) -> impl Iterator<Item = &'a Compound>
     where
         Self: 'a,
@@ -66,6 +69,13 @@ impl NbtMapExt for Compound {
         match self.get(key)? {
             Value::String(value) => Some(value),
             _ => None,
+        }
+    }
+
+    fn bool_or(&self, key: &str, default: bool) -> bool {
+        match self.get(key) {
+            Some(Value::Byte(value)) => *value != 0,
+            _ => default,
         }
     }
 
@@ -104,6 +114,8 @@ mod tests {
         assert_eq!(map.int("double"), 4);
         assert_eq!(map.number("double"), Some(4.5));
         assert_eq!(map.int("text"), 0);
+        assert!(map.bool_or("byte", false));
+        assert!(map.bool_or("text", true));
         assert_eq!(map.string("text"), "a");
         assert_eq!(map.string("missing"), "");
         assert_eq!(map.compounds("list").count(), 1);

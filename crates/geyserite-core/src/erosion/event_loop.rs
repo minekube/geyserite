@@ -27,7 +27,6 @@ use tokio::runtime::{Handle, RuntimeFlavor};
 use tokio::sync::{mpsc, oneshot};
 
 use super::packet::PLUGIN_MESSAGE;
-use crate::network::java_handler::JavaPacketHandler;
 use crate::session::GeyserSession;
 
 type Task = Box<dyn FnOnce(&GeyserSession) + Send>;
@@ -116,18 +115,18 @@ pub(super) fn off_workers<T>(task: impl FnOnce() -> T) -> T {
     if has_other_threads { tokio::task::block_in_place(task) } else { task() }
 }
 
-/// Handles a packet of the Java server in the game state
-pub async fn handle_game_packet(
+/// Handles a packet of the Java server in the game state, at once or after what is queued
+pub async fn queue_game_packet(
     session: &GeyserSession,
-    game: &Arc<JavaPacketHandler>,
     packet: RawPacket,
+    handle: impl FnOnce(&RawPacket) + Send + 'static,
 ) {
     let Some(tasks) = session.erosion().event_loop.0.get() else {
-        game.handle_packet(&packet);
+        handle(&packet);
         return;
     };
     if runs_on_network_thread(&packet) {
-        game.handle_packet(&packet);
+        handle(&packet);
         return;
     }
     let starts_configuration = is::<ClientboundStartConfigurationPacket>(&packet);
@@ -135,10 +134,9 @@ pub async fn handle_game_packet(
         // The server does not answer any more, so nothing may keep the queue waiting
         session.erosion().reset();
     }
-    let game = game.clone();
     let (handled, is_handled) = oneshot::channel();
     let _ = tasks.send(Box::new(move |_| {
-        game.handle_packet(&packet);
+        handle(&packet);
         let _ = handled.send(());
     }));
     if starts_configuration {

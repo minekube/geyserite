@@ -155,6 +155,12 @@ impl PacketTranslator<ClientboundRegistryDataPacket> for JavaRegistryDataTransla
                 let mut cache = session.registry_cache().write();
                 cache.load_jukebox_songs(songs);
             }
+            JavaRegistries::DIALOG => {
+                // One without data can't be opened, but the others keep their IDs
+                let data = |entry: RegistryEntry| entry.data.unwrap_or(NbtValue::Compound(HashMap::new()));
+                let dialogs = packet.entries.into_iter().map(data).collect();
+                session.registry_cache().write().load_dialogs(dialogs);
+            }
             // Of the others only the keys are needed
             _ => {}
         }
@@ -169,21 +175,6 @@ fn get_string(data: &Option<NbtValue>, key: &str) -> String {
         .and_then(|v| v.as_string())
         .cloned()
         .unwrap_or_default()
-}
-
-/// Helper to get an int from NBT data
-fn get_int(data: &Option<NbtValue>, key: &str) -> i32 {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Int(i) => Some(*i),
-            NbtValue::Byte(b) => Some(*b as i32),
-            NbtValue::Short(s) => Some(*s as i32),
-            NbtValue::Long(l) => Some(*l as i32),
-            _ => None,
-        })
-        .unwrap_or(0)
 }
 
 /// Helper to get an int from NBT data with default
@@ -227,19 +218,6 @@ fn get_float_or(data: &Option<NbtValue>, key: &str, default: f32) -> f32 {
         .unwrap_or(default)
 }
 
-/// Helper to get a double from NBT data
-fn get_double(data: &Option<NbtValue>, key: &str) -> f64 {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Double(d) => Some(*d),
-            NbtValue::Float(f) => Some(*f as f64),
-            _ => None,
-        })
-        .unwrap_or(0.0)
-}
-
 /// Helper to get a bool from NBT data
 fn get_bool(data: &Option<NbtValue>, key: &str) -> bool {
     data.as_ref()
@@ -251,30 +229,6 @@ fn get_bool(data: &Option<NbtValue>, key: &str) -> bool {
             _ => None,
         })
         .unwrap_or(false)
-}
-
-/// Helper to get an optional string from NBT data (`None` when the key is absent or not a
-/// string, matching Java's `NbtMap.getString(key, null)` for the fields that use it - e.g.
-/// `JavaDimension`'s `default_clock`).
-fn get_string_opt(data: &Option<NbtValue>, key: &str) -> Option<String> {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| v.as_string())
-        .filter(|s| !s.is_empty())
-        .cloned()
-}
-
-/// Helper to get a long from NBT data
-fn get_long(data: &Option<NbtValue>, key: &str) -> Option<i64> {
-    data.as_ref()
-        .and_then(|v| v.as_compound())
-        .and_then(|c| c.get(key))
-        .and_then(|v| match v {
-            NbtValue::Long(l) => Some(*l),
-            NbtValue::Int(i) => Some(*i as i64),
-            _ => None,
-        })
 }
 
 /// Helper to get a compound (nested map) from NBT data

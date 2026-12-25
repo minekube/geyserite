@@ -70,7 +70,7 @@ fn java_key(key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bedrock_protocol_rs::packet::BlockPosition;
+    use bedrock_protocol_rs::types::Vector3i;
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundSetJigsawBlockPacket, ServerboundSignUpdatePacket,
     };
@@ -84,7 +84,7 @@ mod tests {
             tag.insert(key.to_string(), Value::Int(value));
         }
         let packet = BlockEntityDataPacket {
-            block_position: BlockPosition { x: 10, y: 64, z: -30 },
+            block_position: Vector3i { x: 10, y: 64, z: -30 },
             data: nbtx::to_net_bytes(&Value::Compound(tag)).unwrap(),
         };
         BedrockBlockEntityDataTranslator.translate(&session, packet);

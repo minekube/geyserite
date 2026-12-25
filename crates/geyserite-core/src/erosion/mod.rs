@@ -22,7 +22,7 @@ mod tests;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod unix_socket;
 
-pub use event_loop::{execute, handle_game_packet, run, run_packet, ErosionCancellation};
+pub use event_loop::{execute, queue_game_packet, run, run_packet, ErosionCancellation};
 pub use handler::ActiveHandler;
 use packet::{GeyserboundPacket, TransportType};
 
@@ -101,7 +101,7 @@ fn handshake(session: &GeyserSession, transport: TransportType) {
         TransportType::UnixDomain(_) => {
             const REASON: &str = "Erosion configurations using Unix socket handling are not \
                                   supported on this hardware!";
-            tokio::spawn(async move { session_arc.close(REASON).await });
+            session_arc.disconnect(REASON);
             return;
         }
     };

@@ -426,7 +426,8 @@ impl WorldBorder {
         let duration = *self.lerp_duration.read();
         if *progress >= duration {
             drop(progress);
-            self.stop_resize(*self.to.read());
+            let size = *self.to.read();
+            self.stop_resize(size);
         } else {
             self.resizing.store(true, Ordering::Release);
         }
@@ -828,7 +829,6 @@ impl WorldBorder {
             unique_entity_id: geyser_id as i64,
             runtime_entity_id: geyser_id,
             identifier: COLLISION_ENTITY_IDENTIFIER.to_string(),
-            entity_type: 0,
             position: (initial_position.x, initial_position.y, initial_position.z),
             motion: (0.0, 0.0, 0.0),
             rotation: (0.0, 0.0),
@@ -838,6 +838,7 @@ impl WorldBorder {
             metadata,
             properties: EntityProperties::default(),
             entity_links: Vec::new(),
+            passenger_of_block_arguments: None,
         };
 
         entity.base().set_valid(true);
@@ -966,6 +967,18 @@ mod collision_tests {
         let (wall, fog) = show_for_a_second(4.0);
         assert!(wall.is_empty());
         assert!(fog[0].fog_stack.is_empty());
+    }
+
+    #[test]
+    fn a_moving_border_arrives_and_stops() {
+        let border = WorldBorder::new();
+        border.create_moving(20.0, 16.0, 4);
+        let sizes = std::array::from_fn::<_, 5, _>(|_| {
+            border.tick();
+            border.boundaries().2 * 2.0
+        });
+        assert_eq!(sizes, [19.0, 18.0, 17.0, 16.0, 16.0]);
+        assert!(!border.is_resizing());
     }
 
     #[test]

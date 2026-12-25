@@ -9,21 +9,16 @@
 //! 3. ResourcePackClientResponse → ResourcePackStack (resource pack handling)
 //! 4. Eventually connects to Java server
 
-use std::collections::VecDeque;
-use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
-use std::time::Duration;
 
 use bytes::Bytes;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use bedrock_protocol_rs::packet::{
     AnimatePacket,
     BlockEntityDataPacket,
     BlockPickRequestPacket,
     BookEditPacket,
-    ClientToServerHandshakePacket,
-    ServerToClientHandshakePacket,
     CommandBlockUpdatePacket,
     CommandRequestPacket,
     ContainerClosePacket,
@@ -39,26 +34,16 @@ use bedrock_protocol_rs::packet::{
     LoginPacket,
     MobEquipmentPacket,
     ModalFormResponsePacket,
-    NetworkSettingsPacket,
     NetworkStackLatencyPacket,
-    PacketCompressionAlgorithm,
     PacketViolationWarningPacket,
-    PlayStatus,
-    PlayStatusPacket,
     PlayerActionPacket,
     PlayerAuthInputPacket,
     PositionTrackingDBClientRequestPacket,
     RequestChunkRadiusPacket,
     // Login packets
     RequestNetworkSettingsPacket,
-    ResourcePackChunkDataPacket,
     ResourcePackChunkRequestPacket,
     ResourcePackClientResponsePacket,
-    ResourcePackDataInfoPacket,
-    ResourcePackResponse,
-    ResourcePackStackPacket,
-    ResourcePackType,
-    ResourcePacksInfoPacket,
     RespawnPacket,
     ServerSettingsRequestPacket,
     SetDefaultGameTypePacket,
@@ -68,6 +53,7 @@ use bedrock_protocol_rs::packet::{
     SetPlayerInventoryOptionsPacket,
     SetTitlePacket,
     ShowCreditsPacket,
+    RequestPermissionsPacket,
     StructureBlockUpdatePacket,
     StructureTemplateDataRequestPacket,
     // Game packets
@@ -78,12 +64,8 @@ use bedrock_protocol_rs::packet::{
     VersionedPacket,
 };
 
-use super::protocol::{all_supported_versions, is_supported, DEFAULT_BEDROCK_PROTOCOL};
-use crate::erosion;
-use crate::geyser::Geyser;
-use crate::geyser_impl::GeyserImpl;
-use crate::event::r#type::SessionLoadResourcePacksEventImpl;
-use crate::pack::CHUNK_SIZE;
+use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use super::resource_packs::PackTransfer;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{
@@ -96,7 +78,7 @@ use crate::translator::protocol::bedrock::{
     BedrockModalFormResponseTranslator, BedrockNetworkStackLatencyTranslator,
     BedrockPacketViolationWarningTranslator, BedrockPlayerActionTranslator, BedrockPlayerAuthInputTranslator,
     BedrockPositionTrackingDbClientRequestTranslator, BedrockRequestChunkRadiusTranslator,
-    BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
+    BedrockRequestPermissionsTranslator, BedrockRespawnTranslator, BedrockServerSettingsRequestTranslator,
     BedrockSetDefaultGameTypeTranslator, BedrockSetDifficultyTranslator,
     BedrockSetPlayerGameTypeTranslator, BedrockSetPlayerInventoryOptionsTranslator,
     BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
@@ -107,16 +89,7 @@ use crate::translator::protocol::bedrock::{
     ServerboundToggleCrafterSlotRequestPacket,
 };
 
-/// FULL/UNKNOWN login claims are not safely discoverable without the complete
-/// certificate/JWKS validation implementation, so they are fail-closed even if an operator
-/// disables general Bedrock validation. Only an explicit SELF_SIGNED payload may use that
-/// compatibility switch. GUEST payloads are rejected before this policy is reached.
-fn permits_unsigned_chain(auth_type: bedrock_protocol_rs::packet::AuthType, validate_bedrock_login: bool) -> bool {
-    auth_type == bedrock_protocol_rs::packet::AuthType::SelfSigned && !validate_bedrock_login
-}
 use crate::translator::PacketTranslator;
-use geyserite_api::pack::ResourcePackOptionType;
-use geyserite_api::EventBus;
 
 /// Packet IDs for quick matching
 pub mod packet_ids {
@@ -146,9 +119,6 @@ pub mod packet_ids {
     pub const PACKET_VIOLATION_WARNING: u32 = 156;
     pub const POSITION_TRACKING_DB_CLIENT_REQUEST: u32 = 154;
 
-    // Additional dispatch IDs, verified against each packet's own
-    // `VersionedPacket::packet_id()`/`PACKET_ID` const in bedrock-protocol-rs (NOT the
-    // `packet_name()` debug table below, which is known-unreliable - see its doc comment).
     pub const INTERACT: u32 = 33;
     pub const BLOCK_ENTITY_DATA: u32 = 56;
     pub const CONTAINER_CLOSE: u32 = 47;
@@ -156,7 +126,7 @@ pub mod packet_ids {
     pub const SET_DIFFICULTY: u32 = 60;
     pub const SET_PLAYER_GAME_TYPE: u32 = 62;
     pub const SET_DEFAULT_GAME_TYPE: u32 = 105;
-    pub const LECTERN_UPDATE: u32 = 104;
+    pub const LECTERN_UPDATE: u32 = 125;
     pub const MODAL_FORM_RESPONSE: u32 = 101;
     pub const SERVER_SETTINGS_REQUEST: u32 = 102;
     pub const LEVEL_SOUND_EVENT: u32 = 123;
@@ -164,229 +134,10 @@ pub mod packet_ids {
     pub const FILTER_TEXT: u32 = 163;
     pub const ITEM_STACK_REQUEST: u32 = 147;
     pub const EMOTE: u32 = 138;
+    pub const REQUEST_PERMISSIONS: u32 = 185;
     pub const TOGGLE_CRAFTER_SLOT_REQUEST: u32 = 306;
-    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 227;
+    pub const SET_PLAYER_INVENTORY_OPTIONS: u32 = 307;
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
-
-    /// Get human-readable packet name from ID for debugging
-    pub fn packet_name(id: u32) -> &'static str {
-        match id {
-            0 => "Login (legacy)",
-            1 => "Login",
-            2 => "PlayStatus",
-            3 => "ServerToClientHandshake",
-            4 => "ClientToServerHandshake",
-            5 => "Disconnect",
-            6 => "ResourcePacksInfo",
-            7 => "ResourcePackStack",
-            8 => "ResourcePackClientResponse",
-            9 => "Text",
-            10 => "SetTime",
-            11 => "StartGame",
-            12 => "AddPlayer",
-            13 => "AddEntity",
-            14 => "RemoveEntity",
-            15 => "AddItemEntity",
-            16 => "AddHangingEntity",
-            17 => "TakeItemEntity",
-            18 => "MoveEntityAbsolute",
-            19 => "MovePlayer",
-            20 => "RiderJump",
-            21 => "UpdateBlock",
-            22 => "AddPainting",
-            23 => "Explode",
-            24 => "LevelSoundEvent1",
-            25 => "LevelEvent",
-            26 => "BlockEvent",
-            27 => "EntityEvent",
-            28 => "MobEffect",
-            29 => "UpdateAttributes",
-            30 => "InventoryTransaction",
-            31 => "MobEquipment",
-            32 => "MobArmorEquipment",
-            33 => "Interact",
-            34 => "BlockPickRequest",
-            35 => "EntityPickRequest",
-            36 => "PlayerAction",
-            37 => "EntityFall",
-            38 => "HurtArmor",
-            39 => "SetEntityData",
-            40 => "SetEntityMotion",
-            41 => "SetEntityLink",
-            42 => "SetHealth",
-            43 => "SetSpawnPosition",
-            44 => "Animate",
-            45 => "Respawn",
-            46 => "ContainerOpen",
-            47 => "ContainerClose",
-            48 => "PlayerHotbar",
-            49 => "InventoryContent",
-            50 => "InventorySlot",
-            51 => "ContainerSetData",
-            52 => "CraftingData",
-            53 => "CraftingEvent",
-            54 => "GuiDataPickItem",
-            55 => "AdventureSettings",
-            56 => "BlockEntityData",
-            57 => "PlayerInput",
-            58 => "LevelChunk",
-            59 => "SetCommandsEnabled",
-            60 => "SetDifficulty",
-            61 => "ChangeDimension",
-            62 => "SetPlayerGameType",
-            63 => "PlayerList",
-            64 => "SimpleEvent",
-            65 => "Event",
-            66 => "SpawnExperienceOrb",
-            67 => "ClientboundMapItemData",
-            68 => "MapInfoRequest",
-            69 => "RequestChunkRadius",
-            70 => "ChunkRadiusUpdated",
-            71 => "ItemFrameDropItem",
-            72 => "GameRulesChanged",
-            73 => "Camera",
-            74 => "BossEvent",
-            75 => "ShowCredits",
-            76 => "AvailableCommands",
-            77 => "CommandRequest",
-            78 => "CommandBlockUpdate",
-            79 => "CommandOutput",
-            80 => "UpdateTrade",
-            81 => "UpdateEquip",
-            82 => "ResourcePackDataInfo",
-            83 => "ResourcePackChunkData",
-            84 => "ResourcePackChunkRequest",
-            85 => "Transfer",
-            86 => "PlaySound",
-            87 => "StopSound",
-            88 => "SetTitle",
-            89 => "AddBehaviorTree",
-            90 => "StructureBlockUpdate",
-            91 => "ShowStoreOffer",
-            92 => "PurchaseReceipt",
-            93 => "PlayerSkin",
-            94 => "SubClientLogin",
-            95 => "AutomationClientConnect",
-            96 => "SetLastHurtBy",
-            97 => "BookEdit",
-            98 => "NpcRequest",
-            99 => "PhotoTransfer",
-            100 => "ModalFormRequest",
-            101 => "ModalFormResponse",
-            102 => "ServerSettingsRequest",
-            103 => "ServerSettingsResponse",
-            104 => "ShowProfile",
-            105 => "SetDefaultGameType",
-            106 => "RemoveObjective",
-            107 => "SetDisplayObjective",
-            108 => "SetScore",
-            109 => "LabTable",
-            110 => "UpdateBlockSynced",
-            111 => "MoveEntityDelta",
-            112 => "SetScoreboardIdentity",
-            113 => "SetLocalPlayerAsInitialized",
-            114 => "UpdateSoftEnum",
-            115 => "NetworkStackLatency",
-            116 => "BlockPalette (deprecated)",
-            117 => "ScriptCustomEvent",
-            118 => "PhotoInfoRequest",
-            119 => "AvailableEntityIdentifiers",
-            120 => "SubChunk",
-            121 => "NetworkChunkPublisherUpdate",
-            122 => "BiomeDefinitionList",
-            123 => "LevelSoundEvent",
-            124 => "LecternUpdate",
-            125 => "VideoStreamConnect",
-            126 => "AddEntity (v388)",
-            127 => "RemoveEntity (v388)",
-            128 => "ClientCacheStatus",
-            129 => "ClientCacheStatus (v388)",
-            130 => "OnScreenTextureAnimation",
-            131 => "MapCreateLockedCopy",
-            132 => "StructureTemplateDataRequest",
-            133 => "StructureTemplateDataRequest",
-            134 => "StructureTemplateDataResponse",
-            135 => "UpdateBlockProperties",
-            136 => "ClientboundCloseForm",
-            137 => "ServerToClientHandshake (deprecated)",
-            138 => "NpcDialogue",
-            139 => "EduUriResource",
-            140 => "CreatePhoto (deprecated)",
-            141 => "AnvilDamage",
-            142 => "CodeBuilder",
-            143 => "CodeBuilderSource",
-            144 => "PlayerAuthInput",
-            145 => "CreativeContent",
-            146 => "PlayerEnchantOptions",
-            147 => "ItemStackRequest",
-            148 => "ItemStackResponse",
-            149 => "PlayerArmorDamage",
-            150 => "CodeBuilderContent",
-            151 => "UpdatePlayerGameType",
-            152 => "EmoteList",
-            153 => "PositionTrackingDBServerBroadcast",
-            154 => "PositionTrackingDBClientRequest",
-            155 => "DebugInfo",
-            156 => "PacketViolationWarning",
-            157 => "MotionPredictionHints",
-            158 => "AnimateEntity",
-            159 => "CameraShake",
-            160 => "PlayerFog",
-            161 => "CorrectPlayerMovePrediction",
-            162 => "ItemComponent",
-            163 => "FilterText",
-            164 => "ClientboundDebugRenderer",
-            165 => "SyncEntityProperty",
-            166 => "AddVolumeEntity",
-            167 => "RemoveVolumeEntity",
-            168 => "SimulationType",
-            169 => "NpcDialogue (deprecated)",
-            170 => "EduUriResource (deprecated)",
-            171 => "CreatePhoto (deprecated2)",
-            172 => "UpdateSubChunkBlocks (deprecated2)",
-            173 => "SubChunkRequest",
-            174 => "DimensionData",
-            175 => "AgentAction",
-            176 => "ChangeMobProperty",
-            177 => "LessonProgress",
-            178 => "RequestAbility",
-            179 => "RequestPermissions",
-            180 => "ToastRequest",
-            181 => "UpdateAbilities (deprecated)",
-            182 => "UpdateAdventureSettings (deprecated)",
-            183 => "DeathInfo",
-            184 => "EditorNetwork",
-            185 => "FeatureRegistry",
-            186 => "ServerStats",
-            187 => "UpdateAbilities",
-            188 => "UpdateAdventureSettings",
-            189 => "RequestNetworkSettings (deprecated)",
-            190 => "GameTestRequest",
-            191 => "GameTestResults",
-            192 => "UpdateClientInputLocks",
-            193 => "RequestNetworkSettings",
-            194 => "NetworkSettings",
-            195 => "PlayerStartItemCooldown",
-            196 => "ScriptMessage",
-            197 => "CodeBuilderSource (deprecated)",
-            198 => "CameraPresets",
-            199 => "UnlockedRecipes",
-            200 => "CameraInstruction",
-            201 => "CompressedBiomeDefinitionList",
-            202 => "Deprecated (old TrimData)",
-            203 => "OpenSign",
-            204 => "AgentAnimation",
-            205 => "RefreshEntitlements",
-            206 => "ToggleCrafterSlotRequest",
-            207 => "SetPlayerInventoryOptions",
-            208 => "SetHud",
-            209 => "AwardAchievement",
-            210 => "TrimData (old)", // Old wrong ID, should be 302
-            302 => "TrimData",
-            321 => "CameraAimAssistInstruction",
-            _ => "Unknown",
-        }
-    }
 }
 
 /// Result of handling a packet
@@ -409,9 +160,7 @@ pub enum LoginState {
     WaitingForLogin,
     /// Sent PlayStatus, waiting for ResourcePackClientResponse
     WaitingForResourcePackResponse,
-    /// Resource packs complete, ready to spawn
-    ResourcePacksComplete,
-    /// Login complete, playing
+    /// The client has all resource packs. Its packets are translated from now on.
     Playing,
 }
 
@@ -421,22 +170,17 @@ pub enum LoginState {
 /// Manages the login state machine and dispatches packets to translators.
 pub struct PacketHandler {
     /// The session this handler is for
-    session: Arc<GeyserSession>,
+    pub(super) session: Arc<GeyserSession>,
     /// Current login state
-    state: LoginState,
+    pub(super) state: LoginState,
     /// Whether network settings have been requested
-    network_settings_requested: bool,
+    pub(super) network_settings_requested: bool,
     /// Whether login packet was received
-    received_login: bool,
-    /// Prevents duplicate or out-of-stage resource-pack response processing.
-    finished_resource_pack_sending: bool,
-    /// Mutable session pack event, retained after listener dispatch for negotiation and chunks.
-    resource_pack_load_event: Option<SessionLoadResourcePacksEventImpl>,
-    packs_to_send: VecDeque<String>,
-    chunk_request_queue: VecDeque<ResourcePackChunkRequestPacket>,
-    currently_sending_chunks: bool,
+    pub(super) received_login: bool,
+    /// The resource packs for the player, once they logged in
+    pub(super) packs: Option<Arc<PackTransfer>>,
     /// Protocol version being used
-    protocol_version: i32,
+    pub(super) protocol_version: i32,
 }
 
 impl PacketHandler {
@@ -447,11 +191,7 @@ impl PacketHandler {
             state: LoginState::WaitingForNetworkSettings,
             network_settings_requested: false,
             received_login: false,
-            finished_resource_pack_sending: false,
-            resource_pack_load_event: None,
-            packs_to_send: VecDeque::new(),
-            chunk_request_queue: VecDeque::new(),
-            currently_sending_chunks: false,
+            packs: None,
             protocol_version: DEFAULT_BEDROCK_PROTOCOL,
         }
     }
@@ -461,8 +201,8 @@ impl PacketHandler {
     /// This deserializes packets by their ID and dispatches to the appropriate handler.
     pub async fn handle_packet_raw(&mut self, packet_id: u32, mut data: Bytes) -> PacketResult {
         // Log all incoming Bedrock packets for debugging
-        let packet_name = packet_ids::packet_name(packet_id);
-        info!(
+        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
+        debug!(
             "[BEDROCK <- CLIENT] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
             packet_id,
             packet_id,
@@ -506,7 +246,7 @@ impl PacketHandler {
                     &mut data,
                     self.protocol_version,
                 ) {
-                    Ok(pkt) => self.handle_resource_pack_response(pkt).await,
+                    Ok(pkt) => self.handle_resource_pack_response(pkt),
                     Err(e) => {
                         warn!("Failed to deserialize ResourcePackClientResponse: {:?}", e);
                         PacketResult::Disconnect
@@ -516,22 +256,15 @@ impl PacketHandler {
             packet_ids::RESOURCE_PACK_CHUNK_REQUEST => {
                 match ResourcePackChunkRequestPacket::deserialize(&mut data, self.protocol_version)
                 {
-                    Ok(pkt) => self.handle_resource_pack_chunk_request(pkt).await,
+                    Ok(pkt) => self.handle_resource_pack_chunk_request(pkt),
                     Err(e) => {
                         warn!("Failed to deserialize ResourcePackChunkRequest: {:?}", e);
                         PacketResult::Disconnect
                     }
                 }
             }
-            packet_ids::CLIENT_TO_SERVER_HANDSHAKE => {
-                match ClientToServerHandshakePacket::deserialize(&mut data, self.protocol_version) {
-                    Ok(pkt) => self.handle_client_handshake(pkt).await,
-                    Err(e) => {
-                        warn!("Failed to deserialize ClientToServerHandshake: {:?}", e);
-                        PacketResult::Handled
-                    }
-                }
-            }
+            // The client understood the key for the encryption. There is nothing to answer.
+            packet_ids::CLIENT_TO_SERVER_HANDSHAKE => PacketResult::Handled,
             packet_ids::PLAYER_AUTH_INPUT => {
                 match PlayerAuthInputPacket::deserialize(&mut data, self.protocol_version) {
                     Ok(pkt) => self.handle_player_auth_input(pkt),
@@ -553,16 +286,6 @@ impl PacketHandler {
                     }
                 }
             }
-            packet_ids::REQUEST_CHUNK_RADIUS => {
-                // Client requests chunk radius - needs to be handled during login
-                match RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version) {
-                    Ok(pkt) => self.handle_request_chunk_radius(pkt).await,
-                    Err(e) => {
-                        warn!("Failed to deserialize RequestChunkRadius: {:?}", e);
-                        PacketResult::Handled
-                    }
-                }
-            }
             _ => {
                 // For other packets, route to translators when playing
                 if self.state == LoginState::Playing {
@@ -575,644 +298,13 @@ impl PacketHandler {
         }
     }
 
-    /// Handle RequestNetworkSettings packet
-    ///
-    /// Based on UpstreamPacketHandler.handle(RequestNetworkSettingsPacket)
-    /// This is the first packet sent by modern Bedrock clients (1.19.30+)
-    async fn handle_request_network_settings(
-        &mut self,
-        packet: RequestNetworkSettingsPacket,
-    ) -> PacketResult {
-        let protocol_version = packet.protocol_version;
-
-        // Check if protocol version is supported
-        if !is_supported(protocol_version) {
-            let supported = all_supported_versions();
-            if protocol_version > DEFAULT_BEDROCK_PROTOCOL {
-                warn!(
-                    "Client protocol {} too new, supported: {}",
-                    protocol_version, supported
-                );
-                self.session
-                    .close("Your Minecraft version is too new. Please use a supported version.")
-                    .await;
-            } else {
-                warn!(
-                    "Client protocol {} too old, supported: {}",
-                    protocol_version, supported
-                );
-                self.session
-                    .close(
-                        "Your Minecraft version is too old. Please update to a supported version.",
-                    )
-                    .await;
-            }
-            return PacketResult::Disconnect;
-        }
-
-        // Store the protocol version in handler AND upstream session
-        self.protocol_version = protocol_version;
-        {
-            let mut upstream = self.session.upstream().write();
-            upstream.set_protocol_version(protocol_version);
-        }
-
-        debug!(
-            "Client requesting network settings for protocol {}",
-            protocol_version
-        );
-
-        // Send NetworkSettings response
-        // Must send immediately and wait before enabling compression
-        let compression_threshold = 512usize;
-        let compression_level = 7u32;
-        let response = NetworkSettingsPacket {
-            compression_threshold: compression_threshold as u16,
-            compression_algorithm: PacketCompressionAlgorithm::ZLib,
-            client_throttle_enabled: false,
-            client_throttle_threshold: 0,
-            client_throttle_scalar: 0.0,
-        };
-
-        // Send the packet directly through upstream and wait for it
-        // Get the connection Arc while holding the lock briefly, then drop the lock
-        // NOTE: No outer lock needed - Connection handles concurrency internally
-        let conn = {
-            let upstream = self.session.upstream().read();
-            upstream.connection()
-        };
-
-        // Now send with just the Arc (no parking_lot guard held across await)
-        if conn.is_closed() {
-            warn!("Connection closed before sending NetworkSettings");
-            return PacketResult::Disconnect;
-        }
-        if let Err(e) = conn.send(&response).await {
-            warn!("Failed to send NetworkSettings: {:?}", e);
-            return PacketResult::Disconnect;
-        }
-
-        // Now enable compression on the connection
-        // This must happen AFTER NetworkSettings is sent
-        self.session
-            .enable_upstream_compression(compression_threshold, compression_level)
-            .await;
-
-        self.network_settings_requested = true;
-        self.state = LoginState::WaitingForLogin;
-
-        info!(
-            "Network settings negotiated for protocol v{}",
-            protocol_version
-        );
-        PacketResult::Handled
-    }
-
-    /// Handle Login packet
-    ///
-    /// Based on UpstreamPacketHandler.handle(LoginPacket)
-    async fn handle_login(&mut self, packet: LoginPacket) -> PacketResult {
-        use crate::auth::{
-            create_encryption_handshake, parse_auth_payload, parse_client_data, validate_self_signed_token,
-            validate_full_token, verify_client_data_jwt, verify_jwt_chain,
-        };
-        use bedrock_protocol_rs::packet::{AuthPayload, AuthType};
-
-        // Check that network settings were requested first
-        if !self.network_settings_requested {
-            warn!("Received login without network settings request");
-            self.session
-                .close("Protocol error: login before network settings")
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        // Check for duplicate login
-        if self.received_login {
-            warn!("Received duplicate login packet");
-            self.session.close("Protocol error: duplicate login").await;
-            return PacketResult::Disconnect;
-        }
-        self.received_login = true;
-
-        debug!(
-            "Login packet received, protocol: {}",
-            packet.protocol_version
-        );
-
-        // Regardless of auth type, we don't support guest type accounts used for splitscreen.
-        //
-        // Ported from: commit e75f5ab65 ("Explicitly block GUEST auth payloads") -
-        // `LoginEncryptionUtils.encryptConnectionWithCert`. Upstream previously caught this
-        // implicitly via a null check on the parsed xuid/displayName fields (commit 48bb5b127),
-        // which was removed once CloudburstMC/Protocol started rejecting those payloads
-        // earlier - that upstream-library-level guarantee doesn't apply to this port's
-        // independent JWT parser, so the xuid/displayName check below is kept as well.
-        if packet.auth_payload.auth_type() == AuthType::Guest {
-            self.session
-                .close(&GeyserLocale::get_locale_string_log(
-                    "geyser.network.remote.invalid_xbox_account",
-                ))
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        // Keep Cloudburst's concrete payload type through validation and identity parsing.
-        // FULL TokenPayload is verified against the discovered Microsoft issuer/JWKS;
-        // SELF_SIGNED follows OFFLINE_CONSUMER structural/expiry checks.
-        let token_signed = match &packet.auth_payload {
-            AuthPayload::CertificateChain { .. } => None,
-            AuthPayload::Token { token, auth_type: AuthType::SelfSigned } => {
-                if let Err(error) = validate_self_signed_token(token) {
-                    warn!("Rejected expired or malformed SELF_SIGNED TokenPayload: {error}");
-                    self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
-                    return PacketResult::Disconnect;
-                }
-                Some(false)
-            }
-            AuthPayload::Token { token, auth_type: AuthType::Full } => {
-                if let Err(error) = validate_full_token(token).await {
-                    warn!("Rejected FULL Bedrock TokenPayload: {error}");
-                    self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
-                    return PacketResult::Disconnect;
-                }
-                Some(true)
-            }
-            AuthPayload::Token { .. } => {
-                warn!("Rejected unsupported Bedrock TokenPayload auth type");
-                self.session.close(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account")).await;
-                return PacketResult::Disconnect;
-            }
-        };
-
-        // Parse the JWT identity chain
-        let mut auth_chain = match parse_auth_payload(&packet.auth_payload, packet.client_data_jwt.clone()) {
-            Ok(chain) => chain,
-            Err(e) => {
-                warn!("Failed to parse login chain: {}", e);
-                self.session
-                    .close("Authentication error: invalid login data")
-                    .await;
-                return PacketResult::Disconnect;
-            }
-        };
-
-        // Cloudburst validates the certificate payload independently of the configuration flag:
-        // a one-hop certificate is an unsigned offline/proxied login; a three-hop certificate
-        // must be a complete Mojang chain. It never uses remote auth type as a validation gate.
-        let chain_signed = match token_signed {
-            Some(signed) => signed,
-            None => match verify_jwt_chain(&auth_chain.chain) {
-                Ok(signed) => signed,
-                Err(error) => {
-                    warn!("Rejected invalid Bedrock certificate chain: {error}");
-                    self.session
-                        .close(&GeyserLocale::get_locale_string_log(
-                            "geyser.network.remote.invalid_xbox_account",
-                        ))
-                        .await;
-                    return PacketResult::Disconnect;
-                }
-            },
-        };
-        auth_chain.xbox_authed = chain_signed;
-
-        // The client-data JWS is always signed with the final identity key. Decoding it without
-        // this verification would let an attacker choose another device/skin/identity payload.
-        let identity_key = match auth_chain.identity.identity_public_key.as_deref() {
-            Some(key) => key,
-            None => {
-                warn!("Rejected Bedrock login without an identity public key");
-                self.session
-                    .close(&GeyserLocale::get_locale_string_log(
-                        "geyser.network.remote.invalid_xbox_account",
-                    ))
-                    .await;
-                return PacketResult::Disconnect;
-            }
-        };
-        if let Err(error) = verify_client_data_jwt(&auth_chain.client_data_jwt, identity_key) {
-            warn!("Rejected invalid Bedrock client-data JWT: {error}");
-            self.session
-                .close(&GeyserLocale::get_locale_string_log(
-                    "geyser.network.remote.invalid_xbox_account",
-                ))
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        // The login has to come from whoever opened the transport, or a client could join as a
-        // player whose login it got hold of. Always holds for RakNet, which knows no identities.
-        if let Err(reason) = self.session.verify_transport_identity(identity_key) {
-            info!(
-                "Refused a login from {}, {reason}",
-                Geyser::instance().privacy_policy().address(self.session.address())
-            );
-            self.session
-                .close(&GeyserLocale::get_locale_string_log(
-                    "geyser.network.remote.invalid_xbox_account",
-                ))
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        // Parse client data (device info, skin) only after its signature has been checked.
-        let client_data = match parse_client_data(&auth_chain.client_data_jwt) {
-            Ok(data) => data,
-            Err(e) => {
-                warn!("Failed to parse client data: {}", e);
-                self.session
-                    .close("Authentication error: invalid client data")
-                    .await;
-                return PacketResult::Disconnect;
-            }
-        };
-
-        // "Should always be present, but hey, why not make it safe :D" - Rust's non-optional
-        // `String` fields on `IdentityData` mean this can never be a null-pointer crash the way
-        // it was in Java, but a malformed/malicious chain could still leave these empty, which
-        // would otherwise let a nameless player through.
-        //
-        // Ported from: commit 48bb5b127 ("Fix: ... fix empty xid / xname field handling"),
-        // `LoginEncryptionUtils.encryptConnectionWithCert`'s `extraIdentityData`/`xuid`/
-        // `displayName` null check.
-        if auth_chain.identity.xuid.is_empty() || auth_chain.identity.display_name.is_empty() {
-            debug!("Missing identity data in login identity claims");
-            self.session
-                .close(&GeyserLocale::get_locale_string_log(
-                    "geyser.network.remote.invalid_xbox_account",
-                ))
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        info!(xbox_authenticated = auth_chain.xbox_authed, "Bedrock player login accepted");
-
-        // This flag alone controls whether unsigned (offline/proxied) certificate payloads are
-        // permitted, exactly as Java LoginEncryptionUtils#encryptConnectionWithCert does.
-        let validate_bedrock_login = Geyser::try_instance()
-            .map(|g| {
-                let config = g.config();
-                let validate_cfg = config.advanced.bedrock.validate_bedrock_login;
-                debug!("Login validation: validate_bedrock_login={validate_cfg}");
-                validate_cfg
-            })
-            .unwrap_or(false);
-
-        let auth_type = packet.auth_payload.auth_type();
-        if !chain_signed && !permits_unsigned_chain(auth_type, validate_bedrock_login) {
-            warn!("Rejected unsigned Bedrock certificate");
-            self.session
-                .close(&GeyserLocale::get_locale_string_log(
-                    "geyser.network.remote.invalid_xbox_account",
-                ))
-                .await;
-            return PacketResult::Disconnect;
-        } else if !chain_signed {
-            // Only explicit SELF_SIGNED payloads may use this configuration-controlled mode.
-            debug!("Accepted configured self-signed Bedrock certificate");
-        }
-
-        // Store auth and client data in session
-        self.session.set_auth_chain_data(auth_chain.clone());
-        self.session.set_client_data(client_data.clone());
-
-        // Without it the login is finished right away: NetherNet encrypts everything itself and has
-        // just been bound to the key of this login.
-        if self.session.uses_bedrock_encryption() {
-            // This packet is the final plaintext batch. Only after it has been written can the
-            // stateful AES-CTR transport be enabled; all subsequent client/server batches encrypt.
-            let handshake = match create_encryption_handshake(identity_key) {
-                Ok(handshake) => handshake,
-                Err(error) => {
-                    warn!("Unable to create Bedrock encryption handshake: {error}");
-                    self.session
-                        .close("Authentication error: encryption handshake")
-                        .await;
-                    return PacketResult::Disconnect;
-                }
-            };
-            if let Err(error) = self.session.send_handshake_and_enable_encryption(
-                &ServerToClientHandshakePacket::new(handshake.jwt), handshake.encryption_key).await {
-                warn!("Failed to send Bedrock encryption handshake: {error}");
-                return PacketResult::Disconnect;
-            }
-        }
-
-        // Send PlayStatus LOGIN_SUCCESS (await to ensure delivery before next packet)
-        let play_status = PlayStatusPacket {
-            status: PlayStatus::LoginSuccess,
-        };
-        if let Err(e) = self.session.send_packet_async(&play_status).await {
-            warn!("Failed to send PlayStatus: {:?}", e);
-            return PacketResult::Disconnect;
-        }
-
-        // Fire and retain the mutable per-session event before negotiating packs. Listener
-        // mutations must be used for every later advertisement and chunk request.
-        let mut resource_pack_load_event = SessionLoadResourcePacksEventImpl::new(self.session.clone());
-        Geyser::instance().event_bus().fire(&mut resource_pack_load_event);
-        let integrated_pack_active = GeyserImpl::instance()
-            .config()
-            .gameplay()
-            .enable_integrated_pack()
-            && resource_pack_load_event.integrated_pack_registered();
-        // Matches Java's `this.integratedPackActive = ...` assignment at the same point in
-        // login - persisted on the session so later code (e.g. cooldown_utils::send_cooldown)
-        // can read it via `GeyserSession::integrated_pack_active()`.
-        self.session.set_integrated_pack_active(integrated_pack_active);
-
-        // Use send_packet_async to ensure ordered delivery during login.
-        let resource_packs_info = ResourcePacksInfoPacket {
-            forced_to_accept: GeyserImpl::instance()
-                .config()
-                .gameplay()
-                .force_resource_packs()
-                || integrated_pack_active,
-            has_addon_packs: false,
-            scripting_enabled: false,
-            forcing_server_packs_enabled: false,
-            behavior_pack_infos: Vec::new(),
-            resource_pack_infos: resource_pack_load_event.info_packet_entries(),
-            world_template_id: uuid::Uuid::from_u128(0),
-            world_template_version: String::new(),
-            vibrant_visuals_force_disabled: !self.session.allow_vibrant_visuals(),
-        };
-        if let Err(e) = self.session.send_packet_async(&resource_packs_info).await {
-            warn!("Failed to send ResourcePacksInfo: {:?}", e);
-            return PacketResult::Disconnect;
-        }
-
-        self.resource_pack_load_event = Some(resource_pack_load_event);
-
-        self.state = LoginState::WaitingForResourcePackResponse;
-
-        info!("Login accepted, waiting for resource pack response");
-        PacketResult::Handled
-    }
-
-    /// Handle ResourcePackClientResponse packet
-    ///
-    /// Ported from: UpstreamPacketHandler.handle(ResourcePackClientResponsePacket)
-    /// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/UpstreamPacketHandler.java
-    async fn handle_resource_pack_response(
-        &mut self,
-        packet: ResourcePackClientResponsePacket,
-    ) -> PacketResult {
-        debug!("Resource pack response: {:?}", packet.response);
-
-        if self.finished_resource_pack_sending {
-            self.session
-                .close("Illegal duplicate resource pack response packet received!")
-                .await;
-            return PacketResult::Disconnect;
-        }
-
-        match packet.response {
-            ResourcePackResponse::Completed => {
-                // Client has finished applying the resource pack stack
-                // Now connect to Java server
-                self.finished_resource_pack_sending = true;
-                self.state = LoginState::ResourcePacksComplete;
-
-                info!("Resource packs complete, connecting to Java server...");
-
-                // Connect to Java server (downstream)
-                // Ported from: GeyserSession.connectDownstream() / authenticate()
-                if let Err(_) = self.connect_downstream().await {
-                    warn!("Failed to connect to configured Java server");
-                    self.session.close("Failed to connect to Java server").await;
-                    return PacketResult::Disconnect;
-                }
-
-                // Note: session.connect() is called later when Java login succeeds
-                // (in the Java packet handler when receiving LoginPacket/GameJoinPacket)
-            }
-            ResourcePackResponse::HaveAllPacks => {
-                // Client has all packs (or no packs needed), send stack packet
-                debug!("Client has all packs, sending ResourcePackStack");
-
-                let stack_packet = ResourcePackStackPacket {
-                    forced_to_accept: GeyserImpl::instance()
-                        .config()
-                        .gameplay()
-                        .force_resource_packs()
-                        || self.integrated_pack_active(),
-                    behavior_packs: Vec::new(),
-                    resource_packs: self
-                        .resource_pack_load_event
-                        .as_ref()
-                        .map_or_else(Vec::new, SessionLoadResourcePacksEventImpl::ordered_packs),
-                    game_version: "*".to_string(),
-                    experiments: Vec::new(),
-                    experiments_previously_toggled: false,
-                    has_editor_packs: false,
-                };
-                if let Err(e) = self.session.send_packet_async(&stack_packet).await {
-                    warn!("Failed to send ResourcePackStack: {:?}", e);
-                    return PacketResult::Disconnect;
-                }
-            }
-            ResourcePackResponse::SendPacks => {
-                debug!("Client requesting packs: {:?}", packet.pack_ids);
-                for pack_id in packet.pack_ids {
-                    if self.parse_requested_pack_id(&pack_id).is_none() {
-                        self.session.close("disconnectionScreen.resourcePack").await;
-                        return PacketResult::Disconnect;
-                    }
-                    self.packs_to_send.push_back(pack_id);
-                }
-                if let Some(pack_id) = self.packs_to_send.pop_front() {
-                    if !self.send_resource_pack_data_info(&pack_id).await {
-                        return PacketResult::Disconnect;
-                    }
-                }
-            }
-            ResourcePackResponse::Refused => {
-                warn!("Client refused resource packs");
-                self.session.close("disconnectionScreen.resourcePack").await;
-                return PacketResult::Disconnect;
-            }
-            ResourcePackResponse::None => {
-                self.session.close("Unknown resource pack response").await;
-                return PacketResult::Disconnect;
-            }
-        }
-
-        PacketResult::Handled
-    }
-
-    fn parse_requested_pack_id(&self, requested: &str) -> Option<(uuid::Uuid, String)> {
-        let (uuid, version) = requested.split_once('_')?;
-        let uuid = uuid::Uuid::parse_str(uuid).ok()?;
-        let holder = self.resource_pack_load_event.as_ref()?.packs().get(&uuid)?;
-        (holder.version().to_string() == version).then(|| (uuid, version.to_string()))
-    }
-
-    fn integrated_pack_active(&self) -> bool {
-        GeyserImpl::instance().config().gameplay().enable_integrated_pack()
-            && self.resource_pack_load_event.as_ref().is_some_and(SessionLoadResourcePacksEventImpl::integrated_pack_registered)
-    }
-
-    async fn send_resource_pack_data_info(&self, requested: &str) -> bool {
-        let Some((uuid, version)) = self.parse_requested_pack_id(requested) else {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        };
-        let holder = &self.resource_pack_load_event.as_ref().expect("resource-pack event exists after login").packs()[&uuid];
-        let size = holder.codec().size();
-        let packet = ResourcePackDataInfoPacket {
-            pack_id: uuid.to_string(),
-            pack_version: Some(version),
-            max_chunk_size: CHUNK_SIZE as u32,
-            chunk_count: size.div_ceil(CHUNK_SIZE as u64) as u32,
-            compressed_pack_size: size as i64,
-            hash: holder.codec().sha256(),
-            premium: false,
-            pack_type: ResourcePackType::Resources,
-        };
-        if let Err(error) = self.session.send_packet_async(&packet).await {
-            warn!(?error, "Failed to send ResourcePackDataInfo");
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        }
-        true
-    }
-
-    async fn handle_resource_pack_chunk_request(
-        &mut self,
-        packet: ResourcePackChunkRequestPacket,
-    ) -> PacketResult {
-        if self.session.is_closed() {
-            return PacketResult::Disconnect;
-        }
-        self.chunk_request_queue.push_back(packet);
-        if self.currently_sending_chunks {
-            return PacketResult::Handled;
-        }
-        self.currently_sending_chunks = true;
-        loop {
-            let Some(request) = self.chunk_request_queue.pop_front() else {
-                self.currently_sending_chunks = false;
-                return PacketResult::Handled;
-            };
-            if !self.send_resource_pack_chunk(request).await {
-                self.chunk_request_queue.clear();
-                self.currently_sending_chunks = false;
-                return PacketResult::Disconnect;
-            }
-            // ee8e13727: pace every client by four ticks (200 ms), not console clients only.
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-    }
-
-    async fn send_resource_pack_chunk(&mut self, request: ResourcePackChunkRequestPacket) -> bool {
-        let Some(version) = request.pack_version.as_deref() else {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        };
-        let Some(holder) = self
-            .resource_pack_load_event
-            .as_ref()
-            .and_then(|event| event.packs().get(&request.pack_id))
-            .cloned()
-        else {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        };
-        if holder.version().to_string() != version
-            || request.chunk_index < 0
-            || self.finished_resource_pack_sending
-        {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        }
-        if holder.codec().is_url_codec()
-            && !self
-                .resource_pack_load_event
-                .as_ref()
-                .map_or(true, |event| event.value(request.pack_id, ResourcePackOptionType::Fallback, true))
-        {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        }
-        let offset = match (request.chunk_index as usize).checked_mul(CHUNK_SIZE) {
-            Some(offset) => offset,
-            None => {
-                self.session.close("disconnectionScreen.resourcePack").await;
-                return false;
-            }
-        };
-        let size = holder.codec().size() as usize;
-        let length = size.saturating_sub(offset).min(CHUNK_SIZE);
-        // Keep the non-Send codec stream entirely inside this synchronous scope. The session
-        // task is spawned by Tokio, so no `dyn ReadSeek` may survive into the error await.
-        let data = (|| -> std::io::Result<Vec<u8>> {
-            let mut data = vec![0; length];
-            let mut stream = holder.codec().serialize()?;
-            stream.seek(SeekFrom::Start(offset as u64))?;
-            stream.read_exact(&mut data)?;
-            Ok(data)
-        })();
-        let data = match data {
-            Ok(data) => data,
-            Err(error) => {
-                warn!(?error, "Unable to read resource pack chunk");
-                self.session.close("disconnectionScreen.resourcePack").await;
-                return false;
-            }
-        };
-        if data.len() != length {
-            self.session.close("disconnectionScreen.resourcePack").await;
-            return false;
-        }
-        self.session
-            .send_packet_immediately(&ResourcePackChunkDataPacket {
-                pack_id: request.pack_id,
-                pack_version: Some(version.to_string()),
-                chunk_index: request.chunk_index,
-                progress: offset as i64,
-                data,
-            });
-        if offset.saturating_add(length) >= size {
-            if let Some(next_pack) = self.packs_to_send.pop_front() {
-                return self.send_resource_pack_data_info(&next_pack).await;
-            }
-        }
-        true
-    }
-
-    /// Handle ClientToServerHandshake packet
-    ///
-    /// Based on handling in Java - this completes encryption handshake.
-    /// The packet parameter is intentionally unused - the handshake is implicit
-    /// and receiving this packet signals that the client has completed the
-    /// encryption handshake. The packet contains no meaningful data to process.
-    async fn handle_client_handshake(&mut self, _: ClientToServerHandshakePacket) -> PacketResult {
-        debug!("Client handshake received");
-        // Encryption handshake complete
-        // In Java this triggers sending the resource pack info
-        PacketResult::Handled
-    }
-
-    /// Ported from: org/geysermc/geyser/network/UpstreamPacketHandler.java
+    /// Ported from: `UpstreamPacketHandler.handle(PlayerAuthInputPacket)`
     fn handle_player_auth_input(&mut self, packet: PlayerAuthInputPacket) -> PacketResult {
         let session = &self.session;
+        // Doesn't notice a player who only looks around
         if session.is_logging_in() && packet.motion != (0.0, 0.0) {
-            session.send_packet(&SetTitlePacket {
-                title_type: TitleType::Actionbar,
-                text: GeyserLocale::get_player_locale_string(
-                    "geyser.auth.login.wait",
-                    &session.locale(),
-                    &[],
-                ),
-                fade_in_time: 0,
-                stay_time: 0,
-                fade_out_time: 0,
-                xuid: String::new(),
-                platform_online_id: String::new(),
-                filtered_title_text: String::new(),
-            });
+            let text = GeyserLocale::get_player_locale_string("geyser.auth.login.wait", &session.locale(), &[]);
+            session.send_packet(&SetTitlePacket { title_type: TitleType::Actionbar, text, ..Default::default() });
         }
         BedrockPlayerAuthInputTranslator.translate(session, packet);
         PacketResult::Handled
@@ -1226,10 +318,7 @@ impl PacketHandler {
     /// `BedrockSetLocalPlayerAsInitializedTranslator::translate`) - handles auth-window
     /// display for online-mode servers, the Bedrock 1.18+ boss bar/pending-inventory/form
     /// workarounds, and sending `ServerboundPlayerLoadedPacket` to complete the Java login
-    /// handshake. `session.set_spawned(true)` is additionally kept here: it drives this
-    /// Rust port's periodic tick-sender (see `GeyserSession::start_tick_sender`), which has
-    /// no Java equivalent (Netty's event loop schedules Java Geyser's periodic ticks
-    /// differently) and is unrelated to the `isInitialized`/login-handshake logic above.
+    /// handshake.
     async fn handle_player_initialized(
         &mut self,
         packet: SetLocalPlayerAsInitializedPacket,
@@ -1243,42 +332,6 @@ impl PacketHandler {
             runtime_entity_id: packet.runtime_entity_id,
         };
         BedrockSetLocalPlayerAsInitializedTranslator.translate(&self.session, serverbound);
-
-        if !self.session.is_spawned() {
-            info!("Player initialized and ready");
-            self.session.set_spawned(true);
-        }
-        PacketResult::Handled
-    }
-
-    /// Handle RequestChunkRadius packet
-    ///
-    /// Ported from: BedrockRequestChunkRadiusTranslator.java
-    ///
-    /// Stores the client's desired render distance. The ChunkRadiusUpdatedPacket
-    /// is sent later when the server render distance is known (from Java server
-    /// login or via setServerRenderDistance).
-    async fn handle_request_chunk_radius(&self, packet: RequestChunkRadiusPacket) -> PacketResult {
-        let requested_radius = packet.radius;
-        debug!("Client requested chunk radius: {}", requested_radius);
-
-        // Store the client's render distance
-        self.session.set_client_render_distance(requested_radius);
-
-        // If already logged in to Java server, send Java client settings
-        // (this includes render distance in the Java protocol)
-        if self.session.is_logged_in() {
-            self.session.send_java_client_settings();
-        }
-
-        // If server render distance is not yet set, use a default value
-        // This happens during initial login before Java server connection
-        if self.session.server_render_distance() == -1 {
-            // Use the client's requested value, capped at 96 (max for mobile clients)
-            let default_distance = requested_radius.min(96);
-            self.session.set_server_render_distance(default_distance);
-        }
-
         PacketResult::Handled
     }
 
@@ -1308,6 +361,11 @@ impl PacketHandler {
     /// file. This paragraph previously claimed otherwise; that was stale, not current.
     async fn translate_packet_raw(&self, packet_id: u32, mut data: Bytes) -> PacketResult {
         match packet_id {
+            packet_ids::REQUEST_CHUNK_RADIUS => {
+                if let Ok(pkt) = RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version) {
+                    BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
+                }
+            }
             packet_ids::TEXT => {
                 if let Ok(pkt) = TextPacket::deserialize(&mut data, self.protocol_version) {
                     BedrockTextTranslator.translate(&self.session, pkt);
@@ -1323,13 +381,6 @@ impl PacketHandler {
                         crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::BedrockCommandRequestDecoded,
                     );
                     BedrockCommandRequestTranslator.translate(&self.session, pkt);
-                }
-            }
-            packet_ids::REQUEST_CHUNK_RADIUS => {
-                if let Ok(pkt) =
-                    RequestChunkRadiusPacket::deserialize(&mut data, self.protocol_version)
-                {
-                    BedrockRequestChunkRadiusTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::PACKET_VIOLATION_WARNING => {
@@ -1533,6 +584,7 @@ impl PacketHandler {
             packet_ids::COMMAND_BLOCK_UPDATE => if let Ok(packet) = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet)); },
             packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, packet); },
             packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); },
+            packet_ids::REQUEST_PERMISSIONS => if let Ok(packet) = RequestPermissionsPacket::deserialize(&mut data, self.protocol_version) { BedrockRequestPermissionsTranslator.translate(&self.session, packet); },
             _ => {
                 // Unhandled packet type
                 debug!("Unhandled Bedrock packet ID: {}", packet_id);
@@ -1551,392 +603,6 @@ impl PacketHandler {
         self.state == LoginState::Playing
     }
 
-    /// Connect to the downstream Java server
-    ///
-    /// Ported from: GeyserSession.connectDownstream()
-    ///
-    /// Creates a connection to the Java server and starts the packet handling loop.
-    /// The session.connect() method is called later when Java login succeeds.
-    async fn connect_downstream(&mut self) -> Result<(), anyhow::Error> {
-        use crate::network::DownstreamSession;
-        use bytes::BytesMut;
-        use geyserite_protocol_java::packet::RawPacket;
-        use geyserite_protocol_java::packets::handshake::ClientIntentionPacket;
-        use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
-        use geyserite_protocol_java::ProtocolState;
-        use std::net::SocketAddr;
-
-        // Get remote server address from config
-        let geyser = Geyser::instance();
-        let config = geyser.config();
-        let remote_addr: SocketAddr = format!("{}:{}", config.remote.address, config.remote.port)
-            .parse()
-            .map_err(|_| anyhow::anyhow!("Invalid remote server address"))?;
-        let proxy_preamble = if config.advanced.java.use_haproxy_protocol {
-            if !remote_addr.ip().is_loopback() {
-                return Err(anyhow::anyhow!("HAProxy protocol requires a loopback Gate backend"));
-            }
-            Some(crate::network::downstream::proxy_protocol_v1(
-                self.session.address(),
-                remote_addr,
-            ))
-        } else {
-            None
-        };
-
-        // The configured backend address may identify private infrastructure. Connection
-        // diagnostics deliberately retain the outcome but never publish topology or player
-        // identity in normal logs.
-        info!("Connecting to configured Java server");
-
-        // Connect to Java server
-        #[cfg(feature = "packet-capture")]
-        let downstream_result =
-            DownstreamSession::connect(remote_addr, Arc::downgrade(&self.session), proxy_preamble)
-                .await;
-
-        #[cfg(not(feature = "packet-capture"))]
-        let downstream_result = DownstreamSession::connect(remote_addr, proxy_preamble).await;
-
-        let downstream = match downstream_result {
-            Ok(downstream) => {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::TcpConnected,
-                );
-                downstream
-            }
-            Err(_) => {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::TcpConnectFailed,
-                );
-                return Err(anyhow::anyhow!("Java backend connection failed"));
-            }
-        };
-
-        // Store the downstream session
-        self.session.set_downstream(downstream);
-
-        // === Send handshake packet ===
-        // Ported from: MCProtocolLib ClientSession.connect()
-        let protocol_version = geyserite_protocol_java::client::PROTOCOL_VERSION;
-        let client_data = self.session.client_data()
-            .ok_or_else(|| anyhow::anyhow!("Floodgate client data is unavailable"))?;
-        let auth_chain = self.session.auth_chain_data();
-        let mut hostname = if config.remote.forward_hostname && !client_data.server_address.is_empty() {
-            client_data.server_address.clone()
-        } else {
-            config.remote.address.clone()
-        };
-        if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
-            let cipher = Geyser::instance().floodgate_cipher()
-                .ok_or_else(|| anyhow::anyhow!("Floodgate cipher is unavailable"))?;
-            let auth = auth_chain.as_ref().ok_or_else(|| anyhow::anyhow!("Floodgate identity is unavailable"))?;
-            let subscriber = Geyser::instance().skin_uploader().and_then(|uploader| uploader.subscriber());
-            let suffix = |subscriber| cipher.hostname_suffix(
-                &hostname,
-                &client_data.game_version,
-                &auth.identity.display_name,
-                &auth.identity.xuid,
-                client_data.device_os as i32,
-                &client_data.language_code,
-                client_data.ui_profile as i32,
-                client_data.current_input_mode as i32,
-                self.session.address().ip(),
-                subscriber,
-            );
-            // Without the subscriber we send the skins to the server ourselves, so a name that would
-            // get too long can do without it
-            hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str())))
-                .or_else(|_| suffix(None))
-                .map_err(|_| anyhow::anyhow!("Floodgate hostname encryption failed"))?;
-        }
-        let validate_hostname = if config.remote.auth_type == geyserite_api::AuthType::Floodgate {
-            crate::util::floodgate::validate_floodgate_java_handshake_hostname(&hostname)
-        } else {
-            crate::util::floodgate::validate_java_handshake_hostname(&hostname)
-        };
-        validate_hostname
-            .map_err(|_| anyhow::anyhow!("Java handshake hostname is invalid"))?;
-        let port = config.remote.port as u16;
-
-        let handshake = ClientIntentionPacket::login(protocol_version, hostname, port);
-        let mut buf = BytesMut::new();
-        handshake.encode(&mut buf);
-
-        debug!(
-            "[JAVA -> SERVER] Packet ID=0 (0x00) Name=Handshake State=Handshake DataLen={} (intent=Login, proto={})",
-            buf.len(), protocol_version
-        );
-
-        let handshake_raw = RawPacket::new(0, buf.freeze()); // Handshake is always ID 0
-
-        // Send handshake packet using downstream session (captures packet if enabled)
-        // Clone DownstreamSession from within read guard, then drop guard before awaiting
-        let downstream_clone = {
-            let downstream_guard = self.session.downstream().read();
-            downstream_guard.as_ref().cloned()
-        };
-
-        if let Some(ds) = downstream_clone {
-            if let Err(e) = ds.send_packet(&handshake_raw) {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
-                );
-                return Err(anyhow::anyhow!("Failed to send handshake: {:?}", e));
-            }
-            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::HandshakeQueued,
-            );
-            // Transition to Login state
-            ds.set_state(ProtocolState::Login).await;
-        }
-
-        debug!("Sent handshake packet, transitioning to Login state");
-
-        // === Send login hello packet ===
-        // Get player info from session
-        let (username, uuid) = {
-            let auth_chain = self.session.auth_chain_data();
-            match auth_chain.as_ref() {
-                Some(auth) => (
-                    crate::util::floodgate::java_login_username(&auth.identity.display_name),
-                    auth.identity.uuid,
-                ),
-                None => {
-                    return Err(anyhow::anyhow!("No auth data available for login"));
-                }
-            }
-        };
-
-        let login_hello = ServerboundLoginHelloPacket::new(username.clone(), uuid);
-        let mut buf = BytesMut::new();
-        login_hello.encode(&mut buf);
-
-        debug!(
-            "[JAVA -> SERVER] Packet ID=0 (0x00) Name=LoginHello State=Login DataLen={}",
-            buf.len()
-        );
-
-        let login_raw = RawPacket::new(0, buf.freeze()); // Login Hello is ID 0 in Login state
-
-        // Send login hello packet using downstream session (captures packet if enabled)
-        // Clone DownstreamSession from within read guard, then drop guard before awaiting
-        let downstream_clone = {
-            let downstream_guard = self.session.downstream().read();
-            downstream_guard.as_ref().cloned()
-        };
-
-        if let Some(ds) = downstream_clone {
-            if let Err(e) = ds.send_packet(&login_raw) {
-                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                    crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamSendFailed,
-                );
-                return Err(anyhow::anyhow!("Failed to send login hello: {:?}", e));
-            }
-            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::LoginHelloQueued,
-            );
-        }
-
-        info!("Sent Java login request");
-
-        // Start Java packet handling loop
-        let session = self.session.clone();
-        tokio::spawn(async move {
-            if let Err(e) = Self::handle_java_packets(session).await {
-                warn!("Java packet handler error: {:?}", e);
-            }
-        });
-
-        // Transition to playing state (Java login will complete the flow)
-        self.state = LoginState::Playing;
-
-        Ok(())
-    }
-
-    /// Handle packets from the Java server
-    ///
-    /// Ported from: GeyserSessionAdapter + ClientListener in Java
-    ///
-    /// This loop receives packets from the Java server and routes them to
-    /// the appropriate handler based on protocol state:
-    /// - LOGIN: JavaLoginHandler - handles login compression, success, etc.
-    /// - CONFIGURATION: JavaConfigHandler - handles registry data, known packs, etc.
-    /// - GAME: JavaPacketHandler - handles gameplay packets
-    ///
-    /// Uses standalone recv to avoid lock contention with state changes.
-    async fn handle_java_packets(session: Arc<GeyserSession>) -> Result<(), anyhow::Error> {
-        use crate::network::java_config_handler::JavaConfigHandler;
-        use crate::network::java_handler::JavaPacketHandler;
-        use crate::network::java_login_handler::JavaLoginHandler;
-        use geyserite_protocol_java::{recv_raw_standalone, ProtocolState};
-
-        // Create handlers for each protocol state
-        let login_handler = JavaLoginHandler::new(session.clone());
-        let config_handler = JavaConfigHandler::new(session.clone());
-        let game_handler = Arc::new(JavaPacketHandler::new(session.clone()));
-
-        // Track if we should send StartGame to Bedrock client after config phase
-        let mut config_complete = false;
-
-        // Take recv components for lock-free recv loop
-        // Clone the downstream session to avoid holding lock across await
-        let downstream_clone = {
-            let ds_guard = session.downstream().read();
-            ds_guard.as_ref().cloned()
-        };
-
-        let (mut read_half, mut recv_codec, mut read_buffer, connected, compression_threshold) = {
-            if let Some(downstream) = downstream_clone {
-                match downstream.take_recv_components().await {
-                    Some(components) => components,
-                    None => {
-                        crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
-                        eprintln!("[JAVA HANDLER] Failed to take recv components");
-                        return Err(anyhow::anyhow!("Failed to take recv components"));
-                    }
-                }
-            } else {
-                crate::downstream_lifecycle_diagnostic::record_downstream_receive_failure_terminal();
-                eprintln!("[JAVA HANDLER] No downstream session");
-                return Err(anyhow::anyhow!("No downstream session"));
-            }
-        };
-
-        // Initialize prev_state with actual current state
-        let mut prev_state = {
-            let ds_guard = session.downstream().read();
-            ds_guard
-                .as_ref()
-                .map(|ds| ds.state_sync())
-                .unwrap_or(ProtocolState::Handshake)
-        };
-
-        eprintln!(
-            "[JAVA HANDLER] Started Java packet handler loop (lock-free recv), initial state: {:?}",
-            prev_state
-        );
-
-        // Process packets until the connection closes
-        let mut packet_count = 0u32;
-        loop {
-            // Check if connected (lock-free)
-            if !connected.load(std::sync::atomic::Ordering::Acquire) {
-                eprintln!(
-                    "[JAVA RECV LOOP] Connection closed after {} packets",
-                    packet_count
-                );
-                break;
-            }
-
-            // Get current state (lock-free)
-            let state = {
-                let ds_guard = session.downstream().read();
-                ds_guard
-                    .as_ref()
-                    .map(|ds| ds.state_sync())
-                    .unwrap_or(prev_state)
-            };
-
-            // Log state transitions
-            if state != prev_state {
-                info!("[JAVA] State transition: {:?} -> {:?}", prev_state, state);
-                prev_state = state;
-            }
-
-            // Receive packet using standalone function (no lock needed!)
-            let packet_result = recv_raw_standalone(
-                &mut read_half,
-                &mut recv_codec,
-                &mut read_buffer,
-                &connected,
-                &compression_threshold,
-            )
-            .await;
-
-            match packet_result {
-                Ok(Some(packet)) => {
-                    packet_count += 1;
-                    // Log Java packet reception
-                    let java_name = java_packet_ids::packet_name(state, packet.id);
-                    if packet_count <= 100 || packet_count % 100 == 0 {
-                        info!(
-                            "[JAVA <- SERVER #{:04}] Packet ID={} (0x{:02X}) Name={} State={:?} DataLen={}",
-                            packet_count, packet.id, packet.id, java_name, state, packet.data.len()
-                        );
-                    }
-
-                    // Dispatch based on protocol state
-                    match state {
-                        ProtocolState::Login => {
-                            // Handle login packets
-                            let login_complete = login_handler
-                                .handle_packet(packet.id, packet.data.clone())
-                                .await;
-                            if login_complete {
-                                info!("[JAVA] Login phase complete, transitioning to CONFIGURATION state");
-                            }
-                        }
-                        ProtocolState::Configuration => {
-                            // Handle configuration packets
-                            config_handler.handle_packet(packet.id, packet.data.clone());
-
-                            // Note: We do NOT call session.connect() here!
-                            // The connect() is called from JavaLoginTranslator when the
-                            // Java Login (JoinGame) packet arrives in Game state.
-                            if !config_complete && session.is_logged_in() {
-                                config_complete = true;
-                                info!("[JAVA] Configuration complete, waiting for Login packet in Game state");
-                            }
-                        }
-                        ProtocolState::Game => {
-                            // Handle game packets
-                            if packet_count <= 100 || packet_count % 100 == 0 {
-                                eprintln!(
-                                    "[HANDLER] Dispatching to game_handler: packet_id={}",
-                                    packet.id
-                                );
-                            }
-                            erosion::handle_game_packet(&session, &game_handler, packet).await;
-                        }
-                        _ => {
-                            debug!("[JAVA] Received packet in unexpected state: {:?}", state);
-                        }
-                    }
-
-                    // Yield to allow other tasks to run
-                    tokio::task::yield_now().await;
-                }
-                Ok(None) => {
-                    // No packet available, continue loop
-                    continue;
-                }
-                Err(e) => {
-                    crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-                        crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamReceiveFailed,
-                    );
-                    eprintln!(
-                        "[JAVA RECV LOOP] Error after {} packets: {:?}",
-                        packet_count, e
-                    );
-                    break;
-                }
-            }
-        }
-
-        // Clean up
-        crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(
-            crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::DownstreamClosed,
-        );
-        session.clear_downstream();
-        session.erosion().close();
-        info!(
-            "[JAVA] Java packet handler stopped after {} packets",
-            packet_count
-        );
-
-        Ok(())
-    }
 }
 
 /// Bedrock packet bytes and decoder text can contain client-controlled identity.
@@ -1947,220 +613,6 @@ pub(crate) fn log_inventory_transaction_decode_failure(protocol_version: i32, pa
         protocol_version,
         packet_len
     );
-}
-
-#[cfg(test)]
-mod authentication_policy_tests {
-    use super::permits_unsigned_chain;
-    use bedrock_protocol_rs::packet::AuthType;
-
-    #[test]
-    fn unsigned_full_and_unknown_are_fail_closed_when_validation_is_disabled() {
-        assert!(!permits_unsigned_chain(AuthType::Full, false));
-        assert!(!permits_unsigned_chain(AuthType::Unknown, false));
-        assert!(!permits_unsigned_chain(AuthType::Guest, false));
-    }
-
-    #[test]
-    fn only_self_signed_obeys_the_validation_switch() {
-        assert!(permits_unsigned_chain(AuthType::SelfSigned, false));
-        assert!(!permits_unsigned_chain(AuthType::SelfSigned, true));
-    }
-}
-
-/// Java packet ID to name mapping for debugging
-mod java_packet_ids {
-    use geyserite_protocol_java::ProtocolState;
-
-    /// Get human-readable packet name from ID and protocol state
-    pub fn packet_name(state: ProtocolState, id: i32) -> &'static str {
-        match state {
-            ProtocolState::Handshake => "Handshake",
-            ProtocolState::Login => login_packet_name(id),
-            ProtocolState::Configuration => config_packet_name(id),
-            ProtocolState::Game => game_packet_name(id),
-            _ => "Unknown",
-        }
-    }
-
-    fn login_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "LoginDisconnect",
-            1 => "LoginHello (EncryptionRequest)",
-            2 => "LoginFinished (LoginSuccess)",
-            3 => "LoginCompression",
-            4 => "CustomQuery (LoginPluginRequest)",
-            5 => "CookieRequest",
-            _ => "Unknown Login",
-        }
-    }
-
-    fn config_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "CookieRequest",
-            1 => "CustomPayload (PluginMessage)",
-            2 => "Disconnect",
-            3 => "FinishConfiguration",
-            4 => "KeepAlive",
-            5 => "Ping",
-            6 => "ResetChat",
-            7 => "RegistryData",
-            8 => "RemoveResourcePack",
-            9 => "ResourcePackPush",
-            10 => "StoreCookie",
-            11 => "Transfer",
-            12 => "UpdateEnabledFeatures",
-            13 => "UpdateTags",
-            14 => "SelectKnownPacks",
-            15 => "CustomReportDetails",
-            16 => "ServerLinks",
-            17 => "CodeOfConduct",
-            18 => "ShowDialog",
-            19 => "ClearDialog",
-            _ => "Unknown Config",
-        }
-    }
-
-    fn game_packet_name(id: i32) -> &'static str {
-        match id {
-            0 => "BundleDelimiter",
-            1 => "AddEntity",
-            2 => "AddExperienceOrb",
-            3 => "Animate",
-            4 => "AwardStats",
-            5 => "BlockChangedAck",
-            6 => "BlockDestruction",
-            7 => "BlockEntityData",
-            8 => "BlockEvent",
-            9 => "BlockUpdate",
-            10 => "BossEvent",
-            11 => "ChangeDifficulty",
-            12 => "ChunkBatchFinished",
-            13 => "ChunkBatchStart",
-            14 => "ChunksBiomes",
-            15 => "ClearTitles",
-            16 => "CommandSuggestions",
-            17 => "Commands",
-            18 => "ContainerClose",
-            19 => "ContainerSetContent",
-            20 => "ContainerSetData",
-            21 => "ContainerSetSlot",
-            22 => "CookieRequest",
-            23 => "Cooldown",
-            24 => "CustomChatCompletions",
-            25 => "CustomPayload",
-            26 => "DamageEvent",
-            27 => "DebugSample",
-            28 => "DeleteChat",
-            29 => "Disconnect",
-            30 => "DisguisedChat",
-            31 => "EffectSound",
-            32 => "EntityEvent",
-            33 => "EntityPositionSync",
-            34 => "Explode",
-            35 => "ForgetLevelChunk",
-            36 => "GameEvent",
-            37 => "HorseScreenOpen",
-            38 => "HurtAnimation",
-            39 => "InitializeBorder",
-            40 => "KeepAlive",
-            41 => "LevelChunkWithLight",
-            42 => "LevelEvent",
-            43 => "LevelParticles",
-            44 => "LightUpdate",
-            45 => "Login (JoinGame)",
-            46 => "MapItemData",
-            47 => "MerchantOffers",
-            48 => "MoveEntityPos",
-            49 => "MoveEntityPosRot",
-            50 => "MoveMinecart",
-            51 => "MoveEntityRot",
-            52 => "MoveVehicle",
-            53 => "OpenBook",
-            54 => "OpenScreen",
-            55 => "OpenSignEditor",
-            56 => "Ping",
-            57 => "PongResponse",
-            58 => "PlaceGhostRecipe",
-            59 => "PlayerAbilities",
-            60 => "PlayerChat",
-            61 => "PlayerCombatEnd",
-            62 => "PlayerCombatEnter",
-            63 => "PlayerCombatKill",
-            64 => "PlayerInfoRemove",
-            65 => "PlayerInfoUpdate",
-            66 => "PlayerLookAt",
-            67 => "PlayerPosition",
-            68 => "PlayerRotation",
-            69 => "RecipeBookAdd",
-            70 => "RecipeBookRemove",
-            71 => "RecipeBookSettings",
-            72 => "RemoveEntities",
-            73 => "RemoveMobEffect",
-            74 => "ResetScore",
-            75 => "RemoveResourcePack",
-            76 => "ResourcePackPush",
-            77 => "Respawn",
-            78 => "RotateHead",
-            79 => "SectionBlocksUpdate",
-            80 => "SelectAdvancementsTab",
-            81 => "ServerData",
-            82 => "SetActionBarText",
-            83 => "SetBorderCenter",
-            84 => "SetBorderLerpSize",
-            85 => "SetBorderSize",
-            86 => "SetBorderWarningDelay",
-            87 => "SetBorderWarningDistance",
-            88 => "SetCamera",
-            89 => "SetCenterChunk",
-            90 => "SetCursorItem",
-            91 => "SetChunkCacheRadius",
-            92 => "SetDefaultSpawnPosition",
-            93 => "SetDisplayObjective",
-            94 => "SetEntityData",
-            95 => "SetEntityLink",
-            96 => "SetEntityMotion",
-            97 => "SetEquipment",
-            98 => "SetExperience",
-            99 => "SetHealth",
-            100 => "SetObjective",
-            101 => "SetPassengers",
-            102 => "SetPlayerInventory",
-            103 => "SetPlayerTeam",
-            104 => "SetScore",
-            105 => "SetSimulationDistance",
-            106 => "SetSubtitleText",
-            107 => "SetTime",
-            108 => "SetTitleText",
-            109 => "SetTitlesAnimation",
-            110 => "SoundEntity",
-            111 => "Sound",
-            112 => "StartConfiguration",
-            113 => "StopSound",
-            114 => "StoreCookie",
-            115 => "SystemChat",
-            116 => "TabList",
-            117 => "TagQuery",
-            118 => "TakeItemEntity",
-            119 => "TeleportEntity",
-            120 => "TickingState",
-            121 => "TickingStep",
-            122 => "Transfer",
-            123 => "UpdateAdvancements",
-            124 => "UpdateAttributes",
-            125 => "UpdateMobEffect",
-            126 => "UpdateRecipes",
-            127 => "UpdateTags",
-            128 => "ProjectilePower",
-            129 => "CustomReportDetails",
-            130 => "ServerLinks",
-            131 => "TestInstance",
-            132 => "CodeOfConduct",
-            133 => "ShowDialog",
-            134 => "ClearDialog",
-            _ => "Unknown Game",
-        }
-    }
 }
 
 /// Converts a wire-format `InteractPacket` (bedrock-protocol-rs) into the
@@ -2270,12 +722,7 @@ mod dispatch_wiring_tests {
     //!
     //! These tests cover the two things most likely to silently break in that kind of wiring
     //! fix without a compiler error:
-    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID` (this bit a
-    //!      prior version of this file for real - `packet_name()`'s debug table, which is
-    //!      *not* used for dispatch, has wrong IDs for `LecternUpdate` (124 vs the real 104),
-    //!      `SetPlayerInventoryOptions` (207 vs 227), and `ToggleCrafterSlotRequest` (206 vs
-    //!      306) - so this suite asserts each new dispatch ID against the packet's own
-    //!      `VersionedPacket::PACKET_ID`/`packet_id()`, not that unreliable table).
+    //!   1. A `packet_ids::X` constant drifting from the real packet's `PACKET_ID`.
     //!   2. The wire-packet -> translator-local `Serverbound*Packet` field-mapping glue
     //!      (`convert_*` functions above) transposing or dropping a field.
     //!
@@ -2289,7 +736,6 @@ mod dispatch_wiring_tests {
     //! tests cover what's actually feasible without it: the two failure modes above.
 
     use super::*;
-    use bedrock_protocol_rs::packet::VersionedPacket as _;
     use bedrock_protocol_rs::types::Vector3f;
 
     #[test]
@@ -2370,7 +816,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn set_player_inventory_options_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 207 here; the real ID is 227.
         assert_eq!(
             packet_ids::SET_PLAYER_INVENTORY_OPTIONS,
             SetPlayerInventoryOptionsPacket::packet_id()
@@ -2379,7 +824,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn toggle_crafter_slot_request_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 206 here; the real ID is 306.
         assert_eq!(
             packet_ids::TOGGLE_CRAFTER_SLOT_REQUEST,
             ToggleCrafterSlotRequestPacket::packet_id()
@@ -2393,7 +837,6 @@ mod dispatch_wiring_tests {
 
     #[test]
     fn lectern_update_id_matches_real_packet_id() {
-        // Regression: the debug-only packet_name() table says 124 here; the real ID is 104.
         assert_eq!(packet_ids::LECTERN_UPDATE, LecternUpdatePacket::PACKET_ID);
     }
 
@@ -2427,6 +870,7 @@ mod dispatch_wiring_tests {
         assert_eq!(packet_ids::ENTITY_PICK_REQUEST, EntityPickRequestPacket::packet_id());
         assert_eq!(packet_ids::BOOK_EDIT, BookEditPacket::packet_id());
         assert_eq!(packet_ids::COMMAND_BLOCK_UPDATE, CommandBlockUpdatePacket::packet_id());
+        assert_eq!(packet_ids::REQUEST_PERMISSIONS, RequestPermissionsPacket::packet_id());
         assert_eq!(packet_ids::STRUCTURE_BLOCK_UPDATE, StructureBlockUpdatePacket::packet_id());
         assert_eq!(packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST, StructureTemplateDataRequestPacket::packet_id());
     }
