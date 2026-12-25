@@ -102,7 +102,7 @@ impl GeyserCustomItemData {
         let mut definition =
             GeyserCustomItemDefinitionBuilder::new(identifier.map_err(error)?, java_item);
         definition.display_name(self.display_name.clone());
-        definition.bedrock_options(options);
+        definition.bedrock_options(options)?;
         if let Some(data) = self.custom_item_options.custom_model_data() {
             let property = RangeDispatchProperty::CustomModelData;
             definition

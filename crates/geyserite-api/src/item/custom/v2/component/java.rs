@@ -2,7 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/api/item/custom/v2/component/java/
 
-use crate::{item::custom::v2::component::ItemDataComponent, util::Identifier};
+use crate::{item::custom::v2::component::{ItemDataComponent, Unit}, util::Identifier};
 
 pub use crate::util::Holders;
 
@@ -46,5 +46,13 @@ pub fn enchantment_glint_override() -> ItemDataComponent<bool> { ItemDataCompone
 pub fn attack_range() -> ItemDataComponent<JavaAttackRange> { ItemDataComponent::new(id("attack_range"), |_| true, true) }
 pub fn kinetic_weapon() -> ItemDataComponent<JavaKineticWeapon> { ItemDataComponent::new(id("kinetic_weapon"), |_| true, true) }
 pub fn piercing_weapon() -> ItemDataComponent<JavaPiercingWeapon> { ItemDataComponent::new(id("piercing_weapon"), |_| true, true) }
+/// The old name of [`attack_animation`]
+#[deprecated(note = "Use attack_animation() instead")]
 pub fn swing_animation() -> ItemDataComponent<JavaSwingAnimation> { ItemDataComponent::new(id("swing_animation"), |_| true, true) }
+/// The animation of attacks. Only its duration can be translated for Bedrock.
+pub fn attack_animation() -> ItemDataComponent<JavaSwingAnimation> { ItemDataComponent::new(id("attack_animation"), |_| true, true) }
+/// Whether players can put it into composters
+pub fn compostable() -> ItemDataComponent<Unit> { ItemDataComponent::new(id("compostable"), |_| true, true) }
+/// Whether players can put it into the slot for fuel of furnaces
+pub fn cooking_fuel() -> ItemDataComponent<Unit> { ItemDataComponent::new(id("cooking_fuel"), |_| true, true) }
 pub fn use_effects() -> ItemDataComponent<JavaUseEffects> { ItemDataComponent::new(id("use_effects"), |_| true, true) }

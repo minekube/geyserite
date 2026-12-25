@@ -53,7 +53,7 @@ impl BuiltInMappings {
 
         let mut definition_builder = GeyserCustomItemDefinitionBuilder::new(bedrock_identifier, model);
         definition_builder.display_name("item.minecartFurnace.name".to_string());
-        definition_builder.bedrock_options(Box::new(options_builder));
+        definition_builder.bedrock_options(Box::new(options_builder)).expect("valid options");
 
         let definition = Box::new(definition_builder)
             .build()
@@ -411,7 +411,7 @@ mod tests {
             &Identifier::parse("geysermc:furnace_minecart").unwrap()
         );
         assert_eq!(definitions[0].display_name(), "item.minecartFurnace.name");
-        assert_eq!(definitions[0].bedrock_options().icon(), Some("minecart_furnace"));
+        assert_eq!(definitions[0].icon(), "minecart_furnace");
         assert_eq!(definitions[0].bedrock_options().creative_category(), CreativeCategory::Items);
         assert_eq!(
             definitions[0].bedrock_options().creative_group(),

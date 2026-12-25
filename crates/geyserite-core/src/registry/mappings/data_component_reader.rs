@@ -17,7 +17,7 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/components/readers/UseCooldownReader.java
 //! Ported from: org/geysermc/geyser/registry/mappings/components/readers/UseEffectsReader.java
 
-use geyserite_api::item::custom::v2::component::java;
+use geyserite_api::item::custom::v2::component::{java, Unit};
 use geyserite_api::{add_component, CustomItemDefinitionBuilder, Holders, Identifier};
 use serde_json::Value;
 
@@ -152,10 +152,17 @@ pub fn read_data_component(
         "minecraft:piercing_weapon" => {
             add_component(builder, &java::piercing_weapon(), java::JavaPiercingWeapon)
         }
-        "minecraft:swing_animation" => {
+        "minecraft:swing_animation" | "minecraft:attack_animation" => {
             let duration = node.optional("duration", positive_int)?.unwrap_or(6);
-            add_component(builder, &java::swing_animation(), java::JavaSwingAnimation { duration })
+            #[allow(deprecated)]
+            let component = match identifier.as_str() {
+                "minecraft:swing_animation" => java::swing_animation(),
+                _ => java::attack_animation(),
+            };
+            add_component(builder, &component, java::JavaSwingAnimation { duration })
         }
+        "minecraft:cooking_fuel" => add_component(builder, &java::cooking_fuel(), Unit),
+        "minecraft:compostable" => add_component(builder, &java::compostable(), Unit),
         "minecraft:use_effects" => {
             let speed = node.optional("speed_multiplier", bounded_float(0.0, 1.0))?;
             let effects = java::JavaUseEffects { speed_multiplier: speed.unwrap_or(0.2) };
