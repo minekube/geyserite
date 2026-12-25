@@ -100,14 +100,14 @@ pub fn piston_tag(
 }
 
 /// How the palette of Bedrock has the block
-pub(crate) fn block_state_nbt(block: &BedrockBlock) -> Compound {
+pub(crate) fn block_state_nbt(block: BedrockBlock) -> Compound {
     let states = block.states.iter().map(|(name, value)| {
         let value = match value {
-            BedrockBlockStateValue::Byte(value) => Value::Byte(*value),
-            BedrockBlockStateValue::Int(value) => Value::Int(*value),
-            BedrockBlockStateValue::String(value) => Value::String(value.clone()),
+            BedrockBlockStateValue::Byte(value) => Value::Byte(value),
+            BedrockBlockStateValue::Int(value) => Value::Int(value),
+            BedrockBlockStateValue::String(value) => Value::String(value),
         };
-        (name.clone(), value)
+        (name.to_string(), value)
     });
     Compound::from([
         ("name".into(), Value::String(block.identifier.to_string())),

@@ -621,7 +621,6 @@ mod tests {
         use crate::session::cache::registry::JavaRegistryTagCache;
         use geyserite_protocol_java::data::TrimMaterialHolder;
 
-        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
         let registries = JavaRegistryTagCache::default();
@@ -805,7 +804,6 @@ mod tests {
 
     #[test]
     fn test_has_component_knows_the_default_ones() {
-        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
         let mut horn = GeyserItemStack::new(id_of("minecraft:goat_horn"), 1);
         assert!(horn.has_component(DataComponentType::Rarity));
@@ -817,7 +815,6 @@ mod tests {
 
     #[test]
     fn an_item_has_the_durability_that_is_its_default() {
-        DataComponentRegistryPopulator::populate();
         let mut sword = GeyserItemStack::new(id_of("minecraft:diamond_sword"), 1);
         assert_eq!((sword.max_stack_size(), sword.max_damage(), sword.damage()), (1, 1561, 0));
         assert!(sword.is_damageable() && !sword.is_damaged());
@@ -918,7 +915,6 @@ mod tests {
     #[test]
     fn test_from_slot_display_dyed_mixes_dye_into_target() {
         let tags = JavaRegistryProvider::default();
-        DataComponentRegistryPopulator::populate();
         let mappings = ItemMappings::new();
 
         let display = SlotDisplay::Dyed {

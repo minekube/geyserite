@@ -62,8 +62,7 @@ impl Player {
     async fn new() -> Self {
         let session = GeyserSession::shared_for_test().await;
         session.set_upstream_initialized(true);
-        session.set_known_commands(vec!["say".to_string(), "stop".to_string()]);
-        session.set_restricted_commands(vec!["stop".to_string()]);
+        session.set_command_names(["say", "stop"].into_iter().collect(), ["stop"].into_iter().collect());
         Self { session, form_id: 0 }
     }
 

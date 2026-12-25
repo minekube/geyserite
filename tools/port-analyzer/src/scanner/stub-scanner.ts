@@ -3,11 +3,11 @@
  *
  * Every finding is reported. It has the severity "low" if the reason is known: it is the default
  * body of a trait method, like a method that subclasses override in Java, or the comments of the
- * function say what Java does.
+ * function say what Java does. `todo!` and `unimplemented!` have no such reason.
  */
 
 import type { StubFunction } from "../types.js";
-import { EXPLAINED_BY_JAVA, PANIC_BODY, STUB_RETURN_PATTERNS } from "../config.js";
+import { EXPLAINED_BY_JAVA, PANIC_BODY, STUB_RETURN_PATTERNS, UNFINISHED_BODY } from "../config.js";
 import { readFunctions } from "../utils/rust-parser.js";
 
 type Constant = Pick<StubFunction, "stubType" | "returnExpr" | "severity">;
@@ -26,7 +26,7 @@ export function findStubFunctions(content: string, filePath: string): StubFuncti
   for (const { name, line, signature, body, comments, owner, isTest } of readFunctions(content)) {
     const constant = isTest ? null : constantBody(body);
     if (!constant) continue;
-    const isExplained = owner === "trait" || EXPLAINED_BY_JAVA.test(comments);
+    const isExplained = !UNFINISHED_BODY.test(constant.returnExpr ?? "") && (owner === "trait" || EXPLAINED_BY_JAVA.test(comments));
     stubs.push({
       file: filePath,
       line,
