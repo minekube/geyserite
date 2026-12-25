@@ -82,7 +82,7 @@ pub use bedrock_definition::{
 };
 pub use data_manager::{EntityDataManagerError, GeyserEntityDataManager};
 pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTITY_DEFINITIONS};
-pub use item_frame::{is_item_frame, BlockPos as ItemFrameBlockPos, HeldItem, ItemFrameEntity};
+pub use item_frame::ItemFrameEntity;
 pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType, LivingEntity};
 pub use metadata::{EntityMetadataRegistry, ENTITY_METADATA_REGISTRY};
 pub use painting::{painting_types, HangingDirection, PaintingEntity, PaintingType};

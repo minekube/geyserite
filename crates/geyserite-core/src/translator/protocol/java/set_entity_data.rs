@@ -148,6 +148,12 @@ impl PacketTranslator<ClientboundSetEntityDataPacket> for JavaSetEntityDataTrans
             return;
         }
 
+        let item_frame = session.item_frame_cache().read().by_entity_id(packet.entity_id);
+        if let Some(item_frame) = item_frame {
+            item_frame.set_metadata(session, &packet.metadata);
+            return;
+        }
+
         // Get the entity from cache
         let entity = match session.entity_cache().read().get_entity_by_java_id(packet.entity_id) {
             Some(e) => e,

@@ -1,197 +1,78 @@
-//! Item frame cache
+//! The item frames by their block position, as they are blocks on Bedrock
 //!
 //! Ported from: org/geysermc/geyser/session/GeyserSession.java (itemFrameCache field)
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSession.java
-//!
-//! Caches item frame entities by their block position.
-//! Item frames are entities in Java but block entities in Bedrock,
-//! so we need to track them separately for position-based lookups.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::entity::Entity;
-use crate::entity::item_frame::{BlockPos, ItemFrameEntity};
+use crate::entity::{Entity, ItemFrameEntity};
+use crate::translator::level::block::entity::Position;
 
-/// Cache for item frame entities
-///
-/// Maps block positions to item frame entities for quick lookup.
-/// Used for block picking (getting item from frame) and
-/// entity-to-block conversion.
 #[derive(Debug, Default)]
 pub struct ItemFrameCache {
-    /// Map of block position to item frame entity
-    frames: HashMap<BlockPos, Arc<ItemFrameEntity>>,
+    frames: HashMap<Position, Arc<ItemFrameEntity>>,
 }
 
 impl ItemFrameCache {
-    /// Create a new empty cache
-    pub fn new() -> Self {
-        Self {
-            frames: HashMap::new(),
+    pub fn insert(&mut self, frame: Arc<ItemFrameEntity>) {
+        self.frames.insert(frame.block_position(), frame);
+    }
+
+    pub fn get(&self, position: Position) -> Option<Arc<ItemFrameEntity>> {
+        self.frames.get(&position).cloned()
+    }
+
+    pub fn by_entity_id(&self, java_id: i32) -> Option<Arc<ItemFrameEntity>> {
+        self.frames.values().find(|frame| frame.entity_id() == java_id).cloned()
+    }
+
+    pub fn in_chunk(&self, x: i32, z: i32) -> Vec<Arc<ItemFrameEntity>> {
+        let frames = self.frames.iter();
+        frames.filter(|(at, _)| (at.0 >> 4, at.2 >> 4) == (x, z)).map(|(_, frame)| frame.clone()).collect()
+    }
+
+    /// Another frame can already be at its position
+    pub fn remove(&mut self, frame: &Arc<ItemFrameEntity>) {
+        let position = frame.block_position();
+        if self.frames.get(&position).is_some_and(|current| Arc::ptr_eq(current, frame)) {
+            self.frames.remove(&position);
         }
     }
 
-    /// Add an item frame to the cache
-    pub fn insert(&mut self, position: BlockPos, entity: Arc<ItemFrameEntity>) {
-        self.frames.insert(position, entity);
-    }
-
-    /// Remove an item frame from the cache
-    pub fn remove(&mut self, position: &BlockPos) -> Option<Arc<ItemFrameEntity>> {
-        self.frames.remove(position)
-    }
-
-    /// Get an item frame by position
-    pub fn get(&self, position: &BlockPos) -> Option<&Arc<ItemFrameEntity>> {
-        self.frames.get(position)
-    }
-
-    /// Check if a position has an item frame
-    pub fn contains(&self, position: &BlockPos) -> bool {
-        self.frames.contains_key(position)
-    }
-
-    /// Get the number of cached item frames
-    pub fn len(&self) -> usize {
-        self.frames.len()
-    }
-
-    /// Check if cache is empty
     pub fn is_empty(&self) -> bool {
         self.frames.is_empty()
     }
 
-    /// Clear all cached item frames
     pub fn clear(&mut self) {
         self.frames.clear();
-    }
-
-    /// Iterate over all item frames
-    pub fn iter(&self) -> impl Iterator<Item = (&BlockPos, &Arc<ItemFrameEntity>)> {
-        self.frames.iter()
-    }
-
-    /// Get mutable reference to an item frame
-    pub fn get_mut(&mut self, position: &BlockPos) -> Option<&mut Arc<ItemFrameEntity>> {
-        self.frames.get_mut(position)
-    }
-
-    /// Remove item frame by entity's Java ID
-    pub fn remove_by_entity_id(&mut self, java_id: i32) -> Option<Arc<ItemFrameEntity>> {
-        // Find the position first
-        let position = self
-            .frames
-            .iter()
-            .find(|(_, entity)| entity.base().entity_id() == java_id)
-            .map(|(pos, _)| *pos);
-
-        // Then remove if found
-        position.and_then(|pos| self.frames.remove(&pos))
-    }
-
-    /// Get item frame by entity's Java ID
-    pub fn get_by_entity_id(&self, java_id: i32) -> Option<&Arc<ItemFrameEntity>> {
-        self.frames
-            .values()
-            .find(|entity| entity.base().entity_id() == java_id)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::entity::{Entity, Vec3f};
+    use geyserite_protocol_java::packets::clientbound::Direction;
     use uuid::Uuid;
 
-    fn create_test_frame(x: i32, y: i32, z: i32, entity_id: i32) -> Arc<ItemFrameEntity> {
-        let position = Vec3f::new(x as f32, y as f32, z as f32);
-        let entity = ItemFrameEntity::new(
-            entity_id as u64,
-            entity_id,
-            Uuid::nil(),
-            position,
-            false,
-        );
-        Arc::new(entity)
-    }
+    use super::*;
+    use crate::entity::Vec3f;
 
     #[test]
-    fn test_insert_and_get() {
-        let mut cache = ItemFrameCache::new();
-        let pos = BlockPos::new(10, 64, 20);
-        let frame = create_test_frame(10, 64, 20, 1);
-
-        cache.insert(pos, frame.clone());
-
-        assert!(cache.contains(&pos));
-        assert_eq!(cache.len(), 1);
-
-        let retrieved = cache.get(&pos).unwrap();
-        assert_eq!(retrieved.base().entity_id(), 1);
-    }
-
-    #[test]
-    fn test_remove() {
-        let mut cache = ItemFrameCache::new();
-        let pos = BlockPos::new(10, 64, 20);
-        let frame = create_test_frame(10, 64, 20, 1);
-
-        cache.insert(pos, frame);
-        assert!(cache.contains(&pos));
-
-        let removed = cache.remove(&pos);
-        assert!(removed.is_some());
-        assert!(!cache.contains(&pos));
-        assert!(cache.is_empty());
-    }
-
-    #[test]
-    fn test_get_by_entity_id() {
-        let mut cache = ItemFrameCache::new();
-
-        let frame1 = create_test_frame(10, 64, 20, 100);
-        let frame2 = create_test_frame(11, 64, 20, 101);
-
-        cache.insert(BlockPos::new(10, 64, 20), frame1);
-        cache.insert(BlockPos::new(11, 64, 20), frame2);
-
-        let found = cache.get_by_entity_id(101);
-        assert!(found.is_some());
-        assert_eq!(found.unwrap().base().entity_id(), 101);
-
-        let not_found = cache.get_by_entity_id(999);
-        assert!(not_found.is_none());
-    }
-
-    #[test]
-    fn test_remove_by_entity_id() {
-        let mut cache = ItemFrameCache::new();
-
-        let frame1 = create_test_frame(10, 64, 20, 100);
-        let frame2 = create_test_frame(11, 64, 20, 101);
-
-        cache.insert(BlockPos::new(10, 64, 20), frame1);
-        cache.insert(BlockPos::new(11, 64, 20), frame2);
-
-        let removed = cache.remove_by_entity_id(100);
-        assert!(removed.is_some());
-        assert_eq!(cache.len(), 1);
-
-        // Frame 101 should still exist
-        assert!(cache.get_by_entity_id(101).is_some());
-    }
-
-    #[test]
-    fn test_clear() {
-        let mut cache = ItemFrameCache::new();
-
-        cache.insert(BlockPos::new(10, 64, 20), create_test_frame(10, 64, 20, 1));
-        cache.insert(BlockPos::new(11, 64, 20), create_test_frame(11, 64, 20, 2));
-
-        assert_eq!(cache.len(), 2);
-
-        cache.clear();
+    fn a_new_frame_replaces_the_old_one() {
+        let frame = |id| {
+            let position = Vec3f::new(-0.5, 64.0, 17.0);
+            Arc::new(ItemFrameEntity::new(1, id, Uuid::nil(), position, Direction::Up, false))
+        };
+        let (old, new) = (frame(1), frame(2));
+        let mut cache = ItemFrameCache::default();
+        cache.insert(old.clone());
+        cache.insert(new.clone());
+        assert!(cache.by_entity_id(1).is_none());
+        cache.remove(&old);
+        assert_eq!(cache.get((-1, 64, 17)).unwrap().entity_id(), 2);
+        assert_eq!(cache.in_chunk(-1, 1).len(), 1);
+        assert!(cache.in_chunk(0, 1).is_empty());
+        cache.remove(&new);
         assert!(cache.is_empty());
     }
 }

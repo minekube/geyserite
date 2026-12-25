@@ -12,7 +12,6 @@ use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
 };
 
-use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
 use crate::entity::{Entity, EntityFlag, JavaEntityType, Vec3f};
 use crate::inventory::holder::block::{block_at, BlockPos};
 use crate::inventory::instrument::GeyserInstrument;
@@ -170,7 +169,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
     let bedrock_block = clicked_bedrock_block(session, packet.block_runtime_id);
     if matches!(bedrock_block.as_str(), "minecraft:frame" | "minecraft:glow_frame") {
         // Item frames are entities on Java
-        let frame = session.item_frame_cache().read().get(&ItemFrameBlockPos::new(x, y, z)).cloned();
+        let frame = session.item_frame_cache().read().get((x, y, z));
         if let Some(frame) = frame {
             interact_with_entity(session, packet, frame.as_ref());
             return;

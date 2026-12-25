@@ -42,11 +42,10 @@ pub fn update_block_client_side(session: &GeyserSession, java_state: i32, positi
 }
 
 /// Item frames are blocks in Bedrock, so air must not replace them. Returns whether there is one.
-pub(crate) fn refresh_item_frame(session: &GeyserSession, (x, y, z): Position) -> bool {
-    let position = crate::entity::item_frame::BlockPos::new(x, y, z);
-    let item_frame = session.item_frame_cache().read().get(&position).cloned();
+pub(crate) fn refresh_item_frame(session: &GeyserSession, position: Position) -> bool {
+    let item_frame = session.item_frame_cache().read().get(position);
     if let Some(item_frame) = &item_frame {
-        item_frame.update_block(session, true);
+        item_frame.update_block(session);
     }
     item_frame.is_some()
 }

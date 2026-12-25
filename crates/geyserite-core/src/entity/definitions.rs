@@ -17,13 +17,11 @@ use once_cell::sync::Lazy;
 
 use crate::registry::populator::conversion::ConversionHelper;
 
-/// Java entity types
-///
-/// Based on MCProtocolLib's EntityType enum.
+/// The entity types, where all boats with the same behavior are one. The numbers are only ours,
+/// [`JavaEntityType::from_id`] knows the ones of the protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
 pub enum JavaEntityType {
-    // Common entities (order matters - matches Java enum ordinal)
     AreaEffectCloud = 0,
     ArmorStand = 1,
     Arrow = 2,

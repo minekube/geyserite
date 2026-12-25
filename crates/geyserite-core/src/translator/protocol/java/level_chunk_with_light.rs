@@ -53,15 +53,9 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
         }
 
         // Update the item frames so they don't get lost in the abyss
-        let item_frames: Vec<_> = session
-            .item_frame_cache()
-            .read()
-            .iter()
-            .filter(|(position, _)| (position.x >> 4, position.z >> 4) == (x, z))
-            .map(|(_, item_frame)| item_frame.clone())
-            .collect();
+        let item_frames = session.item_frame_cache().read().in_chunk(x, z);
         for item_frame in item_frames {
-            item_frame.update_block(session, true);
+            item_frame.update_block(session);
         }
     }
 }

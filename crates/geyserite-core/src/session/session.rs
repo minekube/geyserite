@@ -859,7 +859,7 @@ impl GeyserSession {
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
             piston_cache: RwLock::new(PistonCache::new()),
-            item_frame_cache: RwLock::new(ItemFrameCache::new()),
+            item_frame_cache: RwLock::default(),
             lodestone_cache: RwLock::new(LodestoneCache::new()),
             block_entity_cache: RwLock::new(BlockEntityCache::new()),
             form_cache: FormCache::default(),

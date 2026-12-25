@@ -1982,63 +1982,23 @@ impl JavaAddEntityTranslator {
         true
     }
 
-    /// Spawn an item frame as a block entity
-    ///
-    /// Item frames are entities in Java but block entities in Bedrock.
-    /// We create an ItemFrameEntity and add it to the item frame cache.
-    fn spawn_item_frame(
-        session: &GeyserSession,
-        packet: &ClientboundAddEntityPacket,
-        is_glow: bool,
-    ) {
-        use crate::entity::item_frame::{BlockPos, ItemFrameEntity};
-        use geyserite_protocol_java::packets::clientbound::Direction;
-
-        // Get the direction from object data
+    /// Item frames are entities in Java but blocks in Bedrock
+    fn spawn_item_frame(session: &GeyserSession, packet: &ClientboundAddEntityPacket, is_glow: bool) {
+        // Like on Java, until the metadata says more
         let direction = match &packet.data {
-            ObjectData::Direction(dir) => *dir,
-            _ => {
-                tracing::warn!(
-                    "Item frame {} has no direction data: {:?}",
-                    packet.entity_id,
-                    packet.data
-                );
-                Direction::South // Default to South if no direction
-            }
+            ObjectData::Direction(direction) => *direction,
+            _ => geyserite_protocol_java::packets::clientbound::Direction::South,
         };
-
-        let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-        let geyser_id = session.entity_cache().read().next_entity_id();
-
-        // Create the item frame entity
-        let item_frame = Arc::new(ItemFrameEntity::new(
-            geyser_id,
+        let item_frame = Arc::new(crate::entity::ItemFrameEntity::new(
+            session.entity_cache().read().next_entity_id(),
             packet.entity_id,
             packet.uuid,
-            position,
+            Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
+            direction,
             is_glow,
         ));
-
-        // Set the direction
-        item_frame.set_direction(direction);
-
-        // Add to item frame cache
-        let block_pos = BlockPos::from_position(position);
-        {
-            let mut cache = session.item_frame_cache().write();
-            cache.insert(block_pos, item_frame.clone());
-        }
-
-        // Spawn the item frame (sends block update packets)
+        session.item_frame_cache().write().insert(item_frame.clone());
         item_frame.spawn(session);
-
-        tracing::debug!(
-            "Spawned {} item frame {} at {:?} facing {:?}",
-            if is_glow { "glow" } else { "regular" },
-            packet.entity_id,
-            block_pos,
-            direction
-        );
     }
 }
 

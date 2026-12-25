@@ -5,6 +5,8 @@
 //!
 //! Handles block pick requests (middle-click to get block in creative)
 
+use crate::entity::Entity;
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -28,44 +30,21 @@ pub struct BedrockBlockPickRequestTranslator;
 
 impl PacketTranslator<ServerboundBlockPickRequestPacket> for BedrockBlockPickRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundBlockPickRequestPacket) {
-        // Get the block at the requested position from chunk cache
-        let chunk_cache = session.chunk_cache().read();
-        let block_state = chunk_cache.get_block_at(packet.x, packet.y, packet.z);
-        drop(chunk_cache);
-
-        // If block is air, might be an item frame (entity in Java but block in Bedrock)
-        if block_state == 0 {
-            // Check for item frame entity at this position
-            let entity_cache = session.entity_cache().read();
-            if let Some(entity) = entity_cache.get_entity_at_position(packet.x, packet.y, packet.z) {
-                // Found an entity at this position - likely an item frame
-                let java_id = entity.entity_id();
-                drop(entity_cache);
-
-                session.send_pick_item_from_entity(java_id, packet.include_data);
-                tracing::debug!(
-                    "Block pick at air -> item frame entity {}",
-                    java_id
-                );
-                return;
+        let position = (packet.x, packet.y, packet.z);
+        let state = session.chunk_cache().read().get_block_at(packet.x, packet.y, packet.z);
+        if state == 0 {
+            // The client thinks that item frames are blocks, but they are entities on Java
+            let frame = session.item_frame_cache().read().get(position);
+            if let Some(frame) = frame {
+                session.send_pick_item_from_entity(frame.entity_id(), packet.include_data);
             }
             return;
         }
-
-        // Determine if we should include NBT data
-        // Only include data if CTRL is held and block has block entity
-        let include_data = packet.include_data;
-
-        // Send pick item packet to Java server
+        // Holding down CTRL
+        let block = BlockState::from_java_id(state).block();
+        let has_block_entity = block.is_some_and(|block| block.block_entity_type().is_some());
+        let include_data = packet.include_data && has_block_entity;
         session.send_pick_item_from_block(packet.x, packet.y, packet.z, include_data);
-
-        tracing::debug!(
-            "Block pick at ({}, {}, {}) include_data={}",
-            packet.x,
-            packet.y,
-            packet.z,
-            include_data
-        );
     }
 }
 
