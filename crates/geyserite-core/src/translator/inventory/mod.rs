@@ -92,11 +92,20 @@ mod tests {
 
     fn translators() -> impl Iterator<Item = (ContainerType, Arc<dyn InventoryTranslator>)> {
         let registry = init_registry();
-        // In the order of Java's registry
-        (0..=24).map(move |id| {
+        // In the order of Java's registry, only the jukebox has no translator
+        (0..=25).filter(|id| *id != 8).map(move |id| {
             let container_type = ContainerType::from_id(id).unwrap();
             (container_type, registry.get(container_type).expect("every type has a translator"))
         })
+    }
+
+    #[test]
+    fn container_types_have_the_ids_of_java() {
+        assert_eq!(ContainerType::from_id(7), Some(ContainerType::Crafter3x3));
+        assert_eq!(ContainerType::from_id(8), None, "jukebox");
+        assert_eq!(ContainerType::from_id(9), Some(ContainerType::Anvil));
+        assert_eq!(ContainerType::from_id(25), Some(ContainerType::Stonecutter));
+        assert_eq!(ContainerType::from_id(26), None);
     }
 
     #[test]
