@@ -34,4 +34,11 @@ describe("ACTIONABLE_PATTERNS", () => {
     const matches = skipPatterns.some((p) => p.pattern.test(docSkip));
     expect(matches).toBe(false);
   });
+
+  test("only temporary code is actionable", () => {
+    const matches = (comment: string) => ACTIONABLE_PATTERNS.some((p) => p.pattern.test(comment));
+    expect(matches("Temporary until the registry exists")).toBe(true);
+    expect(matches("This is a temporary workaround")).toBe(true);
+    expect(matches("An assisted check reaches a different temporary endpoint each time")).toBe(false);
+  });
 });

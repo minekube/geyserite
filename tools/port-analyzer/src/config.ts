@@ -26,7 +26,8 @@ export const ACTIONABLE_PATTERNS: ActionablePattern[] = [
   { pattern: /skip\s+for\s+now/i, category: "skip", severity: "medium" },
   { pattern: /skipping\s+(?:this|the)\s+(?:for\s+now|implementation)/i, category: "skip", severity: "medium" },
   { pattern: /\bskipped\s+(?:for|because|due|until)/i, category: "skip", severity: "medium" },
-  { pattern: /temporary/i, category: "placeholder", severity: "medium" },
+  // Only code that has to go, not things that exist for a short time in the game or the network
+  { pattern: /\btemporary\s+(?:code|fix|hack|implementation|solution|value|workaround)|^temporar(?:y|ily)\b/i, category: "placeholder", severity: "medium" },
   { pattern: /placeholder/i, category: "placeholder", severity: "medium" },
   // Only match "stub" when it's about incomplete implementation, not type names
   { pattern: /\bstub\s+(?:impl|implementation|for|function)/i, category: "placeholder", severity: "medium" },
@@ -120,6 +121,10 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
   { pattern: /\/EnvironmentUtils\.java$/, reason: "asks if a test runs, which is cfg(test) in Rust" },
   { pattern: /\/GeyserBedrockPeer\.java$/, reason: "adds the address behind a proxy to the peer, the listener in Rust hands it over with the connection" },
   { pattern: /\/util\/TypeAdapter\.java$/, reason: "nothing in Geyser uses it" },
+  {
+    pattern: /\/DummyLegacyHoverEventSerializer\.java$/,
+    reason: "keeps Adventure from failing at old hover events, the text conversion in Rust reads no hover events",
+  },
   { pattern: /\/BoatItem\.java$/, reason: "class without behavior" },
 ];
 

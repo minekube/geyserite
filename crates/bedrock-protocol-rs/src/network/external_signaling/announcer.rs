@@ -273,7 +273,7 @@ fn listed(host: &Host, configured: &[SocketAddr], local_provider: bool) -> Resul
     }
 }
 
-/// Ported from: org/cloudburstmc/netty/signaling/admission/NativeProviderTransportTest.java
+/// Ported from: org/cloudburstmc/netty/signaling/admission/NativeMaintainedCandidateTest.java
 #[cfg(test)]
 mod tests {
     use super::super::connectivity::{Method, Outcome};
