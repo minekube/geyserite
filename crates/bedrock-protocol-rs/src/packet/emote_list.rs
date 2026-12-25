@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::read_len;
 
 /// Packet ID: 152
 ///
@@ -77,7 +78,7 @@ impl VersionedPacket for EmoteListPacket {
         let runtime_entity_id = buf.read_unsigned_var_long()?;
 
         // Array of UUIDs: length as unsigned VarInt, then each UUID
-        let count = buf.read_unsigned_var_int()? as usize;
+        let count = read_len(buf, 6)?;
         let mut piece_ids = Vec::new();
         for _ in 0..count {
             piece_ids.push(buf.read_uuid()?);

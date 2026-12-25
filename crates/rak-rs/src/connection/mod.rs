@@ -561,7 +561,8 @@ impl Connection {
                             Ok(payload) => {
                                 handle_payload!(payload);
                             }
-                            _ => continue,
+                            // The listener is gone, nothing can arrive anymore
+                            _ => break,
                         }
                     }
                 };
@@ -577,7 +578,8 @@ impl Connection {
                             Some(payload) => {
                                 handle_payload!(payload);
                             }
-                            _ => continue,
+                            // The listener is gone, nothing can arrive anymore
+                            _ => break,
                         }
                     }
                 };

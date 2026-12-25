@@ -12,6 +12,10 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use super::VersionedPacket;
 use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::{check_len, read_len};
+
+/// Circle area * 96 chunks * 24 sub chunks per chunk
+const MAX_SUB_CHUNKS: usize = (0.785 * 96.0 * 96.0 * 24.0) as usize;
 
 /// Sub chunk position offset (byte coordinates)
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -94,8 +98,8 @@ impl VersionedPacket for SubChunkRequestPacket {
         let dimension = buf.read_var_int()?;
 
         if version >= 1001 {
-            let count = buf.read_unsigned_var_int()? as usize;
-            if count > 8192 || buf.remaining() < count * 3 + 12 {
+            let count = read_len(buf, 8192)?;
+            if buf.remaining() < count * 3 + 12 {
                 return Err(ProtocolError::BufferUnderflow);
             }
             let mut position_offsets = Vec::new();
@@ -127,9 +131,7 @@ impl VersionedPacket for SubChunkRequestPacket {
             if buf.remaining() < 4 {
                 return Err(ProtocolError::BufferUnderflow);
             }
-            let count = buf.get_u32_le() as usize;
-            // Limit to prevent OOM (based on CloudburstMC's MAX_SUB_CHUNKS)
-            let count = count.min(138240);
+            let count = check_len(buf.get_u32_le() as usize, MAX_SUB_CHUNKS)?;
 
             if buf.remaining() < count * 3 {
                 return Err(ProtocolError::BufferUnderflow);

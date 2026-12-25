@@ -8,6 +8,7 @@ use bytes::{Bytes, BytesMut};
 
 use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
+use crate::wire::limits;
 
 /// Reports cache blob hashes accepted (`acks`) or rejected (`naks`) by the client.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -73,11 +74,9 @@ fn read_hashes(buf: &mut Bytes, max: usize) -> Result<Vec<i64>, ProtocolError> {
 
 fn checked_len(value: u32, name: &str) -> Result<usize, ProtocolError> {
     let len = value as usize;
-    // Matches the codec helper's configured list-size guard. The v1001
-    // serializer additionally supplies this same explicit 4095 maximum.
-    if len > 4095 {
+    if len > limits::LIST {
         return Err(ProtocolError::DeserializeError(format!(
-            "cache blob {name} list contains {len} entries, maximum is 4095"
+            "cache blob {name} list contains {len} entries, maximum is {}", limits::LIST
         )));
     }
     Ok(len)
