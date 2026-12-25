@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
@@ -453,12 +454,17 @@ fn secrets_in_arguments_are_not_logged() {
         ("java.address", "hidden.example.org"),
         ("motd.primary-motd", "shown"),
     ]));
-    // A log line that another test reaches first, without a subscriber, stays off until the next
-    // subscriber is made: reach them all before making ours
-    loader.load().unwrap();
     let log = files.write("log", "");
     let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
-    let config = tracing::subscriber::with_default(subscriber, || loader.load().unwrap());
+    // Another test that reaches a log line first turns it off, as it has no subscriber, and it can be in the
+    // middle of that. So turn all of them on again until ours are there.
+    let mut configs = (0..100).map(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        tracing::callsite::rebuild_interest_cache();
+        loader.load().unwrap()
+    });
+    let is_logged = |_: &GeyserConfig| fs::read_to_string(&log).unwrap().contains("primary-motd");
+    let config = tracing::subscriber::with_default(subscriber, || configs.find(is_logged)).unwrap();
     let signaling = &config.bedrock.signaling;
     assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
 

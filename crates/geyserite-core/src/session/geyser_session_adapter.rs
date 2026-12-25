@@ -450,7 +450,11 @@ mod tests {
                 }
                 let mut bytes = [0; 1024];
                 let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
-                let count = reading.await.expect("the player says nothing").unwrap();
+                let count = match reading.await.expect("the player says nothing") {
+                    // They left before they read everything
+                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => 0,
+                    result => result.unwrap(),
+                };
                 if count == 0 {
                     return None;
                 }
