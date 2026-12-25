@@ -190,6 +190,18 @@ async fn only_the_own_glider_is_an_elytra() {
     assert_eq!(worn(5, &glider), chestplate);
 }
 
+fn move_to(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64)) {
+    let packet = ClientboundEntityPositionSyncPacket {
+        id,
+        position: SyncedPosition::End([x, y, z]),
+        yaw: 0.0,
+        pitch: 0.0,
+        head_yaw: 0.0,
+        on_ground: false,
+    };
+    JavaEntityPositionSyncTranslator.translate(session, packet);
+}
+
 #[tokio::test]
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type
@@ -314,8 +326,14 @@ async fn an_item_frame_is_a_block_with_the_item_in_it() {
     assert!(!tag().unwrap().contains_key("Item"));
     blocks();
 
+    // Another place on Java, but the block is still where it was
+    move_to(&session, 5, (9.0, 70.0, 9.0));
     remove(&session, 5);
-    assert_eq!(blocks(), [session.bedrock_block_id(0)]);
+    let packets = session.take_sent::<UpdateBlockPacket>();
+    let [air] = &packets[..] else { panic!("{packets:?}") };
+    let place = (air.block_position_x, air.block_position_y, air.block_position_z);
+    assert_eq!((place, air.definition_runtime_id), ((1, 64, 1), session.bedrock_block_id(0)));
+    assert!(session.item_frame_cache().read().is_empty());
 }
 
 #[tokio::test]
