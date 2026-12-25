@@ -3,15 +3,15 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
-    InventoryTransactionType, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
+    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue, Vector3i};
 use geyserite_protocol_java::data::component::{
     DataComponentValue, FireworkExplosion, Fireworks, SwingAnimation, SwingAnimationType,
 };
-use geyserite_protocol_java::data::{DataComponentType, DataComponents, EntityType};
+use geyserite_protocol_java::data::{DataComponentType, DataComponents, EntityType, ItemStackTemplate};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundAddEntityPacket, ClientboundEntityEventPacket, ClientboundEntityPositionSyncPacket,
     ClientboundMountScreenOpenPacket, ClientboundRemoveEntitiesPacket, ClientboundSwingAnimationPacket, Direction,
@@ -25,6 +25,8 @@ use geyserite_protocol_java::packets::{
 use nbtx::Value;
 
 use super::*;
+use crate::entity::class::Cx;
+use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
     BedrockInteractTranslator, InteractAction, ServerboundInteractPacket,
@@ -544,5 +546,40 @@ fn newer_entities_have_their_size() {
         let definition = ENTITY_DEFINITIONS.get(entity).unwrap();
         assert_eq!(definition.identifier, format!("minecraft:{identifier}"));
         assert_eq!((definition.width, definition.height), (width, height), "{identifier}");
+    }
+}
+
+#[tokio::test]
+async fn an_enderman_holds_its_block() {
+    const CARRIED: u8 = 16;
+    let session = session().await;
+    let enderman = spawn(&session, 5, EntityType::Enderman as i32);
+    session.take_sent::<MobEquipmentPacket>();
+    let dirt = JavaBlock::by_identifier("minecraft:dirt").unwrap().states().next().unwrap().java_id();
+    let cx = Cx::new(&session, enderman.as_ref());
+    let held = cx.item_data(&(&item(&session, "minecraft:dirt")).into());
+    for (state, expected) in [(Some(dirt), held), (None, ItemData::default())] {
+        set_data(&session, 5, CARRIED, EntityMetadataValue::OptionalBlockState(state));
+        let packets = session.take_sent::<MobEquipmentPacket>();
+        assert_eq!(packets.len(), 1);
+        assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
+    }
+}
+
+/// Bedrock aims with a loaded crossbow by itself.
+#[tokio::test]
+async fn only_the_crossbow_in_use_stops_its_animation() {
+    const FLAGS: u8 = 8;
+    let session = session().await;
+    let skeleton = spawn(&session, 5, EntityType::Skeleton as i32);
+    let mut crossbow = item(&session, "minecraft:crossbow");
+    let ItemStackJava { item_id, data_components, .. } = item(&session, "minecraft:arrow");
+    let arrow = DataComponentValue::ItemStackList(vec![ItemStackTemplate { item_id, count: 1, data_components }]);
+    crossbow.data_components.put(DataComponentType::ChargedProjectiles, arrow);
+    wear(&session, 5, EquipmentSlotJava::OffHand, crossbow);
+    wear(&session, 5, EquipmentSlotJava::MainHand, item(&session, "minecraft:bow"));
+    for (hand, is_shown) in [(0b01, true), (0b11, false)] {
+        set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(hand));
+        assert_eq!(skeleton.base().get_flag(EntityFlag::UsingItem), is_shown);
     }
 }
