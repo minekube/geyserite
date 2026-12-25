@@ -70,6 +70,7 @@ sha2 = "0.10"
 aes-gcm.workspace = true
 hmac = "0.12"
 sha1.workspace = true
+rcgen = "0.14"
 
 # NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
@@ -90,7 +91,6 @@ p12-keystore = "0.4.3"
 [dev-dependencies]
 criterion = "0.5"
 pkcs8 = { version = "0.11", features = ["getrandom"] }
-rcgen = "0.14"
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
 

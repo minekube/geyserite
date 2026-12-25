@@ -97,7 +97,7 @@ fn owner_only() -> OpenOptions {
     options
 }
 
-fn refuse_link(path: &Path) -> io::Result<()> {
+pub(super) fn refuse_link(path: &Path) -> io::Result<()> {
     if path.is_symlink() {
         return Err(io::Error::other(format!("{} must not be a symbolic link", path.display())));
     }

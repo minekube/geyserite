@@ -9,6 +9,7 @@ mod admission;
 mod connectivity;
 mod contract;
 mod crypto;
+mod host_identity;
 mod log;
 mod origin;
 mod profile;
