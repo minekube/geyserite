@@ -21,6 +21,7 @@ use crate::auth::{
     create_encryption_handshake, parse_auth_payload, parse_client_data, validate_full_token, validate_self_signed_token,
     verify_client_data_jwt, verify_jwt_chain, AuthChainData, ClientData,
 };
+use crate::config::GeyserConfig;
 use crate::constants::GEYSER_DOWNLOAD_LOCATION;
 use crate::geyser::Geyser;
 use crate::privacy::{runtime_address, runtime_detail};
@@ -41,12 +42,6 @@ enum LoginError {
     Broken(String),
     /// WaterdogPE has to say who the player is, and didn't
     NothingForwarded,
-}
-
-/// Unsigned logins are only possible when an operator allows them, and only if the client says that
-/// it isn't signed. A login that should be signed always has to be.
-fn permits_unsigned_chain(auth_type: AuthType, validate_bedrock_login: bool) -> bool {
-    auth_type == AuthType::SelfSigned && !validate_bedrock_login
 }
 
 impl PacketHandler {
@@ -155,7 +150,7 @@ impl PacketHandler {
     /// Ported from: `LoginEncryptionUtils.encryptConnectionWithCert`
     async fn log_in(&self, packet: LoginPacket) -> Result<(), LoginError> {
         let session = &self.session;
-        let (chain, client_data) = check_login(session, packet).await?;
+        let (chain, client_data) = check_login(session, &Geyser::current_config(), packet).await?;
         debug!(xbox_authenticated = chain.xbox_authed, "Bedrock player login accepted");
         let identity_key = chain.identity.identity_public_key.clone().unwrap_or_default();
         session.set_auth_chain_data(chain);
@@ -192,7 +187,11 @@ fn outdated_message(client_version: i32) -> String {
 }
 
 /// Checks everything the client tells about the player
-async fn check_login(session: &GeyserSession, packet: LoginPacket) -> Result<(AuthChainData, ClientData), LoginError> {
+async fn check_login(
+    session: &GeyserSession,
+    config: &GeyserConfig,
+    packet: LoginPacket,
+) -> Result<(AuthChainData, ClientData), LoginError> {
     let invalid = |error: &dyn std::fmt::Display| LoginError::InvalidAccount(error.to_string());
     let auth_type = packet.auth_payload.auth_type();
     // Guests are the additional players of a splitscreen
@@ -226,7 +225,6 @@ async fn check_login(session: &GeyserSession, packet: LoginPacket) -> Result<(Au
     let identity_key = chain.identity.identity_public_key.clone().ok_or_else(|| invalid(&"there is no identity key"))?;
     verify_client_data_jwt(&chain.client_data_jwt, &identity_key).map_err(|error| invalid(&error))?;
 
-    let config = Geyser::current_config();
     let client_data = parse_client_data(&chain.client_data_jwt).map_err(|error| LoginError::Broken(error.to_string()))?;
     if config.advanced.bedrock.use_waterdogpe_forwarding {
         // The proxy signs the login with its own key, so there is nothing to compare
@@ -239,7 +237,8 @@ async fn check_login(session: &GeyserSession, packet: LoginPacket) -> Result<(Au
     if chain.identity.xuid.is_empty() || chain.identity.display_name.is_empty() {
         return Err(invalid(&"the player has no name or xuid"));
     }
-    if !chain.xbox_authed && !permits_unsigned_chain(auth_type, config.advanced.bedrock.validate_bedrock_login) {
+    // What kind of login it says to be doesn't matter. A proxy that signs it again may leave that as it was.
+    if !chain.xbox_authed && config.advanced.bedrock.validate_bedrock_login {
         return Err(invalid(&"the login isn't signed"));
     }
     Ok((chain, client_data))
@@ -263,13 +262,54 @@ mod tests {
 
     use super::*;
 
-    #[test]
-    fn a_login_that_should_be_signed_always_has_to_be() {
-        for auth_type in [AuthType::Full, AuthType::Unknown, AuthType::Guest] {
-            assert!(!permits_unsigned_chain(auth_type, false));
+    /// A login that only the client signed, or a proxy such as WaterdogPE
+    fn unsigned_login(auth_type: AuthType) -> LoginPacket {
+        use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+        use base64::engine::Engine;
+        use p384::ecdsa::{signature::Signer, Signature, SigningKey};
+        use p384::pkcs8::EncodePublicKey;
+        use serde_json::{json, Value};
+
+        let key = SigningKey::random(&mut rand::rngs::OsRng);
+        let public_key = STANDARD.encode(key.verifying_key().to_public_key_der().unwrap().as_bytes());
+        let sign = |claims: Value| {
+            let part = |value: &Value| URL_SAFE_NO_PAD.encode(value.to_string());
+            let signed = format!("{}.{}", part(&json!({ "alg": "ES384", "x5u": public_key })), part(&claims));
+            let signature: Signature = key.sign(signed.as_bytes());
+            format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.to_bytes()))
+        };
+        let player = json!({
+            "XUID": "2535",
+            "displayName": "Alex",
+            "identity": "00000000-0000-0000-0000-000000000001",
+        });
+        LoginPacket {
+            protocol_version: DEFAULT_BEDROCK_PROTOCOL,
+            auth_payload: AuthPayload::CertificateChain {
+                chain: vec![sign(json!({ "extraData": player, "identityPublicKey": public_key }))],
+                auth_type,
+            },
+            client_data_jwt: sign(json!({})),
         }
-        assert!(permits_unsigned_chain(AuthType::SelfSigned, false));
-        assert!(!permits_unsigned_chain(AuthType::SelfSigned, true));
+    }
+
+    #[tokio::test]
+    async fn a_login_only_has_to_be_signed_while_logins_are_validated() {
+        let session = GeyserSession::for_test().await;
+        let mut config = GeyserConfig::default();
+        for (validated, auth_type) in
+            [(true, AuthType::Full), (true, AuthType::SelfSigned), (false, AuthType::Full), (false, AuthType::SelfSigned)]
+        {
+            config.advanced.bedrock.validate_bedrock_login = validated;
+            let checked = check_login(&session, &config, unsigned_login(auth_type)).await;
+            match checked {
+                Ok((chain, _)) => assert_eq!((validated, chain.identity.xuid.as_str()), (false, "2535")),
+                Err(LoginError::InvalidAccount(error)) => {
+                    assert_eq!((validated, error.as_str()), (true, "the login isn't signed"), "{auth_type:?}");
+                }
+                Err(_) => panic!("it can be read"),
+            }
+        }
     }
 
     async fn handler() -> PacketHandler {
