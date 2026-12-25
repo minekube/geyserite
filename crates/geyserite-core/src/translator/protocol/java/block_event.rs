@@ -102,15 +102,10 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
 
         // Interpret event based on block ID (matching MCProtocolLib logic)
         if block_id == NOTE_BLOCK {
-            // Note block plays a note - event data is the note value
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: 0,
-                event_data: raw_value as i32,
-            };
-            session.send_packet(&block_event);
+            // The event doesn't tell the note, but the block does
+            let state = session.chunk_cache().read().get_block_at(x, y, z);
+            let note = BlockState::from_java_id(state).number("note").unwrap_or_default();
+            session.send_packet(&BlockEventPacket { x, y, z, event_type: 0, event_data: note });
         } else if block_id == STICKY_PISTON || block_id == PISTON {
             // Piston extending/retracting
             let extending = raw_type == 0; // 0 = extending, 1 = retracting
@@ -178,15 +173,7 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
                 x, y, z, animation, sherds
             );
         } else {
-            // Generic block event - pass through type and value directly
-            let block_event = BlockEventPacket {
-                x,
-                y,
-                z,
-                event_type: raw_type as i32,
-                event_data: raw_value as i32,
-            };
-            session.send_packet(&block_event);
+            tracing::debug!("Unhandled block event {raw_type} of block {block_id}: {raw_value}");
         }
     }
 }
@@ -596,6 +583,38 @@ mod tests {
         assert_eq!(Direction::West.to_bell_direction(), 1);
         assert_eq!(Direction::North.to_bell_direction(), 2);
         assert_eq!(Direction::East.to_bell_direction(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_note_block_plays_the_note_it_is_tuned_to() {
+        use bedrock_protocol_rs::packet::{BlockEventPacket, VersionedPacket};
+        use bedrock_protocol_rs::types::VarIntRead;
+
+        let session = GeyserSession::for_test().await;
+        let note_block = crate::level::block::java_block::state("note_block", &[("note", "17")]);
+        {
+            let mut chunks = session.chunk_cache().write();
+            chunks.set_min_y(0);
+            chunks.set_height_y(16);
+            let states = crate::level::block::java_block::JavaBlock::total_states();
+            let section = geyserite_protocol_java::data::DataPalette::create_for_block_state(0, states);
+            chunks.add_to_cache(0, 0, vec![section]);
+            chunks.update_block(3, 4, 5, note_block.java_id());
+        }
+        let packet = ClientboundBlockEventPacket {
+            position: BlockPos::new(3, 4, 5),
+            raw_type: 0,
+            raw_value: 0,
+            block_id: block_ids::NOTE_BLOCK,
+        };
+        JavaBlockEventTranslator.translate(&session, packet);
+
+        let mut sent = session.sent_packets.lock().remove(0);
+        sent.read_unsigned_var_int().unwrap();
+        let version = crate::network::DEFAULT_BEDROCK_PROTOCOL;
+        let event = BlockEventPacket::deserialize(&mut sent, version).unwrap();
+        assert_eq!((event.x, event.y, event.z), (3, 4, 5));
+        assert_eq!((event.event_type, event.event_data), (0, 17));
     }
 
     #[test]

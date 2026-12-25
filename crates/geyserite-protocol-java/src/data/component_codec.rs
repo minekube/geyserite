@@ -909,6 +909,50 @@ pub fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
     Wire::read(buf)
 }
 
+/// Ported from: `MinecraftTypes.writeExactComponentMatcher`
+pub(crate) fn write_exact_component_matcher(buf: &mut BytesMut, components: &DataComponents) {
+    let values = components.sorted();
+    write_varint(buf, values.len() as i32);
+    for (component, value) in values {
+        component.write(buf);
+        write_value(buf, component, value);
+    }
+}
+
+/// Reads a text component as its JSON text. Java refuses one that is no tag at all.
+///
+/// Ported from: `MinecraftTypes.readComponent`
+pub(crate) fn read_text_component(buf: &mut Bytes) -> Result<String> {
+    if buf.first() == Some(&0) {
+        return Err(invalid("Expected a text component"));
+    }
+    text::read(buf)
+}
+
+pub(crate) fn read_resolvable_profile(buf: &mut Bytes) -> Result<ResolvableProfile> {
+    Wire::read(buf)
+}
+
+pub(crate) fn write_resolvable_profile(buf: &mut BytesMut, profile: &ResolvableProfile) {
+    profile.write(buf);
+}
+
+pub(crate) fn write_trim_pattern_holder(buf: &mut BytesMut, pattern: &TrimPatternHolder) {
+    pattern.write(buf);
+}
+
+impl HolderSet {
+    /// Ported from: `MinecraftTypes.readHolderSet`
+    pub(crate) fn read(buf: &mut Bytes) -> crate::error::Result<Self> {
+        Ok(Wire::read(buf)?)
+    }
+
+    /// Ported from: `MinecraftTypes.writeHolderSet`
+    pub(crate) fn write(&self, buf: &mut BytesMut) {
+        Wire::write(self, buf);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

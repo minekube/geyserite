@@ -11,7 +11,10 @@ use once_cell::sync::Lazy;
 use crate::packets::clientbound::*;
 use crate::packets::serverbound::*;
 use crate::packets::login::*;
+use crate::packets::debug::*;
 use crate::packets::handshake::*;
+use crate::packets::plain::*;
+use crate::packets::status::*;
 use crate::protocol_codec::ProtocolCodec;
 use crate::registry::MinecraftPacketRegistryBuilder;
 use crate::state::ProtocolState;
@@ -25,7 +28,6 @@ pub const MINECRAFT_VERSION: &str = "26.2";
 /// The global Minecraft codec for protocol version 776 (26.2)
 ///
 /// Packet IDs are assigned by registration order, matching MCProtocolLib.
-/// Use `skip_clientbound(n)` to maintain correct ID ordering for unimplemented packets.
 pub static MINECRAFT_CODEC: Lazy<ProtocolCodec> = Lazy::new(|| {
     ProtocolCodec::builder()
         .protocol_version(PROTOCOL_VERSION)
@@ -38,7 +40,10 @@ pub static MINECRAFT_CODEC: Lazy<ProtocolCodec> = Lazy::new(|| {
             ProtocolState::Login,
             login_state_registry(),
         )
-        // STATUS state omitted - used for server list ping, not needed for gameplay
+        .state(
+            ProtocolState::Status,
+            status_state_registry(),
+        )
         .state(
             ProtocolState::Configuration,
             configuration_state_registry(),
@@ -59,6 +64,21 @@ fn handshake_state_registry() -> MinecraftPacketRegistryBuilder {
         // ID 0: ClientIntention (the handshake packet)
         .register_serverbound::<ClientIntentionPacket>()
         // No clientbound packets in handshake state
+}
+
+/// Build the STATUS state packet registry
+fn status_state_registry() -> MinecraftPacketRegistryBuilder {
+    MinecraftPacketRegistryBuilder::new()
+        // === Clientbound packets ===
+        // ID 0: StatusResponse
+        .register_clientbound::<ClientboundStatusResponsePacket>()
+        // ID 1: PongResponse
+        .register_clientbound::<ClientboundPongResponsePacket>()
+        // === Serverbound packets ===
+        // ID 0: StatusRequest
+        .register_serverbound::<ServerboundStatusRequestPacket>()
+        // ID 1: PingRequest
+        .register_serverbound::<ServerboundPingRequestPacket>()
 }
 
 /// Build the LOGIN state packet registry
@@ -110,12 +130,12 @@ fn configuration_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundKeepAlivePacket>()
         // ID 5: Ping (reuse Game state packet)
         .register_clientbound::<ClientboundPingPacket>()
-        // ID 6: Skip (ResetChat)
-        .skip_clientbound(1)
+        // ID 6: ResetChat
+        .register_clientbound::<ClientboundResetChatPacket>()
         // ID 7: RegistryData
         .register_clientbound::<ClientboundRegistryDataPacket>()
-        // ID 8: Skip (ResourcePackPop)
-        .skip_clientbound(1)
+        // ID 8: ResourcePackPop
+        .register_clientbound::<ClientboundResourcePackPopPacket>()
         // ID 9: ResourcePackPush (reuse Game state packet)
         .register_clientbound::<ClientboundResourcePackPushPacket>()
         // ID 10: StoreCookie
@@ -128,8 +148,8 @@ fn configuration_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundUpdateTagsPacket>()
         // ID 14: SelectKnownPacks
         .register_clientbound::<ClientboundSelectKnownPacksPacket>()
-        // ID 15: Skip (CustomReportDetails)
-        .skip_clientbound(1)
+        // ID 15: CustomReportDetails
+        .register_clientbound::<ClientboundCustomReportDetailsPacket>()
         // ID 16: ServerLinks
         .register_clientbound::<ClientboundServerLinksPacket>()
         // ID 17: ClearDialog (reuse Game state packet)
@@ -164,7 +184,6 @@ fn configuration_state_registry() -> MinecraftPacketRegistryBuilder {
 /// Build the GAME state packet registry
 ///
 /// Packet registration order MUST match MinecraftCodec.java exactly.
-/// Use skip_clientbound(n) for unimplemented packets to maintain correct IDs.
 ///
 /// IDs based on MCProtocolLib protocol version 775 (26.1):
 /// https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
@@ -177,8 +196,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         // === Clientbound packets ===
         // Registration order determines packet ID (starting at 0)
         //
-        // ID 0: Skip (Delimiter)
-        .skip_clientbound(1)
+        // ID 0: Delimiter
+        .register_clientbound::<ClientboundDelimiterPacket>()
         // ID 1: AddEntity
         .register_clientbound::<ClientboundAddEntityPacket>()
         // ID 2: Animate
@@ -203,12 +222,12 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundChunkBatchFinishedPacket>()
         // ID 12: ChunkBatchStart
         .register_clientbound::<ClientboundChunkBatchStartPacket>()
-        // ID 13: Skip (ChunksBiomes)
-        .skip_clientbound(1)
+        // ID 13: ChunksBiomes
+        .register_clientbound::<ClientboundChunksBiomesPacket>()
         // ID 14: ClearTitles
         .register_clientbound::<ClientboundClearTitlesPacket>()
-        // ID 15: Skip (CommandSuggestions)
-        .skip_clientbound(1)
+        // ID 15: CommandSuggestions
+        .register_clientbound::<ClientboundCommandSuggestionsPacket>()
         // ID 16: Commands
         .register_clientbound::<ClientboundCommandsPacket>()
         // ID 17: ContainerClose
@@ -219,19 +238,28 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundContainerSetDataPacket>()
         // ID 20: ContainerSetSlot
         .register_clientbound::<ClientboundContainerSetSlotPacket>()
-        // ID 21: Skip (CookieRequest)
-        .skip_clientbound(1)
+        // ID 21: CookieRequest
+        .register_clientbound::<ClientboundCookieRequestPacket>()
         // ID 22: Cooldown
         .register_clientbound::<ClientboundCooldownPacket>()
-        // ID 23: Skip (CustomChatCompletions)
-        .skip_clientbound(1)
+        // ID 23: CustomChatCompletions
+        .register_clientbound::<ClientboundCustomChatCompletionsPacket>()
         // ID 24: CustomPayload
         .register_clientbound::<ClientboundCustomPayloadPacket>()
         // ID 25: DamageEvent
         .register_clientbound::<ClientboundDamageEventPacket>()
-        // IDs 26-31: Skip (DebugBlockValue, DebugChunkValue, DebugEntityValue,
-        //             DebugEvent, DebugSample, DeleteChat)
-        .skip_clientbound(6)
+        // ID 26: DebugBlockValue
+        .register_clientbound::<ClientboundDebugBlockValuePacket>()
+        // ID 27: DebugChunkValue
+        .register_clientbound::<ClientboundDebugChunkValuePacket>()
+        // ID 28: DebugEntityValue
+        .register_clientbound::<ClientboundDebugEntityValuePacket>()
+        // ID 29: DebugEvent
+        .register_clientbound::<ClientboundDebugEventPacket>()
+        // ID 30: DebugSample
+        .register_clientbound::<ClientboundDebugSamplePacket>()
+        // ID 31: DeleteChat
+        .register_clientbound::<ClientboundDeleteChatPacket>()
         // ID 32: Disconnect
         .register_clientbound::<ClientboundDisconnectPacket>()
         // ID 33: DisguisedChat
@@ -248,8 +276,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundGameEventPacket>()
         // ID 39: GameRuleValues (NEW in 775)
         .register_clientbound::<ClientboundGameRuleValuesPacket>()
-        // ID 40: Skip (GameTestHighlightPos)
-        .skip_clientbound(1)
+        // ID 40: GameTestHighlightPos
+        .register_clientbound::<ClientboundGameTestHighlightPosPacket>()
         // ID 41: MountScreenOpen
         .register_clientbound::<ClientboundMountScreenOpenPacket>()
         // ID 42: HurtAnimation
@@ -264,8 +292,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundLevelEventPacket>()
         // ID 47: LevelParticles
         .register_clientbound::<ClientboundLevelParticlesPacket>()
-        // ID 48: Skip (LightUpdate)
-        .skip_clientbound(1)
+        // ID 48: LightUpdate
+        .register_clientbound::<ClientboundLightUpdatePacket>()
         // ID 49: Login (Join Game)
         .register_clientbound::<ClientboundLoginPacket>()
         // ID 50: LowDiskSpaceWarning (NEW in 775)
@@ -292,14 +320,18 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundOpenSignEditorPacket>()
         // ID 61: Ping
         .register_clientbound::<ClientboundPingPacket>()
-        // IDs 62-63: Skip (PongResponse, PlaceGhostRecipe)
-        .skip_clientbound(2)
+        // ID 62: PongResponse
+        .register_clientbound::<ClientboundPongResponsePacket>()
+        // ID 63: PlaceGhostRecipe
+        .register_clientbound::<ClientboundPlaceGhostRecipePacket>()
         // ID 64: PlayerAbilities
         .register_clientbound::<ClientboundPlayerAbilitiesPacket>()
         // ID 65: PlayerChat
         .register_clientbound::<ClientboundPlayerChatPacket>()
-        // IDs 66-67: Skip (PlayerCombatEnd, PlayerCombatEnter)
-        .skip_clientbound(2)
+        // ID 66: PlayerCombatEnd
+        .register_clientbound::<ClientboundPlayerCombatEndPacket>()
+        // ID 67: PlayerCombatEnter
+        .register_clientbound::<ClientboundPlayerCombatEnterPacket>()
         // ID 68: PlayerCombatKill
         .register_clientbound::<ClientboundPlayerCombatKillPacket>()
         // ID 69: PlayerInfoRemove
@@ -316,16 +348,16 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundRecipeBookAddPacket>()
         // ID 75: RecipeBookRemove
         .register_clientbound::<ClientboundRecipeBookRemovePacket>()
-        // ID 76: Skip (RecipeBookSettings)
-        .skip_clientbound(1)
+        // ID 76: RecipeBookSettings
+        .register_clientbound::<ClientboundRecipeBookSettingsPacket>()
         // ID 77: RemoveEntities
         .register_clientbound::<ClientboundRemoveEntitiesPacket>()
         // ID 78: RemoveMobEffect
         .register_clientbound::<ClientboundRemoveMobEffectPacket>()
         // ID 79: ResetScore
         .register_clientbound::<ClientboundResetScorePacket>()
-        // ID 80: Skip (ResourcePackPop)
-        .skip_clientbound(1)
+        // ID 80: ResourcePackPop
+        .register_clientbound::<ClientboundResourcePackPopPacket>()
         // ID 81: ResourcePackPush
         .register_clientbound::<ClientboundResourcePackPushPacket>()
         // ID 82: Respawn
@@ -336,8 +368,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundSectionBlocksUpdatePacket>()
         // ID 85: SelectAdvancementsTab
         .register_clientbound::<ClientboundSelectAdvancementsTabPacket>()
-        // ID 86: Skip (ServerData)
-        .skip_clientbound(1)
+        // ID 86: ServerData
+        .register_clientbound::<ClientboundServerDataPacket>()
         // ID 87: SetActionBarText
         .register_clientbound::<ClientboundSetActionBarTextPacket>()
         // ID 88: SetBorderCenter
@@ -386,8 +418,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundSetPlayerTeamPacket>()
         // ID 110: SetScore
         .register_clientbound::<ClientboundSetScorePacket>()
-        // ID 111: Skip (SetSimulationDistance)
-        .skip_clientbound(1)
+        // ID 111: SetSimulationDistance
+        .register_clientbound::<ClientboundSetSimulationDistancePacket>()
         // ID 112: SetSubtitleText
         .register_clientbound::<ClientboundSetSubtitleTextPacket>()
         // ID 113: SetTime
@@ -404,18 +436,20 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundStartConfigurationPacket>()
         // ID 119: StopSound
         .register_clientbound::<ClientboundStopSoundPacket>()
-        // ID 120: Skip (StoreCookie)
-        .skip_clientbound(1)
+        // ID 120: StoreCookie
+        .register_clientbound::<ClientboundStoreCookiePacket>()
         // ID 121: SystemChat
         .register_clientbound::<ClientboundSystemChatPacket>()
-        // IDs 122-123: Skip (TabList, TagQuery)
-        .skip_clientbound(2)
+        // ID 122: TabList
+        .register_clientbound::<ClientboundTabListPacket>()
+        // ID 123: TagQuery
+        .register_clientbound::<ClientboundTagQueryPacket>()
         // ID 124: TakeItemEntity
         .register_clientbound::<ClientboundTakeItemEntityPacket>()
         // ID 125: TeleportEntity
         .register_clientbound::<ClientboundTeleportEntityPacket>()
-        // ID 126: Skip (TestInstanceBlockStatus)
-        .skip_clientbound(1)
+        // ID 126: TestInstanceBlockStatus
+        .register_clientbound::<ClientboundTestInstanceBlockStatus>()
         // ID 127: TickingState
         .register_clientbound::<ClientboundTickingStatePacket>()
         // ID 128: TickingStep
@@ -432,8 +466,12 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_clientbound::<ClientboundUpdateRecipesPacket>()
         // ID 134: UpdateTags
         .register_clientbound::<ClientboundUpdateTagsPacket>()
-        // IDs 135-137: Skip (ProjectilePower, CustomReportDetails, ServerLinks)
-        .skip_clientbound(3)
+        // ID 135: ProjectilePower
+        .register_clientbound::<ClientboundProjectilePowerPacket>()
+        // ID 136: CustomReportDetails
+        .register_clientbound::<ClientboundCustomReportDetailsPacket>()
+        // ID 137: ServerLinks
+        .register_clientbound::<ClientboundServerLinksPacket>()
         // ID 138: TrackedWaypoint
         .register_clientbound::<ClientboundTrackedWaypointPacket>()
         // ID 139: ClearDialog
@@ -453,24 +491,24 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundAcceptTeleportationPacket>()
         // ID 1: Attack (NEW in 775 - split out of Interact's old ATTACK action)
         .register_serverbound::<ServerboundAttackPacket>()
-        // ID 2: Skip (BlockEntityTagQuery)
-        .skip_serverbound(1)
+        // ID 2: BlockEntityTagQuery
+        .register_serverbound::<ServerboundBlockEntityTagQueryPacket>()
         // ID 3: SelectBundleItem
         .register_serverbound::<ServerboundSelectBundleItemPacket>()
-        // ID 4: Skip (ChangeDifficulty)
-        .skip_serverbound(1)
+        // ID 4: ChangeDifficulty
+        .register_serverbound::<ServerboundChangeDifficultyPacket>()
         // ID 5: ChangeGameMode
         .register_serverbound::<ServerboundChangeGameModePacket>()
-        // ID 6: Skip (ChatAck)
-        .skip_serverbound(1)
+        // ID 6: ChatAck
+        .register_serverbound::<ServerboundChatAckPacket>()
         // ID 7: ChatCommand
         .register_serverbound::<ServerboundChatCommandPacket>()
         // ID 8: ChatCommandSigned
         .register_serverbound::<ServerboundChatCommandSignedPacket>()
         // ID 9: Chat
         .register_serverbound::<ServerboundChatPacket>()
-        // ID 10: Skip (ChatSessionUpdate)
-        .skip_serverbound(1)
+        // ID 10: ChatSessionUpdate
+        .register_serverbound::<ServerboundChatSessionUpdatePacket>()
         // ID 11: ChunkBatchReceived
         .register_serverbound::<ServerboundChunkBatchReceivedPacket>()
         // ID 12: ClientCommand
@@ -479,8 +517,8 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundClientTickEndPacket>()
         // ID 14: ClientInformation
         .register_serverbound::<ServerboundClientInformationPacket>()
-        // ID 15: Skip (CommandSuggestion)
-        .skip_serverbound(1)
+        // ID 15: CommandSuggestion
+        .register_serverbound::<ServerboundCommandSuggestionPacket>()
         // ID 16: ConfigurationAcknowledged
         .register_serverbound::<ServerboundConfigurationAcknowledgedPacket>()
         // ID 17: ContainerButtonClick
@@ -495,20 +533,20 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundCookieResponsePacket>()
         // ID 22: CustomPayload
         .register_serverbound::<ServerboundCustomPayloadPacket>()
-        // ID 23: Skip (DebugSubscriptionRequest)
-        .skip_serverbound(1)
+        // ID 23: DebugSubscriptionRequest
+        .register_serverbound::<ServerboundDebugSubscriptionRequestPacket>()
         // ID 24: EditBook
         .register_serverbound::<ServerboundEditBookPacket>()
-        // ID 25: Skip (EntityTagQuery)
-        .skip_serverbound(1)
+        // ID 25: EntityTagQuery
+        .register_serverbound::<ServerboundEntityTagQuery>()
         // ID 26: Interact
         .register_serverbound::<ServerboundInteractPacket>()
-        // ID 27: Skip (JigsawGenerate)
-        .skip_serverbound(1)
+        // ID 27: JigsawGenerate
+        .register_serverbound::<ServerboundJigsawGeneratePacket>()
         // ID 28: KeepAlive
         .register_serverbound::<ServerboundKeepAlivePacket>()
-        // ID 29: Skip (LockDifficulty)
-        .skip_serverbound(1)
+        // ID 29: LockDifficulty
+        .register_serverbound::<ServerboundLockDifficultyPacket>()
         // ID 30: MovePlayerPos
         .register_serverbound::<ServerboundMovePlayerPosPacket>()
         // ID 31: MovePlayerPosRot
@@ -525,10 +563,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundPickItemFromBlockPacket>()
         // ID 37: PickItemFromEntity
         .register_serverbound::<ServerboundPickItemFromEntityPacket>()
-        // ID 38: Skip (PingRequest)
-        .skip_serverbound(1)
-        // ID 39: Skip (PlaceRecipe)
-        .skip_serverbound(1)
+        // ID 38: PingRequest
+        .register_serverbound::<ServerboundPingRequestPacket>()
+        // ID 39: PlaceRecipe
+        .register_serverbound::<ServerboundPlaceRecipePacket>()
         // ID 40: PlayerAbilities
         .register_serverbound::<ServerboundPlayerAbilitiesPacket>()
         // ID 41: PlayerAction
@@ -543,14 +581,14 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundPongPacket>()
         // ID 46: RecipeBookChangeSettings
         .register_serverbound::<ServerboundRecipeBookChangeSettingsPacket>()
-        // ID 47: Skip (RecipeBookSeenRecipe)
-        .skip_serverbound(1)
+        // ID 47: RecipeBookSeenRecipe
+        .register_serverbound::<ServerboundRecipeBookSeenRecipePacket>()
         // ID 48: RenameItem
         .register_serverbound::<ServerboundRenameItemPacket>()
         // ID 49: ResourcePack
         .register_serverbound::<ServerboundResourcePackResponsePacket>()
-        // ID 50: Skip (SeenAdvancements)
-        .skip_serverbound(1)
+        // ID 50: SeenAdvancements
+        .register_serverbound::<ServerboundSeenAdvancementsPacket>()
         // ID 51: SelectTrade
         .register_serverbound::<ServerboundSelectTradePacket>()
         // ID 52: SetBeacon
@@ -567,10 +605,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundSetGameRulePacket>()
         // ID 58: SetJigsawBlock
         .register_serverbound::<ServerboundSetJigsawBlockPacket>()
-        // ID 59: Skip (SetStructureBlock)
-        .skip_serverbound(1)
-        // ID 60: Skip (SetTestBlock)
-        .skip_serverbound(1)
+        // ID 59: SetStructureBlock
+        .register_serverbound::<ServerboundSetStructureBlockPacket>()
+        // ID 60: SetTestBlock
+        .register_serverbound::<ServerboundSetTestBlockPacket>()
         // ID 61: SignUpdate
         .register_serverbound::<ServerboundSignUpdatePacket>()
         // ID 62: SpectatorAction (NEW in 775 as SpectateEntity; renamed + entityId became
@@ -578,10 +616,10 @@ fn game_state_registry() -> MinecraftPacketRegistryBuilder {
         .register_serverbound::<ServerboundSpectatorActionPacket>()
         // ID 63: Swing
         .register_serverbound::<ServerboundSwingPacket>()
-        // ID 64: Skip (TeleportToEntity)
-        .skip_serverbound(1)
-        // ID 65: Skip (TestInstanceBlockAction)
-        .skip_serverbound(1)
+        // ID 64: TeleportToEntity
+        .register_serverbound::<ServerboundTeleportToEntityPacket>()
+        // ID 65: TestInstanceBlockAction
+        .register_serverbound::<ServerboundTestInstanceBlockActionPacket>()
         // ID 66: UseItemOn
         .register_serverbound::<ServerboundUseItemOnPacket>()
         // ID 67: UseItem

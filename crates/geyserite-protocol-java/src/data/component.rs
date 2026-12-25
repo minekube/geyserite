@@ -1233,6 +1233,12 @@ impl std::fmt::Display for ComponentReadError {
 
 impl std::error::Error for ComponentReadError {}
 
+impl From<ComponentReadError> for crate::error::JavaProtocolError {
+    fn from(error: ComponentReadError) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
 /// Read a VarInt from the buffer
 pub(super) fn read_varint(buf: &mut Bytes) -> Result<i32, ComponentReadError> {
     let mut value: i32 = 0;

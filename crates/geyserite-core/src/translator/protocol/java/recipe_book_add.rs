@@ -284,6 +284,8 @@ mod tests {
         let recipes = add(
             &session,
             RecipeDisplayData::Furnace {
+                duration: 200,
+                experience: 0.1,
                 ingredient: item(&session, "beef"),
                 fuel: SlotDisplay::AnyFuel,
                 result: item(&session, "cooked_beef"),

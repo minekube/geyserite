@@ -1264,7 +1264,6 @@ impl JavaPacketHandler {
                 let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
                     container_id: pkt.container_id,
                     entity_id: pkt.entity_id,
-                    slot_count: pkt.slot_count,
                 };
                 JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
             }
