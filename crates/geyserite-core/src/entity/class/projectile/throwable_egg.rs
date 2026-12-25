@@ -5,10 +5,11 @@
 use geyserite_protocol_java::data::DataComponentType;
 use geyserite_protocol_java::packets::ItemStackJava;
 
-use super::super::living::{temperate_variant, TEMPERATE_VARIANT};
-use super::super::{Cx, EntityClass, Field};
+use super::super::living::TEMPERATE_VARIANT;
+use super::super::{variants, Cx, EntityClass, Field};
 use super::ThrowableItemEntity;
 use crate::inventory::GeyserItemStack;
+use crate::registry::java::JavaRegistries;
 
 #[derive(Default)]
 pub struct ThrowableEggEntity {
@@ -22,7 +23,8 @@ impl EntityClass for ThrowableEggEntity {
     fn set_thrown_item(&self, cx: Cx, item: ItemStackJava) {
         let item = GeyserItemStack::from(&item);
         let variant = cx.registry_component(&item, DataComponentType::ChickenVariant);
-        cx.set_enum_property(TEMPERATE_VARIANT, temperate_variant(cx, "chicken_variant", variant));
+        let variant = variant.and_then(|id| cx.variant(JavaRegistries::CHICKEN_VARIANT, id));
+        cx.set_enum_property(TEMPERATE_VARIANT, variants::TEMPERATURE[variant.unwrap_or(0)]);
         self.item.set(Some(item));
     }
 }

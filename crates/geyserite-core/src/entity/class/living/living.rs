@@ -17,6 +17,7 @@ use crate::entity::vehicle::{VehicleAttribute, VehicleKind, VehicleTrait};
 use crate::entity::{riding, BedrockAttribute, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::level::effect_type::EffectType;
+use crate::session::cache::tags::ItemTag;
 use crate::translator::protocol::java::update_attributes::{JavaAttribute, JavaAttributeType};
 use crate::util::InteractionResult;
 
@@ -267,7 +268,7 @@ impl EntityClass for LivingEntity {
             return;
         }
         let item = |slot| cx.equipment(slot);
-        let is_banner = |item: &GeyserItemStack| cx.is_in_tag(item, "banners");
+        let is_banner = |item: &GeyserItemStack| cx.is_in_tag(item, &ItemTag::BANNERS);
         let mut helmet = item(EquipmentSlot::Helmet);
         let mut chestplate = item(EquipmentSlot::Chestplate);
         // Banners are worn on the head on Java, and on the chest on Bedrock

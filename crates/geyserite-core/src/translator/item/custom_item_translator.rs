@@ -15,6 +15,7 @@ use geyserite_protocol_java::data::component::{
 
 use crate::inventory::GeyserItemStack;
 use crate::item::GeyserCustomMappingData;
+use crate::registry::java::JavaRegistries;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
@@ -88,8 +89,8 @@ impl<'a> GeyserItemPredicateContext<'a> {
         });
         let trim_material = components.get_trim().and_then(|trim| match &trim.material {
             TrimMaterialHolder::RegistryId(id) => {
-                let registries = session.registry_cache().read();
-                Identifier::parse(&registries.trim_material_by_id(*id)?.id).ok()
+                let registries = session.java_registries();
+                Identifier::parse(registries.registry(JavaRegistries::TRIM_MATERIAL).key(*id)?).ok()
             }
             TrimMaterialHolder::Custom(_) => None,
         });

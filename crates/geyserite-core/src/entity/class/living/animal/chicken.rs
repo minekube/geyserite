@@ -2,6 +2,8 @@
 
 use super::super::super::{Cx, EntityClass};
 use super::TemperatureVariantAnimal;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]
 pub struct ChickenEntity {
@@ -11,7 +13,7 @@ pub struct ChickenEntity {
 impl EntityClass for ChickenEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("chicken_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::CHICKEN_FOOD)
     }
 }

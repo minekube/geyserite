@@ -60,6 +60,9 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Now clear the player entities from cache
         session.entity_cache().read().clear_player_entities();
 
+        // The server has sent its registries by now
+        session.java_registry_cache().freeze();
+
         // Queue CraftingDataPacket to clear old recipes
         // Full recipe translation happens in update_recipes.rs when recipes are received
         // IMPORTANT: This must be queued, not sent immediately, because the client
@@ -106,12 +109,8 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // Reset the scoreboard since configuration phase removes it
         session.scoreboard().reset(session);
 
-        // The server has sent its registries by now.
         // Java also translates the armor trims here. We do that when they are sent, with the recipes.
-        session
-            .component_cache()
-            .write()
-            .resolve_components(&session.registry_cache().read());
+        session.component_cache().write().resolve_components(&session.java_registries());
     }
 }
 

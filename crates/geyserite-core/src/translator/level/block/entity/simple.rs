@@ -2,7 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/BeaconBlockEntityTranslator.java
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/CopperBlockEntityTranslator.java
-//! Ported from: org/geysermc/geyser/translator/level/block/entity/DecoratedPotBlockEntityTranslator.java
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/ShulkerBoxBlockEntityTranslator.java
 
 use nbtx::Value;
@@ -59,22 +58,6 @@ impl BlockEntityTranslator for CopperBlockEntityTranslator {
     }
 }
 
-pub struct DecoratedPotBlockEntityTranslator;
-
-impl BlockEntityTranslator for DecoratedPotBlockEntityTranslator {
-    fn translate_tag(
-        &self,
-        _: &GeyserSession,
-        bedrock: &mut Compound,
-        java: Option<&Compound>,
-        _: BlockState,
-    ) {
-        // exact same format
-        let Some(java) = java else { return };
-        bedrock.insert("sherds".into(), Value::List(java.list("sherds").to_vec()));
-    }
-}
-
 pub struct ShulkerBoxBlockEntityTranslator;
 
 impl BlockEntityTranslator for ShulkerBoxBlockEntityTranslator {
@@ -113,13 +96,6 @@ mod tests {
         let pose = [("copper_golem_pose", "star")];
         let tag = translate("waxed_exposed_copper_golem_statue", &pose, None).await;
         assert_eq!(tag, map([("isMovable", Value::Byte(0)), ("Pose", Value::Int(3))]));
-    }
-
-    #[tokio::test]
-    async fn a_pot_keeps_its_sherds() {
-        let sherds = Value::List(vec![string("minecraft:brick"), string("minecraft:skull_pottery_sherd")]);
-        let java = map([("sherds", sherds)]);
-        assert_eq!(translate("decorated_pot", &[], Some(java.clone())).await, java);
     }
 
     #[tokio::test]

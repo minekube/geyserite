@@ -12,6 +12,7 @@
 
 pub mod asterisk;
 pub mod chat_color;
+pub mod chat_decoration;
 pub mod geyser_locale;
 pub mod legacy_hover;
 pub mod minecraft_locale;

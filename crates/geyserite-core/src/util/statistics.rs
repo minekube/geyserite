@@ -9,7 +9,7 @@ use geyserite_protocol_java::packets::StatisticCategory::{self, *};
 
 use crate::entity::definitions::JavaEntityType;
 use crate::level::block::JavaBlock;
-use crate::registry::ItemRegistries;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
@@ -198,7 +198,7 @@ fn name_and_value(
             format!("block.{}", block.replace(':', "."))
         }
         BreakItem | CraftItem | UseItem | PickedUpItem | DropItem => {
-            item_translation_key(&ItemRegistries::java_items().get(index)?.java_identifier)
+            item_translation_key(JavaRegistryProvider::default().registry(JavaRegistries::ITEM).key(id)?)
         }
     };
     // Only the general statistics have a format in Java

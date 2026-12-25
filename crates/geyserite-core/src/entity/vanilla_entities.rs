@@ -272,7 +272,7 @@ fn add_objects(entities: &mut EntityDefinitions, entity: &Definition) {
         Type::Egg,
         throwable.inherit()
             .class::<ThrowableEggEntity>()
-            .property(enum_property(TEMPERATE_VARIANT, &TEMPERATE_VARIANTS)),
+            .property(enum_property(TEMPERATE_VARIANT, &variants::TEMPERATURE)),
     );
     entities.add(Type::EnderPearl, throwable.inherit());
     entities.add(Type::ExperienceBottle, throwable.inherit().identifier("minecraft:xp_bottle"));
@@ -688,7 +688,7 @@ fn add_mobs(entities: &mut EntityDefinitions, mob: &Definition) {
 }
 
 fn add_ageables(entities: &mut EntityDefinitions, ageable: &Definition) {
-    let temperate_variant = || enum_property(TEMPERATE_VARIANT, &TEMPERATE_VARIANTS);
+    let temperate_variant = || enum_property(TEMPERATE_VARIANT, &variants::TEMPERATURE);
     entities.add(
         Type::Armadillo,
         ageable.inherit()

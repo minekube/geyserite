@@ -4,10 +4,10 @@ use bedrock_protocol_rs::types::entity_data_id;
 
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, Pose};
-
-/// The index is the number on Bedrock
-const VARIANTS: [&str; 3] = ["temperate", "cold", "warm"];
+use crate::registry::java::JavaRegistries;
+use crate::session::cache::tags::ItemTag;
 
 #[derive(Default)]
 pub struct FrogEntity {
@@ -17,8 +17,8 @@ pub struct FrogEntity {
 impl EntityClass for FrogEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("frog_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::FROG_FOOD)
     }
 
     fn set_pose(&self, cx: Cx, pose: Pose) {
@@ -31,7 +31,9 @@ impl EntityClass for FrogEntity {
 
 impl FrogEntity {
     pub fn set_variant(&self, cx: Cx, variant: i32) {
-        cx.put_int(entity_data_id::VARIANT, cx.variant("frog_variant", variant, &VARIANTS, 0) as i32);
+        if let Some(variant) = cx.variant(JavaRegistries::FROG_VARIANT, variant) {
+            cx.put_int(entity_data_id::VARIANT, variant as i32);
+        }
     }
 
     pub fn set_tongue_target(&self, cx: Cx, target: Option<i32>) {

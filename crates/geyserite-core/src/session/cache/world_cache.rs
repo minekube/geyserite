@@ -291,11 +291,8 @@ impl WorldCache {
     /// // in endPredictionsUpTo and the packet updating from the client)
     /// this.unverifiedPredictions.put(position, currentSequence);
     /// ```
-    /// `emulate_post_1_18_logic` is tracked on [`crate::session::cache::TagCache`] in this port
-    /// (see that struct's field of the same name) rather than directly on `GeyserSession`, since
-    /// that's where it's derived from server tag data.
     pub fn mark_position_in_sequence(&self, session: &GeyserSession, position: BlockPos) {
-        if session.tag_cache().emulate_post_1_18_logic() {
+        if session.emulate_post_1_18_logic() {
             let sequence = self.prediction_sequence.load(Ordering::Acquire) as i32;
             self.unverified_predictions.write().insert(position, sequence);
         }

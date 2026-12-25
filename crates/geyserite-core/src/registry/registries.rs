@@ -20,6 +20,7 @@ use super::{
     SoundRegistries, VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
+use crate::registry::java::BuiltInJavaRegistries;
 use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
 use crate::registry::mappings::MappingsType;
 
@@ -121,6 +122,11 @@ impl Registries {
     fn load_all() {
         tracing::debug!("Loading registries...");
 
+        // What Java has built in, everything else builds on it
+        DataComponentRegistryPopulator::populate();
+        DataComponentRegistryPopulator::load_resolvable_components();
+        BuiltInJavaRegistries::bootstrap();
+
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
 
@@ -136,9 +142,6 @@ impl Registries {
         TagRegistryPopulator::populate();
         SoundRegistries::load();
         super::particle::load_particles();
-
-        DataComponentRegistryPopulator::populate();
-        DataComponentRegistryPopulator::load_resolvable_components();
 
         tracing::debug!("Registries loaded successfully");
     }

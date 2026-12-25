@@ -127,7 +127,7 @@ mod tests {
 
     use super::*;
     use crate::inventory::potion::Potion;
-    use crate::session::cache::tag_registry;
+    use crate::registry::java::JavaRegistries;
 
     async fn session() -> GeyserSession {
         crate::registry::Registries::load();
@@ -264,8 +264,8 @@ mod tests {
         assert!(planks.len() > 10);
         let tag = std::collections::HashMap::from([(ResourceKey::minecraft("planks"), planks)]);
         session
-            .tag_cache()
-            .load_tags(std::collections::HashMap::from([(tag_registry::item(), tag)]));
+            .java_registry_cache()
+            .load_tags(std::collections::HashMap::from([(ResourceKey::parse(JavaRegistries::ITEM.name), tag)]));
 
         let planks = SlotDisplay::Tag(HolderSet::Tag("minecraft:planks".to_string()));
         let remainder = SlotDisplay::WithRemainder {

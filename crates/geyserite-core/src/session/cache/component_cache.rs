@@ -7,9 +7,9 @@ use std::collections::HashMap;
 
 use geyserite_protocol_java::data::DataComponents;
 
+use crate::registry::java::JavaRegistryProvider;
 use crate::registry::populator::data_component_registry_populator::resolvable_components;
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
-use crate::session::cache::RegistryCache;
 
 #[derive(Debug, Default)]
 pub struct ComponentCache {
@@ -25,7 +25,7 @@ impl ComponentCache {
     /// Has to be called once the server has sent its registries
     ///
     /// Ported from: `ComponentCache.resolveComponents`
-    pub fn resolve_components(&mut self, registries: &RegistryCache) {
+    pub fn resolve_components(&mut self, registries: &JavaRegistryProvider) {
         self.resolved.clear();
         for (identifier, java_id) in JAVA_ITEM_ID_ORDER.iter().zip(0..) {
             let components = resolvable_components(java_id);
@@ -51,6 +51,7 @@ impl ComponentCache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::cache::registry::JavaRegistryTagCache;
     use geyserite_protocol_java::data::TrimMaterialHolder;
 
     #[test]
@@ -59,10 +60,11 @@ mod tests {
         let mut cache = ComponentCache::new();
         assert!(cache.get_resolved_components("minecraft:redstone").is_none());
 
-        for id in [7, 3] {
-            let registries =
-                RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", id as usize);
-            cache.resolve_components(&registries);
+        let registries = JavaRegistryTagCache::default();
+        let (iron, redstone) = (("minecraft:iron", None), ("minecraft:redstone", None));
+        for (id, materials) in [(1, [iron.clone(), redstone.clone()]), (0, [redstone, iron])] {
+            registries.set_for_test(&[("minecraft:trim_material", &materials)]);
+            cache.resolve_components(&registries.get());
             let redstone = cache.get_resolved_components("minecraft:redstone").unwrap();
             let expected = TrimMaterialHolder::RegistryId(id);
             assert_eq!(redstone.get_provides_trim_material(), Some(&expected));

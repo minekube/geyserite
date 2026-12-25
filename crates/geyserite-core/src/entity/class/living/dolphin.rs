@@ -5,6 +5,7 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::{Cx, EntityClass};
 use super::AgeableEntity;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 #[derive(Default)]
@@ -24,7 +25,7 @@ impl EntityClass for DolphinEntity {
     }
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {
-        if cx.is_in_tag(item, "fishes") {
+        if cx.is_in_tag(item, &ItemTag::FISHES) {
             InteractiveTag::Feed
         } else {
             self.parent.test_mob_interaction(cx, hand, item)
@@ -32,7 +33,7 @@ impl EntityClass for DolphinEntity {
     }
 
     fn mob_interact(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractionResult {
-        if cx.is_in_tag(item, "fishes") {
+        if cx.is_in_tag(item, &ItemTag::FISHES) {
             InteractionResult::Success
         } else {
             self.parent.mob_interact(cx, hand, item)

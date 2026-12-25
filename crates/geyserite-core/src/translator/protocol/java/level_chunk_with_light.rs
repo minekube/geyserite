@@ -15,7 +15,9 @@ use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection, BLOCK_STORAGE_SIZE};
+use crate::registry::BiomeIdentifiers;
 use crate::registry::BlockMappings;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
@@ -81,7 +83,9 @@ fn translate_chunk(
     let bedrock_dimension = session.bedrock_dimension_type();
     let bedrock_y_offset = bedrock_dimension.min_y >> 4;
     let bedrock_size = (bedrock_dimension.height >> 4) as usize;
-    let biome_registry_size = session.registry_cache().read().biomes().len();
+    let registries = session.java_registries();
+    let biomes = registries.registry(JavaRegistries::BIOME);
+    let biome_registry_size = biomes.len();
 
     let mut java_blocks = Vec::with_capacity(chunk_size);
     let mut java_biomes = Vec::with_capacity(chunk_size);
@@ -150,8 +154,9 @@ fn translate_chunk(
     // dimension is
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
     let dimension = session.dimension_type();
-    let biome_id = |java_id| {
-        session.registry_cache().read().bedrock_biome_id(java_id, dimension.as_deref())
+    let biome_id = |java_id| match biomes.get(java_id) {
+        Some(biome) if biome.bedrock_id != BiomeIdentifiers::UNKNOWN_BIOME => biome.bedrock_id,
+        _ => BiomeIdentifiers::fallback_biome_id(dimension.as_deref()),
     };
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
         match usize::try_from(section_y - y_offset) {

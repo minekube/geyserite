@@ -15,6 +15,7 @@ use bytes::Bytes;
 use tracing::warn;
 
 use super::java_packet::read;
+use super::unhandled_packets::log_unhandled_java;
 
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::clientbound::*;
@@ -99,7 +100,7 @@ impl JavaConfigHandler {
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
-            tracing::debug!("[CONFIG] Unhandled Configuration packet ID: 0x{:02X}", id);
+            log_unhandled_java(ProtocolState::Configuration, id);
         }
     }
 

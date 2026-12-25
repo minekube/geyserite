@@ -1,6 +1,6 @@
 //! The registry entries that Java has built in, which servers don't send to clients that know them
 //!
-//! Ported from: org/geysermc/geyser/session/cache/RegistryCache.java (`DEFAULTS`)
+//! Ported from: org/geysermc/geyser/session/cache/registry/RegistryCache.java (`DEFAULTS`)
 
 use std::collections::HashMap;
 
@@ -32,20 +32,26 @@ pub fn get(registry: &str, key: &str) -> Option<&'static Value> {
     DEFAULTS.get(registry)?.get(key)
 }
 
+/// The keys of all entries, in no order
+#[cfg(test)]
+pub fn keys(registry: &str) -> impl Iterator<Item = &str> {
+    DEFAULTS[registry].keys().map(String::as_str)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::cache::registry::JavaRegistries;
+    use crate::registry::java::JavaRegistries;
 
     #[test]
     fn every_registry_has_defaults() {
-        for registry in JavaRegistries::DATA_DRIVEN {
+        for registry in JavaRegistries::NETWORKED {
             assert!(!DEFAULTS[*registry].is_empty(), "{registry}");
         }
-        let Some(Value::Compound(chat)) = get(JavaRegistries::CHAT_TYPE, "minecraft:chat") else {
+        let Some(Value::Compound(chat)) = get(JavaRegistries::CHAT_TYPE.name, "minecraft:chat") else {
             panic!("no chat type");
         };
         assert_eq!(chat.compound("chat").unwrap().string("translation_key"), "chat.type.text");
-        assert_eq!(get(JavaRegistries::CHAT_TYPE, "minecraft:unknown"), None);
+        assert_eq!(get(JavaRegistries::CHAT_TYPE.name, "minecraft:unknown"), None);
     }
 }

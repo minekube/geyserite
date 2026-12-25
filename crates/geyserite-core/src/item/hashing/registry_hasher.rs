@@ -14,12 +14,11 @@ use super::encoder::{hash_list, hash_map, key, HashCode, MinecraftHash};
 use super::map_hasher::MapHasher;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryKey, JavaRegistryProvider};
 
 /// Everything returns `None` if a part of the value doesn't exist on Java
 pub struct RegistryHasher<'a> {
-    pub registries: &'a RegistryCache,
+    pub registries: &'a JavaRegistryProvider,
 }
 
 pub fn by_id(names: &[&str], id: i32) -> Option<HashCode> {
@@ -229,13 +228,13 @@ fn direct_banner_pattern(pattern: &BannerPattern) -> Option<HashCode> {
 }
 
 impl RegistryHasher<'_> {
-    pub fn entry(&self, registry: &str, id: i32) -> Option<HashCode> {
-        self.registries.key(registry, id).map(key)
+    pub fn entry<R>(&self, registry: JavaRegistryKey<R>, id: i32) -> Option<HashCode> {
+        self.registries.registry(registry).key(id).map(key)
     }
 
-    pub fn holder<T>(
+    pub fn holder<R, T>(
         &self,
-        registry: &str,
+        registry: JavaRegistryKey<R>,
         holder: &Holder<T>,
         direct: fn(&T) -> Option<HashCode>,
     ) -> Option<HashCode> {
@@ -245,14 +244,14 @@ impl RegistryHasher<'_> {
         }
     }
 
-    pub fn holder_set(&self, registry: &str, holders: &HolderSet) -> Option<HashCode> {
+    pub fn holder_set<R>(&self, registry: JavaRegistryKey<R>, holders: &HolderSet) -> Option<HashCode> {
         holder_set(holders, |id| self.entry(registry, id))
     }
 
     /// Like [`Self::holder_set`], but keeps `None` if there is no set
-    pub fn optional_holder_set(
+    pub fn optional_holder_set<R>(
         &self,
-        registry: &str,
+        registry: JavaRegistryKey<R>,
         holders: &Option<HolderSet>,
     ) -> Option<Option<HashCode>> {
         match holders {

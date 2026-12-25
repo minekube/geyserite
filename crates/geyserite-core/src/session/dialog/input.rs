@@ -21,6 +21,7 @@ use crate::util::MinecraftKey;
 
 use super::component;
 
+#[derive(Debug)]
 pub struct DialogInput {
     key: String,
     /// A component in JSON, `None` if it's hidden
@@ -29,6 +30,7 @@ pub struct DialogInput {
     default: InputValue,
 }
 
+#[derive(Debug)]
 enum Kind {
     Boolean { on_true: String, on_false: String },
     NumberRange { start: f32, end: f32, step: f32 },

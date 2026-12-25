@@ -11,6 +11,7 @@ use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::registry::Registries;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 
@@ -74,13 +75,14 @@ pub fn translate_to_input(
             Some(vec![descriptor_from_bedrock_item(&bedrock)])
         }
         SlotDisplay::Tag(tag) => {
-            let items = session.tag_cache().items_in(tag);
+            let registries = session.java_registries();
+            let items = registries.holders(JavaRegistries::ITEM, tag);
             if items.is_empty() {
                 Some(vec![ItemDescriptorWithCount::empty()])
             } else if items.len() == 1 {
                 Some(vec![from_item(session, items[0])])
             } else {
-                if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
+                if let Some(tag_descriptor) = lookup_bedrock_tag(session, items) {
                     return Some(tag_descriptor);
                 }
 
@@ -94,7 +96,7 @@ pub fn translate_to_input(
                 // sizes are small).
                 let mut out: Vec<ItemDescriptorWithCount> = Vec::new();
                 for item in items {
-                    let descriptor = from_item(session, item);
+                    let descriptor = from_item(session, *item);
                     if !out.contains(&descriptor) {
                         out.push(descriptor);
                     }
@@ -115,7 +117,7 @@ pub fn translate_to_input(
         SlotDisplay::WithAnyPotion(display) => {
             // Not sure how I feel about this... (matches Java's comment verbatim)
             let mut stack = GeyserItemStack::from_slot_display(
-                session.tag_cache(),
+                &session.java_registries(),
                 session.item_mappings(),
                 display,
             );
@@ -166,7 +168,7 @@ pub fn translate_to_output(
         | SlotDisplay::OnlyWithComponent { .. }
         | SlotDisplay::WithAnyPotion(_) => {
             let stack = GeyserItemStack::from_slot_display(
-                session.tag_cache(),
+                &session.java_registries(),
                 session.item_mappings(),
                 slot_display,
             );

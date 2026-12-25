@@ -13,11 +13,12 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use geyserite_protocol_java::data::component::HolderSet;
-use geyserite_protocol_java::data::{BlockEntityType, ResourceKey};
+use geyserite_protocol_java::data::BlockEntityType;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
 use crate::level::physics::{Direction, PistonBehavior};
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 
 const NAMESPACE: &str = "minecraft:";
@@ -203,12 +204,7 @@ impl JavaBlock {
     ///
     /// Ported from: `Block.is(GeyserSession, HolderSet)`
     pub fn is(&self, session: &GeyserSession, blocks: &HolderSet) -> bool {
-        match blocks {
-            HolderSet::Direct(ids) => ids.contains(&self.registry_id),
-            HolderSet::Tag(tag) => {
-                session.tag_cache().is_block_in_tag(&ResourceKey::parse(tag), self.registry_id)
-            }
-        }
+        session.java_registries().is_in_set(JavaRegistries::BLOCK, blocks, self.registry_id)
     }
 
     /// The item that places the block, without its namespace

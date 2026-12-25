@@ -14,15 +14,14 @@ use bedrock_protocol_rs::packet::{
     CraftingDataPacket, CraftingDataType, ItemData, ItemDescriptorWithCount,
     RecipeData as BedrockRecipeData, RecipeUnlockingRequirement,
 };
-use geyserite_protocol_java::data::{ItemStackTemplate, ResourceKey};
-use geyserite_protocol_java::packets::clientbound::HolderSet;
+use geyserite_protocol_java::data::ItemStackTemplate;
 pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket;
 
 use crate::inventory::recipe::{GeyserStonecutterData, SlotDisplay};
 use crate::inventory::recipe_util::{from_item, CARTOGRAPHY_RECIPES};
 use crate::inventory::GeyserItemStack;
-use crate::session::cache::tag_registry;
 use crate::inventory::trim_recipe::trim_data;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
@@ -130,13 +129,14 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
         // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
         let mut raw_stonecutter_data: IndexMap<i32, Vec<&ItemStackTemplate>> = IndexMap::new();
+        let registries = session.java_registries();
         for recipe in &packet.stonecutter_recipes {
             // Hardcoding the heck out of this until we see different examples of how this works.
             let SlotDisplay::ItemStack(output) = &recipe.result else {
                 tracing::warn!("Ignoring stonecutter recipe for weird output: {recipe:?}");
                 continue;
             };
-            for ingredient in resolve_input(session, &recipe.input) {
+            for &ingredient in registries.holders(JavaRegistries::ITEM, &recipe.input) {
                 raw_stonecutter_data.entry(ingredient).or_default().push(output);
             }
         }
@@ -184,18 +184,6 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.send_packet(&crafting_data_packet);
         session.recipe_cache().set_stonecutter_recipes(stonecutter_recipes);
         session.set_last_recipe_net_id(net_id);
-    }
-}
-
-/// The Java ids of the items that can be cut
-///
-/// Ported from: `GeyserHolderSet.resolveRaw`
-fn resolve_input(session: &GeyserSession, input: &HolderSet) -> Vec<i32> {
-    match input {
-        HolderSet::Direct(items) => items.clone(),
-        HolderSet::Tag(tag) => {
-            session.tag_cache().get_raw(&tag_registry::item(), &ResourceKey::parse(tag))
-        }
     }
 }
 
@@ -262,6 +250,7 @@ impl Default for JavaUpdateRecipesTranslator {
 mod tests {
     use geyserite_protocol_java::packets::clientbound::StonecutterRecipeEntry;
 
+    use geyserite_protocol_java::packets::clientbound::HolderSet;
     use super::*;
 
     #[tokio::test]

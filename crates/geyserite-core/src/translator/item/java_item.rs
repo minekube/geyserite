@@ -27,8 +27,7 @@ use super::item_translator::is_potion;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::level::FireworkColor;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::translator::item::ItemMappings;
 
 type Compound = HashMap<String, Value>;
@@ -36,7 +35,7 @@ type Compound = HashMap<String, Value>;
 /// Ported from: `ItemTranslator.translateToJava` and the methods of the same name of each item
 pub fn item_data_to_java(
     mappings: &ItemMappings,
-    registries: &RegistryCache,
+    registries: &JavaRegistryProvider,
     data: &ItemData,
 ) -> GeyserItemStack {
     if data.is_air() {
@@ -65,7 +64,7 @@ pub fn item_data_to_java(
             DataComponentType::Instrument,
             // This could cause an issue since -1 is returned for non-vanilla goat horns
             DataComponentValue::Instrument(InstrumentHolder::RegistryId(
-                GeyserInstrument::bedrock_id_to_java_in(registries, damage),
+                GeyserInstrument::bedrock_id_to_java(registries, damage),
             )),
         ),
         identifier if is_potion(identifier) => {
@@ -90,7 +89,7 @@ pub fn item_data_to_java(
 
 /// Ported from: `Item.translateNbtToJava` of the items that do something in it
 fn translate_nbt(
-    registries: &RegistryCache,
+    registries: &JavaRegistryProvider,
     java_identifier: &str,
     tag: &Compound,
     components: &mut DataComponents,
@@ -100,7 +99,8 @@ fn translate_nbt(
             let enchantments: Vec<_> = compounds(tag.get("ench"))
                 .filter_map(|entry| {
                     let bedrock_id = number(entry.get("id"))?;
-                    let id = registries.java_enchantment_id(bedrock_id);
+                    let mut known = registries.registry(JavaRegistries::ENCHANTMENT).entries();
+                    let id = known.find(|(_, _, it)| it.bedrock_id() == bedrock_id).map(|(id, ..)| id);
                     if id.is_none() {
                         tracing::debug!("Unknown bedrock enchantment: {bedrock_id}");
                     }
@@ -143,7 +143,8 @@ fn translate_nbt(
             let layers = OMINOUS_BANNER_PATTERN.iter().map(|(pattern, color)| BannerPatternLayer {
                 pattern: Holder::RegistryId(
                     registries
-                        .network_id(JavaRegistries::BANNER_PATTERN, pattern.java_identifier())
+                        .registry(JavaRegistries::BANNER_PATTERN)
+                        .id(pattern.java_identifier())
                         .unwrap_or(-1),
                 ),
                 color_id: i32::from(color.ordinal()),
@@ -232,7 +233,7 @@ mod tests {
         if let Some(nbt) = nbt {
             item.nbt_data = crate::translator::item::item_nbt_bytes(Value::Compound(nbt));
         }
-        let stack = item_data_to_java(&mappings, &RegistryCache::new(), &item);
+        let stack = item_data_to_java(&mappings, &JavaRegistryProvider::default(), &item);
         assert_eq!(stack.amount(), 3);
         stack
     }
@@ -249,7 +250,7 @@ mod tests {
             .creative_items()
             .iter()
             .filter(|creative| {
-                item_data_to_java(&mappings, &RegistryCache::new(), &creative.item).is_empty()
+                item_data_to_java(&mappings, &JavaRegistryProvider::default(), &creative.item).is_empty()
             })
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();

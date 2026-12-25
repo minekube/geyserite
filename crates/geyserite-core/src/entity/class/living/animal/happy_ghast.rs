@@ -6,8 +6,10 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass, Field};
 use super::super::{LivingEntity, MobEntity};
 use super::AnimalEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, EquipmentSlot};
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::{InteractionResult, InteractiveTag};
 
 pub const CAN_MOVE: &str = "can_move";
@@ -36,8 +38,8 @@ impl EntityClass for HappyGhastEntity {
         }
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("happy_ghast_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::HAPPY_GHAST_FOOD)
     }
 
     fn baby_size(&self, _cx: Cx) -> f32 {
@@ -101,7 +103,7 @@ fn action(cx: Cx, item: &GeyserItemStack) -> Option<Action> {
     }
     let has_harness = !cx.equipment(EquipmentSlot::Body).is_empty();
     let can_shear = || cx.class().find::<MobEntity>().is_some_and(|mob| mob.can_shear_equipment(cx));
-    if cx.is_in_tag(item, "harnesses") && !has_harness {
+    if cx.is_in_tag(item, &ItemTag::HARNESSES) && !has_harness {
         Some(Action::EquipHarness)
     } else if cx.session.sneaking() {
         None

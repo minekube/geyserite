@@ -11,7 +11,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
 use geyserite_api::{AuthType, RemoteServer};
-use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
+use geyserite_protocol_java::minecraft_codec::PROTOCOL_VERSION;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, HandshakeIntent};
 use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
@@ -28,6 +28,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
+use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
@@ -301,7 +302,7 @@ async fn receive(
         match downstream.state_sync() {
             ProtocolState::Login => login.handle_packet(packet, &mut reader).await,
             state @ ProtocolState::Configuration => {
-                translate(state, &packet, || configuration.handle_packet(packet.id, packet.data.clone()));
+                translate(session, state, &packet, || configuration.handle_packet(packet.id, packet.data.clone()));
             }
             _ => handle_game_packet(session, &game, packet).await,
         }
@@ -313,7 +314,7 @@ async fn receive(
 pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
     let game = game.clone();
     erosion::queue_game_packet(session, packet, move |packet| {
-        translate(ProtocolState::Game, packet, || game.handle_packet(packet));
+        translate(game.session(), ProtocolState::Game, packet, || game.handle_packet(packet));
     })
     .await;
 }
@@ -321,26 +322,19 @@ pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaP
 /// A packet that can't be translated is lost, but the game goes on.
 ///
 /// Ported from: `PacketTranslatorRegistry.translate0`
-fn translate(state: ProtocolState, packet: &RawPacket, translator: impl FnOnce()) {
+fn translate(session: &GeyserSession, state: ProtocolState, packet: &RawPacket, translator: impl FnOnce()) {
     if let Err(panic) = catch_unwind(AssertUnwindSafe(translator)) {
         if panic.is::<ErosionCancellation>() {
             tracing::debug!("Caught ErosionCancellation");
             return;
         }
-        let name = MINECRAFT_CODEC
-            .get_registry(state)
-            .and_then(|registry| registry.get_clientbound_definition(packet.id))
-            .map_or("of an unknown type", |definition| definition.name());
+        let name = java_packet_name(state, packet.id).unwrap_or("of an unknown type");
         let error = panic
             .downcast_ref::<String>()
             .map(String::as_str)
             .or_else(|| panic.downcast_ref::<&str>().copied())
             .unwrap_or_default();
-        tracing::error!(
-            "{} {}",
-            GeyserLocale::get_locale_string_log_args("geyser.network.translator.packet.failed", &[name]),
-            runtime_detail(error)
-        );
+        log_failure(session, name, &runtime_detail(error).to_string());
     }
 }
 
@@ -355,6 +349,7 @@ mod tests {
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
     };
     use geyserite_protocol_java::codec::PacketCodec;
+    use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
     use geyserite_protocol_java::packets::clientbound::ClientboundDisconnectPacket;
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;

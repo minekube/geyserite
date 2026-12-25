@@ -11,8 +11,7 @@
 use once_cell::sync::Lazy;
 use std::sync::Arc;
 
-use super::types::ItemMapping;
-use super::{ListRegistry, VersionedRegistry};
+use super::VersionedRegistry;
 use crate::translator::item::ItemMappings;
 
 /// Item registries holder
@@ -21,14 +20,6 @@ use crate::translator::item::ItemMappings;
 pub struct ItemRegistries;
 
 impl ItemRegistries {
-    /// Java items ordered by network ID
-    ///
-    /// Based on JAVA_ITEMS in Java
-    pub fn java_items() -> &'static ListRegistry<ItemMapping> {
-        static REGISTRY: Lazy<ListRegistry<ItemMapping>> = Lazy::new(ListRegistry::new);
-        &REGISTRY
-    }
-
     /// Versioned item mappings (protocol version specific)
     ///
     /// Based on ITEMS in Java. All sessions of a version share its mappings and creative items.

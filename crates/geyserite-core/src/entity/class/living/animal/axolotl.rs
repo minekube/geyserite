@@ -6,7 +6,9 @@ use geyserite_protocol_java::packets::serverbound::Hand;
 use super::super::super::{Cx, EntityClass};
 use super::AnimalEntity;
 use crate::entity::EntityFlag;
+use crate::entity::class::FoodTag;
 use crate::inventory::GeyserItemStack;
+use crate::session::cache::tags::ItemTag;
 use crate::util::InteractionResult;
 
 #[derive(Default)]
@@ -17,8 +19,8 @@ pub struct AxolotlEntity {
 impl EntityClass for AxolotlEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("axolotl_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::AXOLOTL_FOOD)
     }
 
     fn max_air(&self, _cx: Cx) -> i16 {

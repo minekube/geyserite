@@ -17,6 +17,7 @@ use geyserite_api::DefineNetworkChannelsState;
 use super::api::define_network_channels;
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use super::unhandled_packets::log_failure;
 use crate::erosion;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
@@ -110,14 +111,11 @@ async fn handle_packet(
             session.disconnect("An internal error occurred!");
         }
         // A packet that can't be translated is lost, but the game goes on
-        Err(panic) if playing => tracing::error!(
-            "{} {}",
-            GeyserLocale::get_locale_string_log_args(
-                "geyser.network.translator.packet.failed",
-                &[bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown")]
-            ),
-            privacy_policy.detail(panic_message(&*panic))
-        ),
+        Err(panic) if playing => {
+            let packet = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
+            let error = privacy_policy.detail(panic_message(&*panic));
+            log_failure(session, packet, &error.to_string());
+        }
         Err(panic) => {
             tracing::error!(
                 "Exception caught in session of {}: {}",

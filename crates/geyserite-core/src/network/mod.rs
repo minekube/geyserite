@@ -23,6 +23,7 @@
 //! - `java_handler`: JavaPacketHandler - handles packets from Java server (GAME state)
 //! - `java_config_handler`: JavaConfigHandler - handles Configuration state packets from Java server
 //! - `java_login_handler`: JavaLoginHandler - handles Login state packets from Java server
+//! - `unhandled_packets`: what the log says about packets that nobody handles or that fail
 //! - `connection_handler`: creates the sessions of new connections and reads their packets
 
 pub mod api;
@@ -48,6 +49,7 @@ mod resource_packs;
 mod secret_value;
 mod server;
 mod trusted_proxies;
+pub mod unhandled_packets;
 pub mod upstream;
 
 pub use join_address::JoinAddress;

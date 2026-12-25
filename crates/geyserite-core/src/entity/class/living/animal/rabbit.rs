@@ -5,6 +5,8 @@ use bedrock_protocol_rs::types::entity_data_id;
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
 use crate::entity::EntityFlag;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 const WHITE: i32 = 1;
 const KILLER_BUNNY: i32 = 99;
@@ -18,8 +20,8 @@ pub struct RabbitEntity {
 impl EntityClass for RabbitEntity {
     inherit!();
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("rabbit_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::RABBIT_FOOD)
     }
 
     fn adult_size(&self, _cx: Cx) -> f32 {

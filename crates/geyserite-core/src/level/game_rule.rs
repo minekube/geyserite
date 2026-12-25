@@ -48,7 +48,7 @@ pub struct GameRule {
 }
 
 /// Sorted by name. The lowest value of some numbers is their default in Minecraft, as in Geyser.
-const GAME_RULES: [GameRule; 59] = [
+static GAME_RULES: [GameRule; 59] = [
     GameRule::bool("advance_time", Updates),
     GameRule::bool("advance_weather", Updates),
     GameRule::bool("allow_entering_nether_using_portals", Misc),
@@ -119,15 +119,9 @@ impl GameRule {
         Self { name, category, value: GameRuleType::Int { min, max } }
     }
 
-    /// `None` for one that Geyser doesn't know
-    pub fn from_key(key: &str) -> Option<&'static Self> {
-        let name = key.strip_prefix("minecraft:")?;
-        GAME_RULES.iter().find(|rule| rule.name == name)
-    }
-
-    /// The position in the registry of the game rules, which is sorted by name too
-    pub fn id(&self) -> i32 {
-        GAME_RULES.iter().position(|rule| rule.name == self.name).expect("a known rule") as i32
+    /// In the order of their ids
+    pub fn all() -> &'static [Self] {
+        &GAME_RULES
     }
 
     pub fn key(&self) -> String {

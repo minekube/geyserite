@@ -22,6 +22,7 @@ use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
 use crate::entity::ENTITY_DEFINITIONS;
 use crate::level::block::JavaBlock;
+use crate::registry::java::JavaRegistries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -372,7 +373,8 @@ impl<'a> CommandBuilderContext<'a> {
                     .collect(),
             ),
             "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
-                session.registry_cache().read().enchantment_identifiers()
+                let registries = session.java_registries();
+                registries.registry(JavaRegistries::ENCHANTMENT).keys().map(str::to_string).collect()
             })),
             "minecraft:entity_type" => ParamKind::Values(java_entity_identifiers()),
             "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),

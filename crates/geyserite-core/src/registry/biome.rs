@@ -95,7 +95,7 @@ impl BiomeIdentifiers {
     /// identifier has no mapping at all - distinct from a real mapping that happens to be ID 0
     /// (ocean), which [`Self::get_bedrock_id`] can't distinguish from "unmapped".
     ///
-    /// Ported from: `BiomeTranslator.loadServerBiome(RegistryEntryContext)`'s
+    /// Ported from: `BiomeTranslator.loadServerBiome`'s
     /// `getOrDefault(javaIdentifier, UNKNOWN_BIOME)`.
     pub fn get_bedrock_id_or_unknown(java_identifier: &str) -> i32 {
         BIOME_IDENTIFIERS

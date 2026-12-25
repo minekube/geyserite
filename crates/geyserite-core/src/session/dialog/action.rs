@@ -9,8 +9,7 @@ use geyserite_protocol_java::packets::clientbound::DialogHolder;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
 use nbtx::Value;
 
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::session::GeyserSession;
 use crate::util::nbt_map::{Compound, NbtMapExt};
 use crate::util::MinecraftKey;
@@ -18,7 +17,7 @@ use crate::util::MinecraftKey;
 use super::dialog::Dialog;
 use super::input::ParsedInputs;
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum DialogAction {
     OpenUrl(String),
     RunCommand(String),
@@ -31,7 +30,7 @@ pub enum DialogAction {
 
 impl DialogAction {
     /// `None` for actions that aren't supported: `suggest_command`, `change_page` and `copy_to_clipboard`
-    pub fn read(registries: &RegistryCache, map: &Compound) -> Result<Option<Self>, &'static str> {
+    pub fn read(registries: &JavaRegistryProvider, map: &Compound) -> Result<Option<Self>, String> {
         let id = || MinecraftKey::parse(map.string("id")).to_string();
         let compound = |key| map.compound(key).cloned().unwrap_or_default();
         Ok(Some(match MinecraftKey::parse(map.string("type")).to_string().as_str() {
@@ -40,10 +39,11 @@ impl DialogAction {
             "minecraft:show_dialog" => match map.get("dialog") {
                 Some(dialog @ Value::Compound(_)) => Self::ShowUnreadDialog(DialogHolder::Custom(dialog.clone())),
                 Some(Value::String(key)) => {
-                    let id = registries.network_id(JavaRegistries::DIALOG, &MinecraftKey::parse(key).to_string());
-                    Self::ShowUnreadDialog(DialogHolder::RegistryId(id.ok_or("a button shows an unknown dialog")?))
+                    let id = registries.registry(JavaRegistries::DIALOG).id(key);
+                    let id = id.ok_or_else(|| format!("a button shows the unknown dialog {key}"))?;
+                    Self::ShowUnreadDialog(DialogHolder::RegistryId(id))
                 }
-                _ => return Err("the dialog of a show_dialog action is neither a dialog nor a key"),
+                _ => return Err("the dialog of a show_dialog action is neither a dialog nor a key".to_string()),
             },
             "minecraft:custom" => Self::Custom { id: id(), payload: compound("payload") },
             "minecraft:dynamic/run_command" => {

@@ -38,6 +38,7 @@ use crate::inventory::{
     InventoryHolderRef,
 };
 use crate::item::hashing::hash_stack;
+use crate::session::cache::tags::ItemTag;
 use crate::translator::item::item_details::{bedrock_identifier, track_lodestone};
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
@@ -147,7 +148,7 @@ impl GeyserSession {
 
     /// Unpacks what a bundle contains, so that each item can have a net id
     fn initialize_bundle(&self, stack: &mut GeyserItemStack) {
-        if stack.is_empty() || !self.tag_cache().is_bundle(stack.java_id()) {
+        if stack.is_empty() || !self.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
             return;
         }
         let contents = stack
@@ -455,7 +456,7 @@ impl GeyserSession {
         self.show_bundle_effects(&planned.bundle_effects);
 
         let (action_type, action_param) = planned.click.action();
-        let registries = self.registry_cache().read();
+        let registries = self.java_registries();
         let packet = ServerboundContainerClickPacket {
             container_id: window_id,
             state_id: planned.state_id,
@@ -469,7 +470,6 @@ impl GeyserSession {
                 .collect(),
             carried_item: hash_stack(&registries, &planned.carried_item),
         };
-        drop(registries);
         self.send_java(ServerboundContainerClickPacket::PACKET_ID, |buf| packet.encode(buf));
     }
 
@@ -696,7 +696,7 @@ impl RequestInfo for GeyserSession {
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
-            GeyserItemStack::from_slot_display(self.tag_cache(), self.item_mappings(), display);
+            GeyserItemStack::from_slot_display(&self.java_registries(), self.item_mappings(), display);
         self.initialize_bundle(&mut item);
         item
     }

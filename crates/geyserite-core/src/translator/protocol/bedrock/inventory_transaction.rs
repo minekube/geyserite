@@ -24,6 +24,7 @@ use crate::level::block::java_block::{BlockClass, JavaBlock};
 use crate::level::block::BlockState;
 use crate::registry::BlockRegistries;
 use crate::session::GeyserSession;
+use crate::session::cache::tags::ItemTag;
 use crate::skin::fake_head_provider::{is_player_head, restore_original_skin, HELMET_SLOT};
 use crate::skin::Avatar;
 use crate::translator::PacketTranslator;
@@ -358,7 +359,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     session.use_item(Hand::MainHand);
     restore_skin_below_swapped_head(session, packet);
 
-    if session.tag_cache().is_bundle(stack.java_id()) {
+    if session.java_registries().is(&ItemTag::BUNDLES, stack.java_id()) {
         session.bundle_cache().write().await_release(session.ticks() as i64);
     }
 }
@@ -392,22 +393,19 @@ fn play_goat_horn(session: &GeyserSession, packet: &InventoryTransactionPacket, 
         DataComponentType::Instrument,
     );
     let Some(DataComponentValue::Instrument(holder)) = component else { return };
-    let instrument = GeyserInstrument::from_component(session, &holder);
+    let Some(instrument) = GeyserInstrument::from_component(&session.java_registries(), &holder) else { return };
     let position = &packet.player_position;
     let position = Vector3f::new(position.x, position.y, position.z);
-    match instrument.bedrock_instrument {
-        Some(known) => session.send_packet(
+    if let Some(known) = instrument.bedrock_instrument {
+        session.send_packet(
             &LevelSoundEventPacket::new(sound_events::GOAT_CALL_0 + known.bedrock_id() as u32, position)
                 .with_extra_data(-1)
                 .with_identifier("minecraft:player"),
-        ),
-        None => session.send_packet(&PlaySoundPacket::new(
-            crate::util::sound::translate_play_sound(&instrument.sound_event),
-            position,
-            instrument.range / 16.0,
-            1.0,
-        )),
-    };
+        );
+    } else if let Some(sound) = &instrument.sound_event {
+        let sound = crate::util::sound::translate_play_sound(sound);
+        session.send_packet(&PlaySoundPacket::new(sound, position, instrument.range / 16.0, 1.0));
+    }
 }
 
 fn stab(session: &GeyserSession) {

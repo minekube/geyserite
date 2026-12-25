@@ -12,8 +12,11 @@ use bedrock_protocol_rs::types::EntityDamageCause;
 
 use geyserite_protocol_java::packets::clientbound::ClientboundDamageEventPacket;
 
+use crate::registry::java::reader::Context;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
+use crate::util::nbt_map::NbtMapExt;
 
 /// Translates Java damage event packets
 ///
@@ -34,15 +37,9 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
 
         let geyser_id = entity.geyser_id();
 
-        // Ported from: JavaDamageEventTranslator (upstream commit e17b0ec10, "Map Java damage
-        // types to Bedrock damage causes for correct hurt sounds"). Falls back to Override when
-        // the damage type isn't in the registry cache, matching Java's null-check fallback.
-        let cause = session
-            .registry_cache()
-            .read()
-            .damage_type_by_id(packet.source_type_id)
-            .map(|damage_type| damage_cause_for_effects(&damage_type.effects))
-            .unwrap_or(EntityDamageCause::Override);
+        let registries = session.java_registries();
+        let cause = registries.registry(JavaRegistries::DAMAGE_TYPE).get(packet.source_type_id);
+        let cause = cause.copied().unwrap_or(EntityDamageCause::Override);
 
         let event_packet = EntityEventPacket::new(geyser_id, EntityEventType::Hurt, cause.wire_value());
 
@@ -60,9 +57,13 @@ impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslato
     }
 }
 
-/// Ported from: `JavaDamageEventTranslator.readDamageCause(RegistryEntryContext)`. The Java
-/// client picks hurt sounds from the damage type's `effects` field, so each effect with a
-/// distinct sound maps to the closest Bedrock cause; everything else falls back to `Override`.
+/// Ported from: `JavaDamageEventTranslator.readDamageCause`
+pub fn read_damage_cause(context: &Context) -> Result<EntityDamageCause, String> {
+    Ok(damage_cause_for_effects(context.data_as_map()?.string("effects")))
+}
+
+/// The Java client picks hurt sounds from the effects of the damage type, so each effect with its
+/// own sound is the closest Bedrock cause
 fn damage_cause_for_effects(effects: &str) -> EntityDamageCause {
     match effects {
         "burning" => EntityDamageCause::FireTick,

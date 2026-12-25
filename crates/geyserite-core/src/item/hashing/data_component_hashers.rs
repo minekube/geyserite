@@ -14,8 +14,7 @@ use super::encoder::{hash_list, hash_map, int_array, key, unit, HashCode, Minecr
 use super::map_hasher::MapHasher;
 use super::registry_hasher::*;
 use crate::inventory::item_stack::GeyserItemStack;
-use crate::session::cache::registry::JavaRegistries;
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Components that only exist while an item is sent, never when it's saved or hashed
 const NOT_HASHED: [Type; 3] = [Type::CreativeSlotLock, Type::MapPostProcessing, Type::AdditionalTradeCost];
@@ -28,7 +27,7 @@ const SWING_ANIMATIONS: &[&str] = &["none", "whack", "stab"];
 const RARITIES: &[&str] = &["common", "uncommon", "rare", "epic"];
 
 /// `None` for an empty stack
-pub fn hash_stack(registries: &RegistryCache, item: &GeyserItemStack) -> Option<HashedStack> {
+pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> Option<HashedStack> {
     if item.is_empty() {
         return None;
     }
@@ -364,36 +363,36 @@ impl RegistryHasher<'_> {
     }
 
     fn int_component(&self, component: Type, value: i32) -> Option<HashCode> {
-        let registry = match component {
-            Type::DamageType => JavaRegistries::DAMAGE_TYPE,
-            Type::WolfVariant => JavaRegistries::WOLF_VARIANT,
-            Type::WolfSoundVariant => JavaRegistries::WOLF_SOUND_VARIANT,
-            Type::PigVariant => JavaRegistries::PIG_VARIANT,
-            Type::PigSoundVariant => JavaRegistries::PIG_SOUND_VARIANT,
-            Type::CowVariant => JavaRegistries::COW_VARIANT,
-            Type::CowSoundVariant => JavaRegistries::COW_SOUND_VARIANT,
-            Type::ChickenVariant => JavaRegistries::CHICKEN_VARIANT,
-            Type::ChickenSoundVariant => JavaRegistries::CHICKEN_SOUND_VARIANT,
-            Type::ZombieNautilusVariant => JavaRegistries::ZOMBIE_NAUTILUS_VARIANT,
-            Type::FrogVariant => JavaRegistries::FROG_VARIANT,
-            Type::CatVariant => JavaRegistries::CAT_VARIANT,
-            Type::CatSoundVariant => JavaRegistries::CAT_SOUND_VARIANT,
-            Type::BlockTransformer => JavaRegistries::BLOCK_TRANSFORMER,
-            Type::ProvidesPotteryPattern => JavaRegistries::DECORATED_POT_PATTERN,
-            Type::Rarity => return by_id(RARITIES, value),
+        match component {
+            Type::DamageType => self.entry(JavaRegistries::DAMAGE_TYPE, value),
+            Type::WolfVariant => self.entry(JavaRegistries::WOLF_VARIANT, value),
+            Type::WolfSoundVariant => self.entry(JavaRegistries::WOLF_SOUND_VARIANT, value),
+            Type::PigVariant => self.entry(JavaRegistries::PIG_VARIANT, value),
+            Type::PigSoundVariant => self.entry(JavaRegistries::PIG_SOUND_VARIANT, value),
+            Type::CowVariant => self.entry(JavaRegistries::COW_VARIANT, value),
+            Type::CowSoundVariant => self.entry(JavaRegistries::COW_SOUND_VARIANT, value),
+            Type::ChickenVariant => self.entry(JavaRegistries::CHICKEN_VARIANT, value),
+            Type::ChickenSoundVariant => self.entry(JavaRegistries::CHICKEN_SOUND_VARIANT, value),
+            Type::ZombieNautilusVariant => self.entry(JavaRegistries::ZOMBIE_NAUTILUS_VARIANT, value),
+            Type::FrogVariant => self.entry(JavaRegistries::FROG_VARIANT, value),
+            Type::CatVariant => self.entry(JavaRegistries::CAT_VARIANT, value),
+            Type::CatSoundVariant => self.entry(JavaRegistries::CAT_SOUND_VARIANT, value),
+            Type::BlockTransformer => self.entry(JavaRegistries::BLOCK_TRANSFORMER, value),
+            Type::ProvidesPotteryPattern => self.entry(JavaRegistries::DECORATED_POT_PATTERN, value),
+            Type::Rarity => by_id(RARITIES, value),
             Type::VillagerVariant => {
-                return variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key)
+                variant::VILLAGER.get(usize::try_from(value).ok()?).copied().map(key)
             }
-            Type::FoxVariant => return by_id(variant::FOX, value),
-            Type::SalmonSize => return by_id(variant::SALMON, value),
-            Type::ParrotVariant => return by_id(variant::PARROT, value),
-            Type::MooshroomVariant => return by_id(variant::MOOSHROOM, value),
-            Type::HorseVariant => return by_id(variant::HORSE, value),
-            Type::LlamaVariant => return by_id(variant::LLAMA, value),
-            Type::AxolotlVariant => return by_id(variant::AXOLOTL, value),
-            Type::RabbitVariant => return variant::rabbit(value).map(|name| name.hash_code()),
+            Type::FoxVariant => by_id(variant::FOX, value),
+            Type::SalmonSize => by_id(variant::SALMON, value),
+            Type::ParrotVariant => by_id(variant::PARROT, value),
+            Type::MooshroomVariant => by_id(variant::MOOSHROOM, value),
+            Type::HorseVariant => by_id(variant::HORSE, value),
+            Type::LlamaVariant => by_id(variant::LLAMA, value),
+            Type::AxolotlVariant => by_id(variant::AXOLOTL, value),
+            Type::RabbitVariant => variant::rabbit(value).map(|name| name.hash_code()),
             Type::TropicalFishPattern => {
-                return variant::tropical_fish_pattern(value).map(|name| name.hash_code())
+                variant::tropical_fish_pattern(value).map(|name| name.hash_code())
             }
             Type::Dye
             | Type::BaseColor
@@ -403,12 +402,11 @@ impl RegistryHasher<'_> {
             | Type::CushionColor
             | Type::ShulkerColor
             | Type::TropicalFishBaseColor
-            | Type::TropicalFishPatternColor => return dye_color(value),
-            Type::Enchantable => return Some(MapHasher::new().accept("value", value).build()),
-            Type::VillagerFood => return Some(MapHasher::new().accept("nutrition", value).build()),
-            _ => return Some(value.hash_code()),
-        };
-        self.entry(registry, value)
+            | Type::TropicalFishPatternColor => dye_color(value),
+            Type::Enchantable => Some(MapHasher::new().accept("value", value).build()),
+            Type::VillagerFood => Some(MapHasher::new().accept("nutrition", value).build()),
+            _ => Some(value.hash_code()),
+        }
     }
 
     fn item_stack(&self, item: &ItemStackTemplate) -> Option<HashCode> {
@@ -439,24 +437,25 @@ mod tests {
 
     use super::*;
     use crate::inventory::potion::Potion;
+    use crate::registry::java::JavaRegistryKey;
     use crate::registry::Registries;
+    use crate::session::cache::registry::JavaRegistryTagCache;
 
-    static REGISTRIES: LazyLock<RegistryCache> = LazyLock::new(|| {
+    static REGISTRIES: LazyLock<JavaRegistryProvider> = LazyLock::new(|| {
         Registries::load();
-        let mut registries = RegistryCache::new();
-        for registry in JavaRegistries::DATA_DRIVEN {
-            let entry = |name: &str| format!("minecraft:{name}");
-            registries.load_keys(registry, vec![entry("first"), entry("second"), entry("third")]);
-        }
-        registries
+        let entries = ["first", "second", "third"].map(|key| (key, None));
+        let registries: Vec<_> = JavaRegistries::NETWORKED.iter().map(|it| (*it, entries.as_slice())).collect();
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&registries);
+        cache.get()
     });
 
     fn hash(component: Type, value: Value) -> i32 {
         RegistryHasher { registries: &REGISTRIES }.component(component, &value).expect("a hash").0
     }
 
-    fn id(registry: &str, name: &str) -> i32 {
-        (0..).find(|id| REGISTRIES.key(registry, *id).unwrap().trim_start_matches("minecraft:") == name).unwrap()
+    fn id<T>(registry: JavaRegistryKey<T>, name: &str) -> i32 {
+        REGISTRIES.registry(registry).id(name).unwrap()
     }
 
     fn item(name: &str, count: i32, components: &[(Type, Value)]) -> ItemStackTemplate {

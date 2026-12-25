@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
+use crate::entity::class::FoodTag;
 use crate::entity::send_dirty_entity_data;
+use crate::session::cache::tags::ItemTag;
 
 pub const STATE: &str = "armadillo_state";
 pub const STATES: [&str; 5] = [
@@ -32,8 +34,8 @@ impl EntityClass for ArmadilloEntity {
         0.6
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("armadillo_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::ARMADILLO_FOOD)
     }
 }
 

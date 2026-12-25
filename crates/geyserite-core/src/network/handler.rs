@@ -67,6 +67,7 @@ use bedrock_protocol_rs::types::ProtocolResult;
 use super::codec_processor::{self, read_held_slot, ClientPacket};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use super::resource_packs::PackTransfer;
+use super::unhandled_packets::log_unhandled_bedrock;
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 use crate::translator::protocol::bedrock::{
@@ -464,8 +465,7 @@ impl PacketHandler {
                 BedrockRequestPermissionsTranslator.translate(&self.session, packet);
             }
             _ => {
-                // Unhandled packet type
-                debug!("Unhandled Bedrock packet ID: {}", packet_id);
+                log_unhandled_bedrock(packet_id);
             }
         }
         Ok(())

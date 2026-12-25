@@ -132,7 +132,9 @@ impl Player {
         let packet = ClientboundRegistryDataPacket { registry_id: "minecraft:dialog".to_string(), entries };
         JavaRegistryDataTranslator.translate(&self.session, packet);
         let tags = tags.iter().map(|(tag, ids)| (ResourceKey::new("minecraft", *tag), ids.to_vec())).collect();
-        self.session.tag_cache().load_tags(HashMap::from([(ResourceKey::new("minecraft", "dialog"), tags)]));
+        let cache = self.session.java_registry_cache();
+        cache.load_tags(HashMap::from([(ResourceKey::new("minecraft", "dialog"), tags)]));
+        cache.freeze();
     }
 
     fn load_links(&self) {

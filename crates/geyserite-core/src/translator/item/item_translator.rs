@@ -19,6 +19,7 @@ use crate::inventory::GeyserItemStack;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::item::Rarity;
 use crate::level::block::java_block::JavaBlock;
+use crate::registry::java::JavaRegistries;
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
@@ -93,8 +94,7 @@ impl ItemTranslator {
             }
         }
         if let Some(damage) = item_details::data_value(
-            &session.registry_cache().read(),
-            &session.locale(),
+            &session.java_registries(),
             &mapping.java_identifier,
             &gathered,
         ) {
@@ -147,7 +147,7 @@ impl ItemTranslator {
         session: &GeyserSession,
         item: &bedrock_protocol_rs::packet::ItemData,
     ) -> GeyserItemStack {
-        let registries = session.registry_cache().read();
+        let registries = session.java_registries();
         super::java_item::item_data_to_java(session.item_mappings(), &registries, item)
     }
 
@@ -487,28 +487,25 @@ fn build_bedrock_nbt(
         let Some(DataComponentValue::Enchantments(found)) = data_components.get(source) else {
             continue;
         };
-        let registries = session.registry_cache().read();
+        let registries = session.java_registries();
         for entry in &found.enchantments {
-            let Some(enchantment) = registries.enchantment_by_id(entry.id) else {
+            let Some(enchantment) = registries.registry(JavaRegistries::ENCHANTMENT).get(entry.id) else {
                 tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id);
                 continue;
             };
-            if let Some(bedrock) = enchantment.bedrock_enchantment() {
+            if let Some(bedrock) = enchantment.bedrock_enchantment {
                 enchantments.push(nbtx::Value::Compound(HashMap::from([
                     ("id".to_string(), nbtx::Value::Short(bedrock.id() as i16)),
                     ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
                 ])));
             } else {
                 // Bedrock doesn't know it, so it becomes a line of lore
-                let name = MinecraftLocale::get_locale_string(
-                    enchantment.description().unwrap_or_default(),
-                    &locale,
-                );
+                let name = gray_unless_colored(enchantment.description.as_deref().unwrap_or(r#""""#), &locale);
                 let level = MinecraftLocale::get_locale_string(
                     &format!("enchantment.level.{}", entry.level),
                     &locale,
                 );
-                lore.insert(0, format!("§r§7{name} {level}"));
+                lore.insert(0, format!("{name} {level}"));
                 glint = true;
             }
         }
@@ -586,7 +583,7 @@ fn build_bedrock_nbt(
     // Armor trim (smithing template result) - only for items Java registers as `ArmorItem`
     // (or a subclass); see `is_armor_trim_capable`'s doc comment for the exact set.
     if is_armor_trim_capable(java_identifier) {
-        let registries = session.registry_cache().read();
+        let registries = session.java_registries();
         crate::item::types::ArmorItem::apply_trim_to_bedrock_nbt(data_components, &registries, &mut tag);
     }
 
@@ -835,6 +832,16 @@ fn translated_lore(
         }
         _ => Vec::new(),
     }
+}
+
+/// A line of lore out of a component in JSON
+pub(super) fn gray_unless_colored(component: &str, locale: &str) -> String {
+    let mut line = match parse_component(component) {
+        serde_json::Value::Object(component) => component,
+        text => serde_json::Map::from_iter([("text".to_string(), "".into()), ("extra".to_string(), vec![text].into())]),
+    };
+    line.entry("color").or_insert_with(|| "gray".into());
+    convert_message(&serde_json::Value::Object(line).to_string(), locale)
 }
 
 /// Port of Java `ItemTranslator.addAttributeLore`/`attributeToLore`.

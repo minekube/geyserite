@@ -15,7 +15,7 @@ use geyserite_protocol_java::data::{
     TrimMaterialHolder,
 };
 
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResolvableComponent {
@@ -63,8 +63,15 @@ impl ResolvableComponent {
                 Reference::Set { registry, entries: references }
             }
         };
-        let component = Self { component, reference };
         // Finds out at the start if we don't know what to do with it
+        let registry = match &reference {
+            Reference::Holder { registry, .. } | Reference::Id { registry, .. } => Some(registry),
+            Reference::Set { registry, .. } => registry.as_ref(),
+        };
+        if let Some(registry) = registry.filter(|registry| !JavaRegistries::is_known(registry)) {
+            return Err(format!("unknown registry {registry}"));
+        }
+        let component = Self { component, reference };
         component.value(0).ok_or_else(|| format!("{:?} is no holder", component.component))?;
         Ok(component)
     }
@@ -76,16 +83,17 @@ impl ResolvableComponent {
     /// The value with the IDs of the session, `None` if the server doesn't have the entry
     ///
     /// Ported from: `ResolvableComponent.resolve`
-    pub fn resolve(&self, registries: &RegistryCache) -> Option<DataComponentValue> {
+    pub fn resolve(&self, registries: &JavaRegistryProvider) -> Option<DataComponentValue> {
+        let id = |registry: &str, entry: &String| registries.keys(registry)?.id(entry);
         match &self.reference {
             Reference::Holder { registry, entry } | Reference::Id { registry, entry } => {
-                self.value(registries.network_id(registry, entry)?)
+                self.value(id(registry, entry)?)
             }
             Reference::Set { registry: None, .. } => {
                 Some(DataComponentValue::HolderSet(HolderSet::Direct(Vec::new())))
             }
             Reference::Set { registry: Some(registry), entries } => {
-                let ids = entries.iter().map(|entry| registries.network_id(registry, entry));
+                let ids = entries.iter().map(|entry| id(registry, entry));
                 Some(DataComponentValue::HolderSet(HolderSet::Direct(ids.collect::<Option<_>>()?)))
             }
         }
@@ -112,6 +120,7 @@ impl ResolvableComponent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::session::cache::registry::JavaRegistryTagCache;
     use serde_json::json;
 
     fn trim_material(direct: bool, component: &str) -> Result<ResolvableComponent, String> {
@@ -124,18 +133,24 @@ mod tests {
         }))
     }
 
+    fn registries(registry: &str, entries: &[(&str, Option<nbtx::Value>)]) -> JavaRegistryProvider {
+        let cache = JavaRegistryTagCache::default();
+        cache.set_for_test(&[(registry, entries)]);
+        cache.get()
+    }
+
     #[test]
     fn an_entry_has_the_id_of_the_session() {
-        let registries = RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", 7);
+        let registries = registries("minecraft:trim_material", &[("iron", None), ("redstone", None)]);
         let holder = trim_material(true, "minecraft:provides_trim_material").unwrap();
         assert_eq!(holder.component(), DataComponentType::ProvidesTrimMaterial);
-        let expected = DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(7));
+        let expected = DataComponentValue::ProvidesTrimMaterial(TrimMaterialHolder::RegistryId(1));
         assert_eq!(holder.resolve(&registries), Some(expected));
         let id = trim_material(false, "minecraft:chicken/variant").unwrap();
-        assert_eq!(id.resolve(&registries), Some(DataComponentValue::Int(7)));
+        assert_eq!(id.resolve(&registries), Some(DataComponentValue::Int(1)));
         // An entry that the server doesn't have is left out
-        assert_eq!(holder.resolve(&RegistryCache::new()), None);
-        assert_eq!(id.resolve(&RegistryCache::new()), None);
+        assert_eq!(holder.resolve(&JavaRegistryProvider::default()), None);
+        assert_eq!(id.resolve(&JavaRegistryProvider::default()), None);
     }
 
     #[test]
@@ -147,13 +162,11 @@ mod tests {
             json["registry"] = registry;
             ResolvableComponent::parse(json).unwrap()
         };
-        let mut registries = RegistryCache::new();
-        let songs = vec!["minecraft:13".into(), "minecraft:cat".into()];
-        registries.load_keys("minecraft:jukebox_song", songs);
+        let registries = registries("minecraft:jukebox_song", &[("13", None), ("cat", None)]);
         let ids = |ids| Some(DataComponentValue::HolderSet(HolderSet::Direct(ids)));
         let songs = set("minecraft:jukebox_song".into());
         assert_eq!(songs.resolve(&registries), ids(vec![1, 0]));
-        assert_eq!(songs.resolve(&RegistryCache::new()), None);
+        assert_eq!(songs.resolve(&JavaRegistryProvider::default()), None);
         assert_eq!(set(serde_json::Value::Null).resolve(&registries), ids(vec![]));
     }
 
@@ -162,5 +175,7 @@ mod tests {
         assert!(trim_material(true, "minecraft:new").is_err());
         assert!(trim_material(true, "minecraft:damage_type").is_err());
         assert!(ResolvableComponent::parse(json!({"component": "damage", "type": "new"})).is_err());
+        let set = json!({"component": "repairable", "type": "holder_set", "registry": "minecraft:new"});
+        assert!(ResolvableComponent::parse(set).unwrap_err().contains("minecraft:new"));
     }
 }

@@ -15,7 +15,7 @@ use std::sync::RwLock;
 use geyserite_protocol_java::data::{DataComponents, TrimMaterialHolder};
 use geyserite_protocol_java::packets::TrimPatternHolder;
 
-use crate::session::cache::RegistryCache;
+use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Base item definition
 ///
@@ -176,22 +176,6 @@ impl ItemBuilder {
 /// `Item`/`BlockItem`/`ArmorItem` API (`crate::item::r#type`'s module doc has that scope) can
 /// delete `is_armor_trim_capable` and call this method through it instead - the logic itself
 /// won't need to change.
-///
-/// ## Registry values (unchanged from the prior pass, re-verified)
-///
-/// `session/cache/registry_cache.rs`'s `RegistryCache` (populated by
-/// `translator/protocol/java/registry_data.rs` from `ClientboundRegistryDataPacket`'s
-/// `minecraft:trim_material`/`minecraft:trim_pattern` entries) stores `TrimMaterial { id, .. }`
-/// / `TrimPattern { id, .. }` keyed by both Java identifier and registry (network) id, where
-/// `id` is the **raw Java registry identifier** (`context.id().asMinimalString()` -
-/// unprefixed for the `minecraft` namespace, `namespace:value` otherwise). `ArmorItem.java`'s
-/// Trim-NBT code additionally strips everything through the first `:` if one remains, so the
-/// final Bedrock `"Material"`/`"Pattern"` string is always the bare path, namespace stripped
-/// regardless of what that namespace was. See [`ArmorItem::apply_trim_to_bedrock_nbt`] for the
-/// port of that exact logic, including the null/custom-holder-safety
-/// (`trim.material().isId()`/`trim.pattern().isId()` checks, commit 811db3076) and
-/// unconditional-strip (commit 57f9beccc) behaviors - both confirmed present in the current
-/// pinned `upstream/GeyserMC/Geyser` source.
 #[derive(Debug, Clone)]
 pub struct ArmorItem {
     /// Base item data
@@ -249,7 +233,7 @@ impl ArmorItem {
     ///   renders instead of being dropped.
     pub fn apply_trim_to_bedrock_nbt(
         components: &DataComponents,
-        registries: &RegistryCache,
+        registries: &JavaRegistryProvider,
         tag: &mut HashMap<String, nbtx::Value>,
     ) {
         let Some(trim) = components.get_trim() else {
@@ -272,15 +256,15 @@ impl ArmorItem {
             }
         };
 
-        let material = registries.trim_material_by_id(material_id);
-        let pattern = registries.trim_pattern_by_id(pattern_id);
+        let material = registries.registry(JavaRegistries::TRIM_MATERIAL).key(material_id);
+        let pattern = registries.registry(JavaRegistries::TRIM_PATTERN).key(pattern_id);
 
         match (material, pattern) {
             (Some(material), Some(pattern)) => {
                 // Strip everything through the first `:` if present (commit 57f9beccc -
                 // unconditional, not gated on the namespace being `minecraft`).
-                let material_id_str = strip_first_namespace(&material.id);
-                let pattern_id_str = strip_first_namespace(&pattern.id);
+                let material_id_str = strip_first_namespace(material);
+                let pattern_id_str = strip_first_namespace(pattern);
 
                 let mut trim_compound: HashMap<String, nbtx::Value> = HashMap::new();
                 trim_compound.insert(
@@ -609,43 +593,33 @@ mod tests {
 
     mod armor_trim {
         use super::*;
-        use crate::session::cache::RegistryCache;
+        use crate::session::cache::registry::JavaRegistryTagCache;
         use geyserite_protocol_java::data::{ArmorTrim, TrimMaterial as ProtoTrimMaterial};
         use geyserite_protocol_java::packets::{TrimPattern as ProtoTrimPattern, TrimPatternHolder};
 
-        fn registries_with(
-            material_id: i32,
-            material_identifier: &str,
-            pattern_id: i32,
-            pattern_identifier: &str,
-        ) -> RegistryCache {
-            let mut registries = RegistryCache::new();
-            registries.load_trim_materials(vec![(
-                material_identifier.to_string(),
-                material_id,
-                crate::session::cache::TrimMaterial::default(),
-            )]);
-            registries.load_trim_patterns(vec![(
-                pattern_identifier.to_string(),
-                pattern_id,
-                crate::session::cache::TrimPattern::default(),
-            )]);
-            registries
+        /// Registries with a material and a pattern that both have the ID 1
+        fn registries_with(material: &str, pattern: &str) -> JavaRegistryProvider {
+            let empty = || Some(nbtx::Value::Compound(HashMap::new()));
+            let cache = JavaRegistryTagCache::default();
+            cache.set_for_test(&[
+                ("minecraft:trim_material", &[("minecraft:iron", None), (material, empty())]),
+                ("minecraft:trim_pattern", &[("minecraft:dune", None), (pattern, empty())]),
+            ]);
+            cache.get()
         }
 
         /// A real armor item with a resolvable trim produces the exact Bedrock `"Trim"` NBT
         /// compound Java's `ArmorItem.translateComponentsToBedrock` would - proving the full
         /// path, not just that the code compiles/runs. Also exercises commit 57f9beccc's
-        /// unconditional namespace strip: the material is vanilla (no namespace prefix stored,
-        /// per `RegistryCache`'s documented `asMinimalString()` convention) while the pattern
-        /// carries a non-vanilla namespace, and both must end up as the bare path.
+        /// unconditional namespace strip: the pattern isn't vanilla, but both must end up as the
+        /// bare path.
         #[test]
         fn test_apply_trim_emits_correct_material_and_pattern() {
-            let registries = registries_with(5, "amethyst", 3, "civilization:frost_trim");
+            let registries = registries_with("amethyst", "civilization:frost_trim");
             let mut components = DataComponents::new();
             components.set_trim(ArmorTrim {
-                material: TrimMaterialHolder::RegistryId(5),
-                pattern: TrimPatternHolder::RegistryId(3),
+                material: TrimMaterialHolder::RegistryId(1),
+                pattern: TrimPatternHolder::RegistryId(1),
             });
 
             let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
@@ -668,7 +642,7 @@ mod tests {
         /// No trim component at all -> no "Trim" key, and nothing else in `tag` is touched.
         #[test]
         fn test_apply_trim_noop_when_no_trim_component() {
-            let registries = RegistryCache::new();
+            let registries = JavaRegistryProvider::default();
             let components = DataComponents::new();
             let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
             tag.insert("Unbreakable".to_string(), nbtx::Value::Byte(1));
@@ -683,14 +657,14 @@ mod tests {
         /// 811db3076's null-check (`trim.material().isId()`), not a panic or a bogus compound.
         #[test]
         fn test_apply_trim_skips_custom_material_holder() {
-            let registries = registries_with(5, "amethyst", 3, "coast");
+            let registries = registries_with("amethyst", "coast");
             let mut components = DataComponents::new();
             components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::Custom(ProtoTrimMaterial {
                     palette_id: "custom_material".to_string(),
                     description: String::new(),
                 }),
-                pattern: TrimPatternHolder::RegistryId(3),
+                pattern: TrimPatternHolder::RegistryId(1),
             });
 
             let mut tag: HashMap<String, nbtx::Value> = HashMap::new();
@@ -702,10 +676,10 @@ mod tests {
         /// A non-id (custom/inline) pattern holder must not resolve either.
         #[test]
         fn test_apply_trim_skips_custom_pattern_holder() {
-            let registries = registries_with(5, "amethyst", 3, "coast");
+            let registries = registries_with("amethyst", "coast");
             let mut components = DataComponents::new();
             components.set_trim(ArmorTrim {
-                material: TrimMaterialHolder::RegistryId(5),
+                material: TrimMaterialHolder::RegistryId(1),
                 pattern: TrimPatternHolder::Custom(ProtoTrimPattern {
                     asset_id: "custom_pattern".to_string(),
                     description: String::new(),
@@ -723,11 +697,11 @@ mod tests {
         /// matches Java's `material != null && pattern != null` guard.
         #[test]
         fn test_apply_trim_skips_unresolvable_id() {
-            let registries = registries_with(5, "amethyst", 3, "coast");
+            let registries = registries_with("amethyst", "coast");
             let mut components = DataComponents::new();
             components.set_trim(ArmorTrim {
                 material: TrimMaterialHolder::RegistryId(999),
-                pattern: TrimPatternHolder::RegistryId(3),
+                pattern: TrimPatternHolder::RegistryId(1),
             });
 
             let mut tag: HashMap<String, nbtx::Value> = HashMap::new();

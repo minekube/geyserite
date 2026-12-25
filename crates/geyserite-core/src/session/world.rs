@@ -15,6 +15,7 @@ use geyserite_protocol_java::packets::common::GameMode;
 use super::session::GeyserSession;
 use crate::level::bedrock_dimension::{BedrockDimension, DEFAULT_NETHER_ID, END_ID, OVERWORLD_ID};
 use crate::level::JavaDimension;
+use crate::registry::java::JavaRegistries;
 use crate::util::entity_utils::EntityUtils;
 
 /// Bedrock doesn't support more in either direction
@@ -56,11 +57,17 @@ impl GeyserSession {
         self.world.write().dimension_type = Some(dimension);
     }
 
+    /// The dimension type of the server with this ID
+    pub fn dimension_type_by_id(&self, id: i32) -> Option<Arc<JavaDimension>> {
+        self.java_registries().registry(JavaRegistries::DIMENSION_TYPE).get(id).cloned()
+    }
+
     /// The identifier of the dimension type
     pub fn dimension(&self) -> Option<String> {
         let dimension = self.dimension_type()?;
-        let registries = self.registry_cache().read();
-        registries.dimension_key(&dimension).map(String::from)
+        let registries = self.java_registries();
+        let mut dimensions = registries.registry(JavaRegistries::DIMENSION_TYPE).entries();
+        dimensions.find(|(_, _, it)| Arc::ptr_eq(it, &dimension)).map(|(_, key, _)| key.to_string())
     }
 
     /// The clock that is shown in this dimension
@@ -107,7 +114,8 @@ impl GeyserSession {
     pub(super) fn extend_overworld(&self) {
         let usual = BedrockDimension::OVERWORLD;
         let (mut min_y, mut max_y) = (usual.min_y, usual.max_y());
-        for dimension in self.registry_cache().read().dimensions() {
+        let registries = self.java_registries();
+        for (_, _, dimension) in registries.registry(JavaRegistries::DIMENSION_TYPE).entries() {
             if dimension.bedrock_id == OVERWORLD_ID {
                 min_y = min_y.min(dimension.min_y);
                 max_y = max_y.max(dimension.min_y + dimension.height);

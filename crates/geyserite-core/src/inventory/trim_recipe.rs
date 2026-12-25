@@ -2,33 +2,46 @@
 //!
 //! Ported from: org/geysermc/geyser/inventory/recipe/TrimRecipes.java
 
-use bedrock_protocol_rs::packet::{TrimDataPacket, TrimMaterial, TrimPattern};
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, ResourceKey, TrimMaterialHolder};
-use nbtx::Value;
+use bedrock_protocol_rs::packet as bedrock;
+use bedrock_protocol_rs::packet::TrimDataPacket;
+use geyserite_protocol_java::data::component::{TrimMaterial, TrimMaterialHolder, TrimPattern};
+use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use serde_json::Value as Json;
 
 use crate::inventory::GeyserItemStack;
-use crate::session::cache;
-use crate::session::cache::registry::{JavaRegistries, RegistryEntryContext};
+use crate::registry::java::reader::Context;
+use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::text::chat_color;
 use crate::translator::text::color_to_code;
-use crate::util::nbt_map::{Compound, NbtMapExt};
+use crate::util::nbt_map::NbtMapExt;
+use crate::util::with_namespace;
 
 const AIR: &str = "minecraft:air";
 
 /// Ported from: `TrimRecipes.readTrimMaterial`
-pub fn read_trim_material(context: &RegistryEntryContext) -> cache::TrimMaterial {
-    let no_data = Compound::new();
-    let data = match context.data() {
-        Value::Compound(data) => data,
-        _ => &no_data,
-    };
-    // The client shows it when hovering over the item
-    let color = data
-        .compound("description")
-        .and_then(|description| color_to_code(description.string("color")))
-        .map_or_else(|| chat_color::WHITE.to_string(), |code| format!("{}{code}", chat_color::ESCAPE));
-    cache::TrimMaterial { palette_id: ResourceKey::parse(data.string("palette_id")).to_string(), color, ..Default::default() }
+pub fn read_trim_material(context: &Context) -> Result<TrimMaterial, String> {
+    let palette_id = with_namespace(context.data_as_map()?.string("palette_id")).into_owned();
+    Ok(TrimMaterial { palette_id, description: context.parse_description()? })
+}
+
+/// Ported from: `TrimRecipes.readTrimPattern`
+pub fn read_trim_pattern(context: &Context) -> Result<TrimPattern, String> {
+    let data = context.data_as_map()?;
+    Ok(TrimPattern {
+        asset_id: with_namespace(data.string("asset_id")).into_owned(),
+        description: context.parse_description()?,
+        decal: data.bool_or("decal", false),
+    })
+}
+
+/// The legacy color of a description. The client uses it when the mouse is over the item.
+fn legacy_color(description: &str) -> String {
+    let description: Json = serde_json::from_str(description).unwrap_or_default();
+    match description["color"].as_str().and_then(color_to_code) {
+        Some(code) => format!("{}{code}", chat_color::ESCAPE),
+        None => chat_color::WHITE.to_string(),
+    }
 }
 
 /// All trims of the server
@@ -36,35 +49,32 @@ pub fn read_trim_material(context: &RegistryEntryContext) -> cache::TrimMaterial
 /// Ported from: `TrimRecipes.initializeBedrockTrimRecipes`
 pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
     let providers = material_providers(session);
-    let registries = session.registry_cache().read();
+    let registries = session.java_registries();
     let items = session.item_mappings();
 
-    let ids = |registry: &str| 0..registries.registry_size(registry) as i32;
-    let materials = ids(JavaRegistries::TRIM_MATERIAL)
-        .filter_map(|id| registries.trim_material_by_id(id))
-        .map(|material| {
-            let provides = |holder: &TrimMaterialHolder| match holder {
-                TrimMaterialHolder::RegistryId(id) => *id == material.registry_id,
-                TrimMaterialHolder::Custom(custom) => {
-                    ResourceKey::parse(&custom.palette_id).to_string() == material.palette_id
-                },
-            };
-            // The last item wins, as in the map Java has
-            let item = providers.iter().rev().find(|(holder, _)| provides(holder));
-            // Custom materials may have no item
-            let item = item.map_or(AIR, |(_, identifier)| identifier.as_str());
-            TrimMaterial::new(minimal_key(&material.id), material.color.clone(), item.to_string())
-        })
-        .collect();
-    let patterns = ids(JavaRegistries::TRIM_PATTERN)
-        .filter_map(|id| registries.trim_pattern_by_id(id))
-        .map(|pattern| {
-            // Java has a description for this, but the client wants the template
-            let template = format!("{}_armor_trim_smithing_template", pattern.id);
-            let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier.as_str());
-            TrimPattern::new(item.to_string(), minimal_key(&pattern.id))
-        })
-        .collect();
+    let materials = registries.registry(JavaRegistries::TRIM_MATERIAL).entries();
+    let materials = materials.map(|(id, key, material)| {
+        let provides = |holder: &TrimMaterialHolder| match holder {
+            TrimMaterialHolder::RegistryId(provided) => *provided == id,
+            TrimMaterialHolder::Custom(custom) => {
+                with_namespace(&custom.palette_id) == with_namespace(&material.palette_id)
+            }
+        };
+        // The last item wins, as in the map Java has
+        let item = providers.iter().rev().find(|(holder, _)| provides(holder));
+        // Custom materials may have no item
+        let item = item.map_or(AIR, |(_, identifier)| identifier.as_str());
+        let color = legacy_color(&material.description);
+        bedrock::TrimMaterial::new(minimal_key(key), color, item.to_string())
+    });
+    let patterns = registries.registry(JavaRegistries::TRIM_PATTERN).entries();
+    let patterns = patterns.map(|(_, key, _)| {
+        // Java has a description for this, but the client wants the template
+        let template = format!("{key}_armor_trim_smithing_template");
+        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier.as_str());
+        bedrock::TrimPattern::new(item.to_string(), minimal_key(key))
+    });
+    let (materials, patterns) = (materials.collect(), patterns.collect());
     TrimDataPacket { patterns, materials }
 }
 
@@ -100,32 +110,27 @@ fn minimal_key(key: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use nbtx::Value;
+
     use super::*;
-    use crate::translator::protocol::java::registry_data::{
-        ClientboundRegistryDataPacket, JavaRegistryDataTranslator, RegistryEntry,
-    };
-    use crate::translator::PacketTranslator;
 
     #[tokio::test]
     async fn the_client_gets_the_items_of_all_trims() {
         crate::registry::Registries::load();
         let session = GeyserSession::for_test().await;
-        let load = |registry: &str, entries: &[(&str, Option<Value>)]| {
-            let entry = |(id, data): &(&str, Option<Value>)| RegistryEntry { id: id.to_string(), data: data.clone() };
-            let entries = entries.iter().map(entry).collect();
-            let packet = ClientboundRegistryDataPacket { registry_id: registry.to_string(), entries };
-            JavaRegistryDataTranslator.translate(&session, packet);
-        };
         let vanilla = [
             "resin", "redstone", "quartz", "netherite", "lapis", "iron", "gold", "emerald",
             "diamond", "copper", "amethyst",
         ]
         .map(|name| format!("minecraft:{name}"));
         let mut materials: Vec<_> = vanilla.iter().map(|id| (id.as_str(), None)).collect();
-        materials.push(("other:frost", Some(Value::Compound(Compound::new()))));
-        load(JavaRegistries::TRIM_MATERIAL, &materials);
-        load(JavaRegistries::TRIM_PATTERN, &[("minecraft:coast", None), ("other:lines", None)]);
-        session.component_cache().write().resolve_components(&session.registry_cache().read());
+        let frost = Value::Compound(Default::default());
+        materials.push(("other:frost", Some(frost.clone())));
+        session.java_registry_cache().set_for_test(&[
+            (JavaRegistries::TRIM_MATERIAL.name, &materials),
+            (JavaRegistries::TRIM_PATTERN.name, &[("minecraft:coast", None), ("other:lines", Some(frost))]),
+        ]);
+        session.component_cache().write().resolve_components(&session.java_registries());
 
         let data = trim_data(&session);
         let materials: Vec<_> = data

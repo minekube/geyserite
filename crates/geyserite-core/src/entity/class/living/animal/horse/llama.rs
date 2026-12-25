@@ -6,6 +6,8 @@ use bedrock_protocol_rs::types::entity_data_id;
 use super::super::super::super::{Cx, EntityClass, Field};
 use super::ChestedHorseEntity;
 use crate::entity::EquipmentSlot;
+use crate::entity::class::FoodTag;
+use crate::session::cache::tags::ItemTag;
 
 pub struct LlamaEntity {
     parent: ChestedHorseEntity,
@@ -27,8 +29,8 @@ impl EntityClass for LlamaEntity {
         cx.put_int(entity_data_id::CONTAINER_STRENGTH_MODIFIER, 3);
     }
 
-    fn food_tag(&self, _cx: Cx) -> Option<&'static str> {
-        Some("llama_food")
+    fn food_tag(&self, _cx: Cx) -> Option<FoodTag> {
+        Some(ItemTag::LLAMA_FOOD)
     }
 
     fn can_use_slot(&self, _cx: Cx, _slot: EquipmentSlot) -> bool {

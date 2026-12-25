@@ -129,7 +129,7 @@ fn handle_trade(
     session.send_select_trade(trade);
 
     let window = InventoryHolderRef::Container(holder.clone());
-    if session.tag_cache().emulate_post_1_13_logic() {
+    if session.emulate_post_1_13_logic() {
         select_trade(session, holder, trade);
         return session.carry_out_request(&window, &request.actions);
     }

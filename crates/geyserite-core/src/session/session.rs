@@ -32,14 +32,14 @@ use geyserite_api::RemoteServer;
 use geyserite_protocol_java::packets::clientbound::ServerLinkEntry;
 use geyserite_protocol_java::packets::serverbound::{ServerboundChatCommandSignedPacket, ServerboundClientInformationPacket};
 
-use super::dialog::{dialogs_with_tag, BuiltInDialog, DialogManager};
+use super::dialog::{BuiltInDialog, Dialog, DialogManager};
 use super::movement::MovementState;
-use super::cache::tags::DialogTag;
+use super::cache::tags::{DialogTag, Tag};
 use super::cache::{
     AdvancementsCache, BlockBreakHandler, BookEditCache, BossBarCache,
     BundleCache, ChunkCache, ComponentCache, EntityCache, EntityEffectCache,
-    FormCache, LodestoneCache, PistonCache, PreferencesCache, RegistryCache,
-    SkullCache, StructureBlockCache, TagCache, WaypointCache, WorldBorder, WorldCache,
+    FormCache, JavaRegistryTagCache, LodestoneCache, PistonCache, PreferencesCache,
+    SkullCache, StructureBlockCache, WaypointCache, WorldBorder, WorldCache,
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
@@ -51,6 +51,7 @@ use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
+use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 
@@ -311,8 +312,12 @@ pub struct GeyserSession {
     block_break_handler: BlockBreakHandler,
     /// World border cache
     world_border: WorldBorder,
-    /// Tag cache (block/item tags from server)
-    tag_cache: TagCache,
+    /// The registries and tags that the server sent
+    java_registry_cache: JavaRegistryTagCache,
+    /// How often the server has started a configuration
+    reconfig_count: AtomicU32,
+    /// How many packets couldn't be translated
+    translator_failures: AtomicU32,
     /// Boss bar cache
     boss_bar_cache: BossBarCache,
     /// Objectives and teams. The entity cache can be locked while this is, but not the other way.
@@ -332,8 +337,6 @@ pub struct GeyserSession {
     preferences_cache: RwLock<PreferencesCache>,
     /// Whether items show their debug info, like F3+H on Java
     advanced_tooltips: AtomicBool,
-    /// Registry cache for server-sent registries (dimensions, biomes, etc.)
-    registry_cache: RwLock<RegistryCache>,
     component_cache: RwLock<ComponentCache>,
     /// Skull cache for custom player head entities
     skull_cache: RwLock<SkullCache>,
@@ -378,6 +381,10 @@ pub struct GeyserSession {
     ///
     /// Ported from: `GeyserSession.emulatePost1_16Logic`
     pub(super) emulate_post_1_16_logic: AtomicBool,
+    /// Whether to work around that the server is Minecraft Java 1.13 or older
+    emulate_post_1_13_logic: AtomicBool,
+    /// Whether the server is Minecraft Java 1.18 or newer. ViaVersion hides that from us.
+    emulate_post_1_18_logic: AtomicBool,
     /// The written book the player used last. If the server opens it, Bedrock already did.
     ///
     /// Ported from: `GeyserSession.currentBook`
@@ -628,7 +635,9 @@ impl GeyserSession {
             world_cache: WorldCache::new(),
             block_break_handler: BlockBreakHandler::new(),
             world_border: WorldBorder::new(),
-            tag_cache: TagCache::new(),
+            java_registry_cache: JavaRegistryTagCache::default(),
+            reconfig_count: AtomicU32::new(0),
+            translator_failures: AtomicU32::new(0),
             boss_bar_cache: BossBarCache::default(),
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
@@ -639,7 +648,6 @@ impl GeyserSession {
             book_edit_cache: BookEditCache::default(),
             preferences_cache: RwLock::new(PreferencesCache::new(&gameplay)),
             advanced_tooltips: AtomicBool::new(false),
-            registry_cache: RwLock::new(RegistryCache::new()),
             component_cache: RwLock::new(ComponentCache::new()),
             skull_cache: RwLock::new(SkullCache::new(&gameplay)),
             bundle_cache: RwLock::new(BundleCache::new()),
@@ -656,7 +664,9 @@ impl GeyserSession {
             player_inventory: RwLock::new(PlayerInventory::new()),
             current_inventory: RwLock::new(None),
             inventory_turn: parking_lot::ReentrantMutex::new(()),
+            emulate_post_1_13_logic: AtomicBool::new(true),
             emulate_post_1_16_logic: AtomicBool::new(true),
+            emulate_post_1_18_logic: AtomicBool::new(true),
             current_book: Mutex::new(None),
             closing_inventory: AtomicBool::new(false),
             pending_bedrock_inventory_id: AtomicI32::new(-1),
@@ -2424,9 +2434,42 @@ impl GeyserSession {
         &self.world_border
     }
 
-    /// Get the tag cache
-    pub fn tag_cache(&self) -> &TagCache {
-        &self.tag_cache
+    /// The registries and tags of the server as they are now. What the server sends later doesn't
+    /// change it, so use the same ones for things that belong together.
+    pub fn java_registries(&self) -> JavaRegistryProvider {
+        self.java_registry_cache.get()
+    }
+
+    /// Takes what the server says about its registries
+    pub fn java_registry_cache(&self) -> &JavaRegistryTagCache {
+        &self.java_registry_cache
+    }
+
+    /// Counts a packet that couldn't be translated, and gives how many there are now
+    pub fn increment_translator_failures(&self) -> u32 {
+        self.translator_failures.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    pub fn increase_reconfig_count(&self) {
+        self.reconfig_count.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Whether the server is newer than Minecraft Java 1.13, which ViaVersion hides from us
+    pub fn emulate_post_1_13_logic(&self) -> bool {
+        self.emulate_post_1_13_logic.load(Ordering::Acquire)
+    }
+
+    pub fn set_emulate_post_1_13_logic(&self, emulate: bool) {
+        self.emulate_post_1_13_logic.store(emulate, Ordering::Release);
+    }
+
+    /// Whether the server is Minecraft Java 1.18 or newer
+    pub fn emulate_post_1_18_logic(&self) -> bool {
+        self.emulate_post_1_18_logic.load(Ordering::Acquire)
+    }
+
+    pub fn set_emulate_post_1_18_logic(&self, emulate: bool) {
+        self.emulate_post_1_18_logic.store(emulate, Ordering::Release);
     }
 
     /// Get access to the boss bar cache
@@ -2486,14 +2529,6 @@ impl GeyserSession {
     /// Stores client preferences for coordinates, skulls, cooldowns, etc.
     pub fn preferences_cache(&self) -> &RwLock<PreferencesCache> {
         &self.preferences_cache
-    }
-
-    /// Get access to the registry cache
-    ///
-    /// Based on Java's `getRegistryCache()` method.
-    /// Stores server-sent registry data (dimensions, biomes, damage types, etc.)
-    pub fn registry_cache(&self) -> &RwLock<RegistryCache> {
-        &self.registry_cache
     }
 
     /// Get access to the resolved default item data components cache.
@@ -3925,9 +3960,13 @@ impl GeyserSession {
         &self.dialog_manager
     }
 
+    fn dialogs_with_tag(&self, tag: &Tag<Arc<Dialog>>) -> Vec<Arc<Dialog>> {
+        self.java_registries().tag(tag).cloned().collect()
+    }
+
     /// Opens what the server adds to the pause menu
     pub fn open_pause_screen_additions(&self) {
-        let additions = dialogs_with_tag(self, DialogTag::PAUSE_SCREEN_ADDITIONS);
+        let additions = self.dialogs_with_tag(&DialogTag::PAUSE_SCREEN_ADDITIONS);
         match additions.as_slice() {
             [] if self.server_links().is_empty() => {}
             [] => self.dialog_manager.open_by_key(self, BuiltInDialog::SERVER_LINKS),
@@ -3937,7 +3976,7 @@ impl GeyserSession {
     }
 
     pub fn open_quick_actions(&self) {
-        let actions = dialogs_with_tag(self, DialogTag::QUICK_ACTIONS);
+        let actions = self.dialogs_with_tag(&DialogTag::QUICK_ACTIONS);
         match actions.as_slice() {
             [] => {}
             [dialog] => self.dialog_manager.open_dialog(self, dialog.clone()),
