@@ -7,19 +7,19 @@
 //! What belongs to the games is read from `tables/blocks.bin`, which `populator::block_table` makes.
 //! Only what custom blocks change is kept in memory.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::iter;
 
 use geyserite_protocol_java::packets::clientbound::Direction;
 
 use super::types::{BedrockBlockState, BedrockBlockStateValue};
-use crate::level::block::BlockState;
+use crate::level::block::{BlockState, JavaBlock};
 use crate::tables::{Numbers, Parts};
 
 static TABLE: Parts = Parts::new(include_bytes!("../../tables/blocks.bin"));
 
-/// The parts of the table. The ones for each version are lists in the order of `PALETTES`.
+/// The parts of the table. The ones for each version are lists in the order of `VERSIONS`.
 pub(super) mod part {
     /// The different identifiers
     pub const IDENTIFIERS: usize = 0;
@@ -33,6 +33,8 @@ pub(super) mod part {
     pub const JAVA_BLOCKS: usize = 4;
     /// The data driven blocks of each version, their names and their network NBT in turns
     pub const DATA_DRIVEN_BLOCKS: usize = 5;
+    /// The name of the palette of each version
+    pub const VERSIONS: usize = 6;
 }
 
 /// The properties of a Bedrock block state with their values, sorted by name
@@ -154,24 +156,25 @@ pub struct CustomBlockStates {
     /// The runtime IDs are different in each version, here they are 0
     states: Vec<BedrockBlock>,
     /// By identifier and properties
-    by_name: HashMap<&'static str, HashMap<String, usize>>,
+    by_name: HashMap<(&'static str, &'static str), usize>,
 }
 
 impl CustomBlockStates {
     /// They are kept until the process ends, like the ones of Bedrock itself
     pub fn new(states: impl IntoIterator<Item = BedrockBlockState>) -> Result<&'static Self, String> {
+        let mut kept = HashSet::new();
         let states = states.into_iter().map(|state| BedrockBlock {
             runtime_id: 0,
-            identifier: state.identifier.leak(),
-            states: BedrockBlockStates::new(BedrockBlockStates::write(&state.states).leak()),
+            identifier: keep_text(&mut kept, state.identifier),
+            states: BedrockBlockStates::new(keep(&mut kept, BedrockBlockStates::write(&state.states))),
         });
         let mut states: Vec<_> = states.collect();
         states.sort_by_cached_key(|state| hash(state.identifier));
 
-        let mut by_name: HashMap<_, HashMap<_, _>> = HashMap::new();
+        let mut by_name = HashMap::new();
         for (index, state) in states.iter().enumerate() {
-            let block = by_name.entry(state.identifier).or_default();
-            if block.insert(state.properties(), index).is_some() {
+            let properties = keep_text(&mut kept, state.properties());
+            if by_name.insert((state.identifier, properties), index).is_some() {
                 return Err(format!("There are two custom blocks like {state:?}"));
             }
         }
@@ -181,8 +184,23 @@ impl CustomBlockStates {
     /// Which of them has these properties, written as `name=value`, sorted by name and separated by
     /// a comma
     pub fn find(&self, identifier: &str, properties: &str) -> Option<usize> {
-        self.by_name.get(identifier)?.get(properties).copied()
+        self.by_name.get(&(identifier, properties)).copied()
     }
+}
+
+/// Keeps bytes until the process ends, equal ones only once. All states of a block have the same
+/// identifier, and all heads have the same properties.
+fn keep(kept: &mut HashSet<&'static [u8]>, bytes: Vec<u8>) -> &'static [u8] {
+    if let Some(same) = kept.get(&*bytes) {
+        return same;
+    }
+    let bytes = Box::leak(bytes.into_boxed_slice());
+    kept.insert(bytes);
+    bytes
+}
+
+fn keep_text(kept: &mut HashSet<&'static [u8]>, text: String) -> &'static str {
+    std::str::from_utf8(keep(kept, text.into_bytes())).expect("it was text before")
 }
 
 /// The place of a custom block state in the palette of a version
@@ -215,17 +233,24 @@ pub struct BlockMappings {
 }
 
 impl BlockMappings {
-    /// `version` is its place in `PALETTES`. The overrides say which custom state is shown for a Java
+    /// `palette` is its name in `PALETTES`. The overrides say which custom state is shown for a Java
     /// block state, and `custom_blocks` has the identifiers and the network NBT of the custom blocks.
     pub fn new(
-        version: usize,
+        palette: &str,
         custom: &'static CustomBlockStates,
         overrides: impl IntoIterator<Item = (i32, usize)>,
         custom_blocks: Vec<(String, Vec<u8>)>,
     ) -> Result<Self, String> {
+        let version = TABLE.parts(part::VERSIONS).iter().position(|name| name == palette.as_bytes());
+        let version = version.ok_or("tables/blocks.bin doesn't have this version")?;
+        let java_to_bedrock = TABLE.parts(part::JAVA_BLOCKS).numbers(version);
+        let (states_in_table, java_states) = (java_to_bedrock.len(), JavaBlock::vanilla_states());
+        if states_in_table != java_states {
+            return Err(format!("tables/blocks.bin has {states_in_table} Java block states instead of {java_states}"));
+        }
         let mut mappings = Self {
             palette: TABLE.parts(part::PALETTES).numbers(version),
-            java_to_bedrock: TABLE.parts(part::JAVA_BLOCKS).numbers(version),
+            java_to_bedrock,
             overrides: Vec::new(),
             custom,
             places: Vec::with_capacity(custom.states.len()),
@@ -235,11 +260,15 @@ impl BlockMappings {
             bedrock_water_id: 0,
             bedrock_moving_block: BedrockBlock::default(),
         };
+        let (mut identifier, mut vanilla) = ("", 0..0);
         for (state, index) in custom.states.iter().zip(0..) {
-            let mut vanilla = mappings.vanilla_named(state.identifier);
+            // The states of a block follow each other
+            if state.identifier != identifier {
+                (identifier, vanilla) = (state.identifier, mappings.vanilla_named(state.identifier));
+            }
             // The client sorts its blocks by the hash of their name
             let vanilla_before = vanilla.end as i32;
-            if vanilla.any(|block| states(mappings.palette.at(block)) == state.states) {
+            if vanilla.clone().any(|block| states(mappings.palette.at(block)) == state.states) {
                 return Err(format!("Bedrock already has the custom block {state:?}"));
             }
             mappings.places.push(Place { runtime_id: vanilla_before + index, vanilla_before });
@@ -339,9 +368,9 @@ impl BlockMappings {
 
     /// The places in `palette` of all blocks of the version itself with this identifier
     fn vanilla_named(&self, name: &str) -> std::ops::Range<usize> {
-        let hash_of = |block| hash(identifier(block));
-        let first = self.palette.partition_point(|block| hash_of(block) < hash(name));
-        let end = self.palette.partition_point(|block| hash_of(block) <= hash(name));
+        let (wanted, hash_of) = (hash(name), |block| hash(identifier(block)));
+        let first = self.palette.partition_point(|block| hash_of(block) < wanted);
+        let end = self.palette.partition_point(|block| hash_of(block) <= wanted);
         first..end
     }
 }

@@ -155,13 +155,13 @@ impl BlockRegistryPopulator {
         let states = custom_states(&blocks)?;
         let overrides = Self::overrides(states)?;
 
-        for (version, (palette, protocol_version)) in PALETTES.into_iter().enumerate() {
+        for (palette, protocol_version) in PALETTES {
             let definitions = blocks.iter().zip(START_OFFSET..).map(|(block, id)| {
                 let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
                 (block.identifier().to_string(), to_network_nbt(&data))
             });
             let mappings =
-                BlockMappings::new(version, states, overrides.iter().copied(), definitions.collect())
+                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.collect())
                     .map_err(|error| format!("Blocks of Bedrock {palette}: {error}"))?;
             BlockRegistries::blocks().register(protocol_version, Arc::new(mappings));
         }
@@ -241,7 +241,8 @@ fn custom_states(blocks: &[Arc<dyn CustomBlockData>]) -> Result<&'static CustomB
 /// The newest version with these custom blocks
 #[cfg(test)]
 pub(crate) fn mappings_with_blocks(blocks: &[Arc<dyn CustomBlockData>]) -> BlockMappings {
-    BlockMappings::new(PALETTES.len() - 1, custom_states(blocks).unwrap(), [], Vec::new()).unwrap()
+    let (newest, _) = PALETTES[PALETTES.len() - 1];
+    BlockMappings::new(newest, custom_states(blocks).unwrap(), [], Vec::new()).unwrap()
 }
 
 /// An entry of a block palette

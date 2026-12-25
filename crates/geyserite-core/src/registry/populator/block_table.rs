@@ -16,7 +16,7 @@ use super::{CustomBlockRegistryPopulator, PALETTES};
 use crate::level::block::JavaBlock;
 use crate::registry::bedrock_blocks::hash;
 use crate::registry::custom_types::CustomSkull;
-use crate::registry::{BedrockBlockState, BedrockBlockStates, BlockMappings, CustomBlockStates};
+use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BedrockBlockStates, BlockMappings, CustomBlockStates};
 use crate::tables::making::{self, Distinct};
 
 const DATA_DRIVEN_PALETTES: [&str; 3] = ["26_50", "26_60", "26_70"];
@@ -124,6 +124,7 @@ fn blocks_table_fits() {
         making::parts(palettes),
         making::parts(java),
         making::parts(data_driven),
+        making::parts(PALETTES.map(|(palette, _)| palette)),
     ]);
     making::check("blocks.bin", include_bytes!("../../../tables/blocks.bin"), &table);
 }
@@ -142,9 +143,9 @@ fn assert_same_blocks(mappings: &BlockMappings, expected: &Palette, version: &st
 fn every_version_has_the_blocks_of_its_files() {
     let java_blocks = newest_bedrock_states();
     let custom = CustomBlockStates::new([]).unwrap();
-    for (version, palette) in PALETTES.into_iter().enumerate() {
+    for palette in PALETTES {
         let expected = read_palette(palette, &java_blocks, &[]);
-        let mappings = BlockMappings::new(version, custom, [], Vec::new()).unwrap();
+        let mappings = BlockMappings::new(palette.0, custom, [], Vec::new()).unwrap();
         assert_same_blocks(&mappings, &expected, palette.0);
         for (java_id, expected) in (0..).zip(expected.java_to_bedrock) {
             assert_eq!(mappings.get_bedrock_block_id(java_id), expected as i32, "{palette:?} {java_id}");
@@ -170,10 +171,10 @@ fn the_palette_with_custom_blocks_is_the_sorted_one() {
     let shown = states.find(skulls[1].identifier(), &skulls[1].floor_state(3)).unwrap();
 
     let java_blocks = newest_bedrock_states();
-    for (version, palette) in PALETTES.into_iter().enumerate() {
+    for palette in PALETTES {
         let expected = read_palette(palette, &java_blocks, &custom);
         let overrides = [(added, shown), (overridden, shown)];
-        let mappings = BlockMappings::new(version, states, overrides, Vec::new()).unwrap();
+        let mappings = BlockMappings::new(palette.0, states, overrides, Vec::new()).unwrap();
 
         assert_same_blocks(&mappings, &expected, palette.0);
         let custom_id = mappings.custom_state_id(skulls[1].identifier(), &skulls[1].floor_state(3)).unwrap();
@@ -200,5 +201,31 @@ fn custom_blocks_cannot_be_there_twice() {
     let block = |identifier: &str| BedrockBlockState { identifier: identifier.to_string(), states: Default::default() };
     assert!(CustomBlockStates::new([block("mod:a"), block("mod:b"), block("mod:a")]).is_err());
     let stone = CustomBlockStates::new([block("minecraft:stone")]).unwrap();
-    assert!(BlockMappings::new(0, stone, [], Vec::new()).is_err());
+    assert!(BlockMappings::new(PALETTES[0].0, stone, [], Vec::new()).is_err());
+}
+
+#[test]
+fn a_version_without_a_table_is_noticed() {
+    let custom = CustomBlockStates::new([]).unwrap();
+    assert!(BlockMappings::new("26_30", custom, [], Vec::new()).is_err());
+}
+
+/// Every head has 21 of them
+#[test]
+fn equal_text_of_custom_states_is_kept_once() {
+    let states = ["mod:a", "mod:b"].into_iter().flat_map(|identifier| {
+        [1, 2].map(|number| BedrockBlockState {
+            identifier: identifier.to_string(),
+            states: [("number".to_string(), BedrockBlockStateValue::Int(number))].into_iter().collect(),
+        })
+    });
+    let states = CustomBlockStates::new(states).unwrap();
+    let mappings = BlockMappings::new(PALETTES[0].0, states, [], Vec::new()).unwrap();
+    let block = |identifier, number| {
+        let id = mappings.custom_state_id(identifier, &format!("number={number}")).unwrap();
+        mappings.block(id as i32).unwrap()
+    };
+    assert!(std::ptr::eq(block("mod:a", 1).identifier, block("mod:a", 2).identifier));
+    assert!(std::ptr::eq(block("mod:a", 1).states.bytes(), block("mod:b", 1).states.bytes()));
+    assert_eq!(block("mod:b", 2).properties(), "number=2");
 }
