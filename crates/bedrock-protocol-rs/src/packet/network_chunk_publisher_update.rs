@@ -8,9 +8,8 @@
 //! Packet ID: 121 (varies by version)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// 3D position as integers (block coordinates)
@@ -62,20 +61,6 @@ pub struct NetworkChunkPublisherUpdatePacket {
     /// List of saved chunk positions (v544+)
     /// Used when client chunk generation is enabled
     pub saved_chunks: Vec<ChunkPos>,
-}
-
-impl BedrockPacket for NetworkChunkPublisherUpdatePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // Not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for NetworkChunkPublisherUpdatePacket {

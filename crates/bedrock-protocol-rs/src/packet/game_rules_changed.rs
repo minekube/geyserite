@@ -13,7 +13,7 @@ use bytes::{Bytes, BytesMut};
 
 use bytes::BufMut;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Game rule value types
@@ -120,20 +120,6 @@ impl GameRulesChangedPacket {
     /// Create a GameRulesChangedPacket with the given rules
     pub fn with_rules(game_rules: Vec<GameRuleData>) -> Self {
         Self { game_rules }
-    }
-}
-
-impl BedrockPacket for GameRulesChangedPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::GameRulesChanged
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

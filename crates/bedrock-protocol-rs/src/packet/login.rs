@@ -20,9 +20,8 @@
 //! This implementation uses [AuthPayload] to represent both formats.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Authentication type for the player.
@@ -177,20 +176,6 @@ impl LoginPacket {
             auth_payload,
             client_data_jwt,
         }
-    }
-}
-
-impl BedrockPacket for LoginPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Login
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

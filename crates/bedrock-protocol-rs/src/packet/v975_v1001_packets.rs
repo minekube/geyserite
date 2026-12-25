@@ -5,22 +5,11 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 macro_rules! bedrock_packet {
     ($packet:ident, $id:expr, $kind:ident) => {
-        impl BedrockPacket for $packet {
-            fn packet_type(&self) -> BedrockPacketType {
-                BedrockPacketType::$kind
-            }
-            fn as_any(&self) -> &dyn std::any::Any {
-                self
-            }
-            fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-                self
-            }
-        }
         impl $packet {
             pub const PACKET_ID: u32 = $id;
         }

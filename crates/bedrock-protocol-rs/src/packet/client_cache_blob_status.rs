@@ -3,11 +3,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientCacheBlobStatusPacket.java
 
-use std::any::Any;
 
 use bytes::{Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Reports cache blob hashes accepted (`acks`) or rejected (`naks`) by the client.
@@ -15,20 +14,6 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 pub struct ClientCacheBlobStatusPacket {
     pub acks: Vec<i64>,
     pub naks: Vec<i64>,
-}
-
-impl BedrockPacket for ClientCacheBlobStatusPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientCacheBlobStatus
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ClientCacheBlobStatusPacket {

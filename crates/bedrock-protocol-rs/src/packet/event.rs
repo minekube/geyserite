@@ -23,9 +23,8 @@
 //! - v898: Serialize/deserialize writes event type ordinal twice (signed + unsigned)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Event data types
@@ -388,20 +387,6 @@ impl EventPacket {
             use_player_id: false,
             event_data,
         }
-    }
-}
-
-impl BedrockPacket for EventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

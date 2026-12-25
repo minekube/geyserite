@@ -6,9 +6,8 @@
 //! Sends map data to the client including texture updates, decorations, and tracked objects.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 // Flags for packet content
@@ -127,20 +126,6 @@ impl ClientboundMapItemDataPacket {
             flags |= FLAG_MAP_CREATION;
         }
         flags
-    }
-}
-
-impl BedrockPacket for ClientboundMapItemDataPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientboundMapItemData
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

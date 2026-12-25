@@ -7,9 +7,8 @@
 //! Used to trigger custom entity animations from resource packs.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 158
@@ -50,20 +49,6 @@ pub struct AnimateEntityPacket {
 
     /// Runtime entity IDs to run the animation on
     pub runtime_entity_ids: Vec<u64>,
-}
-
-impl BedrockPacket for AnimateEntityPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::AnimateEntity
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for AnimateEntityPacket {

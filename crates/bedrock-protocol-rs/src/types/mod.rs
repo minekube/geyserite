@@ -4,16 +4,20 @@
 
 pub mod enums;
 pub mod nbt;
+mod container;
 mod datastore;
 mod entity_data;
+pub(crate) mod item;
 mod scoreboard;
 mod structure;
 mod varint;
 mod vector;
 
+pub use container::*;
 pub use datastore::*;
 pub use entity_data::*;
 pub use enums::*;
+pub use item::{ItemData, BLOCKING_ITEM_IDENTIFIER};
 pub use scoreboard::{ScoreInfo, ScorerType};
 pub use structure::*;
 pub use varint::*;

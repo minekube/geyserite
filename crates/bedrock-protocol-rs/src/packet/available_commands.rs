@@ -37,7 +37,7 @@ use indexmap::IndexSet;
 use std::collections::HashSet;
 
 use crate::packet::update_soft_enum::{CommandEnumConstraint, CommandEnumData};
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 // Flag constants for parameter types
@@ -230,20 +230,6 @@ impl AvailableCommandsPacket {
     /// Create with commands
     pub fn with_commands(commands: Vec<CommandData>) -> Self {
         Self { commands }
-    }
-}
-
-impl BedrockPacket for AvailableCommandsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::AvailableCommands
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

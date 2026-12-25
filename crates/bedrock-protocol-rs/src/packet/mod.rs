@@ -182,7 +182,8 @@ mod v944_new_packets;
 mod v975_v1001_packets;
 
 pub use add_entity::{
-    AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, SimpleAttributeData,
+    AddEntityPacket, EntityFloatProperty, EntityIntProperty, EntityProperties, PassengerEmoteType,
+    PassengerOfBlockArguments, SimpleAttributeData,
 };
 pub use add_item_entity::AddItemEntityPacket;
 pub use add_painting::AddPaintingPacket;
@@ -261,7 +262,7 @@ pub use container_registry_cleanup::ContainerRegistryCleanupPacket;
 pub use container_set_data::{brewing_stand, furnace, ContainerSetDataPacket};
 pub use crafting_data::{
     ContainerMixData, CraftingDataPacket, CraftingDataType, MaterialReducer, PotionMixData,
-    RecipeData, RecipeUnlockingRequirement, UnlockingContext,
+    ReducedItem, RecipeData, RecipeUnlockingRequirement, UnlockingContext,
 };
 pub use creative_content::{
     CreativeContentPacket, CreativeItemCategory, CreativeItemData, CreativeItemGroup,
@@ -280,23 +281,21 @@ pub use graphics_parameter_override::{
     GraphicsOverrideParameterType, GraphicsParameterOverridePacket,
 };
 pub use interact::{InteractAction, InteractPacket};
-pub use inventory_content::{
-    ContainerSlotType, FullContainerName, InventoryContentPacket, ItemData,
-    BLOCKING_ITEM_IDENTIFIER,
-};
+pub use crate::types::{ContainerSlotType, FullContainerName, ItemData, BLOCKING_ITEM_IDENTIFIER};
+pub use inventory_content::InventoryContentPacket;
 pub use inventory_slot::InventorySlotPacket;
 pub use inventory_transaction::{
-    BlockPosition, InventoryActionData, InventorySource, InventorySourceFlag, InventorySourceType,
-    InventoryTransactionPacket, InventoryTransactionType, LegacySetItemSlotData, PredictedResult,
+    HandSlot, InventoryActionData, InventorySource, InventorySourceFlag, InventorySourceType,
+    InventoryTransactionPacket, InventoryTransactionType, ItemUse, LegacySetItemSlotData, PredictedResult,
     TriggerType,
 };
 pub use item_component::{ItemComponentPacket, ItemDefinition, ItemVersion};
 pub use item_registry::ItemRegistryPacket;
 pub use item_descriptor::{
-    read_ingredient, write_ingredient, ItemDescriptor, ItemDescriptorType, ItemDescriptorWithCount,
+    ItemDescriptor, ItemDescriptorWithCount,
 };
 pub use item_stack_request::{
-    ItemStackRequest, ItemStackRequestAction, ItemStackRequestActionType, ItemStackRequestPacket,
+    AutoCraft, CraftResultItem, ItemStackRequest, ItemStackRequestAction, ItemStackRequestActionType, ItemStackRequestPacket,
     ItemStackRequestSlotData, TextProcessingEventOrigin,
 };
 pub use item_stack_response::{
@@ -334,12 +333,12 @@ pub use play_status::{PlayStatus, PlayStatusPacket};
 pub use player_action::{PlayerActionPacket, PlayerActionType};
 pub use player_armor_damage::{PlayerArmorDamageFlag, PlayerArmorDamagePacket};
 pub use player_auth_input::{
-    ClientPlayMode, InputInteractionModel, InputMode, ItemUseTransaction, ItemUseTriggerType,
+    ClientPlayMode, InputInteractionModel, InputMode, ItemUseTransaction,
     PlayerAuthInputData, PlayerAuthInputPacket, PlayerBlockActionData,
 };
 pub use player_enchant_options::{EnchantData, EnchantOptionData, PlayerEnchantOptionsPacket};
 pub use player_fog::PlayerFogPacket;
-pub use player_hotbar::{ContainerId, PlayerHotbarPacket};
+pub use player_hotbar::PlayerHotbarPacket;
 pub use player_list::{
     AnimationData as PlayerListAnimationData, PersonaPieceData as PlayerListPersonaPieceData,
     BUILD_PLATFORM_UNKNOWN,
@@ -389,7 +388,7 @@ pub use serverbound_diagnostics::{
 pub use serverbound_pack_setting_change::{PackSettingValue, ServerboundPackSettingChangePacket};
 pub use set_commands_enabled::SetCommandsEnabledPacket;
 pub use set_default_game_type::SetDefaultGameTypePacket;
-pub use set_difficulty::{Difficulty, SetDifficultyPacket};
+pub use set_difficulty::SetDifficultyPacket;
 pub use set_display_objective::SetDisplayObjectivePacket;
 pub use set_entity_data::SetEntityDataPacket;
 pub use set_entity_link::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
@@ -465,189 +464,22 @@ use crate::types::ProtocolError;
 use bytes::{Bytes, BytesMut};
 use std::any::Any;
 
-/// Trait for all Bedrock packets
-///
-/// Unlike CloudburstMC/Protocol where packets implement BedrockPacketHandler,
-/// we use this simpler trait that just identifies packet types.
-///
-/// Note: This trait is dyn-compatible (object-safe). For cloning, use the
-/// specific packet type directly.
+/// Any packet. Everything that implements [`VersionedPacket`] is one.
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/BedrockPacket.java
-pub trait BedrockPacket: Send + Sync {
-    /// Returns the packet type identifier
-    fn packet_type(&self) -> BedrockPacketType;
-
-    /// Downcast to Any for type checking (immutable)
+pub trait BedrockPacket: std::fmt::Debug + Send + Sync + 'static {
     fn as_any(&self) -> &dyn Any;
-
-    /// Downcast to Any for type checking (mutable)
-    fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
-/// Packet type enumeration
-///
-/// Ported from: org/cloudburstmc/protocol/bedrock/packet/BedrockPacketType.java
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u16)]
-pub enum BedrockPacketType {
-    // Login sequence (1-10)
-    Login = 1,
-    PlayStatus = 2,
-    ServerToClientHandshake = 3,
-    ClientToServerHandshake = 4,
-    Disconnect = 5,
-    ResourcePacksInfo = 6,
-    ResourcePackStack = 7,
-    ResourcePackClientResponse = 8,
-    Text = 9,
-    SetTime = 10,
-
-    // Game packets (11-50)
-    StartGame = 11,
-    AddPlayer = 12,
-    AddEntity = 13,
-    RemoveEntity = 14,
-    AddItemEntity = 15,
-    TakeItemEntity = 17,
-    MoveEntityAbsolute = 18,
-    MovePlayer = 19,
-    UpdateBlock = 21,
-    LevelEvent = 25,
-    EntityEvent = 27,
-    MobEffect = 28,
-    UpdateAttributes = 29,
-    InventoryTransaction = 30,
-    MobEquipment = 31,
-    MobArmorEquipment = 32,
-    Interact = 33,
-    PlayerAction = 36,
-    SetEntityData = 39,
-    SetEntityMotion = 40,
-    SetEntityLink = 41,
-    SetHealth = 42,
-    SetSpawnPosition = 43,
-    Animate = 44,
-    Respawn = 45,
-    ContainerOpen = 46,
-    ContainerClose = 47,
-    InventoryContent = 49,
-    InventorySlot = 50,
-    ContainerSetData = 51,
-
-    // More packets (52-100)
-    CraftingData = 52,
-    AdventureSettings = 55,
-    BlockEntityData = 56,
-    LevelChunk = 58,
-    SetCommandsEnabled = 59,
-    SetDifficulty = 60,
-    ChangeDimension = 61,
-    SetPlayerGameType = 62,
-    PlayerList = 63,
-    RequestChunkRadius = 69,
-    ChunkRadiusUpdated = 70,
-    GameRulesChanged = 72,
-    BossEvent = 74,
-    ShowCredits = 75,
-    AvailableCommands = 76,
-    CommandRequest = 77,
-    CommandOutput = 79,
-
-    // Sound and UI (80-100)
-    ResourcePackDataInfo = 82,
-    ResourcePackChunkData = 83,
-    ResourcePackChunkRequest = 84,
-    Transfer = 85,
-    PlaySound = 86,
-    StopSound = 87,
-    SetTitle = 88,
-    PlayerSkin = 93,
-    ModalFormRequest = 100,
-    ModalFormResponse = 101,
-
-    // Server settings (102-103)
-    ServerSettingsRequest = 102,
-    ServerSettingsResponse = 103,
-
-    // Scoreboard (106-120)
-    RemoveObjective = 106,
-    SetDisplayObjective = 107,
-    SetScore = 108,
-    SetScoreboardIdentity = 112,
-    SetLocalPlayerAsInitialized = 113,
-    NetworkStackLatency = 115,
-    BiomeDefinitionList = 122,
-
-    // Emote and misc (130-160)
-    ClientCacheBlobStatus = 135,
-    Emote = 138,
-    NetworkSettings = 143,
-    PlayerAuthInput = 144,
-    PlayerEnchantOptions = 146,
-    EmoteList = 152,
-    PositionTrackingDBClientRequest = 154,
-    PacketViolationWarning = 156,
-    AnimateEntity = 158,
-
-    // Camera and misc (150-200)
-    CameraShake = 159,
-    UpdateSubChunkBlocks = 172,
-    PlayerStartItemCooldown = 176,
-    DeathInfo = 189,
-    RequestNetworkSettings = 193,
-
-    // Map packets
-    ClientboundMapItemData = 67,
-
-    // Data store packets (v897+)
-    ClientboundDataStore = 330,
-    ServerboundDataStore = 332,
-
-    // v800+ packets
-    ServerboundDiagnostics = 315,
-    MovementPredictionSync = 322,
-    UpdateClientOptions = 323,
-    PlayerLocation = 326,
-    ClientboundControlSchemeSet = 327,
-    DebugDrawer = 328,
-
-    // v944+ packets
-    ClientboundAttributeLayerSync = 345,
-    ResourcePacksReadyForValidation = 340,
-    LocatorBar = 341,
-    PartyChanged = 342,
-    ServerboundDataDrivenScreenClosed = 343,
-    ServerStoreInfo = 346,
-    ServerPresenceInfo = 347,
-    ClientboundUpdateSoundData = 348,
-    SendPartyDestinationCookie = 349,
-    PartyDestinationCookieResponse = 350,
-
-    // Unknown/Other
-    Unknown = 0xFFFF,
+impl<P: VersionedPacket + std::fmt::Debug + Send + Sync + 'static> BedrockPacket for P {
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 }
 
-/// Trait for packets with version-aware serialization
+/// A packet with its fields in every version of the protocol
 ///
-/// This trait is automatically implemented by the `#[derive(BedrockPacket)]` macro.
-/// It provides version-specific serialization and deserialization.
-///
-/// ## Example
-///
-/// ```ignore
-/// use bedrock_protocol_macros::BedrockPacket;
-///
-/// #[derive(BedrockPacket, Debug, Clone, Default)]
-/// #[packet(id = 44)]
-/// pub struct AnimatePacket {
-///     pub action: VarInt,
-///     pub runtime_entity_id: VarLong,
-///
-///     #[since(859)]
-///     pub data: f32,
-/// }
-/// ```
+/// `#[derive(BedrockPacket)]` implements it for packets that are a plain list of fields.
 pub trait VersionedPacket: Sized {
     /// Get the packet ID
     fn packet_id() -> u32;

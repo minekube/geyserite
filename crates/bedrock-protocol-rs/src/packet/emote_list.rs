@@ -13,7 +13,7 @@
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 152
@@ -49,20 +49,6 @@ impl EmoteListPacket {
             runtime_entity_id,
             piece_ids,
         }
-    }
-}
-
-impl BedrockPacket for EmoteListPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::EmoteList
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

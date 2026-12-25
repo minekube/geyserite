@@ -25,7 +25,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Resource pack entry
@@ -101,20 +101,6 @@ impl ResourcePacksInfoPacket {
     /// Create a new empty ResourcePacksInfoPacket
     pub fn new() -> Self {
         Self::default()
-    }
-}
-
-impl BedrockPacket for ResourcePacksInfoPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePacksInfo
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

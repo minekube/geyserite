@@ -13,7 +13,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -109,20 +109,6 @@ impl ItemComponentPacket {
     /// Create with items
     pub fn with_items(items: Vec<ItemDefinition>) -> Self {
         Self { items }
-    }
-}
-
-impl BedrockPacket for ItemComponentPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // ItemComponent not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

@@ -8,9 +8,8 @@
 //! Packet ID: 175 (since v471)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -48,20 +47,6 @@ pub struct SubChunkRequestPacket {
     /// Additional position offsets (v486+)
     /// Each offset is relative to sub_chunk_position
     pub position_offsets: Vec<SubChunkOffset>,
-}
-
-impl BedrockPacket for SubChunkRequestPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for SubChunkRequestPacket {

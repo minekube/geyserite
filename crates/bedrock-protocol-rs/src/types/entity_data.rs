@@ -11,10 +11,12 @@
 //! This implements the entity metadata system used by AddEntityPacket, AddPlayerPacket,
 //! SetEntityDataPacket, and AddItemEntityPacket.
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::collections::HashMap;
+use bytes::{Bytes, BytesMut};
+use std::collections::BTreeMap;
 
-use super::{ProtocolError, VarIntRead, VarIntWrite};
+use super::item::ItemData;
+use super::{ProtocolError, ProtocolResult, VarIntRead, VarIntWrite, Vector3i};
+use crate::wire::{limits, read_len, Codec, NetworkNbt, VarLong, Wire};
 
 /// First protocol version that repeats the entity-data format ordinal as a raw
 /// byte after the varint ordinal.
@@ -25,6 +27,9 @@ pub const ENTITY_DATA_REPEATED_FORMAT_VERSION: i32 = 2168;
 
 /// First protocol version with `FLAGS_3` (`Bedrock_v975.ENTITY_DATA`).
 const FLAGS_3_VERSION: i32 = 975;
+
+/// `ItemDefinition.LEGACY_FIREWORK`: the item that carries NBT values before 2168
+const LEGACY_FIREWORK: i32 = 401;
 
 /// Entity data format - wire format for each value type
 ///
@@ -68,7 +73,7 @@ pub enum EntityDataValue {
     Int(i32),
     Float(f32),
     String(String),
-    /// NBT data stored as raw bytes
+    /// A compound in network format, for every version
     Nbt(Vec<u8>),
     Vector3i(i32, i32, i32),
     Long(i64),
@@ -91,111 +96,49 @@ impl EntityDataValue {
         }
     }
 
-    /// Serialize the value to bytes
-    pub fn serialize(&self, buf: &mut BytesMut) {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         match self {
-            Self::Byte(v) => buf.put_i8(*v),
-            Self::Short(v) => buf.put_i16_le(*v),
-            Self::Int(v) => buf.write_var_int(*v),
-            Self::Float(v) => buf.put_f32_le(*v),
-            Self::String(v) => buf.write_string(v),
+            Self::Byte(v) => v.write(buf, version),
+            Self::Short(v) => v.write(buf, version),
+            Self::Int(v) => v.write(buf, version),
+            Self::Float(v) => v.write(buf, version),
+            Self::String(v) => v.write(buf, version),
+            Self::Nbt(v) if version >= 2168 => NetworkNbt::write(v, buf, version),
             Self::Nbt(v) => {
-                // NBT is serialized via ItemData format in CloudburstMC
-                // For simplicity, we write raw bytes prefixed with 0 (air item)
-                // This matches how simple NBT data is serialized
-                buf.extend_from_slice(v);
+                let tag: nbtx::Value = nbtx::from_net_bytes(&mut v.as_slice()).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
+                let nbt_data = nbtx::to_le_bytes(&tag).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
+                ItemData { nbt_data, ..ItemData::new(LEGACY_FIREWORK, 1, 0) }.write(buf, version)
             }
-            Self::Vector3i(x, y, z) => {
-                buf.write_var_int(*x);
-                buf.write_var_int(*y);
-                buf.write_var_int(*z);
-            }
-            Self::Long(v) => buf.write_var_long(*v),
-            Self::Vector3f(x, y, z) => {
-                buf.put_f32_le(*x);
-                buf.put_f32_le(*y);
-                buf.put_f32_le(*z);
-            }
+            Self::Vector3i(x, y, z) => Vector3i::new(*x, *y, *z).write(buf, version),
+            Self::Long(v) => VarLong::write(v, buf, version),
+            Self::Vector3f(x, y, z) => (*x, *y, *z).write(buf, version),
         }
     }
 
-    /// Deserialize a value based on format
-    pub fn deserialize(buf: &mut Bytes, format: EntityDataFormat) -> Result<Self, ProtocolError> {
-        match format {
-            EntityDataFormat::Byte => {
-                if buf.remaining() < 1 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Byte(buf.get_i8()))
-            }
-            EntityDataFormat::Short => {
-                if buf.remaining() < 2 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Short(buf.get_i16_le()))
-            }
-            EntityDataFormat::Int => Ok(Self::Int(buf.read_var_int()?)),
-            EntityDataFormat::Float => {
-                if buf.remaining() < 4 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Float(buf.get_f32_le()))
-            }
-            EntityDataFormat::String => Ok(Self::String(buf.read_string()?)),
+    fn read(buf: &mut Bytes, format: EntityDataFormat, version: i32) -> ProtocolResult<Self> {
+        Ok(match format {
+            EntityDataFormat::Byte => Self::Byte(Wire::read(buf, version)?),
+            EntityDataFormat::Short => Self::Short(Wire::read(buf, version)?),
+            EntityDataFormat::Int => Self::Int(Wire::read(buf, version)?),
+            EntityDataFormat::Float => Self::Float(Wire::read(buf, version)?),
+            EntityDataFormat::String => Self::String(Wire::read(buf, version)?),
+            EntityDataFormat::Nbt if version >= 2168 => Self::Nbt(NetworkNbt::read(buf, version)?),
             EntityDataFormat::Nbt => {
-                // NBT data is embedded in ItemData format
-                // For deserialization, we read raw NBT compound
-                // Read as raw bytes until end marker (NBT parsing handled separately)
-                let nbt_data = read_nbt_compound_raw(buf)?;
-                Ok(Self::Nbt(nbt_data))
+                let item = ItemData::read(buf, version)?;
+                let tag: nbtx::Value = nbtx::from_le_bytes(&mut item.nbt_data.as_slice()).map_err(|e| ProtocolError::NbtError(e.to_string()))?;
+                Self::Nbt(nbtx::to_net_bytes(&tag).map_err(|e| ProtocolError::NbtError(e.to_string()))?)
             }
             EntityDataFormat::Vector3i => {
-                let x = buf.read_var_int()?;
-                let y = buf.read_var_int()?;
-                let z = buf.read_var_int()?;
-                Ok(Self::Vector3i(x, y, z))
+                let v = Vector3i::read(buf, version)?;
+                Self::Vector3i(v.x, v.y, v.z)
             }
-            EntityDataFormat::Long => Ok(Self::Long(buf.read_var_long()?)),
+            EntityDataFormat::Long => Self::Long(VarLong::read(buf, version)?),
             EntityDataFormat::Vector3f => {
-                if buf.remaining() < 12 {
-                    return Err(ProtocolError::BufferUnderflow);
-                }
-                Ok(Self::Vector3f(
-                    buf.get_f32_le(),
-                    buf.get_f32_le(),
-                    buf.get_f32_le(),
-                ))
+                let (x, y, z) = Wire::read(buf, version)?;
+                Self::Vector3f(x, y, z)
             }
-        }
+        })
     }
-}
-
-/// Read raw NBT compound data (simplified - reads until TAG_END)
-///
-/// This is a simplified NBT reader that preserves raw bytes for roundtrip serialization.
-/// NBT parsing is delegated to the application layer via the nbtx crate when needed.
-fn read_nbt_compound_raw(buf: &mut Bytes) -> Result<Vec<u8>, ProtocolError> {
-    if buf.remaining() < 1 {
-        return Err(ProtocolError::BufferUnderflow);
-    }
-
-    // Read the item header (network ID)
-    let mut result = Vec::new();
-    let network_id = buf.read_var_int()?;
-
-    // Write network ID back to result for roundtrip
-    let mut temp = BytesMut::new();
-    temp.write_var_int(network_id);
-    result.extend_from_slice(&temp);
-
-    if network_id == 0 {
-        // Air item - no more data
-        return Ok(result);
-    }
-
-    // Non-air items have additional ItemData structure.
-    // The complete ItemData parsing is handled by the inventory/item modules.
-    Ok(result)
 }
 
 /// Entity flag bits
@@ -520,7 +463,7 @@ pub mod entity_data_id {
 #[derive(Debug, Clone, Default)]
 pub struct EntityDataMap {
     /// Data entries: key is the type ID, value is the data
-    pub entries: HashMap<u32, EntityDataValue>,
+    pub entries: BTreeMap<u32, EntityDataValue>,
     /// Entity flags stored separately for easy access
     pub flags: u128,
     /// Extended flags (for very high flag indices)
@@ -575,34 +518,10 @@ impl EntityDataMap {
             self.flags_extended &= !(1u128 << (bit - 128));
         }
     }
+}
 
-    /// Serialize the entity data map
-    ///
-    /// Wire format:
-    /// [count: VarUInt] - number of entries
-    /// For each entry:
-    ///   [id: VarUInt] - data type ID
-    ///   [format: VarUInt] - EntityDataFormat ordinal
-    ///   [format: u8] - v2168+ only: the same ordinal repeated as a raw byte
-    ///   [value: varies] - based on format
-    ///
-    /// The repeated format byte is new in v2168
-    /// (`BedrockCodecHelper_v2168.writeEntityData` writes
-    /// `VarInts.writeUnsignedInt(buffer, ordinal)` immediately followed by
-    /// `buffer.writeByte(ordinal)`). The matching reader rejects the packet
-    /// outright when the two disagree (`if (oneOf != type) throw`), so omitting
-    /// the byte makes every metadata-bearing packet unparseable to a v2168
-    /// client.
-    pub fn serialize(&self, buf: &mut BytesMut, version: i32) {
-        // Write an entry header, repeating the format byte on v2168+.
-        fn write_entry_header(buf: &mut BytesMut, id: u32, format: EntityDataFormat, version: i32) {
-            buf.write_unsigned_var_int(id);
-            buf.write_unsigned_var_int(format as u32);
-            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
-                buf.put_u8(format as u8);
-            }
-        }
-
+impl Wire for EntityDataMap {
+    fn write(&self, buf: &mut BytesMut, version: i32) -> ProtocolResult<()> {
         // Every group holds the next 64 flags. This map is the whole state of the entity, so an
         // empty group is written too: a flag that was just cleared has to reach the client.
         // Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
@@ -615,60 +534,42 @@ impl EntityDataMap {
             }
         }
 
+        let mut entry = |id: u32, value: &EntityDataValue, buf: &mut BytesMut| {
+            buf.write_unsigned_var_int(id);
+            buf.write_unsigned_var_int(value.format() as u32);
+            if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
+                buf.write_u8(value.format() as u8);
+            }
+            value.write(buf, version)
+        };
         buf.write_unsigned_var_int((self.entries.len() + flag_groups.len()) as u32);
-
-        for (id, value) in flag_groups {
-            write_entry_header(buf, id, EntityDataFormat::Long, version);
-            buf.write_var_long(value);
+        for (id, flags) in flag_groups {
+            entry(id, &EntityDataValue::Long(flags), buf)?;
         }
-
-        // Write other entries
-        for (&id, value) in &self.entries {
-            write_entry_header(buf, id, value.format(), version);
-            value.serialize(buf);
-        }
+        self.entries.iter().try_for_each(|(&id, value)| entry(id, value, buf))
     }
 
-    /// Deserialize an entity data map
-    ///
-    /// See [`EntityDataMap::serialize`] for the v2168 repeated-format byte.
-    pub fn deserialize(buf: &mut Bytes, version: i32) -> Result<Self, ProtocolError> {
-        let count = buf.read_unsigned_var_int()? as usize;
-
+    fn read(buf: &mut Bytes, version: i32) -> ProtocolResult<Self> {
         let mut map = EntityDataMap::new();
-
-        for _ in 0..count.min(256) {
+        for _ in 0..read_len(buf, limits::LIST)? {
             let id = buf.read_unsigned_var_int()?;
             let format_id = buf.read_unsigned_var_int()?;
             if version >= ENTITY_DATA_REPEATED_FORMAT_VERSION {
-                // `BedrockCodecHelper_v2168.readEntityData` throws when the
-                // repeated byte disagrees with the varint ordinal.
                 let repeated = buf.read_u8()? as u32;
                 if repeated != format_id {
                     return Err(ProtocolError::InvalidEnumValue(repeated as i32));
                 }
             }
-            let format = EntityDataFormat::from_u32(format_id)
-                .ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
-
-            let value = EntityDataValue::deserialize(buf, format)?;
-
-            match (id, value) {
-                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => {
-                    map.flags |= flags as u64 as u128;
-                }
-                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => {
-                    map.flags |= (flags as u64 as u128) << 64;
-                }
-                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => {
-                    map.flags_extended |= flags as u64 as u128;
-                }
+            let format = EntityDataFormat::from_u32(format_id).ok_or(ProtocolError::InvalidEnumValue(format_id as i32))?;
+            match (id, EntityDataValue::read(buf, format, version)?) {
+                (entity_data_id::FLAGS, EntityDataValue::Long(flags)) => map.flags |= flags as u64 as u128,
+                (entity_data_id::FLAGS_2, EntityDataValue::Long(flags)) => map.flags |= (flags as u64 as u128) << 64,
+                (entity_data_id::FLAGS_3, EntityDataValue::Long(flags)) => map.flags_extended |= flags as u64 as u128,
                 (id, value) => {
                     map.entries.insert(id, value);
                 }
             }
         }
-
         Ok(map)
     }
 }

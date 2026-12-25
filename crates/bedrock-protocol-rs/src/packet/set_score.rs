@@ -6,9 +6,8 @@
 //! Packet ID: 108
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Action type for score updates
@@ -150,20 +149,6 @@ impl SetScorePacket {
             action: ScoreAction::Remove,
             infos,
         }
-    }
-}
-
-impl BedrockPacket for SetScorePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::SetScore
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

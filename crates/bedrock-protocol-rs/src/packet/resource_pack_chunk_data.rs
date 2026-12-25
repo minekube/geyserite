@@ -3,13 +3,12 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkDataPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ResourcePackChunkDataPacket.java
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
 use super::resource_pack_chunk_request::{read_pack_info, write_pack_info};
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// One server-to-client resource-pack transfer chunk.
@@ -34,20 +33,6 @@ impl Default for ResourcePackChunkDataPacket {
             progress: 0,
             data: Vec::new(),
         }
-    }
-}
-
-impl BedrockPacket for ResourcePackChunkDataPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackChunkData
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

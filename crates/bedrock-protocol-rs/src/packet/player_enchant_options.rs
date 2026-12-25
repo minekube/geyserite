@@ -6,10 +6,9 @@
 //! Sent by the server to provide enchantment options when a player uses an enchanting table.
 
 use bytes::{Bytes, BytesMut, Buf, BufMut};
-use std::any::Any;
 
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 
 /// Single enchantment data
 ///
@@ -209,20 +208,6 @@ impl PlayerEnchantOptionsPacket {
     /// Create with options
     pub fn with_options(options: Vec<EnchantOptionData>) -> Self {
         Self { options }
-    }
-}
-
-impl BedrockPacket for PlayerEnchantOptionsPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerEnchantOptions
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

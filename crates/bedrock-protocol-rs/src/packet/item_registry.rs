@@ -7,9 +7,8 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/v776/serializer/ItemComponentSerializer_v776.java
 
 use bytes::{Buf, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, ItemDefinition, ItemVersion, VersionedPacket};
+use super::{ItemDefinition, ItemVersion, VersionedPacket};
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -25,20 +24,6 @@ impl ItemRegistryPacket {
 
     pub fn with_items(items: Vec<ItemDefinition>) -> Self {
         Self { items }
-    }
-}
-
-impl BedrockPacket for ItemRegistryPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

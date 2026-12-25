@@ -8,9 +8,8 @@
 //! Sent by the client to respond to resource pack requests.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Resource pack response status
@@ -56,20 +55,6 @@ pub struct ResourcePackClientResponsePacket {
     pub response: ResourcePackResponse,
     /// Pack IDs the client is requesting or has downloaded
     pub pack_ids: Vec<String>,
-}
-
-impl BedrockPacket for ResourcePackClientResponsePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackClientResponse
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 /// Wire names v2168 (`ResourcePackClientResponseSerializer_v2168.RESPONSE_STATUS`) writes

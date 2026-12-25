@@ -15,7 +15,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -84,20 +84,6 @@ impl ChangeDimensionPacket {
             respawn,
             loading_screen_id: Some(loading_screen_id),
         }
-    }
-}
-
-impl BedrockPacket for ChangeDimensionPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ChangeDimension
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

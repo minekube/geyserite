@@ -10,10 +10,9 @@
 //! Packet ID: 93
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 use uuid::Uuid;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 // ============================================================================
@@ -620,20 +619,6 @@ impl PlayerSkinPacket {
             old_skin_name: String::new(),
             trusted_skin: false,
         }
-    }
-}
-
-impl BedrockPacket for PlayerSkinPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerSkin
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

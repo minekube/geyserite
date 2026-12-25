@@ -3,12 +3,11 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/MovementPredictionSyncPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/MovementPredictionSyncPacket.java
 
-use std::any::Any;
 use std::collections::HashSet;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{EntityFlag, ProtocolError, VarIntRead, VarIntWrite, Vector3f};
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -28,20 +27,6 @@ pub struct MovementPredictionSyncPacket {
     pub unknown3: f32,
     /// Added in v786.
     pub flying: bool,
-}
-
-impl BedrockPacket for MovementPredictionSyncPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::MovementPredictionSync
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for MovementPredictionSyncPacket {

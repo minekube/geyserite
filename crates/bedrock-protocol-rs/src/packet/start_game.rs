@@ -17,7 +17,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::packet::game_rules_changed::{GameRuleData, GameRuleValue};
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f, Vector3i};
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use uuid::Uuid;
@@ -628,20 +628,6 @@ impl StartGamePacket {
             vanilla_version: "1.21.0".to_string(),
             ..Default::default()
         }
-    }
-}
-
-impl BedrockPacket for StartGamePacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::StartGame
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

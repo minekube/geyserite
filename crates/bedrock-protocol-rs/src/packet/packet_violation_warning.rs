@@ -8,9 +8,8 @@
 //! Sent by the client when it detects a protocol violation.
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Violation type
@@ -68,20 +67,6 @@ pub struct PacketViolationWarningPacket {
     pub packet_id: i32,
     /// Context/description of the violation
     pub context: String,
-}
-
-impl BedrockPacket for PacketViolationWarningPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // Not in our enum yet
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for PacketViolationWarningPacket {

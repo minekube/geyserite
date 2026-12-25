@@ -9,9 +9,8 @@
 //! Packet ID: 325 (since v786)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// The kind of entity-property override being applied.
@@ -57,20 +56,6 @@ pub struct PlayerUpdateEntityOverridesPacket {
 
 impl PlayerUpdateEntityOverridesPacket {
     pub const PACKET_ID: u32 = 325;
-}
-
-impl BedrockPacket for PlayerUpdateEntityOverridesPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for PlayerUpdateEntityOverridesPacket {

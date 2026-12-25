@@ -10,11 +10,8 @@
 //! Packet ID: 124
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{
-    level_event::LEVEL_EVENT_PARTICLE_TYPE, BedrockPacket, BedrockPacketType, VersionedPacket,
-};
+use super::{level_event::LEVEL_EVENT_PARTICLE_TYPE, VersionedPacket};
 use crate::types::{ParticleType, ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 124
@@ -76,20 +73,6 @@ impl LevelEventGenericPacket {
         self.event_type
             .checked_sub(LEVEL_EVENT_PARTICLE_TYPE)
             .and_then(|particle_id| ParticleType::from_id(version, particle_id))
-    }
-}
-
-impl BedrockPacket for LevelEventGenericPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

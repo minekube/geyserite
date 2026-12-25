@@ -16,7 +16,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite, Vector2f, Vector3f};
 
 /// Packet ID: 328
@@ -40,20 +40,6 @@ impl DebugDrawerPacket {
     /// Add a shape to the packet
     pub fn add_shape(&mut self, shape: DebugShape) {
         self.shapes.push(shape);
-    }
-}
-
-impl BedrockPacket for DebugDrawerPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::DebugDrawer
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

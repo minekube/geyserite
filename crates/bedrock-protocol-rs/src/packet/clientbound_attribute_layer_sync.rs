@@ -3,11 +3,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/ClientboundAttributeLayerSyncPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/ClientboundAttributeLayerSyncPacket.java
 
-use std::any::Any;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use super::{BedrockPacket, BedrockPacketType, CameraEase, VersionedPacket};
+use super::{CameraEase, VersionedPacket};
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -147,20 +146,6 @@ pub enum ColorAttributeOperation {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ClientboundAttributeLayerSyncPacket {
     pub data: Option<AttributeLayerSyncPayload>,
-}
-
-impl BedrockPacket for ClientboundAttributeLayerSyncPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ClientboundAttributeLayerSync
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ClientboundAttributeLayerSyncPacket {

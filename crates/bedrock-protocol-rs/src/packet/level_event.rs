@@ -8,9 +8,8 @@
 //! Packet ID: 25
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ParticleType, ProtocolError, VarIntRead, VarIntWrite};
 
@@ -36,20 +35,6 @@ pub struct LevelEventPacket {
 
     /// Event-specific data value
     pub data: i32,
-}
-
-impl BedrockPacket for LevelEventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::LevelEvent
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for LevelEventPacket {

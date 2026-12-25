@@ -6,9 +6,8 @@
 //! Packet ID: 58
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Level chunk packet - sends chunk data to the client
@@ -90,20 +89,6 @@ impl LevelChunkPacket {
             cache_blobs,
             data,
         }
-    }
-}
-
-impl BedrockPacket for LevelChunkPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
     }
 }
 

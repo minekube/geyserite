@@ -13,7 +13,7 @@
 use bytes::{Bytes, BytesMut};
 
 use crate::packet::inventory_transaction::BlockPosition;
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::nbt::{read_network_nbt_compound_raw, write_network_nbt_compound_raw};
 use crate::types::ProtocolError;
 
@@ -48,20 +48,6 @@ impl BlockEntityDataPacket {
             block_position: position,
             data,
         }
-    }
-}
-
-impl BedrockPacket for BlockEntityDataPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::BlockEntityData
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

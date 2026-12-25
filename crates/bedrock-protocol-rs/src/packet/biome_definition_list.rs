@@ -25,7 +25,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Packet ID: 122
@@ -93,20 +93,6 @@ impl BiomeDefinitionListPacket {
             biomes_data: Vec::new(),
             biomes: Some(biomes),
         }
-    }
-}
-
-impl BedrockPacket for BiomeDefinitionListPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::BiomeDefinitionList
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

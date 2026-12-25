@@ -8,9 +8,8 @@
 //! Packet ID: 36
 
 use bytes::{Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::packet::network_chunk_publisher_update::BlockPos;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -71,6 +70,8 @@ pub enum PlayerActionType {
     ReceivedServerData = 36,
     /// @since v748
     StartUsingItem = 37,
+    SwapOffhand = 38,
+    Count = 39,
 }
 
 impl TryFrom<i32> for PlayerActionType {
@@ -116,6 +117,8 @@ impl TryFrom<i32> for PlayerActionType {
             35 => Ok(Self::StopFlying),
             36 => Ok(Self::ReceivedServerData),
             37 => Ok(Self::StartUsingItem),
+            38 => Ok(Self::SwapOffhand),
+            39 => Ok(Self::Count),
             _ => Err(ProtocolError::InvalidEnumValue(value)),
         }
     }
@@ -147,20 +150,6 @@ pub struct PlayerActionPacket {
 
     /// Face of the block (0-5 for down, up, north, south, west, east)
     pub face: i32,
-}
-
-impl BedrockPacket for PlayerActionPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerAction
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for PlayerActionPacket {

@@ -98,6 +98,7 @@ impl TextFormatType {
 #[serializer_override(since = 898, module = "text_v898")]
 pub struct TextPacket {
     /// The type of text message (serialized as u8, the default for enums)
+    #[wire(U8)]
     pub text_type: TextType,
 
     /// Whether the message needs translation
@@ -172,6 +173,8 @@ impl TextPacket {
         }
     }
 }
+
+crate::wire::wire_id!(TextType: u8);
 
 #[cfg(test)]
 mod tests {

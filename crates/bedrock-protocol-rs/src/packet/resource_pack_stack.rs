@@ -14,9 +14,8 @@
 //! Sent by the server to specify the resource pack stack order.
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Information about a resource pack in the stack
@@ -90,20 +89,6 @@ pub struct ResourcePackStackPacket {
     pub experiments_previously_toggled: bool,
     /// Whether this world has editor packs (v671+)
     pub has_editor_packs: bool,
-}
-
-impl BedrockPacket for ResourcePackStackPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::ResourcePackStack
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for ResourcePackStackPacket {

@@ -8,10 +8,9 @@
 //! Packet ID: 123 (varies by version, but current is 123)
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use std::any::Any;
 use std::sync::OnceLock;
 
-use super::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use super::VersionedPacket;
 use crate::types::Vector3f;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
@@ -54,22 +53,6 @@ pub struct LevelSoundEventPacket {
 
     /// Optional fire origin appended by v975+.
     pub fire_at_position: Option<Vector3f>,
-}
-
-impl BedrockPacket for LevelSoundEventPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        // Note: The actual packet type is LevelSoundEvent but we use a generic mapping
-        // since there are multiple level sound event packet IDs
-        BedrockPacketType::Unknown
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 impl VersionedPacket for LevelSoundEventPacket {

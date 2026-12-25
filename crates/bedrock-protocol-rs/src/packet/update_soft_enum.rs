@@ -18,7 +18,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use indexmap::IndexMap;
 use std::collections::HashSet;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Soft enum update type
@@ -202,20 +202,6 @@ impl UpdateSoftEnumPacket {
     /// Create a REPLACE update for the given soft enum
     pub fn replace(soft_enum: CommandEnumData) -> Self {
         Self::new(soft_enum, SoftEnumUpdateType::Replace)
-    }
-}
-
-impl BedrockPacket for UpdateSoftEnumPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::Unknown // UPDATE_SOFT_ENUM not in enum yet
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 

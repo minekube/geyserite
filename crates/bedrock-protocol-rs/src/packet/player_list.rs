@@ -10,7 +10,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use uuid::Uuid;
 
-use crate::packet::{BedrockPacket, BedrockPacketType, VersionedPacket};
+use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 
 /// Player list action type
@@ -193,20 +193,6 @@ impl PlayerListPacket {
         Self {
             action: PlayerListAction::Remove(uuids),
         }
-    }
-}
-
-impl BedrockPacket for PlayerListPacket {
-    fn packet_type(&self) -> BedrockPacketType {
-        BedrockPacketType::PlayerList
-    }
-
-    fn as_any(&self) -> &dyn std::any::Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
-        self
     }
 }
 
