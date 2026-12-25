@@ -860,9 +860,9 @@ impl GeyserSession {
 
         let locale = self.locale();
         crate::text::GeyserLocale::load(&locale);
-        if tokio::runtime::Handle::try_current().is_ok() {
+        if let Some(geyser) = crate::geyser::Geyser::try_instance() {
             tokio::spawn(async move {
-                if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
+                if let Err(error) = crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await {
                     tracing::warn!(%error, "Unable to load the translations for {locale}");
                 }
             });
@@ -2814,6 +2814,7 @@ impl GeyserSession {
         // spectating entities on Bedrock").
         crate::entity::spectate::EntitySpectateHelper::tick(self);
 
+        self.world_cache().tick(self.ticks());
         self.tick_arm_animation();
 
         // Tick bundle cache
