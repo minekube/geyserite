@@ -474,18 +474,28 @@ fn secrets_in_arguments_are_not_logged() {
         ("java.address", "hidden.example.org"),
         ("motd.primary-motd", "shown"),
     ]));
-    // A log line that another test reaches first, without a subscriber, stays off until the next
-    // subscriber is made: reach them all before making ours
-    loader.load().unwrap();
-    let log = files.write("log", "");
-    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
-    let config = tracing::subscriber::with_default(subscriber, || loader.load().unwrap());
+    let shown = ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"];
+    let file = files.write("log", "");
+    let read_log = || fs::read_to_string(&file).unwrap();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&file).unwrap())).finish();
+    let config = tracing::subscriber::with_default(subscriber, || {
+        let mut config = loader.load().unwrap();
+        // Another test that is the first one to reach a log line turns it off, as it has no subscriber
+        for _ in 0..100 {
+            if shown.iter().all(|line| read_log().contains(line)) {
+                break;
+            }
+            tracing::callsite::rebuild_interest_cache();
+            config = loader.load().unwrap();
+        }
+        config
+    });
     let signaling = &config.bedrock.signaling;
     assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
 
-    let log = fs::read_to_string(log).unwrap();
+    let log = read_log();
     assert!(!log.contains("hidden"), "{log}");
-    for shown in ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"] {
-        assert!(log.contains(shown), "{shown} is missing in:\n{log}");
+    for line in shown {
+        assert!(log.contains(line), "{line} is missing in:\n{log}");
     }
 }

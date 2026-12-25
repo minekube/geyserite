@@ -155,10 +155,10 @@ mod tests {
         printing.finish(Duration::from_secs(10));
         let printed: Vec<_> = printed.try_iter().collect();
         assert_eq!(printed.last().unwrap(), "last");
-        let missing = printed.iter().position(|line| line.contains("lines are missing here")).unwrap();
-        // At most the first line was taken before the others came
-        assert!(missing <= 1, "{missing}");
-        let gone = 1001 - (printed.len() - 1);
-        assert_eq!(printed[missing], format!("({gone} lines are missing here, as nobody read them in time)"));
+        // Each one says how many went since the one before it
+        let notes: Vec<usize> =
+            printed.iter().filter_map(|line| line.strip_prefix('(')?.split_once(" lines are missing here")?.0.parse().ok()).collect();
+        assert!(!notes.is_empty());
+        assert_eq!(notes.iter().sum::<usize>() + printed.len() - notes.len(), 1001, "{notes:?}");
     }
 }
