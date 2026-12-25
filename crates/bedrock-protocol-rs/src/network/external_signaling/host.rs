@@ -472,16 +472,16 @@ mod tests {
         assert!(answered(&request, SOON).await, "a repeated packet belongs to the same connection");
         assert_eq!(arrivals.host.take_events(MAX_EVENTS).len(), 1);
 
-        // Neither the token from elsewhere nor another one from here gets a second connection
+        // The token from elsewhere belongs to the connection it opened, another one from here is refused
         let elsewhere = Dialer::new("127.0.0.1:0").await;
         elsewhere.socket.send_to(&request, ("127.0.0.1", port)).await.unwrap();
         let second = key.credentials(&arrivals.host, "droppedClient", login, 30_000);
         assert!(!answered(&check(&format!("{}:droppedClient", second.ufrag), &second.password), quiet).await);
+        eventually("the attempt is counted", || arrivals.host.admitted().replayed > 0).await;
         let admission = json!({
-            "sessions": 1, "claims": 1, "invalid": 4, "replayRejected": 2, "capacityRejected": 0, "accepted": 1,
+            "sessions": 1, "claims": 1, "invalid": 4, "replayRejected": 1, "capacityRejected": 0, "accepted": 1,
         });
-        let expected = json!({ "admission": admission, "droppedEvents": 0 });
-        eventually("every attempt is counted", || arrivals.host.stats() == expected).await;
+        assert_eq!(arrivals.host.stats(), json!({ "admission": admission, "droppedEvents": 0 }));
     }
 
     #[tokio::test]
