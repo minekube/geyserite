@@ -15,7 +15,7 @@ use crate::session::cache::{chat_style, ChatDecoration, ChatDecorationParameter}
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::component;
-use crate::util::nbt_map::NbtMapExt;
+use crate::util::nbt_map::{Compound, NbtMapExt};
 
 /// Minecraft color code escape character (section sign)
 pub const COLOR_ESCAPE: char = '\u{00A7}';
@@ -55,7 +55,6 @@ pub fn convert_nbt_tag_raw(tag: &nbtx::Value, locale: &str) -> String {
 ///
 /// Ported from: `MessageTranslator.componentFromNbtTag(Object, Style)`
 fn component_from_nbt(tag: &nbtx::Value, style: &Map<String, Value>) -> Value {
-    const STYLE_KEYS: [&str; 6] = ["color", "bold", "italic", "underlined", "strikethrough", "obfuscated"];
     let list = |list: &[nbtx::Value], style: &Map<String, Value>| -> Vec<Value> {
         list.iter().map(|tag| component_from_nbt(tag, style)).collect()
     };
@@ -66,10 +65,7 @@ fn component_from_nbt(tag: &nbtx::Value, style: &Map<String, Value>) -> Value {
         _ => &Default::default(),
     };
 
-    let mut component: Map<_, _> = STYLE_KEYS
-        .iter()
-        .filter_map(|key| Some((key.to_string(), MessageTranslator::nbt_to_json(map.get(*key)?)?)))
-        .collect();
+    let mut component = style_from_nbt(map);
     let mut inherited = style.clone();
     inherited.extend(component.clone());
 
@@ -103,6 +99,27 @@ fn component_from_nbt(tag: &nbtx::Value, style: &Map<String, Value>) -> Value {
         component.insert("extra".into(), vec![component_from_nbt(extra, &inherited)].into());
     }
     component.into()
+}
+
+/// The style of a component. It is copied to everything in the component, so only what Java
+/// understands gets into it.
+///
+/// Ported from: `MessageTranslator.getStyleFromNbtMap(NbtMap)`
+fn style_from_nbt(map: &Compound) -> Map<String, Value> {
+    let mut style = Map::new();
+    if let Some(name) = map.string_or_none("color") {
+        if let Some((r, g, b)) = parse_hex_color(name) {
+            style.insert("color".into(), format!("#{r:02x}{g:02x}{b:02x}").into());
+        } else if is_named_color(name) {
+            style.insert("color".into(), name.into());
+        }
+    }
+    for key in ["bold", "italic", "underlined", "strikethrough", "obfuscated"] {
+        if let Some(nbtx::Value::Byte(value)) = map.get(key) {
+            style.insert(key.into(), (*value != 0).into());
+        }
+    }
+    style
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -291,8 +308,11 @@ pub fn convert_message_lenient(message: &str, locale: &str) -> String {
     }
     // Gson also reads a single word without quotes as a text
     let is_word = !message.contains(|c: char| c.is_whitespace() || "/\\;#=[]{}:,'\"".contains(c));
-    let component = if is_word { message.into() } else { component::from_legacy(message) };
-    let converted = component::to_bedrock(&component, locale, true);
+    let converted = if is_word {
+        component::to_bedrock(&message.into(), locale, true)
+    } else {
+        component::legacy_to_bedrock(message, true)
+    };
     // An empty message loses its reset
     if message.starts_with(RESET) && !converted.starts_with(RESET) {
         return format!("{RESET}{converted}");
@@ -306,7 +326,10 @@ pub fn convert_message_lenient(message: &str, locale: &str) -> String {
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
     let component = if is_object { serde_json::from_str(message).ok() } else { None };
-    component::to_plain_text(&component.unwrap_or_else(|| component::from_legacy(message)), locale)
+    match component {
+        Some(component) => component::to_plain_text(&component, locale),
+        None => component::legacy_to_plain_text(message),
+    }
 }
 
 /// Whether a component is equal to `Component.empty()`: a text without content, style and children
