@@ -31,7 +31,7 @@ impl PacketTranslator<ClientboundSetEntityMotionPacket> for JavaSetEntityMotionT
         }
         session.send_packet(&SetEntityMotionPacket {
             runtime_entity_id: entity.geyser_id(),
-            motion: entity.base().motion().into(),
+            motion: cx.class().motion(cx).into(),
             tick: 0,
         });
     }

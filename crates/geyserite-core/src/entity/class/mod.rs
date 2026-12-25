@@ -104,6 +104,8 @@ entity_methods! {
     fn set_pitch(cx, pitch: f32) { cx.base().set_pitch(pitch) }
     fn set_head_yaw(cx, head_yaw: f32) { cx.base().set_head_yaw(head_yaw) }
     fn set_motion(cx, motion: Vec3f) { cx.base().set_motion(motion) }
+    /// The motion that Bedrock should know
+    fn motion(cx) -> Vec3f { cx.base().motion() }
     /// Pitch, yaw and head yaw
     fn bedrock_rotation(cx) -> Vec3f { cx.base().bedrock_rotation() }
     fn should_lerp(_cx) -> bool { false }

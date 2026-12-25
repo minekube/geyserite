@@ -51,7 +51,7 @@ pub fn initialize_metadata(cx: Cx) {
 pub fn spawn(cx: Cx) {
     let base = cx.base();
     let position = base::spawn_position(cx.session, cx.entity.bedrock_position());
-    let motion = base.motion();
+    let motion = cx.class().motion(cx);
     let (int_properties, float_properties) = base.drain_registered_entity_properties();
     let geyser_id = base.geyser_id();
     let mut packet = AddEntityPacket {
