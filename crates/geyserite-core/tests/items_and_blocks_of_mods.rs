@@ -6,7 +6,6 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 
 use geyserite_api::block::custom::nonvanilla::JavaBoundingBox;
-use geyserite_api::block::custom::CustomBlockData;
 use geyserite_api::item::custom::v2::add_component;
 use geyserite_api::item::custom::v2::component::geyser::{block_placer, GeyserBlockPlacer};
 use geyserite_api::{
