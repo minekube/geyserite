@@ -1,0 +1,25 @@
+//! Entities that are not alive and don't fly
+
+mod area_effect_cloud;
+mod display;
+mod ender_crystal;
+mod evoker_fangs;
+mod interaction;
+mod item_frame;
+mod name_tag;
+mod painting;
+mod simple;
+mod tnt;
+
+pub use area_effect_cloud::AreaEffectCloudEntity;
+pub use display::{DisplayBaseEntity, TextDisplayEntity};
+pub use ender_crystal::EnderCrystalEntity;
+pub use evoker_fangs::EvokerFangsEntity;
+pub use interaction::InteractionEntity;
+pub use item_frame::{item_frame_at, ItemFrameEntity};
+pub use name_tag::armor_stand_definition;
+pub use painting::{HangingEntity, PaintingEntity};
+pub use simple::{
+    EnderEyeEntity, ExpOrbEntity, FallingBlockEntity, LeashKnotEntity, LightningEntity, OminousItemSpawnerEntity,
+};
+pub use tnt::TntEntity;
