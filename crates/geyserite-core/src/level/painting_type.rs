@@ -1,307 +1,94 @@
-//! Painting type enumeration
+//! The paintings Bedrock has
 //!
 //! Ported from: org/geysermc/geyser/level/PaintingType.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/PaintingType.java
-//!
-//! Defines all painting variants with their Bedrock names and dimensions.
 
-/// Painting types with their Bedrock names and dimensions
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PaintingType {
-    Kebab,
-    Aztec,
-    Alban,
-    Aztec2,
-    Bomb,
-    Plant,
-    Wasteland,
-    Wanderer,
-    Graham,
-    Pool,
-    Courbet,
-    Sunset,
-    Sea,
-    Creebet,
-    Match,
-    Bust,
-    Stage,
-    Void,
-    SkullAndRoses,
-    Wither,
-    Fighters,
-    Skeleton,
-    DonkeyKong,
-    Pointer,
-    Pigscene,
-    BurningSkull,
-    Earth,
-    Wind,
-    Water,
-    Fire,
-    Meditative,
-    PrairieRide,
-    Baroque,
-    Humble,
-    Unpacked,
-    Backyard,
-    Bouquet,
-    Cavebird,
-    Changing,
-    Cotan,
-    Endboss,
-    Fern,
-    Finding,
-    Lowmist,
-    Orb,
-    Owlemons,
-    Passage,
-    Pond,
-    Sunflowers,
-    Tides,
-    Dennis,
+macro_rules! painting_types {
+    ($($variant:ident = ($java:literal, $bedrock:literal, $width:literal, $height:literal),)*) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum PaintingType {
+            $($variant,)*
+        }
+
+        impl PaintingType {
+            /// The painting that Java calls like this. For all others it's the kebab.
+            ///
+            /// Ported from: `PaintingType.getByName`
+            pub fn by_key(key: &str) -> Self {
+                match key.strip_prefix("minecraft:") {
+                    $(Some($java) => Self::$variant,)*
+                    _ => Self::Kebab,
+                }
+            }
+
+            pub fn bedrock_name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $bedrock,)*
+                }
+            }
+
+            /// Width and height in blocks
+            pub fn size(self) -> (i32, i32) {
+                match self {
+                    $(Self::$variant => ($width, $height),)*
+                }
+            }
+        }
+    };
 }
 
-impl PaintingType {
-    /// Get the Bedrock name for this painting
-    pub fn bedrock_name(&self) -> &'static str {
-        match self {
-            PaintingType::Kebab => "Kebab",
-            PaintingType::Aztec => "Aztec",
-            PaintingType::Alban => "Alban",
-            PaintingType::Aztec2 => "Aztec2",
-            PaintingType::Bomb => "Bomb",
-            PaintingType::Plant => "Plant",
-            PaintingType::Wasteland => "Wasteland",
-            PaintingType::Wanderer => "Wanderer",
-            PaintingType::Graham => "Graham",
-            PaintingType::Pool => "Pool",
-            PaintingType::Courbet => "Courbet",
-            PaintingType::Sunset => "Sunset",
-            PaintingType::Sea => "Sea",
-            PaintingType::Creebet => "Creebet",
-            PaintingType::Match => "Match",
-            PaintingType::Bust => "Bust",
-            PaintingType::Stage => "Stage",
-            PaintingType::Void => "Void",
-            PaintingType::SkullAndRoses => "SkullAndRoses",
-            PaintingType::Wither => "Wither",
-            PaintingType::Fighters => "Fighters",
-            PaintingType::Skeleton => "Skeleton",
-            PaintingType::DonkeyKong => "DonkeyKong",
-            PaintingType::Pointer => "Pointer",
-            PaintingType::Pigscene => "Pigscene",
-            PaintingType::BurningSkull => "BurningSkull",
-            PaintingType::Earth => "Earth",
-            PaintingType::Wind => "Wind",
-            PaintingType::Water => "Water",
-            PaintingType::Fire => "Fire",
-            PaintingType::Meditative => "meditative",
-            PaintingType::PrairieRide => "prairie_ride",
-            PaintingType::Baroque => "baroque",
-            PaintingType::Humble => "humble",
-            PaintingType::Unpacked => "unpacked",
-            PaintingType::Backyard => "backyard",
-            PaintingType::Bouquet => "bouquet",
-            PaintingType::Cavebird => "cavebird",
-            PaintingType::Changing => "changing",
-            PaintingType::Cotan => "cotan",
-            PaintingType::Endboss => "endboss",
-            PaintingType::Fern => "fern",
-            PaintingType::Finding => "finding",
-            PaintingType::Lowmist => "lowmist",
-            PaintingType::Orb => "orb",
-            PaintingType::Owlemons => "owlemons",
-            PaintingType::Passage => "passage",
-            PaintingType::Pond => "pond",
-            PaintingType::Sunflowers => "sunflowers",
-            PaintingType::Tides => "tides",
-            PaintingType::Dennis => "dennis",
-        }
-    }
-
-    /// Get the width in blocks
-    pub fn width(&self) -> u8 {
-        match self {
-            PaintingType::Kebab
-            | PaintingType::Aztec
-            | PaintingType::Alban
-            | PaintingType::Aztec2
-            | PaintingType::Bomb
-            | PaintingType::Plant
-            | PaintingType::Wasteland
-            | PaintingType::Wanderer
-            | PaintingType::Graham
-            | PaintingType::Meditative => 1,
-
-            PaintingType::Pool
-            | PaintingType::Courbet
-            | PaintingType::Sunset
-            | PaintingType::Sea
-            | PaintingType::Creebet
-            | PaintingType::Match
-            | PaintingType::Bust
-            | PaintingType::Stage
-            | PaintingType::Void
-            | PaintingType::SkullAndRoses
-            | PaintingType::Wither
-            | PaintingType::Earth
-            | PaintingType::Wind
-            | PaintingType::Water
-            | PaintingType::Fire
-            | PaintingType::PrairieRide
-            | PaintingType::Baroque
-            | PaintingType::Humble => 2,
-
-            PaintingType::Backyard
-            | PaintingType::Bouquet
-            | PaintingType::Cavebird
-            | PaintingType::Cotan
-            | PaintingType::Endboss
-            | PaintingType::Fern
-            | PaintingType::Owlemons
-            | PaintingType::Pond
-            | PaintingType::Sunflowers
-            | PaintingType::Tides
-            | PaintingType::Dennis => 3,
-
-            PaintingType::Fighters
-            | PaintingType::Skeleton
-            | PaintingType::DonkeyKong
-            | PaintingType::Pointer
-            | PaintingType::Pigscene
-            | PaintingType::BurningSkull
-            | PaintingType::Unpacked
-            | PaintingType::Changing
-            | PaintingType::Finding
-            | PaintingType::Lowmist
-            | PaintingType::Orb
-            | PaintingType::Passage => 4,
-        }
-    }
-
-    /// Get the height in blocks
-    pub fn height(&self) -> u8 {
-        match self {
-            PaintingType::Kebab
-            | PaintingType::Aztec
-            | PaintingType::Alban
-            | PaintingType::Aztec2
-            | PaintingType::Bomb
-            | PaintingType::Plant
-            | PaintingType::Wasteland
-            | PaintingType::Pool
-            | PaintingType::Courbet
-            | PaintingType::Sunset
-            | PaintingType::Sea
-            | PaintingType::Creebet
-            | PaintingType::Meditative => 1,
-
-            PaintingType::Wanderer
-            | PaintingType::Graham
-            | PaintingType::Match
-            | PaintingType::Bust
-            | PaintingType::Stage
-            | PaintingType::Void
-            | PaintingType::SkullAndRoses
-            | PaintingType::Wither
-            | PaintingType::Fighters
-            | PaintingType::Earth
-            | PaintingType::Wind
-            | PaintingType::Water
-            | PaintingType::Fire
-            | PaintingType::PrairieRide
-            | PaintingType::Baroque
-            | PaintingType::Humble
-            | PaintingType::Changing
-            | PaintingType::Finding
-            | PaintingType::Lowmist
-            | PaintingType::Passage => 2,
-
-            PaintingType::Skeleton
-            | PaintingType::DonkeyKong
-            | PaintingType::Bouquet
-            | PaintingType::Cavebird
-            | PaintingType::Cotan
-            | PaintingType::Endboss
-            | PaintingType::Fern
-            | PaintingType::Owlemons
-            | PaintingType::Sunflowers
-            | PaintingType::Tides
-            | PaintingType::Dennis => 3,
-
-            PaintingType::Pointer
-            | PaintingType::Pigscene
-            | PaintingType::BurningSkull
-            | PaintingType::Unpacked
-            | PaintingType::Backyard
-            | PaintingType::Orb
-            | PaintingType::Pond => 4,
-        }
-    }
-
-    /// Get painting by Java identifier path (e.g., "kebab")
-    pub fn by_name(name: &str) -> Self {
-        match name.to_lowercase().as_str() {
-            "kebab" => PaintingType::Kebab,
-            "aztec" => PaintingType::Aztec,
-            "alban" => PaintingType::Alban,
-            "aztec2" => PaintingType::Aztec2,
-            "bomb" => PaintingType::Bomb,
-            "plant" => PaintingType::Plant,
-            "wasteland" => PaintingType::Wasteland,
-            "wanderer" => PaintingType::Wanderer,
-            "graham" => PaintingType::Graham,
-            "pool" => PaintingType::Pool,
-            "courbet" => PaintingType::Courbet,
-            "sunset" => PaintingType::Sunset,
-            "sea" => PaintingType::Sea,
-            "creebet" => PaintingType::Creebet,
-            "match" => PaintingType::Match,
-            "bust" => PaintingType::Bust,
-            "stage" => PaintingType::Stage,
-            "void" => PaintingType::Void,
-            "skull_and_roses" => PaintingType::SkullAndRoses,
-            "wither" => PaintingType::Wither,
-            "fighters" => PaintingType::Fighters,
-            "skeleton" => PaintingType::Skeleton,
-            "donkey_kong" => PaintingType::DonkeyKong,
-            "pointer" => PaintingType::Pointer,
-            "pigscene" => PaintingType::Pigscene,
-            "burning_skull" => PaintingType::BurningSkull,
-            "earth" => PaintingType::Earth,
-            "wind" => PaintingType::Wind,
-            "water" => PaintingType::Water,
-            "fire" => PaintingType::Fire,
-            "meditative" => PaintingType::Meditative,
-            "prairie_ride" => PaintingType::PrairieRide,
-            "baroque" => PaintingType::Baroque,
-            "humble" => PaintingType::Humble,
-            "unpacked" => PaintingType::Unpacked,
-            "backyard" => PaintingType::Backyard,
-            "bouquet" => PaintingType::Bouquet,
-            "cavebird" => PaintingType::Cavebird,
-            "changing" => PaintingType::Changing,
-            "cotan" => PaintingType::Cotan,
-            "endboss" => PaintingType::Endboss,
-            "fern" => PaintingType::Fern,
-            "finding" => PaintingType::Finding,
-            "lowmist" => PaintingType::Lowmist,
-            "orb" => PaintingType::Orb,
-            "owlemons" => PaintingType::Owlemons,
-            "passage" => PaintingType::Passage,
-            "pond" => PaintingType::Pond,
-            "sunflowers" => PaintingType::Sunflowers,
-            "tides" => PaintingType::Tides,
-            "dennis" => PaintingType::Dennis,
-            _ => PaintingType::Kebab, // Default fallback
-        }
-    }
-}
-
-impl Default for PaintingType {
-    fn default() -> Self {
-        PaintingType::Kebab
-    }
+// Java's name, Bedrock's name, width and height
+painting_types! {
+    Kebab = ("kebab", "Kebab", 1, 1),
+    Aztec = ("aztec", "Aztec", 1, 1),
+    Alban = ("alban", "Alban", 1, 1),
+    Aztec2 = ("aztec2", "Aztec2", 1, 1),
+    Bomb = ("bomb", "Bomb", 1, 1),
+    Plant = ("plant", "Plant", 1, 1),
+    Wasteland = ("wasteland", "Wasteland", 1, 1),
+    Wanderer = ("wanderer", "Wanderer", 1, 2),
+    Graham = ("graham", "Graham", 1, 2),
+    Pool = ("pool", "Pool", 2, 1),
+    Courbet = ("courbet", "Courbet", 2, 1),
+    Sunset = ("sunset", "Sunset", 2, 1),
+    Sea = ("sea", "Sea", 2, 1),
+    Creebet = ("creebet", "Creebet", 2, 1),
+    Match = ("match", "Match", 2, 2),
+    Bust = ("bust", "Bust", 2, 2),
+    Stage = ("stage", "Stage", 2, 2),
+    Void = ("void", "Void", 2, 2),
+    SkullAndRoses = ("skull_and_roses", "SkullAndRoses", 2, 2),
+    Wither = ("wither", "Wither", 2, 2),
+    Fighters = ("fighters", "Fighters", 4, 2),
+    Skeleton = ("skeleton", "Skeleton", 4, 3),
+    DonkeyKong = ("donkey_kong", "DonkeyKong", 4, 3),
+    Pointer = ("pointer", "Pointer", 4, 4),
+    Pigscene = ("pigscene", "Pigscene", 4, 4),
+    BurningSkull = ("burning_skull", "BurningSkull", 4, 4),
+    Earth = ("earth", "Earth", 2, 2),
+    Wind = ("wind", "Wind", 2, 2),
+    Water = ("water", "Water", 2, 2),
+    Fire = ("fire", "Fire", 2, 2),
+    Meditative = ("meditative", "meditative", 1, 1),
+    PrairieRide = ("prairie_ride", "prairie_ride", 1, 2),
+    Baroque = ("baroque", "baroque", 2, 2),
+    Humble = ("humble", "humble", 2, 2),
+    Unpacked = ("unpacked", "unpacked", 4, 4),
+    Backyard = ("backyard", "backyard", 3, 4),
+    Bouquet = ("bouquet", "bouquet", 3, 3),
+    Cavebird = ("cavebird", "cavebird", 3, 3),
+    Changing = ("changing", "changing", 4, 2),
+    Cotan = ("cotan", "cotan", 3, 3),
+    Endboss = ("endboss", "endboss", 3, 3),
+    Fern = ("fern", "fern", 3, 3),
+    Finding = ("finding", "finding", 4, 2),
+    Lowmist = ("lowmist", "lowmist", 4, 2),
+    Orb = ("orb", "orb", 4, 4),
+    Owlemons = ("owlemons", "owlemons", 3, 3),
+    Passage = ("passage", "passage", 4, 2),
+    Pond = ("pond", "pond", 3, 4),
+    Sunflowers = ("sunflowers", "sunflowers", 3, 3),
+    Tides = ("tides", "tides", 3, 3),
+    Dennis = ("dennis", "dennis", 3, 3),
 }
 
 #[cfg(test)]
@@ -309,25 +96,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_dimensions() {
-        assert_eq!(PaintingType::Kebab.width(), 1);
-        assert_eq!(PaintingType::Kebab.height(), 1);
-        assert_eq!(PaintingType::Fighters.width(), 4);
-        assert_eq!(PaintingType::Fighters.height(), 2);
-        assert_eq!(PaintingType::BurningSkull.width(), 4);
-        assert_eq!(PaintingType::BurningSkull.height(), 4);
-    }
-
-    #[test]
-    fn test_bedrock_name() {
-        assert_eq!(PaintingType::SkullAndRoses.bedrock_name(), "SkullAndRoses");
-        assert_eq!(PaintingType::DonkeyKong.bedrock_name(), "DonkeyKong");
-    }
-
-    #[test]
-    fn test_by_name() {
-        assert_eq!(PaintingType::by_name("kebab"), PaintingType::Kebab);
-        assert_eq!(PaintingType::by_name("skull_and_roses"), PaintingType::SkullAndRoses);
-        assert_eq!(PaintingType::by_name("unknown"), PaintingType::Kebab);
+    fn paintings_are_found_by_their_key() {
+        let skull = PaintingType::by_key("minecraft:skull_and_roses");
+        assert_eq!((skull.bedrock_name(), skull.size()), ("SkullAndRoses", (2, 2)));
+        assert_eq!(PaintingType::by_key("minecraft:prairie_ride").size(), (1, 2));
+        assert_eq!(PaintingType::by_key("minecraft:pond").size(), (3, 4));
+        assert_eq!(PaintingType::by_key("minecraft:unknown"), PaintingType::Kebab);
+        assert_eq!(PaintingType::by_key("other:pond"), PaintingType::Kebab);
     }
 }

@@ -177,7 +177,6 @@ fn complete_profile(profile: &ResolvableProfile) -> Option<ResolvableProfile> {
         uuid: Some(profile.name.as_deref().map_or(Uuid::nil(), offline_uuid)),
         name: Some(profile.name.clone().unwrap_or_default()),
         properties: profile.properties.clone(),
-        dynamic: false,
         ..Default::default()
     })
 }
@@ -200,7 +199,6 @@ async fn look_up_profile(profile: ResolvableProfile) -> ResolvableProfile {
             value: textures,
             signature: None,
         }],
-        dynamic: false,
         ..Default::default()
     }
 }
@@ -259,7 +257,6 @@ mod tests {
         ResolvableProfile {
             name: name.map(str::to_string),
             uuid,
-            properties: Vec::new(),
             dynamic: true,
             ..Default::default()
         }

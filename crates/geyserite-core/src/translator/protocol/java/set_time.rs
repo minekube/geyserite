@@ -12,14 +12,15 @@
 //! upstream commit ee8e3d5c0, then extended by a later commit in this port's range: only the
 //! current dimension's *default* clock (`JavaDimension.defaultClock()`, looked up in the
 //! `minecraft:world_clock` registry to get its network/clock ID) is translated - or, if the
-//! dimension declares no default clock at all, the registry's single clock if it only has one
-//! (see `RegistryCache::single_variant_registry_id`). This is a deliberate limitation carried
+//! dimension declares no default clock at all, the registry's single clock if it only has one.
+//! This is a deliberate limitation carried
 //! over from upstream Java itself ("We only translate the dimension's default clock right now
 //! (or, if only one clock exists, we translate that), which will work for vanilla, but probably
 //! less so for custom dimensions") - not an interim/incomplete port on this side.
 
 use geyserite_protocol_java::packets::clientbound::ClientboundSetTimePacket;
 
+use crate::session::cache::registry::JavaRegistries;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -38,17 +39,12 @@ impl PacketTranslator<ClientboundSetTimePacket> for JavaSetTimeTranslator {
         // custom dimensions. Nevertheless, this is the best effort we can do right now, and
         // better than just translating the overworld clock.
         let default_clock = session.dimension_default_clock();
-        let network_id = if let Some(default_clock) = &default_clock {
-            session
-                .registry_cache()
-                .read()
-                .variant_registry_id("minecraft:world_clock", default_clock)
-        } else {
-            session
-                .registry_cache()
-                .read()
-                .single_variant_registry_id("minecraft:world_clock")
+        let registries = session.registry_cache().read();
+        let network_id = match &default_clock {
+            Some(default_clock) => registries.network_id(JavaRegistries::WORLD_CLOCK, default_clock),
+            None => Some(0).filter(|_| registries.registry_size(JavaRegistries::WORLD_CLOCK) == 1),
         };
+        drop(registries);
         let Some(network_id) = network_id else {
             return;
         };
