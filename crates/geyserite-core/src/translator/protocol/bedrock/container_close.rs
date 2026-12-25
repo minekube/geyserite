@@ -55,7 +55,7 @@ impl PacketTranslator<ContainerClosePacket> for BedrockContainerCloseTranslator 
         let Some(holder) = current else {
             // We must wait until current inventory is closed to ensure the form displays and is
             // not immediately closed by the client
-            session.form_cache().resend_all_forms(session);
+            session.form_cache().resend_after_container_close(session);
             return;
         };
         if bedrock_id == holder.bedrock_id() {
