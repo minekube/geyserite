@@ -5,7 +5,12 @@
 //!
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/AdvertisedAddresses.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/signaling/AdvertisedAddresses.java
+//!
+//! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/HostPort.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/signaling/HostPort.java
 
+use std::fmt;
+use std::io;
 use std::net::{IpAddr, SocketAddr};
 
 use tracing::info;
@@ -92,6 +97,57 @@ fn parse_port(value: &str) -> Option<u16> {
     value.parse().ok().filter(|port| digits && *port != 0)
 }
 
+/// A host as written, by name or as an address, with its port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct HostPort {
+    host: String,
+    port: u16,
+}
+
+impl HostPort {
+    /// Reads `host`, `host:port`, `[IPv6]` or `[IPv6]:port`, and nothing else.
+    pub fn parse(value: &str, default_port: u16) -> Option<Self> {
+        let (host, port) = match value.strip_prefix('[') {
+            Some(bracketed) => {
+                let (host, rest) = bracketed.split_once(']')?;
+                let port = if rest.is_empty() { None } else { Some(rest.strip_prefix(':')?) };
+                (host.parse::<std::net::Ipv6Addr>().ok()?.to_string(), port)
+            }
+            None => match value.split_once(':') {
+                Some((host, port)) => (host.to_owned(), Some(port)),
+                None => (value.to_owned(), None),
+            },
+        };
+        let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-');
+        if host.is_empty() || host.len() > 255 || !(value.starts_with('[') || host.bytes().all(allowed)) {
+            return None;
+        }
+        let port = port.map_or(Some(default_port), parse_port)?;
+        Some(Self { host, port })
+    }
+
+    /// Whether this has to be looked up. All numeric is an address, if maybe a broken one.
+    pub fn is_name(&self) -> bool {
+        parse_ip(&self.host).is_none() && !self.host.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    }
+
+    /// Every address the host has.
+    pub async fn look_up(&self) -> io::Result<Vec<SocketAddr>> {
+        let found = tokio::net::lookup_host((self.host.as_str(), self.port)).await?;
+        Ok(found.map(|endpoint| SocketAddr::new(endpoint.ip().to_canonical(), endpoint.port())).collect())
+    }
+}
+
+impl fmt::Display for HostPort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.host.contains(':') {
+            write!(f, "[{}]:{}", self.host, self.port)
+        } else {
+            write!(f, "{}:{}", self.host, self.port)
+        }
+    }
+}
+
 /// Reads the advertised addresses as operators write them and looks host names up once.
 ///
 /// An entry without a port gets port 0, which an answer announces on the port ICE uses.
@@ -127,29 +183,16 @@ pub(super) async fn resolve_advertised(values: &[String]) -> Result<Vec<SocketAd
 }
 
 async fn look_up(value: &str) -> Result<Vec<SocketAddr>, ConnectionError> {
-    let (host, port) = match value.split_once(':') {
-        Some((host, port)) => (host, parse_port(port)),
-        None => (value, Some(0)),
-    };
-    let name = !host.is_empty()
-        && host.len() <= 255
-        && host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
-        // All numeric is a literal gone wrong, not something to look up
-        && !host.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    let Some(port) = port.filter(|_| name) else {
+    let Some(name) = HostPort::parse(value, 0).filter(HostPort::is_name) else {
         return Err(ConnectionError::InvalidAddress(format!(
             "Invalid advertised address {value}, expected an IP or host name, optionally with a port"
         )));
     };
-    let found: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
-        .await
-        .map_err(|error| {
-            ConnectionError::InvalidAddress(format!("Could not resolve advertised address {host}: {error}"))
-        })?
-        .map(|endpoint| SocketAddr::new(endpoint.ip().to_canonical(), endpoint.port()))
-        .collect();
+    let found = name.look_up().await.map_err(|error| {
+        ConnectionError::InvalidAddress(format!("Could not resolve advertised address {}: {error}", name.host))
+    })?;
     let addresses: Vec<String> = found.iter().map(|endpoint| endpoint.ip().to_string()).collect();
-    info!("Advertised address {host} resolves to {}", addresses.join(", "));
+    info!("Advertised address {} resolves to {}", name.host, addresses.join(", "));
     Ok(found)
 }
 

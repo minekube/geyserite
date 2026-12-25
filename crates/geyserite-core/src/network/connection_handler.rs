@@ -15,6 +15,7 @@ use tokio::sync::mpsc;
 
 use super::handler::{PacketHandler, PacketResult};
 use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
+use crate::erosion;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
@@ -103,7 +104,8 @@ async fn handle_packet(
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
     let playing = handler.is_playing();
-    match AssertUnwindSafe(handler.handle_packet_raw(id, data)).catch_unwind().await {
+    let handling = erosion::run_packet(session, PacketResult::Handled, handler.handle_packet_raw(id, data));
+    match AssertUnwindSafe(handling).catch_unwind().await {
         Ok(PacketResult::Handled) => {}
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));

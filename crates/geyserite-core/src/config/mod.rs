@@ -268,13 +268,13 @@ pub struct AdvancedBedrockConfig {
     /// List of allowed HAPROXY protocol source IPs (empty = no whitelist)
     #[serde(rename = "haproxy-protocol-whitelisted-ips", default)]
     pub haproxy_protocol_whitelisted_ips: Vec<String>,
-    /// HTTP proxies in front of built-in signaling. Not supported yet
+    /// HTTP proxies in front of built-in signaling, whose X-Forwarded-For says who signals
     #[serde(rename = "signaling-trusted-proxies")]
     pub signaling_trusted_proxies: Vec<String>,
-    /// UDP relays in front of the NetherNet port. Not supported yet
+    /// UDP relays in front of the NetherNet port, which put a PROXY protocol header on every datagram
     #[serde(rename = "webrtc-proxy-protocol-relays")]
     pub webrtc_proxy_protocol_relays: Vec<String>,
-    /// Whether to believe the player address the signaling proxies send. Not supported yet
+    /// Whether to report the player address the signaling proxies send instead of where the traffic comes from
     #[serde(rename = "prefer-signaling-proxy-address")]
     pub prefer_signaling_proxy_address: bool,
     /// Whether Geyser is behind WaterdogPE, which tells the XUID and address of a player

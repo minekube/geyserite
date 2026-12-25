@@ -64,7 +64,7 @@ pub enum SignalingMode {
 /// Signaling is how Bedrock players find this server to set up a NetherNet connection to it.
 ///
 /// Ported from: org/geysermc/geyser/configuration/GeyserConfig.java (SignalingConfig)
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct SignalingConfig {
     pub mode: SignalingMode,
@@ -73,10 +73,20 @@ pub struct SignalingConfig {
     /// UDP port is used. When empty, this machine's own addresses are sent, plus the address the
     /// player typed in.
     pub advertise_addresses: Vec<String>,
-    /// Asks public STUN servers for this machine's address. Not supported yet, therefore off by
-    /// default, unlike in Java
+    /// Asks STUN servers for this machine's address when `advertise_addresses` is empty
     pub stun_discovery: bool,
     pub builtin: BuiltinSignalingConfig,
+}
+
+impl Default for SignalingConfig {
+    fn default() -> Self {
+        Self {
+            mode: SignalingMode::default(),
+            advertise_addresses: Vec::new(),
+            stun_discovery: true,
+            builtin: BuiltinSignalingConfig::default(),
+        }
+    }
 }
 
 /// Settings for built-in signaling.
@@ -86,11 +96,15 @@ pub struct BuiltinSignalingConfig {
     pub https: SignalingHttpsConfig,
 }
 
-/// Settings for serving built-in signaling over HTTPS. Not supported yet.
+/// Settings for serving built-in signaling over HTTPS, which refuses plain HTTP then.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "kebab-case")]
 pub struct SignalingHttpsConfig {
+    /// A PEM certificate chain, or a PKCS12 file if `private_key` is empty
     pub certificate: String,
+    pub private_key: String,
+    /// Of the PKCS12 file or an encrypted private key, or `file:/path/to/password`
+    pub password: String,
 }
 
 /// Configuration for the Bedrock listener

@@ -18,7 +18,7 @@ pub struct BedrockEmoteTranslator;
 impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
     fn translate(&self, session: &GeyserSession, packet: EmotePacket) {
         let geyser = Geyser::instance();
-        let mut event = ClientEmoteEvent::new(session.geyser_id(), packet.emote_id.clone());
+        let mut event = ClientEmoteEvent::new(session.session_id(), packet.emote_id.clone());
         event.set_cancelled(!session.emotes_enabled());
         geyser.event_bus().fire(&mut event);
         if event.is_cancelled() {

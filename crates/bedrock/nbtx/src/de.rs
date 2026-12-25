@@ -1,13 +1,20 @@
 use std::borrow::Cow;
+use std::io::{self, Read};
 use std::marker::PhantomData;
 
 use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 use paste::paste;
-use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
+use serde::de::{
+    DeserializeSeed, EnumAccess, IntoDeserializer, MapAccess, SeqAccess, VariantAccess, Visitor,
+};
 use serde::{de, Deserialize};
 use varint_rs::VarintReader;
 
 use crate::{EndiannessImpl, FieldType, NbtError, NetworkLittleEndian, Variant};
+
+/// [`crate::Value`] asks for a newtype struct with this name. It gets int and long arrays as an
+/// enum then, because `serde` has no arrays. Everybody else gets them as sequences, like lists.
+pub(crate) const VALUE: &str = "nbtx::Value";
 
 /// Verifies that the deserialized type is equal to the expected type.
 macro_rules! is_ty {
@@ -66,7 +73,7 @@ where
             });
         }
 
-        let de = Deserializer {
+        let mut de = Deserializer {
             input,
             next_ty,
             is_key: false,
@@ -80,12 +87,33 @@ where
             Variant::NetworkEndian => de.input.read_u32_varint()?,
         };
 
-        let mut buf = vec![0; len as usize];
-        de.input.read_exact(&mut buf)?;
-
-        let _name = String::from_utf8(buf)?;
+        String::from_utf8(de.read_bytes(len)?)?;
 
         Ok(de)
+    }
+
+    /// Reads this many bytes. A wrong length doesn't take more memory than there is data.
+    fn read_bytes(&mut self, len: u32) -> Result<Vec<u8>, NbtError> {
+        let mut buf = Vec::new();
+        self.input.by_ref().take(len.into()).read_to_end(&mut buf)?;
+        if buf.len() < len as usize {
+            return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+        }
+        Ok(buf)
+    }
+
+    fn read_len(&mut self) -> Result<i32, NbtError> {
+        Ok(match F::AS_ENUM {
+            Variant::BigEndian => self.input.read_i32::<BigEndian>()?,
+            Variant::LittleEndian => self.input.read_i32::<LittleEndian>()?,
+            Variant::NetworkEndian => self.input.read_i32_varint()?,
+        })
+    }
+
+    fn read_array_len(&mut self) -> Result<u32, NbtError> {
+        let len = self.read_len()?;
+        u32::try_from(len)
+            .map_err(|_| NbtError::Other(Cow::Owned(format!("Negative array length: {len}"))))
     }
 }
 
@@ -376,9 +404,7 @@ where
             Variant::NetworkEndian => self.input.read_u32_varint()?,
         };
 
-        let mut buf = vec![0; len as usize];
-        self.input.read_exact(&mut buf)?;
-
+        let buf = self.read_bytes(len)?;
         let string = String::from_utf8(buf)?;
         visitor.visit_string(string)
     }
@@ -404,16 +430,8 @@ where
     {
         is_ty!(ByteArray, self.next_ty);
 
-        let len = match F::AS_ENUM {
-            Variant::BigEndian => self.input.read_i32::<BigEndian>()? as u32,
-            Variant::LittleEndian => self.input.read_i32::<LittleEndian>()? as u32,
-            Variant::NetworkEndian => self.input.read_i32_varint()? as u32,
-        };
-
-        let mut buf = vec![0; len as usize];
-        self.input.read_exact(&mut buf)?;
-
-        visitor.visit_byte_buf(buf)
+        let len = self.read_array_len()?;
+        visitor.visit_byte_buf(self.read_bytes(len)?)
     }
 
     #[inline]
@@ -453,12 +471,20 @@ where
 
     fn deserialize_newtype_struct<V>(
         self,
-        _name: &'static str,
-        _visitor: V,
+        name: &'static str,
+        visitor: V,
     ) -> Result<V::Value, NbtError>
     where
         V: Visitor<'de>,
     {
+        if name == VALUE {
+            let is_array = matches!(self.next_ty, FieldType::IntArray | FieldType::LongArray);
+            return if is_array && !self.is_key {
+                visitor.visit_enum(ArrayAccess { de: self })
+            } else {
+                self.deserialize_any(visitor)
+            };
+        }
         Err(NbtError::Unsupported(
             "Deserializing newtype structs is not supported",
         ))
@@ -477,14 +503,19 @@ where
     where
         V: Visitor<'de>,
     {
-        let ty = match self.next_ty {
-            FieldType::ByteArray => FieldType::Byte,
-            FieldType::IntArray => FieldType::Int,
-            FieldType::LongArray => FieldType::Long,
-            _ => FieldType::try_from(self.input.read_u8()?)?,
+        // Only lists have the type of their elements in front of the length
+        let (ty, remaining) = match self.next_ty {
+            FieldType::ByteArray => (FieldType::Byte, self.read_array_len()?),
+            FieldType::IntArray => (FieldType::Int, self.read_array_len()?),
+            FieldType::LongArray => (FieldType::Long, self.read_array_len()?),
+            _ => {
+                let ty = FieldType::try_from(self.input.read_u8()?)?;
+                let len = self.read_len()?;
+                (ty, if ty == FieldType::End { 0 } else { len.max(0) as u32 })
+            }
         };
 
-        let de = SeqDeserializer::new(self, ty, len as u32)?;
+        let de = SeqDeserializer::new(self, ty, remaining, len as u32)?;
         visitor.visit_seq(de)
     }
 
@@ -586,18 +617,10 @@ where
     pub fn new(
         de: &'a mut Deserializer<'re, 'de, F, R>,
         ty: FieldType,
+        remaining: u32,
         expected_len: u32,
     ) -> Result<Self, NbtError> {
-        // debug_assert_ne!(ty, FieldType::End, "Cannot serialize sequence of end tags");
-
-        // ty is not read in here because the x_array types don't have a type prefix.
-
         de.next_ty = ty;
-        let remaining = match F::AS_ENUM {
-            Variant::BigEndian => de.input.read_i32::<BigEndian>()? as u32,
-            Variant::LittleEndian => de.input.read_i32::<LittleEndian>()? as u32,
-            Variant::NetworkEndian => de.input.read_i32_varint()? as u32,
-        };
 
         if expected_len != 0 && expected_len != remaining {
             return Err(NbtError::Other(Cow::Owned(format!(
@@ -630,6 +653,65 @@ where
         } else {
             Ok(None)
         }
+    }
+}
+
+/// Tells [`crate::Value`] by the number of the type which array it gets
+struct ArrayAccess<'a, 're, 'de: 'a, F, R>
+where
+    R: ReadBytesExt,
+    F: EndiannessImpl,
+{
+    de: &'a mut Deserializer<'re, 'de, F, R>,
+}
+
+impl<'de, F, R> EnumAccess<'de> for ArrayAccess<'_, '_, 'de, F, R>
+where
+    R: ReadBytesExt,
+    F: EndiannessImpl,
+{
+    type Error = NbtError;
+    type Variant = Self;
+
+    fn variant_seed<V>(self, seed: V) -> Result<(V::Value, Self), NbtError>
+    where
+        V: DeserializeSeed<'de>,
+    {
+        let ty = IntoDeserializer::<NbtError>::into_deserializer(self.de.next_ty as u8);
+        Ok((seed.deserialize(ty)?, self))
+    }
+}
+
+impl<'de, F, R> VariantAccess<'de> for ArrayAccess<'_, '_, 'de, F, R>
+where
+    R: ReadBytesExt,
+    F: EndiannessImpl,
+{
+    type Error = NbtError;
+
+    fn unit_variant(self) -> Result<(), NbtError> {
+        Err(NbtError::Unsupported("An array has content"))
+    }
+
+    fn newtype_variant_seed<T>(self, seed: T) -> Result<T::Value, NbtError>
+    where
+        T: DeserializeSeed<'de>,
+    {
+        seed.deserialize(self.de)
+    }
+
+    fn tuple_variant<V>(self, len: usize, visitor: V) -> Result<V::Value, NbtError>
+    where
+        V: Visitor<'de>,
+    {
+        de::Deserializer::deserialize_tuple(self.de, len, visitor)
+    }
+
+    fn struct_variant<V>(self, _: &'static [&'static str], _: V) -> Result<V::Value, NbtError>
+    where
+        V: Visitor<'de>,
+    {
+        Err(NbtError::Unsupported("An array has no names"))
     }
 }
 

@@ -155,7 +155,7 @@ impl GeyserServer {
                 accepted = accept_raknet(&mut self.listener) => accepted,
                 accepted = accept_nethernet(&mut self.nethernet) => match accepted {
                     // RakNet asked before the handshake already
-                    Ok(connection) if !self.on_connection_request(connection.address()) => {
+                    Ok(connection) if !self.on_connection_request(&connection) => {
                         connection.close().await;
                         continue;
                     }
@@ -184,9 +184,20 @@ impl GeyserServer {
     }
 
     /// Whether a NetherNet client may connect.
-    fn on_connection_request(&self, client: SocketAddr) -> bool {
+    ///
+    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
+    fn on_connection_request(&self, connection: &Connection) -> bool {
         self.connection_attempts.fetch_add(1, Ordering::Relaxed);
-        connection_requests::accept(Geyser::instance(), client, None, None)
+        let Some((signaled, reported)) = connection.nethernet_addresses() else {
+            return false; // Not a NetherNet connection
+        };
+        if signaled.address != reported.address {
+            let address = self.privacy_policy.address(signaled.address);
+            let via = signaled.via.map(|via| format!(" via {}", self.privacy_policy.address(via))).unwrap_or_default();
+            debug!("NetherNet signaling met {address} ({}{via})", signaled.source);
+        }
+        let source = reported.source.to_string();
+        connection_requests::accept(Geyser::instance(), reported.address, reported.via, Some(&source))
     }
 
     /// Shutdown the server

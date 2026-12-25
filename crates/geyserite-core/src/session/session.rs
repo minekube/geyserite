@@ -43,6 +43,7 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
@@ -50,8 +51,8 @@ use crate::network::{DownstreamSession, UpstreamSession};
 use crate::scoreboard::Scoreboard;
 use crate::translator::inventory::InventoryTranslatorRegistry;
 
-/// Counter for generating unique Geyser session IDs
-static GEYSER_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
+/// Counter for generating unique session IDs
+static SESSION_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 /// Reference to an entity - either the session player or a cached entity
 ///
@@ -357,8 +358,8 @@ impl<'a> EntityRef<'a> {
 /// - downstream: DownstreamSession (Java server connection, to be added)
 /// - Various caches for entities, chunks, inventory, etc.
 pub struct GeyserSession {
-    /// Unique ID for this Geyser session (not the player UUID)
-    geyser_id: u64,
+    /// Tells sessions apart. No entity id: the client knows its player by `player_entity().geyser_id()`
+    session_id: u64,
     /// Weak reference to self for use in scheduled tasks
     ///
     /// This is set after the Arc<GeyserSession> is created and allows
@@ -698,6 +699,8 @@ pub struct GeyserSession {
     /// the negotiated Bedrock protocol.
     item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
 
+    erosion: Erosion,
+
     // ==================== Player State ====================
     pub(super) movement: MovementState,
     /// Whether the player is sneaking
@@ -788,7 +791,7 @@ impl GeyserSession {
             .map(|geyser| geyser.config().gameplay)
             .unwrap_or_default();
         Self {
-            geyser_id: GEYSER_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
+            session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
             uuid: RwLock::new(None),
             xuid: RwLock::new(None),
@@ -916,6 +919,7 @@ impl GeyserSession {
                 }
                 mappings
             },
+            erosion: Erosion::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -981,9 +985,21 @@ impl GeyserSession {
             .collect()
     }
 
-    /// Get the Geyser session ID
-    pub fn geyser_id(&self) -> u64 {
-        self.geyser_id
+    /// Waits until a packet of this type is sent to the client. Returns the last one.
+    #[cfg(test)]
+    pub(crate) async fn wait_for_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> P {
+        for _ in 0..200 {
+            if let Some(packet) = self.take_sent::<P>().pop() {
+                return packet;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("nothing was sent");
+    }
+
+    /// Tells sessions apart, not an entity id
+    pub fn session_id(&self) -> u64 {
+        self.session_id
     }
 
     /// Set the weak self reference
@@ -2483,7 +2499,12 @@ impl GeyserSession {
         self.send_java_packet(&packet);
     }
 
-    /// Get access to the chunk cache
+    pub fn erosion(&self) -> &Erosion {
+        &self.erosion
+    }
+
+    /// Get access to the chunk cache, which is empty with [`Erosion`]. To look up blocks use
+    /// [`Self::get_block_at`].
     pub fn chunk_cache(&self) -> &RwLock<ChunkCache> {
         &self.chunk_cache
     }
@@ -2946,7 +2967,8 @@ impl GeyserSession {
     /// Ported from: `GeyserSession.tick`
     pub fn tick(&self) {
         // The time goes on, even if something fails
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.tick_game())).is_err() {
+        let tick = || erosion::run(self, || self.tick_game());
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(tick)).is_err() {
             tracing::error!("Failed to tick a session");
         }
         self.increment_ticks();
@@ -4629,7 +4651,7 @@ impl GeyserSession {
 
             // Only run if session is still open
             if !session_arc.is_closed() {
-                task(session_arc);
+                erosion::run(&session_arc.clone(), || task(session_arc));
             }
         });
     }
@@ -4839,7 +4861,7 @@ impl GeyserSession {
             return;
         }
 
-        let session_id = format!("session_{}", self.geyser_id);
+        let session_id = format!("session_{}", self.session_id);
 
         // The recorder retains only the negotiated protocol. Do not copy client
         // identity or network values across the capture boundary.
@@ -4927,11 +4949,24 @@ mod session_state_label_tests {
 #[cfg(test)]
 mod connect_tests {
     use bedrock_protocol_rs::packet::{
-        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAttributesPacket,
-        VoxelShapesPacket,
+        GameRuleValue, GameRulesChangedPacket, SetCommandsEnabledPacket, StartGamePacket, UpdateAbilitiesPacket,
+        UpdateAttributesPacket, VoxelShapesPacket,
     };
 
     use super::*;
+
+    #[tokio::test]
+    async fn every_session_tells_the_abilities_of_its_own_player() {
+        crate::registry::Registries::load();
+        for _ in 0..2 {
+            let session = GeyserSession::shared_for_test().await;
+            session.connect();
+            let start = session.take_sent::<StartGamePacket>().pop().unwrap();
+            session.send_adventure_settings();
+            let abilities = session.take_sent::<UpdateAbilitiesPacket>().pop().unwrap();
+            assert_eq!(abilities.unique_entity_id, start.unique_entity_id);
+        }
+    }
 
     #[tokio::test]
     async fn the_world_starts_with_what_the_config_says() {

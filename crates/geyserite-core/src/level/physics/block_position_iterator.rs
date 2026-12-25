@@ -1,30 +1,24 @@
-//! Block position iterator for iterating over a 3D region of blocks
+//! Goes through all blocks of a box
 //!
 //! Ported from: org/geysermc/erosion/util/BlockPositionIterator.java
-//! Link: https://github.com/GeyserMC/Erosion (external library used by Geyser)
+//! Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)
 
-/// Iterator over block positions in a 3D bounding box region.
-///
-/// Used for iterating over all blocks within min/max coordinates.
-#[derive(Debug, Clone)]
+use bedrock_protocol_rs::types::VarIntWrite;
+use bytes::BufMut;
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct BlockPositionIterator {
     min_x: i32,
     min_y: i32,
     min_z: i32,
-    max_x: i32,
-    max_y: i32,
-    max_z: i32,
     size_x: i32,
-    size_y: i32,
     size_z: i32,
-    current_x: i32,
-    current_y: i32,
-    current_z: i32,
-    finished: bool,
+    i: i32,
+    max_i: i32,
 }
 
 impl BlockPositionIterator {
-    /// Create a new iterator from min and max coordinates (inclusive).
+    /// All blocks from min to max, which are both part of the box
     pub fn from_min_max(
         min_x: i32,
         min_y: i32,
@@ -33,157 +27,80 @@ impl BlockPositionIterator {
         max_y: i32,
         max_z: i32,
     ) -> Self {
+        assert!(max_x >= min_x, "maxX is not greater than or equal to minX");
+        assert!(max_y >= min_y, "maxY is not greater than or equal to minY");
+        assert!(max_z >= min_z, "maxZ is not greater than or equal to minZ");
+
         let size_x = max_x - min_x + 1;
         let size_y = max_y - min_y + 1;
         let size_z = max_z - min_z + 1;
-
-        Self {
-            min_x,
-            min_y,
-            min_z,
-            max_x,
-            max_y,
-            max_z,
-            size_x,
-            size_y,
-            size_z,
-            current_x: min_x,
-            current_y: min_y,
-            current_z: min_z,
-            finished: size_x <= 0 || size_y <= 0 || size_z <= 0,
-        }
+        Self { min_x, min_y, min_z, size_x, size_z, i: 0, max_i: size_x * size_y * size_z }
     }
 
-    /// Reset the iterator to the beginning.
-    pub fn reset(&mut self) {
-        self.current_x = self.min_x;
-        self.current_y = self.min_y;
-        self.current_z = self.min_z;
-        self.finished = self.size_x <= 0 || self.size_y <= 0 || self.size_z <= 0;
-    }
-
-    /// Check if there are more positions to iterate.
     pub fn has_next(&self) -> bool {
-        !self.finished
+        self.i < self.max_i
     }
 
-    /// Move to the next position.
+    /// First goes along z, then x, then y
     pub fn next(&mut self) {
-        if self.finished {
-            return;
-        }
-
-        self.current_z += 1;
-        if self.current_z > self.max_z {
-            self.current_z = self.min_z;
-            self.current_x += 1;
-            if self.current_x > self.max_x {
-                self.current_x = self.min_x;
-                self.current_y += 1;
-                if self.current_y > self.max_y {
-                    self.finished = true;
-                }
-            }
-        }
+        self.i += 1;
     }
 
-    /// Get the current X coordinate.
-    #[inline]
+    pub fn reset(&mut self) {
+        self.i = 0;
+    }
+
     pub fn x(&self) -> i32 {
-        self.current_x
+        self.i / self.size_z % self.size_x + self.min_x
     }
 
-    /// Get the current Y coordinate.
-    #[inline]
     pub fn y(&self) -> i32 {
-        self.current_y
+        self.i / self.size_z / self.size_x + self.min_y
     }
 
-    /// Get the current Z coordinate.
-    #[inline]
     pub fn z(&self) -> i32 {
-        self.current_z
+        self.i % self.size_z + self.min_z
     }
 
-    /// Get the minimum X coordinate.
-    #[inline]
-    pub fn min_x(&self) -> i32 {
-        self.min_x
+    /// How many blocks came before the current one
+    pub fn iteration(&self) -> i32 {
+        self.i
     }
 
-    /// Get the minimum Y coordinate.
-    #[inline]
-    pub fn min_y(&self) -> i32 {
-        self.min_y
+    pub fn max_iterations(&self) -> i32 {
+        self.max_i
     }
 
-    /// Get the minimum Z coordinate.
-    #[inline]
-    pub fn min_z(&self) -> i32 {
-        self.min_z
-    }
-
-    /// Get the maximum X coordinate.
-    #[inline]
-    pub fn max_x(&self) -> i32 {
-        self.max_x
-    }
-
-    /// Get the maximum Y coordinate.
-    #[inline]
-    pub fn max_y(&self) -> i32 {
-        self.max_y
-    }
-
-    /// Get the maximum Z coordinate.
-    #[inline]
-    pub fn max_z(&self) -> i32 {
-        self.max_z
-    }
-
-    /// Get the size in X dimension.
-    #[inline]
-    pub fn size_x(&self) -> i32 {
-        self.size_x
-    }
-
-    /// Get the size in Y dimension.
-    #[inline]
-    pub fn size_y(&self) -> i32 {
-        self.size_y
-    }
-
-    /// Get the size in Z dimension.
-    #[inline]
-    pub fn size_z(&self) -> i32 {
-        self.size_z
-    }
-
-    /// Get the total number of positions.
-    #[inline]
-    pub fn total_positions(&self) -> i32 {
-        self.size_x * self.size_y * self.size_z
-    }
-
-    /// Get the index for a position, or -1 if out of bounds.
-    ///
-    /// The index is calculated as: (y - minY) * sizeX * sizeZ + (x - minX) * sizeZ + (z - minZ)
+    /// In which iteration a position comes, or -1 if it isn't in the box
     pub fn get_index(&self, x: i32, y: i32, z: i32) -> i32 {
-        if x < self.min_x
-            || x > self.max_x
-            || y < self.min_y
-            || y > self.max_y
-            || z < self.min_z
-            || z > self.max_z
-        {
-            return -1;
+        let (offset_x, offset_y, offset_z) = (x - self.min_x, y - self.min_y, z - self.min_z);
+        let layer = self.size_x * self.size_z;
+        let is_inside = (0..self.size_x).contains(&offset_x)
+            && (0..self.max_i / layer).contains(&offset_y)
+            && (0..self.size_z).contains(&offset_z);
+        if is_inside { offset_z + offset_x * self.size_z + offset_y * layer } else { -1 }
+    }
+
+    pub fn serialize(&self, buf: &mut impl BufMut) {
+        for value in [self.min_x, self.min_y, self.min_z, self.size_x, self.size_z, self.max_i] {
+            buf.write_var_int(value);
         }
+    }
 
-        let local_y = y - self.min_y;
-        let local_x = x - self.min_x;
-        let local_z = z - self.min_z;
+    /// The server reads it, so only the tests need this
+    #[cfg(test)]
+    pub(crate) fn deserialize(buf: &mut impl bytes::Buf) -> anyhow::Result<Self> {
+        use bedrock_protocol_rs::types::VarIntRead;
 
-        local_y * self.size_x * self.size_z + local_x * self.size_z + local_z
+        Ok(Self {
+            min_x: buf.read_var_int()?,
+            min_y: buf.read_var_int()?,
+            min_z: buf.read_var_int()?,
+            size_x: buf.read_var_int()?,
+            size_z: buf.read_var_int()?,
+            max_i: buf.read_var_int()?,
+            i: 0,
+        })
     }
 }
 
@@ -192,50 +109,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_iterator_basic() {
-        let mut iter = BlockPositionIterator::from_min_max(0, 0, 0, 1, 1, 1);
-
-        assert!(iter.has_next());
-        assert_eq!((iter.x(), iter.y(), iter.z()), (0, 0, 0));
-
-        iter.next();
-        assert!(iter.has_next());
-        assert_eq!((iter.x(), iter.y(), iter.z()), (0, 0, 1));
-
-        iter.next();
-        assert!(iter.has_next());
-        assert_eq!((iter.x(), iter.y(), iter.z()), (1, 0, 0));
-
-        // Count iterations from current position (position 3 of 8)
-        // The loop runs 6 times for positions 3-8, plus the final next() call
-        // that sets finished=true, giving count=7
-        let mut count = 1;
+    fn it_goes_along_z_then_x_then_y() {
+        let mut iter = BlockPositionIterator::from_min_max(-1, 64, 5, 0, 65, 6);
+        let mut positions = vec![];
         while iter.has_next() {
+            positions.push((iter.x(), iter.y(), iter.z()));
+            assert_eq!(iter.get_index(iter.x(), iter.y(), iter.z()), iter.iteration());
             iter.next();
-            count += 1;
         }
-        assert_eq!(count, 7); // 6 positions + 1 for end detection
-    }
-
-    #[test]
-    fn test_get_index() {
-        let iter = BlockPositionIterator::from_min_max(0, 0, 0, 2, 2, 2);
-
-        assert_eq!(iter.get_index(0, 0, 0), 0);
-        assert_eq!(iter.get_index(0, 0, 1), 1);
-        assert_eq!(iter.get_index(0, 0, 2), 2);
-        assert_eq!(iter.get_index(1, 0, 0), 3);
-        assert_eq!(iter.get_index(-1, 0, 0), -1); // out of bounds
-    }
-
-    #[test]
-    fn test_reset() {
-        let mut iter = BlockPositionIterator::from_min_max(0, 0, 0, 1, 0, 0);
-
-        iter.next();
-        assert_eq!(iter.x(), 1);
-
+        assert_eq!(positions.len() as i32, iter.max_iterations());
+        assert_eq!(
+            positions,
+            [
+                (-1, 64, 5), (-1, 64, 6), (0, 64, 5), (0, 64, 6),
+                (-1, 65, 5), (-1, 65, 6), (0, 65, 5), (0, 65, 6),
+            ]
+        );
         iter.reset();
-        assert_eq!(iter.x(), 0);
+        assert_eq!((iter.x(), iter.y(), iter.z()), (-1, 64, 5));
+    }
+
+    #[test]
+    fn positions_outside_have_no_index() {
+        let iter = BlockPositionIterator::from_min_max(0, 0, 0, 2, 2, 2);
+        assert_eq!(iter.get_index(1, 0, 0), 3);
+        assert_eq!(iter.get_index(2, 2, 2), 26);
+        for (x, y, z) in [(-1, 0, 0), (0, -1, 0), (0, 0, -1), (3, 0, 0), (0, 3, 0), (0, 0, 3)] {
+            assert_eq!(iter.get_index(x, y, z), -1);
+        }
     }
 }

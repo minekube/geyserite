@@ -19,6 +19,8 @@ pub struct JavaStartConfigurationTranslator;
 
 impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigurationTranslator {
     fn translate(&self, session: &GeyserSession, _: ClientboundStartConfigurationPacket) {
+        // The next server may not have Erosion
+        session.erosion().reset();
         session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
         if let Some(downstream) = session.downstream().read().as_ref() {
             downstream.set_state_sync(ProtocolState::Configuration);

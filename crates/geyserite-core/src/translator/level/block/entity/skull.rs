@@ -6,6 +6,7 @@ use geyserite_protocol_java::data::component::ResolvableProfile;
 use nbtx::Value;
 
 use super::{BlockEntityTranslator, Position};
+use crate::erosion;
 use crate::item::parser::parse_resolvable_profile;
 use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
@@ -62,14 +63,16 @@ pub fn translate_skull(
     let session = session.get_arc()?;
     tokio::spawn(async move {
         let profile = resolving.await;
-        let (x, y, z) = position;
-        let state = BlockState::from_java_id(session.chunk_cache().read().get_block_at(x, y, z));
-        // The head can be gone by now
-        if state.block().is_some_and(|block| block.is_player_head()) {
-            if let Some(block) = put_skull(&session, position, &profile, state) {
-                session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
+        erosion::run(&session, || {
+            let (x, y, z) = position;
+            let state = session.block_at(position);
+            // The head can be gone by now
+            if state.block().is_some_and(|block| block.is_player_head()) {
+                if let Some(block) = put_skull(&session, position, &profile, state) {
+                    session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
+                }
             }
-        }
+        });
     });
     None
 }

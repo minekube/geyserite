@@ -13,13 +13,12 @@ pub mod fluid;
 pub mod game_rule;
 pub mod game_rule_handler;
 pub mod geyser_advancement;
-pub mod geyser_world_manager;
+mod geyser_world_manager;
 pub mod java_dimension;
 pub mod jukebox_song;
 mod map_color;
 pub mod painting_type;
 pub mod physics;
-pub mod world_manager;
 
 pub use bedrock_dimension::BedrockDimension;
 pub use bedrock_map_icon::bedrock_map_icon;
@@ -29,7 +28,6 @@ pub use block::{
     DEFAULT_SLIPPERINESS, WATER_LEVEL_FULL, WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
 pub use chunk::{BlockStorage, GeyserChunkSection};
-pub use geyser_world_manager::GeyserWorldManager;
 pub use java_dimension::JavaDimension;
 pub use jukebox_song::JukeboxSong;
 pub use map_color::map_color_to_abgr;
@@ -38,4 +36,3 @@ pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
 pub use geyser_advancement::GeyserAdvancement;
 pub use painting_type::PaintingType;
-pub use world_manager::{Difficulty, GameMode, WorldManager, WorldManagerExt};

@@ -255,6 +255,30 @@ async fn gives_up_on_a_server_that_never_answers() {
 }
 
 #[tokio::test]
+async fn ends_ten_seconds_after_the_client_went_silent() {
+    let mut listener = listen(ListenerConfig::default()).await;
+    let alive = Arc::new(AtomicBool::new(true));
+    let passing = alive.clone();
+    let address = relay(listener.address(), move |datagram, _| {
+        if passing.load(Ordering::Relaxed) { vec![datagram.to_vec()] } else { vec![] }
+    })
+    .await;
+    let _client = Client::default().connect(address).await.unwrap();
+    let server = timeout(SOON, listener.accept()).await.unwrap().unwrap();
+    alive.store(false, Ordering::Relaxed);
+    let silent = std::time::Instant::now();
+    // A game goes on sending, which must not count as a sign of life
+    while server.disconnect_reason().is_none() {
+        let _ = server.send(message(5000), Reliability::ReliableOrdered);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(server.disconnect_reason(), Some(DisconnectReason::TimedOut));
+    let waited = silent.elapsed().as_millis();
+    // The last sign of life may be one ping older than the silence
+    assert!((7_500..=11_000).contains(&waited), "{waited} ms");
+}
+
+#[tokio::test]
 async fn a_client_of_another_version_is_told() {
     let listener = listen(ListenerConfig::default()).await;
     let client = Client { protocol_version: 10, ..Default::default() };

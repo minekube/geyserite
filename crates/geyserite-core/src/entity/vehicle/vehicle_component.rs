@@ -8,7 +8,7 @@ use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 use crate::inventory::GeyserItemStack;
 use crate::entity::{send_dirty_entity_data, Entity, EntityFlag, EquipmentSlot, Vec3f};
 use crate::level::block::{get_lava_height, get_slipperiness, get_water_height};
-use crate::level::physics::{BoundingBox, CollisionManager};
+use crate::level::physics::{BlockPositionIterator, BoundingBox, CollisionManager};
 use crate::registry::{BedrockBlockStateValue, BlockRegistries};
 use crate::session::GeyserSession;
 use crate::util::block_utils::BlockUtils;
@@ -266,6 +266,73 @@ impl VehicleComponent {
     }
 }
 
+/// The blocks around the vehicle, which are needed many times in a tick
+///
+/// Ported from: `VehicleComponent.VehicleContext`
+#[derive(Debug, Clone, Default)]
+struct VehicleContext {
+    loaded: Option<LoadedBlocks>,
+}
+
+#[derive(Debug, Clone)]
+struct LoadedBlocks {
+    center: (f64, f64, f64),
+    positions: BlockPositionIterator,
+    states: Vec<i32>,
+}
+
+impl VehicleContext {
+    /// Has to be called at the start of a tick, and again when the vehicle has moved
+    fn load_surrounding_blocks(&mut self, session: &GeyserSession, bounding_box: &BoundingBox) {
+        let center = bounding_box.bottom_center();
+        if let Some(loaded) = &self.loaded {
+            let (x, y, z) = loaded.center;
+            let distance_squared =
+                (x - center.0).powi(2) + (y - center.1).powi(2) + (z - center.2).powi(2);
+            if distance_squared <= 1.0 {
+                return;
+            }
+        }
+        let mut around = *bounding_box;
+        around.expand(2.0001);
+        let mut positions = BlockPositionIterator::from_min_max(
+            around.min_x().floor() as i32,
+            around.min_y().floor() as i32,
+            around.min_z().floor() as i32,
+            around.max_x().floor() as i32,
+            around.max_y().floor() as i32,
+            around.max_z().floor() as i32,
+        );
+        let states = session.get_blocks_at(&mut positions);
+        self.loaded = Some(LoadedBlocks { center, positions, states });
+    }
+
+    fn block_id(&self, session: &GeyserSession, x: i32, y: i32, z: i32) -> i32 {
+        let loaded = self.loaded.as_ref().and_then(|loaded| {
+            let index = usize::try_from(loaded.positions.get_index(x, y, z)).ok()?;
+            loaded.states.get(index).copied()
+        });
+        loaded.unwrap_or_else(|| {
+            tracing::debug!("[client-vehicle] Block cache miss");
+            session.get_block_at(x, y, z)
+        })
+    }
+
+    fn is_colliding(&self, session: &GeyserSession, bounding_box: &BoundingBox) -> bool {
+        let mut iter = CollisionManager::collidable_blocks_iterator(session, bounding_box);
+        while iter.has_next() {
+            let (x, y, z) = (iter.x(), iter.y(), iter.z());
+            iter.next();
+            if BlockUtils::get_collision(self.block_id(session, x, y, z))
+                .is_some_and(|collision| collision.check_intersection_i(x, y, z, bounding_box))
+            {
+                return true;
+            }
+        }
+        false
+    }
+}
+
 /// The state formerly stored by concrete Java `BoatEntity`, `PigEntity`,
 /// `AbstractHorseEntity`, `CamelEntity`, `AbstractNautilusEntity`, and
 /// `HappyGhastEntity` classes. Exactly one instance exists while the session
@@ -275,6 +342,7 @@ pub struct VehicleController {
     kind: VehicleKind,
     vehicle_geyser_id: u64,
     component: VehicleComponent,
+    context: VehicleContext,
     pub(crate) input: (f32, f32),
     jump_strength: f32,
     boat: BoatVehicleComponent,
@@ -292,7 +360,7 @@ impl VehicleController {
         if kind == VehicleKind::Boat { component.gravity = 0.04; }
         if kind == VehicleKind::HappyGhast { component.move_speed = 0.05; }
         Self {
-            kind, vehicle_geyser_id, component, input: (0.0, 0.0), jump_strength: 0.0,
+            kind, vehicle_geyser_id, component, context: VehicleContext::default(), input: (0.0, 0.0), jump_strength: 0.0,
             boat: BoatVehicleComponent::default(),
             boostable: BoostableVehicleComponent::default(), camel: CamelVehicleComponent::default(),
             horse: HorseVehicleComponent::default(), nautilus: NautilusVehicleComponent::new(0.1),
@@ -386,6 +454,9 @@ impl VehicleController {
         let mut motion = base.motion();
         let mut yaw = base.yaw();
         let mut pitch = base.pitch();
+        // The blocks may have changed since the last tick
+        self.context = VehicleContext::default();
+        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
 
         if self.kind == VehicleKind::Boat {
             self.tick_boat(session, base, &mut motion, &mut yaw, &mut pitch);
@@ -421,13 +492,13 @@ impl VehicleController {
 
     fn tick_boat(&mut self, session: &GeyserSession, base: &crate::entity::EntityBase, motion: &mut Vec3f, yaw: &mut f32, pitch: &mut f32) {
         self.boat.update_status(&self.component.bounding_box, |x, y, z| {
-            session.chunk_cache().read().get_block_at(x, y, z)
+            self.context.block_id(session, x, y, z)
         });
         let transitioned_into_water = self.boat.enter_water_from_air(
             &mut self.component.bounding_box,
             motion,
-            |x, y, z| session.chunk_cache().read().get_block_at(x, y, z),
-            |target_box| Self::box_collides(session, target_box),
+            |x, y, z| self.context.block_id(session, x, y, z),
+            |target_box| self.context.is_colliding(session, target_box),
         );
         // Java's transition branch sets the hull position and vertical velocity
         // directly; it does not also apply the usual float drag/gravity switch.
@@ -514,7 +585,7 @@ impl VehicleController {
 
         if self.kind == VehicleKind::HappyGhast {
             let fluid = self.component.check_for_fluid(|x, y, z| {
-                session.chunk_cache().read().get_block_at(x, y, z)
+                self.context.block_id(session, x, y, z)
             });
             self.travel(session, base, motion, *yaw, *pitch, input_velocity);
             let drag = if fluid.0 { 0.8 } else if fluid.1 { 0.5 } else { 0.91 };
@@ -523,7 +594,7 @@ impl VehicleController {
             return;
         }
         let fluid = self.component.update_fluid_movement(motion, |x, y, z| {
-            session.chunk_cache().read().get_block_at(x, y, z)
+            self.context.block_id(session, x, y, z)
         });
         self.component.in_water = fluid.0 > 0.0;
         let jump_input = input_velocity.sub(ordinary_input);
@@ -620,25 +691,9 @@ impl VehicleController {
         }
     }
 
-    /// Exact collision predicate used by Java boat water-entry snapping.
-    fn box_collides(session: &GeyserSession, box_: &BoundingBox) -> bool {
-        let piston_cache = session.piston_cache().read();
-        let mut iter = CollisionManager::collidable_blocks_iterator(&piston_cache, box_);
-        while iter.has_next() {
-            let (x, y, z) = (iter.x(), iter.y(), iter.z());
-            let block = session.chunk_cache().read().get_block_at(x, y, z);
-            if BlockUtils::get_collision(block)
-                .is_some_and(|collision| collision.check_intersection_i(x, y, z, box_))
-            {
-                return true;
-            }
-            iter.next();
-        }
-        false
-    }
-
     fn block_at(&self, session: &GeyserSession, position: (f64, f64, f64)) -> i32 {
-        session.chunk_cache().read().get_block_at(
+        self.context.block_id(
+            session,
             position.0.floor() as i32,
             position.1.floor() as i32,
             position.2.floor() as i32,
@@ -661,7 +716,7 @@ impl VehicleController {
         for x in (box_.min_x().floor() as i32..=box_.max_x().floor() as i32).rev() {
             for y in (box_.min_y().floor() as i32..=box_.max_y().floor() as i32).rev() {
                 for z in (box_.min_z().floor() as i32..=box_.max_z().floor() as i32).rev() {
-                    let state = session.chunk_cache().read().get_block_at(x, y, z);
+                    let state = self.context.block_id(session, x, y, z);
                     match Self::identifier(state).as_deref() {
                         Some("minecraft:cobweb") if self.component.effect_weaving => {
                             return Some(Vec3f::new(0.5, 0.25, 0.5));
@@ -714,7 +769,7 @@ impl VehicleController {
         for bx in floor_box.min_x().floor() as i32..=floor_box.max_x().floor() as i32 {
             for bz in floor_box.min_z().floor() as i32..=floor_box.max_z().floor() as i32 {
                 let by = floor_box.min_y().floor() as i32;
-                let state = session.chunk_cache().read().get_block_at(bx, by, bz);
+                let state = self.context.block_id(session, bx, by, bz);
                 if BlockUtils::get_collision(state)
                     .is_some_and(|collision| collision.check_intersection_i(bx, by, bz, &floor_box))
                 {
@@ -753,7 +808,7 @@ impl VehicleController {
         for x in box_.min_x().floor() as i32..=box_.max_x().floor() as i32 {
             for y in box_.min_y().floor() as i32..=box_.max_y().floor() as i32 {
                 for z in box_.min_z().floor() as i32..=box_.max_z().floor() as i32 {
-                    let state = session.chunk_cache().read().get_block_at(x, y, z);
+                    let state = self.context.block_id(session, x, y, z);
                     match Self::identifier(state).as_deref() {
                         Some("minecraft:honey_block") if !on_ground && motion.y < -0.08 => {
                             let scale = if motion.y < -0.13 { -0.05 / motion.y } else { 1.0 };
@@ -788,7 +843,7 @@ impl VehicleController {
         let center_y = box_.bottom_center().1;
         box_.translate(motion.x as f64, motion.y as f64 + 0.6 - center_y + original_y, motion.z as f64);
         box_.expand(-1.0e-7);
-        !Self::box_collides(session, &box_)
+        !self.context.is_colliding(session, &box_)
     }
 
     /// Java `travel`: movement multiplier, collision, bounce, block effects
@@ -827,6 +882,7 @@ impl VehicleController {
         let horizontal_collision = corrected.0 != wanted.0 || corrected.2 != wanted.2;
         let on_ground = corrected.1 != wanted.1 && motion.y < 0.0;
         self.component.bounding_box.translate(corrected.0, corrected.1, corrected.2);
+        self.context.load_surrounding_blocks(session, &self.component.bounding_box);
         let (x, y, z) = self.component.bounding_box.bottom_center();
         let next = Vec3f::new(x as f32, y as f32, z as f32);
         let landing = self.support_block(session, on_ground, 0.2);

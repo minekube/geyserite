@@ -7,6 +7,8 @@
 //! - `server`: GeyserServer - accepts Bedrock connections over NetherNet, and RakNet if configured
 //! - `raknet_server`: the RakNet listener as configured
 //! - `nethernet_server`: the NetherNet listener as configured, with built-in signaling
+//! - `nethernet_connection_stats`: how one player's NetherNet connection is doing
+//! - `secret_value`: secrets in the config, given as such or as a file
 //! - `bedrock_ping_handler`: what a client sees of this server before it joins
 //! - `connection_requests`: asks extensions whether a client may connect
 //! - `trusted_proxies`: the proxies that may say where a client comes from
@@ -37,10 +39,12 @@ pub mod java_handler;
 mod java_handler_tests;
 pub mod java_login_handler;
 mod java_packet;
+pub mod nethernet_connection_stats;
 mod nethernet_server;
 pub mod protocol;
 mod raknet_server;
 mod resource_packs;
+mod secret_value;
 pub mod server;
 mod trusted_proxies;
 pub mod upstream;

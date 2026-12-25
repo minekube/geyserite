@@ -2,12 +2,11 @@
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaCustomPayloadTranslator.java
-//!
-//! The channel of Erosion isn't supported.
 
 use bedrock_protocol_rs::packet::{TransferPacket, UnknownPacket};
 use geyserite_api::AuthType;
 
+use crate::erosion::{self, packet::PLUGIN_MESSAGE};
 use crate::geyser::Geyser;
 use crate::session::form::Form;
 use crate::session::GeyserSession;
@@ -44,6 +43,7 @@ impl PacketTranslator<ClientboundCustomPayloadPacket> for JavaCustomPayloadTrans
 
 fn handle_floodgate_message(session: &GeyserSession, channel: &str, data: &[u8]) {
     match channel {
+        PLUGIN_MESSAGE => erosion::receive(session, data.to_vec().into()),
         channels::FORM => {
             if data.is_empty() {
                 session.close_form();
@@ -116,6 +116,22 @@ mod tests {
         assert!(!session.has_form_open());
         handle_floodgate_message(&session, channels::FORM, &[7, 0, 0, b'{', b'}']);
         assert!(!session.has_form_open());
+    }
+
+    #[tokio::test]
+    async fn erosion_starts_with_its_handshake() {
+        use crate::erosion::packet::{GeyserboundPacket, TransportType};
+
+        let session = GeyserSession::shared_for_test().await;
+        let handshake = GeyserboundPacket::Handshake { version: 0, transport: TransportType::Tcp, capabilities: vec![] };
+        let data = handshake.encode();
+        // The tests have no Floodgate
+        let packet = ClientboundCustomPayloadPacket { channel: PLUGIN_MESSAGE.to_string(), data: data.to_vec() };
+        JavaCustomPayloadTranslator.translate(&session, packet);
+        assert!(!session.erosion().is_active());
+
+        handle_floodgate_message(&session, PLUGIN_MESSAGE, &data);
+        assert!(session.erosion().is_active());
     }
 
     #[tokio::test]

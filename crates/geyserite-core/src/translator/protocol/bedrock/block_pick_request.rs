@@ -28,10 +28,7 @@ pub struct BedrockBlockPickRequestTranslator;
 
 impl PacketTranslator<ServerboundBlockPickRequestPacket> for BedrockBlockPickRequestTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundBlockPickRequestPacket) {
-        // Get the block at the requested position from chunk cache
-        let chunk_cache = session.chunk_cache().read();
-        let block_state = chunk_cache.get_block_at(packet.x, packet.y, packet.z);
-        drop(chunk_cache);
+        let block_state = session.get_block_at(packet.x, packet.y, packet.z);
 
         // If block is air, might be an item frame (entity in Java but block in Bedrock)
         if block_state == 0 {
