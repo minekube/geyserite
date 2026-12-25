@@ -39,6 +39,7 @@
 
 pub mod block;
 pub mod custom_block_registry_populator;
+pub mod custom_content;
 pub mod custom_skull;
 pub mod custom_item;
 pub mod data_component_registry_populator;

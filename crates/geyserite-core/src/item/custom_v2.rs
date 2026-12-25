@@ -9,7 +9,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use geyserite_api::{CreativeCategory, Identifier, ItemPredicateRef, PredicateStrategy};
 use geyserite_api::item::custom::v2::{
-    component::{ComponentValue, ItemDataComponentMap}, CustomItemBedrockOptions,
+    component::{ComponentValue, ItemDataComponent, ItemDataComponentMap}, CustomItemBedrockOptions,
     CustomItemBedrockOptionsBuilder, CustomItemDefinition, CustomItemDefinitionBuilder,
     CustomItemDefinitionError, CustomItemDefinitionProvider, NonVanillaCustomItemDefinition,
     NonVanillaCustomItemDefinitionBuilder,
@@ -79,6 +79,12 @@ impl GeyserCustomItemDefinitionBuilder {
     pub fn new(bedrock_identifier: Identifier, model: Identifier) -> Self {
         let display_name = bedrock_identifier.to_string();
         Self { bedrock_identifier, model, display_name, predicates: Vec::new(), components: ItemDataComponentMap::new(), removed_components: Vec::new(), priority: 0, bedrock_options: Box::new(GeyserCustomItemBedrockOptionsBuilder::default()).build(), predicate_strategy: PredicateStrategy::And }
+    }
+    /// Adds a component that is only allowed for items that aren't vanilla on Java.
+    ///
+    /// Ported from: `GeyserCustomItemDefinition.Builder.geyserComponent`
+    pub fn geyser_component<T: std::any::Any + Send + Sync>(&mut self, component: &ItemDataComponent<T>, value: T) -> Result<(), String> {
+        self.components.insert(component, value)
     }
     fn build_definition(self) -> Result<GeyserCustomItemDefinition, CustomItemDefinitionError> {
         if self.bedrock_identifier.is_vanilla() { return Err(CustomItemDefinitionError::VanillaBedrockIdentifier(self.bedrock_identifier)); }

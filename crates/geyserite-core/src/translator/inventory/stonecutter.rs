@@ -73,11 +73,8 @@ fn cut(
     }
 
     // We don't know there is an output here, so we tell ourselves that there is
-    if let Some(output) = &recipe.output {
-        if holder.item(session, OUTPUT).java_id() != output.item_id {
-            let output = GeyserItemStack::from_item_stack(output.item_id, output.count);
-            holder.set_item(session, OUTPUT, output);
-        }
+    if holder.item(session, OUTPUT).java_id() != recipe.output.item_id {
+        holder.set_item(session, OUTPUT, GeyserItemStack::from_template(&recipe.output));
     }
     if holder.item(session, INPUT).is_empty() {
         // Common when the player keeps clicking while Java is still busy with the last request

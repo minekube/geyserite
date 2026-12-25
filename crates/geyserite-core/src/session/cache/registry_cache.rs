@@ -9,10 +9,16 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use geyserite_protocol_java::data::EntityType;
+
 use crate::inventory::instrument::GeyserInstrument;
 use crate::item::enchantment::Enchantment;
-use crate::level::JavaDimension;
+use crate::level::jukebox_song::JukeboxSong;
+use crate::level::{JavaDimension, PaintingType};
+use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
+use crate::registry::populator::BlockRegistryPopulator;
 use crate::registry::BiomeIdentifiers;
+use crate::session::cache::registry::JavaRegistries;
 
 /// A biome definition from the server
 #[derive(Debug, Clone)]
@@ -164,52 +170,26 @@ pub struct ChatType {
     pub narration: ChatDecoration,
 }
 
-/// A trim pattern definition.
-///
-/// Ported from: the return value of `TrimRecipe.readTrimPattern(RegistryEntryContext)` -
-/// `org.cloudburstmc.protocol.bedrock.data.TrimPattern(String patternId, String key)`. Note the
-/// wire-format `minecraft:trim_pattern` registry entry itself no longer carries `asset_id`/
-/// `template_item`/`decal` NBT fields as of the currently-pinned `upstream/GeyserMC/MCProtocolLib`
-/// source - `readTrimPattern` reads *nothing* from `context.data()` at all, deriving everything
-/// from `context.id()` plus an `ItemMapping` lookup (see `crate::inventory::trim_recipe`).
-#[derive(Debug, Clone)]
+/// An armor trim pattern of the server
+#[derive(Debug, Clone, Default)]
 pub struct TrimPattern {
-    /// The registry key (e.g. "coast", not "minecraft:coast" - `Key.asMinimalString()`).
+    /// The registry key (e.g. "minecraft:coast")
     pub id: String,
     /// Registry (network) ID
     pub registry_id: i32,
-    /// Bedrock identifier of the `<key>_armor_trim_smithing_template` item (the Bedrock
-    /// `TrimPattern.patternId`/`item_name` wire field - the name `template_item` is kept from
-    /// before this doc comment for call-site stability).
-    pub template_item: String,
 }
 
-/// A trim material definition.
-///
-/// Ported from: the return value of `TrimRecipe.readTrimMaterial(RegistryEntryContext)` -
-/// `org.cloudburstmc.protocol.bedrock.data.TrimMaterial(String materialId, String color, String
-/// itemName)`. Note the wire-format `minecraft:trim_material` registry entry itself no longer
-/// carries `asset_name`/`ingredient`/`item_model_index` NBT fields as of the currently-pinned
-/// `upstream/GeyserMC/MCProtocolLib` source - `readTrimMaterial` only reads `description` from
-/// `context.data()` (for `color`); see `crate::inventory::trim_recipe`.
-#[derive(Debug, Clone)]
+/// An armor trim material of the server
+#[derive(Debug, Clone, Default)]
 pub struct TrimMaterial {
-    /// The registry key (e.g. "amethyst", not "minecraft:amethyst" - `Key.asMinimalString()`).
+    /// The registry key (e.g. "minecraft:amethyst")
     pub id: String,
     /// Registry (network) ID
     pub registry_id: i32,
-    /// Legacy Bedrock color code (e.g. `"§7"`), derived from the registry entry's `description`
-    /// text component's root style color - see `crate::inventory::trim_recipe::read_trim_material`.
+    /// The legacy code of its color (e.g. `"§7"`)
     pub color: String,
-    /// Bedrock identifier of the item that "provides" this trim material (e.g.
-    /// `"minecraft:iron_ingot"` for the `iron` material) - resolved via
-    /// `TrimRecipe.materialProviders()`, currently always `ItemMapping::air()`'s identifier
-    /// pending a separate, out-of-scope port (see `crate::inventory::trim_recipe`'s doc
-    /// comment). The name `trim_item` matches Java's local variable `trimItem`.
-    pub trim_item: String,
+    pub asset_name: String,
 }
-
-pub use crate::level::JukeboxSong;
 
 /// Registry cache storing server-sent registry data
 #[derive(Debug, Default)]
@@ -270,19 +250,8 @@ pub struct RegistryCache {
     /// Instruments by registry (network) ID
     instruments_by_id: HashMap<i32, String>,
 
-    /// Generic "variant" registries (`minecraft:cat_variant`, `minecraft:pig_variant`, etc.),
-    /// keyed by registry identifier, then by the registry entry's network ID (its position in
-    /// the `ClientboundRegistryDataPacket` entry list), storing just the entry's own
-    /// identifier (e.g. `"minecraft:black"`).
-    ///
-    /// Ported from: `org/geysermc/geyser/session/cache/RegistryCache.java`'s per-registry
-    /// `SimpleJavaRegistry` maps for `JavaRegistries.CAT_VARIANT`/`FROG_VARIANT`/
-    /// `PIG_VARIANT`/`COW_VARIANT`/`CHICKEN_VARIANT`/`ZOMBIE_NAUTILUS_VARIANT`. Java resolves
-    /// these into a typed `BuiltInVariant` immediately via a `RegistryReader`
-    /// (`VariantHolder.reader()`); we instead store just the raw identifier and let
-    /// `crate::entity::variant::resolve_variant_ordinal` do the matching, since our port
-    /// dispatches entity metadata through free functions rather than per-species objects.
-    variant_registries: HashMap<String, HashMap<i32, String>>,
+    /// The keys of all entries of each data-driven registry, in the order of their network IDs
+    keys: HashMap<String, Vec<String>>,
 }
 
 impl RegistryCache {
@@ -310,7 +279,7 @@ impl RegistryCache {
         self.jukebox_songs_by_id.clear();
         self.instruments.clear();
         self.instruments_by_id.clear();
-        self.variant_registries.clear();
+        self.keys.clear();
     }
 
     // ==================== Dimension Types ====================
@@ -457,11 +426,6 @@ impl RegistryCache {
         tracing::debug!("Loaded {} trim patterns", self.trim_patterns.len());
     }
 
-    /// Get all trim patterns
-    pub fn trim_patterns(&self) -> &HashMap<String, TrimPattern> {
-        &self.trim_patterns
-    }
-
     /// Get a trim pattern by registry (network) ID.
     ///
     /// Matches Java's `session.getRegistryCache().registry(JavaRegistries.TRIM_PATTERN).byId(id)`
@@ -485,11 +449,6 @@ impl RegistryCache {
             self.trim_materials.insert(id, material);
         }
         tracing::debug!("Loaded {} trim materials", self.trim_materials.len());
-    }
-
-    /// Get all trim materials
-    pub fn trim_materials(&self) -> &HashMap<String, TrimMaterial> {
-        &self.trim_materials
     }
 
     /// Get a trim material by registry (network) ID.
@@ -625,132 +584,59 @@ impl RegistryCache {
         &self.jukebox_songs
     }
 
-    // ==================== Variant Registries ====================
-    //
-    // Ported from: the per-registry `SimpleJavaRegistry` maps `RegistryCache.java` builds for
-    // `JavaRegistries.CAT_VARIANT`/`FROG_VARIANT`/`PIG_VARIANT`/`COW_VARIANT`/
-    // `CHICKEN_VARIANT`/`ZOMBIE_NAUTILUS_VARIANT`.
+    // ==================== Paintings ====================
 
-    /// Loads a "variant" registry (e.g. `minecraft:cat_variant`) - just the network ID -> entry
-    /// identifier mapping. The network ID is the entry's position in the
-    /// `ClientboundRegistryDataPacket` entry list, matching how Java's `Entity` metadata sends
-    /// these as a plain registry index (see `RegistryCache.readRegistry`'s `entryIdMap`).
-    pub fn load_variant_registry(&mut self, registry_id: &str, entries: Vec<(String, i32)>) {
-        let map: HashMap<i32, String> = entries.into_iter().map(|(id, idx)| (idx, id)).collect();
-        tracing::debug!("Loaded {} entries for variant registry {}", map.len(), registry_id);
-        self.variant_registries.insert(registry_id.to_string(), map);
-    }
-
-    /// Gets the identifier of a variant registry entry by its network ID (e.g.
-    /// `variant_registry_entry("minecraft:cat_variant", 1)` -> `Some("minecraft:black")`).
-    pub fn variant_registry_entry(&self, registry_id: &str, java_id: i32) -> Option<&str> {
-        self.variant_registries
-            .get(registry_id)?
-            .get(&java_id)
-            .map(|s| s.as_str())
-    }
-
-    /// Gets the network ID of a variant registry entry by its identifier (the reverse of
-    /// [`Self::variant_registry_entry`]), e.g.
-    /// `variant_registry_id("minecraft:world_clock", "minecraft:overworld")` -> `Some(0)`.
+    /// The painting that the server means with a network ID
     ///
-    /// Ported from: `JavaRegistryKey.networkId(GeyserSession, Key)`
-    /// (`org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java`), as used by
-    /// `JavaSetTimeTranslator` for `JavaRegistries.WORLD_CLOCK.networkId(session, defaultClock)`.
-    /// Java builds a `Map<Key, Integer>` once per registry load for this; this port does a
-    /// linear scan instead since these "unit" registries (currently just `minecraft:world_clock`)
-    /// have very few entries.
-    pub fn variant_registry_id(&self, registry_id: &str, key: &str) -> Option<i32> {
-        self.variant_registries
-            .get(registry_id)?
-            .iter()
-            .find_map(|(id, entry_key)| (entry_key == key).then_some(*id))
+    /// Ported from: `register(JavaRegistries.PAINTING_VARIANT, context -> PaintingType.getByName(context.id()))`
+    pub fn painting_type(&self, id: i32) -> Option<PaintingType> {
+        self.key(JavaRegistries::PAINTING_VARIANT, id).map(PaintingType::by_key)
     }
 
-    /// Returns the network ID of `registry_id`'s single entry, or `None` if it has zero or more
-    /// than one entry.
+    // ==================== Keys of all registries ====================
+
+    /// Remembers the keys of a registry, for everything that only has the ID or the key of an entry
+    pub fn load_keys(&mut self, registry: &str, keys: Vec<String>) {
+        self.keys.insert(registry.to_string(), keys);
+    }
+
+    /// The key of an entry of any Java registry
     ///
-    /// Ported from: `JavaSetTimeTranslator.defaultClockId`'s fallback -
-    /// `clockRegistry.entries().size() == 1` - used when a dimension declares no default clock
-    /// but the `minecraft:world_clock` registry only has one clock to begin with.
-    pub fn single_variant_registry_id(&self, registry_id: &str) -> Option<i32> {
-        let registry = self.variant_registries.get(registry_id)?;
-        if registry.len() == 1 {
-            registry.keys().next().copied()
-        } else {
-            None
+    /// Ported from: `JavaRegistryKey.key(JavaRegistryProvider, int)`
+    pub fn key(&self, registry: &str, id: i32) -> Option<&str> {
+        let index = usize::try_from(id).ok()?;
+        match registry {
+            JavaRegistries::BLOCK => {
+                BlockRegistryPopulator::java_block_identifiers().get(index).map(String::as_str)
+            }
+            JavaRegistries::ITEM => JAVA_ITEM_ID_ORDER.get(index).copied(),
+            JavaRegistries::ENTITY_TYPE => {
+                EntityType::from_id(id as u32).map(|entity_type| entity_type.name())
+            }
+            _ => self.keys.get(registry)?.get(index).map(String::as_str),
         }
     }
 
-    // ==================== Resolvable component registry dispatch ====================
-
-    /// Resolves `reference_key`'s network (registry) ID within the Java registry identified by
-    /// `registry_key` (e.g. `resolvable_network_id("minecraft:trim_material",
-    /// "minecraft:redstone")`), or `-1` if the registry isn't one this port stores data-driven
-    /// entries for, or the reference isn't found in it.
+    /// The network ID of an entry of a data-driven registry
     ///
     /// Ported from: `JavaRegistryKey.networkId(JavaRegistryProvider, Key)`
-    /// (`org/geysermc/geyser/session/cache/registry/JavaRegistryKey.java`), which Java reaches by
-    /// first resolving `registry_key` to a `JavaRegistryKey<?>` via `JavaRegistries.fromKey(...)`
-    /// and then calling `.networkId(registries, key)` on it. This port has no generic
-    /// `JavaRegistryKey<T>`/registry-of-registries abstraction (`java_registries.rs`'s constants
-    /// are documented unused scaffolding), so the dispatch is a `match` on the registry key
-    /// string instead, covering every Java registry this `RegistryCache` actually stores
-    /// data-driven entries for.
-    ///
-    /// `minecraft:trim_material`/`minecraft:trim_pattern` are looked up via
-    /// [`crate::inventory::trim_recipe::as_minimal_string`] first, since (unlike every other
-    /// registry here) those two are stored keyed by `Key.asMinimalString()` rather than the full
-    /// key - see their struct doc comments.
-    ///
-    /// Used by [`crate::item::resolvable_component::ResolvableComponent::resolve`] to resolve
-    /// `resolvable_item_data_components.json` entries (Java 26.2's generalized
-    /// `ResolvableComponent` system - see that module's doc comment) once a session's registry
-    /// data is available.
-    ///
-    /// Registries this port doesn't (yet) store data-driven entries for - e.g.
-    /// `minecraft:banner_pattern`, `minecraft:painting_variant`, `minecraft:dialog` - fall
-    /// through to `-1`, matching how an unresolved/empty `JavaRegistryProvider` entry lookup
-    /// behaves in Java, rather than guessing at a value.
-    pub fn resolvable_network_id(&self, registry_key: &str, reference_key: &str) -> i32 {
-        use crate::inventory::trim_recipe::as_minimal_string;
+    pub fn network_id(&self, registry: &str, key: &str) -> Option<i32> {
+        self.keys.get(registry)?.iter().position(|entry| entry == key).map(|id| id as i32)
+    }
 
-        let id = match registry_key {
-            "minecraft:trim_material" => self
-                .trim_materials
-                .get(&as_minimal_string(reference_key))
-                .map(|m| m.registry_id),
-            "minecraft:trim_pattern" => self
-                .trim_patterns
-                .get(&as_minimal_string(reference_key))
-                .map(|p| p.registry_id),
-            "minecraft:damage_type" => self.damage_types.get(reference_key).map(|d| d.registry_id),
-            "minecraft:chat_type" => self.chat_types.get(reference_key).map(|c| c.registry_id),
-            "minecraft:dimension_type" => {
-                self.dimensions.iter().position(|(key, _)| key == reference_key).map(|id| id as i32)
-            }
-            "minecraft:worldgen/biome" => self.biomes.get(reference_key).map(|b| b.registry_id),
-            "minecraft:jukebox_song" => self
-                .jukebox_songs_by_id
-                .iter()
-                .find_map(|(id, name)| (name == reference_key).then_some(*id)),
-            // Enchantments/instruments don't store their own registry ID on the value struct
-            // (see their struct doc comments), so reverse-scan the by-id map - same convention
-            // `variant_registry_id` above already uses for "unit" registries.
-            "minecraft:enchantment" => self
-                .enchantments_by_id
-                .iter()
-                .find_map(|(id, key)| (key == reference_key).then_some(*id)),
-            "minecraft:instrument" => self
-                .instruments_by_id
-                .iter()
-                .find_map(|(id, key)| (key == reference_key).then_some(*id)),
-            // Every other data-driven registry this port supports (cat/frog/wolf/pig/cow/
-            // chicken/zombie_nautilus variant, world_clock, ...) is stored in the generic
-            // "variant registry" bucket, keyed by the full registry key string.
-            _ => self.variant_registry_id(registry_key, reference_key),
-        };
-        id.unwrap_or(-1)
+    /// A cache that only knows one entry
+    #[cfg(test)]
+    pub fn with_key(registry: &str, key: &str, id: usize) -> Self {
+        let mut keys = vec![String::new(); id];
+        keys.push(key.to_string());
+        let mut cache = Self::new();
+        cache.load_keys(registry, keys);
+        cache
+    }
+
+    /// How many entries a data-driven registry has
+    pub fn registry_size(&self, registry: &str) -> usize {
+        self.keys.get(registry).map_or(0, Vec::len)
     }
 }
 
@@ -838,155 +724,28 @@ mod tests {
     }
 
     #[test]
-    fn test_variant_registry_id_reverse_lookup() {
+    fn keys_and_ids_of_data_driven_registries() {
         let mut cache = RegistryCache::new();
+        let keys = ["minecraft:overworld", "minecraft:the_nether"].map(str::to_string);
+        cache.load_keys(JavaRegistries::WORLD_CLOCK, keys.into());
 
-        cache.load_variant_registry(
-            "minecraft:world_clock",
-            vec![
-                ("minecraft:overworld".to_string(), 0),
-                ("minecraft:the_nether".to_string(), 1),
-            ],
-        );
-
-        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:overworld"), Some(0));
-        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:the_nether"), Some(1));
-        // Unknown key
-        assert_eq!(cache.variant_registry_id("minecraft:world_clock", "minecraft:the_end"), None);
-        // Unknown registry
-        assert_eq!(cache.variant_registry_id("minecraft:unknown_registry", "minecraft:overworld"), None);
-    }
-
-    #[test]
-    fn test_single_variant_registry_id() {
-        let mut cache = RegistryCache::new();
-
-        // Zero entries: no fallback possible.
-        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), None);
-
-        cache.load_variant_registry(
-            "minecraft:world_clock",
-            vec![("minecraft:overworld".to_string(), 0)],
-        );
-        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), Some(0));
-
-        // A second entry means the registry is ambiguous - no fallback.
-        cache.load_variant_registry(
-            "minecraft:world_clock",
-            vec![
-                ("minecraft:overworld".to_string(), 0),
-                ("minecraft:the_nether".to_string(), 1),
-            ],
-        );
-        assert_eq!(cache.single_variant_registry_id("minecraft:world_clock"), None);
-
-        // Unknown registry.
-        assert_eq!(cache.single_variant_registry_id("minecraft:unknown_registry"), None);
-    }
-
-    #[test]
-    fn test_variant_registry_loading() {
-        let mut cache = RegistryCache::new();
-
-        cache.load_variant_registry(
-            "minecraft:cat_variant",
-            vec![
-                ("minecraft:black".to_string(), 0),
-                ("minecraft:red".to_string(), 1),
-            ],
-        );
-
-        assert_eq!(
-            cache.variant_registry_entry("minecraft:cat_variant", 0),
-            Some("minecraft:black")
-        );
-        assert_eq!(
-            cache.variant_registry_entry("minecraft:cat_variant", 1),
-            Some("minecraft:red")
-        );
-        // Unknown network ID
-        assert_eq!(cache.variant_registry_entry("minecraft:cat_variant", 99), None);
-        // Unknown registry
-        assert_eq!(cache.variant_registry_entry("minecraft:pig_variant", 0), None);
-    }
-
-    #[test]
-    fn test_variant_registry_cleared() {
-        let mut cache = RegistryCache::new();
-        cache.load_variant_registry("minecraft:pig_variant", vec![("minecraft:temperate".to_string(), 0)]);
-        assert!(cache.variant_registry_entry("minecraft:pig_variant", 0).is_some());
+        assert_eq!(cache.key(JavaRegistries::WORLD_CLOCK, 1), Some("minecraft:the_nether"));
+        assert_eq!(cache.key(JavaRegistries::WORLD_CLOCK, 2), None);
+        assert_eq!(cache.key(JavaRegistries::WORLD_CLOCK, -1), None);
+        assert_eq!(cache.network_id(JavaRegistries::WORLD_CLOCK, "minecraft:the_nether"), Some(1));
+        assert_eq!(cache.network_id(JavaRegistries::WORLD_CLOCK, "minecraft:the_end"), None);
+        assert_eq!(cache.network_id(JavaRegistries::DIALOG, "minecraft:overworld"), None);
+        assert_eq!(cache.registry_size(JavaRegistries::WORLD_CLOCK), 2);
 
         cache.clear();
-        assert!(cache.variant_registry_entry("minecraft:pig_variant", 0).is_none());
+        assert_eq!(cache.registry_size(JavaRegistries::WORLD_CLOCK), 0);
     }
 
     #[test]
-    fn test_resolvable_network_id_trim_material_strips_minecraft_namespace() {
-        let mut cache = RegistryCache::new();
-        cache.load_trim_materials(vec![(
-            "redstone".to_string(),
-            7,
-            TrimMaterial {
-                id: String::new(),
-                registry_id: 0,
-                color: String::new(),
-                trim_item: String::new(),
-            },
-        )]);
-
-        // trim_materials is keyed by `Key.asMinimalString()` ("redstone"), but resolvable
-        // component JSON references carry the full key ("minecraft:redstone") - this must still
-        // resolve.
-        assert_eq!(
-            cache.resolvable_network_id("minecraft:trim_material", "minecraft:redstone"),
-            7
-        );
-    }
-
-    #[test]
-    fn test_resolvable_network_id_damage_type() {
-        let mut cache = RegistryCache::new();
-        cache.load_damage_types(vec![(
-            "minecraft:spear".to_string(),
-            3,
-            DamageType {
-                id: String::new(),
-                registry_id: 0,
-                scaling: String::new(),
-                exhaustion: 0.0,
-                message_id: String::new(),
-                effects: String::new(),
-            },
-        )]);
-
-        assert_eq!(
-            cache.resolvable_network_id("minecraft:damage_type", "minecraft:spear"),
-            3
-        );
-    }
-
-    #[test]
-    fn test_resolvable_network_id_variant_registry_fallback() {
-        let mut cache = RegistryCache::new();
-        cache.load_variant_registry("minecraft:chicken_variant", vec![("minecraft:cold".to_string(), 1)]);
-
-        assert_eq!(
-            cache.resolvable_network_id("minecraft:chicken_variant", "minecraft:cold"),
-            1
-        );
-    }
-
-    #[test]
-    fn test_resolvable_network_id_unresolvable_returns_negative_one() {
+    fn keys_of_hardcoded_registries() {
         let cache = RegistryCache::new();
-        assert_eq!(
-            cache.resolvable_network_id("minecraft:trim_material", "minecraft:unknown"),
-            -1
-        );
-        // A registry this port doesn't back with data-driven entries at all.
-        assert_eq!(
-            cache.resolvable_network_id("minecraft:banner_pattern", "minecraft:whatever"),
-            -1
-        );
+        assert_eq!(cache.key(JavaRegistries::ITEM, 1), Some("minecraft:stone"));
+        assert_eq!(cache.key(JavaRegistries::ENTITY_TYPE, 0), Some("acacia_boat"));
+        assert_eq!(cache.key(JavaRegistries::ENTITY_TYPE, -1), None);
     }
 }

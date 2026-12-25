@@ -1313,26 +1313,8 @@ impl JavaPacketHandler {
     // === Recipe and advancement packet handlers ===
 
     fn handle_recipe_book_add(&self, data: &mut Bytes) {
-        use crate::translator::protocol::java::recipe_book_add::RecipeEntry;
-
         match ClientboundRecipeBookAddPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol entries to translator entries
-                let entries: Vec<RecipeEntry> = pkt.entries.into_iter().map(|e| {
-                    let display = convert_recipe_display(&self.session, &e.display);
-                    RecipeEntry {
-                        id: e.id,
-                        category: e.category,
-                        display,
-                    }
-                }).collect();
-
-                let translator_pkt = crate::translator::protocol::java::recipe_book_add::ClientboundRecipeBookAddPacket {
-                    replace: pkt.replace,
-                    entries,
-                };
-                JavaRecipeBookAddTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaRecipeBookAddTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode RecipeBookAdd packet: {}", e),
         }
     }
@@ -1352,162 +1334,10 @@ impl JavaPacketHandler {
     }
 
     fn handle_update_recipes(&self, data: &mut Bytes) {
-        use crate::translator::protocol::java::update_recipes::{SelectableRecipe, RecipeInput};
-        use std::collections::HashMap;
-
         match ClientboundUpdateRecipesPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert item sets from Vec to HashMap
-                let item_sets: HashMap<String, Vec<i32>> = pkt.item_sets.into_iter().collect();
-
-                // Convert stonecutter recipes
-                let stonecutter_recipes: Vec<SelectableRecipe> = pkt.stonecutter_recipes.into_iter()
-                    .map(|r| {
-                        let input = match r.input {
-                            HolderSet::Direct(items) => RecipeInput::HolderSet { values: items },
-                            HolderSet::Tag(tag) => RecipeInput::Tag { tag },
-                        };
-                        let recipe = convert_slot_display_to_recipe(&r.result);
-                        SelectableRecipe { input, recipe }
-                    })
-                    .collect();
-
-                let translator_pkt = crate::translator::protocol::java::update_recipes::ClientboundUpdateRecipesPacket {
-                    item_sets,
-                    stonecutter_recipes,
-                };
-                JavaUpdateRecipesTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaUpdateRecipesTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode UpdateRecipes packet: {}", e),
         }
-    }
-}
-
-/// Convert protocol recipe display to translator recipe display
-fn convert_recipe_display(
-    session: &crate::session::GeyserSession,
-    display: &RecipeDisplayData,
-) -> crate::translator::protocol::java::recipe_book_add::RecipeDisplay {
-    use crate::translator::protocol::java::recipe_book_add::RecipeDisplay;
-
-    match display {
-        RecipeDisplayData::Shaped { width, height, ingredients, result, .. } => {
-            let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
-                .map(|slot| extract_item_ids(session, slot))
-                .collect();
-            let (result_id, result_count) = extract_result(result);
-            RecipeDisplay::CraftingShaped {
-                width: *width,
-                height: *height,
-                ingredients: ing_vecs,
-                result: result_id,
-                result_count,
-            }
-        }
-        RecipeDisplayData::Shapeless { ingredients, result, .. } => {
-            let ing_vecs: Vec<Vec<i32>> = ingredients.iter()
-                .map(|slot| extract_item_ids(session, slot))
-                .collect();
-            let (result_id, result_count) = extract_result(result);
-            RecipeDisplay::CraftingShapeless {
-                ingredients: ing_vecs,
-                result: result_id,
-                result_count,
-            }
-        }
-        RecipeDisplayData::Furnace {
-            ingredient, result, ..
-        } => {
-            let ingredient = extract_item_ids(session, ingredient);
-            let (result, result_count) = extract_result(result);
-            RecipeDisplay::Furnace {
-                ingredient,
-                result,
-                result_count,
-            }
-        }
-        RecipeDisplayData::Stonecutter { .. } => RecipeDisplay::Stonecutter,
-        RecipeDisplayData::Smithing { template, base, addition, result, .. } => {
-            // Skip these - Bedrock already knows about them from the TrimDataPacket. Matches
-            // Java's `if (display.result() instanceof SmithingTrimDemoSlotDisplay) continue;`
-            // in JavaRecipeBookAddTranslator.
-            let is_trim = matches!(result, SlotDisplayData::SmithingTrim { .. });
-            RecipeDisplay::Smithing {
-                template: extract_item_ids(session, template),
-                base: extract_item_ids(session, base),
-                addition: extract_item_ids(session, addition),
-                result: if is_trim { 0 } else { extract_item_ids(session, result).first().copied().unwrap_or(0) },
-                is_trim,
-            }
-        }
-    }
-}
-
-/// Extract item IDs from a slot display
-fn extract_item_ids(session: &crate::session::GeyserSession, slot: &SlotDisplayData) -> Vec<i32> {
-    match slot {
-        SlotDisplayData::Empty => vec![],
-        SlotDisplayData::AnyFuel => vec![],
-        SlotDisplayData::Item(id) => vec![*id],
-        SlotDisplayData::ItemStack(stack) => vec![stack.item_id],
-        SlotDisplayData::Tag(tag) => {
-            // Resolve the Java item tag to its concrete member item IDs, matching Java's
-            // `session.getTagCache().getRaw(new Tag<>(JavaRegistries.ITEM, tag))`.
-            let key = geyserite_protocol_java::data::ResourceKey::parse(tag);
-            session
-                .tag_cache()
-                .get_raw(&crate::session::cache::tag_registry::item(), &key)
-        }
-        SlotDisplayData::SmithingTrim { .. } => vec![],
-        SlotDisplayData::WithRemainder { input, .. } => extract_item_ids(session, input),
-        SlotDisplayData::Composite(options) => {
-            options.iter().flat_map(|o| extract_item_ids(session, o)).collect()
-        }
-        // New in protocol 775 (26.1) - not yet consumed by any recipe-book business logic.
-        // Treated the same as the pre-existing opaque variants above (SmithingTrim) until a
-        // later phase ports the recipe-book consumer for these: WithAnyPotion/Dyed wrap other
-        // displays but don't resolve to a concrete list of item IDs the way Item/ItemStack/Tag
-        // do, and OnlyWithComponent's `source` is itself just a filter predicate, not an item
-        // list to surface here.
-        SlotDisplayData::WithAnyPotion(_) => vec![],
-        SlotDisplayData::OnlyWithComponent { .. } => vec![],
-        SlotDisplayData::Dyed { .. } => vec![],
-    }
-}
-
-/// Extract result item ID and count from a slot display
-fn extract_result(slot: &SlotDisplayData) -> (i32, i32) {
-    match slot {
-        SlotDisplayData::Item(id) => (*id, 1),
-        SlotDisplayData::ItemStack(stack) => (stack.item_id, stack.count),
-        SlotDisplayData::Composite(options) => {
-            options.first().map(|o| extract_result(o)).unwrap_or((0, 1))
-        }
-        _ => (0, 1),
-    }
-}
-
-/// Convert protocol slot display to translator recipe slot display
-fn convert_slot_display_to_recipe(slot: &SlotDisplayData) -> crate::translator::protocol::java::update_recipes::RecipeSlotDisplay {
-    use crate::translator::protocol::java::update_recipes::RecipeSlotDisplay;
-
-    match slot {
-        SlotDisplayData::Empty => RecipeSlotDisplay::Empty,
-        SlotDisplayData::Item(id) => RecipeSlotDisplay::Item { item_id: *id },
-        SlotDisplayData::ItemStack(stack) => {
-            RecipeSlotDisplay::ItemStack {
-                item_id: stack.item_id,
-                count: stack.count,
-                components: std::collections::HashMap::new(),
-            }
-        }
-        SlotDisplayData::Tag(tag) => RecipeSlotDisplay::Tag { tag: tag.clone() },
-        SlotDisplayData::Composite(options) => {
-            RecipeSlotDisplay::Composite {
-                options: options.iter().map(|o| convert_slot_display_to_recipe(o)).collect()
-            }
-        }
-        _ => RecipeSlotDisplay::Empty,
     }
 }
 

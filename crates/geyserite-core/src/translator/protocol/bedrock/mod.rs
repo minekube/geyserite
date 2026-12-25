@@ -68,11 +68,7 @@ pub use bedrock_protocol_rs::packet::PlayerActionType;
 pub use interact::{BedrockInteractTranslator, InteractAction, ServerboundInteractPacket};
 
 // Inventory translators
-pub use inventory_transaction::{
-    BedrockInventoryTransactionTranslator, ItemReleaseAction, ItemReleaseData, ItemUseAction,
-    ItemUseData, ItemUseOnEntityAction, ItemUseOnEntityData, ServerboundInventoryTransactionPacket,
-    TransactionAction, TransactionItem, TransactionType,
-};
+pub use inventory_transaction::BedrockInventoryTransactionTranslator;
 pub use item_stack_request::BedrockItemStackRequestTranslator;
 pub use container_close::BedrockContainerCloseTranslator;
 pub use mob_equipment::{

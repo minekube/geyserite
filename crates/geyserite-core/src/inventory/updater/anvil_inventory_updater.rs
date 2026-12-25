@@ -239,7 +239,7 @@ pub fn is_repairing(
     };
 
     let component_cache = session.component_cache().read();
-    let Some(DataComponentValue::Repairable(repairable)) =
+    let Some(DataComponentValue::HolderSet(repairable)) =
         input.get_component(&java_identifier, &component_cache, DataComponentType::Repairable)
     else {
         return false;

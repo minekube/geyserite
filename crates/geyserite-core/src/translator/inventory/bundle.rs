@@ -204,10 +204,8 @@ fn item_weight(item: &GeyserItemStack, max_stack_size: &MaxStackSize) -> Fractio
 fn has_bees(item: &GeyserItemStack) -> bool {
     let bees = item.component_patch().and_then(|patch| patch.get(DataComponentType::Bees));
     match bees {
-        // The amount of bees comes first
-        Some(DataComponentValue::Raw(bytes)) => bytes.first().is_some_and(|count| *count != 0),
-        Some(_) => true,
-        None => false,
+        Some(DataComponentValue::Bees(bees)) => !bees.is_empty(),
+        _ => false,
     }
 }
 

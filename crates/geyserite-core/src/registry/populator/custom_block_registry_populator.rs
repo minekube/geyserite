@@ -266,6 +266,13 @@ impl CustomBlockRegistryPopulator {
         registry().read().blocks.clone()
     }
 
+    /// Java items that are shown as a custom block
+    ///
+    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_ITEM_OVERRIDES`
+    pub(crate) fn item_overrides() -> std::collections::BTreeMap<String, Arc<dyn CustomBlockData>> {
+        registry().read().item_overrides.clone().into_iter().collect()
+    }
+
     /// A block's properties in the one order used for both its declaration and its palette states.
     /// The client numbers the states in the declared order, so the two must never differ.
     fn ordered_properties(block: &dyn CustomBlockData) -> Vec<&CustomBlockProperty> {
