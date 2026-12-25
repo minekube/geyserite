@@ -18,7 +18,7 @@ pub use crate::packets::common::{Direction, GameMode};
 
 /// Keep alive response packet
 ///
-/// Reference: https://wiki.vg/Protocol#Keep_Alive_.28serverbound.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundKeepAlivePacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundKeepAlivePacket {
     /// Keep alive ID echoed from server
@@ -48,7 +48,7 @@ impl ServerboundKeepAlivePacket {
 
 /// Pong packet - response to ping
 ///
-/// Reference: https://wiki.vg/Protocol#Pong_.28play.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundPongPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundPongPacket {
     /// Ping ID echoed from server
@@ -78,7 +78,7 @@ impl ServerboundPongPacket {
 
 /// Chat message packet - player sends chat message
 ///
-/// Reference: https://wiki.vg/Protocol#Chat_Message
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundChatPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundChatPacket {
     /// Chat message content
@@ -131,7 +131,7 @@ impl ServerboundChatPacket {
 
 /// Chat command packet - player sends a command
 ///
-/// Reference: https://wiki.vg/Protocol#Chat_Command
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundChatCommandPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundChatCommandPacket {
     /// Command without leading slash
@@ -214,7 +214,7 @@ impl ServerboundChatCommandSignedPacket {
 
 /// Client command packet - respawn, request stats
 ///
-/// Reference: https://wiki.vg/Protocol#Client_Command
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/ServerboundClientCommandPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ServerboundClientCommandPacket {
     /// Action ID (0 = perform respawn, 1 = request stats)
@@ -302,7 +302,7 @@ impl MinecraftPacket for ServerboundPunchPacket {
 
 /// Client information packet - player settings
 ///
-/// Reference: https://wiki.vg/Protocol#Client_Information_.28play.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundClientInformationPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundClientInformationPacket {
     /// Client locale (e.g., "en_US")
@@ -384,7 +384,7 @@ impl ServerboundAcceptTeleportationPacket {
 
 /// Move player position+rotation packet - full position update
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Player_Position_and_Rotation
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundMovePlayerPosRotPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundMovePlayerPosRotPacket {
     pub x: f64,
@@ -421,7 +421,7 @@ impl ServerboundMovePlayerPosRotPacket {
 
 /// Move player position packet - position only (no rotation)
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Player_Position
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundMovePlayerPosPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundMovePlayerPosPacket {
     pub x: f64,
@@ -454,7 +454,7 @@ impl ServerboundMovePlayerPosPacket {
 
 /// Move player rotation packet - rotation only (no position)
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Player_Rotation
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundMovePlayerRotPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundMovePlayerRotPacket {
     pub yaw: f32,
@@ -539,7 +539,6 @@ impl ServerboundMoveVehiclePacket {
 
 /// Paddle boat packet - controls boat paddle animation
 ///
-/// Reference: https://wiki.vg/Protocol#Paddle_Boat
 /// Ported from: ServerboundPaddleBoatPacket in MCProtocolLib
 ///
 /// Sent when the player starts/stops rowing a boat.
@@ -599,7 +598,7 @@ impl ServerboundChunkBatchReceivedPacket {
 
 /// Cookie response packet - response to server's cookie request
 ///
-/// Reference: https://wiki.vg/Protocol#Cookie_Response_(play)
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/cookie/serverbound/ServerboundCookieResponsePacket.java
 /// Sent in response to ClientboundCookieRequestPacket
 #[derive(Debug, Clone)]
 pub struct ServerboundCookieResponsePacket {
@@ -678,7 +677,7 @@ impl PlayerState {
 
 /// Player command packet - sends player state changes
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Command
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundPlayerCommandPacket.java
 /// Used for sprinting, leaving bed, horse jumping, opening vehicle inventory, elytra flying
 #[derive(Debug, Clone)]
 pub struct ServerboundPlayerCommandPacket {
@@ -722,7 +721,7 @@ impl ServerboundPlayerCommandPacket {
 
 /// Player abilities packet - sent when player changes flying state
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Abilities_(serverbound)
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundPlayerAbilitiesPacket.java
 /// Only the flying flag is used (bit 0x02)
 #[derive(Debug, Clone)]
 pub struct ServerboundPlayerAbilitiesPacket {
@@ -835,7 +834,7 @@ crate::packet::numbered! {
 
 /// Player action packet - block digging and item actions
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Action
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundPlayerActionPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundPlayerActionPacket {
     /// Action status
@@ -893,7 +892,7 @@ impl ServerboundPlayerActionPacket {
 
 /// Use item on packet - place block or interact with block
 ///
-/// Reference: https://wiki.vg/Protocol#Use_Item_On
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundUseItemOnPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundUseItemOnPacket {
     /// Hand used
@@ -967,7 +966,7 @@ impl ServerboundUseItemOnPacket {
 
 /// Use item packet - use item without targeting a block
 ///
-/// Reference: https://wiki.vg/Protocol#Use_Item
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundUseItemPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundUseItemPacket {
     /// Hand used
@@ -1006,7 +1005,7 @@ impl ServerboundUseItemPacket {
 
 /// Pick item from block packet - creative middle-click on block
 ///
-/// Reference: https://wiki.vg/Protocol#Pick_Item_From_Block
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundPickItemFromBlockPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundPickItemFromBlockPacket {
     /// Block position X
@@ -1043,7 +1042,7 @@ impl ServerboundPickItemFromBlockPacket {
 
 /// Pick item from entity packet - creative middle-click on entity
 ///
-/// Reference: https://wiki.vg/Protocol#Pick_Item_From_Entity
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundPickItemFromEntityPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundPickItemFromEntityPacket {
     /// Entity ID
@@ -1074,7 +1073,7 @@ impl ServerboundPickItemFromEntityPacket {
 
 /// Set carried item packet - player changes hotbar slot selection
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Held_Item_.28serverbound.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSetCarriedItemPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundSetCarriedItemPacket {
     /// Hotbar slot (0-8)
@@ -1099,7 +1098,7 @@ impl ServerboundSetCarriedItemPacket {
 
 /// Container close packet - player closes inventory screen
 ///
-/// Reference: https://wiki.vg/Protocol#Close_Container
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundContainerClosePacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundContainerClosePacket {
     /// Container ID (window ID)
@@ -1124,7 +1123,7 @@ impl ServerboundContainerClosePacket {
 
 /// Container slot state changed packet - toggle crafter slot enabled state
 ///
-/// Reference: https://wiki.vg/Protocol#Container_Slot_State_Changed
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundContainerSlotStateChangedPacket.java
 /// Used for the crafter block to enable/disable slots
 #[derive(Debug, Clone)]
 pub struct ServerboundContainerSlotStateChangedPacket {
@@ -1160,7 +1159,7 @@ impl ServerboundContainerSlotStateChangedPacket {
 
 /// Edit book packet - player edits or signs a book
 ///
-/// Reference: https://wiki.vg/Protocol#Edit_Book
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundEditBookPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundEditBookPacket {
     /// Hotbar slot containing the book (0-8)
@@ -1213,7 +1212,7 @@ impl ServerboundEditBookPacket {
 
 /// Container button click packet - enchantment selection, lectern page turn, etc.
 ///
-/// Reference: https://wiki.vg/Protocol#Click_Container_Button
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundContainerButtonClickPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundContainerButtonClickPacket {
     /// Container ID (window ID)
@@ -1244,7 +1243,7 @@ impl ServerboundContainerButtonClickPacket {
 
 /// Change game mode packet - player requests game mode change (requires op)
 ///
-/// Reference: https://wiki.vg/Protocol#Change_Game_Mode
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundChangeGameModePacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundChangeGameModePacket {
     /// Requested game mode
@@ -1287,7 +1286,6 @@ impl CommandBlockMode {
 
 /// Set command block packet - update command block settings
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Command_Block
 /// Ported from: ServerboundSetCommandBlockPacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundSetCommandBlockPacket {
@@ -1364,7 +1362,6 @@ impl ServerboundSetCommandBlockPacket {
 
 /// Set beacon effect packet
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Beacon_Effect
 /// Ported from: ServerboundSetBeaconPacket in MCProtocolLib
 ///
 /// Sent when a player selects beacon effects and clicks "Done".
@@ -1413,7 +1410,6 @@ impl ServerboundSetBeaconPacket {
 
 /// Set command minecart packet - update command block minecart settings
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Command_Block_Minecart
 /// Ported from: ServerboundSetCommandMinecartPacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundSetCommandMinecartPacket {
@@ -1485,7 +1481,6 @@ impl ServerboundSetCreativeModeSlotPacket {
 
 /// Sign update packet - player edits a sign
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Sign
 /// Ported from: ServerboundSignUpdatePacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundSignUpdatePacket {
@@ -1578,7 +1573,6 @@ impl MinecraftPacket for ServerboundSetGameRulePacket {
 
 /// Set jigsaw block packet - player edits a jigsaw block
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Jigsaw_Block
 /// Ported from: ServerboundSetJigsawBlockPacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundSetJigsawBlockPacket {
@@ -1728,7 +1722,6 @@ impl JavaStructureRotation {
 
 /// Set structure block packet - configure a structure block
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Structure_Block
 /// Ported from: ServerboundSetStructureBlockPacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundSetStructureBlockPacket {
@@ -1872,7 +1865,7 @@ impl ServerboundSetStructureBlockPacket {
 ///
 /// Sent when the player selects a trade from a villager's trade list.
 ///
-/// Reference: https://wiki.vg/Protocol#Select_Merchant_Trade
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundSelectTradePacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundSelectTradePacket {
     /// The slot index of the selected trade (0-indexed)
@@ -1951,7 +1944,6 @@ pub enum DropItemAction {
 
 /// Client tick end packet - sent after each client tick
 ///
-/// Reference: https://wiki.vg/Protocol#Client_Tick_End
 /// Ported from: ServerboundClientTickEndPacket in MCProtocolLib
 ///
 /// This is an empty packet that signals the end of a client tick.
@@ -1977,7 +1969,6 @@ impl ServerboundClientTickEndPacket {
 
 /// Custom query answer packet - response to server's custom query during login
 ///
-/// Reference: https://wiki.vg/Protocol#Login_Plugin_Response
 /// Ported from: ServerboundCustomQueryAnswerPacket in MCProtocolLib
 ///
 /// A vanilla client doesn't know any plugin messages in the login state,
@@ -2033,7 +2024,6 @@ impl ServerboundCustomQueryAnswerPacket {
 
 /// Container click packet - inventory interactions
 ///
-/// Reference: https://wiki.vg/Protocol#Click_Container
 /// Ported from: ServerboundContainerClickPacket in MCProtocolLib
 ///
 /// This is the main packet for inventory interactions (clicking slots,
@@ -2264,7 +2254,6 @@ impl ServerboundContainerClickPacket {
 
 /// Custom payload (plugin message) packet
 ///
-/// Reference: https://wiki.vg/Protocol#Plugin_Message_.28serverbound.2C_play.29
 /// Ported from: ServerboundCustomPayloadPacket in MCProtocolLib
 ///
 /// Used to send custom data to the server, including the client brand.
@@ -2322,7 +2311,6 @@ impl ServerboundCustomPayloadPacket {
 
 /// Select bundle item packet - selects an item within a bundle
 ///
-/// Reference: https://wiki.vg/Protocol#Select_Bundle_Item
 /// Ported from: ServerboundSelectBundleItemPacket in MCProtocolLib
 ///
 /// This packet is sent to select a specific item from within a bundle
@@ -2381,7 +2369,7 @@ impl ResourcePackResponseStatus {
 
 /// Resource pack response packet - client response to resource pack request
 ///
-/// Reference: https://wiki.vg/Protocol#Resource_Pack_Response_.28configuration.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/serverbound/ServerboundResourcePackPacket.java
 #[derive(Debug, Clone)]
 pub struct ServerboundResourcePackResponsePacket {
     /// Resource pack UUID
@@ -2434,7 +2422,6 @@ impl CraftingBookStateType {
 ///
 /// Sent when player opens/closes recipe book or toggles filtering.
 ///
-/// Reference: https://wiki.vg/Protocol#Recipe_Book_Change_Settings
 /// Ported from: ServerboundRecipeBookChangeSettingsPacket in MCProtocolLib
 #[derive(Debug, Clone)]
 pub struct ServerboundRecipeBookChangeSettingsPacket {
@@ -2481,7 +2468,7 @@ pub use super::clientbound::KnownPackEntry;
 /// Sent during configuration phase to tell the server which data packs
 /// the client recognizes.
 ///
-/// Reference: https://wiki.vg/Protocol#Select_Known_Packs
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/configuration/serverbound/ServerboundSelectKnownPacks.java
 #[derive(Debug, Clone)]
 pub struct ServerboundSelectKnownPacksPacket {
     /// List of known packs that the client recognizes
@@ -2511,8 +2498,6 @@ impl ServerboundSelectKnownPacksPacket {
 ///
 /// Sent every tick when the player's input state changes. Contains flags for
 /// directional movement, jumping, sneaking, and sprinting.
-///
-/// Reference: https://wiki.vg/Protocol#Player_Input
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ServerboundPlayerInputPacket {
     /// Moving forward
@@ -2714,8 +2699,6 @@ impl ServerboundCustomClickActionPacket {
 ///
 /// Sent during configuration phase to acknowledge acceptance of the server's
 /// code of conduct. This is an empty packet (no data fields).
-///
-/// Reference: https://wiki.vg/Protocol#Accept_Code_of_Conduct
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ServerboundAcceptCodeOfConductPacket;
 
@@ -2728,8 +2711,6 @@ pub struct ServerboundAcceptCodeOfConductPacket;
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/inventory/ServerboundRenameItemPacket.java
 ///
 /// Sent whenever the player types/changes the name in an anvil.
-///
-/// Reference: https://wiki.vg/Protocol#Rename_Item
 #[derive(Debug, Clone)]
 pub struct ServerboundRenameItemPacket {
     /// The new name for the item

@@ -110,7 +110,7 @@ impl UpdateBlockPacket {
         packet
     }
 
-    /// Create for waterlogged block (layer 1)
+    /// The water in a block, which is in layer 1. Has no flags, like `Block.sendBlockUpdatePacket`.
     pub fn waterlog(x: i32, y: i32, z: i32, water_runtime_id: u32) -> Self {
         Self {
             block_position_x: x,
@@ -118,19 +118,13 @@ impl UpdateBlockPacket {
             block_position_z: z,
             definition_runtime_id: water_runtime_id,
             flags: HashSet::new(),
-            data_layer: 1, // Layer 1 is the waterlog layer
+            data_layer: 1,
         }
     }
 
     /// The same without any flags
     pub fn without_flags(self) -> Self {
         Self { flags: HashSet::new(), ..self }
-    }
-
-    /// The same with FLAG_ALL_PRIORITY (Neighbors | Network | Priority)
-    pub fn with_all_flags(self) -> Self {
-        let flags = [UpdateBlockFlag::Neighbors, UpdateBlockFlag::Network, UpdateBlockFlag::Priority];
-        Self { flags: flags.into(), ..self }
     }
 
     fn flags_to_bits(&self) -> u32 {

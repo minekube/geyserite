@@ -6,16 +6,15 @@
 //! This is the player entity that represents the Bedrock client's player
 //! in the Java world. It has additional state for health, attributes, etc.
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::AttributeData as BedrockAttributeData;
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 use super::class::{EntityClass, PlayerClass, SessionPlayerClass};
+use super::session_attributes::Attributes;
 use super::{EntityDefinition, JavaEntityType, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
@@ -26,110 +25,6 @@ use crate::skin::{Avatar, Textures};
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
 pub const PLAYER_OFFSET: f32 = 1.62001;
 
-
-/// Attribute types that can be synced to Bedrock
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AttributeType {
-    Health,
-    MaxHealth,
-    Hunger,
-    Saturation,
-    MovementSpeed,
-    AttackDamage,
-    Absorption,
-    Luck,
-    Experience,
-    ExperienceLevel,
-    // Java-only attributes (not sent to Bedrock but tracked)
-    BlockInteractionRange,
-    EntityInteractionRange,
-    MiningEfficiency,
-    BlockBreakSpeed,
-    SubmergedMiningSpeed,
-}
-
-impl AttributeType {
-    /// Get the Bedrock attribute name
-    pub fn bedrock_name(&self) -> &'static str {
-        match self {
-            AttributeType::Health => "minecraft:health",
-            AttributeType::MaxHealth => "minecraft:health",
-            AttributeType::Hunger => "minecraft:player.hunger",
-            AttributeType::Saturation => "minecraft:player.saturation",
-            AttributeType::MovementSpeed => "minecraft:movement",
-            AttributeType::AttackDamage => "minecraft:attack_damage",
-            AttributeType::Absorption => "minecraft:absorption",
-            AttributeType::Luck => "minecraft:luck",
-            AttributeType::Experience => "minecraft:player.experience",
-            AttributeType::ExperienceLevel => "minecraft:player.level",
-            // These don't have Bedrock equivalents
-            _ => "",
-        }
-    }
-
-    pub(super) fn to_bedrock(self, data: AttributeData) -> BedrockAttributeData {
-        BedrockAttributeData {
-            name: self.bedrock_name().to_string(),
-            minimum: data.min,
-            maximum: data.max,
-            value: data.current,
-            default_minimum: 0.0,
-            default_maximum: data.max,
-            default_value: self.default_value(),
-            modifiers: vec![],
-        }
-    }
-
-    /// Get the default value
-    pub fn default_value(&self) -> f32 {
-        match self {
-            AttributeType::Health => 20.0,
-            AttributeType::MaxHealth => 20.0,
-            AttributeType::Hunger => 20.0,
-            AttributeType::Saturation => 20.0,
-            AttributeType::MovementSpeed => 0.1,
-            AttributeType::AttackDamage => 1.0,
-            AttributeType::Absorption => 0.0,
-            AttributeType::Luck => 0.0,
-            AttributeType::Experience => 0.0,
-            AttributeType::ExperienceLevel => 0.0,
-            AttributeType::BlockInteractionRange => 4.5,
-            AttributeType::EntityInteractionRange => 3.0,
-            AttributeType::MiningEfficiency => 0.0,
-            AttributeType::BlockBreakSpeed => 1.0,
-            AttributeType::SubmergedMiningSpeed => 0.2,
-        }
-    }
-}
-
-/// Attribute data with current, min, and max values
-#[derive(Debug, Clone, Copy)]
-pub struct AttributeData {
-    pub current: f32,
-    pub min: f32,
-    pub max: f32,
-}
-
-impl AttributeData {
-    pub fn new(current: f32, min: f32, max: f32) -> Self {
-        Self { current, min, max }
-    }
-
-    pub fn default_for(attr_type: AttributeType) -> Self {
-        let default = attr_type.default_value();
-        match attr_type {
-            AttributeType::Health | AttributeType::MaxHealth => Self::new(default, 0.0, 20.0),
-            AttributeType::Hunger => Self::new(default, 0.0, 20.0),
-            AttributeType::Saturation => Self::new(default, 0.0, 20.0),
-            AttributeType::MovementSpeed => Self::new(default, 0.0, 1024.0),
-            AttributeType::AttackDamage => Self::new(default, 0.0, 2048.0),
-            // Bedrock usually has at most 16, but plugins can give more
-            AttributeType::Absorption => Self::new(default, 0.0, 1024.0),
-            _ => Self::new(default, 0.0, default * 2.0),
-        }
-    }
-}
-
 /// The session player entity - represents the Bedrock client's player
 pub struct SessionPlayerEntity {
     /// Base entity data
@@ -137,20 +32,11 @@ pub struct SessionPlayerEntity {
 
     class: SessionPlayerClass,
 
-    /// Player attributes (health, hunger, etc.)
-    pub(super) attributes: RwLock<HashMap<AttributeType, AttributeData>>,
+    /// The health and all other attributes, see `session_attributes.rs`
+    pub(super) attributes: Mutex<Attributes>,
 
     /// The air of the player before the last change
     pub(super) last_air_supply: AtomicI32,
-
-    /// Current experience level
-    experience_level: AtomicI32,
-
-    /// Current experience progress (0.0 - 1.0)
-    experience_progress: RwLock<f32>,
-
-    /// Total experience points
-    total_experience: AtomicI32,
 
     /// The body of the player, see `session_player.rs`
     pub(super) body: super::session_player::Body,
@@ -198,25 +84,6 @@ impl SessionPlayerEntity {
     /// Ported from: SessionPlayerEntity.initializeMetadata() in Java Geyser
     /// Sets PUSH_TOWARDS_CLOSEST_SPACE flag in addition to base entity flags.
     pub fn new(geyser_id: u64) -> Self {
-        let mut attributes = HashMap::new();
-        // Initialize default attributes
-        attributes.insert(
-            AttributeType::Health,
-            AttributeData::default_for(AttributeType::Health),
-        );
-        attributes.insert(
-            AttributeType::Hunger,
-            AttributeData::default_for(AttributeType::Hunger),
-        );
-        attributes.insert(
-            AttributeType::Saturation,
-            AttributeData::default_for(AttributeType::Saturation),
-        );
-        attributes.insert(
-            AttributeType::MovementSpeed,
-            AttributeData::default_for(AttributeType::MovementSpeed),
-        );
-
         let base = EntityBase::new(geyser_id);
         base.set_entity_data(entity_data_id::COLOR, EntityDataValue::Byte(0));
         base.set_entity_data(entity_data_id::STRUCTURAL_INTEGRITY, EntityDataValue::Int(1));
@@ -249,10 +116,7 @@ impl SessionPlayerEntity {
             last_air_supply: AtomicI32::new(base.air_supply_max().into()),
             base,
             class: SessionPlayerClass::default(),
-            attributes: RwLock::new(attributes),
-            experience_level: AtomicI32::new(0),
-            experience_progress: RwLock::new(0.0),
-            total_experience: AtomicI32::new(0),
+            attributes: Default::default(),
             body: Default::default(),
             removed_player_vehicle_id: RwLock::new(None),
             colliding_vertically: AtomicBool::new(false),
@@ -284,119 +148,6 @@ impl SessionPlayerEntity {
     /// Get the Java entity ID (convenience method)
     pub fn entity_id(&self) -> i32 {
         self.base.entity_id()
-    }
-
-    // Health methods
-
-    /// Get current health
-    pub fn health(&self) -> f32 {
-        self.attributes
-            .read()
-            .get(&AttributeType::Health)
-            .map(|a| a.current)
-            .unwrap_or(20.0)
-    }
-
-    /// Set current health. Returns true if the stored value actually changed.
-    pub fn set_health(&self, health: f32) -> bool {
-        let mut attrs = self.attributes.write();
-        if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            let clamped = crate::util::math::clamp(health, attr.min, attr.max);
-            let changed = attr.current != clamped;
-            attr.current = clamped;
-            changed
-        } else {
-            false
-        }
-    }
-
-    /// Get max health
-    pub fn max_health(&self) -> f32 {
-        self.attributes
-            .read()
-            .get(&AttributeType::Health)
-            .map(|a| a.max)
-            .unwrap_or(20.0)
-    }
-
-    /// Set max health
-    pub fn set_max_health(&self, max_health: f32) {
-        let mut attrs = self.attributes.write();
-        if let Some(attr) = attrs.get_mut(&AttributeType::Health) {
-            attr.max = max_health;
-            // Clamp current health to new max
-            if attr.current > max_health {
-                attr.current = max_health;
-            }
-        }
-    }
-
-    // Hunger/saturation methods
-
-    /// Get hunger level
-    pub fn hunger(&self) -> f32 {
-        self.attributes
-            .read()
-            .get(&AttributeType::Hunger)
-            .map(|a| a.current)
-            .unwrap_or(20.0)
-    }
-
-    /// Set hunger level
-    pub fn set_hunger(&self, hunger: f32) {
-        let mut attrs = self.attributes.write();
-        if let Some(attr) = attrs.get_mut(&AttributeType::Hunger) {
-            attr.current = hunger.clamp(0.0, 20.0);
-        }
-    }
-
-    /// Get saturation level
-    pub fn saturation(&self) -> f32 {
-        self.attributes
-            .read()
-            .get(&AttributeType::Saturation)
-            .map(|a| a.current)
-            .unwrap_or(5.0)
-    }
-
-    /// Set saturation level
-    pub fn set_saturation(&self, saturation: f32) {
-        let mut attrs = self.attributes.write();
-        if let Some(attr) = attrs.get_mut(&AttributeType::Saturation) {
-            attr.current = saturation.clamp(0.0, 20.0);
-        }
-    }
-
-    // Experience methods
-
-    /// Get experience level
-    pub fn experience_level(&self) -> i32 {
-        self.experience_level.load(Ordering::Acquire)
-    }
-
-    /// Set experience level
-    pub fn set_experience_level(&self, level: i32) {
-        self.experience_level.store(level, Ordering::Release);
-    }
-
-    /// Get experience progress (0.0 - 1.0)
-    pub fn experience_progress(&self) -> f32 {
-        *self.experience_progress.read()
-    }
-
-    /// Set experience progress
-    pub fn set_experience_progress(&self, progress: f32) {
-        *self.experience_progress.write() = progress.clamp(0.0, 1.0);
-    }
-
-    /// Get total experience
-    pub fn total_experience(&self) -> i32 {
-        self.total_experience.load(Ordering::Acquire)
-    }
-
-    /// Set total experience
-    pub fn set_total_experience(&self, total: i32) {
-        self.total_experience.store(total, Ordering::Release);
     }
 
     // Vehicle
@@ -445,76 +196,6 @@ impl SessionPlayerEntity {
     /// Set the player's velocity at the end of the last tick
     pub fn set_last_tick_end_velocity(&self, velocity: Vec3f) {
         *self.last_tick_end_velocity.write() = velocity;
-    }
-
-    // Attribute management
-
-    /// Get all attributes
-    pub fn attributes(&self) -> HashMap<AttributeType, AttributeData> {
-        self.attributes.read().clone()
-    }
-
-    /// Set an attribute
-    pub fn set_attribute(&self, attr_type: AttributeType, data: AttributeData) {
-        self.attributes.write().insert(attr_type, data);
-    }
-
-    /// Get an attribute's current value, falling back to its default if unset.
-    ///
-    /// Ported from: Java attribute accessors like `getMiningEfficiency()`/`getBlockBreakSpeed()`/
-    /// `getSubmergedMiningSpeed()`, which all read the underlying Java attribute instance's
-    /// current value.
-    pub fn attribute_value(&self, attr_type: AttributeType) -> f32 {
-        self.attributes
-            .read()
-            .get(&attr_type)
-            .map(|data| data.current)
-            .unwrap_or_else(|| attr_type.default_value())
-    }
-
-    /// Get all attributes as a list for Bedrock protocol
-    ///
-    /// Returns a Vec of AttributeData tuples suitable for UpdateAttributesPacket
-    pub fn attributes_list(&self) -> Vec<bedrock_protocol_rs::packet::AttributeData> {
-        use bedrock_protocol_rs::packet::AttributeData as ProtoAttr;
-
-        let attrs = self.attributes.read();
-        let mut result = Vec::new();
-
-        for (attr_type, data) in attrs.iter() {
-            if !attr_type.bedrock_name().is_empty() {
-                result.push(attr_type.to_bedrock(*data));
-            }
-        }
-
-        // Add experience attributes
-        result.push(self.experience_level_attribute());
-
-        result.push(ProtoAttr {
-            name: "minecraft:player.experience".to_string(),
-            minimum: 0.0,
-            maximum: 1.0,
-            value: *self.experience_progress.read(),
-            default_minimum: 0.0,
-            default_maximum: 1.0,
-            default_value: 0.0,
-            modifiers: vec![],
-        });
-
-        result
-    }
-
-    pub fn experience_level_attribute(&self) -> bedrock_protocol_rs::packet::AttributeData {
-        bedrock_protocol_rs::packet::AttributeData {
-            name: "minecraft:player.level".to_string(),
-            minimum: 0.0,
-            maximum: 24791.0,
-            value: self.experience_level.load(Ordering::Acquire) as f32,
-            default_minimum: 0.0,
-            default_maximum: 24791.0,
-            default_value: 0.0,
-            modifiers: vec![],
-        }
     }
 
     /// Set the interactive tag text displayed when another entity is targeted

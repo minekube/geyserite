@@ -72,7 +72,7 @@ fn update_listed(session: &GeyserSession, entries: &[PlayerListEntry]) {
     let limited = should_limit_player_list_entries(session);
     for entry in entries {
         let uuid = entry.profile_id;
-        // The own player is not among them, it gets into the list together with its skin
+        // The own player isn't in there, as Java Geyser doesn't list it either
         let player = session.entity_cache().read().get_player_entity(&uuid);
         let Some(player) = player else {
             tracing::debug!(
@@ -188,6 +188,15 @@ mod tests {
         assert!(session.player_entity().textures().unwrap().skin.is_some());
         let other = session.entity_cache().read().get_player_entity(&Uuid::from_u128(2)).unwrap();
         assert!(other.textures().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_own_player_stays_out_of_the_list() {
+        let session = GeyserSession::for_test().await;
+        let own = session.player_entity().base().uuid();
+        for listed in [true, false] {
+            assert!(update(&session, PlayerListEntryAction::UPDATE_LISTED, entry(own, listed)).is_empty());
+        }
     }
 
     #[tokio::test]

@@ -16,10 +16,11 @@
 //! 4. Minecraft launcher login → MinecraftToken
 //! 5. Minecraft profile → MinecraftProfile
 
+use parking_lot::Mutex;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use uuid::Uuid;
@@ -149,17 +150,17 @@ impl<T: Expirable + Clone> Holder<T> {
 
     /// Returns the currently cached value without validation or refresh
     pub fn get_cached(&self) -> Option<T> {
-        self.value.lock().unwrap().clone()
+        self.value.lock().clone()
     }
 
     /// Checks if the holder currently has a non-null value
     pub fn has_value(&self) -> bool {
-        self.value.lock().unwrap().is_some()
+        self.value.lock().is_some()
     }
 
     /// Checks if the currently cached value is None or expired
     pub fn is_expired(&self) -> bool {
-        match &*self.value.lock().unwrap() {
+        match &*self.value.lock() {
             None => true,
             Some(v) => v.is_expired(),
         }
@@ -185,13 +186,13 @@ impl<T: Expirable + Clone> Holder<T> {
     /// Forces a refresh of the value
     pub fn refresh(&self) -> Result<T, MicrosoftAuthError> {
         let new_value = (self.refresh_fn)()?;
-        *self.value.lock().unwrap() = Some(new_value.clone());
+        *self.value.lock() = Some(new_value.clone());
         Ok(new_value)
     }
 
     /// Set the value directly (for initialization)
     pub fn set(&self, value: T) {
-        *self.value.lock().unwrap() = Some(value);
+        *self.value.lock() = Some(value);
     }
 }
 
@@ -1196,5 +1197,24 @@ mod tests {
         assert!(xsts_error_message(2148916233).contains("Xbox account"));
         assert!(xsts_error_message(2148916238).contains("child"));
         assert!(xsts_error_message(2148916227).contains("banned"));
+    }
+
+    /// Panics are caught, and the player still wants to log in
+    #[test]
+    fn a_login_is_refreshed_after_a_panic() {
+        let token = MsaToken {
+            expire_time_ms: 0,
+            access_token: String::new(),
+            refresh_token: None,
+        };
+        let holder = Holder::new(move || Ok(token.clone()));
+        std::thread::scope(|scope| {
+            let panicked = scope.spawn(|| {
+                let _held = holder.value.lock();
+                panic!("on purpose");
+            });
+            panicked.join().unwrap_err();
+        });
+        assert!(holder.is_expired() && holder.get_up_to_date().is_ok());
     }
 }

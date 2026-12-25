@@ -61,9 +61,16 @@ impl Avatar {
     pub fn is_listed(&self) -> bool {
         match &self.kind {
             Kind::Player(player) => player.is_listed(),
-            // The own player is not among the ones that the server lists or unlists
+            // Java Geyser never marks the own player as listed
             Kind::Own | Kind::Other => false,
         }
+    }
+
+    /// Whether the server has removed this player and added them again since.
+    pub fn is_replaced(&self, session: &GeyserSession) -> bool {
+        let Kind::Player(player) = &self.kind else { return false };
+        let current = session.entity_cache().read().get_player_entity(&self.uuid);
+        current.is_some_and(|current| !Arc::ptr_eq(&current, player))
     }
 
     /// Ported from: `AvatarEntity.getSkinId`

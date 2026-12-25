@@ -73,7 +73,7 @@ impl BlockEntityTranslator for SpawnerBlockEntityTranslator {
 pub(super) fn replace_block(session: &GeyserSession, (x, y, z): Position, state: BlockState) {
     let Some(mappings) = session.block_mappings() else { return };
     let block = mappings.get_bedrock_block(state.java_id());
-    for block in [&mappings.bedrock_air, block] {
+    for block in [mappings.bedrock_air, block] {
         session.send_packet(&UpdateBlockPacket::new(x, y, z, block.runtime_id as u32).without_flags());
     }
 }

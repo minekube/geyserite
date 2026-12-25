@@ -1,6 +1,6 @@
 //! Resource key (namespaced identifier)
 //!
-//! No single corresponding Java file: MCProtocolLib packets read/write namespaced identifiers
+//! No Java counterpart: MCProtocolLib packets read/write namespaced identifiers
 //! as plain `String`s inline (VarInt length + UTF-8, "namespace:path" format, default namespace
 //! "minecraft") rather than through a dedicated wrapper type - see e.g. how
 //! `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys.
