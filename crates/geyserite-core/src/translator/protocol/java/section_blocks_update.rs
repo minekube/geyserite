@@ -83,7 +83,7 @@ impl PacketTranslator<ClientboundSectionBlocksUpdatePacket> for JavaSectionBlock
         );
 
         let mut chunk_cache = session.chunk_cache().write();
-        let palette = match chunk_cache.get_or_create_chunk_section(
+        let palette = match chunk_cache.chunk_section_mut(
             packet.section_x,
             packet.section_y,
             packet.section_z,

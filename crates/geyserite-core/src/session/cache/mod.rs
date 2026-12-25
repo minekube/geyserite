@@ -39,7 +39,7 @@ pub use advancements::{
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};
-pub use chunk_cache::{CachedChunk, ChunkCache, ChunkPosition, ChunkSection, AIR_BLOCK_STATE};
+pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use effect_cache::EntityEffectCache;
 

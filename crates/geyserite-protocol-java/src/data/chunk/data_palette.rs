@@ -3,8 +3,12 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/chunk/DataPalette.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/chunk/DataPalette.java
 
+use bytes::{Buf, Bytes};
+
 use super::bit_storage::BitStorage;
 use super::palette::{GlobalPalette, ListPalette, MapPalette, Palette, PaletteType, SingletonPalette};
+use crate::error::{JavaProtocolError, Result};
+use crate::packet::read_varint;
 
 /// Data palette combining a palette and storage
 #[derive(Debug, Clone)]
@@ -29,6 +33,43 @@ impl DataPalette {
             palette_type,
             global_palette_bits_per_entry: Self::calculate_bits_per_entry(registry_size),
         }
+    }
+
+    /// Ported from: `MinecraftTypes.readDataPalette`
+    pub fn read(buf: &mut Bytes, palette_type: PaletteType, registry_size: usize) -> Result<Self> {
+        let incomplete = || JavaProtocolError::Decoding("Incomplete palette".to_string());
+        if !buf.has_remaining() {
+            return Err(incomplete());
+        }
+        let bits_per_entry = buf.get_u8();
+        if bits_per_entry == 0 {
+            let palette = Palette::Singleton(SingletonPalette::new(read_varint(buf)?));
+            return Ok(Self::new(palette, None, palette_type, registry_size));
+        }
+        if bits_per_entry > 32 {
+            return Err(JavaProtocolError::Decoding(format!(
+                "bitsPerEntry must be between 1 and 32, inclusive, but is {bits_per_entry}"
+            )));
+        }
+
+        let mut read_states = || -> Result<Vec<i32>> { (0..read_varint(buf)?).map(|_| read_varint(buf)).collect() };
+        let palette = if bits_per_entry <= palette_type.min_bits_per_entry() {
+            Palette::List(ListPalette::with_states(bits_per_entry, read_states()?))
+        } else if bits_per_entry <= palette_type.max_bits_per_entry() {
+            Palette::Map(MapPalette::with_states(bits_per_entry, read_states()?))
+        } else {
+            Palette::Global(GlobalPalette::new())
+        };
+
+        // The length isn't sent, it follows from the size
+        let size = palette_type.storage_size();
+        let length = size.div_ceil(64 / usize::from(bits_per_entry));
+        if buf.remaining() < length * 8 {
+            return Err(incomplete());
+        }
+        let data = (0..length).map(|_| buf.get_i64()).collect();
+        let storage = BitStorage::with_data(bits_per_entry, size, Some(data));
+        Ok(Self::new(palette, Some(storage), palette_type, registry_size))
     }
 
     /// Create an empty data palette for block states
@@ -167,5 +208,38 @@ impl DataPalette {
         } else {
             (usize::BITS - (registry_size - 1).leading_zeros()) as u8
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_palette_grows_up_to_the_global_one() {
+        let mut palette = DataPalette::create_for_block_state(0, 30_000);
+        let position = |i: usize| (i & 0xF, i >> 8, (i >> 4) & 0xF);
+        for i in 0..4096 {
+            let (x, y, z) = position(i);
+            assert_eq!(palette.set(x, y, z, i as i32 * 7), 0);
+        }
+        assert!(palette.palette().is_global());
+        assert_eq!(palette.storage().unwrap().bits_per_entry(), 15);
+        for i in 0..4096 {
+            let (x, y, z) = position(i);
+            assert_eq!(palette.get(x, y, z), i as i32 * 7);
+        }
+    }
+
+    #[test]
+    fn a_list_palette_is_read() {
+        let mut data = vec![4, 3, 0, 1, 0x85, 0x40]; // the states 0, 1 and 8197
+        let mut words = [0u64; 256];
+        words[0] = 0x21;
+        data.extend(words.iter().flat_map(|word| word.to_be_bytes()));
+        let mut buf = Bytes::from(data);
+        let palette = DataPalette::read(&mut buf, PaletteType::BlockState, 30_000).unwrap();
+        assert!(!buf.has_remaining());
+        assert_eq!([0, 1, 2].map(|x| palette.get(x, 0, 0)), [1, 8197, 0]);
     }
 }

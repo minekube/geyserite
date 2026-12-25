@@ -7,7 +7,6 @@
 
 use geyserite_protocol_java::packets::clientbound::ClientboundForgetLevelChunkPacket;
 
-use crate::session::cache::chunk_cache::ChunkPosition;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -24,7 +23,7 @@ impl PacketTranslator<ClientboundForgetLevelChunkPacket> for JavaForgetLevelChun
         // Remove chunk from cache
         {
             let mut chunk_cache = session.chunk_cache().write();
-            chunk_cache.remove_chunk(ChunkPosition::new(chunk_x, chunk_z));
+            chunk_cache.remove_chunk(chunk_x, chunk_z);
         }
 
         // Remove skulls in the unloaded chunk

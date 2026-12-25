@@ -6536,6 +6536,11 @@ impl GeyserSession {
         self.bedrock_dimension.load(Ordering::Acquire)
     }
 
+    /// The dimension the Bedrock client is in, with its height
+    pub fn bedrock_dimension_type(&self) -> crate::level::bedrock_dimension::BedrockDimension {
+        crate::level::bedrock_dimension::BedrockDimension::by_id(self.bedrock_dimension())
+    }
+
     /// Set the Bedrock dimension ID
     pub fn set_bedrock_dimension(&self, dimension: i32) {
         self.bedrock_dimension.store(dimension, Ordering::Release);
