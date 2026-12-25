@@ -5,7 +5,10 @@
 //!
 //! This translator handles spawning particles in the world.
 
+use crate::inventory::GeyserItemStack;
+use crate::registry::ParticleEventType;
 use crate::session::GeyserSession;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 use rand::Rng;
 
@@ -168,10 +171,19 @@ impl PacketTranslator<ClientboundLevelParticlesPacket> for JavaLevelParticlesTra
                 (bedrock_particles::FALLING_DUST, bedrock_id)
             }
             ParticleType::Item => {
-                // Note: Java Geyser uses ItemTranslator.translateToBedrock() to get the
-                // item's Bedrock runtime ID for the particle data. Currently uses default.
-                // See: JavaLevelParticlesTranslator.createParticle() for item handling.
-                (0x08, 0) // ICON_CRACK with default item
+                let item = match &packet.particle.data {
+                    ParticleData::Item(item) => GeyserItemStack::with_data_components(
+                        item.item_id,
+                        item.count,
+                        item.data_components.clone(),
+                    ),
+                    _ => GeyserItemStack::EMPTY,
+                };
+                let item = ItemTranslator::translate_to_bedrock(session, &item);
+                let event =
+                    ParticleEventType::Particle(bedrock_protocol_rs::types::ParticleType::IconCrack);
+                let Some(event) = event.id_for_protocol(session.protocol_version()) else { return };
+                (event, item.runtime_id << 16 | i32::from(item.damage))
             }
             ParticleType::Dust => {
                 let ParticleData::Dust { color, .. } = packet.particle.data else { return };

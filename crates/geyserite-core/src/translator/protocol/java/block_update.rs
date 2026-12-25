@@ -6,6 +6,7 @@
 //! This translator handles single block updates from the Java server and converts
 //! them to Bedrock UpdateBlockPacket.
 
+use crate::level::block::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -69,49 +70,12 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
         return;
     }
 
-    // We need to check if the item being held matches the block being placed
-    // This prevents playing a sound for a different block type
-    let last_item_id = session.last_block_placed_item_id();
-
-    // Get the item ID from the placed block state
-    // Check if the held item matches the placed block's item form
-    let placed_item_matches = if let Some(held_item_id) = last_item_id {
-        // Look up the block state to get its item form
-        // Based on Java: BlockState.of(block).block().asItem()
-        use crate::registry::BlockRegistries;
-        if let Some(mappings) = BlockRegistries::get_default_mappings() {
-            // Get the block's item ID from its block state
-            // The block's item form typically has the same base identifier
-            let bedrock_block = mappings.get_bedrock_block(java_block_state);
-            let block_id = &bedrock_block.identifier;
-
-            // Extract the base block name without properties
-            let base_name = if let Some(bracket_pos) = block_id.find('[') {
-                &block_id[..bracket_pos]
-            } else {
-                block_id.as_str()
-            };
-
-            // Get the item mapping for this block
-            // Most blocks have an item with the same identifier
-            if let Some(item_mappings) = crate::registry::ItemRegistries::get_default_mappings() {
-                if let Some(item) = item_mappings.get_by_identifier(base_name) {
-                    item.java_id == held_item_id
-                } else {
-                    // No item mapping found, assume match for common blocks
-                    true
-                }
-            } else {
-                true
-            }
-        } else {
-            true
-        }
-    } else {
-        false
-    };
-
-    if !placed_item_matches {
+    // Something else may have changed the block in the meantime
+    let item = BlockState::from_java_id(java_block_state)
+        .block()
+        .and_then(|block| block.item_identifier())
+        .and_then(|item| Some(session.item_mappings().get_by_identifier(&item)?.java_id));
+    if item.is_none() || item != session.last_block_placed_item_id() {
         session.set_last_block_place_position(None);
         session.set_last_block_placed_item_id(None);
         return;

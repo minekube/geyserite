@@ -5,7 +5,7 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 
-use crate::data::component::{read_item_stack_template, write_item_stack_template, ItemStackTemplate};
+use crate::data::{read_item_stack_template, write_item_stack_template, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_enum, read_list, read_varint, write_list, write_varint};
 use crate::packets::clientbound::BlockPos;

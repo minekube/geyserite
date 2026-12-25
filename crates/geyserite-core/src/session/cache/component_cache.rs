@@ -22,7 +22,7 @@
 use std::collections::HashMap;
 
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, InstrumentHolder, JukeboxSongHolder,
+    HolderSet, DataComponentType, DataComponentValue, DataComponents, InstrumentHolder, JukeboxSongHolder,
     TrimMaterialHolder,
 };
 
@@ -137,7 +137,9 @@ fn resolved_component_data(
             DataComponentValue::JukeboxPlayable(JukeboxSongHolder::RegistryId(*id))
         }
         (_, ResolvedComponentValue::HolderReference(id)) => DataComponentValue::Int(*id),
-        (_, ResolvedComponentValue::HolderSet(ids)) => DataComponentValue::IntList(ids.clone()),
+        (_, ResolvedComponentValue::HolderSet(ids)) => {
+            DataComponentValue::HolderSet(HolderSet::Direct(ids.clone()))
+        },
         (_, unexpected) => panic!("invalid resolved value {unexpected:?} for {key}"),
     };
     Some((component_type, data_value))
@@ -146,23 +148,12 @@ fn resolved_component_data(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::cache::registry_cache::TrimMaterial;
 
     #[test]
     fn test_resolve_components_resolves_real_item_against_registry_cache() {
         crate::registry::populator::DataComponentRegistryPopulator::load_resolvable_components();
 
-        let mut registries = RegistryCache::new();
-        registries.load_trim_materials(vec![(
-            "redstone".to_string(),
-            7,
-            TrimMaterial {
-                id: String::new(),
-                registry_id: 0,
-                color: String::new(),
-                trim_item: String::new(),
-            },
-        )]);
+        let registries = RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", 7);
 
         let mut cache = ComponentCache::new();
         cache.resolve_components(&registries);
@@ -205,17 +196,7 @@ mod tests {
     fn test_resolve_components_is_idempotent_across_calls() {
         crate::registry::populator::DataComponentRegistryPopulator::load_resolvable_components();
 
-        let mut registries = RegistryCache::new();
-        registries.load_trim_materials(vec![(
-            "redstone".to_string(),
-            7,
-            TrimMaterial {
-                id: String::new(),
-                registry_id: 0,
-                color: String::new(),
-                trim_item: String::new(),
-            },
-        )]);
+        let registries = RegistryCache::with_key("minecraft:trim_material", "minecraft:redstone", 7);
 
         let mut cache = ComponentCache::new();
         cache.resolve_components(&registries);

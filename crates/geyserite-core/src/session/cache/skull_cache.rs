@@ -338,7 +338,6 @@ pub(crate) mod tests {
                 value: textures,
                 signature: None,
             }],
-            dynamic: false,
             ..Default::default()
         }
     }

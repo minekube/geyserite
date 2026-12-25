@@ -7,6 +7,7 @@ mod java_registries;
 mod java_registry;
 mod java_registry_key;
 mod java_registry_provider;
+pub mod registry_defaults;
 mod registry_entry_context;
 mod simple_java_registry;
 mod tag;
