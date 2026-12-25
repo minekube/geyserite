@@ -123,3 +123,26 @@ impl ServerTransferEvent {
 }
 
 impl Event for ServerTransferEvent {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::MockConnection;
+
+    fn event() -> ServerTransferEvent {
+        ServerTransferEvent::new(Box::new(MockConnection), "java".to_owned(), 25565, HashMap::new())
+    }
+
+    #[test]
+    fn the_bedrock_host_is_kept() {
+        let mut event = event();
+        event.set_bedrock_host("bedrock".to_owned());
+        assert_eq!(event.bedrock_host.as_deref(), Some("bedrock"));
+    }
+
+    #[test]
+    #[should_panic = "null or blank"]
+    fn a_blank_bedrock_host_is_refused() {
+        event().set_bedrock_host(" \t".to_owned());
+    }
+}
