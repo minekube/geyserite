@@ -67,7 +67,8 @@ bedrock-protocol-rs.workspace = true
 nbtx.workspace = true
 
 # Archive support
-zip = "2.2"
+# What Java can read as well. The others need C libraries that a small container does not have
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 # Java protocol
 geyserite-protocol-java.workspace = true
@@ -77,7 +78,8 @@ tokio-tungstenite.workspace = true
 
 # Image processing for skins
 image = "0.25"
-reqwest = { version = "0.12", features = ["json"] }
+# With certificates of its own as in Java, so that no OpenSSL is needed
+reqwest = { version = "0.12", default-features = false, features = ["charset", "http2", "json", "rustls-tls"] }
 chrono = "0.4.42"
 iana-time-zone = "0.1"
 url = "2"

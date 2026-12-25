@@ -38,7 +38,7 @@ use crate::privacy::PrivacyPolicy;
 /// Two operators, as either may be blocked where a server runs.
 const DEFAULT_STUN_SERVERS: [&str; 2] = ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"];
 /// The TCP port of signaling, for hosts that route it on its own instead of on the Bedrock port.
-const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
+pub(super) const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
 /// Comma separated addresses to use instead of "advertise-addresses".
 const ADVERTISE_ADDRESSES: &str = "GEYSER_ADVERTISE_ADDRESSES";
 /// Comma separated STUN servers to use instead of the default ones. Empty asks none.

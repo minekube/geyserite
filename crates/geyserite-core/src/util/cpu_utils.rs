@@ -5,6 +5,7 @@
 //!
 //! Utilities for detecting CPU information.
 
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 use std::process::Command;
 
 /// Try to get the processor name

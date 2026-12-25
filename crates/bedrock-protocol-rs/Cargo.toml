@@ -73,7 +73,7 @@ sha1.workspace = true
 rcgen = "0.14"
 
 # External signaling: the requests of a host, and the live connection its provider answers on
-reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tokio-tungstenite.workspace = true
 futures.workspace = true
 
