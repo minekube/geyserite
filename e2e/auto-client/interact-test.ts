@@ -318,6 +318,14 @@ client.on("move_player" as any, (params: any) => {
   }
 });
 
+// The library does not answer these. Without an answer the server never hears that the player received
+// a teleport, and ignores every movement.
+client.on("network_stack_latency" as any, (params: any) => {
+  if (params?.needs_response) {
+    client.queue("network_stack_latency", { timestamp: params.timestamp, needs_response: 0 });
+  }
+});
+
 client.on("play_status" as any, (params: any) => {
   log(`play_status: ${params?.status}`);
   if (params?.status === "player_spawn") {
