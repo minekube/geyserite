@@ -258,6 +258,11 @@ struct Assertion {
 /// This is only the first half. Whichever is chosen, the assertion's signature over the
 /// fingerprints is still verified against the key the token names.
 pub trait TokenTrust: Send + Sync {
+    /// Fetches what checking a token takes ahead of the first one.
+    fn prepare(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(std::future::ready(()))
+    }
+
     /// The token's claims, or why it is not trusted.
     fn claims<'a>(
         &'a self,

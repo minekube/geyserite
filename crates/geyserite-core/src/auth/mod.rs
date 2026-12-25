@@ -21,6 +21,7 @@ pub use client_data::{
     ClientData, ClientDataError, DeviceOS, InputMode, UIProfile,
     SkinData, SkinAnimation, PersonaPiece, PieceTintColor, parse_client_data,
 };
+pub(crate) use full_token::prefetch_full_token_keys;
 pub use full_token::{validate_full_token, FullTokenValidator, HttpJsonFetcher, TokenValidationError};
 pub use microsoft::{
     // Core types

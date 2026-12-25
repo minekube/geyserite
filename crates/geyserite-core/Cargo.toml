@@ -86,6 +86,7 @@ httpdate.workspace = true
 
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
+rcgen = "0.14"
 serial_test = "3.0"
 tempfile = "3.24"
 tokio = { workspace = true, features = ["test-util"] }

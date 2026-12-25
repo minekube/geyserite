@@ -2,6 +2,9 @@
 //!
 //! A STUN request names the connection it belongs to. Everything else is told apart by its source,
 //! once a request from there has passed the connection's integrity check.
+//!
+//! Ported from: org/cloudburstmc/netty/util/nethernet/IceProxyProtocol.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/util/nethernet/IceProxyProtocol.java
 
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -10,11 +13,17 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use bytes::Bytes;
+use rak_rs::proxy_protocol;
 use socket2::{Domain, Protocol, Socket, Type};
 use str0m::ice::StunMessage;
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
+use tokio::time::timeout;
 use tracing::{debug, trace};
+
+use super::bind::dual_stack;
+use super::stun::message;
+use crate::network::IpRangeSet;
 
 /// What one connection may have waiting. A full queue drops, as a full socket buffer would.
 const DATAGRAM_QUEUE: usize = 1024;
@@ -22,9 +31,20 @@ const DATAGRAM_QUEUE: usize = 1024;
 const MAX_ADDRESSES_PER_PEER: usize = 64;
 /// Room for the bursts of many clients at once. The system may grant less.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
+/// How long to wait for a STUN server after each time it is asked.
+const STUN_WAITS: [Duration; 5] = [
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(4),
+];
 
 pub(super) struct Datagram {
+    /// The client, also if a relay brought this.
     pub source: SocketAddr,
+    /// The PROXY protocol relay that brought this.
+    pub relay: Option<SocketAddr>,
     pub contents: Bytes,
 }
 
@@ -35,6 +55,8 @@ pub(super) struct UdpMux {
     bound: Option<IpAddr>,
     /// Whether the socket is IPv6, which then carries IPv4 as mapped addresses.
     ipv6: bool,
+    /// The PROXY protocol relays every client comes through. None if clients connect directly.
+    relays: IpRangeSet,
     routes: Mutex<Routes>,
 }
 
@@ -46,24 +68,20 @@ struct Routes {
     authenticated: HashMap<SocketAddr, Arc<str>>,
     /// Where connections sent checks to, so that the responses find their way back.
     checked: HashMap<SocketAddr, Vec<Arc<str>>>,
+    /// The STUN servers being asked for the public address of this port.
+    asked: HashMap<message::Transaction, (SocketAddr, oneshot::Sender<Option<SocketAddr>>)>,
 }
 
 impl UdpMux {
-    /// Binds the port. A wildcard address takes IPv4 and IPv6, as Java's does.
-    pub fn bind(address: SocketAddr) -> io::Result<Arc<Self>> {
-        let socket = match address {
-            SocketAddr::V4(v4) if v4.ip().is_unspecified() => {
-                bind_socket((Ipv6Addr::UNSPECIFIED, address.port()).into())
-                    .or_else(|_| bind_socket(address))?
-            }
-            _ => bind_socket(address)?,
-        };
-        let socket = UdpSocket::from_std(socket.into())?;
+    /// Binds the port. A wildcard address takes IPv4 and IPv6.
+    pub fn bind(address: SocketAddr, relays: IpRangeSet) -> io::Result<Arc<Self>> {
+        let socket = UdpSocket::from_std(dual_stack(address, bind_socket)?.into())?;
         let local = socket.local_addr()?;
         Ok(Arc::new(Self {
             port: local.port(),
             bound: (!address.ip().is_unspecified()).then_some(address.ip()),
             ipv6: local.is_ipv6(),
+            relays,
             socket,
             routes: Mutex::default(),
         }))
@@ -71,6 +89,23 @@ impl UdpMux {
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Whether every client comes through a PROXY protocol relay.
+    pub fn is_relayed(&self) -> bool {
+        !self.relays.is_empty()
+    }
+
+    /// Whether this is the port itself, port 0 standing for any.
+    pub fn is_at(&self, endpoint: SocketAddr) -> bool {
+        let held = |address: IpAddr| match self.bound {
+            Some(bound) => bound == address,
+            None => {
+                address.is_loopback()
+                    || if_addrs::get_if_addrs().is_ok_and(|held| held.iter().any(|interface| interface.ip() == address))
+            }
+        };
+        (endpoint.port() == 0 || endpoint.port() == self.port) && held(endpoint.ip())
     }
 
     /// The addresses of this host a client could reach the port at, IPv4 first.
@@ -107,7 +142,7 @@ impl UdpMux {
 
     /// Hands every datagram to its connection, until the task is dropped.
     pub async fn dispatch(self: Arc<Self>) {
-        // No WebRTC stack sends more than an Ethernet frame holds
+        // No WebRTC stack sends more than an Ethernet frame holds, and a relay adds its header
         let mut buffer = [0; 2048];
         loop {
             match self.socket.recv_from(&mut buffer).await {
@@ -124,10 +159,19 @@ impl UdpMux {
         }
     }
 
-    fn route(&self, source: SocketAddr, contents: &[u8]) {
+    fn route(&self, sender: SocketAddr, contents: &[u8]) {
+        let (source, relay, contents) = if self.is_relayed() {
+            let Some((client, contents)) = self.unwrap_relayed(sender, contents) else {
+                return;
+            };
+            (client, Some(sender), contents)
+        } else {
+            (sender, None, contents)
+        };
         // RFC 7983: the first byte of STUN is 0 to 3
         let stun = match contents.first() {
             None => return,
+            Some(0..=3) if self.route_mapped_address(source, contents) => return,
             Some(0..=3) => match StunMessage::parse(contents) {
                 Ok(message) => Some(message),
                 Err(_) => return,
@@ -138,7 +182,7 @@ impl UdpMux {
         let deliver = |ufrag: &str| {
             if let Some(peer) = routes.peers.get(ufrag) {
                 let contents = Bytes::copy_from_slice(contents);
-                if peer.try_send(Datagram { source, contents }).is_err() {
+                if peer.try_send(Datagram { source, relay, contents }).is_err() {
                     trace!("Dropped a datagram for a connection that is behind or gone");
                 }
             }
@@ -163,6 +207,46 @@ impl UdpMux {
         }
     }
 
+    /// The client a relay speaks for, and what it sent. Everything else is dropped behind relays.
+    fn unwrap_relayed<'a>(&self, sender: SocketAddr, contents: &'a [u8]) -> Option<(SocketAddr, &'a [u8])> {
+        if !self.relays.contains(sender.ip()) {
+            return None;
+        }
+        let header = proxy_protocol::decode(contents).ok()?;
+        let client = header.source?;
+        Some((SocketAddr::new(client.ip().to_canonical(), client.port()), &contents[header.length..]))
+    }
+
+    /// Asks a STUN server what this port looks like from there.
+    pub async fn mapped_address(&self, server: SocketAddr) -> Option<SocketAddr> {
+        let transaction: message::Transaction = rand::random();
+        let (sender, mut mapped) = oneshot::channel();
+        self.routes().asked.insert(transaction, (server, sender));
+        let _asking = Asking { mux: self, transaction };
+        for wait in STUN_WAITS {
+            self.send(&message::request(&transaction), server).await;
+            if let Ok(answered) = timeout(wait, &mut mapped).await {
+                return answered.ok().flatten();
+            }
+        }
+        None
+    }
+
+    /// Whether this is an answer to [`Self::mapped_address`].
+    fn route_mapped_address(&self, source: SocketAddr, contents: &[u8]) -> bool {
+        let Some(transaction) = message::answered(contents) else {
+            return false;
+        };
+        let mut routes = self.routes();
+        if routes.asked.get(&transaction).is_none_or(|(server, _)| *server != source) {
+            return false;
+        }
+        if let Some((_, answer)) = routes.asked.remove(&transaction) {
+            let _ = answer.send(message::mapped(contents));
+        }
+        true
+    }
+
     /// Sends one datagram. A failure is a lost packet, which the layers above repeat.
     pub async fn send(&self, contents: &[u8], destination: SocketAddr) {
         let destination = match destination {
@@ -184,7 +268,7 @@ impl UdpMux {
         let route = Route {
             mux: self.clone(),
             ufrag,
-            authenticated: HashSet::new(),
+            authenticated: HashMap::new(),
             checked: HashSet::new(),
         };
         (route, receiver)
@@ -207,20 +291,46 @@ fn bind_socket(address: SocketAddr) -> io::Result<Socket> {
     Ok(socket)
 }
 
+/// Forgets a question once nobody waits for the answer.
+struct Asking<'a> {
+    mux: &'a UdpMux,
+    transaction: message::Transaction,
+}
+
+impl Drop for Asking<'_> {
+    fn drop(&mut self) {
+        self.mux.routes().asked.remove(&self.transaction);
+    }
+}
+
 /// One connection's place on the shared port.
 pub(super) struct Route {
     mux: Arc<UdpMux>,
     ufrag: Arc<str>,
-    authenticated: HashSet<SocketAddr>,
+    /// Where the client sent from, and the relay that brought it.
+    authenticated: HashMap<SocketAddr, Option<SocketAddr>>,
     checked: HashSet<SocketAddr>,
 }
 
 impl Route {
     /// Takes what else arrives from an address that passed the integrity check.
-    pub fn authenticated(&mut self, source: SocketAddr) {
-        if self.authenticated.len() < MAX_ADDRESSES_PER_PEER && self.authenticated.insert(source) {
+    pub fn authenticated(&mut self, source: SocketAddr, relay: Option<SocketAddr>) {
+        if let Some(known) = self.authenticated.get_mut(&source) {
+            *known = relay;
+        } else if self.authenticated.len() < MAX_ADDRESSES_PER_PEER {
+            self.authenticated.insert(source, relay);
             self.mux.routes().authenticated.insert(source, self.ufrag.clone());
         }
+    }
+
+    /// The relay a client at this address came through.
+    pub fn relay_of(&self, client: SocketAddr) -> Option<SocketAddr> {
+        self.authenticated.get(&client).copied().flatten()
+    }
+
+    /// Whether every client comes through a relay.
+    pub fn is_relayed(&self) -> bool {
+        self.mux.is_relayed()
     }
 
     pub async fn send(&mut self, contents: &[u8], destination: SocketAddr) {
@@ -228,7 +338,11 @@ impl Route {
         if stun && self.checked.len() < MAX_ADDRESSES_PER_PEER && self.checked.insert(destination) {
             self.mux.routes().checked.entry(destination).or_default().push(self.ufrag.clone());
         }
-        self.mux.send(contents, destination).await;
+        if !self.is_relayed() {
+            self.mux.send(contents, destination).await;
+        } else if let Some(relay) = self.relay_of(destination) {
+            self.mux.send(contents, relay).await;
+        }
     }
 }
 
@@ -236,7 +350,7 @@ impl Drop for Route {
     fn drop(&mut self) {
         let mut routes = self.mux.routes();
         routes.peers.remove(&self.ufrag);
-        for source in &self.authenticated {
+        for source in self.authenticated.keys() {
             if routes.authenticated.get(source) == Some(&self.ufrag) {
                 routes.authenticated.remove(source);
             }
@@ -267,6 +381,7 @@ pub(super) fn local_side(hosts: &[SocketAddr], port: u16) -> Vec<SocketAddr> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::proxy_header;
     use super::*;
     use str0m::ice::TransId;
 
@@ -282,7 +397,7 @@ mod tests {
 
     #[tokio::test]
     async fn tells_connections_on_one_port_apart() {
-        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
         let (mut a, mut to_a) = mux.register("aaaa");
         let (_b, mut to_b) = mux.register("bbbb");
         let client: SocketAddr = "127.0.0.1:5000".parse().unwrap();
@@ -296,7 +411,7 @@ mod tests {
         mux.route(client, &dtls);
         assert!(to_a.try_recv().is_err() && to_b.try_recv().is_err());
 
-        a.authenticated(client);
+        a.authenticated(client, None);
         mux.route(client, &dtls);
         assert_eq!(to_a.try_recv().unwrap().contents, dtls[..]);
 
@@ -316,8 +431,19 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_port_another_program_has_for_ipv4_is_refused() {
+        let other = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+        let port = other.local_addr().unwrap().port();
+        for wildcard in ["0.0.0.0", "::"] {
+            let address = SocketAddr::new(wildcard.parse().unwrap(), port);
+            let refused = UdpMux::bind(address, IpRangeSet::default()).err().map(|error| error.kind());
+            assert_eq!(refused, Some(io::ErrorKind::AddrInUse), "{wildcard}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_wildcard_takes_ipv4_and_answers_it() {
-        let mux = UdpMux::bind("0.0.0.0:0".parse().unwrap()).unwrap();
+        let mux = UdpMux::bind("0.0.0.0:0".parse().unwrap(), IpRangeSet::default()).unwrap();
         let (mut route, mut arriving) = mux.register("aaaa");
         tokio::spawn(mux.clone().dispatch());
 
@@ -330,5 +456,68 @@ mod tests {
         let mut buffer = [0; 16];
         let (length, _) = client.recv_from(&mut buffer).await.unwrap();
         assert_eq!(&buffer[..length], b"\x16answer");
+    }
+
+    fn relayed(client: &str, contents: &[u8]) -> Vec<u8> {
+        [&proxy_header(client, 2), contents].concat()
+    }
+
+    /// Ported from: org/cloudburstmc/netty/util/nethernet/IceProxyProtocolTest.java
+    #[tokio::test]
+    async fn clients_behind_relays_are_known_by_their_own_address() {
+        let relays = IpRangeSet::parse(&["127.0.0.1"]).await;
+        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), relays).unwrap();
+        let (mut route, mut arriving) = mux.register("aaaa");
+        let relay = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let relay_address = relay.local_addr().unwrap();
+        let client: SocketAddr = "203.0.113.7:40123".parse().unwrap();
+
+        let check = request("aaaa:remote");
+        mux.route(relay_address, &relayed("203.0.113.7:40123", &check));
+        let datagram = arriving.try_recv().unwrap();
+        assert_eq!((datagram.source, datagram.relay), (client, Some(relay_address)));
+        assert_eq!(datagram.contents, check);
+
+        // Answers go back to the relay, once the client has proven itself
+        route.send(b"\x16early", client).await;
+        route.authenticated(client, datagram.relay);
+        route.send(b"\x16answer", client).await;
+        let mut buffer = [0; 16];
+        let (length, _) = relay.recv_from(&mut buffer).await.unwrap();
+        assert_eq!(&buffer[..length], b"\x16answer");
+
+        // Nobody gets past the relays, and they say who sent what
+        mux.route("127.0.0.2:5000".parse().unwrap(), &relayed("203.0.113.7:40123", &request("aaaa:remote")));
+        mux.route(relay_address, &request("aaaa:remote"));
+        assert!(arriving.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn asks_a_stun_server_from_the_shared_port() {
+        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
+        tokio::spawn(mux.clone().dispatch());
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = server.local_addr().unwrap();
+        let asking = tokio::spawn({
+            let mux = mux.clone();
+            async move { mux.mapped_address(address).await }
+        });
+
+        // Asked again when no answer comes
+        let mut buffer = [0; 64];
+        server.recv_from(&mut buffer).await.unwrap();
+        let (length, from) = server.recv_from(&mut buffer).await.unwrap();
+        assert_eq!((length, from.port()), (20, mux.port()));
+        let transaction = buffer[8..20].try_into().unwrap();
+        let mapped: SocketAddr = "93.184.216.34:40000".parse().unwrap();
+        let answer = message::response(&transaction, mapped);
+
+        // Anyone else could make up an answer
+        let stranger = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        stranger.send_to(&message::response(&transaction, "93.184.216.1:1".parse().unwrap()), from).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        server.send_to(&answer, from).await.unwrap();
+        assert_eq!(asking.await.unwrap(), Some(mapped));
+        assert!(mux.routes().asked.is_empty());
     }
 }
