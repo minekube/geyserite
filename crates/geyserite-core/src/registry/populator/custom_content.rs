@@ -159,6 +159,7 @@ fn add_non_vanilla_items(
             java_id,
             bedrock_runtime_id: runtime_id,
             bedrock_identifier: definition.bedrock_identifier().to_string(),
+            vanilla_bedrock_identifier: definition.bedrock_identifier().to_string(),
             java_identifier: identifier.clone(),
             java_only: false,
             is_block: false,
@@ -692,6 +693,18 @@ mod tests {
         let overrides = BTreeMap::from([("minecraft:stone".to_string(), stone)]);
         let items = add_blocks(PROTOCOL, 20_000, &blocks, overrides, &mut mappings, &mut creative);
         mappings.set_custom_block_items(items);
+
+        // A custom item for stone still places the vanilla one
+        let identifier = |name| Identifier::parse(name).unwrap();
+        let item = GeyserCustomItemDefinitionBuilder::new(identifier("a:b"), identifier("a:b"));
+        let item = Box::new(item).build().unwrap();
+        let mapping = mappings.get_by_identifier("minecraft:stone").unwrap();
+        assert_eq!(mapping.bedrock_identifier, "geyser_custom:stone");
+        let context = CustomItemContext::new(item, mapping, 30_000, PROTOCOL).unwrap();
+        let definition = context.item_definition().component_data;
+        let has = |text: &[u8]| definition.windows(text.len()).any(|part| part == text);
+        assert!(has(b"minecraft:block_placer") && has(b"minecraft:stone"));
+        assert!(!has(b"geyser_custom:stone"));
 
         // The stone took the place of the vanilla one, the lamp comes last
         let stone_entry = |runtime_id| {
