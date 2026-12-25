@@ -109,10 +109,7 @@ impl<'a> EntityRef<'a> {
 
     /// Where Bedrock has the entity. The player is already at the target of a teleport.
     pub fn bedrock_position(&self, session: &GeyserSession) -> Vec3f {
-        match self {
-            EntityRef::SessionPlayer(player) => player.bedrock_position(session),
-            EntityRef::Cached(entity) => entity.bedrock_position(),
-        }
+        self.cx(session).bedrock_position()
     }
 }
 
