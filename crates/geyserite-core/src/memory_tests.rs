@@ -13,8 +13,8 @@ use geyserite_protocol_java::data::{
 };
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundContainerSetContentPacket, ClientboundSetEquipmentPacket, EquipmentEntryJava, EquipmentSlotJava,
-    ItemStackJava,
+    ClientboundContainerSetContentPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
+    EntityMetadataEntry, EntityMetadataValue, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
 };
 use nbtx::Value;
 
@@ -22,6 +22,7 @@ use crate::inventory::Inventory;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
+use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
 use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
 use crate::translator::PacketTranslator;
 
@@ -105,6 +106,26 @@ async fn an_entity_is_small() {
     assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 820);
     assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 720);
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 960);
+}
+
+/// Pictures are made of hundreds of these.
+#[tokio::test]
+async fn a_frame_with_a_map_is_small() {
+    let session = session().await;
+    let set_map = |id: i32| {
+        let mut components = DataComponents::new();
+        components.put(DataComponentType::MapId, DataComponentValue::Int(id));
+        let map = ItemStackJava { item_id: 1, count: 1, data_components: components };
+        let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(map) }];
+        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        forget_sent(&session);
+    };
+    for id in 1..=101 {
+        spawn(&session, id, EntityType::ItemFrame, (f64::from(id) + 0.5, 64.0, 8.5));
+    }
+    set_map(101);
+    let bytes = kept(|| (1..=100).for_each(set_map));
+    assert_at_most("a map in a frame", bytes / 100, 130);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {

@@ -24,9 +24,8 @@ use crate::util::InteractionResult;
 pub struct ItemFrameEntity {
     parent: HangingEntity,
     direction: Field<Direction>,
+    /// It is only translated when it is sent. There can be hundreds of frames, like for a picture of maps.
     held_item: Field<Option<ItemStackJava>>,
-    /// The item in the format of Bedrock. `None` as long as the server never put one into it.
-    item_tag: Field<Option<Compound>>,
     /// In degrees
     rotation: Field<f32>,
     changed: Field<bool>,
@@ -39,7 +38,6 @@ impl Default for ItemFrameEntity {
             // The server only sends another direction
             direction: Field::new(Direction::South),
             held_item: Field::default(),
-            item_tag: Field::default(),
             rotation: Field::default(),
             changed: Field::new(true),
         }
@@ -81,7 +79,7 @@ impl EntityClass for ItemFrameEntity {
     }
 
     fn interact(&self, cx: Cx, hand: Hand) -> InteractionResult {
-        if self.held_item.get().is_none() && cx.item_in_hand(hand).is_empty() {
+        if self.held_item.with(|item| item.is_none()) && cx.item_in_hand(hand).is_empty() {
             InteractionResult::Pass
         } else {
             InteractionResult::Success
@@ -103,21 +101,18 @@ impl ItemFrameEntity {
         self.held_item.get()
     }
 
-    pub fn set_item_in_frame(&self, cx: Cx, item: ItemStackJava) {
+    pub fn set_item_in_frame(&self, _cx: Cx, item: ItemStackJava) {
         if item.is_empty() {
-            self.held_item.set(None);
-            self.changed.set(self.changed.get() || self.item_tag.replace(None).is_some());
+            self.changed.set(self.held_item.replace(None).is_some() || self.changed.get());
             return;
         }
-        let tag = ItemTranslator::item_frame_tag(cx.session, &(&item).into());
         self.held_item.set(Some(item));
-        self.item_tag.set(Some(tag));
         self.changed.set(true);
     }
 
     pub fn set_item_rotation(&self, _cx: Cx, rotation: i32) {
         self.rotation.set((rotation * 45) as f32);
-        self.changed.set(self.changed.get() || self.item_tag.get().is_some());
+        self.changed.set(self.changed.get() || self.held_item.with(|item| item.is_some()));
     }
 
     /// Sends the frame, if something changed or the client could have forgotten it.
@@ -141,7 +136,8 @@ impl ItemFrameEntity {
             ("isMovable".to_string(), Value::Byte(1)),
             ("id".to_string(), Value::String(id.to_string())),
         ]);
-        if let Some(item) = self.item_tag.get() {
+        if let Some(item) = self.held_item.get() {
+            let item = ItemTranslator::item_frame_tag(cx.session, &(&item).into());
             tag.insert("Item".to_string(), Value::Compound(item));
             tag.insert("ItemDropChance".to_string(), Value::Float(1.0));
             tag.insert("ItemRotation".to_string(), Value::Float(self.rotation.get()));
