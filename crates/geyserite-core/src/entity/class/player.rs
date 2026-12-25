@@ -18,7 +18,7 @@ use geyserite_protocol_java::data::ResolvableProfile;
 use super::living::LivingEntity;
 use super::{Cx, EntityClass, Field, Rotation};
 use crate::entity::{
-    base, BedrockAttribute, Entity, EntityFlag, EquipmentSlot, GeyserAttributeType, JavaEntityType, NetworkEntity, Pose,
+    base, BedrockAttribute, Entity, EntityApiView, EntityFlag, EquipmentSlot, GeyserAttributeType, JavaEntityType, NetworkEntity, Pose,
     SpawnContext, Vec3f, ENTITY_DEFINITIONS,
 };
 use crate::geyser::Geyser;
@@ -323,7 +323,7 @@ fn spawn_parrot(cx: Cx, variant: i32, is_right: bool) -> Option<Arc<NetworkEntit
     let entity = NetworkEntity::new(cx.session, context);
     let parrot = Cx::new(cx.session, entity.as_ref());
     parrot.put_int(entity_data_id::VARIANT, variant);
-    event.invoke_pre_spawn_consumers(entity.as_ref());
+    event.invoke_pre_spawn_consumers(&EntityApiView::other(cx.session, entity.clone()));
     parrot.class().spawn(parrot);
 
     let to_the_side = if is_right { -0.4 } else { 0.4 };

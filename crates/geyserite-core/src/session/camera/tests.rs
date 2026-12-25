@@ -1089,7 +1089,7 @@ async fn the_field_of_view_is_checked() {
 async fn extensions_define_presets_before_the_client_gets_them() {
     let session = session().await;
     let player = Uuid::new_v4();
-    session.set_uuid(player);
+    session.player_entity().base().set_uuid(player);
     let bus = Geyser::instance().event_bus();
     bus.subscribe(move |event: &mut SessionDefineCameraPresetsEvent| {
         // Other tests use the same event bus

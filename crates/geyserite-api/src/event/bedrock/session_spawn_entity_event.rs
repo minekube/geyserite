@@ -56,7 +56,8 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::*;
-    use crate::{EntityPropertyValue, Identifier, Vector3f};
+    use crate::test_support::MockEntity;
+    use crate::Identifier;
 
     struct Definition(Identifier);
 
@@ -65,21 +66,6 @@ mod tests {
         fn properties(&self) -> Vec<crate::EntityPropertyDescriptor> { Vec::new() }
         fn vanilla(&self) -> bool { false }
         fn registered(&self) -> bool { true }
-    }
-
-    struct Entity(Arc<dyn GeyserEntityDefinition>);
-
-    impl GeyserEntity for Entity {
-        fn java_id(&self) -> i32 { 1 }
-        fn geyser_id(&self) -> u64 { 2 }
-        fn uuid(&self) -> uuid::Uuid { uuid::Uuid::nil() }
-        fn definition(&self) -> Arc<dyn GeyserEntityDefinition> { self.0.clone() }
-        fn position(&self) -> Vector3f { Vector3f::ZERO }
-        fn update_property(
-            &self,
-            _: &Identifier,
-            _: Option<EntityPropertyValue>,
-        ) -> Result<(), String> { Ok(()) }
     }
 
     #[test]
@@ -93,7 +79,7 @@ mod tests {
             assert_eq!(entity.definition().identifier().as_string(), "test:spawn");
             observed.store(true, Ordering::Release);
         });
-        event.invoke_pre_spawn_consumers(&Entity(definition));
+        event.invoke_pre_spawn_consumers(&MockEntity { definition: Some(definition), ..Default::default() });
         assert!(invoked.load(Ordering::Acquire));
     }
 }

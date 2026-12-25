@@ -60,8 +60,8 @@ impl BoundEntity {
     fn find(session: &GeyserSession, entity: &Arc<dyn GeyserEntity>) -> Result<Self, CameraError> {
         let entity: &dyn std::any::Any = entity.as_ref();
         let view = entity.downcast_ref::<EntityApiView>().ok_or(CameraError::OtherConnection)?;
-        let Some(entity) = view.entity() else {
-            let is_player = view.uuid() == session.player_entity().base().uuid();
+        let Some(entity) = view.as_cached() else {
+            let is_player = view.is_player_of(session);
             return is_player.then_some(Self::Player).ok_or(CameraError::OtherConnection);
         };
         if !entity.is_valid() {
@@ -103,7 +103,7 @@ impl BoundEntity {
             Self::Player => EntityRef::SessionPlayer(session.player_entity()),
             Self::Other(entity) => EntityRef::Cached(entity.clone()),
         };
-        Arc::new(EntityApiView::new(&entity))
+        Arc::new(EntityApiView::new(session, &entity))
     }
 }
 
