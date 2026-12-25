@@ -105,6 +105,22 @@ export const EXCLUDED_IMPORT_PATTERNS: RegExp[] = [
  * Java files that stay without a port, and why. The reports list them with the reason.
  */
 export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
+  { pattern: /\/(?:GeyserPluginConfig|InternalPlatformType)\.java$/, reason: "only for other platforms than Standalone" },
+  { pattern: /\/LocalSession\.java$/, reason: "connects to a Java server in the same process, which only plugins and mods have" },
+  {
+    pattern: /\/(?:AnnotationUtils|PacketRegistryPopulator|translator\/level\/block\/entity\/BlockEntity)\.java$/,
+    reason: "finds classes by their annotation, the dispatch in Rust is a match",
+  },
+  {
+    pattern: /\/(?:ProviderRegistryLoader|ProviderSupplier|GeyserCoreProvided)\.java$/,
+    reason: "gives the API its implementations, geyserite-api has them itself",
+  },
+  { pattern: /\/(?:RegistryLoader|RegistryLoaders|ListRegistry)\.java$/, reason: "every registry in Rust loads its own resource into the type it needs" },
+  { pattern: /\/StoredItemMappings\.java$/, reason: "holds items to find them faster, Rust finds them by identifier" },
+  { pattern: /\/EnvironmentUtils\.java$/, reason: "asks if a test runs, which is cfg(test) in Rust" },
+  { pattern: /\/GeyserBedrockPeer\.java$/, reason: "adds the address behind a proxy to the peer, the listener in Rust hands it over with the connection" },
+  { pattern: /\/util\/TypeAdapter\.java$/, reason: "nothing in Geyser uses it" },
+  { pattern: /\/BoatItem\.java$/, reason: "class without behavior" },
 ];
 
 // =============================================================================

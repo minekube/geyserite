@@ -7,10 +7,16 @@
  *   //! Ported from:
  *   //! - org/foo/Bar.java
  *   //! - org/foo/Baz.java
+ * - Comma list:
+ *   //! Ported from: org/foo/Bar.java,
+ *   //!              org/foo/Baz.java
  * - GitHub URLs: //! Ported from: https://github.com/.../Foo.java
  */
 
 import { basename } from "path";
+
+/** The part of a path before the package. Packages can have a `java` directory, too. */
+const SOURCE_ROOT = /^.*?\bsrc\/(?:main|test)\/java\//;
 
 /**
  * Normalize a Java reference from a "Ported from:" header
@@ -22,11 +28,11 @@ export function normalizeJavaRef(ref: string): string {
   // Extract from GitHub URLs
   const githubMatch = javaRef.match(/github\.com\/[^/]+\/[^/]+\/[^/]+\/[^/]+\/(.+\.java)/);
   if (githubMatch) {
-    javaRef = githubMatch[1];
+    javaRef = githubMatch[1]!;
   }
   
   // The path starts at the package, not at the root of the repository
-  javaRef = javaRef.replace(/^.*?\/java\//, "").replace(/\.java$/, "");
+  javaRef = javaRef.replace(SOURCE_ROOT, "").replace(/\.java$/, "");
 
   // A class name with its package: org.geysermc.geyser.GeyserImpl
   if (!javaRef.includes("/")) javaRef = javaRef.replace(/\.(?=[a-zA-Z])/g, "/");
@@ -49,20 +55,29 @@ export function extractPortedFromHeaders(content: string): string[] {
   const refs: string[] = [];
   const lines = content.split("\n");
   let inPortedFromBlock = false;
+  let inCommaList = false;
   
   for (const line of lines) {
+    if (inCommaList) {
+      const next = line.match(/^\s*\/\/[!/]\s*([\w.$/-]+\.java)(,?)/);
+      if (next) refs.push(normalizeJavaRef(next[1]!));
+      inCommaList = next?.[2] === ",";
+      if (next) continue;
+    }
+
     // Match single-line format with .java file
     const singleLineMatch = line.match(/[Pp]orted\s+from:\s*([^\s]+\.java)/);
     if (singleLineMatch) {
-      refs.push(normalizeJavaRef(singleLineMatch[1]));
+      refs.push(normalizeJavaRef(singleLineMatch[1]!));
       inPortedFromBlock = false;
+      inCommaList = line.trimEnd().endsWith(",");
       continue;
     }
     
     // Match GitHub URL format on same line
     const githubMatch = line.match(/[Pp]orted\s+from:.*?(https?:\/\/[^\s]+\.java)/);
     if (githubMatch) {
-      refs.push(normalizeJavaRef(githubMatch[1]));
+      refs.push(normalizeJavaRef(githubMatch[1]!));
       inPortedFromBlock = false;
       continue;
     }
@@ -79,8 +94,8 @@ export function extractPortedFromHeaders(content: string): string[] {
     if (inPortedFromBlock) {
       const bulletMatch = line.match(/\/\/[!*/]?\s*[-*]\s*`?([\w.$/-]+)/);
       // The list can go on with text
-      if (bulletMatch && /\/[\w.]+$|\.java$|^\w+(?:\.\w+){3,}$/.test(bulletMatch[1])) {
-        refs.push(normalizeJavaRef(bulletMatch[1]));
+      if (bulletMatch && /\/[\w.]+$|\.java$|^\w+(?:\.\w+){3,}$/.test(bulletMatch[1]!)) {
+        refs.push(normalizeJavaRef(bulletMatch[1]!));
       } else if (!line.trim().startsWith("//")) {
         // End of comment block
         inPortedFromBlock = false;
@@ -119,13 +134,21 @@ export interface UnknownJavaRef {
   inHistory: boolean;
 }
 
+/** Cloudburst's math library generates its files, `Vector3_E_.template` is `Vector3f` and `Vector3d` */
+function generatedFiles(path: string): string[] {
+  const template = /src\/main\/template\/(float|integer|boolean)\/(.+)\.template$/.exec(path);
+  if (!template) return [path];
+  const suffixes = { float: ["f", "d"], integer: ["i", "l"], boolean: ["b"] }[template[1] as "float" | "integer" | "boolean"];
+  return suffixes.map((it) => `src/main/java/${template[2]!.replace("_E_", it)}.java`);
+}
+
 /** The Java files of all upstream submodules, by their path from the package on */
 export class JavaFiles {
   private readonly byName = new Map<string, Set<string>>();
 
   constructor(paths: Iterable<string>) {
-    for (const path of paths) {
-      const javaPath = path.replace(/^.*?\/java\//, "");
+    for (const path of [...paths].flatMap(generatedFiles)) {
+      const javaPath = path.replace(SOURCE_ROOT, "");
       const name = basename(javaPath);
       if (!this.byName.has(name)) this.byName.set(name, new Set());
       this.byName.get(name)!.add(javaPath);
@@ -137,6 +160,6 @@ export class JavaFiles {
     const candidates = this.byName.get(basename(ref));
     if (candidates?.has(ref)) return ref;
     const ending = [...(candidates ?? [])].filter((it) => it.endsWith(`/${ref}`));
-    return ending.length === 1 ? ending[0] : null;
+    return ending.length === 1 ? ending[0]! : null;
   }
 }

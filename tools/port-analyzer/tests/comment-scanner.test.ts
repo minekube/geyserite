@@ -13,8 +13,8 @@ let y = 2;
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a comment");
-    expect(comments[0].type).toBe("line");
+    expect(comments[0]!.content).toBe("This is a comment");
+    expect(comments[0]!.type).toBe("line");
   });
 
   test("extracts doc comments", () => {
@@ -24,8 +24,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a doc comment");
-    expect(comments[0].type).toBe("doc");
+    expect(comments[0]!.content).toBe("This is a doc comment");
+    expect(comments[0]!.type).toBe("doc");
   });
 
   test("extracts module doc comments", () => {
@@ -35,8 +35,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a module doc");
-    expect(comments[0].type).toBe("doc");
+    expect(comments[0]!.content).toBe("This is a module doc");
+    expect(comments[0]!.type).toBe("doc");
   });
 
   test("extracts block comments", () => {
@@ -47,8 +47,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toContain("block comment");
-    expect(comments[0].type).toBe("block");
+    expect(comments[0]!.content).toContain("block comment");
+    expect(comments[0]!.type).toBe("block");
   });
 
   test("extracts doc block comments", () => {
@@ -58,8 +58,8 @@ fn foo() {}
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("This is a doc block");
-    expect(comments[0].type).toBe("doc-block");
+    expect(comments[0]!.content).toBe("This is a doc block");
+    expect(comments[0]!.type).toBe("doc-block");
   });
 
   test("ignores comments inside strings", () => {
@@ -70,7 +70,7 @@ let t = "\\"// also not a comment";
     `;
     const comments = extractComments(content, "test.rs");
     expect(comments.length).toBe(1);
-    expect(comments[0].content).toBe("this is a real comment");
+    expect(comments[0]!.content).toBe("this is a real comment");
   });
 });
 
@@ -191,6 +191,6 @@ fn broken() {}
     const actionable = findActionableComments(content, "test.rs");
     // Only the "skip for now" comment should be flagged
     expect(actionable.length).toBe(1);
-    expect(actionable[0].content).toContain("skip for now");
+    expect(actionable[0]!.content).toContain("skip for now");
   });
 });

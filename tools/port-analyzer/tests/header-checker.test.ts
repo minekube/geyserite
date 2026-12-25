@@ -66,11 +66,18 @@ test("extractPortedFromHeaders reads every form of a reference", () => {
 //! Ported from:
 //! - org.geysermc.geyser.waypoint.Style.java
 //! - \`org/geysermc/mcprotocollib/ToolData.Rule\`
-//! - Level of the sound`)).toEqual([
+//! - Level of the sound
+//! Ported from: org/geysermc/geyser/api/event/java/A.java,
+//!              org/geysermc/geyser/api/event/java/B.java,
+//!              org/geysermc/geyser/api/event/java/C.java
+//! See org/geysermc/geyser/D.java`)).toEqual([
     "org/geysermc/geyser/GeyserImpl.java",
     "org/geysermc/geyser/Constants.java",
     "org/geysermc/geyser/waypoint/Style.java",
     "org/geysermc/mcprotocollib/ToolData.java",
+    "org/geysermc/geyser/api/event/java/A.java",
+    "org/geysermc/geyser/api/event/java/B.java",
+    "org/geysermc/geyser/api/event/java/C.java",
   ]);
 });
 
@@ -80,4 +87,11 @@ test("JavaFiles completes the end of a path if one file has it", () => {
   expect(files.resolve("entity/Pig.java")).toBe("org/a/entity/Pig.java");
   expect(files.resolve("Pig.java")).toBeNull();
   expect(files.resolve("org/a/Cow.java")).toBeNull();
+});
+
+test("JavaFiles knows the files that are generated from templates", () => {
+  const files = new JavaFiles(["math/api/src/main/template/integer/org/math/Vector3_E_.template", "math/api/src/main/template/float/org/math/GenericMath.template"]);
+  expect(files.resolve("org/math/Vector3i.java")).toBe("org/math/Vector3i.java");
+  expect(files.resolve("org/math/Vector3f.java")).toBeNull();
+  expect(files.resolve("org/math/GenericMath.java")).toBe("org/math/GenericMath.java");
 });

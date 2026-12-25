@@ -103,7 +103,7 @@ function parseArgs(): {
   let uploadGist = false;
   
   for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
+    const arg = args[i]!;
     
     if (arg === "--verbose" || arg === "-v") {
       verbose = true;
@@ -112,9 +112,9 @@ function parseArgs(): {
     } else if (arg === "--upload-gist" || arg === "-u") {
       uploadGist = true;
     } else if (arg === "--target" || arg === "-t") {
-      targetDir = args[++i];
+      targetDir = args[++i] ?? null;
     } else if (arg === "--output" || arg === "-o") {
-      outputDir = args[++i];
+      outputDir = args[++i] ?? null;
     } else if (arg === "--help" || arg === "-h") {
       console.log(`
 Usage: bun run extract.ts [options]
@@ -284,7 +284,7 @@ function externalImportToUpstreamPath(importStr: string): { javaPath: string; ma
   const match = importStr.match(/^import\s+(?:static\s+)?([^;]+);/);
   if (!match) return null;
   
-  let className = match[1].trim();
+  let className = match[1]!.trim();
   
   // Handle static imports - get class part only
   const parts = className.split(".");
@@ -294,7 +294,7 @@ function externalImportToUpstreamPath(importStr: string): { javaPath: string; ma
     if (part[0] === part[0]?.toUpperCase() && part[0] !== part[0]?.toLowerCase()) {
       const nextIdx = parts.indexOf(part) + 1;
       if (nextIdx < parts.length) {
-        const nextPart = parts[nextIdx];
+        const nextPart = parts[nextIdx]!;
         if (nextPart[0] === nextPart[0]?.toLowerCase()) {
           break;
         }
@@ -321,7 +321,7 @@ function importToFilePath(importStr: string): string | null {
   const match = importStr.match(/^import\s+(?:static\s+)?([^;]+);/);
   if (!match) return null;
   
-  let className = match[1].trim();
+  let className = match[1]!.trim();
   
   // For static imports, get the class part (before the last dot if it's a method)
   // e.g., org.geysermc.geyser.Foo.BAR -> org.geysermc.geyser.Foo
@@ -337,7 +337,7 @@ function importToFilePath(importStr: string): string | null {
       // Check if next part is likely a method/constant (lowercase start) - stop here
       const nextIdx = parts.indexOf(part) + 1;
       if (nextIdx < parts.length) {
-        const nextPart = parts[nextIdx];
+        const nextPart = parts[nextIdx]!;
         if (nextPart[0] === nextPart[0]?.toLowerCase()) {
           break; // Stop - we've found the class
         }
@@ -729,7 +729,7 @@ interface JavaReferences {
 /** Reads the "Ported from:" references. The compiler has to see a file for its references to count. */
 async function readJavaReferences(sources: Map<string, string>, ignored: Set<string>): Promise<JavaReferences> {
   const upstream = join(GEYSERITE_PATH, "upstream");
-  const java = new JavaFiles(await Array.fromAsync(new Bun.Glob("**/*.java").scan(upstream)));
+  const java = new JavaFiles(await Array.fromAsync(new Bun.Glob("**/*.{java,template}").scan(upstream)));
   const ported = new Map<string, string>();
   const missing: { file: string; javaPath: string }[] = [];
   for (const [file, content] of sources) {
@@ -825,7 +825,7 @@ async function extractJavaImports(javaPath: string): Promise<JavaImportsResult> 
         const importRegex = /^import\s+(?:static\s+)?org\.geysermc\.geyser\.([^;]+);/;
         const match = trimmed.match(importRegex);
         if (match) {
-          const importPath = match[1].replace(/\./g, "/");
+          const importPath = match[1]!.replace(/\./g, "/");
           result.internal.push(`org/geysermc/geyser/${importPath}.java`);
         }
       }
