@@ -171,7 +171,7 @@ async fn run(player_count: usize) {
     let translators = Geyser::instance().inventory_translator_registry().clone();
     let mut connections = Vec::new();
     for _ in 0..10 {
-        peers.connect();
+        peers.connect(Place(0));
         connections.push(listener.accept().await.expect("the client connects"));
     }
     let measurement = Measurement::start();
