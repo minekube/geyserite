@@ -73,3 +73,15 @@ async fn a_revived_player_respawns_with_the_id_of_nobody() {
     let [respawn] = &packets[..] else { panic!("{packets:?}") };
     assert_eq!((respawn.runtime_entity_id, respawn.state), (0, RespawnState::ServerReady));
 }
+
+/// Half a heart more than Bedrock can show has to fit too.
+#[tokio::test]
+async fn the_maximum_health_is_always_whole_hearts() {
+    let session = session().await;
+    let player = session.player_entity();
+    let cx = super::class::Cx::new(&session, player);
+    super::class::EntityClass::set_health(cx.class(), cx, 21.0);
+    assert_eq!(sent_health(&session), (21.0, 22.0));
+    set_attribute(&session, MAX_HEALTH, 25.0);
+    assert_eq!(sent_health(&session), (21.0, 26.0));
+}

@@ -544,7 +544,12 @@ impl SessionPlayerEntity {
     }
 
     pub fn health_attribute(&self) -> BedrockAttribute {
-        let max_health = self.max_health();
+        let mut max_health = self.max_health();
+        // Bedrock wants whole hearts
+        if max_health % 2.0 == 1.0 {
+            max_health += 1.0;
+            self.set_max_health(max_health);
+        }
         // Rounded up, as Bedrock takes less than half a heart for dead
         BedrockAttribute::new("minecraft:health", 0.0, max_health, self.health().ceil(), max_health)
     }

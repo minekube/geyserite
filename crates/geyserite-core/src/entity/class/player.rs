@@ -466,9 +466,8 @@ impl EntityClass for SessionPlayerClass {
         match attribute.attribute_type {
             JavaAttributeType::AttackSpeed => cx.session.set_attack_speed(value),
             JavaAttributeType::MaxHealth => {
-                // Bedrock wants whole hearts, and kills players without any
-                let max_health = (value as f32).max(1.0);
-                player.set_max_health(if max_health % 2.0 == 1.0 { max_health + 1.0 } else { max_health });
+                // Bedrock kills players without any
+                player.set_max_health((value as f32).max(1.0));
                 bedrock.push(player.health_attribute());
             }
             JavaAttributeType::Scale => {
