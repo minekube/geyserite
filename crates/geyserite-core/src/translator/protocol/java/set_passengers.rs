@@ -7,7 +7,7 @@
 //! other entities (horses, boats, minecarts, etc.).
 
 use bedrock_protocol_rs::packet::{EntityLinkData, EntityLinkType, SetEntityLinkPacket};
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
+use bedrock_protocol_rs::types::entity_data_id;
 
 use std::sync::Arc;
 
@@ -25,17 +25,7 @@ pub struct JavaSetPassengersTranslator;
 
 impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSetPassengersPacket) {
-        // Get vehicle info (includes session player check)
-        let vehicle = match session.get_entity_by_java_id(packet.entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::debug!(
-                    "SetPassengers for unknown vehicle entity {}",
-                    packet.entity_id
-                );
-                return;
-            }
-        };
+        let Some(vehicle) = session.get_entity_by_java_id(packet.entity_id) else { return };
         let vehicle_entity = vehicle.as_entity();
         let vehicle_id = vehicle.geyser_id();
         let player = session.player_entity();
@@ -59,10 +49,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
 
-            if let (Some(vehicle), Some(passenger)) = views(&vehicle, &passenger) {
-                let mut event = ServerMountEntityEvent::new(vehicle, passenger);
-                crate::geyser::Geyser::instance().event_bus().fire(&mut event);
-            }
+            let mut event = ServerMountEntityEvent::new(view(&vehicle), view(&passenger));
+            crate::geyser::Geyser::instance().event_bus().fire(&mut event);
         }
 
         for id in old_passengers.into_iter().filter(|id| !new_passengers.contains(id)) {
@@ -80,27 +68,17 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
             riding::stand_up(session, passenger.as_entity());
 
-            if let (Some(vehicle), Some(passenger)) = views(&vehicle, &passenger) {
-                let mut event = ServerDismountEntityEvent::new(vehicle, passenger);
-                crate::geyser::Geyser::instance().event_bus().fire(&mut event);
-            }
+            let mut event = ServerDismountEntityEvent::new(view(&vehicle), view(&passenger));
+            crate::geyser::Geyser::instance().event_bus().fire(&mut event);
         }
 
         vehicle.base().set_passengers(new_passengers);
-        if let EntityRef::Cached(entity) = &vehicle {
-            // Entities hide their name while someone rides them
-            crate::entity::refresh_nametag_after_passengers_change(session, entity.as_ref());
-            if matches!(
-                vehicle.java_entity_type(),
-                Some(T::Horse | T::SkeletonHorse | T::Donkey | T::Mule | T::Ravager)
-            ) {
-                entity.base().set_entity_data(
-                    entity_data_id::SEAT_ROTATION_OFFSET_DEGREES,
-                    EntityDataValue::Float(181.0),
-                );
-            }
-            crate::entity::send_dirty_entity_data(session, entity.as_ref());
+        let cx = vehicle.cx(session);
+        cx.class().passengers_changed(cx);
+        if matches!(cx.java_type(), T::Horse | T::SkeletonHorse | T::Donkey | T::Mule | T::Ravager) {
+            cx.put_float(entity_data_id::SEAT_ROTATION_OFFSET_DEGREES, 181.0);
         }
+        cx.update_bedrock_metadata();
     }
 }
 
@@ -110,7 +88,7 @@ fn mount(session: &GeyserSession, vehicle: &dyn Entity) {
     session.entity_cache().read().set_player_vehicle(Some(vehicle.geyser_id()));
     // An open teleport would throw the player out right away
     session.confirm_teleport(player.position());
-    let kind = vehicle.java_entity_type().and_then(VehicleKind::from_java_type);
+    let kind = VehicleKind::from_java_type(vehicle.java_entity_type());
     if let Some(kind) = kind.filter(|_| session.mounted_vehicle_id() != Some(vehicle.geyser_id())) {
         session.mount_client_vehicle(kind, vehicle);
     }
@@ -153,11 +131,8 @@ pub fn remove_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
     }
 }
 
-type View = Option<Arc<EntityApiView>>;
-
-fn views(vehicle: &EntityRef, passenger: &EntityRef) -> (View, View) {
-    let view = |entity| EntityApiView::from_entity_ref(entity).map(Arc::new);
-    (view(vehicle), view(passenger))
+fn view(entity: &EntityRef) -> Arc<EntityApiView> {
+    Arc::new(EntityApiView::new(entity))
 }
 
 /// Send an entity link packet to the Bedrock client
@@ -203,6 +178,8 @@ mod tests {
         ServerboundMoveVehiclePacket, ServerboundPaddleBoatPacket, ServerboundPlayerCommandPacket,
         ServerboundPlayerInputPacket,
     };
+
+    use bedrock_protocol_rs::types::EntityDataValue;
 
     use super::*;
     use crate::entity::player::PLAYER_OFFSET;
@@ -292,7 +269,7 @@ mod tests {
     #[tokio::test]
     async fn boats_are_turned_and_paddled() {
         let (session, boat) = session_with(EntityType::OakBoat).await;
-        assert_eq!(boat.yaw(), 90.0, "the model is turned on Bedrock");
+        assert_eq!(boat.base().yaw(), 90.0, "the model is turned on Bedrock");
         set_passengers(&session, &[PLAYER]);
 
         let mut packet = riding(&session, boat.as_ref(), &[D::PaddleLeft]);

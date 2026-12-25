@@ -3,8 +3,9 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/Pose.java
 
 /// The order is the one of Java
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Pose {
+    #[default]
     Standing,
     FallFlying,
     Sleeping,

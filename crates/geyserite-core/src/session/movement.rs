@@ -15,6 +15,7 @@ use parking_lot::Mutex;
 
 use super::cache::{InputCache, TeleportCache, TeleportType};
 use super::GeyserSession;
+use crate::entity::class::Cx;
 use crate::entity::player::PLAYER_OFFSET;
 use crate::entity::vehicle::{self, VehicleController};
 use crate::entity::{Entity, EntityFlag, Pose, Vec3f};
@@ -227,7 +228,7 @@ impl GeyserSession {
             .mouseover_entity()
             .and_then(|id| self.entity_cache().read().get_entity_by_geyser_id(id));
         if let Some(entity) = entity {
-            entity.update_interactive_tag(self);
+            Cx::new(self, entity.as_ref()).update_interactive_tag();
         }
     }
 

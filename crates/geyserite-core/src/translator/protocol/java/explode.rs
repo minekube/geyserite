@@ -79,12 +79,11 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
 
         // Apply knockback to player if present
         if let Some((kx, ky, kz)) = packet.player_knockback {
-            use crate::entity::Entity;
             use crate::entity::Vec3f;
 
             // Get current player motion and add knockback
             let player_entity = session.player_entity();
-            let current_motion = player_entity.motion();
+            let current_motion = player_entity.base().motion();
             let new_motion = Vec3f::new(
                 current_motion.x + kx as f32,
                 current_motion.y + ky as f32,
@@ -92,7 +91,7 @@ impl PacketTranslator<ClientboundExplodePacket> for JavaExplodeTranslator {
             );
 
             // Update player entity motion
-            player_entity.set_motion(new_motion);
+            player_entity.base().set_motion(new_motion);
 
             // Send motion packet to client
             let motion = Vector3f::new(new_motion.x, new_motion.y, new_motion.z);

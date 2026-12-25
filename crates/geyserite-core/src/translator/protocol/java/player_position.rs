@@ -10,7 +10,7 @@ use geyserite_protocol_java::packets::clientbound::{
     ClientboundPlayerPositionPacket, PositionElement,
 };
 
-use crate::entity::{Entity, Vec3f};
+use crate::entity::Vec3f;
 use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -30,7 +30,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
         // Java clients ignore it too in a vehicle
         if player.is_in_vehicle() {
             let position = (old.x as f64, old.y as f64, old.z as f64);
-            session.accept_teleport(packet.id, position, player.java_yaw(), player.pitch());
+            session.accept_teleport(packet.id, position, player.java_yaw(), player.base().pitch());
             return;
         }
 
@@ -42,9 +42,9 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.position.z + from(PositionElement::Z, old.z) as f64,
         );
         let relative = |is_relative, value: f32| if is_relative { value } else { 0.0 };
-        let pitch = (packet.x_rot + relative(relatives.is_x_rot_relative(), player.pitch()))
+        let pitch = (packet.x_rot + relative(relatives.is_x_rot_relative(), player.base().pitch()))
             .clamp(-90.0, 90.0);
-        let yaw = packet.y_rot + relative(relatives.is_y_rot_relative(), player.yaw());
+        let yaw = packet.y_rot + relative(relatives.is_y_rot_relative(), player.base().yaw());
 
         session.accept_teleport(packet.id, position, yaw, pitch);
         let destination = Vec3f::new(position.0 as f32, position.1 as f32, position.2 as f32);
@@ -53,8 +53,8 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             return;
         }
 
-        let (old_yaw, old_pitch) = (player.yaw(), player.pitch());
-        let motion = player.motion();
+        let (old_yaw, old_pitch) = (player.base().yaw(), player.base().pitch());
+        let motion = player.base().motion();
         let mut delta = Vec3f::new(
             packet.delta_movement.x as f32 + relative(relatives.is_delta_x_relative(), motion.x),
             packet.delta_movement.y as f32 + relative(relatives.is_delta_y_relative(), motion.y),

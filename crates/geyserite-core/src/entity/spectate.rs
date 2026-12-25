@@ -201,8 +201,8 @@ fn set_self_hidden(session: &GeyserSession, hidden: bool) {
 /// `bedrock_protocol_rs::types::trig_math`'s module doc for the same float/double simplification
 /// already established for this port's other trig usage.
 fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: SpectateMode) {
-    let yaw = entity.head_yaw();
-    let pitch = entity.pitch();
+    let yaw = entity.base().head_yaw();
+    let pitch = entity.base().pitch();
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
 
     let pos = entity.position();

@@ -17,7 +17,6 @@ pub mod entity_cache;
 pub mod form_cache;
 pub mod geyser_camera_data;
 pub mod input_cache;
-pub mod item_frame_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
@@ -67,7 +66,6 @@ pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
 pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
 pub use form_cache::{FormCache, FormResponse, FormResponseHandler, FormType, FormValue};
-pub use item_frame_cache::ItemFrameCache;
 pub use block_entity_cache::BlockEntityCache;
 pub use input_cache::InputCache;
 

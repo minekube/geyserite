@@ -22,7 +22,7 @@ use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWire
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
 use geyserite_protocol_java::MINECRAFT_CODEC;
-use tracing::{debug, warn};
+use tracing::{warn};
 
 use crate::session::cache::WaypointOperation;
 use crate::session::GeyserSession;
@@ -1259,14 +1259,7 @@ impl JavaPacketHandler {
 
     fn handle_mount_screen_open(&self, data: &mut Bytes) {
         match ClientboundMountScreenOpenPacket::deserialize(data) {
-            Ok(pkt) => {
-                // Convert protocol packet to translator's expected format
-                let translator_pkt = crate::translator::protocol::java::inventory::ClientboundMountScreenOpenPacket {
-                    container_id: pkt.container_id,
-                    entity_id: pkt.entity_id,
-                };
-                JavaMountScreenOpenTranslator.translate(&self.session, translator_pkt);
-            }
+            Ok(pkt) => JavaMountScreenOpenTranslator.translate(&self.session, pkt),
             Err(e) => warn!("Failed to decode MountScreenOpen packet: {}", e),
         }
     }

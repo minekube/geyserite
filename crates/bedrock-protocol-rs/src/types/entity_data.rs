@@ -416,7 +416,9 @@ pub mod entity_data_id {
     /// Whether a wither skull projectile is the "dangerous" (blue) variant (Byte as bool) -
     /// index 16, see [`DISPLAY_FIREWORK`] docs above.
     pub const WITHER_SKULL_DANGEROUS: u32 = 16;
-    /// The effect of a tipped arrow (Byte)
+    /// The block that an entity holds or is (Int), the same number as `VARIANT`
+    pub const BLOCK: u32 = 2;
+    /// The effect of a tipped arrow, or whether a minecart shows a block (Byte)
     pub const CUSTOM_DISPLAY: u32 = 18;
     /// Which potion a thrown one is (Short)
     pub const AUX_VALUE_DATA: u32 = 36;

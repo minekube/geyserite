@@ -169,6 +169,12 @@ impl JavaBlock {
         matches!(self.class, BlockClass::SkullBlock | BlockClass::WallSkullBlock)
     }
 
+    /// The first state of a block that has these properties
+    pub fn state_with(identifier: &str, properties: &[(&str, &str)]) -> Option<BlockState> {
+        let first = Self::by_identifier(identifier)?.states().next()?;
+        properties.iter().try_fold(first, |state, (name, value)| state.with_value(name, value))
+    }
+
     /// All states of the block
     pub fn states(&self) -> impl Iterator<Item = BlockState> {
         let first = self.first_state;

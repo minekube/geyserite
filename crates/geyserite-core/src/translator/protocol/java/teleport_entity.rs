@@ -9,6 +9,7 @@ use geyserite_protocol_java::packets::{ClientboundTeleportEntityPacket, Position
 
 use geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket;
 
+use crate::entity::class::Rotation;
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -39,30 +40,22 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         let has_relative = relatives.is_x_relative() || relatives.is_y_relative() || relatives.is_z_relative();
         let interpolate = (entity.is_living_entity() || has_relative)
             && current.distance_squared(position) < 4096.0_f32 * 4096.0;
-        let new_pitch = (packet.x_rot + if relatives.is_x_rot_relative() { entity.pitch() } else { 0.0 })
+        let new_pitch = (packet.x_rot + if relatives.is_x_rot_relative() { entity.base().pitch() } else { 0.0 })
             .clamp(-90.0, 90.0);
-        let new_yaw = packet.y_rot + if relatives.is_y_rot_relative() { entity.yaw() } else { 0.0 };
-        let last_pitch = entity.pitch();
-        let last_yaw = entity.yaw();
+        let new_yaw = packet.y_rot + if relatives.is_y_rot_relative() { entity.base().yaw() } else { 0.0 };
+        let last_pitch = entity.base().pitch();
+        let last_yaw = entity.base().yaw();
 
+        let cx = entity.cx(session);
+        let rotation = Rotation { yaw: new_yaw, pitch: new_pitch, head_yaw: new_yaw };
         if interpolate {
-            entity.move_relative(
-                // Java sends the movement in steps of 1/4096 blocks elsewhere
-                (position.x - current.x) as f64 * 4096.0,
-                (position.y - current.y) as f64 * 4096.0,
-                (position.z - current.z) as f64 * 4096.0,
-                new_yaw,
-                new_pitch,
-                new_yaw,
-                packet.on_ground,
-                session,
-            );
+            cx.class().move_relative(cx, position.sub(current), rotation, packet.on_ground);
         } else {
-            entity.teleport(session, position, new_yaw, new_pitch, packet.on_ground);
+            cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
         }
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);
-        let old_motion = entity.motion();
+        let old_motion = entity.base().motion();
         if relatives.is_delta_x_relative() { motion.x += old_motion.x; }
         if relatives.is_delta_y_relative() { motion.y += old_motion.y; }
         if relatives.is_delta_z_relative() { motion.z += old_motion.z; }
@@ -73,7 +66,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
                 (last_yaw - new_yaw).to_radians(),
             );
         }
-        entity.set_motion(motion);
+        cx.class().set_motion(cx, motion);
         if motion.distance_squared(Vec3f::zero()) > 1.0e-8 {
             session.send_packet(&SetEntityMotionPacket {
                 runtime_entity_id: entity.geyser_id(),
@@ -86,7 +79,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             && !previously_removed_vehicle
             && entity.base().passengers().first() == Some(&session.player_entity().geyser_id())
         {
-            session.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, entity.is_on_ground());
+            session.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, entity.base().is_on_ground());
         }
         if previously_removed_vehicle {
             let position = (position.x as f64, position.y as f64, position.z as f64);
@@ -110,7 +103,7 @@ mod tests {
 
     use super::*;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
-        encoded, spawn, standing_player,
+        encoded, finish_movement, spawn, standing_player,
     };
 
     const ENTITY: i32 = 7;
@@ -142,10 +135,12 @@ mod tests {
         let session = standing_player().await;
         let cow = spawn(&session, ENTITY, EntityType::Cow, (8.5, 64.0, 8.5));
         teleport(&session, (1.5, 70.0, 2.5), 0);
+        finish_movement(&session, cow.as_ref());
         assert_eq!(cow.position(), Vec3f::new(1.5, 70.0, 2.5));
-        assert_eq!((cow.yaw(), cow.motion()), (90.0, Vec3f::new(0.5, 0.0, 0.0)));
+        assert_eq!((cow.base().yaw(), cow.base().motion()), (90.0, Vec3f::new(0.5, 0.0, 0.0)));
 
         teleport(&session, (1.0, 2.0, 1.0), PositionElement::Y.bit());
+        finish_movement(&session, cow.as_ref());
         assert_eq!(cow.position(), Vec3f::new(1.0, 72.0, 1.0));
         assert_eq!(session.take_sent::<SetEntityMotionPacket>().len(), 2);
     }

@@ -24,7 +24,6 @@ const TOOLSMITH: i32 = 13;
 const NITWIT: i32 = 11;
 
 async fn session() -> GeyserSession {
-    crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
     let session = GeyserSession::for_test().await;
     session.player_entity().base().set_valid(true);
     session

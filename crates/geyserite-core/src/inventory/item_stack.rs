@@ -548,6 +548,18 @@ impl GeyserItemStack {
     }
 }
 
+impl From<&ItemStackJava> for GeyserItemStack {
+    fn from(item: &ItemStackJava) -> Self {
+        if item.is_empty() {
+            Self::EMPTY
+        } else if item.data_components.is_empty() {
+            Self::new(item.item_id, item.count)
+        } else {
+            Self::with_data_components(item.item_id, item.count, item.data_components.clone())
+        }
+    }
+}
+
 impl Default for GeyserItemStack {
     fn default() -> Self {
         Self::EMPTY

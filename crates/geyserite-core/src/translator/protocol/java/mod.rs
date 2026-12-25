@@ -15,7 +15,6 @@ pub mod block_destruction;
 pub mod block_event;
 pub mod block_update;
 pub mod code_of_conduct;
-pub mod entity;
 pub mod inventory;
 pub mod level;
 pub mod scoreboard;
@@ -212,7 +211,7 @@ pub use boss_event::{
     BossBarColor, BossBarDivision, BossEventAction, ClientboundBossEventPacket, JavaBossEventTranslator,
 };
 pub use set_entity_data::{
-    ClientboundSetEntityDataPacket, EntityMetadata, JavaSetEntityDataTranslator, MetadataType,
+    ClientboundSetEntityDataPacket, JavaSetEntityDataTranslator,
 };
 pub use block_update::{ClientboundBlockUpdatePacket, JavaBlockUpdateTranslator};
 pub use section_blocks_update::{
@@ -304,5 +303,5 @@ pub use inventory::{
     JavaContainerCloseTranslator, JavaContainerSetContentTranslator, JavaContainerSetDataTranslator,
     JavaContainerSetSlotTranslator, JavaMerchantOffersTranslator,
     JavaMountScreenOpenTranslator, JavaOpenBookTranslator, JavaOpenScreenTranslator,
-    JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator, HORSE_ARMORS, NAUTILUS_ARMORS,
+    JavaSetCursorItemTranslator, JavaSetPlayerInventoryTranslator,
 };

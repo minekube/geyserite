@@ -5,7 +5,7 @@
 //!
 //! Provides form-based statistics display for Bedrock clients.
 
-use crate::entity::definitions::{JavaEntityType, ENTITY_DEFINITIONS};
+use crate::entity::definitions::JavaEntityType;
 use crate::registry::populator::block::BlockRegistryPopulator;
 use crate::registry::ItemRegistries;
 use crate::session::cache::FormResponse;
@@ -509,22 +509,9 @@ fn get_item_name(java_id: i32) -> Option<String> {
 }
 
 /// Get the translation key for an entity by its Java entity type ID
-///
-/// Returns the translation key like "entity.minecraft.creeper" or None if not found.
 fn get_entity_name(entity_type_id: i32) -> Option<String> {
-    // Try to get entity definition from EntityDefinitions
-    if let Some(entity_type) = JavaEntityType::from_id(entity_type_id) {
-        if let Some(definition) = ENTITY_DEFINITIONS.get(entity_type) {
-            // Entity identifier is like "minecraft:creeper", convert to "entity.minecraft.creeper"
-            let identifier = definition.identifier;
-            if let Some(name) = identifier.strip_prefix("minecraft:") {
-                return Some(format!("entity.minecraft.{}", name));
-            }
-            // Handle non-minecraft namespace entities
-            return Some(format!("entity.{}", identifier.replace(':', ".")));
-        }
-    }
-    None
+    let entity_type = JavaEntityType::from_id(entity_type_id.try_into().ok()?)?;
+    Some(format!("entity.minecraft.{}", entity_type.name()))
 }
 
 #[cfg(test)]

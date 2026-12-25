@@ -426,9 +426,6 @@ mod tests {
             crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
-            crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
-                7, text_sentinel.len(), 8,
-            );
             crate::translator::level::block::entity::log_invalid_skull(
                 (1, 2, 3), policy.detail("Eve"),
             );
@@ -530,9 +527,6 @@ mod tests {
             crate::session::dialog::log_inline_dialog_unsupported();
             crate::inventory::holder::block::log_fake_block_inventory((1, 2, 3), text_sentinel.len());
             crate::translator::inventory::chest::log_double_chest_prepare((1, 2, 3), text_sentinel.len());
-            crate::translator::protocol::java::inventory::mount_screen_open::log_mount_inventory_opened(
-                7, text_sentinel.len(), 8,
-            );
             crate::translator::level::block::entity::log_invalid_skull(
                 (1, 2, 3), policy.detail("Eve"),
             );

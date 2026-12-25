@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use crate::config::GeyserConfig;
 use crate::util::floodgate::FloodgateCipher;
+use crate::entity::class::projectile::DANGEROUS_SKULL;
 use crate::entity::{BedrockEntityDefinition, BedrockEntityDefinitionRegistry, ENTITY_DEFINITIONS};
 use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
@@ -105,14 +106,20 @@ impl Geyser {
                 extension_manager.write().init();
             }
             let entity_definitions = Arc::new(BedrockEntityDefinitionRegistry::new());
-            for definition in ENTITY_DEFINITIONS.values() {
-                let identifier = Identifier::parse(definition.identifier)
-                    .expect("static vanilla entity identifier is valid");
-                // Several Java entity types intentionally share one Bedrock
-                // identifier (boat variants, display fallbacks). A definition
-                // is registered once per Bedrock identifier, as in Java.
-                let _ = entity_definitions
-                    .register_vanilla(BedrockEntityDefinition::new(identifier, Vec::new()));
+            // Several types of Java are the same entity on Bedrock, like all boats. Only one of
+            // them can have properties.
+            let (with_properties, others): (Vec<_>, Vec<_>) =
+                ENTITY_DEFINITIONS.values().partition(|definition| !definition.properties.is_empty());
+            let vanilla = with_properties
+                .into_iter()
+                .chain(others)
+                .map(|definition| (definition.identifier, definition.properties.clone()))
+                // This is only a metadata type in Java
+                .chain([(DANGEROUS_SKULL, Vec::new())]);
+            for (identifier, properties) in vanilla {
+                let identifier =
+                    Identifier::parse(identifier).expect("static vanilla entity identifier is valid");
+                let _ = entity_definitions.register_vanilla(BedrockEntityDefinition::new(identifier, properties));
             }
             install_entity_definition_provider(entity_definitions.clone());
             install_custom_item_definition_provider(Arc::new(GeyserCustomItemDefinitionProvider));

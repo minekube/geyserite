@@ -18,6 +18,7 @@ use super::types::BlockState;
 use crate::registry::{BlockMappings, BlockRegistries};
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{bedrock_only_tag, block_entity_tag, Position};
+use crate::entity::class::{item_frame_at, Cx, ItemFrameEntity};
 use crate::util::block_entity_utils::update_block_entity;
 
 const AIR: i32 = 0;
@@ -42,11 +43,13 @@ pub fn update_block_client_side(session: &GeyserSession, java_state: i32, positi
 }
 
 /// Item frames are blocks in Bedrock, so air must not replace them. Returns whether there is one.
-pub(crate) fn refresh_item_frame(session: &GeyserSession, (x, y, z): Position) -> bool {
-    let position = crate::entity::item_frame::BlockPos::new(x, y, z);
-    let item_frame = session.item_frame_cache().read().get(&position).cloned();
-    if let Some(item_frame) = &item_frame {
-        item_frame.update_block(session, true);
+pub(crate) fn refresh_item_frame(session: &GeyserSession, position: Position) -> bool {
+    let item_frame = item_frame_at(session, position);
+    if let Some(entity) = &item_frame {
+        let cx = Cx::new(session, entity.as_ref());
+        if let Some(item_frame) = cx.class().find::<ItemFrameEntity>() {
+            item_frame.update_block(cx, true);
+        }
     }
     item_frame.is_some()
 }

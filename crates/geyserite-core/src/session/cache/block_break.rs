@@ -33,7 +33,7 @@ use geyserite_protocol_java::packets::serverbound::{
 };
 use parking_lot::Mutex;
 
-use crate::entity::item_frame::BlockPos as ItemFrameBlockPos;
+use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
@@ -826,13 +826,8 @@ impl BlockBreakHandler {
             return true;
         }
 
-        let entity_id = session
-            .item_frame_cache()
-            .read()
-            .get(&ItemFrameBlockPos::new(position.0, position.1, position.2))
-            .map(|entity| entity.entity_id());
-        if let Some(entity_id) = entity_id {
-            session.send_entity_attack(entity_id);
+        if let Some(item_frame) = item_frame_at(session, position) {
+            session.send_entity_attack(item_frame.entity_id());
             self.set_item_frame_pos(Some(position));
             return true;
         }
