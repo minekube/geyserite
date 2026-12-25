@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use geyserite_core::text::GeyserLocale;
+use geyserite_core::util::build_data::{self, BuildData};
 use geyserite_core::{Geyser, GeyserBootstrap};
 use tokio::sync::Notify;
 use tracing::error;
@@ -25,6 +26,11 @@ use console::TerminalState;
 use geyser_standalone_logger::GeyserStandaloneLogger;
 
 fn main() -> ExitCode {
+    build_data::set(BuildData {
+        branch: env!("GEYSERITE_BRANCH"),
+        commit: env!("GEYSERITE_COMMIT"),
+        build_number: env!("GEYSERITE_BUILD_NUMBER"),
+    });
     GeyserLocale::init(Path::new("languages"));
     let arguments = match Arguments::parse(std::env::args_os().skip(1)) {
         Ok(arguments) => arguments,
