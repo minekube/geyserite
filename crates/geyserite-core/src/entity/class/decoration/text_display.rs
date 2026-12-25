@@ -231,6 +231,10 @@ impl TextDisplayEntity {
         let text = self.text.get();
         let transformation = self.parent.transformation();
         let mut placement = place(&transformation, cx.rotation(), text.text.split('\n').count());
+        // A server can send rotations that are none, such as only zeros
+        if !placement.is_finite() {
+            return;
+        }
         let mut attached_to = geyser_id;
         if let Some(vehicle) = cx.base().vehicle() {
             attached_to = vehicle;
@@ -319,6 +323,12 @@ struct Placement {
     /// In degrees
     rotation: Vec3<f32>,
     scale: f32,
+}
+
+impl Placement {
+    fn is_finite(&self) -> bool {
+        (self.position + self.rotation).sum().is_finite() && self.scale.is_finite()
+    }
 }
 
 /// Ported from: `TextDisplayEntity.applyTransformation`
@@ -433,6 +443,21 @@ mod tests {
             let upright = spawn(0.0, 0.0, setup).await;
             assert_eq!(upright.position, spawn(0.0, -90.0, setup).await.position);
         }
+    }
+
+    /// Nobody can turn by it, and a client must not get what isn't a number
+    #[tokio::test]
+    async fn a_rotation_of_zeros_is_not_sent() {
+        let session = GeyserSession::for_test().await;
+        let definition = ENTITY_DEFINITIONS.get(JavaEntityType::TextDisplay).unwrap();
+        let entity = NetworkEntity::new(&session, SpawnContext::new(definition, Vec3f::zero()));
+        let cx = Cx::new(&session, entity.as_ref());
+        cx.class().spawn(cx);
+        sent(&session);
+        let display = entity.class().find::<TextDisplayEntity>().unwrap();
+        display.parent.set_left_rotation(cx, vek::Quaternion::zero());
+        cx.update_bedrock_metadata();
+        assert!(session.take_sent::<DebugDrawerPacket>().is_empty());
     }
 
     #[tokio::test]

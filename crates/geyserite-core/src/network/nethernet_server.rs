@@ -393,11 +393,7 @@ struct MinecraftAuth;
 
 impl TokenTrust for MinecraftAuth {
     fn prepare(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(async {
-            if let Err(error) = prefetch_full_token_keys().await {
-                debug!("Could not fetch the keys of Minecraft's authorization service ahead of time: {error}");
-            }
-        })
+        Box::pin(prefetch_full_token_keys())
     }
 
     fn claims<'a>(

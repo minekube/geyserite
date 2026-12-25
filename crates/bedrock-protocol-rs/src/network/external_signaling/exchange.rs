@@ -231,6 +231,8 @@ impl Provider {
     }
 
     async fn over_http(&self, call: &Call<'_>, headers: Headers) -> Result<Reply, String> {
+        #[cfg(test)]
+        let _underway = super::tests::Underway::new();
         let url = format!("{}{}", self.config.origin, call.path);
         let mut request = self.http.request(call.method.clone(), url).timeout(call.timeout);
         request = request.header("accept", "application/json");
@@ -273,6 +275,8 @@ impl Provider {
     /// `None` when the request has to go over HTTPS: exactly as it is, since the provider tells by
     /// its name whether it did it already.
     async fn over_socket(&mut self, call: &Call<'_>, headers: &Headers) -> Result<Option<Reply>, Failure> {
+        #[cfg(test)]
+        let _underway = super::tests::Underway::new();
         let Some(intent) = call.intent.as_deref().filter(|_| OVER_SOCKET.contains(&call.operation)) else {
             return Ok(None);
         };

@@ -9,7 +9,7 @@ use serde_yaml::{Mapping, Value};
 use tracing::{error, info, warn};
 
 use super::document::Document;
-use super::{environment, migrations, GeyserConfig};
+use super::{environment, migrations, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
 /// What Java writes for a new Standalone configuration.
@@ -123,8 +123,9 @@ impl ConfigLoader {
                 continue;
             }
             config.set(&path, value.as_str());
-            // Logs get shared, so they don't have the address of the Java server
-            let shown = if option == "java.address" { "***" } else { value };
+            // Logs get shared, so they don't have the address of the Java server either
+            let is_hidden = option == "java.address" || SECRETS.contains(&option.as_str());
+            let shown = if is_hidden { "***" } else { value };
             info!(
                 "{}",
                 GeyserLocale::get_locale_string_log_args("geyser.bootstrap.args.set_config_option", &[option, shown])

@@ -66,7 +66,8 @@ impl Arguments {
                         Some((option, value)) => {
                             parsed.overrides.push((option.to_owned(), value.to_string_lossy().into_owned()));
                         }
-                        None => return Err(unrecognised(&text)),
+                        // Without the value, which can be a password
+                        None => return Err(unrecognised(name)),
                     }
                 }
             }
@@ -144,6 +145,8 @@ mod tests {
             assert!(matches!(parse(wrong), Err(Exit::Wrong(_))), "{wrong:?}");
         }
         assert!(matches!(parse(&["-h"]), Err(Exit::Asked(help)) if help.contains("--config")));
+        let typo = parse(&["-bedrock.signaling.nxs.token=secret"]);
+        assert!(matches!(typo, Err(Exit::Wrong(reason)) if reason.contains("nxs.token") && !reason.contains("secret")));
     }
 
     #[test]

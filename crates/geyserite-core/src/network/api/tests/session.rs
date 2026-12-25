@@ -1,17 +1,28 @@
 //! What extensions see and send in a session
 
 use bedrock_protocol_rs::network::Connection;
-use bedrock_protocol_rs::packet::{ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket};
+use bedrock_protocol_rs::packet::{
+    CameraInstructionPacket, DisconnectPacket, ScoreInfo, SetScorePacket, SetTimePacket, VersionedPacket,
+};
 use bytes::Bytes;
-use geyserite_api::{GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
+use geyserite_api::network::message::PacketMessage;
+use geyserite_api::{CameraData, GeyserConnection, MessageDirection, PacketFlag, ProtocolState};
 use geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket;
 use geyserite_protocol_java::packets::serverbound::{ServerboundCustomPayloadPacket, ServerboundKeepAlivePacket};
 use geyserite_protocol_java::MinecraftPacket;
+use parking_lot::Mutex;
+use tokio::io::AsyncReadExt;
+use tokio::net::TcpListener;
 
 use super::*;
 use crate::network::api::{bedrock_channel, java_channel};
+use crate::network::DownstreamSession;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::listener_for_test;
+use crate::translator::protocol::java::finish_configuration::{
+    ClientboundFinishConfigurationPacket, JavaFinishConfigurationTranslator,
+};
+use crate::translator::PacketTranslator;
 
 /// The plugin messages that were sent to the server
 fn plugin_messages(session: &GeyserSession) -> Vec<(String, Vec<u8>)> {
@@ -144,6 +155,116 @@ async fn packets_that_wait_for_the_game_pass_the_handlers() {
     // Nothing has to wait anymore
     session.queue_post_start_game_packet(&SetTimePacket { time: 3 });
     assert_eq!(times(&session), [4]);
+}
+
+#[tokio::test]
+async fn handlers_can_ask_for_what_is_locked_while_a_packet_is_sent() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let (weak, seen) = (Arc::downgrade(&session), Arc::new(Mutex::new(Vec::new())));
+    let handler = {
+        let seen = seen.clone();
+        move |_: &mut PacketMessage<CameraInstructionPacket>| {
+            let session = weak.upgrade().unwrap();
+            let fov = session.fov();
+            // This is sent before the packet that is handled
+            if fov == Some(50.0) {
+                session.set_fov(Some(60.0))?;
+            }
+            seen.lock().push(fov);
+            Ok(HandlerState::Unhandled)
+        }
+    };
+    event(&session).define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+
+    // Once from a thread of an extension, and once from a task
+    session.set_fov(Some(40.0)).unwrap();
+    session.wait_for_event_loop().await;
+    session.execute_in_event_loop(|session| {
+        session.send_packet(&SetTimePacket { time: 1 });
+        session.set_fov(Some(50.0)).unwrap();
+        session.send_packet(&SetTimePacket { time: 2 });
+        assert!(session.take_sent::<SetTimePacket>().is_empty(), "nothing is sent before the task ends");
+    });
+    session.wait_for_event_loop().await;
+    assert_eq!(*seen.lock(), [40.0, 50.0, 60.0].map(Some));
+    let sent = session.sent_packets.lock().iter().map(|packet| packet[0]).collect::<Vec<_>>();
+    let (camera, time) = (CameraInstructionPacket::packet_id(), SetTimePacket::packet_id());
+    // The id of the camera has two bytes
+    let camera = camera as u8 | 0x80;
+    assert_eq!(sent, [camera, time as u8, camera, camera, time as u8]);
+}
+
+#[tokio::test]
+async fn other_threads_leave_the_packets_of_a_task_alone() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let time = bedrock_channel::<SetTimePacket>("test");
+    let sender = Arc::downgrade(&session);
+    let handler = move |message: &mut PacketMessage<SetTimePacket>| {
+        if message.packet().time == 100 {
+            sender.upgrade().unwrap().send_packet(&SetTimePacket { time: 99 });
+        }
+        Ok(HandlerState::Unhandled)
+    };
+    event(&session).define_packet(&time).clientbound(handler).register().unwrap();
+
+    let connection = SessionConnection::new(session.clone());
+    session.execute_in_event_loop(move |session| {
+        session.send_packet(&SetTimePacket { time: 1 });
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let packet = SetTimePacket { time: 100 };
+                connection.network().send_packet(&time, &packet, MessageDirection::Clientbound, &[]).unwrap();
+            });
+        });
+        session.send_packet(&SetTimePacket { time: 2 });
+    });
+    session.wait_for_event_loop().await;
+    let times: Vec<_> = session.take_sent::<SetTimePacket>().iter().map(|packet| packet.time).collect();
+    assert_eq!(times, [99, 100, 1, 2]);
+}
+
+/// After this answer the server reads every packet as one of the game
+#[tokio::test]
+async fn packets_of_the_configuration_leave_before_it_ends() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (downstream, _reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
+    downstream.set_state_sync(geyserite_protocol_java::ProtocolState::Configuration);
+    session.set_downstream(downstream);
+    let counter = Counter::default();
+    let handler = counter.handler::<PacketMessage<ServerboundKeepAlivePacket>>(HandlerState::Unhandled);
+    event(&session).define_packet(&java_channel("test")).serverbound(handler).register().unwrap();
+
+    session.execute_in_event_loop(|session| {
+        session.send_java_packet(&ServerboundKeepAlivePacket::new(7));
+        JavaFinishConfigurationTranslator.translate(session, ClientboundFinishConfigurationPacket);
+    });
+    session.wait_for_event_loop().await;
+    let (mut server, _) = listener.accept().await.unwrap();
+    let mut sent = [0; 12];
+    server.read_exact(&mut sent).await.unwrap();
+    // The length and the id of each
+    assert_eq!(sent, [9, 4, 0, 0, 0, 0, 0, 0, 0, 7, 1, 3]);
+}
+
+#[tokio::test]
+async fn the_last_packets_pass_the_handlers_before_the_connection_ends() {
+    let session = GeyserSession::shared_for_test().await;
+    session.start_event_loop();
+    let counter = Counter::default();
+    let handler = counter.handler::<PacketMessage<DisconnectPacket>>(HandlerState::Unhandled);
+    event(&session).define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+    session.execute_in_event_loop(|session| {
+        session.send_packet(&SetTimePacket { time: 1 });
+        session.disconnect("Bye");
+    });
+    session.wait_for_event_loop().await;
+    assert_eq!(counter.count(), 1);
+    let sent = session.sent_packets.lock().iter().map(|packet| u32::from(packet[0])).collect::<Vec<_>>();
+    assert_eq!(sent, [SetTimePacket::packet_id(), DisconnectPacket::packet_id()]);
 }
 
 #[tokio::test]
