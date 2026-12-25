@@ -16,7 +16,8 @@ pub(crate) const DEFAULT_MAX_MESSAGE_SIZE: u32 = 65536;
 
 // Default RTO values in milliseconds (RFC 4960)
 pub(crate) const RTO_INITIAL: u64 = 3000;
-pub(crate) const RTO_MIN: u64 = 1000;
+// What Bedrock clients and their servers use, as in NetherNetNative of Cloudburst Network
+pub(crate) const RTO_MIN: u64 = 400;
 pub(crate) const RTO_MAX: u64 = 60000;
 
 // Default max retransmit value (RFC 4960 Section 15)

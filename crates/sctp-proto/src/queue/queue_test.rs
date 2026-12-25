@@ -23,6 +23,27 @@ fn make_payload(tsn: u32, n_bytes: usize) -> ChunkPayloadData {
 }
 
 #[test]
+fn queues_give_back_what_they_do_not_need() {
+    let mut pending = PendingQueue::new();
+    let mut inflight = PayloadQueue::new();
+    for tsn in 0..5000 {
+        let chunk = ChunkPayloadData { beginning_fragment: true, ending_fragment: true, ..make_payload(tsn, 1) };
+        pending.push(chunk.clone());
+        inflight.push_no_check(chunk);
+    }
+    // Something may always be left
+    for tsn in 0..4998 {
+        assert_eq!(tsn, pending.pop(true, false).unwrap().tsn);
+        assert_eq!(tsn, inflight.pop(tsn).unwrap().tsn);
+    }
+    assert!(pending.capacity() <= 64, "{}", pending.capacity());
+    assert!(inflight.capacity() <= 64, "{}", inflight.capacity());
+    assert_eq!((2, 2), (pending.len(), inflight.len()));
+    assert_eq!(4998, pending.pop(true, false).unwrap().tsn);
+    assert_eq!(4999, inflight.get(4999).unwrap().tsn);
+}
+
+#[test]
 fn test_payload_queue_push_no_check() -> Result<()> {
     let mut pq = PayloadQueue::new();
 

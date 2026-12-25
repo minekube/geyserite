@@ -3477,6 +3477,53 @@ fn assert_retransmitted_packet(packet: &Packet, expected_tsns: &[u32]) {
     }
 }
 
+/// Everything in flight was lost and nothing else waits. RFC 9260, 7.2.1 then has the window grow with
+/// each answer, instead of one packet for each round trip.
+#[test]
+fn the_window_grows_while_lost_data_is_sent_again() -> Result<()> {
+    let now = Instant::now();
+    let packets = 32;
+    let mut a = Association {
+        state: AssociationState::Established,
+        cwnd: 100_000,
+        rwnd: 1_000_000,
+        ssthresh: 1_000_000,
+        mtu: 1200,
+        cumulative_tsn_ack_point: 0,
+        my_next_tsn: packets + 1,
+        ..Default::default()
+    };
+    for tsn in 1..=packets {
+        let chunk = ChunkPayloadData {
+            tsn,
+            beginning_fragment: true,
+            ending_fragment: true,
+            user_data: Bytes::from(vec![0; 1100]),
+            nsent: 1,
+            since: Some(now),
+            ..Default::default()
+        };
+        queue_inflight(&mut a, chunk);
+    }
+    a.on_retransmission_timeout(Timer::T3RTX, 1);
+    assert_eq!(a.cwnd, 1200);
+
+    let mut sent = Vec::new();
+    while sent.iter().sum::<usize>() < packets as usize {
+        sent.push(a.get_data_packets_to_retransmit(now).len());
+        a.handle_sack(
+            &ChunkSelectiveAck {
+                cumulative_tsn_ack: sent.iter().sum::<usize>() as u32,
+                advertised_receiver_window_credit: 1_000_000,
+                ..Default::default()
+            },
+            now,
+        )?;
+    }
+    assert_eq!(sent, [1, 2, 4, 8, 16, 1]);
+    Ok(())
+}
+
 #[test]
 fn test_data_retransmission_wraps_tsn() -> Result<()> {
     let now = Instant::now();

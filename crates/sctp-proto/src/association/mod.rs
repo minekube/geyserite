@@ -3190,7 +3190,10 @@ impl Association {
             //      most, the lesser of 1) the total size of the previously
             //      outstanding DATA chunk(s) acknowledged, and 2) the destination's
             //      path MTU.
-            if !self.in_fast_recovery && self.outbound_queue.pending_len() != 0 {
+            // After a timeout the window is also used up by what is sent again
+            let is_window_used = self.outbound_queue.pending_len() != 0
+                || self.outbound_queue.has_marked_retransmits();
+            if !self.in_fast_recovery && is_window_used {
                 self.cwnd += core::cmp::min(total_bytes_acked as u32, self.cwnd); // TCP way
                 // self.cwnd += min32(uint32(total_bytes_acked), self.mtu) // SCTP way (slow)
                 trace!(

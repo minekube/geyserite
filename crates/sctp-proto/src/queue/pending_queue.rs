@@ -1,3 +1,4 @@
+use super::capacity_to_shrink_to;
 use crate::chunk::chunk_payload_data::ChunkPayloadData;
 
 use alloc::collections::VecDeque;
@@ -117,6 +118,11 @@ impl PendingQueue {
         if let Some(p) = &popped {
             self.n_bytes -= p.user_data.len();
             self.queue_len -= 1;
+            for queue in [&mut self.ordered_queue, &mut self.unordered_queue] {
+                if let Some(capacity) = capacity_to_shrink_to(queue.len(), queue.capacity()) {
+                    queue.shrink_to(capacity);
+                }
+            }
         }
 
         popped
@@ -161,6 +167,11 @@ impl PendingQueue {
         self.n_bytes -= removed_bytes;
         self.queue_len -= removed_chunks;
         removed_bytes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn capacity(&self) -> usize {
+        self.ordered_queue.capacity().max(self.unordered_queue.capacity())
     }
 
     pub(crate) fn len(&self) -> usize {

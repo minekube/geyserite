@@ -1,3 +1,4 @@
+use super::capacity_to_shrink_to;
 use crate::chunk::chunk_payload_data::ChunkPayloadData;
 use crate::chunk::chunk_selective_ack::GapAckBlock;
 use crate::util::*;
@@ -63,7 +64,12 @@ impl PayloadQueue {
     pub(crate) fn pop(&mut self, tsn: u32) -> Option<ChunkPayloadData> {
         if !self.sorted.is_empty() && tsn == self.sorted[0] {
             self.sorted.pop_front();
-            if let Some(c) = self.chunk_map.remove(&tsn) {
+            let popped = self.chunk_map.remove(&tsn);
+            if let Some(capacity) = capacity_to_shrink_to(self.sorted.len(), self.sorted.capacity()) {
+                self.sorted.shrink_to(capacity);
+                self.chunk_map.shrink_to(capacity);
+            }
+            if let Some(c) = popped {
                 //self.length -= 1;
                 self.n_bytes = self.n_bytes.saturating_sub(c.user_data.len());
                 return Some(c);
@@ -182,6 +188,11 @@ impl PayloadQueue {
 
     pub(crate) fn get_num_bytes(&self) -> usize {
         self.n_bytes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn capacity(&self) -> usize {
+        self.chunk_map.capacity().max(self.sorted.capacity())
     }
 
     pub(crate) fn len(&self) -> usize {
