@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::packet::{
-    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause, UpdateAttributesPacket,
+    MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataValue};
 use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
@@ -15,11 +15,10 @@ use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
 
-use super::player::{AttributeData, AttributeType, SessionPlayerEntity, PLAYER_OFFSET};
+use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;
 use super::class::{Cx, PlayerClass};
-use super::{BedrockAttribute, Entity, EntityFlag, GeyserAttributeType, Pose, Vec3f};
-use crate::translator::protocol::java::update_attributes::JavaAttributeType;
+use super::{Entity, EntityFlag, Pose, Vec3f};
 use crate::input::InputLocksFlag;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::java_block::BlockClass;
@@ -210,14 +209,6 @@ impl SessionPlayerEntity {
         self.send_motion(session);
     }
 
-    pub fn send_attributes(&self, session: &GeyserSession) {
-        session.send_packet(&UpdateAttributesPacket {
-            runtime_entity_id: self.geyser_id(),
-            attributes: self.attributes_list(),
-            tick: 0,
-        });
-    }
-
     /// Where the recovery compass points to
     pub fn set_last_death_position(&self, session: &GeyserSession, position: Option<&GlobalPos>) {
         let data = |id, value| self.base().set_entity_data(id, value);
@@ -245,41 +236,6 @@ impl SessionPlayerEntity {
         self.base().set_entity_data(entity_data_id::PLAYER_LAST_DEATH_DIMENSION, EntityDataValue::Int(dimension));
     }
 
-    /// Reset all attributes to defaults
-    pub fn reset_attributes(&self, session: &GeyserSession) {
-        let mut attrs = self.attributes.write();
-        // Java Geyser keeps the ones about how fast blocks break
-        attrs.retain(|kind, _| {
-            use AttributeType::{BlockBreakSpeed, MiningEfficiency, SubmergedMiningSpeed};
-            matches!(kind, BlockBreakSpeed | MiningEfficiency | SubmergedMiningSpeed)
-        });
-        attrs.insert(
-            AttributeType::Health,
-            AttributeData::default_for(AttributeType::Health),
-        );
-        attrs.insert(
-            AttributeType::Hunger,
-            AttributeData::default_for(AttributeType::Hunger),
-        );
-        attrs.insert(
-            AttributeType::Saturation,
-            AttributeData::default_for(AttributeType::Saturation),
-        );
-        attrs.insert(
-            AttributeType::MovementSpeed,
-            AttributeData::default_for(AttributeType::MovementSpeed),
-        );
-        drop(attrs);
-        let movement_speed = AttributeData::default_for(AttributeType::MovementSpeed);
-        self.send_attribute(session, AttributeType::MovementSpeed, movement_speed);
-    }
-
-    pub(crate) fn send_attribute(&self, session: &GeyserSession, it: AttributeType, data: AttributeData) {
-        let mut packet = UpdateAttributesPacket::new(self.geyser_id());
-        packet.attributes.push(it.to_bedrock(data));
-        session.send_packet(&packet);
-    }
-
     /// Reset entity metadata
     ///
     /// Called on server switching / respawn to clear effects and visual state.
@@ -294,10 +250,7 @@ impl SessionPlayerEntity {
         self.set_used_item_hand(Hand::MainHand);
         self.set_air_supply(self.base().air_supply_max().into());
 
-        // Absorption is metadata in java edition
-        self.attributes.write().remove(&AttributeType::Absorption);
-        let no_absorption = AttributeData { current: 0.0, ..AttributeData::default_for(AttributeType::Absorption) };
-        self.send_attribute(session, AttributeType::Absorption, no_absorption);
+        self.reset_absorption(session);
 
         // Reset effect display data
         self.base().set_entity_data(
@@ -514,52 +467,6 @@ impl SessionPlayerEntity {
         });
         session.set_input_lock(InputLocksFlag::Jump, is_locked);
         session.update_input_locks();
-    }
-
-    /// Some attributes are only used by Geyser. Returns whether it is one of them.
-    pub fn set_java_attribute(&self, kind: JavaAttributeType, value: f32) -> bool {
-        let kind = match kind {
-            JavaAttributeType::BlockInteractionRange => AttributeType::BlockInteractionRange,
-            JavaAttributeType::MiningEfficiency => AttributeType::MiningEfficiency,
-            JavaAttributeType::BlockBreakSpeed => AttributeType::BlockBreakSpeed,
-            JavaAttributeType::SubmergedMiningSpeed => AttributeType::SubmergedMiningSpeed,
-            _ => return false,
-        };
-        self.set_attribute(kind, AttributeData::new(value, 0.0, value));
-        true
-    }
-
-    /// The client loses its attributes when it respawns
-    pub fn remember_attribute(&self, kind: GeyserAttributeType, attribute: &BedrockAttribute) {
-        let kind = match kind {
-            GeyserAttributeType::MovementSpeed => AttributeType::MovementSpeed,
-            GeyserAttributeType::AttackDamage => AttributeType::AttackDamage,
-            GeyserAttributeType::Luck => AttributeType::Luck,
-            _ => return,
-        };
-        self.set_attribute(kind, AttributeData::new(attribute.value, attribute.min, attribute.max));
-    }
-
-    pub fn set_absorption(&self, session: &GeyserSession, hearts: f32) {
-        // Sometimes the client only takes them the second time, so they are remembered
-        let data = AttributeData { current: hearts, ..AttributeData::default_for(AttributeType::Absorption) };
-        self.set_attribute(AttributeType::Absorption, data);
-        self.send_attribute(session, AttributeType::Absorption, data);
-    }
-
-    pub fn health_attribute(&self) -> BedrockAttribute {
-        let mut max_health = self.max_health();
-        // Bedrock wants whole hearts
-        if max_health % 2.0 == 1.0 {
-            max_health += 1.0;
-            self.set_max_health(max_health);
-        }
-        // Rounded up, as Bedrock takes less than half a heart for dead
-        BedrockAttribute::new("minecraft:health", 0.0, max_health, self.health().ceil(), max_health)
-    }
-
-    pub fn send_health(&self, session: &GeyserSession) {
-        Cx::new(session, self).send_attributes(&[self.health_attribute()]);
     }
 
     /// Sets how much air is left, in ticks

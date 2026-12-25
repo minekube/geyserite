@@ -486,7 +486,6 @@ impl EntityClass for SessionPlayerClass {
 
     fn calculate_attribute(&self, cx: Cx, kind: GeyserAttributeType, value: f32) -> Option<BedrockAttribute> {
         let attribute = self.parent.calculate_attribute(cx, kind, value)?;
-        cx.session.player_entity().remember_attribute(kind, &attribute);
-        Some(attribute)
+        Some(cx.session.player_entity().remember_attribute(kind, attribute))
     }
 }

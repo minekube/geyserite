@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{AttributeData, UpdateAttributesPacket};
+use bedrock_protocol_rs::packet::{AttributeData, PlayerActionPacket, PlayerActionType, UpdateAttributesPacket};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundSetHealthPacket, ClientboundUpdateAttributesPacket, EntityAttribute,
 };
 
 use crate::session::GeyserSession;
+use crate::translator::protocol::bedrock::player_action::BedrockPlayerActionTranslator;
 use crate::translator::protocol::java::set_health::JavaSetHealthTranslator;
 use crate::translator::protocol::java::update_attributes::JavaUpdateAttributesTranslator;
 use crate::translator::PacketTranslator;
@@ -42,6 +43,14 @@ fn set_attribute(session: &GeyserSession, attribute_id: i32, value: f64) {
     let attributes = vec![EntityAttribute { attribute_id, value, modifiers: Vec::new() }];
     let entity_id = session.player_entity().entity_id();
     JavaUpdateAttributesTranslator.translate(session, ClientboundUpdateAttributesPacket { entity_id, attributes });
+}
+
+/// What the client gets again after it respawned
+fn resent(session: &GeyserSession) -> HashMap<String, AttributeData> {
+    sent(session);
+    let packet = PlayerActionPacket { action: PlayerActionType::Respawn, ..Default::default() };
+    BedrockPlayerActionTranslator.translate(session, packet);
+    sent(session)
 }
 
 /// The server sends the health before the attributes when a player joins with extra hearts.
@@ -106,4 +115,20 @@ async fn a_respawn_does_not_reset_how_fast_blocks_break() {
     assert_eq!((progress(), reaches()), (usual * 3.0, true));
     session.player_entity().reset_attributes(&session);
     assert_eq!((progress(), reaches()), (usual * 3.0, false));
+}
+
+#[tokio::test]
+async fn the_client_gets_every_attribute_again_after_a_respawn() {
+    const KNOCKBACK_RESISTANCE: i32 = 20;
+    let session = session().await;
+    set_attribute(&session, KNOCKBACK_RESISTANCE, 0.5);
+    set_health(&session, 0.2);
+    let resent = resent(&session);
+    assert_eq!(resent["minecraft:knockback_resistance"].value, 0.5);
+    // Less than half a heart would be dead
+    assert_eq!(resent["minecraft:health"].value, 1.0);
+    assert_eq!(resent["minecraft:player.saturation"].value, 5.0);
+
+    session.player_entity().reset_attributes(&session);
+    assert!(self::resent(&session).is_empty(), "the server has to send them again");
 }
