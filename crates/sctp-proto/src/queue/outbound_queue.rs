@@ -205,6 +205,11 @@ impl OutboundQueue {
         self.inflight.mark_all_to_retransmit();
     }
 
+    /// Bytes on their way to the peer, without those that count as lost.
+    pub(crate) fn outstanding_bytes(&self) -> usize {
+        self.inflight_bytes() - self.inflight.bytes_to_retransmit()
+    }
+
     pub(crate) fn has_marked_retransmits(&self) -> bool {
         self.retransmit_marked
     }

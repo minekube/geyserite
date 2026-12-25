@@ -3954,7 +3954,9 @@ impl Association {
         if !self.outbound_queue.has_marked_retransmits() {
             return vec![];
         }
-        let awnd = core::cmp::min(self.cwnd, self.rwnd);
+        // This is called until nothing comes, so what was sent again before counts as well
+        let cwnd = (self.cwnd as usize).saturating_sub(self.outbound_queue.outstanding_bytes());
+        let awnd = core::cmp::min(cwnd, self.rwnd as usize);
         let mut chunks: Vec<ChunkPayloadData> = vec![];
         let mut bytes_to_send = 0;
         let mut done = false;
@@ -3981,7 +3983,7 @@ impl Association {
                 if i == 0 && self.rwnd < c.user_data.len() as u32 {
                     // Send it as a zero window probe
                     done = true;
-                } else if bytes_to_send + c.user_data.len() > awnd as usize {
+                } else if bytes_to_send + c.user_data.len() > awnd {
                     break;
                 }
 
