@@ -79,6 +79,11 @@ impl PackedChunk {
         KNOWN.lock().share(data)
     }
 
+    /// For when somebody has left a world
+    pub fn forget_unused() {
+        KNOWN.lock().forget_unused();
+    }
+
     pub fn has_section(&self, index: usize) -> bool {
         self.sections().nth(index).is_some()
     }
@@ -254,7 +259,8 @@ fn read_number(data: &mut &[u8]) -> u32 {
 
 static KNOWN: LazyLock<Mutex<KnownChunks>> = LazyLock::new(Mutex::default);
 
-/// All chunks that a player has, so that others can share them
+/// All chunks that a player has, so that others can share them. This doesn't keep their data, which
+/// is an allocation of its own for that reason.
 struct KnownChunks {
     /// By the hash of what the server has sent
     by_source: HashMap<u128, Weak<PackedChunk>>,
@@ -279,12 +285,19 @@ impl Default for KnownChunks {
 }
 
 impl KnownChunks {
+    /// Only what is remembered about them, their blocks are gone with the last player
+    fn forget_unused(&mut self) {
+        self.by_source.retain(|_, chunk| chunk.strong_count() > 0);
+        self.by_data.retain(|_, chunk| chunk.strong_count() > 0);
+        self.by_source.shrink_to(FEW_CHUNKS);
+        self.by_data.shrink_to(FEW_CHUNKS);
+        self.clean_up_at = (self.by_source.len().max(self.by_data.len()) * 2).max(FEW_CHUNKS);
+    }
+
     /// The chunk with this data that somebody has, or a new one
     fn share(&mut self, data: Vec<u8>) -> Arc<PackedChunk> {
         if self.by_source.len().max(self.by_data.len()) >= self.clean_up_at {
-            self.by_source.retain(|_, chunk| chunk.strong_count() > 0);
-            self.by_data.retain(|_, chunk| chunk.strong_count() > 0);
-            self.clean_up_at = (self.by_source.len().max(self.by_data.len()) * 2).max(FEW_CHUNKS);
+            self.forget_unused();
         }
         let hash = self.hasher.hash_one(&data);
         let entry = self.by_data.entry(hash);
@@ -425,6 +438,8 @@ mod tests {
             known.share([number.to_le_bytes(), [1; 4]].concat());
         }
         assert!(known.by_data.len() <= FEW_CHUNKS);
+        known.forget_unused();
+        assert_eq!(known.by_data.len(), kept.len());
         for (number, chunk) in kept.iter().enumerate() {
             assert!(Arc::ptr_eq(chunk, &known.share(vec![0, number as u8])));
         }

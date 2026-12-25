@@ -219,6 +219,13 @@ impl ChunkCache {
     pub fn clear(&mut self) {
         self.chunks.clear();
         self.recent.get_mut().sections.clear();
+        PackedChunk::forget_unused();
+    }
+}
+
+impl Drop for ChunkCache {
+    fn drop(&mut self) {
+        self.clear();
     }
 }
 
