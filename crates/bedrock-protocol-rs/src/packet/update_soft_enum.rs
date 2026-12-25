@@ -17,6 +17,7 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use indexmap::IndexMap;
 use std::collections::HashSet;
+use std::hash::BuildHasher;
 
 use crate::packet::VersionedPacket;
 use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
@@ -126,6 +127,12 @@ impl CommandEnumData {
             values: map,
             is_soft: false,
         }
+    }
+
+    /// Equal enums have the same hash. The order of the values doesn't matter for either.
+    pub fn content_hash(&self, hasher: &impl BuildHasher) -> u64 {
+        let values = self.values.keys().fold(0u64, |sum, value| sum.wrapping_add(hasher.hash_one(value)));
+        hasher.hash_one((&self.name, self.is_soft, values))
     }
 
     /// Serialize the command enum (soft enum format - used for UpdateSoftEnumPacket)

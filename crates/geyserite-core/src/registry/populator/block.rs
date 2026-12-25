@@ -268,12 +268,16 @@ impl BlockRegistryPopulator {
                 format!("{path} lacks {java_state}\nOriginal: {newest:?}\nUpdated: {state:?}")
             }));
         }
+        let mut replaced_vanilla_ids = HashMap::new();
         for (java_id, state) in CustomBlockRegistryPopulator::vanilla_state_overrides() {
             let key = (state.block().identifier().to_string(), Self::custom_state_properties_string(state.as_ref()));
-            java_to_bedrock[java_id as usize] = custom_states
+            let custom = custom_states
                 .get(&key)
                 .copied()
                 .ok_or_else(|| format!("There is no custom block state {key:?}"));
+            if let Ok(vanilla) = std::mem::replace(&mut java_to_bedrock[java_id as usize], custom) {
+                replaced_vanilla_ids.insert(java_id, vanilla);
+            }
         }
         let mut java_to_bedrock: Vec<i32> = java_to_bedrock.into_iter().collect::<Result<_, _>>()?;
         let non_vanilla = CustomBlockRegistryPopulator::non_vanilla_state_overrides();
@@ -305,6 +309,7 @@ impl BlockRegistryPopulator {
             custom_block_properties: Self::block_properties(palette, protocol_version, &custom_blocks)?,
             custom_states,
             java_to_bedrock,
+            replaced_vanilla_ids,
             bedrock_blocks,
         })
     }
