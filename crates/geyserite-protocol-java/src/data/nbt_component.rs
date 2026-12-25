@@ -357,7 +357,7 @@ fn deserialize_argb(tag: &Nbt) -> Result<i32> {
             let Some([red, green, blue, alpha]) =
                 floats.collect::<Option<Vec<_>>>().and_then(|floats| <[i32; 4]>::try_from(floats).ok())
             else {
-                return Err(error(format!("ARGB vector must contain exactly 4 floats, got: {list:?}")));
+                return Err(error(format!("ARGB vector must contain exactly 4 floats, got {}", list.len())));
             };
             Ok(alpha << 24 | red << 16 | green << 8 | blue)
         }
