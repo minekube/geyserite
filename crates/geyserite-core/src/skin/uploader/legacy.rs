@@ -22,6 +22,8 @@ use crate::skin::ConvertedSkin;
 use crate::util::web::ConnectError;
 
 const MAX_QUEUED_ENTRIES: usize = 500;
+/// Java has no such limit. An entry has a whole skin in it, so 500 of them can be 58 MB.
+const MAX_QUEUED_BYTES: usize = 4 * 1024 * 1024;
 /// The Global API closes the connection with this once it has the skin conversion api.
 const CONVERSION_AVAILABLE_CLOSE_CODE: u16 = 4003;
 const PING_EVERY: Duration = Duration::from_secs(11);
@@ -223,15 +225,23 @@ async fn queue_during<T>(
         tokio::select! {
             done = &mut waiting => return done,
             Some(upload) = uploads.recv() => {
-                let Some(queue) = queue else { continue };
-                // The players with the most recent skins are the most likely to still be online
-                if queue.len() >= MAX_QUEUED_ENTRIES {
-                    queue.pop_front();
+                if let Some(queue) = queue {
+                    enqueue(queue, upload);
                 }
-                queue.push_back(upload);
             }
         }
     }
+}
+
+fn enqueue(queue: &mut VecDeque<String>, mut upload: String) {
+    upload.shrink_to_fit();
+    let mut bytes = upload.len() + queue.iter().map(String::len).sum::<usize>();
+    // The players with the most recent skins are the most likely to still be online
+    while queue.len() >= MAX_QUEUED_ENTRIES || bytes > MAX_QUEUED_BYTES {
+        let Some(oldest) = queue.pop_front() else { break };
+        bytes -= oldest.len();
+    }
+    queue.push_back(upload);
 }
 
 fn converted_skin(message: &Value) -> Option<ConvertedSkin> {
@@ -293,6 +303,18 @@ mod tests {
         let queue = queue.unwrap();
         assert_eq!(queue.len(), MAX_QUEUED_ENTRIES);
         assert_eq!(queue[0], "1");
+    }
+
+    #[test]
+    fn large_skins_take_the_place_of_older_ones() {
+        let skin = |index: usize| index.to_string().repeat(MAX_QUEUED_BYTES / 4);
+        let mut queue = VecDeque::new();
+        for index in 0..6 {
+            enqueue(&mut queue, skin(index));
+        }
+        assert!(queue.iter().eq(&[skin(2), skin(3), skin(4), skin(5)]));
+        enqueue(&mut queue, "small".to_string());
+        assert!(queue.iter().eq(&[skin(3), skin(4), skin(5), "small".to_string()]));
     }
 
     #[test]
