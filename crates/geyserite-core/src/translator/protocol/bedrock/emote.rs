@@ -31,7 +31,8 @@ impl PacketTranslator<EmotePacket> for BedrockEmoteTranslator {
             geyser.session_manager().sessions().iter().map(|entry| entry.value().clone()).collect();
         for other in others {
             if !std::ptr::eq(other.as_ref(), session) && !other.is_closed() {
-                play_emote(&other, java_id, &xuid, &packet.emote_id, event.silent());
+                let (xuid, emote_id, silent) = (xuid.clone(), packet.emote_id.clone(), event.silent());
+                other.ensure_in_event_loop(move |other| play_emote(other, java_id, &xuid, &emote_id, silent));
             }
         }
     }

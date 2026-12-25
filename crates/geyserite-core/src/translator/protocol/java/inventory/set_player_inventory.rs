@@ -17,7 +17,6 @@ impl PacketTranslator<ClientboundSetPlayerInventoryPacket> for JavaSetPlayerInve
         let Some(slot) = window_slot(packet.slot) else {
             return;
         };
-        let _turn = session.inventory_turn();
         let holder = InventoryHolderRef::Player;
         if !(0..holder.size()).contains(&slot) {
             tracing::warn!("SetPlayerInventoryPacket exceeds inventory size! Slot: {slot}");

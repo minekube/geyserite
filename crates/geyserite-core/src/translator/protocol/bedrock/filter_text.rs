@@ -30,7 +30,6 @@ pub struct BedrockFilterTextTranslator;
 
 impl PacketTranslator<ServerboundFilterTextPacket> for BedrockFilterTextTranslator {
     fn translate(&self, session: &GeyserSession, packet: ServerboundFilterTextPacket) {
-        let _turn = session.inventory_turn();
         let open = session.open_inventory();
         let kind = open.as_ref().and_then(|holder| holder.inventory().container_type());
         match (open, kind) {

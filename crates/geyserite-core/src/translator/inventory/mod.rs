@@ -30,6 +30,7 @@ pub mod lectern;
 pub mod loom;
 pub mod merchant;
 pub mod mount;
+pub mod old_smithing;
 pub mod player;
 pub mod request;
 pub mod shulker;

@@ -275,7 +275,7 @@ impl BlockRegistryPopulator {
                 Some((java_id, BlockCollision::for_state(state, boxes, is_solid)?))
             })
             .collect();
-        tracing::info!("Loaded {} Java block collision mappings", collisions.len());
+        tracing::debug!("Loaded {} Java block collision mappings", collisions.len());
         BlockRegistries::collisions().set_data(collisions);
     }
 
@@ -360,7 +360,7 @@ impl BlockRegistryPopulator {
         }
         Self::register_interactions();
 
-        tracing::info!(
+        tracing::debug!(
             "Loaded {} Java block state mappings from blocks.nbt",
             count
         );
@@ -450,7 +450,7 @@ impl BlockRegistryPopulator {
             }
         }
 
-        tracing::info!("Loaded {} block hardness entries from block_hardness.json", count);
+        tracing::debug!("Loaded {} block hardness entries from block_hardness.json", count);
     }
 
     /// Whether Bedrock needs water in the second layer of this Java block state.
@@ -735,7 +735,7 @@ impl BlockRegistryPopulator {
             BlockRegistries::blocks().register(palette_version.protocol_version, block_mappings.clone());
             previous = Some((palette_version.resource_version, block_mappings));
 
-            tracing::info!(
+            tracing::debug!(
                 "Loaded {} Bedrock block states, mapped {} Java block states for protocol {}",
                 bedrock_block_count,
                 java_block_count,

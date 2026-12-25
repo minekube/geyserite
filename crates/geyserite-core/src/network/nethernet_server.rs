@@ -1,11 +1,13 @@
-//! The NetherNet (WebRTC) side of the Bedrock server, with built-in signaling.
+//! The NetherNet (WebRTC) side of the Bedrock server: what the config asks for, and built-in signaling.
 //!
 //! Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java
 //!
 //! Signaling listens on the Bedrock port over TCP, WebRTC on "webrtc-port" over UDP, or on the
 //! Bedrock port if that is 0. The signing identity lives in the "nethernet" folder next to the
-//! config. The external signaling service is not ported, and a config that asks for it is refused.
+//! config. The external signaling service has its own file, and only a config that asks for it starts it.
+//! Geyser as a plugin also starts it when built-in signaling cannot have its port. Here the log says what
+//! to set instead, as nobody should end up at a service they did not choose.
 //!
 //! What Java reads from system properties comes from environment variables here, such as
 //! `GEYSER_STUN_SERVERS` for `geyserStunServers`.
@@ -19,11 +21,12 @@ use std::sync::Arc;
 use anyhow::{anyhow, bail, Context};
 use bedrock_protocol_rs::network::nethernet::{
     AnyToken, Claims, Discovered, Https, JoinFailure, NetherNetConfig, NetherNetListener, OperatorIdentity,
-    ResponseHeaders, ServerStatus, StunServers, TokenTrust,
+    ResponseHeaders, ServerStatus, StunServers, TokenTrust, WebRtcPort,
 };
 use geyserite_api::SignalingMode;
-use tracing::{debug, info, warn};
+use tracing::{debug, error, info, warn};
 
+use super::external_signaling::ExternalSignaling;
 use super::server::own_port;
 use super::{bedrock_ping_handler, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
@@ -47,8 +50,17 @@ const ADDITIONAL_HEADERS: &str = "GEYSER_ADDITIONAL_HEADERS";
 const MAX_LOGGED_NAME: usize = 32;
 
 /// How NetherNet runs.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct NetherNetInfo {
+    /// `None` when built-in signaling is not running.
+    pub builtin: Option<BuiltinInfo>,
+    /// Knows whether it runs.
+    pub external: Arc<ExternalSignaling>,
+}
+
+/// What built-in signaling tells players.
+#[derive(Debug, Clone)]
+pub struct BuiltinInfo {
     /// The configured addresses clients get. Without any, they get the ones of this machine and those
     /// STUN discovered.
     pub advertised: Vec<SocketAddr>,
@@ -56,32 +68,36 @@ pub struct NetherNetInfo {
     discovered: Discovered,
 }
 
-impl NetherNetInfo {
+impl BuiltinInfo {
     /// The public addresses STUN servers report right now.
     pub fn discovered(&self) -> Vec<SocketAddr> {
         self.discovered.endpoints()
     }
 }
 
-/// Starts listening as the config says. RakNet has `raknet_port`, if it is on.
-pub(super) async fn bind(
-    geyser: &'static Geyser,
-    config: &GeyserConfig,
-    address: SocketAddr,
-    raknet_port: u16,
-) -> anyhow::Result<(NetherNetListener, NetherNetInfo)> {
-    let status = Box::new(move |client| bedrock_ping_handler::on_query(geyser, client));
-    listen(config, address, raknet_port, geyser.config_folder(), geyser.privacy_policy().clone(), status).await
+/// What to start.
+#[derive(Debug)]
+pub(super) struct Plan {
+    /// Where NetherNet connections arrive, over UDP.
+    pub webrtc: SocketAddr,
+    /// The addresses to announce, however players find this server.
+    pub advertised_addresses: Vec<String>,
+    pub builtin: bool,
+    pub external: bool,
 }
 
-async fn listen(
+/// Decides what to start. RakNet has `raknet_port`, if it is on. Fails if that could never work.
+pub(super) fn plan(config: &GeyserConfig, address: SocketAddr, raknet_port: u16) -> anyhow::Result<Plan> {
+    plan_with(config, address, raknet_port, |name| std::env::var(name).ok())
+}
+
+/// `property` looks up an environment variable.
+fn plan_with(
     config: &GeyserConfig,
     address: SocketAddr,
     raknet_port: u16,
-    config_folder: &Path,
-    privacy_policy: Arc<PrivacyPolicy>,
-    status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
-) -> anyhow::Result<(NetherNetListener, NetherNetInfo)> {
+    property: impl Fn(&str) -> Option<String>,
+) -> anyhow::Result<Plan> {
     let bedrock = &config.bedrock;
     let advanced = &config.advanced.bedrock;
     let webrtc_port = if bedrock.webrtc_port == 0 { address.port() } else { bedrock.webrtc_port };
@@ -102,19 +118,70 @@ async fn listen(
         );
     }
 
-    if advanced.prefer_signaling_proxy_address
-        && advanced.haproxy_protocol_whitelisted_ips.is_empty()
-        && advanced.signaling_trusted_proxies.is_empty()
-    {
-        warn!(
-            "\"prefer-signaling-proxy-address\" does nothing, as neither \"haproxy-protocol-whitelisted-ips\" nor \
-             \"signaling-trusted-proxies\" lists a proxy in front of built-in signaling."
+    let mode = bedrock.signaling.mode;
+    let builtin = mode != SignalingMode::Nxs;
+    let mut external = mode != SignalingMode::Builtin;
+    let advertised_addresses = advertised_addresses(config, &property);
+    // A proxy can rewrite the answers of built-in signaling to name the relays, but nothing can for the service
+    if external && advertised_addresses.is_empty() && !advanced.webrtc_proxy_protocol_relays.is_empty() {
+        let refusal = format!(
+            "{} will not start! \"webrtc-proxy-protocol-relays\" is set, so \"advertise-addresses\" under \
+             \"bedrock.signaling\" has to name the relays players reach this server through.",
+            if builtin { "External signaling" } else { "NetherNet" }
         );
+        if !builtin {
+            bail!(refusal);
+        }
+        error!("{refusal}");
+        external = false;
     }
 
+    if !builtin && property(ADDITIONAL_HEADERS).is_some_and(|headers| !headers.trim().is_empty()) {
+        warn!("{ADDITIONAL_HEADERS} is ignored, as built-in signaling is not running.");
+    }
+    if advanced.prefer_signaling_proxy_address {
+        if !builtin {
+            warn!("\"prefer-signaling-proxy-address\" does nothing, as built-in signaling is not running.");
+        } else if advanced.haproxy_protocol_whitelisted_ips.is_empty() && advanced.signaling_trusted_proxies.is_empty() {
+            warn!(
+                "\"prefer-signaling-proxy-address\" does nothing, as neither \"haproxy-protocol-whitelisted-ips\" nor \
+                 \"signaling-trusted-proxies\" lists a proxy in front of built-in signaling."
+            );
+        }
+    }
+
+    Ok(Plan { webrtc: SocketAddr::new(address.ip(), webrtc_port), advertised_addresses, builtin, external })
+}
+
+/// Takes the port of NetherNet connections, for when built-in signaling has not.
+pub(super) async fn bind_webrtc(config: &GeyserConfig, plan: &Plan) -> anyhow::Result<Arc<WebRtcPort>> {
+    let relays = trusted_proxies::parse(&config.advanced.bedrock.webrtc_proxy_protocol_relays).await;
+    Ok(Arc::new(WebRtcPort::bind(plan.webrtc, relays)?))
+}
+
+/// Starts built-in signaling as the config says.
+pub(super) async fn bind(
+    geyser: &'static Geyser,
+    config: &GeyserConfig,
+    address: SocketAddr,
+    plan: &Plan,
+) -> anyhow::Result<(NetherNetListener, BuiltinInfo)> {
+    let status = Box::new(move |client| bedrock_ping_handler::on_query(geyser, client));
+    listen(config, address, plan, geyser.config_folder(), geyser.privacy_policy().clone(), status).await
+}
+
+async fn listen(
+    config: &GeyserConfig,
+    address: SocketAddr,
+    plan: &Plan,
+    config_folder: &Path,
+    privacy_policy: Arc<PrivacyPolicy>,
+    status: Box<dyn Fn(SocketAddr) -> ServerStatus + Send + Sync>,
+) -> anyhow::Result<(NetherNetListener, BuiltinInfo)> {
+    let advanced = &config.advanced.bedrock;
     let property = |name: &str| std::env::var(name).ok();
     let will_not_start = "Built-in signaling will not start!";
-    let Announced { advertised_addresses, stun_servers } = announced(config, property).context(will_not_start)?;
+    let stun_servers = stun_servers(config, &plan.advertised_addresses, property).context(will_not_start)?;
     let response_headers = response_headers(property).context(will_not_start)?;
     let https = https(config, config_folder).context("Built-in signaling could not start")?;
     let scheme = if https.is_some() { "https" } else { "http" };
@@ -143,8 +210,8 @@ async fn listen(
     let stun = !stun_servers.is_empty();
     let listener = NetherNetListener::bind(NetherNetConfig {
         signaling_address: own_port(address, SIGNALING_PORT, property),
-        webrtc_port,
-        advertised_addresses,
+        webrtc_port: plan.webrtc.port(),
+        advertised_addresses: plan.advertised_addresses.clone(),
         stun_servers,
         https,
         response_headers,
@@ -166,7 +233,7 @@ async fn listen(
         }),
     })
     .await
-    .context("Built-in signaling could not start")?;
+    .context(could_not_start(config))?;
 
     let signaling = listener.signaling_address();
     if listener.webrtc_port() == signaling.port() {
@@ -177,29 +244,41 @@ async fn listen(
             listener.webrtc_port()
         );
     }
-    let info = NetherNetInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
+    let info = BuiltinInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
 }
 
-/// Where clients are told to connect to.
-struct Announced {
-    advertised_addresses: Vec<String>,
-    stun_servers: StunServers,
+/// Another program can have the port, like a Java server that uses the same one.
+fn could_not_start(config: &GeyserConfig) -> &'static str {
+    if config.bedrock.signaling.mode == SignalingMode::Builtin {
+        "Built-in signaling could not start, so nobody can join over NetherNet. If another program needs its port, set \
+         \"port\" in the \"bedrock\" section to a different one. Or set \"mode\" under \"bedrock.signaling\" to \
+         \"nxs\", so that players find this server through the external signaling service set there"
+    } else {
+        "Built-in signaling could not start"
+    }
 }
 
-/// Reads what to announce. `property` looks up an environment variable.
-fn announced(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> anyhow::Result<Announced> {
-    let signaling = &config.bedrock.signaling;
-    let mut advertised_addresses = entries(property(ADVERTISE_ADDRESSES).unwrap_or_default().split(','));
-    if advertised_addresses.is_empty() {
-        advertised_addresses = entries(signaling.advertise_addresses.iter().map(String::as_str));
-    } else {
-        info!("Advertised addresses set from {ADVERTISE_ADDRESSES}: {}", advertised_addresses.join(", "));
+/// Where clients are told to connect to, however they find this server. `property` looks up an environment
+/// variable.
+fn advertised_addresses(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> Vec<String> {
+    let given = entries(property(ADVERTISE_ADDRESSES).unwrap_or_default().split(','));
+    if given.is_empty() {
+        return entries(config.bedrock.signaling.advertise_addresses.iter().map(String::as_str));
     }
+    info!("Advertised addresses set from {ADVERTISE_ADDRESSES}: {}", given.join(", "));
+    given
+}
 
+/// Whom built-in signaling asks for the public address of this machine.
+fn stun_servers(
+    config: &GeyserConfig,
+    advertised_addresses: &[String],
+    property: impl Fn(&str) -> Option<String>,
+) -> anyhow::Result<StunServers> {
     // Configured addresses already say what STUN would find, and behind relays it would find this host,
     // which players cannot reach
-    let unused = if !signaling.stun_discovery {
+    let unused = if !config.bedrock.signaling.stun_discovery {
         Some("\"stun-discovery\" is off")
     } else if !advertised_addresses.is_empty() {
         Some("\"advertise-addresses\" is set")
@@ -223,9 +302,7 @@ fn announced(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -
             Vec::new()
         }
     };
-    let stun_servers = StunServers::parse(&stun_servers)
-        .map_err(|error| anyhow!("Invalid entry in {STUN_SERVERS}: {error}"))?;
-    Ok(Announced { advertised_addresses, stun_servers })
+    StunServers::parse(&stun_servers).map_err(|error| anyhow!("Invalid entry in {STUN_SERVERS}: {error}"))
 }
 
 /// Each entry once, without blank ones.
@@ -301,17 +378,6 @@ fn https(config: &GeyserConfig, folder: &Path) -> anyhow::Result<Option<Https>> 
     read.map(Some).map_err(anyhow::Error::msg)
 }
 
-/// Fails if the config asks for the external signaling service.
-pub(super) fn refuse_unsupported(config: &GeyserConfig) -> anyhow::Result<()> {
-    if config.bedrock.signaling.mode != SignalingMode::Builtin {
-        bail!(
-            "\"bedrock.signaling.mode\" asks for the external signaling service, which Geyserite does not support yet. \
-             Set it to \"builtin\"."
-        );
-    }
-    Ok(())
-}
-
 /// What to call a player whose join failed. The name comes from a token that may be made up.
 fn who(failure: &JoinFailure, privacy_policy: &PrivacyPolicy) -> String {
     let claimed = failure.player.as_deref().filter(|_| privacy_policy.allows_player_details()).unwrap_or_default();
@@ -354,26 +420,65 @@ mod tests {
     }
 
     /// On a free port of this machine
-    async fn listen_in(folder: &Path, config: &GeyserConfig) -> anyhow::Result<(NetherNetListener, NetherNetInfo)> {
+    async fn listen_in(folder: &Path, config: &GeyserConfig) -> anyhow::Result<(NetherNetListener, BuiltinInfo)> {
+        listen_on(folder, config, SocketAddr::from(([127, 0, 0, 1], 0))).await
+    }
+
+    async fn listen_on(
+        folder: &Path,
+        config: &GeyserConfig,
+        address: SocketAddr,
+    ) -> anyhow::Result<(NetherNetListener, BuiltinInfo)> {
         let status = Box::new(|_| unreachable!("nobody asks"));
-        listen(config, SocketAddr::from(([127, 0, 0, 1], 0)), 0, folder, Arc::new(PrivacyPolicy::new(false)), status).await
+        let plan = plan(config, address, address.port())?;
+        listen(config, address, &plan, folder, Arc::new(PrivacyPolicy::new(false)), status).await
     }
 
     #[test]
-    fn refuses_the_external_signaling_service() {
-        for mode in ["nxs", "hybrid"] {
-            let refusal = refuse_unsupported(&config(&format!("bedrock: {{ signaling: {{ mode: {mode} }} }}")));
-            assert!(refusal.unwrap_err().to_string().starts_with("\"bedrock.signaling.mode\""));
-        }
-        refuse_unsupported(&GeyserConfig::default()).unwrap();
+    fn only_a_mode_that_names_the_external_service_starts_it() {
+        let address: SocketAddr = "192.0.2.1:19132".parse().unwrap();
+        let starts = |yaml: &str| plan_with(&config(yaml), address, address.port(), |_| None).map(|plan| (plan.builtin, plan.external));
+        assert_eq!(starts("{}").unwrap(), (true, false));
+        assert_eq!(starts("bedrock: { signaling: { mode: builtin, nxs: { token: secret } } }").unwrap(), (true, false));
+        assert_eq!(starts("bedrock: { signaling: { mode: nxs } }").unwrap(), (false, true));
+        assert_eq!(starts("bedrock: { signaling: { mode: hybrid } }").unwrap(), (true, true));
+
+        // Nothing can put the relays into what the service tells players
+        let relayed = |mode| {
+            format!(
+                "{{ bedrock: {{ signaling: {{ mode: {mode} }} }}, \
+                 advanced: {{ bedrock: {{ webrtc-proxy-protocol-relays: [10.0.0.1] }} }} }}"
+            )
+        };
+        assert_eq!(starts(&relayed("builtin")).unwrap(), (true, false));
+        assert_eq!(starts(&relayed("hybrid")).unwrap(), (true, false));
+        let refusal = starts(&relayed("nxs")).unwrap_err().to_string();
+        assert!(refusal.starts_with("NetherNet will not start! \"webrtc-proxy-protocol-relays\""), "{refusal}");
+        let names_them = |name: &str| (name == ADVERTISE_ADDRESSES).then(|| "198.51.100.1".to_owned());
+        let plan = plan_with(&config(&relayed("nxs")), address, address.port(), names_them).unwrap();
+        assert!(plan.external);
+        assert_eq!(plan.advertised_addresses, ["198.51.100.1"]);
+        assert_eq!(plan.webrtc, address);
+    }
+
+    #[tokio::test]
+    async fn a_port_in_use_is_no_reason_to_contact_the_service() {
+        let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let config = config("bedrock: { signaling: { stun-discovery: false } }");
+        let refused = listen_on(folder.path(), &config, taken.local_addr().unwrap()).await.err().unwrap();
+        let refused = format!("{refused:#}");
+        assert!(refused.contains("set \"mode\" under \"bedrock.signaling\" to \"nxs\""), "{refused}");
+        assert!(!folder.path().join("nethernet/provider-state").exists());
     }
 
     #[test]
     fn announces_what_is_configured_or_else_what_stun_finds() {
         let read = |yaml: &str, given: &[(&str, &str)]| {
             let property = |name: &str| given.iter().find(|(known, _)| *known == name).map(|(_, value)| value.to_string());
-            announced(&config(yaml), property)
-                .map(|announced| (announced.advertised_addresses, !announced.stun_servers.is_empty()))
+            let addresses = advertised_addresses(&config(yaml), property);
+            stun_servers(&config(yaml), &addresses, property)
+                .map(|servers| (addresses, !servers.is_empty()))
                 .map_err(|error| error.to_string())
         };
         let addresses = |listed: &[&str]| listed.iter().map(|address| address.to_string()).collect::<Vec<_>>();
@@ -457,18 +562,17 @@ mod tests {
         assert!(format!("{refused:#}").contains("Cannot read the TLS keystore"), "{refused:#}");
     }
 
-    #[tokio::test]
-    async fn needs_a_second_udp_port_for_both() {
+    #[test]
+    fn needs_a_second_udp_port_for_both() {
         let mut config = GeyserConfig::default();
         config.bedrock.transport = geyserite_api::Transport::Both;
-        let folder = tempfile::tempdir().unwrap();
         for webrtc_port in [0, 19132] {
             config.bedrock.webrtc_port = webrtc_port;
-            let status = Box::new(|_| unreachable!("nobody asks"));
-            let policy = Arc::new(PrivacyPolicy::new(false));
-            let address = SocketAddr::from(([127, 0, 0, 1], 19132));
-            let error = listen(&config, address, 19132, folder.path(), policy, status).await.err().expect("both on one port");
+            let error = plan(&config, SocketAddr::from(([127, 0, 0, 1], 19132)), 19132).expect_err("both on one port");
             assert!(error.to_string().contains("both are set to 19132"), "{error}");
+            // Unless RakNet has a port of its own
+            let elsewhere = plan(&config, SocketAddr::from(([127, 0, 0, 1], 19132)), 19140).unwrap();
+            assert_eq!(elsewhere.webrtc.port(), 19132);
         }
     }
 }

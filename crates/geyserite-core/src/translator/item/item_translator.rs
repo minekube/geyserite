@@ -1,6 +1,7 @@
 //! Item translator - converts between Java and Bedrock item formats
 //!
 //! Ported from: org/geysermc/geyser/translator/item/ItemTranslator.java
+//! Ported from: org/geysermc/geyser/translator/item/CustomItemTranslator.java
 //! Ported from: org/geysermc/geyser/item/type/Item.java
 //! Ported from: org/geysermc/geyser/item/type/DyeableArmorItem.java
 //! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
