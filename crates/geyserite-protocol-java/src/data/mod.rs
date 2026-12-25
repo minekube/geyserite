@@ -16,6 +16,7 @@ pub mod nbt_component;
 pub mod particle;
 pub(crate) mod recipe;
 mod resource_key;
+mod shared_components;
 mod sound;
 
 pub use attribute::AttributeType;

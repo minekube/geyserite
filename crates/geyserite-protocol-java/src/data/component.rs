@@ -191,10 +191,10 @@ pub struct DataComponents {
     /// Java has it as a `null` in the patch map. That is something else than not being in here:
     /// absent means "inherit the item's defaults", while removed means "do not inherit this
     /// default".
-    entries: Option<Arc<Vec<Entry>>>,
+    pub(super) entries: Option<Arc<Vec<Entry>>>,
 }
 
-type Entry = (DataComponentType, Option<DataComponentValue>);
+pub(super) type Entry = (DataComponentType, Option<DataComponentValue>);
 
 impl PartialEq for DataComponents {
     fn eq(&self, other: &Self) -> bool {

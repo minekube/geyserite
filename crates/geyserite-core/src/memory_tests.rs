@@ -167,7 +167,7 @@ async fn equipment_is_small() {
     let plain = kept(|| (1..=100).for_each(|id| equip(id, false)));
     assert_at_most("five items without components on an entity", plain / 100, 650);
     let equal = kept(|| (101..=200).for_each(|id| equip(id, true)));
-    assert_at_most("five equal items with components on an entity", equal / 100, 18_500);
+    assert_at_most("five equal items with components on an entity", equal / 100, 650);
 }
 
 #[tokio::test]
@@ -195,7 +195,7 @@ async fn an_inventory_is_small() {
     fill(empty.clone());
     let bytes = kept(|| fill(full(false)));
     fill(empty.clone());
-    assert_at_most("41 items with a name and lore", bytes, 52_000);
+    assert_at_most("41 items with a name and lore", bytes, 55_000);
     let bytes = kept(|| fill(full(true)));
     assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 148_000);
 

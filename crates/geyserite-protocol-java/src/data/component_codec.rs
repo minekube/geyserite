@@ -830,7 +830,7 @@ impl Wire for GlobalPos {
 
 impl Wire for DataComponents {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_data_component_patch(buf)
+        read_patch(buf, false)
     }
 
     fn write(&self, buf: &mut BytesMut) {
@@ -1042,9 +1042,13 @@ impl DataComponents {
 /// Reads the components that an item has in addition to its default ones, and the default ones
 /// that it lacks.
 ///
+/// Equal ones that some item already has are shared.
+///
 /// Ported from: `MinecraftTypes.readDataComponentPatch`
 pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents> {
-    read_patch(buf, false)
+    let start = buf.clone();
+    let components = read_patch(buf, false)?;
+    Ok(components.shared(&start[..start.len() - buf.len()]))
 }
 
 /// Reads what [`write_data_component_patch`] writes for an `untrusted` item
