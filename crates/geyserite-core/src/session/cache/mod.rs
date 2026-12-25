@@ -32,9 +32,7 @@ pub mod vanilla_waypoint;
 pub mod world_border;
 pub mod world_cache;
 
-pub use advancements::{
-    AdvancementDisplayData, AdvancementType, AdvancementsCache, GeyserAdvancement,
-};
+pub use advancements::AdvancementsCache;
 pub use block_break::{BlockBreakHandler, BlockBreakStage, Direction as BlockBreakDirection};
 pub use book_edit::{BookEditAction, BookEditCache, PendingBookEdit};
 pub use boss_bar::{BossBar, BossBarCache};

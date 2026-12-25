@@ -230,10 +230,7 @@ pub use cooldown::{ClientboundCooldownPacket, JavaCooldownTranslator};
 pub use select_advancements_tab::{
     ClientboundSelectAdvancementsTabPacket, JavaSelectAdvancementsTabTranslator,
 };
-pub use update_advancements::{
-    ClientboundUpdateAdvancementsPacket, JavaAdvancement, JavaAdvancementDisplayData,
-    JavaAdvancementType, JavaUpdateAdvancementsTranslator,
-};
+pub use update_advancements::JavaUpdateAdvancementsTranslator;
 pub use server_links::{JavaServerLinksTranslator, ServerLink};
 pub use custom_payload::{ClientboundCustomPayloadPacket, JavaCustomPayloadTranslator};
 pub use finish_configuration::{

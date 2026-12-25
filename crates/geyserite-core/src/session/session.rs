@@ -1167,7 +1167,7 @@ impl GeyserSession {
             scoreboard: Mutex::new(Scoreboard::default()),
             #[cfg(test)]
             sent_packets: Mutex::default(),
-            advancements_cache: AdvancementsCache::new(),
+            advancements_cache: AdvancementsCache::default(),
             game_rule_state: RwLock::new(crate::level::game_rule::GameRuleRequestState::default()),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: RwLock::new(BookEditCache::new()),
@@ -3215,7 +3215,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 
         let packet = ServerboundCustomPayloadPacket::new(channel.to_string(), data.to_vec());
-        self.send_java_in_any_state(ServerboundCustomPayloadPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&packet);
     }
 
     /// Get access to the chunk cache
@@ -4611,7 +4611,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCustomClickActionPacket;
 
         let packet = ServerboundCustomClickActionPacket::new(id, payload);
-        self.send_java(ServerboundCustomClickActionPacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&packet);
     }
 
     /// Send a respawn request to the Java server
@@ -4644,7 +4644,7 @@ impl GeyserSession {
         use geyserite_protocol_java::packets::serverbound::ServerboundCookieResponsePacket;
 
         let packet = ServerboundCookieResponsePacket::new(key, payload);
-        self.send_java_in_any_state(ServerboundCookieResponsePacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&packet);
     }
 
     /// Send teleport confirmation to the Java server
@@ -6390,7 +6390,7 @@ use crate::Geyser;
         };
 
         let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_in_any_state(ServerboundResourcePackResponsePacket::PACKET_ID, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&packet);
     }
 
     /// Send a command block update to the Java server
@@ -6553,21 +6553,10 @@ use crate::Geyser;
     ///
     /// Based on Java's ServerboundKeepAlivePacket.
     /// Called when the Bedrock client responds to a latency packet.
-    ///
-    /// Note: KeepAlive packets have different IDs in Configuration vs Game state:
-    /// - Configuration state: serverbound ID 4
-    /// - Game state: serverbound ID 0x1B (27)
     pub fn send_keep_alive_response(&self, id: i64) {
         use geyserite_protocol_java::packets::serverbound::ServerboundKeepAlivePacket;
-        use geyserite_protocol_java::ProtocolState;
 
-        // The configuration state has its own packet ids
-        let packet_id = match self.java_state() {
-            Some(ProtocolState::Configuration) => 4,
-            _ => ServerboundKeepAlivePacket::PACKET_ID,
-        };
-        let packet = ServerboundKeepAlivePacket::new(id);
-        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&ServerboundKeepAlivePacket::new(id));
     }
 
     /// Send a pong response to the Java server
@@ -6575,21 +6564,10 @@ use crate::Geyser;
     /// Based on Java's ServerboundPongPacket.
     /// This is different from keep alive - it's a separate ping/pong mechanism
     /// used for latency measurement during gameplay.
-    ///
-    /// Note: Pong packets have different IDs in Configuration vs Game state:
-    /// - Configuration state: serverbound ID 5
-    /// - Game state: serverbound ID 0x2C (44)
     pub fn send_pong(&self, id: i32) {
         use geyserite_protocol_java::packets::serverbound::ServerboundPongPacket;
-        use geyserite_protocol_java::ProtocolState;
 
-        // The configuration state has its own packet ids
-        let packet_id = match self.java_state() {
-            Some(ProtocolState::Configuration) => 5,
-            _ => ServerboundPongPacket::PACKET_ID,
-        };
-        let packet = ServerboundPongPacket::new(id);
-        self.send_java_in_any_state(packet_id, |buf| packet.encode(buf));
+        self.send_java_with_state_id(&ServerboundPongPacket::new(id));
     }
 
     /// Send a custom query answer to the Java server during login phase
@@ -7126,18 +7104,12 @@ use crate::Geyser;
             .set_advanced_tooltips(enabled);
     }
 
-    /// Open the advancements menu
-    ///
-    /// Opens a form showing the player's advancement progress.
     pub fn open_advancements_menu(&self) {
-        // Build and send the advancements form
-        // The form shows completed and in-progress advancements
-        let advancements = self.advancements_cache.build_form();
-        self.send_simple_form(
-            "Advancements",
-            "Select an advancement category to view.",
-            &advancements,
-        );
+        self.advancements_cache.show_form(self);
+    }
+
+    pub fn send_toast(&self, title: String, content: String) {
+        self.send_packet(&bedrock_protocol_rs::packet::ToastRequestPacket::new(title, content));
     }
 
     /// Requests current gamerule values from the Java server, to show the settings-menu form.

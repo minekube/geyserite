@@ -34,6 +34,6 @@ pub use jukebox_song::JukeboxSong;
 pub use physics::{BoundingBox, CollisionManager};
 pub use firework_color::FireworkColor;
 pub use fluid::Fluid;
-pub use geyser_advancement::{AdvancementFrameType, GeyserAdvancement};
+pub use geyser_advancement::{AdvancementType, GeyserAdvancement};
 pub use painting_type::PaintingType;
 pub use world_manager::{Difficulty, GameMode, WorldManager, WorldManagerExt};
