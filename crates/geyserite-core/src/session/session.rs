@@ -167,6 +167,7 @@ pub struct GeyserSession {
     client_data: RwLock<Option<crate::auth::ClientData>>,
     /// Keeps the texts of Minecraft in the language of the player
     language: RwLock<Option<Arc<LanguageOfPlayer>>>,
+    pub(super) language_loading: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -592,6 +593,7 @@ impl GeyserSession {
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
             language: RwLock::new(None),
+            language_loading: Default::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -906,13 +908,21 @@ impl GeyserSession {
         let language = Arc::new(LanguageOfPlayer::new(&locale));
         *self.language.write() = Some(language.clone());
         if let Some(geyser) = crate::geyser::Geyser::try_instance() {
-            tokio::spawn(async move {
+            let loading = tokio::spawn(async move {
                 // The player may leave before it is loaded
                 let _language = language;
-                if let Err(error) = crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await {
-                    tracing::warn!(%error, "Unable to load the translations for {locale}");
-                }
+                crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await;
             });
+            *self.language_loading.lock() = Some(loading);
+        }
+    }
+
+    /// Waits until the texts of Minecraft are there in the language of the player, or can't be loaded
+    pub(super) async fn wait_for_language(&self) {
+        let loading = self.language_loading.lock().take();
+        if let Some(loading) = loading {
+            // A panic was reported already
+            let _ = loading.await;
         }
     }
 

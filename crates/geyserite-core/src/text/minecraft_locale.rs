@@ -22,6 +22,7 @@ use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use serde::de::IgnoredAny;
 use serde::Deserialize;
+use tokio::runtime::Handle;
 use tokio::time::Instant;
 
 use super::translations::Translations;
@@ -70,7 +71,11 @@ enum Entry<'a> {
 ///
 /// Java never gives a language back. Its texts are still on the disk, so here the next player with it
 /// loads them again.
-pub struct LanguageOfPlayer(String);
+pub struct LanguageOfPlayer {
+    locale: String,
+    /// A session can end in a thread that doesn't belong to the runtime, such as the one of the scoreboard
+    runtime: Option<Handle>,
+}
 
 impl LanguageOfPlayer {
     pub fn new(locale: &str) -> Self {
@@ -78,19 +83,18 @@ impl LanguageOfPlayer {
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
         let new = Usage { players: 0, unused_since: Instant::now() };
         languages.entry(locale.clone()).or_insert(new).players += 1;
-        Self(locale)
+        Self { locale, runtime: Handle::try_current().ok() }
     }
 }
 
 impl Drop for LanguageOfPlayer {
     fn drop(&mut self) {
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
-        let Some(usage) = languages.get_mut(&self.0) else { return };
+        let Some(usage) = languages.get_mut(&self.locale) else { return };
         usage.players -= 1;
         usage.unused_since = Instant::now();
-        // Without a runtime the program ends anyway
-        if let (0, Ok(runtime)) = (usage.players, tokio::runtime::Handle::try_current()) {
-            let locale = std::mem::take(&mut self.0);
+        if let (0, Some(runtime)) = (usage.players, &self.runtime) {
+            let locale = std::mem::take(&mut self.locale);
             runtime.spawn(async move {
                 tokio::time::sleep(KEPT_WITHOUT_PLAYERS).await;
                 MinecraftLocale::unload_unused(&locale);
@@ -539,7 +543,9 @@ mod tests {
         // The time starts again if somebody comes back
         drop(second);
         wait(200).await;
-        drop(LanguageOfPlayer::new("xx_left"));
+        let third = LanguageOfPlayer::new("xx_left");
+        // Not every thread that a session ends in belongs to the runtime
+        std::thread::spawn(|| drop(third)).join().unwrap();
         wait(200).await;
         assert_eq!(all(), [true; 3]);
         wait(200).await;

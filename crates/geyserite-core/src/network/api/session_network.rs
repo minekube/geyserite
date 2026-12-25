@@ -116,6 +116,9 @@ impl GeyserSession {
 
     /// The same for a packet that has its id in front, such as one that many players get
     pub(crate) fn send_written_packet(&self, packet: Bytes) -> bool {
+        let id = packet.clone().read_unsigned_var_int().unwrap_or_default();
+        let name = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
+        tracing::debug!("[P→C] ID={id} (0x{id:02X}) Name={name} Size={}", packet.len());
         self.send_packet_bytes(packet, UpstreamSession::send)
     }
 
