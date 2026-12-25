@@ -67,21 +67,15 @@ impl BlockMappingsReaderV1 {
         let name = &*name.ok_or_else(|| InvalidCustomMappingsFileException::new("A block entry has no name"))?;
         let flag = |key| object.get(key).map_or(Ok(false), as_bool);
         let included_in_creative_inventory = flag("included_in_creative_inventory")?;
-        let creative_category = match object.get("creative_category").map(as_string).transpose()? {
-            None => None,
-            Some(category) => match category.to_lowercase().as_str() {
-                "construction" => Some(CreativeCategory::Construction),
-                "nature" => Some(CreativeCategory::Nature),
-                "equipment" => Some(CreativeCategory::Equipment),
-                "items" => Some(CreativeCategory::Items),
-                "none" => None,
-                _ => {
-                    return Err(InvalidCustomMappingsFileException::new(format!(
-                        "Invalid creative category \"{category}\" for block \"{name}\""
-                    )));
-                }
-            },
-        };
+        let creative_category = object.get("creative_category").map(as_string).transpose()?;
+        let creative_category = creative_category.map(|category| {
+            CreativeCategory::from_name(&category.to_lowercase()).ok_or_else(|| {
+                InvalidCustomMappingsFileException::new(format!(
+                    "Invalid creative category \"{category}\" for block \"{name}\""
+                ))
+            })
+        });
+        let creative_category = creative_category.transpose()?;
         let creative_group = object.get("creative_group").map(as_string).transpose()?;
         let only_override_states = flag("only_override_states")?;
         let block_data_builder = GeyserCustomBlockData::builder()
@@ -508,6 +502,21 @@ mod tests {
         assert_eq!(mapping.data.creative_group(), Some("itemGroup.name.test"));
         assert!(mapping.states.contains_key("minecraft:stone"));
         assert!(mapping.override_item);
+    }
+
+    #[test]
+    fn all_creative_categories_are_known() {
+        crate::registry::Registries::load();
+        let read = |category: &str| {
+            let block = json!({ "name": "stone", "creative_category": category });
+            let mapping = BlockMappingsReaderV1.read_block_mapping_entry("minecraft:stone", &block);
+            mapping.ok().map(|mapping| mapping.data.creative_category())
+        };
+        for category in CreativeCategory::VALUES {
+            assert_eq!(read(category.internal_name()), Some(Some(category)));
+        }
+        assert_eq!(read("ITEM_COMMAND_ONLY"), Some(Some(CreativeCategory::ItemCommandOnly)));
+        assert_eq!(read("weapons"), None);
     }
 
     #[test]
