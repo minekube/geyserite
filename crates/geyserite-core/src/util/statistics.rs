@@ -362,7 +362,7 @@ mod tests {
     }
 
     /// The client only loads the images of a form after an answer and another packet.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn images_of_forms_get_loaded() {
         use bedrock_protocol_rs::packet::{NetworkStackLatencyPacket, UpdateAttributesPacket};
 
