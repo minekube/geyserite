@@ -269,8 +269,13 @@ async fn receive(
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
+        let next = async {
+            // It can make us answer, so it only gets on if it reads that
+            downstream.wait_for_server().await?;
+            reader.read().await
+        };
         let (received, by_extension) = tokio::select! {
-            received = reader.read() => (received, false),
+            received = next => (received, false),
             (state, packet) = session.network().next_from_server() => {
                 if state != downstream.state_sync() {
                     tracing::debug!("The server left the state {state:?} before packet {:#x} of an extension", packet.id);
