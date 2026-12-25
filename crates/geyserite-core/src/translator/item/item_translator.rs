@@ -13,7 +13,7 @@
 //! It uses item mappings to convert item IDs and translates item components (NBT data)
 //! to the appropriate format for each platform.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
@@ -23,7 +23,6 @@ use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
-use crate::session::cache::tags::EnchantmentTag;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
@@ -571,18 +570,13 @@ fn translate_enchantments(
             None => tracing::debug!("Unknown Java enchantment while translating an item: {}", entry.id),
         }
     }
-    // The server decides how long the tags and the list of the item are, so nothing is searched
-    // for in them
+    let tags = registries.enchantment_tags();
     if enchantments.len() > 1 {
         // Those in the tag come first, in its order
-        let mut places = HashMap::new();
-        for (place, id) in registries.raw_tag(&EnchantmentTag::TOOLTIP_ORDER).iter().enumerate() {
-            places.entry(*id).or_insert(place);
-        }
-        sorted.retain(|(entry, _)| entry.level > 0 || !places.contains_key(&entry.id));
-        sorted.sort_by_key(|(entry, _)| places.get(&entry.id).copied().unwrap_or(usize::MAX));
+        let place = |id| tags.tooltip_order.get(&id);
+        sorted.retain(|(entry, _)| entry.level > 0 || place(entry.id).is_none());
+        sorted.sort_by_key(|(entry, _)| place(entry.id).copied().unwrap_or(usize::MAX));
     }
-    let curses: HashSet<i32> = registries.raw_tag(&EnchantmentTag::CURSE).iter().copied().collect();
 
     let mut bedrock_enchantments = Vec::new();
     let mut java_only_lines = Vec::new();
@@ -595,7 +589,7 @@ fn translate_enchantments(
         } else {
             add_glint(tag);
             if shown {
-                java_only_lines.push(lore_line(enchantment_name(entry, enchantment, curses.contains(&entry.id)), locale));
+                java_only_lines.push(lore_line(enchantment_name(entry, enchantment, tags.curses.contains(&entry.id)), locale));
             }
         }
     }
@@ -1353,9 +1347,14 @@ mod tests {
     fn many_enchantments_are_sorted_quickly() {
         use crate::session::cache::registry::TagCache;
         use geyserite_protocol_java::data::ResourceKey;
+        const KNOWN: i32 = 6;
         const MANY: i32 = 100_000;
-        let order = (0..MANY).rev().collect();
-        let tags = HashMap::from([(ResourceKey::minecraft("tooltip_order"), order)]);
+        let order: Vec<_> = (0..MANY).rev().collect();
+        let curses = (KNOWN..MANY).collect();
+        let tags = HashMap::from([
+            (ResourceKey::minecraft("tooltip_order"), order),
+            (ResourceKey::minecraft("curse"), curses),
+        ]);
         let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
         let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags));
         let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
@@ -1363,6 +1362,11 @@ mod tests {
 
         let started = std::time::Instant::now();
         let (lore, tag) = lore_and_tag(&registries, &components);
+        // Items with few enchantments don't go through the whole tags either
+        let usual = enchanted(&[(1, 1), (3, 1)]);
+        for _ in 0..500 {
+            assert_eq!(lore_and_tag(&registries, &usual).0.len(), 2);
+        }
         let seconds = started.elapsed().as_secs_f32();
 
         assert!(seconds < 5.0, "{seconds} s");
