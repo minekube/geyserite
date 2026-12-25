@@ -240,7 +240,7 @@ fn eye_height(entity: &dyn Entity) -> f32 {
 /// (`org/cloudburstmc/math/TrigMath.java`); this port uses `f32::sin`/`cos` via
 /// `bedrock_protocol_rs::types::trig_math`, the same simplification already established there
 /// for this port's other camera/trig-adjacent code.
-fn calculate_view_vector(pitch: f32, yaw: f32) -> (f32, f32, f32) {
+pub(crate) fn calculate_view_vector(pitch: f32, yaw: f32) -> (f32, f32, f32) {
     let pitch_rad = pitch * 0.017_453_292_f32;
     let neg_yaw_rad = -yaw * 0.017_453_292_f32;
     let cos_yaw = trig_math::cos_f32(neg_yaw_rad);

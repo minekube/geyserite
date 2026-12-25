@@ -7,6 +7,7 @@
 //! water level, piston properties, skull rotation, etc.
 
 use super::types::BlockState;
+use super::Fluid;
 use crate::level::physics::PistonBehavior;
 
 /// Water level constants
@@ -35,6 +36,19 @@ fn fluid_level(block_state: i32, fluid: &str) -> Option<i32> {
     let state = BlockState::from_java_id(block_state);
     state.block().filter(|block| block.id() == fluid)?;
     state.number("level")
+}
+
+/// Which fluid is in a block, also in a waterlogged one
+///
+/// Ported from: BlockStateValues.getFluid() in Java Geyser.
+pub fn get_fluid(block_state: i32) -> Fluid {
+    if get_water_height(block_state) >= 0.0 {
+        Fluid::Water
+    } else if get_lava_level(block_state) != LAVA_LEVEL_NONE {
+        Fluid::Lava
+    } else {
+        Fluid::Empty
+    }
 }
 
 /// Number of fluid levels (8 for regular flow, plus 8 for falling = 16 total)

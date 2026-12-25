@@ -18,10 +18,6 @@ impl NautilusVehicleComponent {
     pub fn tick(&mut self) {
         if self.dash_cooldown > 0 { self.dash_cooldown -= 1; }
     }
-
-    pub fn jump_scale(raw: f32) -> f32 {
-        if raw >= 90.0 { 1.0 } else { 0.4 + 0.4 * raw / 90.0 }
-    }
 }
 
 #[cfg(test)]
