@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    level_events, DimensionDataPacket, DimensionDefinition, LevelEventPacket, PlayerFogPacket,
-    SetPlayerGameTypePacket,
+    level_events, DimensionDataPacket, DimensionDefinition, HudElement, HudVisibility, LevelEventPacket,
+    PlayerFogPacket, SetHudPacket, SetPlayerGameTypePacket,
 };
 use bedrock_protocol_rs::types::Vector3f;
 use geyserite_protocol_java::packets::common::GameMode;
@@ -20,6 +20,7 @@ use crate::util::entity_utils::EntityUtils;
 
 /// Bedrock doesn't support more in either direction
 const MAX_WORLD_HEIGHT: i32 = 512;
+
 
 pub(super) struct WorldState {
     /// None before the player has joined a Java server
@@ -148,6 +149,32 @@ impl GeyserSession {
         self.set_game_mode(game_mode.id() as u32);
     }
 
+    /// Java shows nothing about the player itself to spectators
+    ///
+    /// Ported from: `GeyserCameraData.handleGameModeChange`
+    pub(super) fn hide_hud_of_spectators(&self, previous_mode: u32, mode: u32) {
+        const HIDDEN: [HudElement; 8] = [
+            HudElement::AirBubblesBar,
+            HudElement::Armor,
+            HudElement::Health,
+            HudElement::FoodBar,
+            HudElement::ProgressBar,
+            HudElement::ToolTips,
+            HudElement::PaperDoll,
+            HudElement::VehicleHealth,
+        ];
+        let packet = |visibility| SetHudPacket { elements: HIDDEN.to_vec(), visibility };
+        let spectator = GameMode::Spectator.id() as u32;
+        match (previous_mode == spectator, mode == spectator) {
+            // The player may join as a spectator, before the client knows about the world
+            (false, true) => self.queue_post_start_game_packet(&packet(HudVisibility::Hide)),
+            (true, false) => {
+                self.send_packet(&packet(HudVisibility::Reset));
+            }
+            _ => {}
+        }
+    }
+
     // ==================== Weather ====================
 
     pub fn is_raining(&self) -> bool {
@@ -209,3 +236,7 @@ impl GeyserSession {
         self.send_packet(&PlayerFogPacket { fog_stack });
     }
 }
+
+#[cfg(test)]
+#[path = "world_tests.rs"]
+mod tests;

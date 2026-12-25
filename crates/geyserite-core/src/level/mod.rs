@@ -28,9 +28,6 @@ pub use block::{
     DEFAULT_SLIPPERINESS, WATER_LEVEL_FULL, WATER_LEVEL_MAX, WATER_LEVEL_NONE,
 };
 pub use chunk::{BlockStorage, GeyserChunkSection};
-pub use game_rule::{
-    build_gamerule_menu, handle_update, GameRule, GameRuleCategory, GameRuleMenu, GameRuleType,
-};
 pub use geyser_world_manager::GeyserWorldManager;
 pub use java_dimension::JavaDimension;
 pub use jukebox_song::JukeboxSong;

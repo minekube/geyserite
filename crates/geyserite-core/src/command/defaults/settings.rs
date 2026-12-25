@@ -50,7 +50,7 @@ impl GeyserCommand for SettingsCommand {
     fn execute(&self, source: &dyn GeyserCommandSource, _: &[&str]) {
         if let Some(session) = source.connection() {
             // Build and send the settings form
-            settings_utils::build_and_send_form(&session);
+            settings_utils::send_form(&session);
         }
     }
 }

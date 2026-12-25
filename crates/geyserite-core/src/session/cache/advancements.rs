@@ -368,7 +368,7 @@ mod tests {
     #[tokio::test]
     async fn the_forms_lead_from_the_categories_to_an_advancement_and_back() {
         let session = session().await;
-        session.open_advancements_menu();
+        session.advancements_cache().show(&session);
         let (id, title, content, buttons) = form(&session);
         assert_eq!((title.as_str(), content.as_str()), ("gui.advancements", "advancements.empty"));
         assert!(buttons.is_empty());
@@ -387,7 +387,7 @@ mod tests {
             ],
             vec![progress("done secret", &["a", "b"]), progress("iron", &["a", "b"]), progress("stone", &["b"])],
         );
-        session.open_advancements_menu();
+        session.advancements_cache().show(&session);
         let (id, _, content, buttons) = form(&session);
         assert_eq!((content.as_str(), buttons), ("", vec!["story".to_string(), "done secret".to_string()]));
 
@@ -415,7 +415,7 @@ mod tests {
         // Closing keeps the category for the next time
         respond(&session, id, None);
         assert_eq!(seen(&session), [vec![1]]);
-        session.open_advancements_menu();
+        session.advancements_cache().show(&session);
         let (id, title, ..) = form(&session);
         assert_eq!(title, "story");
 
@@ -424,7 +424,7 @@ mod tests {
         let (id, title, ..) = form(&session);
         assert_eq!(title, "gui.advancements");
         respond(&session, id, None);
-        session.open_advancements_menu();
+        session.advancements_cache().show(&session);
         assert_eq!(form(&session).1, "gui.advancements");
     }
 
@@ -441,7 +441,7 @@ mod tests {
 
         // A category that is gone by now leads to the menu
         send(&session, true, vec![advancement("story", None, 0, 0)], vec![]);
-        session.open_advancements_menu();
+        session.advancements_cache().show(&session);
         assert_eq!(form(&session).1, "gui.advancements");
         select("story");
         assert_eq!(session.take_sent::<ClientboundCloseFormPacket>().len(), 1);
