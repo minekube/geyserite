@@ -36,7 +36,7 @@ impl PacketTranslator<ClientboundPlayerCombatKillPacket> for JavaPlayerCombatKil
     }
 }
 
-/// Convert a Java death component and escape Bedrock's format placeholders.
+/// The message as text in which Bedrock doesn't replace anything
 /// Matches Java's `JavaPlayerCombatKillTranslator`.
 fn death_cause(message: &str, locale: &str) -> String {
     convert_message(message, locale).replace('%', "%%")

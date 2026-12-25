@@ -5,10 +5,9 @@
 
 use std::net::SocketAddr;
 
-use geyserite_api::EventBus;
+use geyserite_api::{ConnectionRequestEvent, EventBus};
 use tracing::debug;
 
-use crate::event::ConnectionRequestEvent;
 use crate::geyser::Geyser;
 use crate::text::GeyserLocale;
 

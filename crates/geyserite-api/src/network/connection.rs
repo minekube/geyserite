@@ -32,7 +32,7 @@ impl fmt::Display for MessageDirection {
 /// How to send a packet
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PacketFlag {
-    /// Doesn't wait for other packets to be sent together with it
+    /// Not in a batch with other packets. Only for packets to the Bedrock client.
     Immediate,
 }
 

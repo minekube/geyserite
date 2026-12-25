@@ -18,6 +18,7 @@
 //! Ported from: org/geysermc/geyser/item/type/ShulkerBoxItem.java
 //! Ported from: org/geysermc/geyser/item/type/TippedArrowItem.java
 //! Ported from: org/geysermc/geyser/item/type/TropicalFishBucketItem.java
+//! Ported from: org/geysermc/geyser/translator/item/BedrockItemBuilder.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/type
 
 use std::collections::HashMap;
@@ -27,9 +28,8 @@ use geyserite_protocol_java::data::component::{
     FireworkExplosion, GlobalPos, Holder, LodestoneTracker,
 };
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate, TrimMaterialHolder,
+    DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
 };
-use geyserite_protocol_java::packets::TrimPatternHolder;
 use nbtx::Value;
 
 use super::item_name::{container_line_name, lore_line, with_fallback_style};
@@ -254,30 +254,6 @@ pub fn apply(
     }
 }
 
-/// Adds the trim of a piece of armor
-///
-/// Ported from: `ArmorItem.translateComponentsToBedrock`
-pub fn armor_trim(components: &DataComponents, registries: &JavaRegistryProvider, tag: &mut Compound) {
-    let Some(trim) = components.get_trim() else { return };
-    let (TrimMaterialHolder::RegistryId(material), TrimPatternHolder::RegistryId(pattern)) =
-        (&trim.material, &trim.pattern)
-    else {
-        tracing::debug!("Unable to translate a trim that is not in the registry: {trim:?}");
-        return;
-    };
-    let material = registries.registry(JavaRegistries::TRIM_MATERIAL).key(*material);
-    let pattern = registries.registry(JavaRegistries::TRIM_PATTERN).key(*pattern);
-    let (Some(material), Some(pattern)) = (material, pattern) else {
-        tracing::debug!("Unknown trim material/pattern: {trim:?}");
-        return;
-    };
-    // Bedrock expects just the path
-    let path = |key: &str| Value::String(key.split_once(':').map_or(key, |(_, path)| path).to_string());
-    let trim =
-        Compound::from([("Material".into(), path(material)), ("Pattern".into(), path(pattern))]);
-    tag.insert("Trim".into(), Value::Compound(trim));
-}
-
 /// The custom block of a player's head, if the server owner has defined one for this skin
 ///
 /// Ported from: `ItemTranslator.getCustomSkull`
@@ -369,7 +345,8 @@ fn shulker_box_item(
         item_nbt(&mapping.bedrock_identifier, template.count, data)
     };
     nbt.insert("Slot".into(), Value::Byte(slot as i8));
-    nbt.insert("WasPickedUp".into(), Value::Byte(0)); // ??? TODO might not be needed
+    // Java isn't sure whether the client needs it
+    nbt.insert("WasPickedUp".into(), Value::Byte(0));
 
     // Only the display name is what we have interest in, so just translate that if relevant
     let name = is_changed
@@ -680,40 +657,5 @@ mod tests {
             .collect();
         assert_eq!(maps.len(), 17);
         assert!(maps.iter().all(|map| explorer_map(map).is_some()), "{maps:?}");
-    }
-
-    #[test]
-    fn trims_need_a_material_and_a_pattern_of_the_registries() {
-        use crate::session::cache::registry::JavaRegistryTagCache;
-        use geyserite_protocol_java::data::{ArmorTrim, TrimMaterial};
-        use geyserite_protocol_java::packets::TrimPattern;
-
-        let cache = JavaRegistryTagCache::default();
-        let empty = || Some(Value::Compound(Compound::new()));
-        cache.set_for_test(&[
-            ("minecraft:trim_material", &[("minecraft:iron", empty()), ("minecraft:amethyst", empty())]),
-            ("minecraft:trim_pattern", &[("civilization:frost_trim", empty())]),
-        ]);
-        let registries = cache.get();
-        let trim = |material, pattern| {
-            let mut components = DataComponents::new();
-            components.set_trim(ArmorTrim { material, pattern });
-            let mut tag = Compound::new();
-            armor_trim(&components, &registries, &mut tag);
-            tag.remove("Trim")
-        };
-        let (material, pattern) = (TrimMaterialHolder::RegistryId, TrimPatternHolder::RegistryId);
-        let expected = Compound::from([
-            ("Material".into(), Value::String("amethyst".into())),
-            ("Pattern".into(), Value::String("frost_trim".into())),
-        ]);
-        assert_eq!(trim(material(1), pattern(0)), Some(Value::Compound(expected)));
-        assert_eq!(trim(material(999), pattern(0)), None);
-        assert_eq!(trim(material(1), pattern(999)), None);
-        let custom = TrimMaterial { palette_id: "custom".into(), description: String::new() };
-        assert_eq!(trim(TrimMaterialHolder::Custom(custom), pattern(0)), None);
-        let custom =
-            TrimPattern { asset_id: "custom".into(), description: String::new(), decal: false };
-        assert_eq!(trim(material(1), TrimPatternHolder::Custom(custom)), None);
     }
 }

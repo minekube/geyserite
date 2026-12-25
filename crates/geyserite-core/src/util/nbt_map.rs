@@ -2,6 +2,8 @@
 //!
 //! Numbers are converted to the type that is asked for, and what is missing or has another type
 //! gives the default.
+//!
+//! No Java counterpart: Geyser gets `NbtMap` from the library org.cloudburstmc.nbt.
 
 use std::collections::HashMap;
 

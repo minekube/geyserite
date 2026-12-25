@@ -1,266 +1,242 @@
 ================================================================================
 GEYSERITE ACTIONABLE COMMENTS REPORT
 ================================================================================
-Generated: 2026-08-24T08:03:02.261Z
+Generated: 2026-12-25T19:13:27.235Z
 
 These are comments that indicate incomplete or placeholder code.
 Based on CLAUDE.md guidelines, these should be addressed.
 
 STATISTICS:
 ----------------------------------------
-Total actionable:     112
-  - TODOs/FIXMEs:     43
-  - Skips:            1
-  - Placeholders:     48
-  - Incomplete:       4
-  - Unused args (_):  16
+Total actionable:     106
+  - TODOs/FIXMEs:     0
+  - Skips:            0
+  - Placeholders:     0
+  - Incomplete:       0
+  - Unused args (_):  106
 
 BY SEVERITY:
 ----------------------------------------
-  🔴 High:            20
-  🟡 Medium:          69
-  🟢 Low:             23
+  🔴 High:            0
+  🟡 Medium:          0
+  🟢 Low:             106
 
 ================================================================================
-🔴 HIGH SEVERITY (20 items)
+🟢 LOW SEVERITY (106 items)
 ================================================================================
-
-📁 crates/geyserite-core/src/inventory/recipe_util.rs
-   L 177 [TODO      ] FIXME I don't think there's a proper way to do this? How do we tell bedrock that
-
-📁 crates/geyserite-core/src/level/game_rule.rs
-   L  15 [TODO      ] gamerule (previously tracked by a `// TODO gamerules with feature flags` comment
-
-📁 crates/geyserite-core/src/registry/populator/custom_item.rs
-   L 249 [TODO      ] uses a `tags` marker instead: TODO upstream to only allow repair by the same Java item
-
-📁 crates/geyserite-core/src/session/cache/registry/java_registries.rs
-   L  14 [TODO      ] NOTE (traced while investigating `item/types.rs`'s `ArmorItem` trim TODO): these aliases,
-
-📁 crates/geyserite-core/src/session/cache/world_cache.rs
-   L 340 [TODO      ] // Cheap hack
-   L 364 [TODO      ] // Hack to avoid looking up blockstates for the currently broken position each tick
-   L 381 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
-   L 703 [TODO      ] Pure decision logic for the "hack to avoid looking up blockstates for the currently broken
-
-📁 crates/geyserite-core/src/translator/inventory/bundle.rs
-   L  42 [TODO      ] TODO: Once `ClickPlan`'s `Click::LeftBundle`/`LeftBundleFromCursor`/`RightBundle` execution
-
-📁 crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs
-   L 282 [TODO      ] TODO: Blocked on the container-dispatch replacement (module doc bucket
-   L 298 [TODO      ] TODO: Blocked on the same container-dispatch replacement as CraftRecipe
-   L 320 [TODO      ] TODO: Blocked on the Bedrock creative item list lookup
-
-📁 crates/geyserite-core/src/translator/protocol/java/block_update.rs
-   L  67 [TODO      ] position" hack, then updates the block via the shared `update_block()` logic below.
-   L  96 [TODO      ] position" hack applied first - see that method's doc comment.
-
-📁 crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs
-   L 325 [TODO      ] own "FIXME please" on this block. Ported from upstream commit 0dbc38fa6.
-
-📁 crates/geyserite-core/src/translator/protocol/java/section_blocks_update.rs
-   L  50 [TODO      ] The "hack to avoid looking up blockstates for the currently broken position each tick"
-   L  54 [TODO      ] and the break-position hack both run for every entry, before the "skip unchanged blocks"
-   L 129 [TODO      ] and the immediately following break-position hack - both run for *every* entry,
-   L 133 [TODO      ] Hack to avoid looking up blockstates for the currently broken position each tick.
-
-📁 crates/geyserite-core/src/util/item_utils.rs
-   L  62 [TODO      ] enchantment type" hack: it checks the enchantment's actual
-
-================================================================================
-🟡 MEDIUM SEVERITY (69 items)
-================================================================================
-
-📁 crates/bedrock-protocol-rs/src/codec/v944/mod.rs
-   L  28 [INCOMPLETE] ## Still NOT ported - confirmed, not just deferred
-   L  47 [INCOMPLETE] are themselves already-documented gaps in the `v924` module; not ported.
-
-📁 crates/bedrock-protocol-rs/src/packet/clientbound_data_store.rs
-   L  50 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  62 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
-📁 crates/bedrock-protocol-rs/src/packet/inventory_content.rs
-   L 720 [SKIP      ] Blocking ticks (only for shield items - skip for now)
-
-📁 crates/bedrock-protocol-rs/src/packet/level_sound_event.rs
-   L 193 [PLACEHOLDER] deprecated placeholders named "undefined", followed by UNDEFINED.
-
-📁 crates/bedrock-protocol-rs/src/packet/serverbound_data_store.rs
-   L  64 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  82 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-
-📁 crates/bedrock-protocol-rs/src/packet/set_scoreboard_identity.rs
-   L   4 [PLACEHOLDER] the client can render the correct name in place of a fake-player placeholder.
 
 📁 crates/bedrock-protocol-rs/src/packet/v944_new_packets.rs
-   L  56 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L  56 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L  60 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L  60 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
-   L 224 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
-   L 230 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+   L  51 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+   L  51 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
+   L 187 [UNUSED_ARG] Unused parameter _version in function serialize - may indicate missing port
+   L 193 [UNUSED_ARG] Unused parameter _version in function deserialize - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/packet/v975_v1001_packets.rs
-   L 156 [PLACEHOLDER] sound-control variants, each also preceded by an always-zero VarInt placeholder.
+📁 crates/geyserite-core/src/entity/class/decoration/interaction.rs
+   L  96 [UNUSED_ARG] Unused parameter _cx in function set_response - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/types/entity_data.rs
-   L 494 [PLACEHOLDER] current target protocol. Used by `WorldBorder`'s invisible collision placeholder
+📁 crates/geyserite-core/src/entity/class/decoration/item_frame.rs
+   L  72 [UNUSED_ARG] Unused parameter _cx in function set_direction - may indicate missing port
+   L 118 [UNUSED_ARG] Unused parameter _cx in function set_item_rotation - may indicate missing port
 
-📁 crates/geyserite-core/src/auth/chain.rs
-   L  42 [INCOMPLETE] self-reported) `PlayFabId` field from `BedrockClientData`. Not ported here: the claim
+📁 crates/geyserite-core/src/entity/class/decoration/simple.rs
+   L  83 [UNUSED_ARG] Unused parameter _cx in function interact - may indicate missing port
+   L  83 [UNUSED_ARG] Unused parameter _hand in function interact - may indicate missing port
 
-📁 crates/geyserite-core/src/command/defaults/connection_test.rs
-   L  68 [PLACEHOLDER] Normalizes a raw address argument: strips stray `<`/`>` (from users pasting a placeholder
+📁 crates/geyserite-core/src/entity/class/living/allay.rs
+   L  42 [UNUSED_ARG] Unused parameter _cx in function set_can_duplicate - may indicate missing port
 
-📁 crates/geyserite-core/src/level/block/cauldron_block.rs
-   L  52 [UNUSED_ARG] Unused parameter _block_state in function create_tag - may indicate missing port
+📁 crates/geyserite-core/src/entity/class/living/animal/armadillo.rs
+   L  31 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
+   L  35 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/level/game_rule.rs
-   L 639 [PLACEHOLDER] placeholder and default text are both the current value.
+📁 crates/geyserite-core/src/entity/class/living/animal/axolotl.rs
+   L  20 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  24 [UNUSED_ARG] Unused parameter _cx in function max_air - may indicate missing port
 
-📁 crates/geyserite-core/src/network/downstream.rs
-   L 623 [UNUSED_ARG] Unused parameter _sneaking in function send_attack - may indicate missing port
+📁 crates/geyserite-core/src/entity/class/living/animal/bee.rs
+   L  21 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/network/handler.rs
-   L1362 [PLACEHOLDER] Spawn/move/despawn the invisible collision placeholder entities that let the
+📁 crates/geyserite-core/src/entity/class/living/animal/chicken.rs
+   L  14 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/network/java_handler.rs
-   L1836 [PLACEHOLDER] previous `skip_clientbound(1)` placeholder) that dispatch depends on resolving.
+📁 crates/geyserite-core/src/entity/class/living/animal/cow.rs
+   L  20 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/registry/loader/mod.rs
-   L  60 [PLACEHOLDER] `CLAUDE.md`-violating placeholder ("In a real implementation, this would load from
-   L  73 [PLACEHOLDER] code). `load_default_collisions()` was the same kind of placeholder as above ("In a real
+📁 crates/geyserite-core/src/entity/class/living/animal/fox.rs
+   L  17 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
-   L  23 [PLACEHOLDER] comments), this `populate()` is not a placeholder for missing logic: the job it does in Java
+📁 crates/geyserite-core/src/entity/class/living/animal/frog.rs
+   L  20 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/session/cache/world_border.rs
-   L   9 [PLACEHOLDER] placeholder entities near the player when close to the border, so the Bedrock client's own
-   L  40 [PLACEHOLDER] placeholder entities' references before the client implicitly clears all entities on
-   L  72 [PLACEHOLDER] Range (in blocks, on each axis independently) within which a border-collision placeholder
-   L  78 [PLACEHOLDER] Vertical offset (in blocks, downward) applied to a collision placeholder entity's position
-   L  85 [PLACEHOLDER] Bedrock identifier used for the invisible collision placeholder entities. Armor stand is
-   L  86 [PLACEHOLDER] just a placeholder - any entity type would work here, matching Java's comment.
-   L 143 [PLACEHOLDER] Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the X
-   L 149 [PLACEHOLDER] placeholders are purely session-local Bedrock-side objects the Java server never knows
-   L 152 [PLACEHOLDER] Invisible, `COLLIDABLE`-flagged placeholder entity simulating the border wall on the Z
-   L 390 [PLACEHOLDER] ==================== Border collision placeholder entities ====================
-   L 445 [PLACEHOLDER] Whether an X-axis collision placeholder should be spawned for a player at X coordinate
-   L 460 [PLACEHOLDER] Drops this session's border-collision placeholder entity references without sending a
-   L 465 [PLACEHOLDER] these placeholders are never registered in `EntityCache`'s maps (see
-   L 470 [PLACEHOLDER] `ChangeDimensionPacket`/respawn, so the stale placeholders vanish client-side regardless.
-   L 480 [PLACEHOLDER] Spawns, despawns, and moves the invisible collision placeholder entities to track the
-   L 556 [PLACEHOLDER] Removes the X collision placeholder's hitbox (sets it uncollidable and zeroes its
-   L 587 [PLACEHOLDER] Moves the border collision placeholder entities to track the player's position.
-   L 689 [PLACEHOLDER] Builds and spawns a fresh border collision placeholder entity, sending its
-   L 716 [PLACEHOLDER] These values should be safe? (Java's own comment - HEIGHT/WIDTH make the placeholder
-   L 755 [PLACEHOLDER] Despawns a border collision placeholder entity, sending its `RemoveEntityPacket` directly
-   L 776 [PLACEHOLDER] Unit tests for the border-collision placeholder entity mechanism (upstream b84ab9cb4).
+📁 crates/geyserite-core/src/entity/class/living/animal/goat.rs
+   L  24 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  46 [UNUSED_ARG] Unused parameter _cx in function set_screamer - may indicate missing port
 
-📁 crates/geyserite-core/src/session/session.rs
-   L1756 [PLACEHOLDER] Based on Java's GeyserSession.bedrockUsername(). Falls back to a descriptive placeholder
-   L9588 [PLACEHOLDER] value array has one entry per element (labels included, as a null placeholder) - so
+📁 crates/geyserite-core/src/entity/class/living/animal/happy_ghast.rs
+   L  39 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  43 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
+   L  47 [UNUSED_ARG] Unused parameter _cx in function adult_size - may indicate missing port
 
-📁 crates/geyserite-core/src/skin/provider.rs
-   L 485 [PLACEHOLDER] address and this server would fetch it (SSRF). Java returns a blank placeholder image
+📁 crates/geyserite-core/src/entity/class/living/animal/hoglin.rs
+   L  23 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs
-   L  17 [INCOMPLETE] still not ported is the *outer* fix-specific dispatch that maps a Java block state ID to
+📁 crates/geyserite-core/src/entity/class/living/animal/horse/abstract_horse.rs
+   L  63 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/inventory/bundle.rs
-   L  23 [PLACEHOLDER] of Java's `handleBundle()` - it is a simplified placeholder that rejects any
+📁 crates/geyserite-core/src/entity/class/living/animal/horse/camel.rs
+   L  31 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  78 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs
-   L 551 [PLACEHOLDER] `DoubleChestBlockEntityTranslator#translateChestValue`, not just a placeholder value.
+📁 crates/geyserite-core/src/entity/class/living/animal/horse/llama.rs
+   L  30 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
-   L 166 [PLACEHOLDER] No cached prior stage: Java sends a very long placeholder time, expecting an update
+📁 crates/geyserite-core/src/entity/class/living/animal/nautilus.rs
+   L  34 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/player_combat_kill.rs
-   L  39 [PLACEHOLDER] Convert a Java death component and escape Bedrock's format placeholders.
+📁 crates/geyserite-core/src/entity/class/living/animal/ocelot.rs
+   L  19 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/recipe_book_add.rs
-   L 566 [PLACEHOLDER] Which of the three furnace stations still need a placeholder recipe, in Java's
-   L 667 [PLACEHOLDER] server didn't provide must get a placeholder.
+📁 crates/geyserite-core/src/entity/class/living/animal/panda.rs
+   L  54 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  71 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/respawn.rs
-   L 148 [PLACEHOLDER] Drop the world border's collision placeholder entity references before removing
+📁 crates/geyserite-core/src/entity/class/living/animal/pig.rs
+   L  24 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/java/scoreboard/set_objective.rs
-   L  28 [PLACEHOLDER] Bedrock treats percent signs as format placeholders in scoreboard objective text, so each
+📁 crates/geyserite-core/src/entity/class/living/animal/rabbit.rs
+   L  21 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  25 [UNUSED_ARG] Unused parameter _cx in function adult_size - may indicate missing port
+   L  29 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
 
-📁 crates/geyserite-debug/src/writer.rs
-   L  30 [UNUSED_ARG] Unused parameter _buffer_size in function new - may indicate missing port
+📁 crates/geyserite-core/src/entity/class/living/animal/sheep.rs
+   L  21 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L 298 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
-   L 302 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
-   L7365 [UNUSED_ARG] Unused parameter _buf in function serialize - may indicate missing port
+📁 crates/geyserite-core/src/entity/class/living/animal/sniffer.rs
+   L  32 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
 
-📁 crates/geyserite-test-harness/src/comparator.rs
-   L 357 [PLACEHOLDER] Placeholder
+📁 crates/geyserite-core/src/entity/class/living/animal/strider.rs
+   L  58 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  80 [UNUSED_ARG] Unused parameter _cx in function set_cold - may indicate missing port
 
-📁 crates/geyserite-test-harness/src/harness.rs
-   L 118 [PLACEHOLDER] Create a temporary config file with correct ports
+📁 crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs
+   L  55 [UNUSED_ARG] Unused parameter _cx in function adult_size - may indicate missing port
+   L  59 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
+   L  68 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  72 [UNUSED_ARG] Unused parameter _hand in function test_mob_interaction - may indicate missing port
+   L  82 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
 
-📁 crates/geyserite-test-harness/src/process.rs
-   L  59 [PLACEHOLDER] Create temporary config for Java Geyser
+📁 crates/geyserite-core/src/entity/class/living/animal/tameable/wolf.rs
+   L  49 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  88 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
 
-📁 crates/geyserite-test-harness/tests/diagnose_spawn_failure.rs
-   L  67 [PLACEHOLDER] 11. Creative inventory (or placeholder)
+📁 crates/geyserite-core/src/entity/class/living/animal/turtle.rs
+   L  15 [UNUSED_ARG] Unused parameter _cx in function food_tag - may indicate missing port
+   L  19 [UNUSED_ARG] Unused parameter _cx in function adult_size - may indicate missing port
+   L  23 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
 
-📁 crates/rak-rs/src/client/handshake.rs
-   L 317 [PLACEHOLDER] create a temporary sendq
+📁 crates/geyserite-core/src/entity/class/living/copper_golem.rs
+   L  51 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
 
-================================================================================
-🟢 LOW SEVERITY (23 items)
-================================================================================
+📁 crates/geyserite-core/src/entity/class/living/dolphin.rs
+   L  22 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/packet/level_sound_event.rs
-   L 384 [TODO      ] NOTE: DOOR_OPEN/DOOR_CLOSE/TRAPDOOR_OPEN/TRAPDOOR_CLOSE/FENCE_GATE_OPEN/FENCE_GATE_CLOSE
+📁 crates/geyserite-core/src/entity/class/living/living.rs
+   L  75 [UNUSED_ARG] Unused parameter _cx in function equipment - may indicate missing port
+   L 110 [UNUSED_ARG] Unused parameter _cx in function health - may indicate missing port
+   L 114 [UNUSED_ARG] Unused parameter _cx in function max_health - may indicate missing port
+   L 142 [UNUSED_ARG] Unused parameter _cx in function is_shaking - may indicate missing port
 
-📁 crates/bedrock-protocol-rs/src/packet/start_game.rs
-   L 600 [TODO      ] v827+ additions (NOTE: removed in v898, see serialization)
+📁 crates/geyserite-core/src/entity/class/living/monster/creaking.rs
+   L  51 [UNUSED_ARG] Unused parameter _cx in function set_home_pos - may indicate missing port
 
-📁 crates/geyserite-core/src/level/java_dimension.rs
-   L  15 [TODO      ] NOTE: as of upstream commit ee8e3d5c0 (26.1), this is a `RegistryEntryContext`-based reader
+📁 crates/geyserite-core/src/entity/class/living/monster/cube/sulfur_cube.rs
+   L  72 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
 
-📁 crates/geyserite-core/src/network/connection_handler.rs
-   L 224 [TODO      ] NOTE: No outer Mutex is needed because the Connection handles concurrent
-   L 251 [TODO      ] NOTE: This does NOT block sends - Connection uses a separate recv channel
+📁 crates/geyserite-core/src/entity/class/living/monster/skeleton.rs
+   L  49 [UNUSED_ARG] Unused parameter _cx in function is_shaking - may indicate missing port
 
-📁 crates/geyserite-core/src/network/handler.rs
-   L 630 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+📁 crates/geyserite-core/src/entity/class/living/snow_golem.rs
+   L  19 [UNUSED_ARG] Unused parameter _hand in function test_mob_interaction - may indicate missing port
+   L  23 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
 
-📁 crates/geyserite-core/src/network/java_handler.rs
-   L 853 [TODO      ] NOTE: Do NOT send ChunkBatchReceived here - wait for ChunkBatchFinished from server
+📁 crates/geyserite-core/src/entity/class/mod.rs
+   L 114 [UNUSED_ARG] Unused parameter _cx in function drag - may indicate missing port
+   L 127 [UNUSED_ARG] Unused parameter _cx in function max_air - may indicate missing port
+   L 132 [UNUSED_ARG] Unused parameter _pose in function set_dimensions_from_pose - may indicate missing port
+   L 147 [UNUSED_ARG] Unused parameter _cx in function interact_at - may indicate missing port
+   L 147 [UNUSED_ARG] Unused parameter _hand in function interact_at - may indicate missing port
+   L 154 [UNUSED_ARG] Unused parameter _cx in function equipment - may indicate missing port
+   L 154 [UNUSED_ARG] Unused parameter _slot in function equipment - may indicate missing port
+   L 166 [UNUSED_ARG] Unused parameter _cx in function calculate_attribute - may indicate missing port
+   L 185 [UNUSED_ARG] Unused parameter _cx in function test_mob_interaction - may indicate missing port
+   L 185 [UNUSED_ARG] Unused parameter _hand in function test_mob_interaction - may indicate missing port
+   L 185 [UNUSED_ARG] Unused parameter _item in function test_mob_interaction - may indicate missing port
+   L 186 [UNUSED_ARG] Unused parameter _cx in function mob_interact - may indicate missing port
+   L 186 [UNUSED_ARG] Unused parameter _hand in function mob_interact - may indicate missing port
+   L 186 [UNUSED_ARG] Unused parameter _item in function mob_interact - may indicate missing port
+   L 191 [UNUSED_ARG] Unused parameter _cx in function adult_size - may indicate missing port
+   L 192 [UNUSED_ARG] Unused parameter _cx in function baby_size - may indicate missing port
 
-📁 crates/geyserite-core/src/network/upstream.rs
-   L  95 [TODO      ] NOTE: No outer Mutex is needed because `bedrock_protocol_rs::Connection` handles
-   L 322 [TODO      ] NOTE: The Connection handles concurrency internally - no outer Mutex needed.
+📁 crates/geyserite-core/src/entity/class/projectile/arrow.rs
+   L  57 [UNUSED_ARG] Unused parameter _cx in function set_in_ground - may indicate missing port
 
-📁 crates/geyserite-core/src/session/session.rs
-   L2925 [TODO      ] NOTE: the handlers in this section translate Bedrock `ItemStackRequest` actions directly
-   L7563 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7582 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L7674 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L8030 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L8997 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9032 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9067 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
-   L9185 [TODO      ] NOTE: No outer lock needed - Connection handles concurrency internally
+📁 crates/geyserite-core/src/entity/class/projectile/firework.rs
+   L  63 [UNUSED_ARG] Unused parameter _cx in function set_shot_at_angle - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/collision/fixes/chest_collision.rs
-   L   9 [TODO      ] NOTE on dispatch: unlike Lantern/Bell/Conduit/EndPortal/SeaPickle/Door/Trapdoor/GlassPane
+📁 crates/geyserite-core/src/entity/class/projectile/fishing_hook.rs
+   L 104 [UNUSED_ARG] Unused parameter _cx in function drag - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/collision/fixes/lantern_collision.rs
-   L  12 [TODO      ] NOTE on dispatch: this file's `correct_position_with_block` (the block-specific push logic
+📁 crates/geyserite-core/src/entity/class/projectile/item.rs
+   L  65 [UNUSED_ARG] Unused parameter _rotation in function move_absolute_immediate - may indicate missing port
+   L  90 [UNUSED_ARG] Unused parameter _cx in function is_in_water - may indicate missing port
 
-📁 crates/geyserite-core/src/translator/protocol/bedrock/item_stack_request.rs
-   L  23 [TODO      ] at all (see the `NOTE` on `GeyserSession`'s "ItemStackRequest Actions" section, above
+📁 crates/geyserite-core/src/entity/class/projectile/throwable_item.rs
+   L  62 [UNUSED_ARG] Unused parameter _cx in function drag - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/class/vehicle/boat.rs
+   L  75 [UNUSED_ARG] Unused parameter _pitch in function update_position_and_rotation - may indicate missing port
+   L  80 [UNUSED_ARG] Unused parameter _pitch in function update_rotation - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/class/vehicle/default_block_minecart.rs
+   L  89 [UNUSED_ARG] Unused parameter _cx in function interact - may indicate missing port
+   L  89 [UNUSED_ARG] Unused parameter _hand in function interact - may indicate missing port
+   L 119 [UNUSED_ARG] Unused parameter _hand in function test_interaction - may indicate missing port
+   L 123 [UNUSED_ARG] Unused parameter _hand in function interact - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/class/vehicle/minecart.rs
+   L 118 [UNUSED_ARG] Unused parameter _hand in function test_interaction - may indicate missing port
+   L 127 [UNUSED_ARG] Unused parameter _hand in function interact - may indicate missing port
+
+📁 crates/geyserite-core/src/entity/player.rs
+   L 861 [UNUSED_ARG] Unused parameter _include_standard_name in function display_name - may indicate missing port
+   L 861 [UNUSED_ARG] Unused parameter _locale in function display_name - may indicate missing port
+   L 868 [UNUSED_ARG] Unused parameter _locale in function nametag_null_fallback - may indicate missing port
+
+📁 crates/geyserite-core/src/level/block/geyser_java_block_state.rs
+   L 150 [UNUSED_ARG] Unused parameter _pick_item in function pick_item - may indicate missing port
+
+📁 crates/geyserite-core/src/session/cache/block_break.rs
+   L 630 [UNUSED_ARG] Unused parameter _tick in function handle_start_break - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/inventory/base.rs
+   L 144 [UNUSED_ARG] Unused parameter _slot in function slot_type - may indicate missing port
+   L 207 [UNUSED_ARG] Unused parameter _force in function close_inventory - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/protocol/java/chunk_batch_finished.rs
+   L  20 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
 
 📁 crates/geyserite-core/src/translator/protocol/java/finish_configuration.rs
-   L  32 [TODO      ] NOTE: ClientInformation is sent later via send_java_client_settings() in login.rs
+   L  24 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
 
-📁 crates/rak-rs/src/connection/queue/mod.rs
-   L 313 [TODO      ] **NOTE:** This structure will NOT update a frame's reliable index!
+📁 crates/geyserite-core/src/translator/protocol/java/low_disk_space_warning.rs
+   L  24 [UNUSED_ARG] Unused parameter _packet in function translate - may indicate missing port
+
+📁 crates/geyserite-core/src/translator/sound/block/flint_and_steel.rs
+   L  21 [UNUSED_ARG] Unused parameter _state in function translate - may indicate missing port
+
+📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
+   L 319 [UNUSED_ARG] Unused parameter _buf in function deserialize - may indicate missing port
+
+📁 crates/geyserite-test-harness/src/process.rs
+   L  32 [UNUSED_ARG] Unused parameter _bedrock_port in function start - may indicate missing port
+   L  32 [UNUSED_ARG] Unused parameter _java_server_port in function start - may indicate missing port

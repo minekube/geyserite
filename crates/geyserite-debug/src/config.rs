@@ -21,9 +21,6 @@ pub struct CaptureConfig {
 
     /// Packet filter configuration
     pub filter: FilterConfig,
-
-    /// Buffer size for async writer (number of packets)
-    pub buffer_size: usize,
 }
 
 impl Default for CaptureConfig {
@@ -34,7 +31,6 @@ impl Default for CaptureConfig {
             output_dir: PathBuf::from("captures"),
             format: OutputFormat::Jsonl,
             filter: FilterConfig::default(),
-            buffer_size: 1000,
         }
     }
 }

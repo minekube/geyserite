@@ -5,6 +5,8 @@
 
 use std::net::SocketAddr;
 
+use crate::Event;
+
 /// Called whenever a client attempts to connect to the server, before the connection is accepted
 ///
 /// This event is fired during the initial connection phase and can be cancelled to reject
@@ -75,6 +77,12 @@ impl ConnectionRequestEvent {
     /// Convenience method to cancel the connection request
     pub fn cancel(&mut self) {
         self.cancelled = true;
+    }
+}
+
+impl Event for ConnectionRequestEvent {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled
     }
 }
 

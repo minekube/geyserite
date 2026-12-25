@@ -1,6 +1,8 @@
 //! Predicate APIs used to select custom item definitions.
 //!
-//! Ported from: org/geysermc/geyser/api/predicate/
+//! Ported from: org/geysermc/geyser/api/predicate/DimensionPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/MatchPredicate.java
+//! Ported from: org/geysermc/geyser/api/predicate/MinecraftPredicate.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/api/src/main/java/org/geysermc/geyser/api/predicate
 
 pub mod context;

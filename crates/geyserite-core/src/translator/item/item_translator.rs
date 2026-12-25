@@ -6,6 +6,7 @@
 //! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
+//! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.
@@ -16,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
+use crate::item::r#type::armor_item::translate_trim;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
@@ -481,7 +483,7 @@ fn build_bedrock_nbt(
     }
 
     if is_armor(java_identifier) {
-        item_details::armor_trim(data_components, &registries, &mut tag);
+        translate_trim(data_components, &registries, &mut tag);
     }
 
     apply_book_components_to_bedrock_nbt(
@@ -1039,6 +1041,9 @@ impl ItemMappings {
                 }
             })
             .filter(|mapping| mapping.translation_string.is_none() || self.is_non_vanilla(mapping.java_id))
+            // Java gives players the furnace instead of the hopper minecart they took, unless custom
+            // content is turned off
+            .filter(|mapping| mapping.java_identifier != "minecraft:furnace_minecart")
             .min_by_key(|mapping| mapping.java_id)
     }
 

@@ -1,4 +1,6 @@
 //! Java RotateHead translator
+//!
+//! Ported from: org/geysermc/geyser/translator/protocol/java/entity/JavaRotateHeadTranslator.java
 
 use geyserite_protocol_java::packets::clientbound::ClientboundRotateHeadPacket;
 

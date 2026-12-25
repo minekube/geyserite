@@ -1,14 +1,14 @@
 ================================================================================
 GEYSERITE PORTING PROGRESS REPORT
 ================================================================================
-Generated: 2026-08-24T08:03:02.263Z
+Generated: 2026-12-25T19:13:27.236Z
 
 SUMMARY:
 ----------------------------------------
 Files missing headers:    0
-Unimplemented macros:     23
-  - unimplemented!():     19
-  - todo!():              4
+Unimplemented macros:     0
+  - unimplemented!():     0
+  - todo!():              0
   - panic!("not impl"):   0
 
 Translator Progress:
@@ -18,53 +18,347 @@ Translator Progress:
 
 Java File Coverage (files with "Ported from:" references):
   - Java Geyser files:    763
-  - With Rust port ref:   559 (73%)
-  - No Rust port found:   204
+  - With Rust port ref:   744 (98%)
+  - No Rust port found:   19
 
 ================================================================================
-🚧 UNIMPLEMENTED MACROS (23)
+🦀 FILES WITHOUT A JAVA COUNTERPART (11)
 ================================================================================
 
-Code-level markers indicating incomplete implementation:
+  crates/geyserite-core/src/skin/uploader/socket.rs: Geyser gets this from the library Java-WebSocket.
+  crates/geyserite-core/src/skin/web.rs: it only lets tests answer for Mojang.
+  crates/geyserite-core/src/util/nbt_map.rs: Geyser gets `NbtMap` from the library org.cloudburstmc.nbt.
+  crates/geyserite-core/src/util/expiring_cache.rs: Geyser gets this from the library Guava.
+  crates/geyserite-core/src/entity/class/macros.rs: Java has inheritance.
+  crates/geyserite-core/src/downstream_lifecycle_diagnostic.rs: it only serves the join tests of this repository.
+  crates/geyserite-core/src/erosion/packet.rs: Geyser gets `Packets` and `ProtocolUtils` from the library org.geysermc.erosion.
+  crates/geyserite-core/src/privacy.rs: Geyser has just the setting `log-player-ip-addresses`.
+  crates/geyserite-core/src/statistics.rs: Geyser can be measured with the tools of the JVM.
+  crates/geyserite-core/src/level/physics/block_position_iterator.rs: Geyser gets `BlockPositionIterator` from the library org.geysermc.erosion. Link: https://github.com/GeyserMC/Erosion (library, commit cef626d)
+  crates/geyserite-core/src/resources.rs: Java finds these files in the jar.
 
-📁 crates/bedrock/addon/src/behavior/mod.rs
-   L 176 unimplemented Legacy crate - export not needed, Geyser only imports packs
-   L 183 unimplemented Legacy crate - merge not needed for Geyser usage
+================================================================================
+⚪ JAVA FILES THAT STAY WITHOUT A PORT (18)
+================================================================================
 
-📁 crates/bedrock/addon/src/resource/mod.rs
-   L  48 unimplemented Legacy crate - export not needed, Geyser only imports packs
-   L  55 unimplemented Legacy crate - merge not needed for Geyser usage
+  core/src/main/java/org/geysermc/geyser/impl/GeyserCoreProvided.java: gives the API its implementations, geyserite-api has them itself
+  core/src/main/java/org/geysermc/geyser/util/AnnotationUtils.java: finds classes by their annotation, the dispatch in Rust is a match
+  core/src/main/java/org/geysermc/geyser/registry/provider/ProviderSupplier.java: gives the API its implementations, geyserite-api has them itself
+  core/src/main/java/org/geysermc/geyser/item/type/BoatItem.java: class without behavior
+  core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoader.java: every registry in Rust loads its own resource into the type it needs
+  core/src/main/java/org/geysermc/geyser/registry/loader/RegistryLoaders.java: every registry in Rust loads its own resource into the type it needs
+  core/src/main/java/org/geysermc/geyser/inventory/item/StoredItemMappings.java: holds items to find them faster, Rust finds them by identifier
+  core/src/main/java/org/geysermc/geyser/translator/level/block/entity/BlockEntity.java: finds classes by their annotation, the dispatch in Rust is a match
+  core/src/main/java/org/geysermc/geyser/text/DummyLegacyHoverEventSerializer.java: keeps Adventure from failing at old hover events, the text conversion in Rust reads no hover events
+  core/src/main/java/org/geysermc/geyser/util/EnvironmentUtils.java: asks if a test runs, which is cfg(test) in Rust
+  core/src/main/java/org/geysermc/geyser/network/GeyserBedrockPeer.java: adds the address behind a proxy to the peer, the listener in Rust hands it over with the connection
+  core/src/main/java/org/geysermc/geyser/configuration/GeyserPluginConfig.java: only for other platforms than Standalone
+  core/src/main/java/org/geysermc/geyser/util/InternalPlatformType.java: only for other platforms than Standalone
+  core/src/main/java/org/geysermc/geyser/registry/ListRegistry.java: every registry in Rust loads its own resource into the type it needs
+  core/src/main/java/org/geysermc/geyser/network/netty/LocalSession.java: connects to a Java server in the same process, which only plugins and mods have
+  core/src/main/java/org/geysermc/geyser/registry/populator/PacketRegistryPopulator.java: finds classes by their annotation, the dispatch in Rust is a match
+  core/src/main/java/org/geysermc/geyser/registry/loader/ProviderRegistryLoader.java: gives the API its implementations, geyserite-api has them itself
+  core/src/main/java/org/geysermc/geyser/util/TypeAdapter.java: nothing in Geyser uses it
 
-📁 crates/bedrock/server/src/login/mod.rs
-   L  17 todo          Legacy crate - login handled by geyserite-core session system
+================================================================================
+🕓 HEADERS THAT NAME A JAVA FILE THE PIN DOESN'T HAVE (295)
+================================================================================
 
-📁 crates/bedrock/server/src/server/mod.rs
-   L  31 todo          Legacy crate - accept handled by geyserite-standalone
-
-📁 crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-   L 139 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 146 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L 162 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-
-📁 crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
-   L  70 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-   L  86 unimplemented Netty-style channel handling is replaced by rak-rs in Rust
-
-📁 crates/geyserite-protocol-java/src/packets/clientbound.rs
-   L7372 unimplemented SetPlayerTeam serialize not needed for client
-   L8464 unimplemented MerchantOffers serialize not needed for client
-   L8773 unimplemented ShowDialogGame serialize not needed for client
-   L8927 unimplemented RegistryData serialize not needed for client
-   L9056 unimplemented ServerLinks serialize not needed for client
-   L9115 unimplemented ShowDialogConfiguration serialize not needed for client
-   L9310 unimplemented RecipeBookAdd serialize not needed for client
-   L9654 unimplemented RecipeBookRemove serialize not needed for client
-   L9733 unimplemented UpdateAdvancements serialize not needed for client
-   L10048 unimplemented UpdateRecipes serialize not needed for client
-
-📁 crates/rak-rs/src/protocol/ack.rs
-   L  26 todo          (no message)
-   L  37 todo          rak-rs: RecvQueue does not implement nack - only SendQueue's nack is ever called
+  crates/rak-rs/tests/handshake.rs: org/cloudburstmc/netty/RakCookieTests.java
+  crates/rak-rs/tests/connection.rs: org/cloudburstmc/netty/RakTests.java
+  crates/rak-rs/src/session.rs: org/cloudburstmc/netty/handler/codec/raknet/common/RakSessionCodec.java
+  crates/rak-rs/src/session.rs: org/cloudburstmc/netty/channel/raknet/RakPriority.java
+  crates/rak-rs/src/protocol.rs: org/cloudburstmc/netty/channel/raknet/RakConstants.java
+  crates/rak-rs/src/protocol.rs: org/cloudburstmc/netty/channel/raknet/RakReliability.java
+  crates/rak-rs/src/protocol.rs: org/cloudburstmc/netty/util/RakUtils.java
+  crates/rak-rs/src/client.rs: org/cloudburstmc/netty/handler/codec/raknet/client/RakClientOfflineHandler.java
+  crates/rak-rs/src/client.rs: org/cloudburstmc/netty/channel/raknet/config/DefaultRakClientConfig.java
+  crates/rak-rs/src/sliding_window.rs: org/cloudburstmc/netty/channel/raknet/RakSlidingWindow.java
+  crates/rak-rs/src/split_packet.rs: org/cloudburstmc/netty/util/SplitPacketHelper.java
+  crates/rak-rs/src/server/limits.rs: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerRateLimiter.java
+  crates/rak-rs/src/server/limits.rs: org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerThrottle.java
+  crates/rak-rs/src/server/mod.rs: org/cloudburstmc/netty/channel/raknet/RakServerChannel.java
+  crates/rak-rs/src/server/mod.rs: org/cloudburstmc/netty/channel/raknet/config/DefaultRakServerConfig.java
+  crates/rak-rs/src/server/mod.rs: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOfflineHandler.java
+  crates/rak-rs/src/server/mod.rs: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerRouteHandler.java
+  crates/rak-rs/src/server/mod.rs: org/cloudburstmc/netty/handler/codec/raknet/server/RakProxyServerHandler.java
+  crates/rak-rs/src/server/cookie.rs: org/cloudburstmc/netty/util/SipHash.java
+  crates/rak-rs/src/server/cookie.rs: org/cloudburstmc/netty/channel/raknet/config/RakServerCookieMode.java
+  crates/rak-rs/src/proxy_protocol.rs: org/cloudburstmc/netty/util/ProxyProtocolDecoder.java
+  crates/rak-rs/src/datagram.rs: org/cloudburstmc/netty/channel/raknet/packet/RakDatagramPacket.java
+  crates/rak-rs/src/datagram.rs: org/cloudburstmc/netty/channel/raknet/packet/EncapsulatedPacket.java
+  crates/rak-rs/src/datagram.rs: org/cloudburstmc/netty/handler/codec/raknet/common/RakDatagramCodec.java
+  crates/rak-rs/src/datagram.rs: org/cloudburstmc/netty/util/RakUtils.java
+  crates/rak-rs/src/connection.rs: org/cloudburstmc/netty/channel/raknet/RakChildChannel.java
+  crates/rak-rs/src/connection.rs: org/cloudburstmc/netty/channel/TransportDisconnectReason.java
+  crates/rak-rs/src/connection.rs: org/cloudburstmc/netty/handler/codec/raknet/server/RakServerOnlineInitialHandler.java
+  crates/rak-rs/src/connection.rs: org/cloudburstmc/netty/handler/codec/raknet/client/RakClientOnlineInitialHandler.java
+  crates/rak-rs/src/connection.rs: org/cloudburstmc/netty/handler/codec/raknet/common/RakUnhandledMessagesQueue.java
+  crates/geyserite-protocol-java/src/packets/debug.rs: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundDebugSamplePacket.java
+  crates/geyserite-protocol-java/src/packets/serverbound.rs: org/geysermc/mcprotocollib/protocol/packet/ingame/serverbound/player/ServerboundSpectatorActionPacket.java
+  crates/geyserite-protocol-java/src/data/component.rs: org/geysermc/mcprotocollib/protocol/data/game/item/component/ResolvableProfile.java
+  crates/geyserite-standalone/src/geyser_standalone_logger.rs: org/cloudburstmc/netty/util/nethernet/NetherNetLogging.java
+  crates/geyserite-api/src/util/client.rs: org/geysermc/api/util/BedrockPlatform.java
+  crates/geyserite-api/src/util/client.rs: org/geysermc/api/util/InputMode.java
+  crates/geyserite-api/src/util/client.rs: org/geysermc/api/util/UiProfile.java
+  crates/geyserite-api/src/util/identifier.rs: org/geysermc/geyser/impl/ExtensionIdentifierImpl.java
+  crates/geyserite-api/src/entity/type/player.rs: org/geysermc/geyser/api/entity/type/player/GeyserAvatarEntity.java
+  crates/geyserite-api/src/network/message.rs: org/geysermc/geyser/api/network/message/Message.java
+  crates/geyserite-api/src/network/message.rs: org/geysermc/geyser/api/network/message/MessageBuffer.java
+  crates/geyserite-api/src/network/message.rs: org/geysermc/geyser/api/network/message/MessageFactory.java
+  crates/geyserite-api/src/network/message.rs: org/geysermc/geyser/api/network/message/MessageHandler.java
+  crates/geyserite-api/src/network/message.rs: org/geysermc/geyser/api/network/message/MessagePriority.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/api/network/NetworkChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/api/network/PacketChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/api/network/RawPacketChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/network/BaseNetworkChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/network/ExtensionNetworkChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/network/ExternalNetworkChannel.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/network/PacketChannelImpl.java
+  crates/geyserite-api/src/network/channel.rs: org/geysermc/geyser/network/RawPacketChannelImpl.java
+  crates/geyserite-api/src/network/error.rs: org/geysermc/geyser/api/network/NetworkApiException.java
+  crates/geyserite-api/src/network/error.rs: org/geysermc/geyser/api/network/NetworkDispatchException.java
+  crates/geyserite-api/src/network/error.rs: org/geysermc/geyser/api/network/NetworkRegistrationException.java
+  crates/geyserite-api/src/network/message/data_type.rs: org/geysermc/geyser/api/network/message/DataType.java
+  crates/geyserite-api/src/network/message/byte_buf.rs: org/geysermc/geyser/network/message/ByteBufCodec.java
+  crates/geyserite-api/src/network/message/byte_buf.rs: org/geysermc/geyser/network/message/ByteBufCodecLE.java
+  crates/geyserite-api/src/network/message/byte_buf.rs: org/geysermc/geyser/network/message/ByteBufMessageBuffer.java
+  crates/geyserite-api/src/network/message/codec.rs: org/geysermc/geyser/api/network/message/MessageCodec.java
+  crates/geyserite-api/src/network/state.rs: org/geysermc/geyser/api/network/JavaState.java
+  crates/geyserite-api/src/network/state.rs: org/geysermc/geyser/api/network/ProtocolState.java
+  crates/geyserite-api/src/network/connection.rs: org/geysermc/geyser/api/network/Network.java
+  crates/geyserite-api/src/network/connection.rs: org/geysermc/geyser/api/network/MessageDirection.java
+  crates/geyserite-api/src/network/connection.rs: org/geysermc/geyser/api/network/MessageFlag.java
+  crates/geyserite-api/src/network/connection.rs: org/geysermc/geyser/api/network/PacketFlag.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/CameraAudioListener.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/CameraControlScheme.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/BoomPreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/CameraPreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/CameraPresets.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/FollowPreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/FreePreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/OrbitPreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/api/bedrock/camera/preset/PerspectivePreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/impl/camera/GeyserCameraPreset.java
+  crates/geyserite-api/src/bedrock/camera/preset.rs: org/geysermc/geyser/impl/camera/GeyserCameraPresetBuilder.java
+  crates/geyserite-api/src/bedrock/camera/set.rs: org/geysermc/geyser/api/bedrock/camera/CameraSet.java
+  crates/geyserite-api/src/bedrock/camera/set.rs: org/geysermc/geyser/api/bedrock/camera/FollowCameraSet.java
+  crates/geyserite-api/src/bedrock/camera/set.rs: org/geysermc/geyser/api/bedrock/camera/FreeCameraSet.java
+  crates/geyserite-api/src/bedrock/camera/set.rs: org/geysermc/geyser/api/bedrock/camera/PerspectiveCameraSet.java
+  crates/geyserite-api/src/bedrock/camera/set.rs: org/geysermc/geyser/impl/camera/GeyserCameraSet.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/api/bedrock/camera/CameraAnimation.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/api/bedrock/camera/CameraProgressKeyFrame.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/api/bedrock/camera/CameraRotationKeyFrame.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/api/bedrock/camera/CameraSplineType.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/impl/camera/GeyserCameraProgressKeyFrame.java
+  crates/geyserite-api/src/bedrock/camera/animation.rs: org/geysermc/geyser/impl/camera/GeyserCameraRotationKeyFrame.java
+  crates/geyserite-api/src/bedrock/camera.rs: org/geysermc/geyser/impl/camera/CameraValidation.java
+  crates/geyserite-api/src/geyser_api.rs: org/geysermc/api/GeyserApiBase.java
+  crates/geyserite-api/src/geyser_api.rs: org/geysermc/api/Geyser.java
+  crates/geyserite-api/src/connection.rs: org/geysermc/api/connection/Connection.java
+  crates/geyserite-api/src/event/bedrock/session_define_network_channels_event.rs: org/geysermc/geyser/api/event/bedrock/SessionDefineNetworkChannelsEvent.java
+  crates/geyserite-api/src/event/bedrock/session_define_network_channels_event.rs: org/geysermc/geyser/network/NetworkDefinitionBuilder.java
+  crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs: org/geysermc/geyser/api/event/bedrock/SessionDefineCameraPresetsEvent.java
+  crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs: org/geysermc/geyser/api/bedrock/camera/CameraAnimationRegisterException.java
+  crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs: org/geysermc/geyser/api/bedrock/camera/preset/CameraPresetRegisterException.java
+  crates/geyserite-api/src/event/bedrock/session_define_camera_presets_event.rs: org/geysermc/geyser/event/type/SessionDefineCameraPresetsEventImpl.java
+  crates/bedrock-protocol-rs/tests/limits.rs: org/cloudburstmc/protocol/bedrock/test/ServerboundStringLimitsTest.java
+  crates/bedrock-protocol-rs/tests/limits.rs: org/cloudburstmc/protocol/bedrock/test/CraftResultsLimitTest.java
+  crates/bedrock-protocol-rs/tests/limits.rs: org/cloudburstmc/protocol/bedrock/test/EncodingSettingsTest.java
+  crates/bedrock-protocol-rs/tests/cloudburst.rs: org/cloudburstmc/protocol/bedrock/test/EventSerializationTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/stun.rs: org/cloudburstmc/netty/util/nethernet/StunObserver.java
+  crates/bedrock-protocol-rs/src/network/nethernet/stun.rs: org/cloudburstmc/netty/channel/nethernet/signaling/DiscoveredEndpoints.java
+  crates/bedrock-protocol-rs/src/network/nethernet/stun.rs: org/cloudburstmc/netty/channel/nethernet/signaling/DiscoveredEndpointsTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/OptionalProxyProtocol.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/ConnectionLimiter.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/util/http/HttpLoggingHandler.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/HttpSignalingRequestTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/ForwardedForTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/ProxyProtocolTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/channel/nethernet/signaling/SharedPortSignalingTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/signaling.rs: org/cloudburstmc/netty/util/http/HttpLoggingHandlerTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/address.rs: org/cloudburstmc/netty/channel/nethernet/AddressSource.java
+  crates/bedrock-protocol-rs/src/network/nethernet/address.rs: org/cloudburstmc/netty/channel/nethernet/SourcedAddress.java
+  crates/bedrock-protocol-rs/src/network/nethernet/address.rs: org/cloudburstmc/netty/channel/nethernet/AddressClaimsTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/address.rs: org/cloudburstmc/netty/channel/nethernet/SelectedPairTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/mux.rs: org/cloudburstmc/netty/util/nethernet/IceProxyProtocol.java
+  crates/bedrock-protocol-rs/src/network/nethernet/mux.rs: org/cloudburstmc/netty/util/nethernet/IceProxyProtocolTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/identity.rs: org/cloudburstmc/netty/util/nethernet/OperatorIdentity.java
+  crates/bedrock-protocol-rs/src/network/nethernet/identity.rs: org/cloudburstmc/netty/util/nethernet/IdentityUtils.java
+  crates/bedrock-protocol-rs/src/network/nethernet/identity.rs: org/cloudburstmc/netty/util/nethernet/TransportIdentityBinding.java
+  crates/bedrock-protocol-rs/src/network/nethernet/mod.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetConstants.java
+  crates/bedrock-protocol-rs/src/network/nethernet/listener.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetServerChannel.java
+  crates/bedrock-protocol-rs/src/network/nethernet/status.rs: org/cloudburstmc/netty/channel/nethernet/signaling/PongData.java
+  crates/bedrock-protocol-rs/src/network/nethernet/sdp.rs: org/cloudburstmc/netty/util/nethernet/SdpUtil.java
+  crates/bedrock-protocol-rs/src/network/nethernet/tests.rs: org/cloudburstmc/netty/channel/nethernet/RelayedJoinTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/tests.rs: org/cloudburstmc/netty/channel/nethernet/RemoteAddressTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/tests.rs: org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/framing.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetMessageAssembler.java
+  crates/bedrock-protocol-rs/src/network/nethernet/framing.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java
+  crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs: org/cloudburstmc/netty/util/nethernet/EndpointAddress.java
+  crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs: org/cloudburstmc/netty/channel/nethernet/signaling/AdvertisedAddresses.java
+  crates/bedrock-protocol-rs/src/network/nethernet/endpoint.rs: org/cloudburstmc/netty/channel/nethernet/signaling/HostPort.java
+  crates/bedrock-protocol-rs/src/network/nethernet/tls.rs: org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java
+  crates/bedrock-protocol-rs/src/network/nethernet/tls.rs: org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignalingBuilderTest.java
+  crates/bedrock-protocol-rs/src/network/nethernet/peer.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetChannel.java
+  crates/bedrock-protocol-rs/src/network/nethernet/peer.rs: org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java
+  crates/bedrock-protocol-rs/src/network/nethernet/peer.rs: org/cloudburstmc/netty/channel/nethernet/JoinFailedMessageTest.java
+  crates/bedrock-protocol-rs/src/network/ip_range_set.rs: org/cloudburstmc/netty/util/nethernet/IpRangeSet.java
+  crates/bedrock-protocol-rs/src/network/ip_range_set.rs: org/cloudburstmc/netty/util/nethernet/IpRangeSetTest.java
+  crates/bedrock-protocol-rs/src/network/connection.rs: org/geysermc/geyser/network/bedrock/nethernet/codec/NetherNetFrameCodec.java
+  crates/bedrock-protocol-rs/src/network/connection.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetPeer.java
+  crates/bedrock-protocol-rs/src/network/connection.rs: org/cloudburstmc/netty/channel/TransportChannel.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/exchange.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/operator.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/NativeDiagnosticHostGate.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticHostPolicy.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticAdmissionCodec.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticExchange.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticChannels.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticSdp.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/admission/NativeDiagnosticHostTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/admission/NativeDiagnosticConfigurationTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/NativeAssistedDiagnosticTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/diagnostics.rs: org/cloudburstmc/netty/signaling/diagnostic/DiagnosticCodecTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host.rs: org/cloudburstmc/netty/signaling/admission/NativeAdmissionServerChannel.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host.rs: org/cloudburstmc/netty/signaling/admission/AdmissionGate.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host.rs: org/cloudburstmc/netty/signaling/admission/NativeAdmissionIntegrationTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host.rs: org/cloudburstmc/netty/signaling/admission/AdmissionGateTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host.rs: org/cloudburstmc/netty/signaling/admission/IdentityBindingTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/control.rs: org/cloudburstmc/netty/signaling/control/AssistedJoin.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/control.rs: org/cloudburstmc/netty/signaling/control/ControlJson.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs: org/cloudburstmc/netty/signaling/ProviderTransport.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs: org/cloudburstmc/netty/signaling/admission/NativeCandidateSnapshot.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/profile.rs: org/cloudburstmc/netty/signaling/admission/NativeCandidateSnapshotTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs: org/cloudburstmc/netty/signaling/admission/NativeProviderTransport.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs: org/cloudburstmc/netty/signaling/provider/NativeProviderHostFactory.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/announcer.rs: org/cloudburstmc/netty/signaling/admission/NativeMaintainedCandidateTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/client.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/fake_provider.rs: org/cloudburstmc/netty/signaling/IndependentProviderStub.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs: org/cloudburstmc/netty/signaling/provider/ProviderHostIdentity.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs: org/cloudburstmc/netty/signaling/admission/NativeHostIdentity.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/host_identity.rs: org/cloudburstmc/netty/signaling/provider/ProviderHostIdentityTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/log.rs: org/cloudburstmc/netty/signaling/ProviderLog.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/log.rs: org/cloudburstmc/netty/signaling/ProviderLogTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/registration.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/connectivity.rs: org/cloudburstmc/netty/signaling/ConnectivityLog.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/connectivity.rs: org/cloudburstmc/netty/signaling/ConnectivityLogTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/state_store.rs: org/cloudburstmc/netty/signaling/ProviderStateStore.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/state_store.rs: org/cloudburstmc/netty/signaling/ProviderStateStoreTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs: org/cloudburstmc/netty/signaling/admission/NativeAdmissionServerChannel.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs: org/cloudburstmc/netty/signaling/admission/NativeAssistedAdmissionTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs: org/cloudburstmc/netty/signaling/admission/NativeAssistedMuxTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/assisted.rs: org/cloudburstmc/netty/signaling/admission/NativeAssistedTurnAddressTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs: org/cloudburstmc/netty/signaling/provider/ProviderEndpoint.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs: org/cloudburstmc/netty/signaling/provider/connectivity/EndpointSelection.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs: org/cloudburstmc/netty/signaling/provider/ProviderEndpointTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/endpoints.rs: org/cloudburstmc/netty/signaling/provider/connectivity/EndpointSelectionTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs: org/cloudburstmc/netty/signaling/ProviderWebSocket.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs: org/cloudburstmc/netty/signaling/control/JdkWebSocketTransport.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/websocket.rs: org/cloudburstmc/netty/signaling/ProviderWebSocketTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs: org/cloudburstmc/netty/signaling/provider/connectivity/MaintainedCandidatePublisher.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs: org/cloudburstmc/netty/signaling/provider/connectivity/EndpointConnectivityController.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/publisher.rs: org/cloudburstmc/netty/signaling/provider/connectivity/MaintainedCandidatePublisherTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs: org/cloudburstmc/netty/signaling/admission/StatelessAdmissionCodec.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs: org/cloudburstmc/netty/signaling/admission/StatelessAdmissionValidator.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs: org/cloudburstmc/netty/signaling/admission/StatelessAdmissionValidatorTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/admission.rs: org/cloudburstmc/netty/signaling/admission/StatelessAdmissionRejectionTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/heartbeat.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/ProviderContract.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/ProtocolExtensions.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/CheckInSchedule.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/ServerStatus.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/ProtocolExtensionsTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/contract.rs: org/cloudburstmc/netty/signaling/CheckInScheduleTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/origin.rs: org/cloudburstmc/netty/signaling/ProviderOrigin.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/origin.rs: org/cloudburstmc/netty/signaling/ProviderOriginTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs: org/cloudburstmc/netty/signaling/ProviderClientTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs: org/cloudburstmc/netty/signaling/ProviderJourneysTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs: org/cloudburstmc/netty/signaling/ProviderWebSocketTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/tests.rs: org/cloudburstmc/netty/signaling/ProviderDiagnosticsTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/helper.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs: org/cloudburstmc/netty/signaling/provider/ProviderRuntimeConfiguration.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/settings.rs: org/cloudburstmc/netty/signaling/provider/ProviderRuntimeConfigurationTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/outcomes.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/failure.rs: org/cloudburstmc/netty/signaling/ProviderClient.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/failure.rs: org/cloudburstmc/netty/signaling/ProviderClientTest.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/crypto.rs: org/cloudburstmc/netty/signaling/ProviderCrypto.java
+  crates/bedrock-protocol-rs/src/network/external_signaling/crypto.rs: org/cloudburstmc/netty/signaling/ProviderCryptoTest.java
+  crates/bedrock-protocol-rs/src/packet/serverbound_cursor_item_drag.rs: org/cloudburstmc/protocol/bedrock/packet/ServerboundCursorItemDragPacket.java
+  crates/bedrock-protocol-rs/src/packet/set_passenger_of_block.rs: org/cloudburstmc/protocol/bedrock/packet/SetPassengerOfBlockPacket.java
+  crates/bedrock-protocol-rs/src/packet/stonecutter_set_recipe.rs: org/cloudburstmc/protocol/bedrock/packet/ServerboundStonecutterSetRecipePacket.java
+  crates/bedrock-protocol-rs/src/packet/stonecutter_set_recipe.rs: org/cloudburstmc/protocol/bedrock/packet/ClientboundStonecutterSetRecipePacket.java
+  crates/bedrock-protocol-rs/src/packet/set_player_furnace_options.rs: org/cloudburstmc/protocol/bedrock/packet/SetPlayerFurnaceOptionsPacket.java
+  crates/bedrock-protocol-rs/src/packet/player_toggle_armor_visibility_request.rs: org/cloudburstmc/protocol/bedrock/packet/PlayerToggleArmorVisibilityRequestPacket.java
+  crates/bedrock-protocol-rs/src/packet/matchmaking.rs: org/cloudburstmc/protocol/bedrock/packet/ClientboundMatchmakingStatePacket.java
+  crates/bedrock-protocol-rs/src/packet/matchmaking.rs: org/cloudburstmc/protocol/bedrock/packet/ServerboundMatchmakingCancelPacket.java
+  crates/bedrock-protocol-rs/src/packet/record_started.rs: org/cloudburstmc/protocol/bedrock/packet/RecordStartedPacket.java
+  crates/bedrock-protocol-rs/src/packet/audio_content.rs: org/cloudburstmc/protocol/bedrock/packet/ClientboundPlayAudioContentPacket.java
+  crates/bedrock-protocol-rs/src/packet/audio_content.rs: org/cloudburstmc/protocol/bedrock/packet/ServerboundRegisterAudioContentPacket.java
+  crates/bedrock-protocol-rs/src/packet/audio_content.rs: org/cloudburstmc/protocol/bedrock/packet/ServerboundRequestOnlineMusicPlaybackPacket.java
+  crates/bedrock-protocol-rs/src/packet/audio_content.rs: org/cloudburstmc/protocol/bedrock/packet/ClientboundOnlineMusicPlaybackResponsePacket.java
+  crates/bedrock-protocol-rs/src/packet/audio_content.rs: org/cloudburstmc/protocol/bedrock/packet/ClientboundMusicPlaybackFailurePacket.java
+  crates/bedrock-protocol-rs/src/packet/login.rs: org/cloudburstmc/protocol/bedrock/codec/LoginLimits.java
+  crates/bedrock-protocol-rs/src/packet/virtual_container.rs: org/cloudburstmc/protocol/bedrock/packet/VirtualContainerOpenPacket.java
+  crates/bedrock-protocol-rs/src/packet/virtual_container.rs: org/cloudburstmc/protocol/bedrock/packet/VirtualContainerClosePacket.java
+  crates/bedrock-protocol-rs/src/packet/chat.rs: org/cloudburstmc/protocol/bedrock/packet/ChatPacket.java
+  crates/geyserite-core/src/skin/uploader/conversion.rs: org/geysermc/geyser/skin/uploader/SkinConversionUploader.java
+  crates/geyserite-core/src/skin/uploader/legacy.rs: org/geysermc/geyser/skin/uploader/LegacySkinUploader.java
+  crates/geyserite-core/src/skin/uploader/mod.rs: org/geysermc/geyser/skin/uploader/SkinUploader.java
+  crates/geyserite-core/src/skin/uploader/data.rs: org/geysermc/geyser/skin/uploader/SkinUploadData.java
+  crates/geyserite-core/src/skin/uploader/watcher.rs: org/geysermc/geyser/skin/uploader/SkinConversionWatcher.java
+  crates/geyserite-core/src/skin/converted_skin.rs: org/geysermc/geyser/skin/ConvertedSkin.java
+  crates/geyserite-core/src/dump/mod.rs: org/geysermc/geyser/dump/DumpSecretsTest.java
+  crates/geyserite-core/src/util/loopback_util.rs: org/geysermc/geyser/util/LoopbackUtil.java
+  crates/geyserite-core/src/config/tests.rs: org/geysermc/geyser/configuration/ConfigMigrationsTest.java
+  crates/geyserite-core/src/config/tests.rs: org/geysermc/geyser/configuration/EnvironmentOverridesTest.java
+  crates/geyserite-core/src/config/environment.rs: org/geysermc/geyser/configuration/EnvironmentOverrides.java
+  crates/geyserite-core/src/auth/full_token.rs: org/cloudburstmc/netty/util/nethernet/IdentityUtils.java
+  crates/geyserite-core/src/entity/api_view.rs: org/geysermc/geyser/api/entity/type/player/GeyserAvatarEntity.java
+  crates/geyserite-core/src/network/external_signaling_tests.rs: org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/ProviderConfigurationTest.java
+  crates/geyserite-core/src/network/join_address.rs: org/cloudburstmc/protocol/bedrock/util/JoinAddress.java
+  crates/geyserite-core/src/network/connection_requests.rs: org/geysermc/geyser/network/ConnectionRequests.java
+  crates/geyserite-core/src/network/server.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
+  crates/geyserite-core/src/network/game_outcome_reporter.rs: org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporter.java
+  crates/geyserite-core/src/network/game_outcome_reporter.rs: org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GameOutcomeReporterTest.java
+  crates/geyserite-core/src/network/external_signaling.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java
+  crates/geyserite-core/src/network/external_signaling.rs: org/geysermc/geyser/network/bedrock/nethernet/signaling/provider/GeyserStatusCollector.java
+  crates/geyserite-core/src/network/trusted_proxies.rs: org/cloudburstmc/netty/util/nethernet/TrustedProxies.java
+  crates/geyserite-core/src/network/trusted_proxies.rs: org/cloudburstmc/netty/util/nethernet/TrustedProxiesTest.java
+  crates/geyserite-core/src/network/api/session_network.rs: org/geysermc/geyser/network/GeyserNetwork.java
+  crates/geyserite-core/src/network/api/packet_access.rs: org/geysermc/geyser/network/message/BedrockPacketMessage.java
+  crates/geyserite-core/src/network/api/packet_access.rs: org/geysermc/geyser/network/message/JavaPacketMessage.java
+  crates/geyserite-core/src/network/api/tests/dispatch.rs: org/geysermc/geyser/network/MessageDispatchTest.java
+  crates/geyserite-core/src/network/api/tests/order.rs: org/geysermc/geyser/network/MessageRegistrationOrderTest.java
+  crates/geyserite-core/src/network/api/tests/interception.rs: org/geysermc/geyser/network/PacketInterceptionTest.java
+  crates/geyserite-core/src/network/api/tests/errors.rs: org/geysermc/geyser/network/NetworkExceptionTest.java
+  crates/geyserite-core/src/network/api/geyser_network.rs: org/geysermc/geyser/network/GeyserNetwork.java
+  crates/geyserite-core/src/network/api/pipeline.rs: org/geysermc/geyser/network/GeyserNetwork.java
+  crates/geyserite-core/src/network/secret_value.rs: org/cloudburstmc/netty/util/nethernet/SecretValue.java
+  crates/geyserite-core/src/network/secret_value.rs: org/cloudburstmc/netty/util/nethernet/SecretValueTest.java
+  crates/geyserite-core/src/network/bedrock_ping_handler.rs: org/geysermc/geyser/network/BedrockPingHandler.java
+  crates/geyserite-core/src/network/nethernet_connection_stats.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStats.java
+  crates/geyserite-core/src/network/nethernet_connection_stats.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetConnectionStatsTest.java
+  crates/geyserite-core/src/network/nethernet_server.rs: org/geysermc/geyser/network/bedrock/nethernet/NetherNetServer.java
+  crates/geyserite-core/src/network/nethernet_server.rs: org/geysermc/geyser/network/bedrock/nethernet/AdditionalHeadersTest.java
+  crates/geyserite-core/src/network/raknet_server.rs: org/geysermc/geyser/network/RaknetServer.java
+  crates/geyserite-core/src/network/raknet_server.rs: org/geysermc/geyser/network/RaknetServerTest.java
+  crates/geyserite-core/src/registry/populator/conversion.rs: org/geysermc/geyser/registry/populator/conversion/Bedrock26_60.java
+  crates/geyserite-core/src/registry/populator/conversion.rs: org/geysermc/geyser/registry/populator/conversion/Bedrock26_50.java
+  crates/geyserite-core/src/registry/populator/conversion.rs: org/geysermc/geyser/registry/populator/conversion/Bedrock26_40.java
+  crates/geyserite-core/src/registry/mappings/custom_block_mapping.rs: org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java
+  crates/geyserite-core/src/registry/mappings/util/custom_block_components_mapping.rs: org/geysermc/geyser/registry/mappings/util/CustomBlockComponentsMapping.java
+  crates/geyserite-core/src/registry/mappings/custom_block_state.rs: org/geysermc/geyser/registry/mappings/util/CustomBlockStateMapping.java
+  crates/geyserite-core/src/registry/mappings/custom_block_state_builder.rs: org/geysermc/geyser/registry/mappings/util/CustomBlockStateBuilderMapping.java
+  crates/geyserite-core/src/command/defaults/nethernet.rs: org/geysermc/geyser/command/defaults/NetherNetCommand.java
+  crates/geyserite-core/src/command/defaults/nethernet.rs: org/geysermc/geyser/command/defaults/NetherNetCommandTest.java
+  crates/geyserite-core/src/session/camera/presets.rs: org/geysermc/geyser/impl/camera/CameraPresetData.java
+  crates/geyserite-core/src/session/camera/presets.rs: org/geysermc/geyser/impl/camera/CameraPresetRegistry.java
+  crates/geyserite-core/src/session/camera/tests.rs: org/geysermc/geyser/impl/camera/GeyserCameraDataTest.java
+  crates/geyserite-core/src/session/camera/view.rs: org/geysermc/geyser/impl/camera/GeyserCameraAnimation.java
 
 ================================================================================
 📊 TRANSLATOR PORTING STATUS
@@ -92,7 +386,7 @@ Code-level markers indicating incomplete implementation:
   BedrockNetworkStackLatencyTranslator → network_stack_latency
   BedrockPacketViolationWarningTranslator → packet_violation_warning
   BedrockPlayerActionTranslator → player_action
-  BedrockPlayerAuthInputTranslator → handler
+  BedrockPlayerAuthInputTranslator → player_auth_input
   BedrockPositionTrackingDBClientRequestTranslator → position_tracking_db_client_request
   BedrockRequestChunkRadiusTranslator → request_chunk_radius
   BedrockRespawnTranslator → respawn
@@ -110,7 +404,7 @@ Code-level markers indicating incomplete implementation:
   JavaAddEntityTranslator → add_entity
   JavaAnimateTranslator → animate
   JavaAwardStatsTranslator → award_stats
-  JavaBlockChangedAckTranslator → java_block_changed_ack_translator
+  JavaBlockChangedAckTranslator → block_changed_ack
   JavaBlockDestructionTranslator → block_destruction
   JavaBlockEntityDataTranslator → block_entity_data
   JavaBlockEventTranslator → block_event
@@ -144,7 +438,7 @@ Code-level markers indicating incomplete implementation:
   JavaLevelChunkWithLightTranslator → level_chunk_with_light
   JavaLevelEventTranslator → level_event
   JavaLevelParticlesTranslator → level_particles
-  JavaLoginFinishedTranslator → login_finished
+  JavaLoginFinishedTranslator → java_login_handler
   JavaLoginTranslator → login
   JavaLowDiskSpaceWarningTranslator → low_disk_space_warning
   JavaMapItemDataTranslator → map_item_data
@@ -182,8 +476,8 @@ Code-level markers indicating incomplete implementation:
   JavaSetBorderCenterTranslator → set_border_center
   JavaSetBorderLerpSizeTranslator → set_border_lerp_size
   JavaSetBorderSizeTranslator → set_border_size
-  JavaSetBorderWarningDelayTranslator → java_set_border_warning_delay_translator
-  JavaSetBorderWarningDistanceTranslator → java_set_border_warning_distance_translator
+  JavaSetBorderWarningDelayTranslator → set_border_warning_delay
+  JavaSetBorderWarningDistanceTranslator → set_border_warning_distance
   JavaSetCameraTranslator → set_camera
   JavaSetChunkCacheCenterTranslator → set_chunk_cache_center
   JavaSetChunkCacheRadiusTranslator → set_chunk_cache_radius
@@ -215,7 +509,7 @@ Code-level markers indicating incomplete implementation:
   JavaStoreCookieTranslator → store_cookie
   JavaSystemChatTranslator → system_chat
   JavaTakeItemEntityTranslator → take_item_entity
-  JavaTeleportEntityTranslator → java_teleport_entity_translator
+  JavaTeleportEntityTranslator → teleport_entity
   JavaTickingStateTranslator → ticking_state
   JavaTickingStepTranslator → ticking_step
   JavaTrackedWaypointTranslator → tracked_waypoint
@@ -232,288 +526,92 @@ Code-level markers indicating incomplete implementation:
 
 Java Geyser files and whether a Rust file references them with 'Ported from:'
 
-❌ JAVA FILES WITHOUT RUST PORT REFERENCE (204):
+❌ JAVA FILES WITHOUT RUST PORT REFERENCE (19):
 ----------------------------------------
-  📁 api/src/main/java/org/geysermc/geyser/api/entity/
-     - EntityData.java
-  📁 api/src/main/java/org/geysermc/geyser/api/event/connection/
-     - SessionDefineCustomWaypointsEvent.java
-  📁 api/src/main/java/org/geysermc/geyser/api/item/custom/v2/
-     - CustomItemDefinitionRegisterException.java
-  📁 api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/geyser/
-     - GeyserBlockPlacer.java
-     - GeyserChargeable.java
-     - GeyserItemDataComponents.java
-     - GeyserThrowableComponent.java
-  📁 api/src/main/java/org/geysermc/geyser/api/item/custom/v2/component/java/
-     - JavaAttackRange.java
-     - JavaConsumable.java
-     - JavaEquippable.java
-     - JavaFoodProperties.java
-     - JavaItemDataComponents.java
-     - JavaKineticWeapon.java
-     - JavaPiercingWeapon.java
-     - JavaRepairable.java
-     - JavaSwingAnimation.java
-     - JavaTool.java
-     - JavaUseCooldown.java
-     - JavaUseEffects.java
-  📁 api/src/main/java/org/geysermc/geyser/api/predicate/
-     - DimensionPredicate.java
-     - MatchPredicate.java
-     - MinecraftPredicate.java
-  📁 api/src/main/java/org/geysermc/geyser/api/predicate/item/
-     - ChargeTypePredicate.java
-     - CustomModelDataPredicate.java
-     - HasComponentPredicate.java
-     - ItemConditionPredicate.java
-     - ItemMatchPredicate.java
-     - ItemRangeDispatchPredicate.java
-     - RangeDispatchPredicate.java
-     - TrimMaterialPredicate.java
-  📁 api/src/main/java/org/geysermc/geyser/api/util/
-     - Unit.java
-  📁 api/src/main/java/org/geysermc/geyser/api/waypoint/
-     - CustomWaypointStyle.java
-     - CustomWaypointStyleRegisterException.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/
-     - EntityDataBehaviorRegistry.java
-     - EntityTypeDefinition.java
-     - GeyserEntityData.java
-     - GeyserEntityType.java
-     - VanillaEntities.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/factory/
-     - EntityFactory.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/spawn/
-     - EntitySpawnContext.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/
-     - AbstractWindChargeEntity.java
-     - AreaEffectCloudEntity.java
-     - ArrowEntity.java
-     - BoatEntity.java
-     - ChestBoatEntity.java
-     - CommandBlockMinecartEntity.java
-     - DisplayBaseEntity.java
-     - EnderCrystalEntity.java
-     - EnderEyeEntity.java
-     - EvokerFangsEntity.java
-     - ExpOrbEntity.java
-     - FallingBlockEntity.java
-     - FireballEntity.java
-     - FireworkEntity.java
-     - FishingHookEntity.java
-     - FurnaceMinecartEntity.java
-     - HangingEntity.java
-     - InteractionEntity.java
-     - ItemEntity.java
-     - LeashKnotEntity.java
-     - LightningEntity.java
-     - OminousItemSpawnerEntity.java
-     - SpawnerMinecartEntity.java
-     - TextDisplayEntity.java
-     - ThrowableEggEntity.java
-     - ThrowableItemEntity.java
-     - ThrownPotionEntity.java
-     - TNTEntity.java
-     - TridentEntity.java
-     - WitherSkullEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/
-     - AbstractFishEntity.java
-     - AgeableEntity.java
-     - AllayEntity.java
-     - ArmorStandEntity.java
-     - BatEntity.java
-     - CopperGolemEntity.java
-     - CreatureEntity.java
-     - DolphinEntity.java
-     - FlyingEntity.java
-     - GlowSquidEntity.java
-     - GolemEntity.java
-     - IronGolemEntity.java
-     - SnowGolemEntity.java
-     - SquidEntity.java
-     - TadpoleEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/
-     - ArmadilloEntity.java
-     - AxolotlEntity.java
-     - BeeEntity.java
-     - FoxEntity.java
-     - GoatEntity.java
-     - HappyGhastEntity.java
-     - HoglinEntity.java
-     - OcelotEntity.java
-     - PandaEntity.java
-     - PolarBearEntity.java
-     - PufferFishEntity.java
-     - RabbitEntity.java
-     - SheepEntity.java
-     - SnifferEntity.java
-     - StriderEntity.java
-     - TropicalFishEntity.java
-     - TurtleEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/farm/
-     - ChickenEntity.java
-     - PigEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/horse/
-     - AbstractHorseEntity.java
-     - CamelEntity.java
-     - CamelHuskEntity.java
-     - ChestedHorseEntity.java
-     - HorseEntity.java
-     - LlamaEntity.java
-     - SkeletonHorseEntity.java
-     - TraderLlamaEntity.java
-     - ZombieHorseEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/
-     - AbstractNautilusEntity.java
-     - NautilusEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/animal/tameable/
-     - ParrotEntity.java
-     - TameableEntity.java
-     - WolfEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/merchant/
-     - AbstractMerchantEntity.java
-     - VillagerEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/monster/
-     - AbstractSkeletonEntity.java
-     - BasePiglinEntity.java
-     - BlazeEntity.java
-     - BoggedEntity.java
-     - BreezeEntity.java
-     - CreakingEntity.java
-     - CreeperEntity.java
-     - ElderGuardianEntity.java
-     - EnderDragonEntity.java
-     - EnderDragonPartEntity.java
-     - EndermanEntity.java
-     - GhastEntity.java
-     - GiantEntity.java
-     - GuardianEntity.java
-     - MonsterEntity.java
-     - PhantomEntity.java
-     - PiglinEntity.java
-     - ShulkerEntity.java
-     - SkeletonEntity.java
-     - SpiderEntity.java
-     - VexEntity.java
-     - WardenEntity.java
-     - WitherEntity.java
-     - ZoglinEntity.java
-     - ZombieEntity.java
-     - ZombieVillagerEntity.java
-     - ZombifiedPiglinEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/monster/cubemob/
-     - AbstractCubeEntity.java
-     - MagmaCubeEntity.java
-     - SlimeEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/living/monster/raid/
-     - PillagerEntity.java
-     - RaidParticipantEntity.java
-     - RavagerEntity.java
-     - SpellcasterIllagerEntity.java
-     - VindicatorEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/entity/type/player/
-     - AvatarEntity.java
-     - MannequinEntity.java
-     - PlayerEntity.java
-  📁 core/src/main/java/org/geysermc/geyser/event/type/
-     - GeyserDefineCustomItemsEventImpl.java
+  📁 core/src/main/java/org/geysermc/geyser/configuration/
+     - GeyserPluginConfig.java
   📁 core/src/main/java/org/geysermc/geyser/impl/
      - GeyserCoreProvided.java
-     - GeyserDimensionPredicate.java
-  📁 core/src/main/java/org/geysermc/geyser/impl/entity/
-     - HitboxImpl.java
-  📁 core/src/main/java/org/geysermc/geyser/inventory/recipe/
-     - TrimRecipes.java
-  📁 core/src/main/java/org/geysermc/geyser/item/components/resolvable/
-     - ResolvableComponentGetter.java
-     - ResolvableRepairable.java
-     - ResolvableToolProperties.java
-  📁 core/src/main/java/org/geysermc/geyser/item/custom/
-     - ComponentConverters.java
-  📁 core/src/main/java/org/geysermc/geyser/item/custom/impl/
-     - GeyserBlockPlacerImpl.java
-     - GeyserChargeableImpl.java
-     - GeyserThrowableComponentImpl.java
-     - ItemDataComponentImpl.java
-     - JavaAttackRangeImpl.java
-     - JavaConsumableImpl.java
-     - JavaEquippableImpl.java
-     - JavaFoodPropertiesImpl.java
-     - JavaKineticWeaponImpl.java
-     - JavaPiercingWeaponImpl.java
-     - JavaRepairableImpl.java
-     - JavaSwingAnimationImpl.java
-     - JavaToolImpl.java
-     - JavaUseCooldownImpl.java
-     - JavaUseEffectsImpl.java
-  📁 core/src/main/java/org/geysermc/geyser/item/custom/impl/predicates/
-     - GeyserChargedProjectile.java
-     - GeyserChargeTypePredicate.java
-     - GeyserCustomModelDataPredicate.java
-     - GeyserHasComponentPredicate.java
-     - GeyserRangeDispatchPredicate.java
-     - GeyserTrimMaterialPredicate.java
-  📁 core/src/main/java/org/geysermc/geyser/item/exception/
-     - InvalidItemComponentsException.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/holder/
+     - InventoryHolder.java
+  📁 core/src/main/java/org/geysermc/geyser/inventory/item/
+     - StoredItemMappings.java
+  📁 core/src/main/java/org/geysermc/geyser/item/type/
+     - BoatItem.java
   📁 core/src/main/java/org/geysermc/geyser/network/
-     - CodecProcessor.java
+     - GeyserBedrockPeer.java
+  📁 core/src/main/java/org/geysermc/geyser/network/netty/
+     - LocalSession.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/
+     - ListRegistry.java
   📁 core/src/main/java/org/geysermc/geyser/registry/loader/
-     - BlockShapeRegistryLoader.java
-     - CollisionRegistryLoader.java
-     - WaypointStyleLoader.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/predicate/
-     - ItemConditionProperty.java
-     - ItemMatchProperty.java
-     - ItemRangeDispatchProperty.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/util/
-     - MappingsUtil.java
-     - NodeReader.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/versions/skull/
-     - SkullMappingsReader_v1.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/mappings/versions/waypoint/
-     - WaypointStyleMappingsReader_v1.java
-  📁 core/src/main/java/org/geysermc/geyser/registry/populator/custom/
-     - CustomItemContext.java
-  📁 core/src/main/java/org/geysermc/geyser/session/cache/waypoint/
-     - GeyserWaypoint.java
-     - VanillaWaypoint.java
+     - ProviderRegistryLoader.java
+     - RegistryLoader.java
+     - RegistryLoaders.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/populator/
+     - PacketRegistryPopulator.java
+  📁 core/src/main/java/org/geysermc/geyser/registry/provider/
+     - ProviderSupplier.java
+  📁 core/src/main/java/org/geysermc/geyser/text/
+     - DummyLegacyHoverEventSerializer.java
+  📁 core/src/main/java/org/geysermc/geyser/translator/level/block/entity/
+     - BlockEntity.java
   📁 core/src/main/java/org/geysermc/geyser/util/
+     - AnnotationUtils.java
+     - EnvironmentUtils.java
      - InternalPlatformType.java
+     - TypeAdapter.java
 
-✅ JAVA FILES WITH RUST PORT REFERENCE (559):
+✅ JAVA FILES WITH RUST PORT REFERENCE (744):
 ----------------------------------------
-  AbstractArrowEntity.java → crates/geyserite-core/src/translator/protocol/java/add_entity.rs
+  AbstractArrowEntity.java → crates/geyserite-core/src/entity/class/projectile/arrow.rs
+  AbstractCubeEntity.java → crates/geyserite-core/src/entity/class/living/monster/cube/abstract_cube.rs
+  AbstractFishEntity.java → crates/geyserite-core/src/entity/class/living/fish.rs
   AbstractGeyserboundPacketHandler.java → crates/geyserite-core/src/erosion/handler.rs
-  AdvancedTooltipsCommand.java → crates/geyserite-core/src/command/defaults/advanced_tooltips.rs
+  AbstractHorseEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/abstract_horse.rs
+  AbstractMerchantEntity.java → crates/geyserite-core/src/entity/class/living/merchant/abstract_merchant.rs
+  AbstractNautilusEntity.java → crates/geyserite-core/src/entity/class/living/animal/nautilus.rs
+  AbstractSkeletonEntity.java → crates/geyserite-core/src/entity/class/living/monster/skeleton.rs
+  AbstractWindChargeEntity.java → crates/geyserite-core/src/entity/class/projectile/throwable_item.rs
+  AdvancedTooltipsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
   AdvancementsCache.java → crates/geyserite-core/src/session/cache/advancements.rs
-  AdvancementsCommand.java → crates/geyserite-core/src/command/defaults/advancements.rs
-  AnimalEntity.java → crates/geyserite-core/src/entity/interaction.rs
-  AnnotationUtils.java → crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
-  ArmorItem.java → crates/geyserite-core/src/item/types.rs
-  ArrowItem.java → crates/geyserite-core/src/item/types.rs
+  AdvancementsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  AgeableEntity.java → crates/geyserite-core/src/entity/class/living/ageable.rs
+  AllayEntity.java → crates/geyserite-core/src/entity/class/living/allay.rs
+  AnimalEntity.java → crates/geyserite-core/src/entity/class/living/animal/animal_entity.rs
+  AreaEffectCloudEntity.java → crates/geyserite-core/src/entity/class/decoration/area_effect_cloud.rs
+  ArmadilloEntity.java → crates/geyserite-core/src/entity/class/living/animal/armadillo.rs
+  ArmorItem.java → crates/geyserite-core/src/item/type/armor_item.rs
+  ArmorStandEntity.java → crates/geyserite-core/src/entity/class/living/armor_stand.rs
+  ArrowEntity.java → crates/geyserite-core/src/entity/class/projectile/arrow.rs
+  ArrowItem.java → crates/geyserite-core/src/translator/item/java_item.rs
   AssetUtils.java → crates/geyserite-core/src/util/asset_utils.rs
   AsteriskSerializer.java → crates/geyserite-core/src/text/asterisk.rs
   AttributeUtils.java → crates/geyserite-core/src/util/attribute.rs
-  AuthData.java → crates/geyserite-core/src/session/auth/auth_data.rs
-  AuthType.java → crates/geyserite-core/src/network/remote_server.rs
+  AuthData.java → crates/geyserite-core/src/auth/chain.rs
+  AuthType.java → crates/geyserite-api/src/network.rs
+  AvatarEntity.java → crates/geyserite-core/src/entity/session_player.rs
   Axis.java → crates/geyserite-core/src/level/physics/axis.rs
-  AxolotlBucketItem.java → crates/geyserite-core/src/item/types.rs
-  BannerBlock.java → crates/geyserite-core/src/level/block/type/banner_block.rs
+  AxolotlBucketItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  AxolotlEntity.java → crates/geyserite-core/src/entity/class/living/animal/axolotl.rs
+  BannerBlock.java → crates/geyserite-core/src/level/block/java_block.rs
   BannerItem.java → crates/geyserite-core/src/inventory/banner.rs
   BannerPattern.java → crates/geyserite-core/src/inventory/banner.rs
-  BasicEnumProperty.java → crates/geyserite-core/src/level/block/property/basic_enum.rs
-  BatchPropertyUpdater.java → crates/geyserite-core/src/entity/properties/batch.rs
-  BedBlock.java → crates/geyserite-core/src/level/block/type/bed_block.rs
-  BedrockChunkWantsBlockEntityTag.java → crates/geyserite-core/src/level/block/cauldron_block.rs
-  BedrockClientData.java → crates/geyserite-core/src/session/auth/bedrock_client_data.rs
+  BasePiglinEntity.java → crates/geyserite-core/src/entity/class/living/monster/piglin.rs
+  BasicEnumProperty.java → crates/geyserite-core/src/level/block/java_block.rs
+  BatchPropertyUpdater.java → crates/geyserite-api/src/entity/property.rs
+  BatEntity.java → crates/geyserite-core/src/entity/class/living/bat.rs
+  BedBlock.java → crates/geyserite-core/src/translator/level/block/entity/bedrock_only.rs
+  BedrockChunkWantsBlockEntityTag.java → crates/geyserite-core/src/translator/level/block/entity/bedrock_only.rs
+  BedrockClientData.java → crates/geyserite-core/src/auth/client_data.rs
   BedrockContainerSlot.java → crates/geyserite-core/src/inventory/slot.rs
   BedrockDimension.java → crates/geyserite-core/src/level/bedrock_dimension.rs
   BedrockEnchantment.java → crates/geyserite-core/src/inventory/enchantment.rs
   BedrockEntityDefinition.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   BedrockInventoryTransactionTranslator.java → crates/geyserite-core/src/translator/protocol/bedrock/inventory_transaction.rs
-  BedrockItemBuilder.java → crates/geyserite-core/src/item/builder.rs
-  BedrockListener.java → crates/geyserite-core/src/network/bedrock_listener.rs
+  BedrockItemBuilder.java → crates/geyserite-core/src/translator/item/item_details.rs
+  BedrockListener.java → crates/geyserite-api/src/network.rs
+  BeeEntity.java → crates/geyserite-core/src/entity/class/living/animal/bee.rs
   BelownameDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/belowname_display_score.rs
   BelownameDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/belowname_display_slot.rs
   BiomeIdentifierRegistryLoader.java → crates/geyserite-core/src/registry/biome.rs
@@ -521,84 +619,101 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   BitArray.java → crates/geyserite-core/src/level/chunk/bitarray/mod.rs
   BitArrayVersion.java → crates/geyserite-core/src/level/chunk/bitarray/version.rs
   BlastFurnaceInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
-  Block.java → crates/geyserite-core/src/level/block/types.rs
+  BlazeEntity.java → crates/geyserite-core/src/entity/class/living/monster/blaze.rs
+  Block.java → crates/geyserite-core/src/level/block/java_block.rs
   BlockBreakHandler.java → crates/geyserite-core/src/session/cache/block_break.rs
   BlockCollision.java → crates/geyserite-core/src/translator/collision/block_collision.rs
-  BlockEntity.java → crates/geyserite-core/src/translator/level/block/entity/annotation.rs
   BlockEntityRegistryLoader.java → crates/geyserite-core/src/translator/level/block/entity/mod.rs
   BlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/mod.rs
-  BlockEntityUtils.java → crates/geyserite-core/src/util/block_entity_utils.rs
+  BlockEntityUtils.java → crates/geyserite-core/src/translator/level/block/entity/mod.rs
   BlockInventoryHolder.java → crates/geyserite-core/src/inventory/holder/block.rs
-  BlockItem.java → crates/geyserite-core/src/item/types.rs
-  BlockMappings.java → crates/geyserite-core/src/registry/type/block_mappings.rs
+  BlockItem.java → crates/geyserite-core/src/level/block/java_block.rs
+  BlockMappings.java → crates/geyserite-core/src/registry/types.rs
   BlockMappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/block/block_mappings_reader_v1.rs
   BlockRegistries.java → crates/geyserite-core/src/registry/block.rs
   BlockRegistryPopulator.java → crates/geyserite-core/src/registry/populator/block.rs
   Blocks.java → crates/geyserite-core/src/level/block/blocks.rs
-  BlockState.java → crates/geyserite-core/src/level/block/types.rs
+  BlockShapeRegistryLoader.java → crates/geyserite-core/src/registry/populator/block.rs
+  BlockState.java → crates/geyserite-core/src/level/block/java_block.rs
   BlockStateValues.java → crates/geyserite-core/src/level/block/block_state_values.rs
   BlockStorage.java → crates/geyserite-core/src/level/chunk/block_storage.rs
   BlockTag.java → crates/geyserite-core/src/session/cache/tags/block_tag.rs
   BlockUtils.java → crates/geyserite-core/src/util/block_utils.rs
-  BoatItem.java → crates/geyserite-core/src/item/types.rs
+  BoatEntity.java → crates/geyserite-core/src/entity/class/vehicle/boat.rs
   BoatVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs
+  BoggedEntity.java → crates/geyserite-core/src/entity/class/living/monster/skeleton.rs
   BookEditCache.java → crates/geyserite-core/src/session/cache/book_edit.rs
-  BooleanProperty.java → crates/geyserite-core/src/entity/properties/boolean_property.rs
+  BooleanProperty.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   BoostableVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/boostable_vehicle_component.rs
-  BootstrapDumpInfo.java → crates/geyserite-core/src/dump/bootstrap.rs
+  BootstrapDumpInfo.java → crates/geyserite-core/src/dump/mod.rs
   BoundingBox.java → crates/geyserite-core/src/level/physics/bounding_box.rs
   BoxComponent.java → crates/geyserite-core/src/block/custom/component.rs
+  BreezeEntity.java → crates/geyserite-core/src/entity/class/living/monster/breeze.rs
   BuiltInDialog.java → crates/geyserite-core/src/session/dialog/built_in.rs
   BuiltInMappings.java → crates/geyserite-core/src/registry/mappings/built_in_mappings.rs
-  BundleCache.java → crates/geyserite-core/src/session/cache/bundle_cache.rs
+  BundleCache.java → crates/geyserite-core/src/session/inventory.rs
   BundleInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/bundle.rs
-  ButtonBlock.java → crates/geyserite-core/src/level/block/type/button_block.rs
+  ButtonBlock.java → crates/geyserite-core/src/level/block/java_block.rs
+  CamelEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/camel.rs
+  CamelHuskEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/camel.rs
   CamelVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/camel_vehicle_component.rs
-  CameraData.java → crates/geyserite-core/src/camera/api.rs
-  CameraDefinitions.java → crates/geyserite-core/src/camera/definitions.rs
-  CameraEaseType.java → crates/geyserite-core/src/camera/ease_type.rs
-  CameraFade.java → crates/geyserite-core/src/camera/api.rs
-  CameraPerspective.java → crates/geyserite-core/src/camera/api.rs
-  CameraPosition.java → crates/geyserite-core/src/camera/api.rs
-  CameraShake.java → crates/geyserite-core/src/camera/api.rs
-  Cape.java → crates/geyserite-core/src/skin/cape.rs
-  CartographyContainer.java → crates/geyserite-core/src/inventory/cartography_container.rs
-  CatEntity.java → crates/geyserite-core/src/entity/variant.rs
-  CauldronBlock.java → crates/geyserite-core/src/level/block/cauldron_block.rs
+  CameraData.java → crates/geyserite-api/src/bedrock/camera.rs
+  CameraDefinitions.java → crates/geyserite-core/src/session/camera/presets.rs
+  CameraEaseType.java → crates/geyserite-api/src/bedrock/camera.rs
+  CameraFade.java → crates/geyserite-api/src/bedrock/camera.rs
+  CameraPerspective.java → crates/geyserite-api/src/bedrock/camera.rs
+  CameraPosition.java → crates/geyserite-api/src/bedrock/camera.rs
+  CameraShake.java → crates/geyserite-api/src/bedrock/camera.rs
+  Cape.java → crates/geyserite-core/src/skin/types.rs
+  CartographyContainer.java → crates/geyserite-core/src/inventory/inventory.rs
+  CatEntity.java → crates/geyserite-core/src/entity/class/living/animal/tameable/cat.rs
+  CauldronBlock.java → crates/geyserite-core/src/translator/level/block/entity/bedrock_only.rs
   ChaosCubedConverter.java → crates/geyserite-core/src/registry/populator/block.rs
   ChargedProjectile.java → crates/geyserite-api/src/predicate/context/item.rs
+  ChargeTypePredicate.java → crates/geyserite-api/src/predicate/item.rs
   ChatColor.java → crates/geyserite-core/src/text/chat_color.rs
-  ChatDecoration.java → crates/geyserite-core/src/text/chat_decoration.rs
-  ChestBlock.java → crates/geyserite-core/src/level/block/chest_block.rs
-  ChestType.java → crates/geyserite-core/src/level/block/property/chest_type.rs
+  ChatDecoration.java → crates/geyserite-core/src/session/cache/registry_cache.rs
+  ChestBlock.java → crates/geyserite-core/src/level/block/java_block.rs
+  ChestBoatEntity.java → crates/geyserite-core/src/entity/class/vehicle/boat.rs
+  ChestedHorseEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/chested_horse.rs
+  ChestType.java → crates/geyserite-core/src/level/block/java_block.rs
+  ChickenEntity.java → crates/geyserite-core/src/entity/class/living/animal/chicken.rs
   ChunkCache.java → crates/geyserite-core/src/session/cache/chunk_cache.rs
-  ChunkUtils.java → crates/geyserite-core/src/util/chunk.rs
-  CIDRMatcher.java → crates/geyserite-core/src/util/cidr.rs
-  Click.java → crates/geyserite-core/src/inventory/click/click_plan.rs
-  ClickPlan.java → crates/geyserite-core/src/inventory/click/click_plan.rs
+  ChunkUtils.java → crates/geyserite-core/src/level/block/update.rs
+  CIDRMatcher.java → crates/bedrock-protocol-rs/src/network/ip_range_set.rs
+  Click.java → crates/geyserite-core/src/inventory/click/click.rs
+  ClickPlan.java → crates/geyserite-core/src/session/inventory.rs
   ClientVehicle.java → crates/geyserite-core/src/entity/vehicle/client_vehicle.rs
+  CodecProcessor.java → crates/geyserite-core/src/network/codec_processor.rs
   CodeOfConductManager.java → crates/geyserite-core/src/util/code_of_conduct.rs
   CollisionManager.java → crates/geyserite-core/src/level/physics/collision_manager.rs
+  CollisionRegistryLoader.java → crates/geyserite-core/src/registry/populator/block.rs
   CollisionRemapper.java → crates/geyserite-core/src/translator/collision/block_collision.rs
   ColorUtils.java → crates/geyserite-core/src/util/color_utils.rs
-  Command.java → crates/geyserite-core/src/command/api.rs
-  CommandExecutor.java → crates/geyserite-core/src/command/api.rs
+  Command.java → crates/geyserite-api/src/command.rs
+  CommandBlockMinecartEntity.java → crates/geyserite-core/src/entity/class/vehicle/default_block_minecart.rs
+  CommandExecutor.java → crates/geyserite-api/src/command.rs
   CommandRegistry.java → crates/geyserite-core/src/command/registry.rs
-  CommandSource.java → crates/geyserite-core/src/command/api.rs
-  CompassItem.java → crates/geyserite-core/src/item/type/compass_item.rs
+  CommandSource.java → crates/geyserite-api/src/command.rs
+  CompassItem.java → crates/geyserite-core/src/translator/item/item_details.rs
   ComponentCache.java → crates/geyserite-core/src/session/cache/component_cache.rs
-  ConfigLoader.java → crates/geyserite-core/src/configuration/config_loader.rs
-  ConnectionEvent.java → crates/geyserite-core/src/event/connection.rs
-  ConnectionRequestEvent.java → crates/geyserite-core/src/event/connection.rs
+  ComponentConverters.java → crates/geyserite-core/src/item/component_converters.rs
+  ConfigLoader.java → crates/geyserite-core/src/config/loader.rs
+  ConnectionEvent.java → crates/geyserite-api/src/event/connection/connection_event.rs
+  ConnectionRequestEvent.java → crates/geyserite-api/src/event/connection/connection_request_event.rs
   ConnectionTestCommand.java → crates/geyserite-core/src/command/defaults/connection_test.rs
   Constants.java → crates/geyserite-core/src/constants.rs
-  Container.java → crates/geyserite-core/src/inventory/container.rs
+  Container.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
   CooldownUtils.java → crates/geyserite-core/src/config/mod.rs
-  CowEntity.java → crates/geyserite-core/src/entity/interaction.rs
+  CopperGolemEntity.java → crates/geyserite-core/src/entity/class/living/copper_golem.rs
+  CowEntity.java → crates/geyserite-core/src/entity/class/living/animal/cow.rs
   CpuUtils.java → crates/geyserite-core/src/util/cpu_utils.rs
   CraftingInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/crafting.rs
+  CreakingEntity.java → crates/geyserite-core/src/entity/class/living/monster/creaking.rs
   CreativeCategory.java → crates/geyserite-core/src/util/creative_category.rs
-  CrossbowItem.java → crates/geyserite-core/src/item/type/crossbow_item.rs
+  CreatureEntity.java → crates/geyserite-core/src/entity/class/mod.rs
+  CreeperEntity.java → crates/geyserite-core/src/entity/class/living/monster/creeper.rs
+  CrossbowItem.java → crates/geyserite-core/src/translator/item/item_details.rs
   CustomBedrockEntityDefinition.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   CustomBlockComponents.java → crates/geyserite-core/src/block/custom/data.rs
   CustomBlockData.java → crates/geyserite-core/src/block/custom/data.rs
@@ -609,96 +724,127 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   CustomBlockState.java → crates/geyserite-core/src/block/custom/data.rs
   CustomEntityDefinition.java → crates/geyserite-api/src/entity/custom.rs
   CustomItemBedrockOptions.java → crates/geyserite-api/src/item/custom/v2/mod.rs
-  CustomItemData.java → crates/geyserite-core/src/item/custom/mod.rs
+  CustomItemContext.java → crates/geyserite-core/src/registry/populator/custom_item_context.rs
+  CustomItemData.java → crates/geyserite-api/src/item/custom/custom_item_data.rs
   CustomItemDefinition.java → crates/geyserite-api/src/item/custom/v2/mod.rs
-  CustomItemOptions.java → crates/geyserite-core/src/item/custom/mod.rs
+  CustomItemDefinitionRegisterException.java → crates/geyserite-core/src/registry/populator/custom_item.rs
+  CustomItemOptions.java → crates/geyserite-api/src/item/custom/custom_item_options.rs
   CustomItemRegistryPopulator.java → crates/geyserite-core/src/registry/populator/custom_item.rs
   CustomItemTranslator.java → crates/geyserite-core/src/translator/item/custom_item_translator.rs
-  CustomOptionsCommand.java → crates/geyserite-core/src/command/defaults/options.rs
-  CustomRenderOffsets.java → crates/geyserite-core/src/item/custom/render_offsets.rs
+  CustomModelDataPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  CustomOptionsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  CustomRenderOffsets.java → crates/geyserite-api/src/item/custom/custom_render_offsets.rs
   CustomSkull.java → crates/geyserite-core/src/registry/custom_types/custom_skull.rs
   CustomSkullRegistryPopulator.java → crates/geyserite-core/src/registry/populator/custom_skull.rs
+  CustomWaypointStyle.java → crates/geyserite-api/src/waypoint/custom_waypoint_style.rs
+  CustomWaypointStyleRegisterException.java → crates/geyserite-api/src/event/connection/session_define_custom_waypoints_event.rs
   DataComponentHashers.java → crates/geyserite-core/src/item/hashing/data_component_hashers.rs
   DataComponentRegistryPopulator.java → crates/geyserite-core/src/registry/populator/data_component_registry_populator.rs
-  DecoratedPotItem.java → crates/geyserite-core/src/item/type/decorated_pot_item.rs
+  DecoratedPotItem.java → crates/geyserite-core/src/translator/item/item_details.rs
   Dialog.java → crates/geyserite-core/src/session/dialog/dialog.rs
   DialogAction.java → crates/geyserite-core/src/session/dialog/action.rs
   DialogHolder.java → crates/geyserite-core/src/session/dialog/holder.rs
   DialogInput.java → crates/geyserite-core/src/session/dialog/input.rs
   DialogManager.java → crates/geyserite-core/src/session/dialog/manager.rs
   DialogTag.java → crates/geyserite-core/src/session/cache/tags/dialog.rs
-  DimensionUtils.java → crates/geyserite-core/src/level/java_dimension.rs
+  DimensionPredicate.java → crates/geyserite-api/src/predicate/mod.rs
+  DimensionUtils.java → crates/geyserite-core/src/util/dimension.rs
   Direction.java → crates/geyserite-core/src/level/physics/direction.rs
+  DisplayBaseEntity.java → crates/geyserite-core/src/entity/class/decoration/display.rs
   DisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/display_slot.rs
-  DoorBlock.java → crates/geyserite-core/src/level/block/door_block.rs
+  DolphinEntity.java → crates/geyserite-core/src/entity/class/living/dolphin.rs
+  DoorBlock.java → crates/geyserite-core/src/level/block/update.rs
   DoubleChestBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/double_chest.rs
-  DoubleChestInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/chest/double_chest_inventory_translator.rs
-  DummyLegacyHoverEventSerializer.java → crates/geyserite-core/src/text/legacy_hover.rs
-  DumpCommand.java → crates/geyserite-core/src/command/defaults/dump_command.rs
-  DumpInfo.java → crates/geyserite-core/src/dump/info.rs
-  DyeableArmorItem.java → crates/geyserite-core/src/item/type/dyeable_armor_item.rs
+  DoubleChestInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/chest.rs
+  DumpCommand.java → crates/geyserite-core/src/command/defaults/dump.rs
+  DumpInfo.java → crates/geyserite-core/src/util/system.rs
+  DyeableArmorItem.java → crates/geyserite-core/src/translator/item/item_translator.rs
   DyeColor.java → crates/geyserite-core/src/inventory/banner.rs
-  DyeItem.java → crates/geyserite-core/src/item/types.rs
+  DyeItem.java → crates/geyserite-core/src/entity/class/items.rs
   EffectType.java → crates/geyserite-core/src/level/effect_type.rs
-  EmptyBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/empty_block_entity_translator.rs
-  EnchantedBookItem.java → crates/geyserite-core/src/item/type/enchanted_book_item.rs
+  ElderGuardianEntity.java → crates/geyserite-core/src/entity/class/living/monster/guardian.rs
+  EmptyBlockEntityTranslator.java → crates/geyserite-core/src/translator/level/block/entity/mod.rs
+  EnchantedBookItem.java → crates/geyserite-core/src/translator/item/java_item.rs
   Enchantment.java → crates/geyserite-core/src/item/enchantment/enchantment.rs
   EnchantmentComponent.java → crates/geyserite-core/src/item/enchantment_component.rs
-  Entity.java → crates/geyserite-core/src/entity/base.rs
+  EnderCrystalEntity.java → crates/geyserite-core/src/entity/class/decoration/ender_crystal.rs
+  EnderDragonEntity.java → crates/geyserite-core/src/entity/class/living/monster/ender_dragon.rs
+  EnderDragonPartEntity.java → crates/geyserite-core/src/entity/class/living/monster/ender_dragon.rs
+  EnderEyeEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
+  EndermanEntity.java → crates/geyserite-core/src/entity/class/living/monster/enderman.rs
+  Entity.java → crates/geyserite-core/src/entity/class/entity.rs
   EntityCache.java → crates/geyserite-core/src/session/cache/entity_cache.rs
+  EntityData.java → crates/geyserite-api/src/entity/lookup.rs
+  EntityDataBehaviorRegistry.java → crates/geyserite-core/src/entity/data_behavior.rs
   EntityEffectCache.java → crates/geyserite-core/src/session/cache/effect_cache.rs
-  EntityMetadataTranslator.java → crates/geyserite-core/src/translator/entity/metadata.rs
+  EntityFactory.java → crates/geyserite-core/src/entity/definitions.rs
+  EntityMetadataTranslator.java → crates/geyserite-core/src/entity/metadata.rs
+  EntitySpawnContext.java → crates/geyserite-core/src/translator/protocol/java/add_entity.rs
   EntitySpectateHelper.java → crates/geyserite-core/src/entity/spectate.rs
-  EntityUtils.java → crates/geyserite-core/src/util/entity_utils.rs
-  EnumProperty.java → crates/geyserite-core/src/entity/properties/enum_property.rs
-  EnvironmentUtils.java → crates/geyserite-core/src/util/environment_utils.rs
-  ErosionCancellationException.java → crates/geyserite-core/src/erosion/erosion_cancellation_exception.rs
+  EntityTypeDefinition.java → crates/geyserite-core/src/entity/definitions.rs
+  EntityUtils.java → crates/geyserite-core/src/entity/riding.rs
+  EnumProperty.java → crates/geyserite-core/src/entity/bedrock_definition.rs
+  ErosionCancellationException.java → crates/geyserite-core/src/erosion/cancellation.rs
   EventBus.java → crates/geyserite-api/src/event/mod.rs
   EventRegistrar.java → crates/geyserite-api/src/event/mod.rs
-  EventSubscriber.java → crates/geyserite-core/src/event/subscribe/event_subscriber.rs
-  Extension.java → crates/geyserite-core/src/extension/traits.rs
-  ExtensionEventBus.java → crates/geyserite-core/src/extension/event_bus.rs
-  ExtensionLoader.java → crates/geyserite-core/src/extension/loader.rs
-  ExtensionManager.java → crates/geyserite-core/src/extension/manager.rs
-  ExtensionsCommand.java → crates/geyserite-core/src/command/defaults/extensions.rs
+  EventSubscriber.java → crates/geyserite-api/src/event/subscriber.rs
+  EvokerFangsEntity.java → crates/geyserite-core/src/entity/class/decoration/evoker_fangs.rs
+  ExpOrbEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
+  Extension.java → crates/geyserite-core/src/extension/mod.rs
+  ExtensionEventBus.java → crates/geyserite-api/src/event/mod.rs
+  ExtensionLoader.java → crates/geyserite-core/src/extension/geyser_extension_manager.rs
+  ExtensionManager.java → crates/geyserite-core/src/extension/geyser_extension_manager.rs
+  ExtensionsCommand.java → crates/geyserite-core/src/command/defaults/mod.rs
   FakeHeadProvider.java → crates/geyserite-core/src/skin/fake_head_provider.rs
+  FallingBlockEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
   FileUtils.java → crates/geyserite-core/src/util/file_utils.rs
-  FilledMapItem.java → crates/geyserite-core/src/item/type/filled_map_item.rs
+  FilledMapItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  FireballEntity.java → crates/geyserite-core/src/entity/class/projectile/fireball.rs
   FireworkColor.java → crates/geyserite-core/src/level/firework_color.rs
-  FireworkRocketItem.java → crates/geyserite-core/src/item/type/firework_rocket_item.rs
-  FireworkStarItem.java → crates/geyserite-core/src/item/type/firework_star_item.rs
+  FireworkEntity.java → crates/geyserite-core/src/entity/class/projectile/firework.rs
+  FireworkRocketItem.java → crates/geyserite-core/src/translator/item/java_item.rs
+  FireworkStarItem.java → crates/geyserite-core/src/translator/item/java_item.rs
+  FishingHookEntity.java → crates/geyserite-core/src/entity/class/projectile/fishing_hook.rs
   FishingRodItem.java → crates/geyserite-core/src/item/type/fishing_rod_item.rs
-  FloatProperty.java → crates/geyserite-core/src/entity/properties/float_property.rs
-  FloodgateSkinUploader.java → crates/geyserite-core/src/skin/uploader.rs
-  FlowerPotBlock.java → crates/geyserite-core/src/level/block/types.rs
+  FloatProperty.java → crates/geyserite-core/src/entity/bedrock_definition.rs
+  FloodgateSkinUploader.java → crates/geyserite-core/src/skin/uploader/mod.rs
+  FlowerPotBlock.java → crates/geyserite-core/src/level/block/update.rs
   Fluid.java → crates/geyserite-core/src/level/block/fluid.rs
+  FlyingEntity.java → crates/geyserite-core/src/entity/class/mod.rs
   FormCache.java → crates/geyserite-core/src/session/cache/form_cache.rs
+  FoxEntity.java → crates/geyserite-core/src/entity/class/living/animal/fox.rs
   Fraction.java → crates/geyserite-core/src/util/fraction.rs
-  FrogEntity.java → crates/geyserite-core/src/entity/variant.rs
-  FrontAndTop.java → crates/geyserite-core/src/level/block/property/front_and_top.rs
-  FurnaceBlock.java → crates/geyserite-core/src/level/block/types.rs
+  FrogEntity.java → crates/geyserite-core/src/entity/class/living/animal/frog.rs
+  FrontAndTop.java → crates/geyserite-core/src/level/block/java_block.rs
+  FurnaceBlock.java → crates/geyserite-core/src/level/block/java_block.rs
   FurnaceInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
+  FurnaceMinecartEntity.java → crates/geyserite-core/src/entity/class/vehicle/default_block_minecart.rs
   GameProtocol.java → crates/geyserite-core/src/network/protocol.rs
   GameRule.java → crates/geyserite-core/src/level/game_rule.rs
-  GameruleCommand.java → crates/geyserite-core/src/command/defaults/gamerule.rs
-  GameRuleHandler.java → crates/geyserite-core/src/level/game_rule.rs
+  GameruleCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  GameRuleHandler.java → crates/geyserite-core/src/level/game_rule_handler.rs
   GameRules.java → crates/geyserite-core/src/level/game_rule.rs
-  Generic9X3Container.java → crates/geyserite-core/src/inventory/container.rs
+  Generic9X3Container.java → crates/geyserite-core/src/inventory/inventory.rs
   GenericBuilder.java → crates/geyserite-api/src/util/generic_builder.rs
   GeometryComponent.java → crates/geyserite-core/src/block/custom/geometry_component.rs
   GeyserAdvancement.java → crates/geyserite-core/src/level/geyser_advancement.rs
   GeyserApi.java → crates/geyserite-api/src/geyser_api.rs
   GeyserAttributeType.java → crates/geyserite-core/src/entity/living.rs
   GeyserBedrockBlock.java → crates/geyserite-core/src/registry/type/geyser_bedrock_block.rs
-  GeyserBedrockPeer.java → crates/geyserite-core/src/network/geyser_bedrock_peer.rs
-  GeyserBedrockPingEvent.java → crates/geyserite-core/src/event/connection.rs
-  GeyserBedrockPingEventImpl.java → crates/geyserite-core/src/event/r#type/geyser_bedrock_ping_event_impl.rs
+  GeyserBedrockPingEvent.java → crates/geyserite-api/src/event/connection/geyser_bedrock_ping_event.rs
+  GeyserBedrockPingEventImpl.java → crates/geyserite-api/src/event/connection/geyser_bedrock_ping_event.rs
+  GeyserBlockPlacer.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
+  GeyserBlockPlacerImpl.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
   GeyserBooleanEntityProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserBootstrap.java → crates/geyserite-core/src/bootstrap.rs
-  GeyserboundHandshakePacketHandler.java → crates/geyserite-core/src/erosion/geyserbound_handshake_packet_handler.rs
-  GeyserCameraData.java → crates/geyserite-core/src/session/cache/geyser_camera_data.rs
-  GeyserCameraFade.java → crates/geyserite-core/src/camera/fade.rs
-  GeyserCameraPosition.java → crates/geyserite-core/src/impl/camera/geyser_camera_position.rs
+  GeyserboundHandshakePacketHandler.java → crates/geyserite-core/src/erosion/mod.rs
+  GeyserCameraData.java → crates/geyserite-core/src/session/camera.rs
+  GeyserCameraFade.java → crates/geyserite-api/src/bedrock/camera.rs
+  GeyserCameraPosition.java → crates/geyserite-api/src/bedrock/camera.rs
+  GeyserChargeable.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
+  GeyserChargeableImpl.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
+  GeyserChargedProjectile.java → crates/geyserite-api/src/predicate/item.rs
+  GeyserChargeTypePredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
   GeyserChunk.java → crates/geyserite-core/src/level/chunk/mod.rs
   GeyserChunkSection.java → crates/geyserite-core/src/level/chunk/section.rs
   GeyserCommand.java → crates/geyserite-core/src/command/geyser_command.rs
@@ -713,41 +859,48 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserCustomItemDefinition.java → crates/geyserite-core/src/item/custom_v2.rs
   GeyserCustomItemOptions.java → crates/geyserite-core/src/item/geyser_custom_item_options.rs
   GeyserCustomMappingData.java → crates/geyserite-core/src/item/custom_mapping_data.rs
+  GeyserCustomModelDataPredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
   GeyserCustomSkullConfiguration.java → crates/geyserite-core/src/config/custom_skulls.rs
   GeyserDefineCommandsEvent.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
   GeyserDefineCommandsEventImpl.java → crates/geyserite-core/src/event/lifecycle/define_commands.rs
   GeyserDefineCustomBlocksEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_custom_blocks_event.rs
   GeyserDefineCustomItemsEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_custom_items_event.rs
-  GeyserDefineCustomSkullsEvent.java → crates/geyserite-core/src/event/lifecycle/define_custom_skulls.rs
+  GeyserDefineCustomItemsEventImpl.java → crates/geyserite-core/src/registry/populator/custom_item.rs
+  GeyserDefineCustomSkullsEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_custom_skulls_event.rs
   GeyserDefineEntitiesEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_entities_event.rs
   GeyserDefineEntityPropertiesEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_entity_properties_event.rs
   GeyserDefineResourcePacksEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_define_resource_packs_event.rs
   GeyserDefineResourcePacksEventImpl.java → crates/geyserite-core/src/event/r#type/geyser_define_resource_packs_event_impl.rs
+  GeyserDimensionPredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
   GeyserEntity.java → crates/geyserite-core/src/entity/api_view.rs
+  GeyserEntityData.java → crates/geyserite-core/src/session/entity_data.rs
   GeyserEntityDataManager.java → crates/geyserite-core/src/entity/data_manager.rs
   GeyserEntityDataType.java → crates/geyserite-api/src/entity/data.rs
   GeyserEntityDataTypes.java → crates/geyserite-api/src/entity/data.rs
   GeyserEntityDefinition.java → crates/geyserite-api/src/entity/definition.rs
-  GeyserEntityProperties.java → crates/geyserite-core/src/entity/properties/geyser_entity_properties.rs
+  GeyserEntityProperties.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   GeyserEntityProperty.java → crates/geyserite-api/src/entity/property.rs
-  GeyserEntityPropertyManager.java → crates/geyserite-core/src/entity/properties/geyser_entity_property_manager.rs
+  GeyserEntityPropertyManager.java → crates/geyserite-core/src/entity/data_manager.rs
+  GeyserEntityType.java → crates/geyserite-core/src/entity/definitions.rs
   GeyserEnumEntityProperty.java → crates/geyserite-api/src/entity/property.rs
-  GeyserEventBus.java → crates/geyserite-core/src/event/mod.rs
-  GeyserEventRegistrar.java → crates/geyserite-core/src/event/registrar.rs
-  GeyserExtensionCommand.java → crates/geyserite-core/src/extension/command/geyser_extension_command.rs
+  GeyserEventBus.java → crates/geyserite-core/src/event/geyser_event_bus.rs
+  GeyserEventRegistrar.java → crates/geyserite-core/src/event/geyser_event_bus.rs
+  GeyserExtensionCommand.java → crates/geyserite-core/src/extension/command.rs
   GeyserExtensionManager.java → crates/geyserite-core/src/extension/geyser_extension_manager.rs
   GeyserFloatEntityProperty.java → crates/geyserite-api/src/entity/property.rs
-  GeyserGeometryComponent.java → crates/geyserite-core/src/level/block/geyser_geometry_component_ported.rs
-  GeyserHolderSet.java → crates/geyserite-core/src/session/cache/tags/geyser_holder_set.rs
-  GeyserImpl.java → crates/geyserite-core/src/geyser.rs
+  GeyserGeometryComponent.java → crates/geyserite-core/src/level/block/geyser_geometry_component.rs
+  GeyserHasComponentPredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
+  GeyserHolderSet.java → crates/geyserite-core/src/session/dialog/dialog.rs
+  GeyserImpl.java → crates/geyserite-core/src/api.rs
   GeyserInstrument.java → crates/geyserite-core/src/inventory/instrument.rs
   GeyserIntegratedPackUtil.java → crates/geyserite-core/src/util/geyser_integrated_pack_util.rs
   GeyserIntEntityProperty.java → crates/geyserite-api/src/entity/property.rs
+  GeyserItemDataComponents.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
   GeyserItemPredicateContext.java → crates/geyserite-core/src/translator/item/custom_item_translator.rs
   GeyserItemStack.java → crates/geyserite-core/src/inventory/item_stack.rs
   GeyserJavaBlockState.java → crates/geyserite-core/src/level/block/geyser_java_block_state.rs
   GeyserLegacyPingPassthrough.java → crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
-  GeyserLoadResourcePacksEvent.java → crates/geyserite-core/src/event/lifecycle/load_resource_packs.rs
+  GeyserLoadResourcePacksEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_load_resource_packs_event.rs
   GeyserLocale.java → crates/geyserite-core/src/text/geyser_locale.rs
   GeyserLogger.java → crates/geyserite-core/src/geyser_logger.rs
   GeyserMappingItem.java → crates/geyserite-core/src/registry/type/geyser_mapping_item.rs
@@ -756,207 +909,279 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   GeyserNonVanillaCustomItemData.java → crates/geyserite-core/src/item/geyser_non_vanilla_custom_item_data.rs
   GeyserNonVanillaCustomItemDefinition.java → crates/geyserite-core/src/item/custom_v2.rs
   GeyserPathPackCodec.java → crates/geyserite-core/src/pack/path/geyser_path_pack_codec.rs
-  GeyserPingInfo.java → crates/geyserite-core/src/ping/info.rs
+  GeyserPingInfo.java → crates/geyserite-core/src/ping/geyser_ping_info.rs
   GeyserPlayerEntity.java → crates/geyserite-api/src/entity/type/player.rs
-  GeyserPluginConfig.java → crates/geyserite-core/src/configuration/geyser_plugin_config.rs
-  GeyserPostInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
-  GeyserPostReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
-  GeyserPreInitializeEvent.java → crates/geyserite-core/src/event/lifecycle/initialize.rs
-  GeyserPreReloadEvent.java → crates/geyserite-core/src/event/lifecycle/reload.rs
+  GeyserPostInitializeEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_post_initialize_event.rs
+  GeyserPostReloadEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_post_reload_event.rs
+  GeyserPreInitializeEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_pre_initialize_event.rs
+  GeyserPreReloadEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_pre_reload_event.rs
   GeyserPriorityOption.java → crates/geyserite-core/src/pack/option/geyser_priority_option.rs
   GeyserProvided.java → crates/geyserite-api/src/util/geyser_provided.rs
+  GeyserRangeDispatchPredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
   GeyserRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
-  GeyserRegisterPermissionCheckersEvent.java → crates/geyserite-core/src/event/lifecycle/register_permission_checkers.rs
-  GeyserRegisterPermissionsEvent.java → crates/geyserite-core/src/event/lifecycle/register_permissions.rs
-  GeyserRemoteConfig.java → crates/geyserite-core/src/configuration/geyser_remote_config.rs
+  GeyserRegisterPermissionCheckersEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_register_permission_checkers_event.rs
+  GeyserRegisterPermissionsEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_register_permissions_event.rs
+  GeyserRemoteConfig.java → crates/geyserite-api/src/network.rs
   GeyserResourcePack.java → crates/geyserite-core/src/pack/geyser_resource_pack.rs
   GeyserResourcePackManifest.java → crates/geyserite-core/src/pack/geyser_resource_pack_manifest.rs
   GeyserServer.java → crates/geyserite-core/src/network/server.rs
   GeyserServerInitializer.java → crates/geyserite-core/src/network/connection_handler.rs
-  GeyserSession.java → crates/geyserite-core/src/session/cache/item_frame_cache.rs
+  GeyserSession.java → crates/geyserite-core/src/session/event_loop.rs
   GeyserShapedRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
   GeyserShapelessRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
-  GeyserShutdownEvent.java → crates/geyserite-core/src/event/lifecycle/shutdown.rs
+  GeyserShutdownEvent.java → crates/geyserite-api/src/event/lifecycle/geyser_shutdown_event.rs
   GeyserSmithingRecipe.java → crates/geyserite-core/src/inventory/recipe.rs
-  GeyserStandaloneBootstrap.java → crates/geyserite-standalone/src/main.rs
-  GeyserStandaloneDumpInfo.java → crates/geyserite-standalone/src/geyser_standalone_dump_info.rs
+  GeyserStandaloneBootstrap.java → crates/geyserite-standalone/src/bootstrap.rs
+  GeyserStandaloneDumpInfo.java → crates/geyserite-core/src/dump/mod.rs
   GeyserStandaloneLogger.java → crates/geyserite-standalone/src/geyser_standalone_logger.rs
   GeyserStonecutterData.java → crates/geyserite-core/src/inventory/recipe.rs
   GeyserStringEnumProperty.java → crates/geyserite-api/src/entity/property.rs
   GeyserSubpackOption.java → crates/geyserite-core/src/pack/option/geyser_subpack_option.rs
+  GeyserThrowableComponent.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
+  GeyserThrowableComponentImpl.java → crates/geyserite-api/src/item/custom/v2/component/geyser.rs
+  GeyserTrimMaterialPredicate.java → crates/geyserite-core/src/item/custom_v2_predicates.rs
   GeyserUrlFallbackOption.java → crates/geyserite-core/src/pack/option/geyser_url_fallback_option.rs
   GeyserUrlPackCodec.java → crates/geyserite-core/src/pack/url/geyser_url_pack_codec.rs
+  GeyserWaypoint.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs
   GeyserWorldManager.java → crates/geyserite-core/src/level/geyser_world_manager.rs
-  GoatHornItem.java → crates/geyserite-core/src/item/type/goat_horn_item.rs
+  GhastEntity.java → crates/geyserite-core/src/entity/class/living/monster/ghast.rs
+  GiantEntity.java → crates/geyserite-core/src/entity/class/living/monster/giant.rs
+  GlowSquidEntity.java → crates/geyserite-core/src/entity/class/living/squid.rs
+  GoatEntity.java → crates/geyserite-core/src/entity/class/living/animal/goat.rs
+  GoatHornItem.java → crates/geyserite-core/src/translator/item/java_item.rs
   GoldenDandelionConverter.java → crates/geyserite-core/src/registry/populator/block.rs
+  GolemEntity.java → crates/geyserite-core/src/entity/class/mod.rs
+  GuardianEntity.java → crates/geyserite-core/src/entity/class/living/monster/guardian.rs
   GuiElement.java → crates/geyserite-api/src/bedrock/camera.rs
+  HangingEntity.java → crates/geyserite-core/src/entity/class/decoration/painting.rs
+  HappyGhastEntity.java → crates/geyserite-core/src/entity/class/living/animal/happy_ghast.rs
   HappyGhastVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/happy_ghast_vehicle_component.rs
-  HelpCommand.java → crates/geyserite-core/src/command/defaults/help.rs
+  HasComponentPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  HelpCommand.java → crates/geyserite-core/src/command/defaults/mod.rs
   Hitbox.java → crates/geyserite-api/src/entity/data/types.rs
+  HitboxImpl.java → crates/geyserite-core/src/entity/data_behavior.rs
+  HoglinEntity.java → crates/geyserite-core/src/entity/class/living/animal/hoglin.rs
   Holders.java → crates/geyserite-api/src/util/holders.rs
   HoldersImpl.java → crates/geyserite-api/src/util/holders.rs
+  HorseEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/horse.rs
   HorseVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/horse_vehicle_component.rs
   Identifier.java → crates/geyserite-api/src/util/identifier.rs
   IdentifierImpl.java → crates/geyserite-core/src/impl_types/identifier_impl.rs
-  IGeyserPingPassthrough.java → crates/geyserite-core/src/ping/geyser_ping_passthrough.rs
-  IllegalPacketException.java → crates/geyserite-core/src/network/connection_handler.rs
+  IGeyserPingPassthrough.java → crates/geyserite-core/src/ping/legacy_ping_passthrough.rs
+  IllegalPacketException.java → crates/geyserite-core/src/network/codec_processor.rs
   InputCache.java → crates/geyserite-core/src/session/cache/input_cache.rs
   InputLocksFlag.java → crates/geyserite-core/src/input/locks_flag.rs
-  IntegerProperty.java → crates/geyserite-core/src/level/block/property/integer_property.rs
+  IntegerProperty.java → crates/geyserite-core/src/level/block/java_block.rs
+  InteractionEntity.java → crates/geyserite-core/src/entity/class/decoration/interaction.rs
   InteractionResult.java → crates/geyserite-core/src/util/interaction_result.rs
   InteractiveTag.java → crates/geyserite-core/src/util/interactive_tag.rs
-  IntProperty.java → crates/geyserite-core/src/entity/properties/int_property.rs
+  IntProperty.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   InvalidCustomMappingsFileException.java → crates/geyserite-core/src/item/exception.rs
+  InvalidItemComponentsException.java → crates/geyserite-core/src/item/component_converters.rs
   InvalidPacketHandler.java → crates/geyserite-core/src/network/connection_handler.rs
-  Inventory.java → crates/geyserite-core/src/inventory/inventory.rs
+  Inventory.java → crates/geyserite-core/src/session/inventory.rs
   InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
-  InventoryHolder.java → crates/geyserite-core/src/inventory/holder/inventory_holder.rs
-  InventoryTranslator.java → crates/geyserite-core/src/translator/inventory/base.rs
+  InventoryTranslator.java → crates/geyserite-core/src/session/inventory.rs
   InventoryUtils.java → crates/geyserite-core/src/util/inventory_utils.rs
-  Item.java → crates/geyserite-core/src/item/types.rs
+  IronGolemEntity.java → crates/geyserite-core/src/entity/class/living/iron_golem.rs
+  Item.java → crates/geyserite-core/src/translator/item/item_translator.rs
+  ItemConditionPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  ItemConditionProperty.java → crates/geyserite-core/src/registry/mappings/item_predicate_reader.rs
   ItemDataComponent.java → crates/geyserite-api/src/item/custom/v2/component/mod.rs
+  ItemDataComponentImpl.java → crates/geyserite-api/src/item/custom/v2/component/mod.rs
   ItemDataComponentMap.java → crates/geyserite-api/src/item/custom/v2/component/mod.rs
   ItemDefinitionReaders.java → crates/geyserite-core/src/registry/mappings/item_definition_reader.rs
-  ItemFrameEntity.java → crates/geyserite-core/src/entity/item_frame.rs
-  ItemMapping.java → crates/geyserite-core/src/registry/type/item_mapping.rs
-  ItemMappings.java → crates/geyserite-core/src/registry/type/item_mappings.rs
+  ItemEntity.java → crates/geyserite-core/src/entity/class/projectile/item.rs
+  ItemFrameEntity.java → crates/geyserite-core/src/entity/class/decoration/item_frame.rs
+  ItemMapping.java → crates/geyserite-core/src/registry/types.rs
+  ItemMappings.java → crates/geyserite-core/src/translator/item/item_translator.rs
   ItemMappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v1.rs
   ItemMappingsReader_v2.java → crates/geyserite-core/src/registry/mappings/versions/item/item_mappings_reader_v2.rs
+  ItemMatchPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  ItemMatchProperty.java → crates/geyserite-core/src/registry/mappings/item_predicate_reader.rs
   ItemPredicateContext.java → crates/geyserite-api/src/predicate/context/item.rs
+  ItemRangeDispatchPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  ItemRangeDispatchProperty.java → crates/geyserite-core/src/registry/mappings/item_predicate_reader.rs
   ItemRegistryPopulator.java → crates/geyserite-core/src/registry/populator/item.rs
-  Items.java → crates/geyserite-core/src/item/items.rs
-  ItemTag.java → crates/geyserite-core/src/session/cache/tag_cache.rs
-  ItemTranslator.java → crates/geyserite-core/src/translator/item/item_translator.rs
+  Items.java → crates/geyserite-core/src/registry/populator/item_id_order.rs
+  ItemTag.java → crates/geyserite-core/src/session/cache/tags/item_tag.rs
+  ItemTranslator.java → crates/geyserite-core/src/translator/item/java_item.rs
   ItemUtils.java → crates/geyserite-core/src/util/item_utils.rs
+  JavaAttackRange.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaAttackRangeImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
   JavaBlockDestructionTranslator.java → crates/geyserite-core/src/translator/protocol/java/block_destruction.rs
   JavaBlockState.java → crates/geyserite-core/src/block/custom/nonvanilla/java_block_state.rs
   JavaBoundingBox.java → crates/geyserite-core/src/block/custom/nonvanilla/java_bounding_box.rs
+  JavaConsumable.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaConsumableImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
   JavaDamageEventTranslator.java → crates/geyserite-core/src/translator/protocol/java/damage_event.rs
   JavaDimension.java → crates/geyserite-core/src/level/java_dimension.rs
   JavaEntityType.java → crates/geyserite-api/src/entity/definition.rs
+  JavaEquippable.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaEquippableImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaFoodProperties.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaFoodPropertiesImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaItemDataComponents.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaKineticWeapon.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaKineticWeaponImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
   JavaMerchantOffersTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/merchant_offers.rs
   JavaOpenBookTranslator.java → crates/geyserite-core/src/translator/protocol/java/inventory/open_book.rs
+  JavaPiercingWeapon.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaPiercingWeaponImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
   JavaRegistries.java → crates/geyserite-core/src/session/cache/registry/java_registries.rs
   JavaRegistry.java → crates/geyserite-core/src/session/cache/registry/java_registry.rs
   JavaRegistryKey.java → crates/geyserite-core/src/session/cache/registry/java_registry_key.rs
   JavaRegistryProvider.java → crates/geyserite-core/src/session/cache/registry/java_registry_provider.rs
+  JavaRepairable.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaRepairableImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaSwingAnimation.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaSwingAnimationImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaTool.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaToolImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaUseCooldown.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaUseCooldownImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaUseEffects.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
+  JavaUseEffectsImpl.java → crates/geyserite-api/src/item/custom/v2/component/java.rs
   JsonUtils.java → crates/geyserite-core/src/util/json_utils.rs
-  JukeboxSong.java → crates/geyserite-core/src/session/cache/registry_cache.rs
-  Leashable.java → crates/geyserite-core/src/entity/base.rs
-  LecternBlock.java → crates/geyserite-core/src/level/block/type/lectern_block.rs
-  LecternContainer.java → crates/geyserite-core/src/inventory/container.rs
-  LevelEventTranslator.java → crates/geyserite-core/src/translator/level/level_event.rs
-  LightItem.java → crates/geyserite-core/src/item/type/light_item.rs
-  ListCommand.java → crates/geyserite-core/src/command/defaults/list_command.rs
-  ListRegistry.java → crates/geyserite-core/src/registry/list_registry.rs
-  LivingEntity.java → crates/geyserite-core/src/entity/interaction.rs
-  LocalSession.java → crates/geyserite-core/src/network/netty/local_session.rs
+  JukeboxSong.java → crates/geyserite-core/src/level/jukebox_song.rs
+  Leashable.java → crates/geyserite-core/src/entity/class/mod.rs
+  LeashKnotEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
+  LecternBlock.java → crates/geyserite-core/src/level/block/update.rs
+  LecternContainer.java → crates/geyserite-core/src/translator/inventory/lectern.rs
+  LevelEventTranslator.java → crates/geyserite-core/src/translator/level/event.rs
+  LightItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  LightningEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
+  ListCommand.java → crates/geyserite-core/src/command/defaults/server.rs
+  LivingEntity.java → crates/geyserite-core/src/entity/class/living/living.rs
+  LlamaEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/llama.rs
   LodestoneCache.java → crates/geyserite-core/src/session/cache/lodestone_cache.rs
-  LoginEncryptionUtils.java → crates/geyserite-core/src/util/login_encryption.rs
-  MapItem.java → crates/geyserite-core/src/item/type/map_item.rs
+  LoginEncryptionUtils.java → crates/geyserite-core/src/network/bedrock_login.rs
+  MagmaCubeEntity.java → crates/geyserite-core/src/entity/class/living/monster/cube/magma_cube.rs
+  MannequinEntity.java → crates/geyserite-core/src/entity/class/player.rs
+  MapItem.java → crates/geyserite-core/src/translator/item/item_details.rs
   MappingsConfigReader.java → crates/geyserite-core/src/registry/mappings/mappings_config_reader.rs
   MappingsReader.java → crates/geyserite-core/src/registry/mappings/mappings_reader.rs
   MappingsType.java → crates/geyserite-core/src/registry/mappings/mappings_type.rs
+  MappingsUtil.java → crates/geyserite-core/src/registry/mappings/util/node_reader.rs
+  MatchPredicate.java → crates/geyserite-api/src/predicate/mod.rs
   MaterialInstance.java → crates/geyserite-api/src/block/custom/component/material_instance.rs
   MathUtils.java → crates/geyserite-core/src/util/math.rs
-  MerchantContainer.java → crates/geyserite-core/src/inventory/container.rs
+  MerchantContainer.java → crates/geyserite-core/src/inventory/inventory.rs
   MessageTranslator.java → crates/geyserite-core/src/translator/text.rs
-  MetricsPlatform.java → crates/geyserite-core/src/util/metrics/platform.rs
-  MinecartEntity.java → crates/geyserite-core/src/session/cache/entity_cache.rs
+  MetricsPlatform.java → crates/geyserite-core/src/util/metrics.rs
+  MinecartEntity.java → crates/geyserite-core/src/entity/class/vehicle/minecart.rs
   MinecraftKey.java → crates/geyserite-core/src/util/minecraft_key.rs
   MinecraftLocale.java → crates/geyserite-core/src/text/minecraft_locale.rs
+  MinecraftPredicate.java → crates/geyserite-api/src/predicate/mod.rs
   MinecraftPredicateContext.java → crates/geyserite-api/src/predicate/context/mod.rs
   MinecraftTranslationRegistry.java → crates/geyserite-core/src/text/minecraft_translation_registry.rs
   MinecraftVersion.java → crates/geyserite-core/src/util/minecraft_version.rs
-  MinecraftVersionImpl.java → crates/geyserite-core/src/impl_types/minecraft_version_impl.rs
-  MobEntity.java → crates/geyserite-core/src/entity/interaction.rs
-  MooshroomEntity.java → crates/geyserite-core/src/entity/interaction.rs
-  MovingPistonBlock.java → crates/geyserite-core/src/level/block/type/moving_piston_block.rs
+  MinecraftVersionImpl.java → crates/geyserite-core/src/impl_types/minecraft_version.rs
+  MobEntity.java → crates/geyserite-core/src/entity/class/living/mob.rs
+  MonsterEntity.java → crates/geyserite-core/src/entity/class/living/monster/monster_entity.rs
+  MooshroomEntity.java → crates/geyserite-core/src/entity/class/living/animal/mooshroom.rs
+  MovingPistonBlock.java → crates/geyserite-core/src/level/block/update.rs
+  NautilusEntity.java → crates/geyserite-core/src/entity/class/living/animal/nautilus.rs
   NautilusVehicleComponent.java → crates/geyserite-core/src/entity/vehicle/nautilus_vehicle_component.rs
   NewsHandler.java → crates/geyserite-core/src/util/news_handler.rs
+  NodeReader.java → crates/geyserite-core/src/registry/mappings/util/node_reader.rs
   NonVanillaCustomBlockData.java → crates/geyserite-api/src/block/custom/nonvanilla/non_vanilla_custom_block_data.rs
-  NonVanillaCustomItemData.java → crates/geyserite-core/src/item/custom/non_vanilla.rs
+  NonVanillaCustomItemData.java → crates/geyserite-api/src/item/custom/non_vanilla_custom_item_data.rs
   NonVanillaCustomItemDefinition.java → crates/geyserite-api/src/item/custom/v2/mod.rs
   NonVanillaItemRegistration.java → crates/geyserite-core/src/registry/type/non_vanilla_item_registration.rs
   Objective.java → crates/geyserite-core/src/scoreboard/objective.rs
-  OffhandCommand.java → crates/geyserite-core/src/command/defaults/offhand.rs
-  OminousBottleItem.java → crates/geyserite-core/src/item/type/ominous_bottle_item.rs
+  OcelotEntity.java → crates/geyserite-core/src/entity/class/living/animal/ocelot.rs
+  OffhandCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  OminousBottleItem.java → crates/geyserite-core/src/translator/item/java_item.rs
+  OminousItemSpawnerEntity.java → crates/geyserite-core/src/entity/class/decoration/simple.rs
   OptionHolder.java → crates/geyserite-core/src/pack/option/option_holder.rs
   OtherCollision.java → crates/geyserite-core/src/translator/collision/block_collision.rs
-  PackCodec.java → crates/geyserite-core/src/pack/codec.rs
-  PacketRegistryPopulator.java → crates/geyserite-core/src/registry/populator/packet_registry_populator.rs
+  PackCodec.java → crates/geyserite-api/src/pack/pack_codec.rs
   PacketTranslator.java → crates/geyserite-core/src/translator/protocol/packet_translator.rs
-  PaintingEntity.java → crates/geyserite-core/src/entity/painting.rs
+  PaintingEntity.java → crates/geyserite-core/src/entity/class/decoration/painting.rs
   PaintingType.java → crates/geyserite-core/src/level/painting_type.rs
   PaletteItem.java → crates/geyserite-core/src/registry/type/palette_item.rs
+  PandaEntity.java → crates/geyserite-core/src/entity/class/living/animal/panda.rs
+  ParrotEntity.java → crates/geyserite-core/src/entity/class/living/animal/tameable/parrot.rs
   ParsedInputs.java → crates/geyserite-core/src/session/dialog/input.rs
-  ParticleMapping.java → crates/geyserite-core/src/registry/type/particle_mapping.rs
+  ParticleMapping.java → crates/geyserite-core/src/registry/types.rs
   ParticleTypesRegistryLoader.java → crates/geyserite-core/src/registry/particle.rs
   PathPackCodec.java → crates/geyserite-api/src/pack/path_pack_codec.rs
   PendingMicrosoftAuthentication.java → crates/geyserite-core/src/session/pending_auth.rs
   PermissionChecker.java → crates/geyserite-api/src/permission.rs
-  PingCommand.java → crates/geyserite-core/src/command/defaults/ping.rs
+  PhantomEntity.java → crates/geyserite-core/src/entity/class/living/monster/phantom.rs
+  PigEntity.java → crates/geyserite-core/src/entity/class/living/animal/pig.rs
+  PiglinEntity.java → crates/geyserite-core/src/entity/class/living/monster/piglin.rs
+  PillagerEntity.java → crates/geyserite-core/src/entity/class/living/monster/raid/pillager.rs
+  PingCommand.java → crates/geyserite-core/src/command/defaults/player.rs
   PistonBehavior.java → crates/geyserite-core/src/level/physics/piston_behavior.rs
-  PistonBlock.java → crates/geyserite-core/src/level/block/types.rs
+  PistonBlock.java → crates/geyserite-core/src/translator/level/block/entity/bedrock_only.rs
   PistonBlockEntity.java → crates/geyserite-core/src/translator/level/block/entity/piston.rs
   PistonCache.java → crates/geyserite-core/src/session/cache/piston_cache.rs
   PlacementConditions.java → crates/geyserite-api/src/block/custom/component/placement_conditions.rs
-  PlatformType.java → crates/geyserite-core/src/util/platform_type.rs
-  PlayerHeadItem.java → crates/geyserite-core/src/item/type/player_head_item.rs
+  PlatformType.java → crates/geyserite-api/src/util/mod.rs
+  PlayerEntity.java → crates/geyserite-core/src/entity/class/player.rs
+  PlayerHeadItem.java → crates/geyserite-core/src/translator/item/item_details.rs
   PlayerInventory.java → crates/geyserite-core/src/inventory/player_inventory.rs
   PlayerlistDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/playerlist_display_score.rs
   PlayerlistDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/playerlist_display_slot.rs
   PlayerListUtils.java → crates/geyserite-core/src/util/player_list_utils.rs
-  PlaySoundEventTranslator.java → crates/geyserite-core/src/translator/level/event/play_sound_event_translator.rs
+  PlaySoundEventTranslator.java → crates/geyserite-core/src/translator/level/event.rs
   PluginMessageUtils.java → crates/geyserite-core/src/util/plugin_message_utils.rs
+  PolarBearEntity.java → crates/geyserite-core/src/entity/class/living/animal/polar_bear.rs
   Potion.java → crates/geyserite-core/src/inventory/potion.rs
-  PotionItem.java → crates/geyserite-core/src/item/types.rs
+  PotionItem.java → crates/geyserite-core/src/translator/item/java_item.rs
   PotionMixRegistryLoader.java → crates/geyserite-core/src/registry/loader/potion_mix_registry_loader.rs
   PredicateStrategy.java → crates/geyserite-api/src/predicate/mod.rs
   PreferencesCache.java → crates/geyserite-core/src/session/cache/preferences.rs
   PriorityOption.java → crates/geyserite-api/src/pack/option.rs
-  ProjectileEntity.java → crates/geyserite-core/src/translator/protocol/java/add_entity.rs
-  Properties.java → crates/geyserite-core/src/level/block/property/properties.rs
-  Property.java → crates/geyserite-core/src/level/block/property/mod.rs
-  PropertyType.java → crates/geyserite-core/src/entity/properties/property_type.rs
+  ProjectileEntity.java → crates/geyserite-core/src/entity/class/projectile/projectile.rs
+  Properties.java → crates/geyserite-core/src/level/block/java_block.rs
+  Property.java → crates/geyserite-core/src/level/block/java_block.rs
+  PropertyType.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   PropertyType.java → crates/geyserite-core/src/block/custom/data.rs
-  ProvidedMetricsPlatform.java → crates/geyserite-core/src/util/metrics/provided_metrics_platform.rs
+  ProvidedMetricsPlatform.java → crates/geyserite-core/src/util/metrics.rs
   ProvidedSkins.java → crates/geyserite-core/src/skin/provided.rs
-  ProviderRegistryLoader.java → crates/geyserite-core/src/registry/loader/provider_registry_loader.rs
-  ProviderSupplier.java → crates/geyserite-core/src/registry/provider/provider_supplier.rs
-  QuickActionsCommand.java → crates/geyserite-core/src/command/defaults/quick_actions.rs
-  RakConnectionRequestHandler.java → crates/geyserite-core/src/network/netty/handler/rak_connection_request_handler.rs
-  RakPingHandler.java → crates/geyserite-core/src/network/netty/handler/rak_ping_handler.rs
+  PufferFishEntity.java → crates/geyserite-core/src/entity/class/living/fish.rs
+  QuickActionsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  RabbitEntity.java → crates/geyserite-core/src/entity/class/living/animal/rabbit.rs
+  RaidParticipantEntity.java → crates/geyserite-core/src/entity/class/living/monster/raid/raid_participant.rs
+  RakConnectionRequestHandler.java → crates/geyserite-core/src/network/raknet_server.rs
+  RakPingHandler.java → crates/geyserite-core/src/network/bedrock_ping_handler.rs
+  RangeDispatchPredicate.java → crates/geyserite-api/src/predicate/item.rs
   Rarity.java → crates/geyserite-core/src/item/rarity.rs
-  Registries.java → crates/geyserite-core/src/registry/entity.rs
-  RegistryCache.java → crates/geyserite-core/src/session/cache/registry_cache.rs
+  RavagerEntity.java → crates/geyserite-core/src/entity/class/living/monster/raid/ravager.rs
+  Registries.java → crates/geyserite-core/src/registry/particle.rs
+  RegistryCache.java → crates/geyserite-core/src/session/cache/registry/registry_defaults.rs
   RegistryEntryContext.java → crates/geyserite-core/src/session/cache/registry/registry_entry_context.rs
   RegistryEntryData.java → crates/geyserite-core/src/session/cache/registry_cache.rs
-  RegistryLoader.java → crates/geyserite-core/src/registry/loader/registry_loader.rs
-  RegistryLoaders.java → crates/geyserite-core/src/registry/loader/registry_loaders.rs
-  RegistryUnit.java → crates/geyserite-core/src/session/cache/registry/registry_unit.rs
-  ReloadCommand.java → crates/geyserite-core/src/command/defaults/reload_command.rs
-  RemoteServer.java → crates/geyserite-core/src/network/remote_server.rs
+  RegistryUnit.java → crates/geyserite-core/src/session/cache/registry_cache.rs
+  ReloadCommand.java → crates/geyserite-core/src/command/defaults/server.rs
+  RemoteServer.java → crates/geyserite-api/src/network.rs
   ResolvableComponent.java → crates/geyserite-core/src/item/resolvable_component.rs
+  ResolvableComponentGetter.java → crates/geyserite-core/src/session/cache/component_cache.rs
   ResolvableHolderComponent.java → crates/geyserite-core/src/item/resolvable_component.rs
   ResolvableHolderReferenceComponent.java → crates/geyserite-core/src/item/resolvable_component.rs
   ResolvableHolderSetComponent.java → crates/geyserite-core/src/item/resolvable_component.rs
-  ResourcePack.java → crates/geyserite-core/src/pack/resource_pack.rs
+  ResolvableRepairable.java → crates/geyserite-core/src/item/resolvable_component.rs
+  ResolvableToolProperties.java → crates/geyserite-core/src/item/resolvable_component.rs
+  ResourcePack.java → crates/geyserite-api/src/pack/resource_pack.rs
   ResourcePackException.java → crates/geyserite-api/src/pack/exception/resource_pack_exception.rs
   ResourcePackHolder.java → crates/geyserite-core/src/pack/resource_pack_holder.rs
   ResourcePackLoader.java → crates/geyserite-core/src/registry/loader/resource_pack_loader.rs
-  ResourcePackManifest.java → crates/geyserite-core/src/pack/manifest.rs
+  ResourcePackManifest.java → crates/geyserite-api/src/pack/manifest_version.rs
   ResourcePackOption.java → crates/geyserite-api/src/pack/option.rs
   ScaffoldingCollision.java → crates/geyserite-core/src/translator/collision/fixes/scaffolding_collision.rs
-  Scoreboard.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  Scoreboard.java → crates/geyserite-core/src/scoreboard/scoreboard.rs
   ScoreboardUpdater.java → crates/geyserite-core/src/scoreboard/scoreboard_updater.rs
   ScoreReference.java → crates/geyserite-core/src/scoreboard/score_reference.rs
   ServerAttachParrotsEvent.java → crates/geyserite-api/src/event/java/server_attach_parrots_event.rs
   ServerCodeOfConductEvent.java → crates/geyserite-api/src/event/java/server_code_of_conduct_event.rs
   ServerSpawnEntityEvent.java → crates/geyserite-api/src/event/java/server_spawn_entity_event.rs
   SessionAcceptCodeOfConductEvent.java → crates/geyserite-api/src/event/bedrock/session_accept_code_of_conduct_event.rs
+  SessionDefineCustomWaypointsEvent.java → crates/geyserite-api/src/event/connection/session_define_custom_waypoints_event.rs
   SessionDisconnectEvent.java → crates/geyserite-api/src/event/bedrock/session_disconnect_event.rs
-  SessionDisconnectEventImpl.java → crates/geyserite-core/src/event/r#type/session_disconnect_event_impl.rs
+  SessionDisconnectEventImpl.java → crates/geyserite-core/src/session/lifecycle.rs
   SessionDisconnectListener.java → crates/geyserite-core/src/session/session_disconnect_listener.rs
   SessionLoadResourcePacksEvent.java → crates/geyserite-api/src/event/bedrock/session_load_resource_packs_event.rs
   SessionLoginEvent.java → crates/geyserite-api/src/event/bedrock/session_login_event.rs
@@ -964,81 +1189,122 @@ Java Geyser files and whether a Rust file references them with 'Ported from:'
   SessionPlayerEntity.java → crates/geyserite-core/src/entity/player.rs
   SessionSkinApplyEvent.java → crates/geyserite-core/src/event/bedrock/skin_apply.rs
   SessionSpawnEntityEvent.java → crates/geyserite-api/src/event/bedrock/session_spawn_entity_event.rs
-  SettingsCommand.java → crates/geyserite-core/src/command/defaults/settings.rs
+  SettingsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
   SettingsUtils.java → crates/geyserite-core/src/util/settings_utils.rs
-  ShieldItem.java → crates/geyserite-core/src/item/type/shield_item.rs
-  ShulkerBoxBlock.java → crates/geyserite-core/src/translator/protocol/java/block_update.rs
-  ShulkerBoxItem.java → crates/geyserite-core/src/item/type/shulker_box_item.rs
+  SheepEntity.java → crates/geyserite-core/src/entity/class/living/animal/sheep.rs
+  ShieldItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  ShulkerBoxBlock.java → crates/geyserite-core/src/level/block/update.rs
+  ShulkerBoxItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  ShulkerEntity.java → crates/geyserite-core/src/entity/class/living/monster/shulker.rs
   SidebarDisplayScore.java → crates/geyserite-core/src/scoreboard/display/score/sidebar_display_score.rs
   SidebarDisplaySlot.java → crates/geyserite-core/src/scoreboard/display/slot/sidebar_display_slot.rs
   SimpleJavaRegistry.java → crates/geyserite-core/src/session/cache/registry/simple_java_registry.rs
-  SingleChestInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/chest/single_chest_inventory_translator.rs
+  SingleChestInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/chest.rs
   SingletonBitArray.java → crates/geyserite-core/src/level/chunk/bitarray/singleton.rs
+  SkeletonEntity.java → crates/geyserite-core/src/entity/class/living/monster/skeleton.rs
+  SkeletonHorseEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/undead_horse.rs
   Skin.java → crates/geyserite-core/src/skin/types.rs
   SkinData.java → crates/geyserite-core/src/skin/types.rs
   SkinGeometry.java → crates/geyserite-core/src/skin/types.rs
   SkinManager.java → crates/geyserite-core/src/skin/manager.rs
-  SkinProvider.java → crates/geyserite-core/src/skin/texture.rs
-  SkullBlock.java → crates/geyserite-core/src/level/block/skull_block.rs
+  SkinProvider.java → crates/geyserite-core/src/skin/provider.rs
+  SkullBlock.java → crates/geyserite-core/src/level/block/update.rs
   SkullCache.java → crates/geyserite-core/src/session/cache/skull_cache.rs
+  SkullMappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/skull/skull_mappings_reader_v1.rs
   SkullPlayerEntity.java → crates/geyserite-core/src/entity/skull.rs
   SkullResourcePackManager.java → crates/geyserite-core/src/pack/skull_resource_pack_manager.rs
   SkullSkinManager.java → crates/geyserite-core/src/skin/skull_skin.rs
+  SlimeEntity.java → crates/geyserite-core/src/entity/class/living/monster/cube/slime.rs
   SlotType.java → crates/geyserite-core/src/inventory/slot.rs
   SmokerInventoryTranslator.java → crates/geyserite-core/src/translator/inventory/furnace.rs
-  SolidCollision.java → crates/geyserite-core/src/translator/collision/solid_collision.rs
-  SoundEventEventTranslator.java → crates/geyserite-core/src/translator/level/event/sound_event_event_translator.rs
+  SnifferEntity.java → crates/geyserite-core/src/entity/class/living/animal/sniffer.rs
+  SnowGolemEntity.java → crates/geyserite-core/src/entity/class/living/snow_golem.rs
+  SolidCollision.java → crates/geyserite-core/src/translator/collision/block_collision.rs
+  SoundEventEventTranslator.java → crates/geyserite-core/src/translator/level/event.rs
   SoundEventsRegistryLoader.java → crates/geyserite-core/src/registry/effect.rs
   SoundInteractionTranslator.java → crates/geyserite-core/src/translator/sound/sound_interaction_translator.rs
-  SoundLevelEventTranslator.java → crates/geyserite-core/src/translator/level/event/sound_level_event_translator.rs
+  SoundLevelEventTranslator.java → crates/geyserite-core/src/translator/level/event.rs
   SoundMapping.java → crates/geyserite-core/src/registry/type/sound_mapping.rs
   SoundRegistryLoader.java → crates/geyserite-core/src/registry/sound.rs
   SoundTranslator.java → crates/geyserite-core/src/translator/sound/mod.rs
   SoundTranslatorRegistryLoader.java → crates/geyserite-core/src/translator/sound/block_sound_interaction_translator.rs
   SoundUtils.java → crates/geyserite-core/src/util/sound.rs
-  SpawnEggItem.java → crates/geyserite-core/src/item/types.rs
-  StandaloneCloudCommandManager.java → crates/geyserite-core/src/command/standalone/standalone_cloud_command_manager.rs
-  StatisticsCommand.java → crates/geyserite-core/src/command/defaults/statistics.rs
-  StopCommand.java → crates/geyserite-core/src/command/defaults/stop.rs
-  StoredItemMappings.java → crates/geyserite-core/src/inventory/item/stored_item_mappings.rs
-  StringEnumProperty.java → crates/geyserite-core/src/entity/properties/string_enum_property.rs
+  SpawnEggItem.java → crates/geyserite-core/src/translator/protocol/bedrock/inventory_transaction.rs
+  SpawnerMinecartEntity.java → crates/geyserite-core/src/entity/class/vehicle/default_block_minecart.rs
+  SpellcasterIllagerEntity.java → crates/geyserite-core/src/entity/class/living/monster/raid/spellcaster.rs
+  SpiderEntity.java → crates/geyserite-core/src/entity/class/living/monster/spider.rs
+  SquidEntity.java → crates/geyserite-core/src/entity/class/living/squid.rs
+  StandaloneCloudCommandManager.java → crates/geyserite-core/src/command/permission.rs
+  StatisticsCommand.java → crates/geyserite-core/src/command/defaults/player.rs
+  StopCommand.java → crates/geyserite-core/src/command/defaults/server.rs
+  StriderEntity.java → crates/geyserite-core/src/entity/class/living/animal/strider.rs
+  StringEnumProperty.java → crates/geyserite-core/src/entity/bedrock_definition.rs
   StructureBlockCache.java → crates/geyserite-core/src/session/cache/structure_block.rs
   SubpackOption.java → crates/geyserite-api/src/pack/option.rs
-  SulfurCubeEntity.java → crates/geyserite-core/src/entity/metadata.rs
+  SulfurCubeEntity.java → crates/geyserite-core/src/entity/class/living/monster/cube/sulfur_cube.rs
+  TadpoleEntity.java → crates/geyserite-core/src/entity/class/living/fish.rs
   Tag.java → crates/geyserite-core/src/session/cache/registry/tag.rs
   TagCache.java → crates/geyserite-core/src/session/cache/tag_cache.rs
   TagRegistryPopulator.java → crates/geyserite-core/src/registry/populator/tag_registry_populator.rs
+  TameableEntity.java → crates/geyserite-core/src/entity/class/living/animal/tameable/tameable_entity.rs
   Team.java → crates/geyserite-core/src/scoreboard/team.rs
   TeleportCache.java → crates/geyserite-core/src/session/cache/teleport_cache.rs
-  TemperatureVariantAnimal.java → crates/geyserite-core/src/entity/variant.rs
-  Tickable.java → crates/geyserite-core/src/entity/base.rs
-  TippedArrowItem.java → crates/geyserite-core/src/item/type/tipped_arrow_item.rs
+  TemperatureVariantAnimal.java → crates/geyserite-core/src/entity/class/living/animal/temperature_variant.rs
+  TextDisplayEntity.java → crates/geyserite-core/src/entity/class/decoration/display.rs
+  ThrowableEggEntity.java → crates/geyserite-core/src/entity/class/projectile/throwable_egg.rs
+  ThrowableItemEntity.java → crates/geyserite-core/src/entity/class/projectile/throwable_item.rs
+  ThrownPotionEntity.java → crates/geyserite-core/src/entity/class/projectile/thrown_potion.rs
+  Tickable.java → crates/geyserite-core/src/entity/class/mod.rs
+  TippedArrowItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  TNTEntity.java → crates/geyserite-core/src/entity/class/decoration/tnt.rs
   TooltipOptions.java → crates/geyserite-core/src/item/tooltip_options.rs
+  TraderLlamaEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/llama.rs
   TransformationComponent.java → crates/geyserite-api/src/block/custom/component/transformation_component.rs
   Translator.java → crates/geyserite-core/src/translator/protocol/mod.rs
-  TrapDoorBlock.java → crates/geyserite-core/src/level/block/type/trap_door_block.rs
-  TriState.java → crates/geyserite-core/src/util/tri_state.rs
-  TropicalFishBucketItem.java → crates/geyserite-core/src/item/type/tropical_fish_bucket_item.rs
-  TypeAdapter.java → crates/geyserite-core/src/level/game_rule.rs
-  UIInventoryUpdater.java → crates/geyserite-core/src/inventory/updater/ui_inventory_updater.rs
-  UnixSocketClientListener.java → crates/geyserite-core/src/erosion/unix_socket_client_listener.rs
-  UpdateType.java → crates/geyserite-core/src/session/cache/scoreboard.rs
+  TrapDoorBlock.java → crates/geyserite-core/src/level/block/java_block.rs
+  TridentEntity.java → crates/geyserite-core/src/entity/class/projectile/arrow.rs
+  TrimMaterialPredicate.java → crates/geyserite-api/src/predicate/item.rs
+  TrimRecipes.java → crates/geyserite-core/src/inventory/trim_recipe.rs
+  TriState.java → crates/geyserite-api/src/util/mod.rs
+  TropicalFishBucketItem.java → crates/geyserite-core/src/translator/item/item_details.rs
+  TropicalFishEntity.java → crates/geyserite-core/src/entity/class/living/fish.rs
+  TurtleEntity.java → crates/geyserite-core/src/entity/class/living/animal/turtle.rs
+  UIInventoryUpdater.java → crates/geyserite-core/src/inventory/updater/inventory_updater.rs
+  Unit.java → crates/geyserite-api/src/item/custom/v2/component/mod.rs
+  UnixSocketClientListener.java → crates/geyserite-core/src/erosion/unix_socket.rs
+  UpdateType.java → crates/geyserite-core/src/scoreboard/update_type.rs
   UpstreamSession.java → crates/geyserite-core/src/network/upstream.rs
   UrlFallbackOption.java → crates/geyserite-api/src/pack/option.rs
   UrlPackCodec.java → crates/geyserite-api/src/pack/url_pack_codec.rs
   UtilMappings.java → crates/geyserite-core/src/registry/type/util_mappings.rs
-  VariantHolder.java → crates/geyserite-core/src/entity/variant.rs
-  VariantIntHolder.java → crates/geyserite-core/src/entity/variant.rs
+  VanillaEntities.java → crates/geyserite-core/src/entity/vanilla_entities.rs
+  VanillaWaypoint.java → crates/geyserite-api/src/waypoint/vanilla_waypoint_style.rs
+  VariantHolder.java → crates/geyserite-core/src/entity/class/living/animal/temperature_variant.rs
+  VariantIntHolder.java → crates/geyserite-core/src/entity/class/mod.rs
   VehicleComponent.java → crates/geyserite-core/src/entity/vehicle/vehicle_component.rs
   VersionCheckUtils.java → crates/geyserite-core/src/util/version_check_utils.rs
   VersionCommand.java → crates/geyserite-core/src/command/defaults/version.rs
-  WallSkullBlock.java → crates/geyserite-core/src/level/block/types.rs
+  VexEntity.java → crates/geyserite-core/src/entity/class/living/monster/vex.rs
+  VillagerEntity.java → crates/geyserite-core/src/entity/class/living/merchant/villager.rs
+  VindicatorEntity.java → crates/geyserite-core/src/entity/class/living/monster/raid/vindicator.rs
+  WallSkullBlock.java → crates/geyserite-core/src/level/block/java_block.rs
+  WardenEntity.java → crates/geyserite-core/src/entity/class/living/monster/warden.rs
   WaypointCache.java → crates/geyserite-core/src/session/cache/waypoint_cache.rs
+  WaypointStyleLoader.java → crates/geyserite-core/src/registry/loader/waypoint_style_loader.rs
+  WaypointStyleMappingsReader_v1.java → crates/geyserite-core/src/registry/mappings/versions/waypoint/waypoint_style_mappings_reader_v1.rs
   WebUtils.java → crates/geyserite-core/src/util/web_utils.rs
-  WolfArmorItem.java → crates/geyserite-core/src/item/type/wolf_armor_item.rs
+  WitherEntity.java → crates/geyserite-core/src/entity/class/living/monster/wither.rs
+  WitherSkullEntity.java → crates/geyserite-core/src/entity/class/projectile/wither_skull.rs
+  WolfArmorItem.java → crates/geyserite-core/src/translator/item/item_translator.rs
+  WolfEntity.java → crates/geyserite-core/src/entity/class/living/animal/tameable/wolf.rs
   WorldBorder.java → crates/geyserite-core/src/session/cache/world_border.rs
   WorldCache.java → crates/geyserite-core/src/session/cache/world_cache.rs
-  WorldManager.java → crates/geyserite-core/src/level/world_manager.rs
-  WritableBookItem.java → crates/geyserite-core/src/item/type/writable_book_item.rs
-  WrittenBookItem.java → crates/geyserite-core/src/item/type/written_book_item.rs
-  ZombieNautilusEntity.java → crates/geyserite-core/src/entity/variant.rs
+  WorldManager.java → crates/geyserite-core/src/level/geyser_world_manager.rs
+  WritableBookItem.java → crates/geyserite-core/src/translator/item/item_translator.rs
+  WrittenBookItem.java → crates/geyserite-core/src/translator/item/item_translator.rs
+  ZoglinEntity.java → crates/geyserite-core/src/entity/class/living/monster/zoglin.rs
+  ZombieEntity.java → crates/geyserite-core/src/entity/class/living/monster/zombie.rs
+  ZombieHorseEntity.java → crates/geyserite-core/src/entity/class/living/animal/horse/undead_horse.rs
+  ZombieNautilusEntity.java → crates/geyserite-core/src/entity/class/living/animal/nautilus.rs
+  ZombieVillagerEntity.java → crates/geyserite-core/src/entity/class/living/monster/zombie.rs
+  ZombifiedPiglinEntity.java → crates/geyserite-core/src/entity/class/living/monster/zombie.rs

@@ -13,7 +13,7 @@ use bedrock_protocol_rs::packet::{
     ResourcePackDataInfoPacket, ResourcePackResponse, ResourcePackStackPacket, ResourcePackType, ResourcePacksInfoPacket,
 };
 use geyserite_api::pack::ResourcePackOptionType;
-use geyserite_api::{AuthType, EventBus};
+use geyserite_api::AuthType;
 use parking_lot::Mutex;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
@@ -54,7 +54,7 @@ impl PackTransfer {
         let config = &Geyser::current_config().gameplay;
         let mut event = SessionLoadResourcePacksEventImpl::new(session.clone());
         if let Some(geyser) = Geyser::try_instance() {
-            geyser.event_bus().fire(&mut event);
+            geyser.event_bus().fire_event_else_kick(&mut event, session);
         }
         if !session.is_closed() {
             let integrated_pack = config.enable_integrated_pack && event.integrated_pack_registered();

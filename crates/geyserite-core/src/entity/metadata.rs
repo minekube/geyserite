@@ -1,6 +1,7 @@
 //! The types of metadata that Java sends for its entities
 //!
 //! Ported from: org/geysermc/mcprotocollib/protocol/data/game/entity/metadata/MetadataTypes.java
+//! Ported from: org/geysermc/geyser/translator/entity/EntityMetadataTranslator.java
 
 use geyserite_protocol_java::data::{Particle, ResolvableProfile};
 use geyserite_protocol_java::packets::clientbound::{Direction, EntityMetadataValue, PaintingVariantHolder};

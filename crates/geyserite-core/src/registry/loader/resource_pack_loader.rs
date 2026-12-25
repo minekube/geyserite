@@ -135,9 +135,9 @@ impl ResourcePackLoader {
             }
             failed.insert(url.to_owned(), Instant::now());
         }
-        let device = session.client_data().map(|client_data| client_data.device_os);
+        let device = session.device_os().display_name();
         tracing::warn!(
-            "Bedrock client ({}, playing on {device:?}) was not able to download the resource pack at {url}!",
+            "Bedrock client ({}, playing on {device}) was not able to download the resource pack at {url}!",
             runtime_detail(&session.bedrock_username())
         );
 

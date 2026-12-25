@@ -26,7 +26,7 @@ use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use super::geyser_network::{encode_error, guard, Outcome};
 use super::packet_access::{api_state, core_state};
 use crate::geyser::Geyser;
-use crate::network::DownstreamSession;
+use crate::network::{DownstreamSession, UpstreamSession};
 use crate::privacy::runtime_detail;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::lifecycle::SessionConnection;
@@ -105,10 +105,10 @@ impl GeyserSession {
     /// Sends a packet to the client that is written already. Returns whether it was queued.
     pub(crate) fn send_raw_packet(&self, packet_id: u32, data: &[u8]) -> bool {
         let packet = PacketData { id: packet_id as i32, data: Bytes::copy_from_slice(data) };
-        self.send_packet_bytes(bedrock_packet_bytes(&packet)).inspect_err(log_failure).unwrap_or(false)
+        self.send_packet_bytes(bedrock_packet_bytes(&packet), UpstreamSession::send).inspect_err(log_failure).unwrap_or(false)
     }
 
-    fn send_packet_bytes(&self, packet: Bytes) -> Result<bool, NetworkApiError> {
+    fn send_packet_bytes(&self, packet: Bytes, send: fn(&UpstreamSession, Bytes) -> bool) -> Result<bool, NetworkApiError> {
         let Some(packet) = self.before_bedrock_send(packet)? else { return Ok(false) };
         #[cfg(test)]
         self.sent_packets.lock().push(packet.clone());
@@ -118,14 +118,14 @@ impl GeyserSession {
             let name = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
             recorder.record_bedrock_egress(id, name, self.debug_session_state_label(), &packet);
         }
-        Ok(self.upstream().read().send(packet))
+        Ok(send(&self.upstream().read(), packet))
     }
 
     /// Queues a written packet for when the client knows the game, or sends it if it does
     pub(crate) fn queue_post_start_game_bytes(&self, packet: Bytes) {
         let not_queued = self.upstream().write().queue_post_start_game_packet(packet);
         if let Some(packet) = not_queued {
-            self.send_packet_bytes(packet).inspect_err(log_failure).ok();
+            self.send_packet_bytes(packet, UpstreamSession::send).inspect_err(log_failure).ok();
         }
     }
 
@@ -135,7 +135,7 @@ impl GeyserSession {
         loop {
             let next = self.upstream().write().next_post_start_game_packet();
             let Some(packet) = next else { return };
-            self.send_packet_bytes(packet).inspect_err(log_failure).ok();
+            self.send_packet_bytes(packet, UpstreamSession::send).inspect_err(log_failure).ok();
         }
     }
 
@@ -235,9 +235,19 @@ impl GeyserSession {
     }
 
     /// Sends a packet of an extension, or handles it as if it was received
-    fn send_from_extension(&self, java: bool, packet: PacketData, context: &PacketContext) -> Result<(), NetworkApiError> {
+    fn send_from_extension(
+        &self,
+        java: bool,
+        packet: PacketData,
+        context: &PacketContext,
+        flags: &[PacketFlag],
+    ) -> Result<(), NetworkApiError> {
         match (java, context.direction) {
-            (false, MessageDirection::Clientbound) => _ = self.send_packet_bytes(bedrock_packet_bytes(&packet))?,
+            (false, MessageDirection::Clientbound) => {
+                let immediately = flags.contains(&PacketFlag::Immediate);
+                let send = if immediately { UpstreamSession::send_alone } else { UpstreamSession::send };
+                self.send_packet_bytes(bedrock_packet_bytes(&packet), send)?;
+            }
             (false, MessageDirection::Serverbound) => self.network().push_from_client(packet),
             (true, MessageDirection::Clientbound) => {
                 let state = core_state(context.java_state);
@@ -320,15 +330,13 @@ impl Network for SessionConnection {
         self.session().network().registered_channels()
     }
 
-    /// Packets are sent as soon as possible with and without [`PacketFlag::Immediate`]
-    ///
     /// Ported from: `GeyserNetwork.send`
     fn send_outgoing(
         &self,
         channel: &NetworkChannel,
         message: OutgoingMessage<'_>,
         direction: MessageDirection,
-        _flags: &[PacketFlag],
+        flags: &[PacketFlag],
     ) -> Result<(), NetworkApiError> {
         let session = self.session();
         let state = session.java_state().unwrap_or(ProtocolState::Handshake);
@@ -340,7 +348,7 @@ impl Network for SessionConnection {
             (ChannelKind::Packet { access, java }, OutgoingMessage::Packet(packet)) => {
                 let packet = guard(|| access.write(packet, &context))
                     .map_err(|cause| encode_error(channel, channel.source(), &channel.message_type().to_string(), cause))?;
-                session.send_from_extension(*java, packet, &context)
+                session.send_from_extension(*java, packet, &context, flags)
             }
             (ChannelKind::RawPacket { java, packet_id, .. }, OutgoingMessage::Message { message_type, encode, .. }) => {
                 let codec = if *java { ByteBufCodec::INSTANCE } else { ByteBufCodec::INSTANCE_LE };
@@ -349,7 +357,7 @@ impl Network for SessionConnection {
                     .map_err(|cause| encode_error(channel, channel.source(), &message_type.to_string(), cause))?;
                 let packet = PacketData { id: *packet_id, data: buffer.serialize().into() };
                 session.check_raw_packet(channel, &packet, &context).map_err(refuse)?;
-                session.send_from_extension(*java, packet, &context)
+                session.send_from_extension(*java, packet, &context, flags)
             }
             (ChannelKind::Plugin, OutgoingMessage::Message { message_type, message, .. }) => {
                 if direction != MessageDirection::Serverbound {

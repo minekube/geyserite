@@ -1,6 +1,7 @@
 //! What a Bedrock client sees of this server before it joins.
 //!
 //! Ported from: org/geysermc/geyser/network/BedrockPingHandler.java
+//! Ported from: org/geysermc/geyser/network/netty/handler/RakPingHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/BedrockPingHandler.java
 
 use std::net::SocketAddr;

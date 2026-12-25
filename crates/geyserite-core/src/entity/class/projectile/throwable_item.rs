@@ -45,7 +45,7 @@ impl EntityClass for ThrowableItemEntity {
         self.parent.draw_tick(cx);
     }
 
-    // Only `draw_tick` decides about it
+    // Only `draw_tick` decides about it, like `checkVisibility` in Java
     fn set_invisible(&self, _cx: Cx, _invisible: bool) {}
 }
 

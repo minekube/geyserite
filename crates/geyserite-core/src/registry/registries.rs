@@ -22,7 +22,7 @@ use super::{
     VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
-use crate::registry::loader::{RegistryLoader, WaypointStyleLoader};
+use crate::registry::loader::WaypointStyleLoader;
 use crate::registry::mappings::MappingsType;
 
 /// Global flag to track if registries have been loaded
@@ -137,9 +137,7 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
-        // Tags resolve Bedrock item identifiers through the item mappings, so this must remain
-        // immediately after `ItemRegistries::load()` rather than the unreachable optional
-        // `populate()` coordinator.
+        // The tags are looked up in the item mappings
         TagRegistryPopulator::populate();
         SoundRegistries::load();
         super::particle::load_particles();
@@ -169,34 +167,6 @@ impl Registries {
 
     pub fn clear_waypoint_styles() {
         WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
-    }
-
-    /// Populate registries with version-specific data
-    ///
-    /// This should be called after load() and after protocol version
-    /// negotiation is complete. Populates version-specific mappings.
-    pub fn populate() {
-        if !Self::is_loaded() {
-            tracing::warn!("Attempted to populate registries before loading");
-            Self::load();
-        }
-
-        tracing::debug!("Populating registries with version-specific data...");
-
-        // Matches Java's Registries.populate(), whose first line is
-        // `PacketRegistryPopulator.populate();`. In this port that function is a documented
-        // no-op (translators are dispatched statically instead of via a discovered registry -
-        // see `registry::populator::packet_registry_populator`'s module doc comment), so calling
-        // it here is behaviorally a no-op too, but keeps the call site matching Java's structure.
-        super::populator::packet_registry_populator::populate();
-
-        // Note: Block registry is already populated in load() via BlockRegistryPopulator
-        // Item registry is populated from runtime_item_states.*.json in ItemRegistries::load()
-        //
-        // Item, tag, and data-component registries are populated during `load()` because that is
-        // the production startup path in this port. Repeating this optional coordinator is safe.
-
-        tracing::debug!("Registry population complete");
     }
 
     // Re-export commonly used registry access methods for convenience
@@ -250,30 +220,9 @@ impl Registries {
 mod tests {
     use super::*;
 
-    /// Regression test for the registry-audit finding that `packet_registry_populator::populate()`
-    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
-    /// (unlike Java's `Registries.populate()`, whose first line calls it). Doesn't assert any
-    /// observable side effect - `populate()` is a documented no-op by design in this port (see its
-    /// module doc comment) - just that `Registries::populate()` runs it without panicking, closing
-    /// the "implemented but never invoked" gap structurally.
     #[test]
-    fn test_populate_does_not_panic() {
+    fn tags_of_several_items_are_loaded() {
         Registries::load();
-        Registries::populate();
-        assert!(Registries::is_loaded());
-    }
-
-    /// Regression test for the registry-audit finding that `TagRegistryPopulator::populate()`
-    /// was declared, compiled, and exported but never actually called from `Registries::populate()`
-    /// (unlike Java's `Registries.populate()`, whose last line calls it). Unlike
-    /// `packet_registry_populator`, this one has real, observable output: after `populate()`
-    /// runs, `Registries::tags()` must contain a non-empty map for the default Bedrock protocol
-    /// version, and it must contain at least one multi-item tag (e.g. `minecraft:planks`) whose
-    /// sorted Java item ID set round-trips back to that tag name.
-    #[test]
-    fn test_populate_wires_tag_registry() {
-        Registries::load();
-        Registries::populate();
 
         let tags = Registries::tags()
             .get(super::super::DEFAULT_BEDROCK_PROTOCOL)

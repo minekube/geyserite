@@ -104,10 +104,11 @@ fn bedrock_id(block_entity_type: BlockEntityType) -> String {
     }
 }
 
-/// Most blocks have nothing special
+/// Most blocks have nothing special, for them Java has an empty translator too
 struct EmptyBlockEntityTranslator;
 
 impl BlockEntityTranslator for EmptyBlockEntityTranslator {
+    /// Empty in Java too
     fn translate_tag(
         &self,
         _: &GeyserSession,

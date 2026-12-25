@@ -1,6 +1,7 @@
 //! Which packets a client may send, and which of them nobody has to read
 //!
 //! Ported from: org/geysermc/geyser/network/CodecProcessor.java
+//! Ported from: org/geysermc/geyser/network/netty/IllegalPacketException.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/CodecProcessor.java
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};

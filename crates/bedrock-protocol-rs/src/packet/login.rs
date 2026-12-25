@@ -427,7 +427,7 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     // Certificate when Token is absent or empty. The writer always emits both
     // keys, setting the unused one to "", so precedence - not presence - decides
     // which payload a login carries. Checking Certificate first misreads any
-    // login that carries a Token alongside a placeholder certificate.
+    // login that carries a Token next to an unused certificate.
     if let Some(token) = json.get("Token").and_then(|v| v.as_str()) {
         if !token.is_empty() {
             return Ok(AuthPayload::token(token.to_string(), auth_type));

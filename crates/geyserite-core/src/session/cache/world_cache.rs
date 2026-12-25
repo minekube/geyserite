@@ -290,15 +290,8 @@ impl WorldCache {
 
     /// Stores a note that this position may need to be rolled back at a future point in time.
     ///
-    /// Based on Java's `WorldCache.markPositionInSequence()`. Java gates this behind
-    /// `session.isEmulatePost1_18Logic()`:
-    /// ```java
-    /// // Cheap hack
-    /// // On non-Bukkit platforms, ViaVersion will always confirm the sequence before the block
-    /// // is updated, meaning we'd send two block updates after (ChunkUtils.updateBlockClientSide
-    /// // in endPredictionsUpTo and the packet updating from the client)
-    /// this.unverifiedPredictions.put(position, currentSequence);
-    /// ```
+    /// Ported from: `WorldCache.markPositionInSequence`. The servers this is off for confirm the
+    /// sequence before the block changes, so the client would get two updates.
     pub fn mark_position_in_sequence(&self, session: &GeyserSession, position: BlockPos) {
         if session.emulate_post_1_18_logic() {
             let sequence = self.prediction_sequence.load(Ordering::Acquire) as i32;
@@ -309,20 +302,7 @@ impl WorldCache {
     /// Applies a confirmed server block state to `position`, clearing any unverified prediction
     /// for it and updating the client.
     ///
-    /// Based on Java's `WorldCache.updateServerCorrectBlockState()`:
-    /// ```java
-    /// public void updateServerCorrectBlockState(Vector3i position, int blockState) {
-    ///     this.unverifiedPredictions.removeInt(position);
-    ///
-    ///     // Hack to avoid looking up blockstates for the currently broken position each tick
-    ///     Vector3i clientBreakPos = session.getBlockBreakHandler().getCurrentBlockPos();
-    ///     if (clientBreakPos != null && Objects.equals(clientBreakPos, position)) {
-    ///         session.getBlockBreakHandler().setUpdatedServerBlockStateId(blockState);
-    ///     }
-    ///
-    ///     ChunkUtils.updateBlock(session, blockState, position);
-    /// }
-    /// ```
+    /// Ported from: `WorldCache.updateServerCorrectBlockState`
     pub fn update_server_correct_block_state(
         &self,
         session: &GeyserSession,
@@ -331,8 +311,8 @@ impl WorldCache {
     ) {
         self.unverified_predictions.write().remove(&position);
 
-        // Hack to avoid looking up blockstates for the currently broken position each tick.
-        if block_break_hack_matches(session.block_break_handler().current_block_pos(), position) {
+        // So the block that is being broken doesn't have to be looked up each tick
+        if session.block_break_handler().current_block_pos() == Some(position) {
             session
                 .block_break_handler()
                 .set_updated_server_block_state_id(Some(block_state));
@@ -589,21 +569,6 @@ impl Default for WorldCache {
     }
 }
 
-/// Pure decision logic for the "hack to avoid looking up blockstates for the currently broken
-/// position each tick" (Java's `BlockBreakHandler#getCurrentBlockPos` /
-/// `#setUpdatedServerBlockStateId`). Java inlines this exact check
-/// (`clientBreakPos != null && Objects.equals(clientBreakPos, position)`) independently in both
-/// `WorldCache.updateServerCorrectBlockState()` and
-/// `JavaSectionBlocksUpdateTranslator#translate()`; this port shares one implementation between
-/// [`WorldCache::update_server_correct_block_state`] and
-/// `crate::translator::protocol::java::section_blocks_update::JavaSectionBlocksUpdateTranslator`.
-/// Split out (matching the pattern already used for
-/// `crate::translator::protocol::java::block_update::lectern_guard_matches`) so it's testable
-/// without a full `GeyserSession`/`BlockBreakHandler`.
-pub(crate) fn block_break_hack_matches(client_break_pos: Option<BlockPos>, position: BlockPos) -> bool {
-    client_break_pos == Some(position)
-}
-
 /// Pure day-time clock accumulation step for [`WorldCache::tick_clock`]: given the current
 /// partial-tick accumulator and clock rate, returns the new partial-tick accumulator and how
 /// many whole day-time ticks should be added to `day_time_ticks` this call (0 if less than a
@@ -619,9 +584,6 @@ pub(crate) fn block_break_hack_matches(client_break_pos: Option<BlockPos>, posit
 ///     ...
 /// }
 /// ```
-/// Split out (matching the pattern used for [`block_break_hack_matches`] above and
-/// [`positions_to_roll_back`] below) so the floor/subtract math is directly testable without a
-/// `GeyserSession`.
 fn accumulate_clock_tick(partial_time_tick: f64, clock_rate: f64) -> (f64, i64) {
     let partial = partial_time_tick + clock_rate;
     if partial < 1.0 {
@@ -713,25 +675,6 @@ mod tests {
         // Removing a position that was never predicted must not panic.
         cache.remove_prediction((1, 2, 3));
         assert!(cache.unverified_predictions.read().is_empty());
-    }
-
-    #[test]
-    fn test_block_break_hack_matches_same_position() {
-        let pos: BlockPos = (10, 64, -20);
-        assert!(block_break_hack_matches(Some(pos), pos));
-    }
-
-    #[test]
-    fn test_block_break_hack_matches_no_current_break() {
-        assert!(!block_break_hack_matches(None, (10, 64, -20)));
-    }
-
-    #[test]
-    fn test_block_break_hack_matches_different_position() {
-        assert!(!block_break_hack_matches(
-            Some((10, 64, -20)),
-            (11, 64, -20)
-        ));
     }
 
     #[test]

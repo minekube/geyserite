@@ -1,14 +1,14 @@
 //! Geyser shutdown event
 //!
-//! Ported from: org/geysermc/geyser/event/type/GeyserShutdownEvent.java
-//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserShutdownEvent.java
+//! Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java
 
 use crate::Event;
 
 /// Geyser shutdown event
 ///
-/// Ported from: org/geysermc/geyser/event/type/GeyserShutdownEvent.java
-/// Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/event/type/GeyserShutdownEvent.java
+/// Ported from: org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java
+/// Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/event/lifecycle/GeyserShutdownEvent.java
 #[derive(Debug, Clone)]
 pub struct GeyserShutdownEvent;
 

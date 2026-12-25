@@ -16,21 +16,11 @@ pub struct SingletonBitArray;
 const EMPTY_WORDS: &[u32] = &[];
 
 impl SingletonBitArray {
-    /// Set is a no-op for singleton arrays.
-    ///
-    /// Singleton arrays represent uniform sections where all blocks are the same
-    /// (the first palette entry). The index and value parameters are intentionally
-    /// unused as no actual storage exists.
-    pub fn set(&mut self, _: usize, _: u32) {
-        // No-op for singleton - all values are implicitly 0 (first palette entry)
-    }
+    /// Empty in Java too: there is only one block, the first of the palette
+    pub fn set(&mut self, _: usize, _: u32) {}
 
-    /// Get always returns 0 (the first palette entry index).
-    ///
-    /// The index parameter is intentionally unused as singleton arrays have no
-    /// actual storage - all positions implicitly map to palette entry 0.
+    /// Always the first of the palette, as in Java
     pub fn get(&self, _: usize) -> u32 {
-        // Always returns 0 (first palette entry)
         0
     }
 
