@@ -305,17 +305,21 @@ impl ClientState {
                     entity.yaw = p.rotation.y;
                 }
             };
-            MoveEntityDeltaPacket => |p| if let Some(entity) = self.entity(name, p.runtime_entity_id) {
-                use MoveEntityDeltaFlag as Flag;
-                let has = |flag: Flag| p.flags & flag.bit() != 0;
-                for (flag, value, new) in [
-                    (Flag::HasX, &mut entity.position.x, p.x),
-                    (Flag::HasY, &mut entity.position.y, p.y),
-                    (Flag::HasZ, &mut entity.position.z, p.z),
-                    (Flag::HasYaw, &mut entity.yaw, p.yaw),
-                ] {
-                    if has(flag) {
-                        *value = new;
+            // The server repeats the position of an entity now and then. Geyser passes that on as a move
+            // without any change, also for an item frame, which is a block and no entity for Bedrock.
+            MoveEntityDeltaPacket => |p| if p.flags != 0 {
+                if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                    use MoveEntityDeltaFlag as Flag;
+                    let has = |flag: Flag| p.flags & flag.bit() != 0;
+                    for (flag, value, new) in [
+                        (Flag::HasX, &mut entity.position.x, p.x),
+                        (Flag::HasY, &mut entity.position.y, p.y),
+                        (Flag::HasZ, &mut entity.position.z, p.z),
+                        (Flag::HasYaw, &mut entity.yaw, p.yaw),
+                    ] {
+                        if has(flag) {
+                            *value = new;
+                        }
                     }
                 }
             };
