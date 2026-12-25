@@ -162,6 +162,7 @@ mod tests {
                 java_id: i as i32,
                 bedrock_runtime_id: 1000 + i as i32,
                 bedrock_identifier: identifier.to_string(),
+                vanilla_bedrock_identifier: identifier.to_string(),
                 java_identifier: identifier.to_string(),
                 java_only: false,
                 is_block: false,

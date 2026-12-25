@@ -640,6 +640,7 @@ impl ItemMappingsBuilder {
                 bedrock_block_runtime_id: block,
                 bedrock_runtime_id: bedrock_id,
                 bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
+                vanilla_bedrock_identifier: mapped_entry.bedrock_identifier.clone(),
                 java_identifier: java_identifier.clone(),
                 java_only,
                 translation_string: java_only.then(|| {
@@ -647,8 +648,8 @@ impl ItemMappingsBuilder {
                     format!("{kind}.{}", java_identifier.replace(':', "."))
                 }),
                 is_block: entry.is_block,
-                is_entity_placer: entry.is_entity_placer,
-                default_block_state_id: entry.first_block_runtime_id,
+                is_entity_placer: mapped_entry.is_entity_placer,
+                default_block_state_id: mapped_entry.first_block_runtime_id,
                 bedrock_data: mapped_entry.bedrock_data,
             };
 
@@ -1188,6 +1189,21 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Bedrock has to know that a custom item for it places something
+    #[test]
+    fn an_item_that_is_shown_as_a_block_places_that_block() {
+        crate::registry::Registries::load();
+        let palette = PaletteVersion {
+            remaps: &[("minecraft:stick", "minecraft:white_carpet")],
+            ..*PALETTE_VERSIONS.last().unwrap()
+        };
+        let items = crate::resources::text("mappings/items.json");
+        let mappings = item_mappings(&palette, &items, None).unwrap();
+        let block = |item| mappings.get_by_identifier(item).unwrap().default_block_state_id;
+        assert_ne!(block("minecraft:white_carpet"), 0);
+        assert_eq!(block("minecraft:stick"), block("minecraft:white_carpet"));
     }
 
     /// New versions add blocks and states, but no item of Java places another block because of that
