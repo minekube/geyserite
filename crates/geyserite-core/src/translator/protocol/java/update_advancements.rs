@@ -23,7 +23,7 @@ impl PacketTranslator<ClientboundUpdateAdvancementsPacket> for JavaUpdateAdvance
             let made = MinecraftLocale::get_locale_string(&made, &locale);
             session.send_toast(
                 &format!("{}{made}", advancement.display_color()),
-                &convert_message(&advancement.display.title, &locale),
+                &convert_message(&advancement.title, &locale),
             );
         }
     }

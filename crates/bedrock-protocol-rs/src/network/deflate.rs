@@ -15,20 +15,31 @@ fn idle() -> std::sync::MutexGuard<'static, Vec<(u32, Compress)>> {
     IDLE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Appends the compressed data to `output`.
-pub(super) fn deflate(data: &[u8], level: u32, output: &mut Vec<u8>) -> io::Result<()> {
+/// Appends the compressed data to `output`. The data comes in parts, so that nobody has to put them
+/// together first.
+pub(super) fn deflate<'a>(
+    parts: impl IntoIterator<Item = &'a [u8]>,
+    size: usize,
+    level: u32,
+    output: &mut Vec<u8>,
+) -> io::Result<()> {
     let state = {
         let mut idle = idle();
         idle.iter().position(|(of, _)| *of == level).map(|index| idle.swap_remove(index).1)
     };
     let mut state = state.unwrap_or_else(|| Compress::new(Compression::new(level), false));
-    loop {
-        let read = state.total_in() as usize;
-        // Batches mostly get this small, and it grows if they don't
-        output.reserve((data.len() - read) / 2 + 64);
-        if state.compress_vec(&data[read..], output, FlushCompress::Finish)? == Status::StreamEnd {
-            break;
+    // Batches mostly get this small, and it grows if they don't
+    output.reserve(size / 2 + 64);
+    for mut part in parts {
+        while !part.is_empty() {
+            output.reserve(64);
+            let before = state.total_in();
+            state.compress_vec(part, output, FlushCompress::None)?;
+            part = &part[(state.total_in() - before) as usize..];
         }
+    }
+    while state.compress_vec(&[], output, FlushCompress::Finish)? != Status::StreamEnd {
+        output.reserve(64);
     }
     state.reset();
     let mut idle = idle();
@@ -51,7 +62,7 @@ mod tests {
 
     fn deflated(text: &[u8], level: u32) -> Vec<u8> {
         let mut output = vec![9];
-        deflate(text, level, &mut output).unwrap();
+        deflate(text.chunks(1000), text.len(), level, &mut output).unwrap();
         assert_eq!(output.remove(0), 9);
         output
     }

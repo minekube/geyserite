@@ -5,7 +5,7 @@
 //! Ported from: org/geysermc/geyser/impl/camera/CameraPresetRegistry.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/impl/camera/CameraPresetRegistry.java
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::{self, CameraAudioListener, ControlScheme};
 use bedrock_protocol_rs::types::Vector3f;
@@ -100,7 +100,20 @@ impl PresetEntry {
     }
 }
 
-pub(super) struct PresetRegistry(IndexMap<Identifier, Arc<PresetEntry>>);
+type Presets = IndexMap<Identifier, Arc<PresetEntry>>;
+
+/// Geyser's presets, which everybody has
+static BUILT_IN: LazyLock<Arc<Presets>> = LazyLock::new(|| {
+    let entry = |(id, (preset, _)): (usize, (CameraPreset, _))| {
+        let root = if preset.is_built_in() { preset.identifier().clone() } else { free_preset(false, false) };
+        let entry = PresetEntry { id: id as i32, root, data: preset.data().clone(), preset };
+        (entry.identifier().clone(), Arc::new(entry))
+    };
+    Arc::new(built_in().into_iter().enumerate().map(entry).collect())
+});
+
+/// Only copied if an extension adds presets
+pub(super) struct PresetRegistry(Arc<Presets>);
 
 impl Default for PresetRegistry {
     fn default() -> Self {
@@ -112,14 +125,8 @@ impl PresetRegistry {
     /// Adds the presets of extensions to Geyser's, and returns what the client gets. The event made
     /// sure that every parent is there already.
     pub fn new(custom: impl IntoIterator<Item = CameraPreset>) -> (Self, Vec<packet::CameraPreset>) {
-        let mut entries = IndexMap::new();
-        let mut sent = Vec::new();
-        for (preset, packet) in built_in() {
-            let root = if preset.is_built_in() { preset.identifier().clone() } else { free_preset(false, false) };
-            let entry = PresetEntry { id: sent.len() as i32, root, data: preset.data().clone(), preset };
-            entries.insert(entry.identifier().clone(), Arc::new(entry));
-            sent.push(packet);
-        }
+        let mut entries = BUILT_IN.clone();
+        let mut sent = built_in().map(|(_, packet)| packet).to_vec();
         for preset in custom {
             let parent = preset.parent().expect("custom presets have a parent");
             let parent = &entries[parent.identifier()];
@@ -130,7 +137,7 @@ impl PresetRegistry {
                 preset,
             };
             sent.push(to_bedrock(&entry));
-            entries.insert(entry.identifier().clone(), Arc::new(entry));
+            Arc::make_mut(&mut entries).insert(entry.identifier().clone(), Arc::new(entry));
         }
         (Self(entries), sent)
     }
@@ -262,6 +269,16 @@ mod tests {
         assert_eq!((spectator.identifier.as_str(), spectator.parent_preset.as_str()), ("geysermc:spectator", "minecraft:free"));
         assert_eq!((sent[4].listener, sent[4].play_effect), (Some(CameraAudioListener::Player), Some(false)));
         assert_eq!((sent[5].listener, sent[5].play_effect), (Some(CameraAudioListener::Camera), Some(true)));
+    }
+
+    #[test]
+    fn everybody_has_the_same_built_in_presets() {
+        let (one, other) = (PresetRegistry::default(), PresetRegistry::new([]).0);
+        assert!(Arc::ptr_eq(&one.0, &other.0));
+        let (custom, _) = PresetRegistry::new([orbit("orbit").into()]);
+        assert_eq!((one.0.len(), custom.0.len()), (10, 11));
+        let first_person = identifier("minecraft:first_person");
+        assert!(Arc::ptr_eq(one.get(&first_person).unwrap(), custom.get(&first_person).unwrap()));
     }
 
     #[tokio::test]

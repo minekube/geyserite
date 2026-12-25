@@ -5,29 +5,29 @@
 //! Ported from: org/geysermc/geyser/api/skin/SkinGeometry.java
 //! Ported from: org/geysermc/geyser/api/skin/SkinData.java
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
+use super::picture::Picture;
 use super::textures::Textures;
 
 /// A player skin
 #[derive(Debug, Clone, PartialEq)]
 pub struct Skin {
     /// The URL or ID of the texture
-    pub texture_url: String,
-    /// RGBA pixels
-    pub skin_data: Arc<[u8]>,
+    pub texture_url: Arc<str>,
+    pub skin_data: Picture,
     /// Whether this only stands in for a skin that couldn't be loaded
     pub failed: bool,
 }
 
 impl Skin {
-    pub fn new(texture_url: impl Into<String>, skin_data: impl Into<Arc<[u8]>>) -> Self {
+    pub fn new(texture_url: impl Into<Arc<str>>, skin_data: impl Into<Picture>) -> Self {
         Self::with_failed(texture_url, skin_data, false)
     }
 
     pub fn with_failed(
-        texture_url: impl Into<String>,
-        skin_data: impl Into<Arc<[u8]>>,
+        texture_url: impl Into<Arc<str>>,
+        skin_data: impl Into<Picture>,
         failed: bool,
     ) -> Self {
         Self { texture_url: texture_url.into(), skin_data: skin_data.into(), failed }
@@ -37,8 +37,9 @@ impl Skin {
         &self.texture_url
     }
 
-    pub fn skin_data(&self) -> &[u8] {
-        &self.skin_data
+    /// The RGBA pixels, which are unpacked for each call
+    pub fn skin_data(&self) -> Vec<u8> {
+        self.skin_data.pixels()
     }
 
     pub fn failed(&self) -> bool {
@@ -50,27 +51,27 @@ impl Skin {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Cape {
     /// The URL of the texture
-    pub texture_url: String,
-    pub cape_id: String,
-    /// RGBA pixels, empty for no cape
-    pub cape_data: Arc<[u8]>,
+    pub texture_url: Arc<str>,
+    pub cape_id: Arc<str>,
+    /// Empty for no cape
+    pub cape_data: Picture,
     /// Whether there is no cape because it couldn't be loaded
     pub failed: bool,
 }
 
 impl Cape {
     pub fn new(
-        texture_url: impl Into<String>,
-        cape_id: impl Into<String>,
-        cape_data: impl Into<Arc<[u8]>>,
+        texture_url: impl Into<Arc<str>>,
+        cape_id: impl Into<Arc<str>>,
+        cape_data: impl Into<Picture>,
     ) -> Self {
         Self::with_failed(texture_url, cape_id, cape_data, false)
     }
 
     pub fn with_failed(
-        texture_url: impl Into<String>,
-        cape_id: impl Into<String>,
-        cape_data: impl Into<Arc<[u8]>>,
+        texture_url: impl Into<Arc<str>>,
+        cape_id: impl Into<Arc<str>>,
+        cape_data: impl Into<Picture>,
         failed: bool,
     ) -> Self {
         Self {
@@ -89,8 +90,9 @@ impl Cape {
         &self.cape_id
     }
 
-    pub fn cape_data(&self) -> &[u8] {
-        &self.cape_data
+    /// The RGBA pixels, which are unpacked for each call
+    pub fn cape_data(&self) -> Vec<u8> {
+        self.cape_data.pixels()
     }
 
     pub fn failed(&self) -> bool {
@@ -99,21 +101,30 @@ impl Cape {
 
     /// `SkinProvider.EMPTY_CAPE`
     pub fn empty() -> Self {
-        Self::with_failed("", "no-cape", Vec::new(), true)
+        static EMPTY: LazyLock<Cape> = LazyLock::new(|| Cape::with_failed("", "no-cape", Vec::new(), true));
+        EMPTY.clone()
     }
 }
 
 /// The model a skin is put on
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SkinGeometry {
     /// JSON that names the geometry
-    pub geometry_name: String,
+    pub geometry_name: Arc<str>,
     /// JSON with the geometry itself, blank for the one players normally have
-    pub geometry_data: String,
+    pub geometry_data: Arc<str>,
+}
+
+/// The same geometry for everyone who asks for it
+macro_rules! shared_geometry {
+    ($name:literal, $data:expr $(,)?) => {{
+        static GEOMETRY: LazyLock<SkinGeometry> = LazyLock::new(|| SkinGeometry::named($name, $data));
+        GEOMETRY.clone()
+    }};
 }
 
 impl SkinGeometry {
-    pub fn new(geometry_name: impl Into<String>, geometry_data: impl Into<String>) -> Self {
+    pub fn new(geometry_name: impl Into<Arc<str>>, geometry_data: impl Into<Arc<str>>) -> Self {
         Self { geometry_name: geometry_name.into(), geometry_data: geometry_data.into() }
     }
 
@@ -131,12 +142,12 @@ impl SkinGeometry {
 
     /// Wide arms, like Steve
     pub fn wide() -> Self {
-        Self::named("geometry.humanoid.custom", "")
+        shared_geometry!("geometry.humanoid.custom", "")
     }
 
     /// Slim arms, like Alex
     pub fn slim() -> Self {
-        Self::named("geometry.humanoid.customSlim", "")
+        shared_geometry!("geometry.humanoid.customSlim", "")
     }
 
     pub fn for_model(slim: bool) -> Self {
@@ -145,7 +156,7 @@ impl SkinGeometry {
 
     /// `SkinProvider.SKULL_GEOMETRY`: only a head, for skulls that are blocks
     pub fn skull() -> Self {
-        Self::named(
+        shared_geometry!(
             "geometry.humanoid.customskull",
             include_str!("../../../../resources/bedrock/skin/geometry.humanoid.customskull.json"),
         )
@@ -153,7 +164,7 @@ impl SkinGeometry {
 
     /// `SkinProvider.WEARING_CUSTOM_SKULL`: a player whose head is as big as a skull
     pub fn wearing_custom_skull() -> Self {
-        Self::named(
+        shared_geometry!(
             "geometry.humanoid.wearingCustomSkull",
             include_str!("../../../../resources/bedrock/skin/geometry.humanoid.wearingCustomSkull.json"),
         )
@@ -161,7 +172,7 @@ impl SkinGeometry {
 
     /// `SkinProvider.WEARING_CUSTOM_SKULL_SLIM`
     pub fn wearing_custom_skull_slim() -> Self {
-        Self::named(
+        shared_geometry!(
             "geometry.humanoid.wearingCustomSkullSlim",
             include_str!("../../../../resources/bedrock/skin/geometry.humanoid.wearingCustomSkullSlim.json"),
         )

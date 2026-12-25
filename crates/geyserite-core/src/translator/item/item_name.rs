@@ -14,6 +14,7 @@ use super::potion_text::potion_name;
 use crate::item::{tooltip_options, Rarity};
 use crate::registry::ItemMapping;
 use crate::translator::component::to_bedrock_after;
+use crate::translator::component_node::Node;
 use crate::translator::text::{is_java_blank, parse_component, BedrockStyle};
 
 const PLAIN: BedrockStyle = BedrockStyle { color: None, obfuscated: false, bold: false, italic: false };
@@ -75,7 +76,7 @@ pub fn custom_name(
         style.push(("italic", true.into()));
     }
     let name = with_fallback_style(hover_name(patch, components, mapping)?, &style);
-    Some(to_bedrock_after(&name.into(), locale, BEDROCK_NAME_STYLE, None))
+    Some(to_bedrock_after(&Node::from(&name.into()), locale, BEDROCK_NAME_STYLE, None))
 }
 
 /// The name of an item in the contents of a shulker box, which has no rarity.
@@ -89,7 +90,7 @@ pub fn container_line_name(
 ) -> Option<String> {
     let name = hover_name(Some(patch), components, mapping)?;
     let name = with_fallback_style(name, &[("color", "white".into())]);
-    Some(to_bedrock_after(&name.into(), locale, BEDROCK_CONTENT_LINE_STYLE, Some(JAVA_CONTENT_LINE_STYLE)))
+    Some(to_bedrock_after(&Node::from(&name.into()), locale, BEDROCK_CONTENT_LINE_STYLE, Some(JAVA_CONTENT_LINE_STYLE)))
 }
 
 /// The name a player gave to the item, or the title of a written book. Only these are shown on
@@ -158,7 +159,7 @@ fn rarity(patch: Option<&DataComponents>, components: &DataComponents) -> Rarity
 ///
 /// Ported from: `ItemTranslator.convertLoreLine`
 pub(super) fn lore_line(line: Value, locale: &str) -> String {
-    let line = to_bedrock_after(&line, locale, BEDROCK_LORE_STYLE, None);
+    let line = to_bedrock_after(&Node::from(&line), locale, BEDROCK_LORE_STYLE, None);
     if line.starts_with('{') {
         // The client would read this as rawtext. The color it has anyway prevents that.
         return format!("§5{line}");
