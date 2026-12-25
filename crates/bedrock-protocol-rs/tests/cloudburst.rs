@@ -13,7 +13,10 @@ fn hex(text: &str) -> Vec<u8> {
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
 }
 
-fn check(version: i32, id: u32, bytes: &[u8]) -> Result<String, String> {
+/// These have a map or a JSON object in them. Java writes the entries in another order.
+const UNORDERED: [&str; 5] = ["AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "LoginPacket"];
+
+fn check(version: i32, name: &str, id: u32, bytes: &[u8]) -> Result<String, String> {
     let codec = codec(version).ok_or("unknown version")?;
     let mut buf = Bytes::copy_from_slice(bytes);
     let packet = codec.try_decode(&mut buf, id).map_err(|e| format!("can't read it: {e}"))?;
@@ -22,6 +25,10 @@ fn check(version: i32, id: u32, bytes: &[u8]) -> Result<String, String> {
     }
     let mut written = BytesMut::new();
     codec.try_encode(&mut written, packet.as_ref()).map_err(|e| format!("can't write it: {e}"))?;
+    if UNORDERED.contains(&name) {
+        let again = codec.try_decode(&mut written.freeze(), id).map_err(|e| format!("can't read its own bytes: {e}"))?;
+        return if format!("{again:?}") == format!("{packet:?}") { Ok(format!("{packet:?}")) } else { Err(format!("reads {packet:?} but writes {again:?}")) };
+    }
     if written != bytes {
         let at = written.iter().zip(bytes).take_while(|(a, b)| a == b).count();
         return Err(format!("writes {written:02x?}, different from byte {at} on, for {packet:?}"));
@@ -41,7 +48,7 @@ fn every_packet_has_the_bytes_of_cloudburst() {
         let [version, name, id, bytes, ..] = fields[..] else { panic!("{line}") };
         let bytes = hex(bytes);
         let (number, id) = (version.split('_').next().unwrap().parse().unwrap(), id.parse().unwrap());
-        let result = catch_unwind(|| check(number, id, &bytes)).unwrap_or_else(|_| Err("panics".into()));
+        let result = catch_unwind(|| check(number, name, id, &bytes)).unwrap_or_else(|_| Err("panics".into()));
         match result {
             Ok(text) => dump.push_str(&format!("{line}\t{text}\n")),
             Err(why) => {

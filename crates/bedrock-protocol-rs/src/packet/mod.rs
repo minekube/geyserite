@@ -29,6 +29,7 @@ mod camera_aim_assist_presets;
 mod camera_instruction;
 mod camera_presets;
 mod camera_shake;
+mod camera_spline;
 mod change_dimension;
 mod chunk_radius_updated;
 mod client_cache_blob_status;
@@ -219,7 +220,7 @@ pub use block_entity_data::BlockEntityDataPacket;
 pub use block_event::BlockEventPacket;
 pub use boss_event::{BossEventAction, BossEventPacket};
 pub use camera_aim_assist_presets::{
-    CameraAimAssistCategories, CameraAimAssistCategory, CameraAimAssistItemSettings,
+    CameraAimAssistCategory, CameraAimAssistItemSettings,
     CameraAimAssistOperation, CameraAimAssistPresetDefinition, CameraAimAssistPresetsPacket,
     CameraAimAssistPriority,
 };
@@ -227,8 +228,9 @@ pub use camera_instruction::{
     CameraAttachToEntityInstruction, CameraEase, CameraEaseData, CameraFadeColor,
     CameraFadeInstruction, CameraFadeTimeData, CameraFovInstruction, CameraInstructionPacket,
     CameraSetInstruction, CameraSplineInstruction, CameraSplineType, CameraTargetInstruction,
-    SplineRotationOption,
+    SplineProgressOption, SplineRotationOption,
 };
+pub use camera_spline::{CameraSplineDefinition, CameraSplinePacket};
 pub use camera_presets::{
     CameraAimAssistPreset, CameraAudioListener, CameraPreset, CameraPresetsPacket, ControlScheme,
 };
@@ -274,7 +276,7 @@ pub use disconnect::{DisconnectFailReason, DisconnectPacket};
 pub use emote::{EmoteFlag, EmotePacket};
 pub use emote_list::EmoteListPacket;
 pub use entity_event::{EntityEventPacket, EntityEventType};
-pub use event::{EventData, EventDataType, EventPacket};
+pub use event::{BlockInteractionType, EventData, EventPacket};
 pub use filter_text::FilterTextPacket;
 pub use game_rules_changed::{GameRuleData, GameRuleValue, GameRulesChangedPacket};
 pub use graphics_parameter_override::{

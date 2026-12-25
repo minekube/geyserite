@@ -262,7 +262,7 @@ packets! {
     //NEW 335 ClientboundDataDrivenUIReloadPacket Client 924..;
     //NEW 336 ClientboundTextureShiftPacket Client 924..;
     //NEW 337 VoxelShapesPacket Client 924..;
-    //NEW 338 CameraSplinePacket Client 924..;
+    338 CameraSplinePacket Client 924..;
     //NEW 339 CameraAimAssistActorPriorityPacket Client 924..;
     340 ResourcePacksReadyForValidationPacket Server 944..;
     341 LocatorBarPacket Client 944..;

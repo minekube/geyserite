@@ -3,15 +3,14 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/UpdateEquipPacket.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/UpdateEquipPacket.java
 
-use super::ContainerType;
 use crate::wire::prelude::*;
 
 #[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
 #[packet(id = 81, internal = true)]
 pub struct UpdateEquipPacket {
     pub window_id: u8,
-    #[wire(I8)]
-    pub window_type: ContainerType,
+    /// The id of a [`ContainerType`](super::ContainerType)
+    pub window_type: u8,
     pub size: i32,
     #[wire(VarLong)]
     pub unique_entity_id: i64,
@@ -30,7 +29,7 @@ mod tests {
     fn has_the_bytes_of_cloudburst() {
         let packet = UpdateEquipPacket {
             window_id: 2,
-            window_type: ContainerType::Horse,
+            window_type: 12,
             size: 17,
             unique_entity_id: 9,
             tag: vec![10, 0, 9, 5, b's', b'l', b'o', b't', b's', 0, 0, 0],

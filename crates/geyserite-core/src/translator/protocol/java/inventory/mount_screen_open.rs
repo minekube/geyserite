@@ -188,7 +188,7 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
         // Send UpdateEquipPacket
         let update_equip = UpdateEquipPacket {
             window_id: packet.container_id as u8,
-            window_type: ContainerType::Horse,
+            window_type: ContainerType::Horse.id() as u8,
             size: slot_count,
             unique_entity_id: geyser_id as i64,
             tag: tag_bytes,
