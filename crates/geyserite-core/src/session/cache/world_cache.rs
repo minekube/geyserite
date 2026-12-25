@@ -9,7 +9,7 @@
 use bedrock_protocol_rs::packet::SetTitlePacket;
 use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::level::{GameRule, GameRuleType, GeyserWorldManager};
 use crate::scoreboard::ScoreboardSession;

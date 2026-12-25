@@ -516,4 +516,28 @@ mod tests {
         // 112% of 250 = 280. Material damage >= 280 means material won't help.
         assert_eq!(calc_merge_repair_cost(50, 280, 250), 0);
     }
+
+    #[tokio::test]
+    async fn a_new_item_sends_its_name_as_plain_text() {
+        use crate::inventory::{ContainerType, GeyserItemStack, Inventory};
+        use geyserite_protocol_java::data::DataComponents;
+        use geyserite_protocol_java::packets::serverbound::ServerboundRenameItemPacket;
+
+        let session = crate::session::GeyserSession::for_test().await;
+        let mut components = DataComponents::new();
+        components.set_custom_name(
+            r#"{"text":"Old ","color":"red","extra":["Sword"]}"#.into(),
+        );
+        let mut inventory = Inventory::new(1, 3, Some(ContainerType::Anvil));
+        inventory.set_item(0, GeyserItemStack::with_data_components(1, 1, components));
+
+        update_inventory_state(&session, &inventory);
+        // Nothing changed, so nothing is sent
+        update_inventory_state(&session, &inventory);
+
+        let sent = session.sent_java_packets.lock();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, ServerboundRenameItemPacket::PACKET_ID);
+        assert_eq!(&sent[0].1[..], b"\x09Old Sword");
+    }
 }

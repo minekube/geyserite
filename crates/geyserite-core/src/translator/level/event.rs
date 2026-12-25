@@ -10,7 +10,6 @@ use bedrock_protocol_rs::packet::{LevelEventPacket, LevelSoundEventPacket, PlayS
 use bedrock_protocol_rs::types::{LevelEvent, Vector3f};
 use geyserite_protocol_java::packets::ClientboundLevelEventPacket;
 
-use crate::entity::Entity;
 use crate::session::GeyserSession;
 
 /// What Bedrock gets for a level event of effects.json
