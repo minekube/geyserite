@@ -24,6 +24,7 @@ use geyserite_core::network::java_handler::JavaPacketHandler;
 use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
 use geyserite_core::session::GeyserSession;
 use geyserite_core::skin::manager::handle_bedrock_skin;
+use geyserite_core::skin::picture::Picture;
 use geyserite_core::Geyser;
 use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
 use geyserite_protocol_java::packet::RawPacket;
@@ -191,6 +192,15 @@ async fn run() {
         }
         measurement.print(["skins of 100 Bedrock players, 128x128", "again"][index]).await;
     }
+
+    let measurement = Measurement::start();
+    // What nobody else has, as for custom geometries
+    let noise = |player: usize| {
+        let byte = |index: usize| ((index * 8 + player) as u32).wrapping_mul(0x9E37_79B9).rotate_left(11).wrapping_mul(0x85EB_CA6B) >> 24;
+        (0..500_000).map(|index| byte(index) as u8).collect::<Vec<_>>()
+    };
+    drop((0..63).map(|player| Picture::new(&noise(player))).collect::<Vec<_>>());
+    measurement.print("63 pictures of 500 KB nobody has anymore").await;
 
     for name in ["advancements of one player", "the same for another one"] {
         let packet = advancements();

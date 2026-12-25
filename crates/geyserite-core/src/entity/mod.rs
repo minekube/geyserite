@@ -40,7 +40,6 @@ pub use definitions::{EntityDefinition, EntityDefinitions, JavaEntityType, ENTIT
 pub use living::{BedrockAttribute, EquipmentSlot, GeyserAttributeType};
 pub use network_entity::{vanilla_definition, NetworkEntity, SpawnContext};
 pub use player::{AttributeData, AttributeType, PlayerEntity, SessionPlayerEntity, PLAYER_OFFSET};
-pub(crate) use player_listing::clean_shared as clean_shared_profiles;
 pub use player_listing::PlayerListing;
 pub use pose::Pose;
 pub use skull::SkullPlayerEntity;

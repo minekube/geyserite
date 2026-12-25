@@ -26,7 +26,7 @@ use crate::event::SessionSkinApplyEvent;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
 use crate::util::expiring_cache::ExpiringCache;
-use crate::util::interner::Interner;
+use crate::util::interner::{Interned, Interner};
 
 const KEEP: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(60 * 60 * 24);
@@ -116,22 +116,24 @@ static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
 static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
-static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, SkinGeometry>>> =
+static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, Interned<SkinGeometry>>>> =
     LazyLock::new(Default::default);
 /// Most players have the same geometry, which has up to 512 KB
-static GEOMETRY_TEXTS: LazyLock<Interner<str>> = LazyLock::new(Interner::default);
+static GEOMETRIES: LazyLock<Interner<SkinGeometry>> = LazyLock::new(Interner::default);
 
 /// Forgets what nobody asked for in an hour. It also happens when something new comes, but after the
 /// last player left there may be nothing new for a long time.
-pub(crate) fn clean_caches() {
-    JAVA_SKINS.clean();
-    JAVA_CAPES.clean();
-    BEDROCK_SKINS.clean();
-    BEDROCK_CAPES.clean();
-    super::manager::clean_profiles();
-    super::fake_head_provider::clean_merged_skins();
-    super::picture::clean_shared();
-    GEOMETRY_TEXTS.clean();
+pub(crate) async fn clean_caches() {
+    let mut interval = tokio::time::interval(Duration::from_secs(5 * 60));
+    loop {
+        interval.tick().await;
+        JAVA_SKINS.clean();
+        JAVA_CAPES.clean();
+        BEDROCK_SKINS.clean();
+        BEDROCK_CAPES.clean();
+        super::manager::clean_profiles();
+        super::fake_head_provider::clean_merged_skins();
+    }
 }
 
 /// Pink and black squares, for when there is nothing better
@@ -255,7 +257,7 @@ fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
     };
     let (skin, geometry) = match skin {
         Some(skin) => {
-            let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).cloned();
+            let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).map(|geometry| SkinGeometry::clone(geometry));
             (skin, geometry.unwrap_or_default())
         }
         None => {
@@ -363,7 +365,7 @@ pub(crate) fn remove_bedrock_skin(player: &Uuid) {
 
 /// Ported from: `SkinProvider.storeBedrockGeometry`
 pub(super) fn store_bedrock_geometry(player: Uuid, name: &str, data: &str) {
-    let geometry = SkinGeometry::new(GEOMETRY_TEXTS.intern(name), GEOMETRY_TEXTS.intern(data));
+    let geometry = GEOMETRIES.intern(SkinGeometry::new(name, data));
     BEDROCK_GEOMETRIES.write().insert(player, geometry);
 }
 

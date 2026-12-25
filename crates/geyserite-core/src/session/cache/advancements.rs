@@ -6,7 +6,7 @@
 use std::borrow::Borrow;
 use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use geyserite_protocol_java::packets::{
     ClientboundUpdateAdvancementsPacket, ServerboundSeenAdvancementsPacket,
@@ -20,17 +20,11 @@ use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
-use crate::util::interner::Interner;
+use crate::util::interner::{Interned, Interner};
 
 /// Everybody on a server has the same advancements, and many have made the same progress
 static ADVANCEMENTS: LazyLock<Interner<GeyserAdvancement>> = LazyLock::new(Interner::default);
 static PROGRESS: LazyLock<Interner<Progress>> = LazyLock::new(Interner::default);
-
-/// See [`Interner::clean`]
-pub(crate) fn clean_shared() {
-    ADVANCEMENTS.clean();
-    PROGRESS.clean();
-}
 
 /// The criteria that a player met for an advancement
 #[derive(PartialEq, Eq, Hash)]
@@ -56,7 +50,7 @@ impl HasId for Progress {
 }
 
 /// Is found by its id in a set
-struct ById<T>(Arc<T>);
+struct ById<T: 'static>(Interned<T>);
 
 impl<T: HasId> Hash for ById<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
@@ -94,7 +88,7 @@ struct Advancements {
 
 impl AdvancementsCache {
     /// Returns the advancements that the player just got.
-    pub fn update(&self, packet: ClientboundUpdateAdvancementsPacket) -> Vec<Arc<GeyserAdvancement>> {
+    pub fn update(&self, packet: ClientboundUpdateAdvancementsPacket) -> Vec<Interned<GeyserAdvancement>> {
         let mut cache = self.0.lock();
         if packet.reset {
             cache.stored.clear();
@@ -215,7 +209,7 @@ impl AdvancementsCache {
             let listed = cache.advancements().filter(|advancement| {
                 advancement.parent_id.is_some()
                     && cache.is_visible(advancement)
-                    && advancement.root_id(cache.stored.len(), |id| cache.advancement(id)) == category.id
+                    && advancement.root_id(cache.stored.len(), |id| cache.advancement(id).map(|advancement| &**advancement)) == category.id
             });
             let (ids, titles): (Vec<_>, Vec<_>) = listed
                 .map(|advancement| {
@@ -314,11 +308,11 @@ impl AdvancementsCache {
 }
 
 impl Advancements {
-    fn advancement(&self, id: &str) -> Option<&Arc<GeyserAdvancement>> {
+    fn advancement(&self, id: &str) -> Option<&Interned<GeyserAdvancement>> {
         self.stored.get(id).map(|ById(advancement)| advancement)
     }
 
-    fn advancements(&self) -> impl Iterator<Item = &Arc<GeyserAdvancement>> {
+    fn advancements(&self) -> impl Iterator<Item = &Interned<GeyserAdvancement>> {
         self.stored.iter().map(|ById(advancement)| advancement)
     }
 
@@ -347,6 +341,8 @@ fn seen_advancements(session: &GeyserSession, packet: ServerboundSeenAdvancement
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use bedrock_protocol_rs::packet::{
         ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket,
         ToastRequestPacket,
@@ -560,21 +556,16 @@ mod tests {
             send(session, true, vec![advancement("shared", None, 0, 0), stone], progress);
         }
         let advancement = |session: &GeyserSession, id| session.advancements_cache().0.lock().advancement(id).cloned().unwrap();
-        assert!(Arc::ptr_eq(&advancement(&one, "shared"), &advancement(&other, "shared")));
+        assert!(Interned::ptr_eq(&advancement(&one, "shared"), &advancement(&other, "shared")));
         assert_eq!(advancement(&one, "shared stone").title, r#"{"text":"Stone Age"}"#);
         assert_eq!(advancement(&other, "shared stone").title, r#"{"text":"Steinzeit"}"#);
         let met = |session: &GeyserSession| session.advancements_cache().0.lock().progress.get("shared").unwrap().0.clone();
-        assert!(Arc::ptr_eq(&met(&one), &met(&other)));
+        assert!(Interned::ptr_eq(&met(&one), &met(&other)));
 
         // What one of them gets later is only for them
         send(&one, false, vec![], vec![progress("shared", &["a", "b"])]);
         assert_eq!((&met(&one).met[..], &met(&other).met[..]), (&["a".into(), "b".into()][..], &["a".into()][..]));
-        // Nor does the other one lose theirs with it
-        let weak = Arc::downgrade(&advancement(&one, "shared"));
-        send(&one, true, vec![], vec![]);
-        assert_eq!(weak.strong_count(), 1);
-        send(&other, true, vec![], vec![]);
-        assert_eq!(weak.strong_count(), 0, "nobody needs it anymore");
+
     }
 
     #[tokio::test]

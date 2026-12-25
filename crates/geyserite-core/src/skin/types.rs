@@ -107,7 +107,7 @@ impl Cape {
 }
 
 /// The model a skin is put on
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SkinGeometry {
     /// JSON that names the geometry
     pub geometry_name: Arc<str>,

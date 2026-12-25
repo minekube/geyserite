@@ -3,8 +3,6 @@
 //! Ported from: org/geysermc/geyser/level/GeyserAdvancement.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/level/GeyserAdvancement.java
 
-use std::sync::Arc;
-
 use geyserite_protocol_java::packets::AdvancementData;
 
 use crate::text::chat_color;
@@ -71,7 +69,7 @@ impl GeyserAdvancement {
 
     /// The category this belongs to, among `count` advancements that `find` knows by their id.
     /// Without a known parent it is its own.
-    pub fn root_id<'a>(&'a self, count: usize, find: impl Fn(&str) -> Option<&'a Arc<Self>>) -> &'a str {
+    pub fn root_id<'a>(&'a self, count: usize, find: impl Fn(&str) -> Option<&'a Self>) -> &'a str {
         let mut root = self;
         // A server could send parents that go in a circle
         for _ in 0..count {

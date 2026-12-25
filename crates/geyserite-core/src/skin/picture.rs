@@ -4,28 +4,23 @@
 
 use std::fmt;
 use std::io::Read;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use flate2::read::{DeflateDecoder, DeflateEncoder};
 use flate2::Compression;
 
 use super::provider::image_size;
-use crate::util::interner::Interner;
+use crate::util::interner::{Interned, Interner};
 
 /// Equal pictures are there once. Many players have the same skin, or none that can be shown.
-static PICTURES: LazyLock<Interner<[u8]>> = LazyLock::new(Interner::default);
-
-/// See [`Interner::clean`]
-pub(crate) fn clean_shared() {
-    PICTURES.clean();
-}
+static PICTURES: LazyLock<Interner<Box<[u8]>>> = LazyLock::new(Interner::default);
 
 /// RGBA pixels. A skin has 16 KB of them, and up to 64 KB if it is from Bedrock, but most of them are
 /// equal to those around. The client gets them once for each player who sees the skin, so they are
 /// only unpacked for that.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Picture {
-    compressed: Arc<[u8]>,
+    compressed: Interned<Box<[u8]>>,
     /// Of the pixels in bytes
     size: usize,
 }
@@ -35,12 +30,12 @@ impl Picture {
         let mut compressed = Vec::new();
         let mut encoder = DeflateEncoder::new(pixels, Compression::default());
         encoder.read_to_end(&mut compressed).expect("reading from memory doesn't fail");
-        Self { compressed: PICTURES.intern(compressed), size: pixels.len() }
+        Self { compressed: PICTURES.intern(compressed.into()), size: pixels.len() }
     }
 
     pub fn pixels(&self) -> Vec<u8> {
         let mut pixels = Vec::with_capacity(self.size);
-        DeflateDecoder::new(&*self.compressed).read_to_end(&mut pixels).expect("it was compressed here");
+        DeflateDecoder::new(&**self.compressed).read_to_end(&mut pixels).expect("it was compressed here");
         pixels
     }
 
@@ -88,7 +83,7 @@ mod tests {
         for pixels in [Vec::new(), vec![7; 16384], noise] {
             let picture = Picture::new(&pixels);
             assert_eq!((picture.size(), picture.pixels()), (pixels.len(), pixels.clone()));
-            assert!(Arc::ptr_eq(&picture.compressed, &Picture::new(&pixels).compressed));
+            assert!(Interned::ptr_eq(&picture.compressed, &Picture::new(&pixels).compressed));
         }
         assert!(Picture::new(&[7; 16384]).compressed_size() < 100);
         assert_ne!(Picture::new(&[7; 16384]), Picture::new(&[8; 16384]));

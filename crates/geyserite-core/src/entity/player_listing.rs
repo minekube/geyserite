@@ -12,15 +12,10 @@ use std::sync::{Arc, LazyLock};
 use uuid::Uuid;
 
 use crate::skin::Textures;
-use crate::util::interner::Interner;
+use crate::util::interner::{Interned, Interner};
 
 /// Who is on the same server sees the same players
 static PROFILES: LazyLock<Interner<Profile>> = LazyLock::new(Interner::default);
-
-/// See [`Interner::clean`]
-pub(crate) fn clean_shared() {
-    PROFILES.clean();
-}
 
 #[derive(PartialEq, Eq, Hash)]
 struct Profile {
@@ -33,7 +28,7 @@ struct Profile {
 pub struct PlayerListing {
     /// The entity has it too
     geyser_id: u64,
-    profile: Arc<Profile>,
+    profile: Interned<Profile>,
     listed: AtomicBool,
 }
 
