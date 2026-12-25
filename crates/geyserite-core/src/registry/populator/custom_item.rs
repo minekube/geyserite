@@ -35,6 +35,7 @@ impl CustomItemRegistry {
             if let Err(error) = self.register(identifier, definition) {
                 tracing::error!("{error}");
             }
+            Ok(())
         };
         MappingsConfigReader::load_custom_mappings_from_directory(
             &MappingsType::items(),

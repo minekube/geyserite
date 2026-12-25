@@ -1,29 +1,24 @@
 //! Ported from: org/geysermc/geyser/registry/mappings/versions/skull/SkullMappingsReader_v1.java
 
-use std::path::Path;
-
 use geyserite_api::event::lifecycle::SkullTextureType;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
-use crate::registry::mappings::MappingsReader;
+use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
 
 /// Reads `skulls` mappings with `format_version: 1`
 pub struct SkullMappingsReaderV1;
 
 impl MappingsReader<SkullTextureType, Vec<String>> for SkullMappingsReaderV1 {
-    fn read(
-        &self,
-        file: &Path,
-        mappings: &Map<String, Value>,
-        consumer: &mut dyn FnMut(SkullTextureType, Vec<String>),
-    ) {
-        for (key, value) in mappings {
-            match texture_type(key).and_then(|it| Ok((it, textures(value)?))) {
-                Ok((texture_type, textures)) => consumer(texture_type, textures),
-                Err(error) => tracing::error!(
-                    "Error reading skull mappings for {key} in custom mappings file {}: {error}",
-                    file.display()
-                ),
+    fn read(&self, context: &mut Context<'_, SkullTextureType, Vec<String>>) {
+        for (key, value) in context.sorted_mappings() {
+            let Some(list) = value.as_array() else {
+                context.report_error(format!("skull mappings key {key} was not an array!"));
+                continue;
+            };
+            let skulls = texture_type(key).and_then(|it| Ok((it, textures(list)?)));
+            let result = skulls.and_then(|(it, textures)| context.accept(it, textures));
+            if let Err(error) = result {
+                context.report_error(format!("failed reading skull mappings for {key}: {error}"));
             }
         }
     }
@@ -39,8 +34,7 @@ fn texture_type(key: &str) -> Result<SkullTextureType, String> {
     })
 }
 
-fn textures(value: &Value) -> Result<Vec<String>, String> {
-    let list = value.as_array().ok_or("it's not an array")?;
+fn textures(list: &[Value]) -> Result<Vec<String>, String> {
     let texture = |(index, texture): (usize, &Value)| match texture {
         Value::String(texture) if !texture.is_empty() => Ok(texture.clone()),
         Value::Number(texture) => Ok(texture.to_string()),
@@ -66,6 +60,7 @@ mod tests {
             folder.path(),
             &mut |texture_type, textures| {
                 found.insert(texture_type, textures);
+                Ok(())
             },
         );
         found
