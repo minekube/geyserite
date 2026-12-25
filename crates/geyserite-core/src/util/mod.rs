@@ -22,6 +22,7 @@ pub mod fraction;
 pub mod glider_utils;
 pub mod interaction_result;
 pub mod interactive_tag;
+pub(crate) mod interner;
 pub mod inventory_utils;
 pub mod item_utils;
 pub mod json_utils;
