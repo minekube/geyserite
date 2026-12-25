@@ -10,6 +10,7 @@ use bedrock_protocol_rs::packet::{TextPacket, TextType};
 use geyserite_protocol_java::data::NbtComponentSerializer;
 use geyserite_protocol_java::packets::ChatTypeHolder;
 use geyserite_protocol_java::JavaProtocolError;
+use serde::Deserialize;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -305,8 +306,35 @@ pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
 pub(crate) fn parse_component(message: &str) -> serde_json::Value {
-    let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
+    let parsed = if message.starts_with(['{', '[', '"']) { from_json(message) } else { None };
     parsed.unwrap_or_else(|| message.into())
+}
+
+/// Parses a component in JSON.
+///
+/// serde stops at 128 levels, and every `extra` takes two. In Java components are NBT, which can
+/// have 513 levels.
+pub(crate) fn from_json<'a, T: Deserialize<'a>>(json: &'a str) -> Option<T> {
+    const MAX_LEVELS: usize = 513;
+    let (mut levels, mut in_text, mut escaped) = (0usize, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => in_text = !in_text,
+            b'{' | b'[' if !in_text => levels += 1,
+            b'}' | b']' if !in_text => levels = levels.saturating_sub(1),
+            _ => {}
+        }
+        if levels > MAX_LEVELS {
+            return None;
+        }
+    }
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let component = T::deserialize(&mut deserializer).ok()?;
+    deserializer.end().ok()?;
+    Some(component)
 }
 
 /// The full set of legacy formatting characters and their RGB values that Java's
@@ -479,7 +507,7 @@ pub(crate) fn is_named_color(color: &str) -> bool {
 /// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
-    let component = if is_object { serde_json::from_str::<Node>(message).ok() } else { None };
+    let component = if is_object { from_json::<Node>(message) } else { None };
     match component {
         Some(component) => component::to_plain_text(&component, locale),
         None => component::legacy_to_plain_text(message),
@@ -721,6 +749,27 @@ impl MessageTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn components_nest_as_deep_as_in_nbt() {
+        let nest = |count: usize| {
+            let open = r#"{"text":"","extra":["#.repeat(count);
+            format!(r#"{open}"[a\\\"[["{}"#, "]}".repeat(count))
+        };
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                assert_eq!(convert_message_raw(&nest(1), "en_us"), "[a\\\"[[");
+                assert_eq!(convert_message_raw(&nest(256), "en_us"), "[a\\\"[[");
+                assert_eq!(convert_component_to_plain_text(&nest(256), "en_us"), "[a\\\"[[");
+                assert_eq!(from_json::<Node>(&nest(257)), None);
+                assert_eq!(from_json::<Node>(&nest(100_000)), None);
+                assert_eq!(from_json::<Value>("[] []"), None);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     #[test]
     fn chat_types_decorate_the_message() {
