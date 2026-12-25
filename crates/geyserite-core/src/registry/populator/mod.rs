@@ -29,12 +29,7 @@ pub use item::{
 pub use tag_registry_populator::TagRegistryPopulator;
 
 /// The palettes of Bedrock and the first protocol version that uses each of them
-pub const PALETTES: [(&str, i32); 8] = [
-    // Geyser no longer supports the ones before 26.40
-    ("26_0", 924),
-    ("26_10", 944),
-    ("26_20", 975),
-    ("26_30", 1001),
+pub const PALETTES: [(&str, i32); 4] = [
     ("26_40", 2168),
     ("26_50", 2193),
     ("26_60", 2225),
