@@ -229,7 +229,8 @@ impl GeyserSession {
                 }
             }
 
-            // Nothing can be sent after the connections are closed
+            // Nothing can be sent after the connections are closed. This may be another thread than
+            // the one of the event loop, but now the order of the last packets matters less.
             self.hand_over_packets();
             let downstream = self.downstream().read().clone();
             match downstream {

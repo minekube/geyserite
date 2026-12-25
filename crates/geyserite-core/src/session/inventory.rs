@@ -341,11 +341,25 @@ impl GeyserSession {
             tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
             return;
         };
-        let registry = MINECRAFT_CODEC.get_registry(state);
-        match registry.and_then(|registry| registry.get_serverbound_id::<P>()) {
-            Some(id) => self.send_java_in_any_state(id, |buf| packet.serialize(buf)),
-            None => tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>()),
+        if let Some(packet) = self.write_java_packet(state, packet) {
+            self.send_raw_java(packet);
         }
+    }
+
+    /// Gives nothing if the state doesn't have the packet
+    pub(crate) fn write_java_packet<P: MinecraftPacket + 'static>(
+        &self,
+        state: ProtocolState,
+        packet: &P,
+    ) -> Option<RawPacket> {
+        let registry = MINECRAFT_CODEC.get_registry(state);
+        let Some(id) = registry.and_then(|registry| registry.get_serverbound_id::<P>()) else {
+            tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>());
+            return None;
+        };
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        Some(RawPacket::new(id, data.freeze()))
     }
 
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {

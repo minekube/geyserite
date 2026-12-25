@@ -25,7 +25,9 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         use bedrock_protocol_rs::packet::{CraftingDataPacket, PlayerListPacket};
         use geyserite_protocol_java::packets::serverbound::ServerboundFinishConfigurationPacket;
 
-        // From here on the ids of the game are used, so the answer has to be sent before
+        // From here on the ids of the game are used, so the answer has to be sent before, and
+        // everything that waits for the handlers of extensions before the answer
+        session.hand_over_packets();
         if let Some(downstream) = session.downstream().read().as_ref() {
             use crate::downstream_lifecycle_diagnostic::{
                 record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,

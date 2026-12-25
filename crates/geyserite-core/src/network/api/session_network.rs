@@ -10,8 +10,11 @@
 //!
 //! Java has no locks, so its handlers run while a packet is sent and can ask the session everything.
 //! Here the sender may hold a lock that they need. So our packets wait for the end of the task that
-//! sends them, and are handed over then.
+//! sends them, and are handed over then. A task that waits for an answer before it ends has to use
+//! [`GeyserSession::hand_over_at_once`].
 
+use std::cell::RefCell;
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
@@ -35,6 +38,11 @@ use crate::privacy::runtime_detail;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+
+thread_local! {
+    /// What the handler that runs in this thread sent so far, and the id of its session
+    static SENT_BY_HANDLER: RefCell<Option<(u64, Vec<OutgoingPacket>)>> = const { RefCell::new(None) };
+}
 
 /// Lets extensions register handlers for a session
 pub(crate) fn define_network_channels(session: &Arc<GeyserSession>, state: DefineNetworkChannelsState) {
@@ -128,6 +136,14 @@ impl GeyserSession {
 
     /// Hands a packet to the handlers as soon as nothing is locked anymore
     fn hand_over_soon(&self, packet: OutgoingPacket) {
+        let packet = SENT_BY_HANDLER.with_borrow_mut(|sent| match sent {
+            Some((session, packets)) if *session == self.session_id() => {
+                packets.push(packet);
+                None
+            }
+            _ => Some(packet),
+        });
+        let Some(packet) = packet else { return };
         // Every task hands over what it sent, and for others there is a task of its own
         if self.network().push_outgoing(packet) && !self.is_in_event_loop() {
             self.execute_in_event_loop(Self::hand_over_packets);
@@ -135,36 +151,74 @@ impl GeyserSession {
     }
 
     /// Hands everything that waits to the handlers, and sends it. Nothing may be locked.
+    ///
+    /// For a handler that is what it sent itself so far. Otherwise only the event loop may do this, or
+    /// packets could overtake each other, except when the session ends.
     pub(crate) fn hand_over_packets(&self) {
-        for packet in self.network().take_outgoing() {
+        if let Some(packets) = self.take_sent_by_handler() {
+            return self.hand_over_all(packets);
+        }
+        // One by one, so that the others stay if a handler looks up a block and that is cancelled
+        while let Some(packet) = self.network().next_outgoing() {
+            self.hand_over_all([packet]);
+        }
+    }
+
+    fn hand_over_all(&self, packets: impl IntoIterator<Item = OutgoingPacket>) {
+        for packet in packets {
             self.hand_over(packet).inspect_err(log_failure).ok();
         }
     }
 
+    /// What the handler sent that runs in this thread, or nothing if there is none
+    fn take_sent_by_handler(&self) -> Option<Vec<OutgoingPacket>> {
+        SENT_BY_HANDLER.with_borrow_mut(|sent| {
+            let (session, packets) = sent.as_mut()?;
+            (*session == self.session_id()).then(|| std::mem::take(packets))
+        })
+    }
+
+    /// Runs the handlers of a packet. What they send comes before the packet, as in Java.
+    fn run_handlers<T>(&self, handlers: impl FnOnce() -> T) -> T {
+        let outer = SENT_BY_HANDLER.replace(Some((self.session_id(), Vec::new())));
+        // They unwind if they look up a block and that is cancelled
+        let result = catch_unwind(AssertUnwindSafe(handlers));
+        let sent = SENT_BY_HANDLER.replace(outer);
+        self.hand_over_all(sent.into_iter().flat_map(|(_, packets)| packets));
+        result.unwrap_or_else(|cancellation| resume_unwind(cancellation))
+    }
+
+    /// Hands a packet for the Java server to the handlers, after everything that waits. Gives what is
+    /// left to send, for a task that waits for the answer. Nothing may be locked that handlers need.
+    pub(crate) fn hand_over_at_once<P: MinecraftPacket + 'static>(&self, packet: &P) -> Option<RawPacket> {
+        let state = self.java_state()?;
+        let packet = self.write_java_packet(state, packet)?;
+        if self.network().has_packet_handlers() {
+            self.hand_over_packets();
+        }
+        self.run_handlers(|| self.before_java_send(state, packet)).inspect_err(log_failure).ok()?
+    }
+
     /// Hands a packet to the handlers, and sends it. Returns whether it was sent.
     fn hand_over(&self, packet: OutgoingPacket) -> Result<bool, NetworkApiError> {
-        let result = match packet {
-            OutgoingPacket::ToClient(packet, send) => {
-                self.before_bedrock_send(packet).map(|packet| packet.map(|packet| OutgoingPacket::ToClient(packet, send)))
-            }
+        Ok(match packet {
+            OutgoingPacket::ToClient(packet, send) => self
+                .run_handlers(|| self.before_bedrock_send(packet))?
+                .is_some_and(|packet| self.send_to_client(packet, send)),
             OutgoingPacket::ToServer(state, packet) => self
-                .before_java_send(state, packet)
-                .map(|packet| packet.map(|packet| OutgoingPacket::ToServer(state, packet))),
-        };
-        // What the handlers sent meanwhile comes first, as in Java
-        self.hand_over_packets();
-        Ok(match result? {
-            Some(OutgoingPacket::ToClient(packet, send)) => self.send_to_client(packet, send),
-            Some(OutgoingPacket::ToServer(_, packet)) => self.send_to_server(&packet),
-            None => false,
+                .run_handlers(|| self.before_java_send(state, packet))?
+                .is_some_and(|packet| self.send_to_server(&packet)),
         })
     }
 
     /// Sends a packet of an extension, which gets the errors of the handlers. It holds none of our
     /// locks, so nothing has to wait.
     fn hand_over_now(&self, packet: OutgoingPacket) -> Result<(), NetworkApiError> {
-        if self.is_in_event_loop() {
-            self.hand_over_packets();
+        match self.take_sent_by_handler() {
+            Some(packets) => self.hand_over_all(packets),
+            None if self.is_in_event_loop() => self.hand_over_packets(),
+            // What waits belongs to the event loop
+            None => {}
         }
         self.hand_over(packet).map(|_| ())
     }
@@ -236,7 +290,8 @@ impl GeyserSession {
         Ok(goes_on.then_some(packet))
     }
 
-    fn send_to_server(&self, packet: &RawPacket) -> bool {
+    /// Sends a packet that the handlers know already
+    pub(crate) fn send_to_server(&self, packet: &RawPacket) -> bool {
         let downstream = self.downstream().read();
         let Some(downstream) = downstream.as_ref() else {
             tracing::debug!("Not sending packet {:#x}: there is no connection to a server", packet.id);

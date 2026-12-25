@@ -845,8 +845,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
 }
 
 impl DataComponents {
-    /// The same for components that are equal, but not the one that Java has. The order of the keys
-    /// in NBT changes it.
+    /// The same for components that are equal, but not the one that Java has.
     pub fn content_hash(&self) -> u64 {
         let mut buf = BytesMut::new();
         write_data_component_patch(&mut buf, self, false);

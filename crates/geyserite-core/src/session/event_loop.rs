@@ -107,8 +107,8 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedRecei
         session.event_loop.waiting.fetch_sub(1, Ordering::Relaxed);
         CURRENT.set(Some(session.session_id()));
         run_task(&session, task);
-        // The handlers of extensions get what the task sent
-        if session.network().has_packet_handlers() {
+        // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
+        while session.network().has_packet_handlers() && session.network().has_outgoing() {
             run_task(&session, GeyserSession::hand_over_packets);
         }
         CURRENT.set(None);

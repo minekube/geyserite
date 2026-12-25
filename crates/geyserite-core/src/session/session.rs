@@ -2831,6 +2831,7 @@ impl GeyserSession {
         }
         let game_should_update = stepping || !self.is_ticking_frozen();
 
+        // It looks up blocks, which may run handlers of extensions. Nothing they can call needs this lock.
         if let Some(vehicle) = self.mounted_vehicle.write().as_mut() {
             vehicle.tick(self);
         }
