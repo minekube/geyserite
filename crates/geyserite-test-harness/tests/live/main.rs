@@ -76,6 +76,7 @@ async fn main() -> Result<ExitCode> {
         items::reload_recipes,
         items::crossbow,
         items::aim,
+        items::chest_above_the_nether,
         talk::chat,
         talk::commands,
         talk::dialogs,

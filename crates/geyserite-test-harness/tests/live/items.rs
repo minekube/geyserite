@@ -1,9 +1,9 @@
 //! Items that players move around and use
 
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{ContainerType, CraftingDataPacket, ItemStackRequestAction};
+use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType, CraftingDataPacket, ItemStackRequestAction};
 use bedrock_protocol_rs::types::ContainerSlotType as Type;
-use geyserite_test_harness::client::{chest, own, result, ClientState, Slot, ARMOR, CURSOR, RESULT};
+use geyserite_test_harness::client::{chest, own, result, ClientState, EntityClick, Slot, ARMOR, CURSOR, RESULT};
 
 use crate::live::{Live, GROUND};
 
@@ -274,6 +274,48 @@ pub async fn aim(live: &Live) -> Result<()> {
     steve.until("the hand is empty", |state| state.has(own(1)).1 == 0).await?;
     ensure!(steve.state().has(own(0)).1 == 1, "the bucket is gone");
     live.command("kill @e[type=oak_boat]").await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// A cart with a chest has no block that the client could open, so it gets one near the player. The
+/// Nether of Bedrock ends at 128, where they stand.
+pub async fn chest_above_the_nether(live: &Live) -> Result<()> {
+    const X: i32 = 6500;
+    const Y: i32 = 128;
+    let cart = "minecraft:chest_minecart";
+    let run = "execute in minecraft:the_nether run";
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.command(&format!("{run} forceload add {X} 0")).await?;
+    live.server_says(&format!("execute in minecraft:the_nether if loaded {X} {Y} 0"), "Test passed").await?;
+    live.command(&format!("{run} fill {} {Y} 0 {} {} 3 minecraft:air", X - 1, X + 1, Y + 3)).await?;
+    live.command(&format!("{run} tp Steve {X}.5 {Y} 0.5")).await?;
+    steve
+        .until("they are on the roof of the Nether", |state| {
+            state.dimension == 1 && !state.changes_dimension && (state.feet().y - Y as f32).abs() < 0.1
+        })
+        .await?;
+    live.command(&format!(
+        "{run} summon minecraft:chest_minecart {X}.5 {Y} 2.5 \
+            {{Tags:[\"live\"],Items:[{{Slot:4b,id:\"minecraft:apple\",count:3}}]}}"
+    ))
+    .await?;
+    steve.until("they see the cart", |state| state.entities_of(cart).next().is_some()).await?;
+    let id = steve.state().entities.iter().find(|(_, it)| it.identifier == cart).map(|(id, _)| *id);
+    let since = steve.now();
+    steve.click_entity(id.context("no cart")?, EntityClick::Interact).await?;
+    steve
+        .packet::<ContainerOpenPacket>(since, "the chest is in the world of the client", |it| {
+            it.container_type == ContainerType::Container && it.block_position_y == Y - 2
+        })
+        .await?;
+    steve.until("they see what is in it", |state| state.has(chest(4)) == ("minecraft:apple", 3)).await?;
+    steve.move_stack(chest(4), own(3)).await?;
+    live.has(&steve, 3, "id:\"minecraft:apple\",count:3").await?;
+    steve.close_container().await?;
+
+    live.command(&format!("{run} kill @e[type=chest_minecart,tag=live]")).await?;
+    live.command(&format!("{run} forceload remove {X} 0")).await?;
     steve.leave().await;
     Ok(())
 }

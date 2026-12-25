@@ -2547,6 +2547,11 @@ impl GeyserSession {
     }
 
     #[cfg(test)]
+    pub(crate) fn set_inventory_translators(&mut self, translators: InventoryTranslatorRegistry) {
+        self.inventory_translator_registry = Arc::new(translators);
+    }
+
+    #[cfg(test)]
     pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
         self.item_mappings.insert(self.protocol_version(), Arc::new(mappings));
     }
