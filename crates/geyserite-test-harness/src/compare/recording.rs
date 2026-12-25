@@ -254,12 +254,12 @@ impl Player {
 
     fn name_metadata(&self, fields: &mut [(String, Tree)]) {
         for (field, value) in fields {
-            if let (Some(flags), "flags") = (value.as_leaf().and_then(|it| it.parse::<u128>().ok()), &**field) {
-                let set = (0..EntityFlag::COUNT.min(128)).filter(|bit| flags >> bit & 1 == 1);
-                *value = Tree::Map(
-                    String::new(),
-                    set.filter_map(EntityFlag::from_bit_index).map(|flag| (format!("{flag:?}"), Tree::leaf(true))).collect(),
-                );
+            if field == "flags" {
+                let bits = |field: &str| value.get(field).and_then(Tree::as_leaf).and_then(|it| it.parse::<u128>().ok()).unwrap_or_default();
+                let (known, on) = (bits("known"), bits("on"));
+                let known = (0..EntityFlag::COUNT.min(128)).filter(|bit| known >> bit & 1 == 1);
+                let flags = known.filter_map(|bit| Some((EntityFlag::from_bit_index(bit)?, on >> bit & 1 == 1)));
+                *value = Tree::Map(String::new(), flags.map(|(flag, is_on)| (format!("{flag:?}"), Tree::leaf(is_on))).collect());
             } else if let Tree::Map(_, entries) = value {
                 for (id, value) in entries {
                     if let Some(name) = id.parse().ok().and_then(|id: u32| METADATA.get(&id)) {

@@ -264,6 +264,26 @@ mod tests {
         black_box(());
     }
 
+    /// The threads and what they do all the time
+    const THREADS: [(&str, &str); 2] =
+        [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")];
+
+    /// All samples of a thread, and those in the function
+    fn samples_of(report: &pprof::Report, (thread, function): &(&str, &str)) -> (isize, isize) {
+        let (mut all, mut right) = (0, 0);
+        for (stack, count) in &report.data {
+            let has = |name: &str| {
+                let named = |symbols: &&Vec<_>| symbols.iter().any(|it: &pprof::Symbol| it.name().contains(name));
+                stack.frames.iter().filter(named).count()
+            };
+            if has(thread) > 0 {
+                all += count;
+                right += if has(function) == 1 { *count } else { 0 };
+            }
+        }
+        (all, right)
+    }
+
     #[test]
     fn shows_what_ran() {
         let _alone = ONE_AT_A_TIME.lock();
@@ -271,26 +291,17 @@ mod tests {
         let report = std::thread::scope(|scope| {
             scope.spawn(|| first_thread(&stop));
             scope.spawn(|| second_thread(&stop));
-            let report = sample(Duration::from_millis(500));
+            // A thread that has to wait for the processor has no samples
+            let mut reports = (0..20).map(|_| sample(Duration::from_millis(500)));
+            let report = reports.find(|report| {
+                report.as_ref().map_or(true, |report| THREADS.iter().all(|it| samples_of(report, it).0 > 10))
+            });
             stop.store(true, Ordering::Relaxed);
-            report.unwrap()
+            report.expect("both threads run now and then").unwrap()
         });
 
-        for (thread, function) in
-            [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")]
-        {
-            let (mut all, mut right) = (0, 0);
-            for (stack, count) in &report.data {
-                let has = |name: &str| {
-                    let named = |symbols: &&Vec<_>| symbols.iter().any(|it: &pprof::Symbol| it.name().contains(name));
-                    stack.frames.iter().filter(named).count()
-                };
-                if has(thread) > 0 {
-                    all += count;
-                    right += if has(function) == 1 { *count } else { 0 };
-                }
-            }
-            assert!(all > 10, "{thread} has only {all} samples");
+        for (thread, function) in &THREADS {
+            let (all, right) = samples_of(&report, &(thread, function));
             assert!(right * 10 >= all * 9, "only {right} of {all} samples of {thread} are in {function}");
         }
     }

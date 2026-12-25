@@ -11,7 +11,7 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 use anyhow::{ensure, Context, Result};
-use geyserite_test_harness::client::{Client, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::time::sleep;
@@ -31,7 +31,7 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
     let count: usize = arguments.get(3).map_or(Ok(100), |it| it.parse())?;
     let seconds: u64 = arguments.get(4).map_or(Ok(30), |it| it.parse())?;
-    let options = Options { server, transport, version: NEWEST, keeps_history: false, downloads_packs: false };
+    let options = Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, downloads_packs: false };
 
     console.run("defaultgamemode creative").await?;
     let mut clients = Vec::new();

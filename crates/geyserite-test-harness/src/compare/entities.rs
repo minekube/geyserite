@@ -90,9 +90,16 @@ fn add_metadata(fields: &mut Fields, tree: &mut Tree) {
         for (part, values) in parts {
             match values {
                 Tree::Map(_, values) if part == "entries" => fields.extend(values),
-                // All of them are sent at once, or none
-                Tree::Map(_, flags) if !flags.is_empty() => {
-                    fields.insert(part, Tree::Map(String::new(), flags));
+                Tree::Map(_, flags) if part == "flags" => {
+                    for (flag, is_on) in flags {
+                        let field = format!("flag {flag}");
+                        if is_on.as_leaf() == Some("true") {
+                            fields.insert(field, is_on);
+                        } else {
+                            // The same as one that was never sent
+                            fields.remove(&field);
+                        }
+                    }
                 }
                 _ => {}
             }
