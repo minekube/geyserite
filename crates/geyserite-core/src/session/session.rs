@@ -43,8 +43,8 @@ use super::cache::{
 };
 use crate::entity::spectate::SpectateMode;
 use crate::entity::class::Cx;
-use crate::entity::{Entity, EntityBase, EntityFlag, SessionPlayerEntity, Vec3f};
-use crate::entity::vehicle::{should_simulate, VehicleController, VehicleKind};
+use crate::entity::{Entity, EntityBase, EntityFlag, JavaEntityType, SessionPlayerEntity, Vec3f};
+use crate::entity::vehicle::{VehicleController, VehicleKind};
 use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
@@ -1494,10 +1494,20 @@ impl GeyserSession {
         }
     }
 
-    /// Counts how long the vehicle is still faster, if the player steers it.
-    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity) {
-        if self.mounted_vehicle_id() == Some(vehicle.geyser_id()) && should_simulate(self, vehicle) {
-            self.change_mounted_vehicle(vehicle.geyser_id(), VehicleController::tick_boost);
+    /// Counts how long an animal is still faster, if a player steers it with the stick. That can also
+    /// be somebody else.
+    pub fn tick_vehicle_boost(&self, vehicle: &dyn Entity, stick: &str) {
+        let cx = Cx::new(self, vehicle);
+        let is_steered = if cx.is_ridden_by_player() {
+            cx.is_player_holding(stick)
+        } else {
+            let rider = vehicle.base().passengers().first().and_then(|id| cx.entity_by_geyser_id(*id));
+            rider.is_some_and(|rider| {
+                rider.java_entity_type() == JavaEntityType::Player && Cx::new(self, rider.as_ref()).is_holding(stick)
+            })
+        };
+        if is_steered && vehicle.base().get_flag(EntityFlag::Saddled) {
+            self.change_vehicle(vehicle, VehicleController::tick_boost);
         }
     }
 
@@ -4771,7 +4781,7 @@ mod connect_tests {
     #[tokio::test]
     async fn the_time_goes_on_when_a_tick_fails() {
         use crate::entity::class::EntityClass;
-        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS, JavaEntityType};
+        use crate::entity::{EntityBase, EntityDefinition, ENTITY_DEFINITIONS};
 
         static TICKED: AtomicU64 = AtomicU64::new(0);
 
