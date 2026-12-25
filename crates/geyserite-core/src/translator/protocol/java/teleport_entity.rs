@@ -32,11 +32,13 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
 
         let relatives = PositionFlags::new(packet.relatives as u32);
         let current = entity.position();
-        let position = Vec3f::new(
-            packet.x as f32 + if relatives.is_x_relative() { current.x } else { 0.0 },
-            packet.y as f32 + if relatives.is_y_relative() { current.y } else { 0.0 },
-            packet.z as f32 + if relatives.is_z_relative() { current.z } else { 0.0 },
+        // What the server gets back has to be exactly what it said
+        let (x, y, z) = (
+            packet.x + if relatives.is_x_relative() { f64::from(current.x) } else { 0.0 },
+            packet.y + if relatives.is_y_relative() { f64::from(current.y) } else { 0.0 },
+            packet.z + if relatives.is_z_relative() { f64::from(current.z) } else { 0.0 },
         );
+        let position = Vec3f::new(x as f32, y as f32, z as f32);
         let has_relative = relatives.is_x_relative() || relatives.is_y_relative() || relatives.is_z_relative();
         let interpolate = (entity.is_living_entity() || has_relative)
             && current.distance_squared(position) < 4096.0_f32 * 4096.0;
@@ -80,12 +82,10 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
             && !previously_removed_vehicle
             && entity.base().passengers().first() == Some(&session.player_entity().geyser_id())
         {
-            session.send_vehicle_move(position.x as f64, position.y as f64, position.z as f64, new_yaw, new_pitch, entity.base().is_on_ground());
+            session.send_vehicle_move(x, y, z, new_yaw, new_pitch, entity.base().is_on_ground());
         }
         if previously_removed_vehicle {
-            let position = (position.x as f64, position.y as f64, position.z as f64);
             session.send_java(ServerboundMovePlayerPosRotPacket::PACKET_ID, |buf| {
-                let (x, y, z) = position;
                 ServerboundMovePlayerPosRotPacket::new(x, y, z, new_yaw, new_pitch, false, false).encode(buf);
             });
         }
@@ -108,6 +108,8 @@ mod tests {
     };
 
     const ENTITY: i32 = 7;
+    /// The client can not have this exactly, but the server has to get it back
+    const FAR: f64 = 1_000_000.3;
 
     fn teleport(
         session: &GeyserSession,
@@ -153,22 +155,22 @@ mod tests {
         assert_eq!(teleport(&session, (1.5, 70.0, 2.5), 0), []);
         minecart.base().set_passengers(vec![session.player_entity().geyser_id()]);
         let moved = encoded(|buf| {
-            ServerboundMoveVehiclePacket::new(3.5, 71.0, 2.5, 90.0, 0.0, true).encode(buf);
+            ServerboundMoveVehiclePacket::new(FAR, 71.0, 2.5, 90.0, 0.0, true).encode(buf);
         });
         let expected = [(ServerboundMoveVehiclePacket::PACKET_ID, moved)];
-        assert_eq!(teleport(&session, (3.5, 71.0, 2.5), 0), expected);
+        assert_eq!(teleport(&session, (FAR, 71.0, 2.5), 0), expected);
     }
 
     #[tokio::test]
     async fn a_vehicle_that_is_gone_still_teleports_its_passenger() {
         let session = standing_player().await;
         session.player_entity().set_removed_player_vehicle_id(Some(ENTITY));
-        let sent = teleport(&session, (1.5, 70.0, 2.5), 0);
+        let sent = teleport(&session, (FAR, 70.0, 2.5), 0);
         let expected = encoded(|buf| {
-            ServerboundMovePlayerPosRotPacket::new(1.5, 70.0, 2.5, 90.0, 0.0, false, false)
+            ServerboundMovePlayerPosRotPacket::new(FAR, 70.0, 2.5, 90.0, 0.0, false, false)
                 .encode(buf);
         });
         assert_eq!(sent, [(ServerboundMovePlayerPosRotPacket::PACKET_ID, expected)]);
-        assert_eq!(session.player_entity().position(), Vec3f::new(1.5, 70.0, 2.5));
+        assert_eq!(session.player_entity().position(), Vec3f::new(FAR as f32, 70.0, 2.5));
     }
 }
