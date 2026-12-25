@@ -369,6 +369,8 @@ pub struct WeightedEntry<T> {
 }
 
 /// Weighted list for random selection
+///
+/// Ported from: org/geysermc/mcprotocollib/protocol/data/game/WeightedList.java
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeightedList<T> {
     pub entries: Vec<WeightedEntry<T>>,
@@ -392,7 +394,7 @@ impl<T> WeightedList<T> {
         F: Fn(&mut Bytes) -> Result<T>,
     {
         let entries = read_list(buf, |buf| {
-            Ok(WeightedEntry { weight: read_varint(buf)?, data: read_fn(buf)? })
+            Ok(WeightedEntry { data: read_fn(buf)?, weight: read_varint(buf)? })
         })?;
         Ok(Self { entries })
     }
@@ -402,8 +404,8 @@ impl<T> WeightedList<T> {
         F: Fn(&mut BytesMut, &T),
     {
         write_list(buf, &self.entries, |buf, entry| {
-            write_varint(buf, entry.weight);
             write_fn(buf, &entry.data);
+            write_varint(buf, entry.weight);
         });
     }
 }

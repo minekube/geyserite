@@ -516,10 +516,15 @@ fn explosion() {
         text("minecraft:boom"),
         [1],
         16f32.to_be_bytes(), // a sound that is no builtin one
-        [1, 39],
+        [2],
+        [1, 0xC2, 0x1A],
+        0.5f32.to_be_bytes(),
+        1f32.to_be_bytes(),
+        [7], // the block 3394 with weight 7
+        [30],
         1f32.to_be_bytes(),
         2f32.to_be_bytes(),
-        [6], // a flame with weight 6
+        [6], // another explosion with weight 6
     ]);
     assert_eq!(
         (explode.center_x, explode.center_y, explode.center_z),
@@ -534,6 +539,10 @@ fn explosion() {
     assert!(
         matches!(&explode.explosion_sound, Sound::Custom { name, range: Some(16.0) } if name == "minecraft:boom")
     );
+    let blocks = explode.block_particles.entries.iter();
+    let blocks: Vec<_> = blocks.map(|it| (it.data.particle.clone(), it.data.scaling, it.data.speed, it.weight)).collect();
+    let block = Particle::with_data(ParticleType::Block, ParticleData::Block(3394));
+    assert_eq!(blocks, [(block, 0.5, 1.0, 7), (Particle::new(ParticleType::Explosion), 1.0, 2.0, 6)]);
 }
 
 #[test]
