@@ -248,10 +248,7 @@ impl ExtensionDescription {
 
     /// Check if this extension can use dependencies (requires API version 2.9.0+)
     pub fn can_use_dependencies(&self) -> bool {
-        // API version 2.9.0 or higher
-        self.human_api_version > 2
-            || (self.human_api_version == 2 && self.major_api_version > 9)
-            || (self.human_api_version == 2 && self.major_api_version == 9)
+        self.human_api_version >= 2 && self.major_api_version >= 9
     }
 }
 

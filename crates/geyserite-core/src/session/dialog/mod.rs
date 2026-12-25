@@ -1,4 +1,6 @@
 //! Dialogs of the Java server, shown as forms
+//!
+//! No Java counterpart: this file only has what the ported ones share.
 
 mod action;
 mod built_in;

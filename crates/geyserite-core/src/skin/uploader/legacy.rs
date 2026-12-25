@@ -3,6 +3,7 @@
 //! It's used until the Global API has the skin conversion api.
 //!
 //! Ported from: org/geysermc/geyser/skin/uploader/LegacySkinUploader.java
+//! Ported from: org/geysermc/floodgate/util/WebsocketEventType.java
 
 use std::collections::VecDeque;
 use std::future::Future;

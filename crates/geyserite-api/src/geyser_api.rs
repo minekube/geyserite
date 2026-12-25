@@ -1,6 +1,7 @@
 //! The way of an extension into Geyser
 //!
 //! Ported from: org/geysermc/geyser/api/GeyserApi.java
+//! Ported from: org/geysermc/geyser/api/BuildData.java
 //! Ported from: org/geysermc/api/GeyserApiBase.java
 //! Ported from: org/geysermc/api/Geyser.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/c1372cfba/api/src/main/java/org/geysermc/geyser/api/GeyserApi.java
@@ -82,9 +83,12 @@ pub trait GeyserApi: Send + Sync {
 
     /// The version of the API of Java Geyser that this one is made after
     fn geyser_api_version(&self) -> &'static str {
-        "2.13.0"
+        GEYSER_API_VERSION
     }
 }
+
+/// Extensions can ask for this version or an older one
+pub const GEYSER_API_VERSION: &str = "2.13.0";
 
 static API: OnceLock<&'static dyn GeyserApi> = OnceLock::new();
 
