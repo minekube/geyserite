@@ -6,6 +6,8 @@
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
 //! the ones of the clients through a socket, compressed and encrypted. The sessions are created here,
 //! because only the check of who the player is is left out.
+//!
+//! The memory of this process says nothing about the real one, so only the heap is shown.
 
 mod heap;
 mod log;
@@ -41,6 +43,8 @@ const MEASUREMENTS: Place = Place(-100);
 #[global_allocator]
 static HEAP: heap::CountingAllocator = heap::CountingAllocator;
 
+/// How many KiB of a player may stay when they were here before
+const MAX_KEPT: f64 = 2.0;
 const TICK: Duration = Duration::from_millis(50);
 
 struct Options {
@@ -116,6 +120,7 @@ fn main() {
     // Geyser creates folders where it is started
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
+    login::save_skins(folder.path());
     // What the logs cost counts, but not the terminal
     let log = std::sync::Mutex::new(log::Log::create());
     tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).with_ansi(false).with_writer(log).init();
@@ -139,8 +144,7 @@ async fn run(options: Options) {
     let first = Player::connect(&mut listener, &peers, options.sessions, MEASUREMENTS, &options).await;
     costs(&first, &options).await;
     input_cost(&first).await;
-    first.leave().await;
-    settle().await;
+    all_leave(vec![first]).await;
     let nobody = heap::usage();
     println!("once a player was there: {nobody}");
 
@@ -153,9 +157,7 @@ async fn run(options: Options) {
     let with_two = heap::usage();
     let shared = (with_one.live * 2).saturating_sub(nobody.live + with_two.live);
     println!("shared by all of a server      {:>10} KiB heap, only once", shared / 1024);
-    one.leave().await;
-    two.leave().await;
-    settle().await;
+    all_leave(vec![one, two]).await;
     let mut idle = heap::usage();
     idle.live += shared;
     heap::OWNERS.store(options.owners, Ordering::Relaxed);
@@ -200,27 +202,49 @@ async fn run(options: Options) {
     let end = heap::usage();
     println!("per session, after playing      {:>10.0} KiB heap", end.per_session(&idle, &options));
     println!("end: {end}");
-    let resident = (end.resident as f64 - idle.resident as f64) / 1024.0 / options.sessions as f64;
-    println!("per session, after playing      {resident:>10.0} KiB process");
 
     for player in &players {
         player.session.chunk_cache().write().clear();
     }
     let without = heap::usage();
     if options.owners {
-        heap::print_owners(options.sessions);
+        heap::print_owners();
     }
     log::assert_no_problems();
     println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
     println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
 
+    // Some things stay for a while, like the skins, but the same players must not add more
+    let last = all_leave(players).await;
+    println!("the last session was gone after {:>8.1} s", last.as_secs_f64());
+    let left = heap::usage();
+    println!("after everyone left: {left}, {:.1} KiB more for each session", left.per_session(&nobody, &options));
+    let mut players = Vec::new();
+    for index in 0..options.sessions {
+        players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
+    }
+    all_leave(players).await;
+    let left_again = heap::usage();
+    let kept = left_again.per_session(&left, &options);
+    println!("after they left again: {left_again}, {kept:.1} KiB more for each session");
+    assert!(kept < MAX_KEPT, "something of the players is never freed");
+}
+
+/// Waits until nothing of the players is there anymore. Returns how long their sessions stayed.
+async fn all_leave(players: Vec<Player>) -> Duration {
+    let sessions: Vec<_> = players.iter().map(|player| Arc::downgrade(&player.session)).collect();
     for player in players {
         player.leave().await;
     }
+    let living = || sessions.iter().filter(|session| session.strong_count() > 0).count();
+    let start = Instant::now();
+    while living() > 0 {
+        assert!(start.elapsed() < Duration::from_secs(20), "{} sessions stay after their players left", living());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let stayed = start.elapsed();
     settle().await;
-    let left = heap::usage();
-    let kept = left.per_session(&nobody, &options);
-    println!("after everyone left: {left}, {kept:.1} KiB of each session");
+    stayed
 }
 
 /// The server has its own listener, but only sessions that logged in can be found there
@@ -276,7 +300,7 @@ impl Player {
         login::log_in(&session, downstream, &mut reader, index).await;
         session.update_ticking_state(20.0, false);
         let player = Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session, place, _reader: Arc::new(reader) };
-        login::game(place, options.recipes).into_iter().for_each(|packet| player.receive(packet));
+        login::game(index, place, options.recipes).into_iter().for_each(|packet| player.receive(packet));
         player.session.wait_for_event_loop().await;
         assert!(player.session.is_spawned(), "the player is not in the world");
         player
@@ -457,8 +481,7 @@ fn millis(duration: Duration) -> f64 {
 impl std::fmt::Display for heap::Usage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mib = |bytes: usize| bytes as f64 / (1024.0 * 1024.0);
-        let (heap, resident) = (mib(self.live), mib(self.resident));
-        write!(f, "heap {heap:.1} MiB in {} allocations, process {resident:.1} MiB", self.live_allocations)
+        write!(f, "heap {:.1} MiB in {} allocations", mib(self.live), self.live_allocations)
     }
 }
 

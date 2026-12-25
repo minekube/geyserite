@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use bytes::{BufMut, BytesMut};
 use geyserite_core::level::block::java_block::JavaBlock;
-use geyserite_core::level::block::types::BlockState;
+use geyserite_core::level::block::BlockState;
 use geyserite_protocol_java::data::chunk::BitStorage;
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packet::{write_varint, RawPacket};
