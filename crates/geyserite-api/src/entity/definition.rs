@@ -64,16 +64,22 @@ pub fn entity_definition_of(identifier: &Identifier) -> Option<Arc<dyn GeyserEnt
         .map(|provider| provider.definition(identifier))
 }
 
-/// A Java Edition entity type and its default Bedrock presentation.
+/// A type of entity on Java, and what it is on Bedrock by default
 pub trait JavaEntityType: Send + Sync {
+    /// The identifier on Java, like `minecraft:pig`
     fn identifier(&self) -> &Identifier;
+
     fn vanilla(&self) -> bool;
+
+    /// The width without a special pose
     fn width(&self) -> f32;
+
+    /// The height without a special pose
     fn height(&self) -> f32;
 
     fn is_identifier(&self, identifier: &Identifier) -> bool {
         self.identifier() == identifier
     }
 
-    fn default_bedrock_definition(&self) -> Option<&dyn GeyserEntityDefinition>;
+    fn default_bedrock_definition(&self) -> Option<Arc<dyn GeyserEntityDefinition>>;
 }

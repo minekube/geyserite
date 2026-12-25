@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::entity::{EntityData, EntityPropertyUpdate, GeyserEntityDataValue, Vector3f};
 use crate::{
-    BedrockPlatform, CameraData, CommandSource, Form, GeyserConnection, GeyserEntity, GeyserEntityDefinition,
+    BedrockPlatform, CameraData, CommandSource, EntityPropertyDescriptor, Form, GeyserConnection, GeyserEntity, GeyserEntityDefinition,
     GeyserPlayerEntity, Identifier, InputMode, Network, SkinData, UiProfile,
 };
 
@@ -132,6 +132,30 @@ impl GeyserConnection for MockConnection {
     }
     fn transfer(&self, _: &str, _: u16) -> Result<(), String> {
         unreachable!("these tests send nothing")
+    }
+}
+
+/// A definition that only has a name
+pub struct MockDefinition(Identifier);
+
+impl MockDefinition {
+    pub fn shared(identifier: &str) -> Arc<dyn GeyserEntityDefinition> {
+        Arc::new(Self(Identifier::parse(identifier).unwrap()))
+    }
+}
+
+impl GeyserEntityDefinition for MockDefinition {
+    fn identifier(&self) -> &Identifier {
+        &self.0
+    }
+    fn properties(&self) -> Vec<EntityPropertyDescriptor> {
+        Vec::new()
+    }
+    fn vanilla(&self) -> bool {
+        false
+    }
+    fn registered(&self) -> bool {
+        true
     }
 }
 
