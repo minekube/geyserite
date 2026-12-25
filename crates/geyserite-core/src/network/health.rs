@@ -1,9 +1,11 @@
 //! Asks the Geyserite that runs on this machine whether it takes players, as containers want to know.
 
-use std::net::{Ipv4Addr, SocketAddr};
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::time::Duration;
 
-use anyhow::Context;
+use anyhow::{bail, Context};
+use geyserite_api::SignalingMode;
 
 use super::nethernet_server::SIGNALING_PORT;
 use super::server::own_port;
@@ -11,9 +13,16 @@ use crate::config::GeyserConfig;
 
 const PATIENCE: Duration = Duration::from_secs(4);
 
-/// Fails unless signaling answers a ping as it would answer the game.
+/// Fails unless signaling answers a ping as it would answer the game. Nobody on this machine can ask
+/// external signaling, so then it is enough that the port of NetherNet is in use.
 pub async fn check(config: &GeyserConfig) -> anyhow::Result<()> {
-    let bedrock = config.bedrock.socket_address()?;
+    let mut bedrock = config.bedrock.socket_address()?;
+    if config.bedrock.signaling.mode == SignalingMode::Nxs {
+        if config.bedrock.webrtc_port != 0 {
+            bedrock.set_port(config.bedrock.webrtc_port);
+        }
+        return check_in_use(bedrock);
+    }
     check_signaling(own_port(bedrock, SIGNALING_PORT, |name| std::env::var(name).ok())).await
 }
 
@@ -27,10 +36,30 @@ async fn check_signaling(mut address: SocketAddr) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn check_in_use(address: SocketAddr) -> anyhow::Result<()> {
+    match UdpSocket::bind(address) {
+        Err(error) if error.kind() == ErrorKind::AddrInUse => Ok(()),
+        Err(error) => Err(error).with_context(|| format!("Nobody can listen on {address}")),
+        Ok(_) => bail!("Geyserite takes no players, UDP port {} is not in use", address.port()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn external_signaling_needs_the_port_of_nethernet() {
+        let taken = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut config = GeyserConfig::default();
+        config.bedrock.address = "127.0.0.1".into();
+        config.bedrock.signaling.mode = SignalingMode::Nxs;
+        config.bedrock.webrtc_port = taken.local_addr().unwrap().port();
+        check(&config).await.unwrap();
+        drop(taken);
+        assert!(check(&config).await.is_err());
+    }
 
     #[tokio::test]
     async fn only_a_status_is_healthy() {
