@@ -158,12 +158,9 @@ impl geyserite_api::GeyserBootstrap for StubBootstrap {
     }
 
     fn get_resource(&self, name: &str) -> Result<Vec<u8>, String> {
-        match name {
-            "GeyserIntegratedPack.mcpack" => {
-                Ok(include_bytes!("../../../resources/GeyserIntegratedPack.mcpack").to_vec())
-            }
-            _ => Err(format!("There is no resource {name}")),
-        }
+        crate::resources::read(name)
+            .map(|content| content.into_owned())
+            .ok_or_else(|| format!("There is no resource {name}"))
     }
 }
 

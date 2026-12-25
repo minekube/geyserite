@@ -60,8 +60,8 @@ impl DataComponentRegistryPopulator {
             return;
         }
 
-        let entries: Vec<StaticComponentsEntry> = serde_json::from_str(include_str!(
-            "../../../../../resources/mappings/item_data_components.json"
+        let entries: Vec<StaticComponentsEntry> = serde_json::from_str(&crate::resources::text(
+            "mappings/item_data_components.json",
         ))
         .expect("resources/mappings/item_data_components.json must be valid JSON");
         let mut defaults = HashMap::with_capacity(entries.len());

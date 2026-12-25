@@ -1,281 +1,175 @@
-//! News handler for displaying announcements
+//! Shows news of the GeyserMC team in the console and to operators.
 //!
 //! Ported from: org/geysermc/geyser/util/NewsHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/NewsHandler.java
 
-use crate::constants::{NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME};
-use crate::session::GeyserSession;
-use crate::text::GREEN;
-use crate::util::WebUtils;
-use crate::GeyserImpl;
-use serde_json::Value as JsonValue;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
-use tokio::time;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Handles fetching and displaying news items
+use geyserite_api::GeyserConnection;
+use parking_lot::Mutex;
+use tokio::task::JoinHandle;
+use tracing::{debug, info};
+
+use super::news_item::{NewsData, NewsItem, NewsItemAction};
+use super::WebUtils;
+use crate::constants::{NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME};
+use crate::geyser::Geyser;
+use crate::text::GREEN;
+
+const INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// Looks for news until it is dropped.
 pub struct NewsHandler {
-    active_news_items: Arc<Mutex<HashMap<i32, NewsItem>>>,
+    news: Arc<News>,
+    task: JoinHandle<()>,
+}
+
+struct News {
+    active: Mutex<HashMap<i64, NewsItem>>,
     branch: String,
     build: i32,
-    first_check: Arc<Mutex<bool>>,
+    first_check: AtomicBool,
 }
 
 impl NewsHandler {
-    /// Creates a new news handler
-    ///
-    /// # Arguments
-    /// * `branch` - The build branch (e.g., "master")
-    /// * `build` - The build number
-    pub fn new(branch: String, build: i32) -> Self {
-        let handler = Self {
-            active_news_items: Arc::new(Mutex::new(HashMap::new())),
-            branch,
-            build,
-            first_check: Arc::new(Mutex::new(true)),
-        };
-
-        // Schedule periodic news checks
-        let handler_clone = handler.clone_for_task();
-        tokio::spawn(async move {
-            let mut interval = time::interval(Duration::from_secs(30 * 60)); // 30 minutes
+    pub fn start(branch: &str, build: i32) -> Self {
+        let news = Arc::new(News::new(branch, build));
+        let checked = news.clone();
+        let task = tokio::spawn(async move {
+            let mut wait = Duration::ZERO;
             loop {
-                interval.tick().await;
-                handler_clone.check_news();
+                tokio::time::sleep(wait).await;
+                wait = checked.check().await.unwrap_or(INTERVAL).min(INTERVAL);
             }
         });
-
-        // Initial check
-        handler.check_news();
-
-        handler
+        Self { news, task }
     }
 
-    /// Clones data for background task
-    fn clone_for_task(&self) -> NewsHandlerTask {
-        NewsHandlerTask {
-            active_news_items: Arc::clone(&self.active_news_items),
-            branch: self.branch.clone(),
-            build: self.build,
-            first_check: Arc::clone(&self.first_check),
+    /// Shows the known news with this action again.
+    pub fn handle_news(&self, action: NewsItemAction) {
+        let messages: Vec<String> =
+            self.news.active.lock().values().filter(|item| item.actions.contains(&action)).map(NewsItem::message).collect();
+        for message in messages {
+            self.news.show(&message, action);
         }
     }
+}
 
-    /// Schedules a delayed news check
-    ///
-    /// Called from `add_news()` when handling `CheckAfter` news items.
-    ///
-    /// # Arguments
-    /// * `delay_ms` - Delay in milliseconds before checking news
-    #[allow(dead_code)]
-    fn schedule(&self, delay_ms: u64) {
-        let handler_clone = self.clone_for_task();
-        tokio::spawn(async move {
-            time::sleep(Duration::from_millis(delay_ms)).await;
-            handler_clone.check_news();
-        });
+impl Drop for NewsHandler {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl News {
+    fn new(branch: &str, build: i32) -> Self {
+        Self { active: Mutex::default(), branch: branch.to_owned(), build, first_check: AtomicBool::new(true) }
     }
 
-    /// Checks for news updates
-    fn check_news(&self) {
-        let url = format!("{}{}", NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME);
-        match WebUtils::get_body(&url) {
-            Ok(body) => {
-                if let Ok(array) = serde_json::from_str::<Vec<JsonValue>>(&body) {
-                    for news_item_element in array {
-                        if let Ok(news_item) = NewsItem::read_item(&news_item_element) {
-                            self.add_news(news_item);
-                        }
-                    }
-                    *self.first_check.lock().unwrap() = false;
+    /// Fetches the news. Returns when an item asks to check again.
+    async fn check(&self) -> Option<Duration> {
+        let url = format!("{NEWS_OVERVIEW_URL}{NEWS_PROJECT_NAME}");
+        // No connection isn't worth a word
+        let items: Vec<serde_json::Value> = WebUtils::get_json(&url).await.ok()?;
+        let mut next: Option<Duration> = None;
+        for item in &items {
+            match NewsItem::read(item) {
+                Ok(Some(item)) => {
+                    let again = self.add(item);
+                    next = next.into_iter().chain(again).min();
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    debug!("Error while reading news item: {error}");
+                    return next;
                 }
             }
-            Err(_) => {
-                // Silently ignore network errors
+        }
+        self.first_check.store(false, Ordering::Relaxed);
+        next
+    }
+
+    fn add(&self, item: NewsItem) -> Option<Duration> {
+        let mut active = self.active.lock();
+        if active.contains_key(&item.id) {
+            if !item.active {
+                active.remove(&item.id);
             }
+            return None;
         }
+        if !item.active {
+            return None;
+        }
+        let mut check_again = None;
+        match &item.data {
+            NewsData::Announcement(data) if !data.is_affected(NEWS_PROJECT_NAME) => return None,
+            NewsData::BuildSpecific(data) if !data.is_affected(&self.branch, self.build) => return None,
+            NewsData::CheckAfter(at) => {
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64;
+                check_again = Some(Duration::from_millis((now - at).max(0) as u64));
+            }
+            _ => {}
+        }
+        let (message, actions) = (item.message(), item.actions.clone());
+        active.insert(item.id, item);
+        drop(active);
+        for action in actions {
+            self.show(&message, action);
+        }
+        check_again
     }
 
-    /// Handles news for a session
-    ///
-    /// # Arguments
-    /// * `session` - The Geyser session
-    /// * `action` - The news item action to handle
-    pub fn handle_news(&self, session: Option<&GeyserSession>, action: NewsItemAction) {
-        for news in self.get_active_news_for_action(action) {
-            self.handle_news_item(session, &news, action);
-        }
-    }
-
-    /// Handles a single news item
-    fn handle_news_item(
-        &self,
-        _session: Option<&GeyserSession>,
-        news: &NewsItem,
-        action: NewsItemAction,
-    ) {
+    fn show(&self, message: &str, action: NewsItemAction) {
         match action {
-            NewsItemAction::OnServerStarted => {
-                if !*self.first_check.lock().unwrap() {
-                    return;
-                }
-                GeyserImpl::instance().logger().info(&news.message);
-            }
-            NewsItemAction::BroadcastToConsole => {
-                GeyserImpl::instance().logger().info(&news.message);
-            }
-            NewsItemAction::OnOperatorJoin => {
-                // Note: This action is currently not functional in Java Geyser either.
-                // It's called before the operator level is known from the server.
-                // Keeping for parity; can be implemented when op level is available earlier.
-            }
+            NewsItemAction::OnServerStarted if !self.first_check.load(Ordering::Relaxed) => {}
+            NewsItemAction::OnServerStarted | NewsItemAction::BroadcastToConsole => info!("{message}"),
+            // Java doesn't do it either: it happens before the permission level is known
+            NewsItemAction::OnOperatorJoin => {}
             NewsItemAction::BroadcastToOperators => {
-                for entry in GeyserImpl::instance().session_manager().sessions().iter() {
-                    let player = entry.value();
+                let Some(geyser) = Geyser::try_instance() else { return };
+                for player in geyser.session_manager().all_sessions() {
                     if player.op_permission_level() >= 2 {
-                        player.send_message(&format!("{}{}", GREEN, news.message));
+                        player.send_message(&format!("{GREEN}{message}"));
                     }
                 }
             }
         }
     }
-
-    /// Gets all active news items
-    pub fn get_active_news(&self) -> Vec<NewsItem> {
-        self.active_news_items
-            .lock()
-            .unwrap()
-            .values()
-            .cloned()
-            .collect()
-    }
-
-    /// Gets active news items for a specific action
-    pub fn get_active_news_for_action(&self, action: NewsItemAction) -> Vec<NewsItem> {
-        self.get_active_news()
-            .into_iter()
-            .filter(|item| item.actions.contains(&action))
-            .collect()
-    }
-
-    /// Adds a news item
-    pub fn add_news(&self, item: NewsItem) {
-        let mut active_news = self.active_news_items.lock().unwrap();
-
-        if active_news.contains_key(&item.id) {
-            if !item.is_active {
-                active_news.remove(&item.id);
-            }
-            return;
-        }
-
-        if !item.is_active {
-            return;
-        }
-
-        // Type-specific filtering
-        match &item.item_type {
-            NewsItemType::Announcement => {
-                // Check if announcement affects this project
-            }
-            NewsItemType::BuildSpecific => {
-                // Check if build matches
-            }
-            NewsItemType::CheckAfter => {
-                // Schedule future check
-            }
-            NewsItemType::ConfigSpecific => {
-                // Note: Not implemented in Java Geyser either.
-                // Would filter news based on configuration settings.
-            }
-        }
-
-        active_news.insert(item.id, item.clone());
-        drop(active_news);
-
-        self.activate_news(&item);
-    }
-
-    /// Activates a news item by triggering its actions
-    fn activate_news(&self, item: &NewsItem) {
-        for action in &item.actions {
-            self.handle_news_item(None, item, *action);
-        }
-    }
-
-    /// Shuts down the news handler
-    pub fn shutdown(&self) {
-        // Background tasks will be cancelled when the handler is dropped
-    }
 }
 
-/// Task struct for background news checking
-///
-/// Contains cloned references to shared state for use in background tasks.
-/// The `branch` and `build` fields can be used for build-specific news filtering
-/// when the full news item data parsing is implemented.
-#[allow(dead_code)]
-struct NewsHandlerTask {
-    active_news_items: Arc<Mutex<HashMap<i32, NewsItem>>>,
-    branch: String,
-    build: i32,
-    first_check: Arc<Mutex<bool>>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
 
-impl NewsHandlerTask {
-    fn check_news(&self) {
-        let url = format!("{}{}", NEWS_OVERVIEW_URL, NEWS_PROJECT_NAME);
-        if let Ok(body) = WebUtils::get_body(&url) {
-            if let Ok(array) = serde_json::from_str::<Vec<JsonValue>>(&body) {
-                for news_item_element in array {
-                    if let Ok(_news_item) = NewsItem::read_item(&news_item_element) {
-                        // Process news item
-                    }
-                }
-                *self.first_check.lock().unwrap() = false;
-            }
-        }
+    fn item(id: i64, active: bool, kind: &str, data: serde_json::Value) -> NewsItem {
+        let json = json!({
+            "id": id, "active": active, "type": kind, "data": data, "message": {"id": 4, "args": ["API"]},
+            "actions": ["broadcast_to_console"], "url": "https://example.com"
+        });
+        NewsItem::read(&json).unwrap().unwrap()
     }
-}
 
-/// News item
-#[derive(Debug, Clone)]
-pub struct NewsItem {
-    pub id: i32,
-    pub message: String,
-    pub actions: Vec<NewsItemAction>,
-    pub is_active: bool,
-    pub item_type: NewsItemType,
-}
-
-impl NewsItem {
-    /// Reads a news item from JSON
-    pub fn read_item(json: &JsonValue) -> Result<Self, serde_json::Error> {
-        Ok(Self {
-            id: json["id"].as_i64().unwrap_or(0) as i32,
-            message: json["message"].as_str().unwrap_or("").to_string(),
-            actions: Vec::new(),
-            is_active: json["active"].as_bool().unwrap_or(false),
-            item_type: NewsItemType::Announcement,
-        })
+    #[test]
+    fn keeps_what_affects_this_build_until_it_is_over() {
+        let news = News::new("main", 5);
+        let known = || {
+            let mut known: Vec<i64> = news.active.lock().keys().copied().collect();
+            known.sort();
+            known
+        };
+        news.add(item(1, true, "announcement", json!({})));
+        news.add(item(2, true, "announcement", json!({"excluding": ["geyser"]})));
+        news.add(item(3, true, "build_specific", json!({"branch": "main", "affected_builds": {"gt": 4, "lt": 6}})));
+        news.add(item(4, true, "build_specific", json!({"branch": "main", "affected_builds": {"gt": 5, "lt": 9}})));
+        news.add(item(5, true, "build_specific", json!({"branch": "dev", "affected_builds": {"all": true}})));
+        news.add(item(6, false, "announcement", json!({})));
+        assert_eq!(known(), [1, 3]);
+        news.add(item(1, false, "announcement", json!({})));
+        assert_eq!(known(), [3]);
+        assert!(news.add(item(7, true, "check_after", json!({"check_after": 0}))).is_some());
     }
-}
-
-/// News item action
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NewsItemAction {
-    OnServerStarted,
-    BroadcastToConsole,
-    OnOperatorJoin,
-    BroadcastToOperators,
-}
-
-/// News item type
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NewsItemType {
-    Announcement,
-    BuildSpecific,
-    CheckAfter,
-    ConfigSpecific,
 }

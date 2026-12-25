@@ -84,6 +84,9 @@ url = "2"
 # HTTP utilities
 httpdate.workspace = true
 
+[build-dependencies]
+flate2.workspace = true
+
 [dev-dependencies]
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 serial_test = "3.0"

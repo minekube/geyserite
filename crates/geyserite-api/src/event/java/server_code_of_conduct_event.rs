@@ -5,6 +5,7 @@
 
 use crate::connection::GeyserConnection;
 use crate::event::connection::ConnectionEvent;
+use crate::event::Event;
 
 /// Fired when the Java server sends a code of conduct during the configuration phase
 ///
@@ -25,6 +26,8 @@ pub struct ServerCodeOfConductEvent {
     /// Whether the player has already accepted this code of conduct
     has_accepted: bool,
 }
+
+impl Event for ServerCodeOfConductEvent {}
 
 impl ServerCodeOfConductEvent {
     /// Creates a new server code of conduct event
@@ -89,11 +92,11 @@ mod tests {
         fn uuid(&self) -> Uuid {
             Uuid::nil()
         }
-        fn xuid(&self) -> Option<&str> {
+        fn xuid(&self) -> Option<String> {
             None
         }
-        fn name(&self) -> &str {
-            "test_player"
+        fn name(&self) -> String {
+            "test_player".to_owned()
         }
         fn protocol_version(&self) -> i32 {
             0

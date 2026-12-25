@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
 use once_cell::sync::Lazy;
@@ -26,6 +26,9 @@ pub const SYSTEM_LOCALE: &str = "system";
 static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, HashMap<String, String>>>> =
     Lazy::new(|| RwLock::new(HashMap::new()));
 
+/// The folder with translations of the user's own.
+static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
+
 /// The default locale to use (determined at startup)
 static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("en_US".to_string()));
 
@@ -33,56 +36,24 @@ static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new("en_US".t
 pub struct GeyserLocale;
 
 impl GeyserLocale {
-    /// Initialize the locale system
-    ///
-    /// Loads the system locale and English as a fallback.
-    /// Returns the loaded default locale code.
-    pub fn init<F>(get_resource: F) -> String
-    where
-        F: Fn(&str) -> Option<Vec<u8>>,
-    {
-        // Determine system locale
-        let system_locale = Self::get_system_locale();
-        let formatted_locale = Self::format_locale(&system_locale);
-
-        // Try to load the system locale
-        let loaded_locale = Self::load_geyser_locale(&formatted_locale, &get_resource);
-
-        if let Some(locale) = loaded_locale {
-            *DEFAULT_LOCALE.write().unwrap() = locale.clone();
-
-            // Also load English as backup
-            if locale != "en_US" {
-                Self::load_geyser_locale("en_US", &get_resource);
-            }
-
-            locale
-        } else {
-            // Fall back to English
-            if let Some(locale) = Self::load_geyser_locale("en_US", &get_resource) {
-                *DEFAULT_LOCALE.write().unwrap() = locale.clone();
-                locale
-            } else {
-                tracing::error!(
-                    "English locale not found in Geyser. Did you bundle the language files?"
-                );
-                "en_US".to_string()
-            }
-        }
+    /// Loads the language of the system, and English as the fallback. `languages` is a folder in which
+    /// users can put translations of their own.
+    pub fn init(languages: &Path) {
+        *LANGUAGES.write().unwrap() = Some(languages.to_owned());
+        Self::load_geyser_locale("en_US").expect("English is one of the resources");
+        let system = Self::load_geyser_locale(&Self::get_system_locale());
+        *DEFAULT_LOCALE.write().unwrap() = system.unwrap_or_else(|| "en_US".to_owned());
     }
 
-    /// Finalize the default locale based on config
-    pub fn finalize_default_locale<F>(config_locale: &str, get_resource: F)
-    where
-        F: Fn(&str) -> Option<Vec<u8>>,
-    {
+    /// Takes the language of the config, now that it is known.
+    pub fn finalize_default_locale(config_locale: &str) {
         if config_locale == SYSTEM_LOCALE {
-            // Use system locale (already loaded during init)
+            // Already loaded
             return;
         }
-
-        if let Some(loaded) = Self::load_geyser_locale(config_locale, &get_resource) {
-            *DEFAULT_LOCALE.write().unwrap() = loaded;
+        match Self::load_geyser_locale(config_locale) {
+            Some(loaded) => *DEFAULT_LOCALE.write().unwrap() = loaded,
+            None => tracing::warn!("{config_locale} is not a valid Bedrock language."),
         }
     }
 
@@ -91,71 +62,32 @@ impl GeyserLocale {
         DEFAULT_LOCALE.read().unwrap().clone()
     }
 
-    /// Set the default locale
-    pub fn set_default_locale(locale: &str) {
-        *DEFAULT_LOCALE.write().unwrap() = locale.to_string();
-    }
-
-    /// Load a Geyser locale from resources
-    ///
-    /// Returns the loaded locale code, or None if not found.
-    pub fn load_geyser_locale<F>(locale: &str, get_resource: F) -> Option<String>
-    where
-        F: Fn(&str) -> Option<Vec<u8>>,
-    {
+    /// Loads a language, unless it already is. Returns its name, or `None` if nobody translated Geyser
+    /// to it.
+    pub fn load_geyser_locale(locale: &str) -> Option<String> {
         let locale = Self::format_locale(locale);
-
-        // Already loaded?
         if LOCALE_MAPPINGS.read().unwrap().contains_key(&locale) {
             return Some(locale);
         }
 
-        let resource_path = format!("languages/texts/{}.properties", locale);
-
-        if let Some(data) = get_resource(&resource_path) {
-            if let Ok(content) = String::from_utf8(data) {
-                let translations = Self::parse_properties(&content);
-                if !translations.is_empty() {
-                    LOCALE_MAPPINGS
-                        .write()
-                        .unwrap()
-                        .insert(locale.clone(), translations);
-                    tracing::debug!("Loaded Geyser locale: {}", locale);
-                    return Some(locale);
-                }
+        let mut translations = HashMap::new();
+        if let Some(bundled) = crate::resources::read(&format!("languages/texts/{locale}.properties")) {
+            translations = Self::parse_properties(&String::from_utf8_lossy(&bundled));
+        }
+        // Afterwards, to override any strings that we just added
+        let own = LANGUAGES.read().unwrap().as_ref().map(|folder| folder.join(format!("{locale}.properties")));
+        if let Some(own) = own.filter(|file| file.is_file()) {
+            match fs::read_to_string(own) {
+                Ok(own) => translations.extend(Self::parse_properties(&own)),
+                Err(error) => tracing::error!("Unable to load custom language override! {error}"),
             }
         }
-
-        tracing::debug!("Missing Geyser locale: {}", locale);
-        None
-    }
-
-    /// Load a language, and English as the fallback, from the files that come with Geyserite
-    pub fn load_bundled(locale: &str) {
-        let read = |path: &str| {
-            let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)?;
-            std::fs::read(root.join("resources").join(path)).ok()
-        };
-        for locale in ["en_US", locale] {
-            Self::load_geyser_locale(locale, read);
+        if translations.is_empty() {
+            tracing::debug!("Missing locale: {locale}");
+            return None;
         }
-    }
-
-    /// Load a locale from a file path (for custom language overrides)
-    pub fn load_locale_from_file<P: AsRef<Path>>(locale: &str, path: P) -> std::io::Result<()> {
-        let locale = Self::format_locale(locale);
-        let content = fs::read_to_string(path)?;
-        let translations = Self::parse_properties(&content);
-
-        let mut mappings = LOCALE_MAPPINGS.write().unwrap();
-        let existing = mappings.entry(locale).or_insert_with(HashMap::new);
-
-        // Merge with existing translations (override takes precedence)
-        for (key, value) in translations {
-            existing.insert(key, value);
-        }
-
-        Ok(())
+        LOCALE_MAPPINGS.write().unwrap().insert(locale.clone(), translations);
+        Some(locale)
     }
 
     /// Get a formatted language string with the default locale
@@ -207,15 +139,8 @@ impl GeyserLocale {
         let mut message = format_string.replace('&', "\u{00a7}");
 
         // Replace format arguments ({0}, {1}, etc.)
-        if !args.is_empty() {
-            // Escape single quotes for MessageFormat-style formatting
-            message = message.replace('\'', "''");
-
-            // Replace {0}, {1}, etc. format arguments
-            for (i, arg) in args.iter().enumerate() {
-                let format_arg = format!("{{{}}}", i);
-                message = message.replace(&format_arg, arg);
-            }
+        for (i, arg) in args.iter().enumerate() {
+            message = message.replace(&format!("{{{i}}}"), arg);
         }
 
         message
@@ -347,29 +272,11 @@ impl GeyserLocale {
         // Default to en_US
         "en_US".to_string()
     }
-
-    /// Check if a locale is loaded
-    pub fn is_locale_loaded(locale: &str) -> bool {
-        let locale = Self::format_locale(locale);
-        LOCALE_MAPPINGS.read().unwrap().contains_key(&locale)
-    }
-
-    /// Clear all loaded locales (useful for tests)
-    pub fn clear() {
-        LOCALE_MAPPINGS.write().unwrap().clear();
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-    }
-
-    /// Get the number of loaded locales
-    pub fn loaded_count() -> usize {
-        LOCALE_MAPPINGS.read().unwrap().len()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serial_test::serial;
 
     #[test]
     fn test_parse_properties() {
@@ -409,81 +316,38 @@ geyser.test.unicode=Hello \u0057orld
         assert_eq!(GeyserLocale::format_locale("nn_no"), "nb_NO");
     }
 
-    #[test]
-    #[serial]
-    fn test_locale_string_formatting() {
-        GeyserLocale::clear();
-
-        // Manually insert test translations
-        {
-            let mut mappings = LOCALE_MAPPINGS.write().unwrap();
-            let mut en_us = HashMap::new();
-            en_us.insert(
-                "geyser.test.simple".to_string(),
-                "Simple message".to_string(),
-            );
-            en_us.insert(
-                "geyser.test.args".to_string(),
-                "Hello {0}, you have {1} items".to_string(),
-            );
-            en_us.insert(
-                "geyser.test.color".to_string(),
-                "&cRed &aGreen &bBlue".to_string(),
-            );
-            mappings.insert("en_US".to_string(), en_us);
-        }
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-
-        assert_eq!(
-            GeyserLocale::get_player_locale_string("geyser.test.simple", "en_US", &[]),
-            "Simple message"
-        );
-
-        assert_eq!(
-            GeyserLocale::get_player_locale_string("geyser.test.args", "en_US", &["Player", "5"]),
-            "Hello Player, you have 5 items"
-        );
-
-        // Color codes
-        let colored = GeyserLocale::get_player_locale_string("geyser.test.color", "en_US", &[]);
-        assert!(colored.contains('\u{00a7}')); // Section sign (§)
+    fn translate(locale: &str, translations: &[(&str, &str)]) {
+        let translations = translations.iter().map(|(key, text)| (key.to_string(), text.to_string()));
+        LOCALE_MAPPINGS.write().unwrap().entry(locale.to_owned()).or_default().extend(translations);
     }
 
     #[test]
-    #[serial]
-    fn test_locale_fallback() {
-        GeyserLocale::clear();
+    fn puts_arguments_and_colors_into_a_text() {
+        translate("aa_AA", &[("simple", "It's &aeasy"), ("args", "It's {0}, you have {1} items")]);
+        assert_eq!(GeyserLocale::get_player_locale_string("simple", "aa_AA", &[]), "It's §aeasy");
+        assert_eq!(GeyserLocale::get_player_locale_string("args", "aa_aa", &["me", "5"]), "It's me, you have 5 items");
+    }
 
-        // Set up en_US with all translations
-        {
-            let mut mappings = LOCALE_MAPPINGS.write().unwrap();
-            let mut en_us = HashMap::new();
-            en_us.insert("key.both".to_string(), "English Both".to_string());
-            en_us.insert("key.en_only".to_string(), "English Only".to_string());
-            mappings.insert("en_US".to_string(), en_us);
+    #[test]
+    fn falls_back_to_english() {
+        GeyserLocale::load_geyser_locale("en_US").unwrap();
+        translate("bb_BB", &[("geyser.command.root.geyser", "Translated")]);
+        assert_eq!(GeyserLocale::get_player_locale_string("geyser.command.root.geyser", "bb_BB", &[]), "Translated");
+        let english = GeyserLocale::get_player_locale_string("geyser.command.not_found", "bb_BB", &[]);
+        assert_eq!(english, GeyserLocale::get_player_locale_string("geyser.command.not_found", "en_US", &[]));
+        assert_ne!(english, "geyser.command.not_found");
+        assert_eq!(GeyserLocale::get_player_locale_string("unknown.key", "bb_BB", &[]), "unknown.key");
+        assert_eq!(GeyserLocale::load_geyser_locale("cc_CC"), None);
+    }
 
-            let mut fr_fr = HashMap::new();
-            fr_fr.insert("key.both".to_string(), "French Both".to_string());
-            mappings.insert("fr_FR".to_string(), fr_fr);
-        }
-        *DEFAULT_LOCALE.write().unwrap() = "en_US".to_string();
-
-        // fr_FR has its own translation
-        assert_eq!(
-            GeyserLocale::get_player_locale_string("key.both", "fr_FR", &[]),
-            "French Both"
-        );
-
-        // fr_FR falls back to en_US
-        assert_eq!(
-            GeyserLocale::get_player_locale_string("key.en_only", "fr_FR", &[]),
-            "English Only"
-        );
-
-        // Unknown key returns the key itself
-        assert_eq!(
-            GeyserLocale::get_player_locale_string("unknown.key", "fr_FR", &[]),
-            "unknown.key"
-        );
+    #[test]
+    fn takes_translations_of_the_user_over_the_bundled_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        fs::write(folder.path().join("de_DE.properties"), "geyser.command.not_found=Gibt es nicht").unwrap();
+        *LANGUAGES.write().unwrap() = Some(folder.path().to_owned());
+        assert_eq!(GeyserLocale::load_geyser_locale("de_de").as_deref(), Some("de_DE"));
+        *LANGUAGES.write().unwrap() = None;
+        assert_eq!(GeyserLocale::get_player_locale_string("geyser.command.not_found", "de_DE", &[]), "Gibt es nicht");
+        assert_ne!(GeyserLocale::get_player_locale_string("geyser.commands.ping.desc", "de_DE", &[]), "geyser.commands.ping.desc");
     }
 }

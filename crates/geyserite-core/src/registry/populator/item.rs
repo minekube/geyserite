@@ -1087,15 +1087,8 @@ const PALETTE_VERSIONS: &[PaletteVersion] = &[
 /// and the states it announces in `ItemComponentPacket` must come from this same function for
 /// the same `resource_version`. Reading them from two different files desynchronises the
 /// client's item table from every runtime ID the server then sends.
-fn runtime_item_states_json(resource_version: &str) -> &'static str {
-    match resource_version {
-        "26_0" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_0.json"),
-        "26_10" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_10.json"),
-        "26_20" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_20.json"),
-        "26_30" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_30.json"),
-        "26_40" => include_str!("../../../../../resources/bedrock/runtime_item_states.26_40.json"),
-        _ => unreachable!("all palette versions are statically enumerated"),
-    }
+fn runtime_item_states_json(resource_version: &str) -> String {
+    crate::resources::text(&format!("bedrock/runtime_item_states.{resource_version}.json"))
 }
 
 /// Get the Bedrock item definitions a session on `protocol_version` must announce in
@@ -1112,7 +1105,7 @@ pub fn get_bedrock_item_definitions(protocol_version: i32) -> &'static [BedrockI
             .iter()
             .map(|palette| {
                 let json = runtime_item_states_json(palette.resource_version);
-                let states = match serde_json::from_str::<Vec<BedrockItemState>>(json) {
+                let states = match serde_json::from_str::<Vec<BedrockItemState>>(&json) {
                     Ok(mut states) => {
                         add_components(&mut states, palette.resource_version);
                         states
@@ -1248,24 +1241,19 @@ fn decode_block_state(
 pub fn populate_item_mappings_by_protocol() -> Result<Vec<(i32, ItemMappings)>, String> {
     let palettes = PALETTE_VERSIONS;
 
-    let items_json = include_str!("../../../../../resources/mappings/items.json");
+    let items_json = crate::resources::text("mappings/items.json");
     let mut mappings = Vec::with_capacity(palettes.len());
 
     for palette in palettes {
         let runtime_states_json = runtime_item_states_json(palette.resource_version);
-        let creative_items_json = match palette.creative_resource_version {
-            "26_0" => include_str!("../../../../../resources/bedrock/creative_items.26_0.json"),
-            "26_10" => include_str!("../../../../../resources/bedrock/creative_items.26_10.json"),
-            "26_30" => include_str!("../../../../../resources/bedrock/creative_items.26_30.json"),
-            "26_40" => include_str!("../../../../../resources/bedrock/creative_items.26_40.json"),
-            _ => unreachable!("all creative palette versions are statically enumerated"),
-        };
+        let creative_items_json =
+            crate::resources::text(&format!("bedrock/creative_items.{}.json", palette.creative_resource_version));
 
         let mut builder = ItemMappingsBuilder::new()
             .with_blocks(BlockRegistries::get_mappings(palette.protocol_version));
-        builder.load_bedrock_states(runtime_states_json)?;
-        builder.load_java_items(items_json)?;
-        builder.load_creative_items(creative_items_json)?;
+        builder.load_bedrock_states(&runtime_states_json)?;
+        builder.load_java_items(&items_json)?;
+        builder.load_creative_items(&creative_items_json)?;
         mappings.push((
             palette.protocol_version,
             builder.build_with_remaps(palette.remaps),

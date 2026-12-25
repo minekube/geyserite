@@ -1376,7 +1376,7 @@ impl GeyserSession {
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load_bundled(&locale);
+        crate::text::GeyserLocale::load_geyser_locale(&locale);
         if tokio::runtime::Handle::try_current().is_ok() {
             tokio::spawn(async move {
                 if let Err(error) = crate::util::asset_utils::download_and_load_locale(&locale).await {
@@ -7351,16 +7351,12 @@ impl GeyserConnection for GeyserSession {
         self.uuid.read().unwrap_or(Uuid::nil())
     }
 
-    /// Returns None due to lifetime constraints in trait method signature.
-    /// Use GeyserSession::xuid() directly for the actual XUID value.
-    fn xuid(&self) -> Option<&str> {
-        None
+    fn xuid(&self) -> Option<String> {
+        self.xuid()
     }
 
-    /// Returns empty string due to lifetime constraints in trait method signature.
-    /// Use GeyserSession::name() directly for the actual player name.
-    fn name(&self) -> &str {
-        ""
+    fn name(&self) -> String {
+        self.bedrock_username()
     }
 
     fn protocol_version(&self) -> i32 {
@@ -7371,14 +7367,14 @@ impl GeyserConnection for GeyserSession {
         !self.is_closed()
     }
 
-    /// Disconnect the session.
-    ///
-    // Reason parameter unused: disconnect packet is sent via async close() method
-    // which handles proper cleanup and displays the disconnect message.
-    fn disconnect(&self, _: &str) {
-        self.closed.store(true, Ordering::Release);
-        // Note: Actual disconnect is async, this just marks the session as closed
-        // The async close() method should be called for proper cleanup
+    /// Kicks the player. What is still queued for them, such as the reason, is sent first.
+    fn disconnect(&self, reason: &str) {
+        if let Some(session) = self.get_arc() {
+            let reason = reason.to_owned();
+            tokio::spawn(async move { session.close(&reason).await });
+        } else {
+            self.closed.store(true, Ordering::Release);
+        }
     }
 
     fn send_message(&self, message: &str) {
