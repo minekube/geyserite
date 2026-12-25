@@ -3627,34 +3627,7 @@ impl GeyserSession {
             data_len
         );
 
-        let Some(data) = self.bedrock_packet_to_send(buf.freeze()) else { return false };
-        #[cfg(test)]
-        self.sent_packets.lock().push(data.clone());
-
-        // Capture packet if recording enabled
-        #[cfg(feature = "packet-capture")]
-        {
-            if packet_id == 119 {
-                tracing::debug!(
-                    "Attempting to capture AvailableEntityIdentifiers packet, recorder present: {}",
-                    self.packet_recorder().is_some()
-                );
-            }
-            if let Some(recorder) = self.packet_recorder() {
-                let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-                recorder.record_bedrock_egress(
-                    packet_id,
-                    packet_name,
-                    self.debug_session_state_label(),
-                    &data,
-                );
-                if packet_id == 119 {
-                    tracing::debug!("Captured AvailableEntityIdentifiers packet to recorder");
-                }
-            }
-        }
-
-        let sent = send(&self.upstream.read(), data);
+        let sent = self.send_packet_bytes(buf.freeze(), send);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }

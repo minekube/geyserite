@@ -7,6 +7,10 @@
 //!
 //! In Java, an exception of a handler reaches whoever sent the packet, mostly a translator that logs
 //! it. Here it is logged where the packet is sent, unless an extension sent it, which gets the error.
+//!
+//! Java has no locks, so its handlers run while a packet is sent and can ask the session everything.
+//! Here the sender may hold a lock that they need. So our packets wait for the end of the task that
+//! sends them, and are handed over then.
 
 use std::sync::Arc;
 
@@ -23,7 +27,7 @@ use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 
-use super::geyser_network::{encode_error, guard, Outcome};
+use super::geyser_network::{encode_error, guard, OutgoingPacket, Outcome};
 use super::packet_access::{api_state, core_state};
 use crate::geyser::Geyser;
 use crate::network::{DownstreamSession, UpstreamSession};
@@ -95,21 +99,22 @@ impl GeyserSession {
         })
     }
 
-    /// Like [`before_bedrock_send`](Self::before_bedrock_send). A failure is logged, and nothing is
-    /// sent then.
-    #[inline]
-    pub(crate) fn bedrock_packet_to_send(&self, packet: Bytes) -> Option<Bytes> {
-        self.before_bedrock_send(packet).inspect_err(log_failure).ok().flatten()
-    }
-
-    /// Sends a packet to the client that is written already. Returns whether it was queued.
+    /// Sends a packet to the client that is written already. Returns whether the connection is open.
     pub(crate) fn send_raw_packet(&self, packet_id: u32, data: &[u8]) -> bool {
         let packet = PacketData { id: packet_id as i32, data: Bytes::copy_from_slice(data) };
-        self.send_packet_bytes(bedrock_packet_bytes(&packet), UpstreamSession::send).inspect_err(log_failure).unwrap_or(false)
+        self.send_packet_bytes(bedrock_packet_bytes(&packet), UpstreamSession::send)
     }
 
-    fn send_packet_bytes(&self, packet: Bytes, send: fn(&UpstreamSession, Bytes) -> bool) -> Result<bool, NetworkApiError> {
-        let Some(packet) = self.before_bedrock_send(packet)? else { return Ok(false) };
+    /// Sends a packet with its id to the client. Returns whether the connection is open.
+    pub(crate) fn send_packet_bytes(&self, packet: Bytes, send: fn(&UpstreamSession, Bytes) -> bool) -> bool {
+        if !self.network().has_packet_handlers() {
+            return self.send_to_client(packet, send);
+        }
+        self.hand_over_soon(OutgoingPacket::ToClient(packet, send));
+        !self.upstream().read().is_closed()
+    }
+
+    fn send_to_client(&self, packet: Bytes, send: fn(&UpstreamSession, Bytes) -> bool) -> bool {
         #[cfg(test)]
         self.sent_packets.lock().push(packet.clone());
         #[cfg(feature = "packet-capture")]
@@ -118,14 +123,57 @@ impl GeyserSession {
             let name = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
             recorder.record_bedrock_egress(id, name, self.debug_session_state_label(), &packet);
         }
-        Ok(send(&self.upstream().read(), packet))
+        send(&self.upstream().read(), packet)
+    }
+
+    /// Hands a packet to the handlers as soon as nothing is locked anymore
+    fn hand_over_soon(&self, packet: OutgoingPacket) {
+        // Every task hands over what it sent, and for others there is a task of its own
+        if self.network().push_outgoing(packet) && !self.is_in_event_loop() {
+            self.execute_in_event_loop(Self::hand_over_packets);
+        }
+    }
+
+    /// Hands everything that waits to the handlers, and sends it. Nothing may be locked.
+    pub(crate) fn hand_over_packets(&self) {
+        for packet in self.network().take_outgoing() {
+            self.hand_over(packet).inspect_err(log_failure).ok();
+        }
+    }
+
+    /// Hands a packet to the handlers, and sends it. Returns whether it was sent.
+    fn hand_over(&self, packet: OutgoingPacket) -> Result<bool, NetworkApiError> {
+        let result = match packet {
+            OutgoingPacket::ToClient(packet, send) => {
+                self.before_bedrock_send(packet).map(|packet| packet.map(|packet| OutgoingPacket::ToClient(packet, send)))
+            }
+            OutgoingPacket::ToServer(state, packet) => self
+                .before_java_send(state, packet)
+                .map(|packet| packet.map(|packet| OutgoingPacket::ToServer(state, packet))),
+        };
+        // What the handlers sent meanwhile comes first, as in Java
+        self.hand_over_packets();
+        Ok(match result? {
+            Some(OutgoingPacket::ToClient(packet, send)) => self.send_to_client(packet, send),
+            Some(OutgoingPacket::ToServer(_, packet)) => self.send_to_server(&packet),
+            None => false,
+        })
+    }
+
+    /// Sends a packet of an extension, which gets the errors of the handlers. It holds none of our
+    /// locks, so nothing has to wait.
+    fn hand_over_now(&self, packet: OutgoingPacket) -> Result<(), NetworkApiError> {
+        if self.is_in_event_loop() {
+            self.hand_over_packets();
+        }
+        self.hand_over(packet).map(|_| ())
     }
 
     /// Queues a written packet for when the client knows the game, or sends it if it does
     pub(crate) fn queue_post_start_game_bytes(&self, packet: Bytes) {
         let not_queued = self.upstream().write().queue_post_start_game_packet(packet);
         if let Some(packet) = not_queued {
-            self.send_packet_bytes(packet, UpstreamSession::send).inspect_err(log_failure).ok();
+            self.send_packet_bytes(packet, UpstreamSession::send);
         }
     }
 
@@ -135,7 +183,7 @@ impl GeyserSession {
         loop {
             let next = self.upstream().write().next_post_start_game_packet();
             let Some(packet) = next else { return };
-            self.send_packet_bytes(packet, UpstreamSession::send).inspect_err(log_failure).ok();
+            self.send_packet_bytes(packet, UpstreamSession::send);
         }
     }
 
@@ -160,37 +208,46 @@ impl GeyserSession {
         }
     }
 
-    /// Hands a packet for the Java server to the extensions, and sends it to the server. Returns
-    /// whether that happened.
+    /// Sends a packet to the Java server. Returns whether there is a connection.
     pub(crate) fn send_raw_java(&self, packet: RawPacket) -> bool {
-        self.try_send_raw_java(packet).inspect_err(log_failure).unwrap_or(false)
+        if !self.network().has_packet_handlers() {
+            return self.send_to_server(&packet);
+        }
+        self.hand_over_soon(self.packet_to_server(packet));
+        self.downstream().read().is_some()
+    }
+
+    fn packet_to_server(&self, packet: RawPacket) -> OutgoingPacket {
+        OutgoingPacket::ToServer(self.java_state().unwrap_or(ProtocolState::Handshake), packet)
     }
 
     /// Hands a packet for the Java server to the extensions. Gives the packet to send, or nothing if
     /// one of them handled it.
     #[inline]
-    pub(super) fn before_java_send(&self, mut packet: RawPacket) -> Result<Option<RawPacket>, NetworkApiError> {
+    pub(super) fn before_java_send(
+        &self,
+        state: ProtocolState,
+        mut packet: RawPacket,
+    ) -> Result<Option<RawPacket>, NetworkApiError> {
         if !self.network().has_packet_handlers() {
             return Ok(Some(packet));
         }
-        let state = self.java_state().unwrap_or(ProtocolState::Handshake);
         let goes_on = self.hand_to_java_handlers(&mut packet, MessageDirection::Serverbound, state)?;
         Ok(goes_on.then_some(packet))
     }
 
-    fn try_send_raw_java(&self, packet: RawPacket) -> Result<bool, NetworkApiError> {
-        let Some(packet) = self.before_java_send(packet)? else { return Ok(false) };
+    fn send_to_server(&self, packet: &RawPacket) -> bool {
         let downstream = self.downstream().read();
         let Some(downstream) = downstream.as_ref() else {
             tracing::debug!("Not sending packet {:#x}: there is no connection to a server", packet.id);
             #[cfg(test)]
-            self.sent_java_packets.lock().push((packet.id, packet.data));
-            return Ok(false);
+            self.sent_java_packets.lock().push((packet.id, packet.data.clone()));
+            return false;
         };
-        Ok(downstream
-            .send_packet(&packet)
+        downstream
+            .send_packet(packet)
             .inspect_err(|error| tracing::warn!("Failed to send packet {:#x} to the Java server: {error}", packet.id))
-            .is_ok())
+            .is_ok()
     }
 
     /// Hands a packet of the Java server to the extensions. Gives nothing if it ends there.
@@ -246,14 +303,16 @@ impl GeyserSession {
             (false, MessageDirection::Clientbound) => {
                 let immediately = flags.contains(&PacketFlag::Immediate);
                 let send = if immediately { UpstreamSession::send_alone } else { UpstreamSession::send };
-                self.send_packet_bytes(bedrock_packet_bytes(&packet), send)?;
+                self.hand_over_now(OutgoingPacket::ToClient(bedrock_packet_bytes(&packet), send))?;
             }
             (false, MessageDirection::Serverbound) => self.network().push_from_client(packet),
             (true, MessageDirection::Clientbound) => {
                 let state = core_state(context.java_state);
                 self.network().push_from_server(state, RawPacket::new(packet.id, packet.data));
             }
-            (true, MessageDirection::Serverbound) => _ = self.try_send_raw_java(RawPacket::new(packet.id, packet.data))?,
+            (true, MessageDirection::Serverbound) => {
+                self.hand_over_now(self.packet_to_server(RawPacket::new(packet.id, packet.data)))?;
+            }
         }
         Ok(())
     }
@@ -316,7 +375,7 @@ impl GeyserSession {
         };
         let mut bytes = BytesMut::new();
         ServerboundCustomPayloadPacket::new(channel.to_owned(), data).serialize(&mut bytes);
-        self.try_send_raw_java(RawPacket::new(id, bytes.freeze())).map(|_| ())
+        self.hand_over_now(self.packet_to_server(RawPacket::new(id, bytes.freeze())))
     }
 }
 

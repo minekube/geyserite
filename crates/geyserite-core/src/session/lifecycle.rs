@@ -229,6 +229,8 @@ impl GeyserSession {
                 }
             }
 
+            // Nothing can be sent after the connections are closed
+            self.hand_over_packets();
             let downstream = self.downstream().read().clone();
             match downstream {
                 Some(downstream) => {
@@ -250,6 +252,7 @@ impl GeyserSession {
             if !self.upstream().read().is_closed() {
                 self.upstream().read().sent_away();
                 self.send_packet(&DisconnectPacket { kick_message: message, ..Default::default() });
+                self.hand_over_packets();
                 self.upstream().read().close();
             }
             self.forget_player();
