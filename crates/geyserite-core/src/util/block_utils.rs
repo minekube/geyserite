@@ -6,6 +6,10 @@
 //! Utilities for block mining calculations, position manipulation,
 //! and identifier parsing.
 
+use geyserite_protocol_java::data::component::PropertyMatcher;
+
+use crate::level::block::types::BlockState;
+
 /// Direction enumeration for block faces
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Direction {
@@ -318,31 +322,40 @@ pub fn resolve_block(java_state_id: i32) -> Option<crate::level::block::Block> {
     crate::level::block::blocks::get_block(identifier)
 }
 
-/// Whether the block state at `java_state_id` matches a single `CanBreak`/`CanPlaceOn`
-/// `BlockPredicate` (the `blocks` `HolderSet` refinement).
+/// Whether a block is one of those an item can break or be placed on in adventure mode
 ///
-/// Ported from: `BlockUtils.blockMatchesPredicate`. That method also refines by `properties`
-/// (`AdventureModePredicate.PropertyMatcher`, keyed against `state.block().propertyKeys()`) -
-/// this port does not model Java's per-block vanilla `Property<T>` schema (a separate, large
-/// subsystem: ~100 property definitions plus per-block-state value decoding), so a predicate's
-/// `properties` refinement is not evaluated here; only its `blocks` check is. A predicate that
-/// Java would reject purely on a property mismatch is therefore treated as matching by this
-/// port - the same, deliberately narrower scope already accepted for `nbt`/`data_components` (see
-/// `geyserite_protocol_java::data::component::BlockPredicate`'s doc comment).
+/// Like Java this doesn't look at the NBT or the components of a block entity.
+///
+/// Ported from: `BlockUtils.blockMatchesPredicate`
 pub fn block_matches_predicate(
     session: &crate::session::GeyserSession,
     java_state_id: i32,
     predicate: &geyserite_protocol_java::data::component::BlockPredicate,
 ) -> bool {
     if let Some(blocks) = &predicate.blocks {
-        let Some(block) = resolve_block(java_state_id) else {
-            return false;
-        };
-        if !block.is(session, blocks) {
+        if !resolve_block(java_state_id).is_some_and(|block| block.is(session, blocks)) {
             return false;
         }
     }
-    true
+    let state = BlockState::from_java_id(java_state_id);
+    predicate.properties.iter().flatten().all(|matcher| property_matches(state, matcher))
+}
+
+/// Ported from: `BlockUtils.propertyMatchesPredicate`
+fn property_matches(state: BlockState, matcher: &PropertyMatcher) -> bool {
+    let Some(block) = state.block().filter(|block| block.has_property(&matcher.name)) else {
+        // Only the properties a block has are compared
+        return true;
+    };
+    let parse = |value| block.parse_value(&matcher.name, value);
+    let actual = state.value(&matcher.name).and_then(parse);
+    if let Some(value) = &matcher.value {
+        return parse(value).is_some_and(|value| actual == Some(value));
+    }
+    let min = matcher.min_value.as_deref().map(parse);
+    let max = matcher.max_value.as_deref().map(parse);
+    min.is_none_or(|min| min.is_some() && actual >= min)
+        && max.is_none_or(|max| max.is_some() && actual <= max)
 }
 
 /// Send the directional block-breaking particle burst. Ported from:
@@ -478,6 +491,50 @@ impl BlockUtils {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::block::java_block::state;
+
+    #[tokio::test]
+    async fn adventure_mode_looks_at_the_properties_of_a_block() {
+        use geyserite_protocol_java::data::component::{BlockPredicate, DataComponentMatchers};
+
+        let session = crate::session::GeyserSession::for_test().await;
+        let matches = |block, properties: &[_], (name, value, min, max): (&str, &str, &str, &str)| {
+            let text = |value: &str| (!value.is_empty()).then(|| value.to_string());
+            let matcher = PropertyMatcher {
+                name: name.to_string(),
+                value: text(value),
+                min_value: text(min),
+                max_value: text(max),
+            };
+            let predicate = BlockPredicate {
+                blocks: None,
+                properties: Some(vec![matcher]),
+                nbt: None,
+                components: DataComponentMatchers::default(),
+            };
+            block_matches_predicate(&session, state(block, properties).java_id(), &predicate)
+        };
+        let ripe = ("age", "7", "", "");
+        assert!(matches("wheat", &[("age", "7")], ripe));
+        assert!(!matches("wheat", &[("age", "3")], ripe));
+        assert!(matches("stone", &[], ripe), "a stone has no age");
+
+        // Numbers aren't compared as texts
+        let note = |note, range| matches("note_block", &[("note", note)], range);
+        assert!(note("10", ("note", "", "9", "12")));
+        assert!(!note("8", ("note", "", "9", "")) && !note("13", ("note", "", "", "12")));
+        assert!(!note("8", ("note", "", "", "99")), "there is no note 99");
+
+        // Java sorts directions by their order, and enums that it has no class for as texts
+        let facing = |facing, range| matches("observer", &[("facing", facing)], range);
+        assert!(facing("south", ("facing", "", "north", "west")));
+        assert!(!facing("east", ("facing", "", "north", "west")));
+        let slab = |slab, range| matches("oak_slab", &[("type", slab)], range);
+        assert!(slab("double", ("type", "", "bottom", "double")));
+        assert!(!slab("top", ("type", "", "bottom", "double")));
+        assert!(matches("lever", &[("powered", "true")], ("powered", "true", "", "")));
+        assert!(!matches("lever", &[("powered", "true")], ("powered", "", "", "false")));
+    }
 
     #[test]
     fn test_direction() {
@@ -517,5 +574,4 @@ mod tests {
         assert!((get_mining_fatigue_slowdown(0) - 1.0).abs() < f32::EPSILON);
         assert!((get_mining_fatigue_slowdown(1) - 0.3).abs() < f32::EPSILON);
     }
-}use crate::level::block::types::BlockState;
-
+}

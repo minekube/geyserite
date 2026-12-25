@@ -49,7 +49,7 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             riding::sit_down(session, passenger.as_entity(), vehicle_entity, i, count);
             passenger.base().set_motion(Vec3f::zero());
 
-            let mut event = ServerMountEntityEvent::new(view(&vehicle), view(&passenger));
+            let mut event = ServerMountEntityEvent::new(view(session, &vehicle), view(session, &passenger));
             crate::geyser::Geyser::instance().event_bus().fire(&mut event);
         }
 
@@ -68,7 +68,7 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
             }
             riding::stand_up(session, passenger.as_entity());
 
-            let mut event = ServerDismountEntityEvent::new(view(&vehicle), view(&passenger));
+            let mut event = ServerDismountEntityEvent::new(view(session, &vehicle), view(session, &passenger));
             crate::geyser::Geyser::instance().event_bus().fire(&mut event);
         }
 
@@ -131,8 +131,8 @@ pub fn remove_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
     }
 }
 
-fn view(entity: &EntityRef) -> Arc<EntityApiView> {
-    Arc::new(EntityApiView::new(entity))
+fn view(session: &GeyserSession, entity: &EntityRef) -> Arc<EntityApiView> {
+    Arc::new(EntityApiView::new(session, entity))
 }
 
 /// Send an entity link packet to the Bedrock client

@@ -34,7 +34,7 @@ const POSITION_ADJUSTMENT_MARGIN: f64 = 0.05;
 type Vec3d = (f64, f64, f64);
 
 /// The collision of lava for a strider, who walks on it
-fn fluid_collision() -> BlockCollision {
+pub(crate) fn fluid_collision() -> BlockCollision {
     BlockCollision::new(vec![BoundingBox::new(0.5, 0.25, 0.5, 1.0, 0.5, 1.0)])
 }
 

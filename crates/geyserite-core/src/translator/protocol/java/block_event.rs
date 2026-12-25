@@ -157,26 +157,8 @@ impl PacketTranslator<ClientboundBlockEventPacket> for JavaBlockEventTranslator 
 
             tracing::trace!("Bell ring at ({}, {}, {}) direction {:?}", x, y, z, direction);
         } else if block_id == DECORATED_POT {
-            // Decorated pot wobble - requires BlockEntityDataPacket with NBT
-            // We need to include the sherd data for the animation to display correctly
-            // The animation byte: 2 for positive wobble (0), 1 for negative wobble (1)
-            let animation = if (raw_value % 2) == 0 { 2 } else { 1 };
-
-            // Try to get sherds from block entity cache
-            // The sherds are stored when we first receive the block entity data for this pot
-            let pos = (x, y, z);
-            let sherds = session.block_entity_cache().read()
-                .get_decorated_pot_sherds(&pos)
-                .cloned()
-                .unwrap_or_default();
-
-            let tag = decorated_pot_tag(pos, animation, &sherds);
-            update_block_entity(session, &tag, pos);
-
-            tracing::trace!(
-                "Decorated pot wobble at ({}, {}, {}): animation={}, sherds={:?}",
-                x, y, z, animation, sherds
-            );
+            // The client wants to know the sherds together with the wobble, or the pot loses its
+            // patterns. The server doesn't tell them here, so like Java Standalone we send nothing.
         } else {
             tracing::debug!("Unhandled block event {raw_type} of block {block_id}: {raw_value}");
         }
@@ -248,14 +230,6 @@ fn bell_tag(position: (i32, i32, i32), direction: i32) -> Value {
     Value::Compound(tag)
 }
 
-fn decorated_pot_tag(position: (i32, i32, i32), animation: i8, sherds: &[String]) -> Value {
-    let sherds = sherds.iter().cloned().map(Value::String).collect();
-    let mut tag = constant_tag("DecoratedPot", position);
-    tag.insert("sherds".into(), Value::List(sherds));
-    tag.insert("animation".into(), Value::Byte(animation));
-    Value::Compound(tag)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,6 +279,19 @@ mod tests {
         let event = BlockEventPacket::deserialize(&mut sent, version).unwrap();
         assert_eq!((event.x, event.y, event.z), (3, 4, 5));
         assert_eq!((event.event_type, event.event_data), (0, 17));
+    }
+
+    #[tokio::test]
+    async fn a_pot_that_wobbles_keeps_its_patterns() {
+        let session = GeyserSession::for_test().await;
+        let packet = ClientboundBlockEventPacket {
+            position: BlockPos::new(3, 4, 5),
+            raw_type: 1,
+            raw_value: 0,
+            block_id: block_ids::DECORATED_POT,
+        };
+        JavaBlockEventTranslator.translate(&session, packet);
+        assert!(session.sent_packets.lock().is_empty());
     }
 
     #[test]

@@ -7,6 +7,8 @@
 //! water level, piston properties, skull rotation, etc.
 
 use super::types::BlockState;
+use super::Fluid;
+use crate::level::physics::PistonBehavior;
 
 /// Water level constants
 pub const WATER_LEVEL_NONE: i32 = -1;
@@ -34,6 +36,19 @@ fn fluid_level(block_state: i32, fluid: &str) -> Option<i32> {
     let state = BlockState::from_java_id(block_state);
     state.block().filter(|block| block.id() == fluid)?;
     state.number("level")
+}
+
+/// Which fluid is in a block, also in a waterlogged one
+///
+/// Ported from: BlockStateValues.getFluid() in Java Geyser.
+pub fn get_fluid(block_state: i32) -> Fluid {
+    if get_water_height(block_state) >= 0.0 {
+        Fluid::Water
+    } else if get_lava_level(block_state) != LAVA_LEVEL_NONE {
+        Fluid::Lava
+    } else {
+        Fluid::Empty
+    }
 }
 
 /// Number of fluid levels (8 for regular flow, plus 8 for falling = 16 total)
@@ -171,12 +186,10 @@ pub fn is_block_attached(first: i32, second: i32) -> bool {
 
 /// Whether a piston may destroy this state while extending.
 ///
-/// The Java registry exposes this through `Block.pushReaction()`, decoded
-/// for every Java state into `BlockRegistries::piston_behavior` at load time.
+/// Ported from `BlockStateValues.canPistonDestroyBlock`.
 pub fn can_piston_destroy_block(block_state: i32) -> bool {
-    use crate::level::physics::PistonBehavior;
-    use crate::registry::BlockRegistries;
-    BlockRegistries::piston_behavior().get(&block_state) == Some(PistonBehavior::Destroy)
+    let block = BlockState::from_java_id(block_state).block();
+    block.is_some_and(|block| block.push_reaction() == PistonBehavior::Destroy)
 }
 
 /// Whether a piston may move this Java block state.
@@ -184,9 +197,6 @@ pub fn can_piston_destroy_block(block_state: i32) -> bool {
 /// Ported from `BlockStateValues.canPistonMoveBlock`.
 pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
     use crate::level::block::java_block::BlockClass;
-    use crate::level::block::types::BlockState;
-    use crate::level::physics::PistonBehavior;
-    use crate::registry::BlockRegistries;
     use crate::util::block_utils::resolve_block;
 
     if block_state == 0 {
@@ -209,12 +219,12 @@ pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
     if resolve_block(block_state).is_some_and(|block| block.destroy_time() == -1.0) {
         return false;
     }
-    match BlockRegistries::piston_behavior().get(&block_state) {
-        None | Some(PistonBehavior::Block | PistonBehavior::Destroy) => false,
+    match block.push_reaction() {
+        PistonBehavior::Block | PistonBehavior::Destroy => false,
         // Glazed terracotta can only be pushed
-        Some(PistonBehavior::PushOnly) => is_pushing,
+        PistonBehavior::PushOnly => is_pushing,
         // Pistons can't move block entities
-        Some(PistonBehavior::Normal) => block.block_entity_type().is_none(),
+        PistonBehavior::Normal => block.block_entity_type().is_none(),
     }
 }
 
@@ -235,31 +245,12 @@ pub const DEFAULT_SLIPPERINESS: f32 = 0.6;
 ///
 /// Ported from: org/geysermc/geyser/level/block/BlockStateValues.getSlipperiness()
 pub fn get_slipperiness(block_state: i32) -> f32 {
-    use crate::registry::BlockRegistries;
-
-    // Get block mappings
-    let Some(mappings) = BlockRegistries::get_default_mappings() else {
-        return DEFAULT_SLIPPERINESS;
-    };
-
-    // Get the bedrock block to check identifier
-    let bedrock_block = mappings.get_bedrock_block(block_state);
-    let identifier = &bedrock_block.identifier;
-
-    // Check for special slippery blocks
-    if identifier.ends_with(":slime_block") || identifier.ends_with(":slime") {
-        return 0.8;
+    match BlockState::from_java_id(block_state).block().map(|block| block.id()) {
+        Some("slime_block") => 0.8,
+        Some("ice" | "packed_ice") => 0.98,
+        Some("blue_ice") => 0.989,
+        _ => DEFAULT_SLIPPERINESS,
     }
-
-    if identifier.ends_with(":ice") || identifier.ends_with(":packed_ice") {
-        return 0.98;
-    }
-
-    if identifier.ends_with(":blue_ice") {
-        return 0.989;
-    }
-
-    DEFAULT_SLIPPERINESS
 }
 
 #[cfg(test)]
@@ -324,7 +315,22 @@ mod tests {
         let terracotta = state("red_glazed_terracotta");
         assert!(can_piston_move_block(terracotta, true));
         assert!(!can_piston_move_block(terracotta, false));
-        assert!(can_piston_destroy_block(state("torch")));
-        assert!(!can_piston_destroy_block(state("chest")));
+        let destroyed = ["torch", "candle_cake", "copper_golem_statue", "sulfur_spike", "sculk_vein"];
+        for block in destroyed {
+            assert!(can_piston_destroy_block(state(block)), "{block}");
+        }
+        // Their names look like the ones of blocks that break
+        for block in ["chest", "sea_lantern", "dead_tube_coral", "honey_block"] {
+            assert!(!can_piston_destroy_block(state(block)), "{block}");
+        }
+    }
+
+    #[test]
+    fn ice_and_slime_are_slippery() {
+        let slipperiness = |block| get_slipperiness(state(block));
+        assert_eq!(slipperiness("minecraft:slime_block"), 0.8);
+        assert_eq!(slipperiness("minecraft:packed_ice"), 0.98);
+        assert_eq!(slipperiness("minecraft:blue_ice"), 0.989);
+        assert_eq!(slipperiness("minecraft:stone"), DEFAULT_SLIPPERINESS);
     }
 }

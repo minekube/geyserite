@@ -6,7 +6,7 @@
 //! - org/geysermc/geyser/api/entity/data/GeyserEntityDataTypes.java
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/data
 
-use std::{fmt, marker::PhantomData};
+use std::{fmt, marker::PhantomData, ops::Deref};
 
 use once_cell::sync::Lazy;
 
@@ -75,6 +75,15 @@ impl<T> GeyserListEntityDataType<T> {
     }
 }
 
+/// So that it can be used like any other key
+impl<T> Deref for GeyserListEntityDataType<T> {
+    type Target = GeyserEntityDataType<Vec<T>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
+}
+
 impl<T> fmt::Debug for GeyserListEntityDataType<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -83,6 +92,51 @@ impl<T> fmt::Debug for GeyserListEntityDataType<T> {
             .field("entry_type", &std::any::type_name::<T>())
             .finish()
     }
+}
+
+/// A value of one of the [`geyser_entity_data_types`]
+#[derive(Debug, Clone, PartialEq)]
+pub enum GeyserEntityDataValue {
+    Byte(i8),
+    Int(i32),
+    Float(f32),
+    Bool(bool),
+    Vector(types::Vector3f),
+    Hitboxes(Vec<types::Hitbox>),
+}
+
+/// A Rust type that entity data can have
+pub trait EntityDataContent: Sized {
+    fn into_value(self) -> GeyserEntityDataValue;
+
+    /// `None` if the value has another type
+    fn from_value(value: GeyserEntityDataValue) -> Option<Self>;
+}
+
+macro_rules! entity_data_content {
+    ($($variant:ident($content:ty)),* $(,)?) => {$(
+        impl EntityDataContent for $content {
+            fn into_value(self) -> GeyserEntityDataValue {
+                GeyserEntityDataValue::$variant(self)
+            }
+
+            fn from_value(value: GeyserEntityDataValue) -> Option<Self> {
+                match value {
+                    GeyserEntityDataValue::$variant(value) => Some(value),
+                    _ => None,
+                }
+            }
+        }
+    )*};
+}
+
+entity_data_content! {
+    Byte(i8),
+    Int(i32),
+    Float(f32),
+    Bool(bool),
+    Vector(types::Vector3f),
+    Hitboxes(Vec<types::Hitbox>),
 }
 
 fn key<T>(namespace: &str, path: &str) -> GeyserEntityDataType<T> {

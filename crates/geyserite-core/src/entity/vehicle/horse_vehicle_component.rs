@@ -17,12 +17,8 @@ impl Default for HorseVehicleComponent {
 }
 
 impl HorseVehicleComponent {
-    pub fn jump_scale(raw: f32) -> f32 {
-        if raw >= 90.0 { 1.0 } else { 0.4 + 0.4 * raw / 90.0 }
-    }
-
-    pub fn jump_velocity(&self, honey_multiplier: f32) -> f32 {
-        self.horse_jump_strength * honey_multiplier + self.effect_jump_boost as f32 * 0.1
+    pub fn jump_velocity(&self, multiplier: f32) -> f32 {
+        self.horse_jump_strength * multiplier + self.effect_jump_boost as f32 * 0.1
     }
 }
 
@@ -31,9 +27,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn jump_charge_uses_java_ninety_threshold() {
-        assert!((HorseVehicleComponent::jump_scale(89.0) - (0.4 + 0.4 * 89.0 / 90.0)).abs() < f32::EPSILON);
-        assert_eq!(HorseVehicleComponent::jump_scale(90.0), 1.0);
+    fn honey_does_not_weaken_the_jump_boost_effect() {
         let horse = HorseVehicleComponent { horse_jump_strength: 0.7, effect_jump_boost: 2, allow_stand_sliding: false };
         assert!((horse.jump_velocity(0.5) - 0.55).abs() < 1e-6);
     }

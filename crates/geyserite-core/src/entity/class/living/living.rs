@@ -191,6 +191,7 @@ impl EntityClass for LivingEntity {
         let previous = cx.rotation();
         let lerp = self.lerp.get();
         let start = if lerp.steps == 0 { position } else { lerp.target };
+        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta));
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
@@ -468,12 +469,14 @@ impl Cx<'_> {
     pub fn set_width(self, width: f32) {
         if width != self.base().bounding_box_width() {
             self.base().set_bounding_box_width(width);
+            self.session.resize_client_vehicle(self.entity);
         }
     }
 
     pub fn set_height(self, height: f32) {
         if height != self.base().bounding_box_height() {
             self.base().set_bounding_box_height(height);
+            self.session.resize_client_vehicle(self.entity);
             riding::update_seats(self.session, self.entity);
         }
     }

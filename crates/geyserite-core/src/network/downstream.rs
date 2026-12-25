@@ -363,9 +363,9 @@ impl DownstreamSession {
         self.send_packet(&self.encode(packet)?)
     }
 
-    /// Queues a chat command, which the diagnostics follow until it is written
-    pub fn send_command(&self, packet: &ServerboundChatCommandSignedPacket) -> Result<(), JavaProtocolError> {
-        self.send_packet(&self.encode(packet)?.with_java_chat_command_diagnostic())
+    /// Writes a chat command, which the diagnostics follow until it is sent
+    pub fn encode_command(&self, packet: &ServerboundChatCommandSignedPacket) -> Result<RawPacket, JavaProtocolError> {
+        Ok(self.encode(packet)?.with_java_chat_command_diagnostic())
     }
 
     fn encode<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<RawPacket, JavaProtocolError> {

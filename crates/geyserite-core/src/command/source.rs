@@ -9,8 +9,7 @@ use geyserite_api::{CommandSource, GeyserConnection};
 use uuid::Uuid;
 
 use crate::geyser::Geyser;
-use crate::session::lifecycle::SessionConnection;
-use crate::session::GeyserSession;
+use crate::session::{GeyserSession, SessionConnection};
 use crate::text::GeyserLocale;
 
 /// A [`CommandSource`] with what only Geyser itself needs of it.
@@ -68,7 +67,7 @@ impl GeyserCommandSource for Console {}
 
 impl CommandSource for GeyserSession {
     fn name(&self) -> String {
-        self.bedrock_username()
+        self.java_username().unwrap_or_else(|| self.bedrock_username())
     }
 
     fn send_message(&self, message: &str) {
@@ -84,7 +83,7 @@ impl CommandSource for GeyserSession {
     }
 
     fn connection(&self) -> Option<Arc<dyn GeyserConnection>> {
-        self.get_arc().map(|session| Arc::new(SessionConnection::new(session)) as Arc<dyn GeyserConnection>)
+        self.get_arc().map(SessionConnection::shared)
     }
 
     fn locale(&self) -> String {

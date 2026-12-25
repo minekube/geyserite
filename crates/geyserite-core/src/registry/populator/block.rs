@@ -26,9 +26,8 @@ use parking_lot::Mutex;
 use valence_nbt as vnbt;
 
 use crate::level::block::java_block::JavaBlock;
-use crate::level::block::property::ChestType;
 use crate::level::block::types::BlockState;
-use crate::level::physics::{BoundingBox, Direction, PistonBehavior};
+use crate::level::physics::BoundingBox;
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
@@ -41,29 +40,6 @@ use crate::registry::types::{
 
 /// What blocks.nbt says about the Java block states, until the Bedrock blocks are registered
 static BLOCKS_NBT: Mutex<Vec<vnbt::Compound>> = Mutex::new(Vec::new());
-
-/// `HORIZONTAL_FACING` value order used by every `ChestBlock`'s `.enumState(HORIZONTAL_FACING,
-/// NORTH, SOUTH, WEST, EAST)` call in `Blocks.java` - see the chest derivation comment in
-/// `BlockRegistryPopulator::register_bedrock_blocks` for how this is used.
-const CHEST_FACING_ORDER: [Direction; 4] = [
-    Direction::North,
-    Direction::South,
-    Direction::West,
-    Direction::East,
-];
-
-/// `FACING` value order used by every `ShulkerBoxBlock`'s
-/// `.enumState(FACING, Direction.NORTH, Direction.EAST, Direction.SOUTH, Direction.WEST,
-/// Direction.UP, Direction.DOWN)` call in `Blocks.java` (all 17 identifiers - plain plus the 16
-/// dyed colors - use this identical order).
-const SHULKER_BOX_FACING_ORDER: [Direction; 6] = [
-    Direction::North,
-    Direction::East,
-    Direction::South,
-    Direction::West,
-    Direction::Up,
-    Direction::Down,
-];
 
 /// One Bedrock block palette and its protocol-specific Java-to-Bedrock remapper.
 ///
@@ -263,6 +239,7 @@ impl BlockRegistryPopulator {
         // registration. Collision geometry is required by movement correction and by the 26.2
         // teleport-position adjustment for Bedrock's taller chest collision.
         Self::load_collisions();
+        Self::load_shapes();
         CustomBlockRegistryPopulator::populate(CustomBlockStage::NonVanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::VanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::CustomRegistration);
@@ -270,96 +247,78 @@ impl BlockRegistryPopulator {
         Self::populate(Stage::PostInit);
     }
 
-    /// Load Java block collision geometry from the mappings submodule resource.
-    ///
-    /// Ported from: `CollisionRegistryLoader.load()` at Geyser `fac896ef3`.
-    fn load_collisions() {
-        let collision_data =
-            match Self::load_gzip_nbt_valence("resources/mappings/collisions.nbt") {
-                Ok(nbt) => nbt,
-                Err(error) => {
-                    tracing::error!("Failed to load collisions.nbt: {error}");
-                    return;
-                }
-            };
-        let (indices, collision_shapes) = match Self::parse_collision_data(&collision_data) {
-            Ok(data) => data,
-            Err(error) => {
-                tracing::error!("Failed to parse collisions.nbt: {error}");
-                return;
-            }
-        };
-
-        let mut collisions = HashMap::new();
-        for (java_state_id, collision_index) in indices.into_iter().enumerate() {
-            let java_state_id = java_state_id as i32;
-            let Some(boxes) = collision_shapes.get(collision_index as usize) else {
-                tracing::error!(
-                    "Collision index {collision_index} for Java block state {java_state_id} is out of range"
-                );
-                return;
-            };
-            let state = BlockState::from_java_id(java_state_id);
-            if let Some(collision) = BlockCollision::for_state(state, boxes) {
-                collisions.insert(java_state_id, collision);
-            }
-        }
-
-        let loaded = collisions.len();
-        BlockRegistries::collisions().set_data(collisions);
-        tracing::info!("Loaded {loaded} Java block collision mappings");
+    /// The boxes every block state has in a file of the mappings, and at which place in it they are
+    fn load_boxes(name: &str) -> Result<Vec<(i32, Arc<[BoundingBox]>)>, String> {
+        let file = Self::load_gzip_nbt_valence(&format!("resources/mappings/{name}"))?;
+        let (indices, shapes) = Self::parse_shapes(&file)?;
+        indices
+            .into_iter()
+            .map(|index| match shapes.get(index as usize) {
+                Some(boxes) => Ok((index, boxes.clone())),
+                None => Err(format!("there is no shape {index}")),
+            })
+            .collect()
     }
 
-    fn parse_collision_data(
-        collision_data: &vnbt::Compound,
-    ) -> Result<(Vec<i32>, Vec<Arc<[BoundingBox]>>), String> {
-        let indices = match collision_data.get("indices") {
-            Some(vnbt::Value::IntArray(indices)) => indices.clone(),
-            _ => return Err("missing indices int array".to_string()),
+    /// Ported from: org/geysermc/geyser/registry/loader/CollisionRegistryLoader.java
+    fn load_collisions() {
+        let states = match Self::load_boxes("collisions.nbt") {
+            Ok(states) => states,
+            Err(error) => return tracing::error!("Failed to load collisions.nbt: {error}"),
         };
-        // Ported from: `CollisionRegistryLoader.load()` (upstream commit 172a66e26, "Update for
-        // changes in the mappings-generator datagen-rewrite") - the mappings-generator rewrite
-        // renamed this NBT key from "collisions" to "shapes"; the bundled collisions.nbt was
-        // regenerated with the new key to match.
-        let collision_nodes = match collision_data.get("shapes") {
-            Some(vnbt::Value::List(vnbt::List::List(nodes))) => nodes,
-            _ => return Err("missing shapes list".to_string()),
-        };
+        let collisions: HashMap<_, _> = (0..)
+            .zip(&states)
+            .filter_map(|(java_id, (index, boxes))| {
+                // The mappings put the full block there
+                let is_solid = *index == 1;
+                let state = BlockState::from_java_id(java_id);
+                Some((java_id, BlockCollision::for_state(state, boxes, is_solid)?))
+            })
+            .collect();
+        tracing::info!("Loaded {} Java block collision mappings", collisions.len());
+        BlockRegistries::collisions().set_data(collisions);
+    }
 
-        let mut collision_shapes = Vec::with_capacity(collision_nodes.len());
-        for (collision_index, collision_node) in collision_nodes.iter().enumerate() {
-            let box_nodes = match collision_node {
-                vnbt::List::List(nodes) => nodes,
-                vnbt::List::End if collision_index == 0 => {
-                    collision_shapes.push(Arc::default());
-                    continue;
-                }
-                _ => {
-                    return Err(format!(
-                        "collision {collision_index} is not a list of bounding boxes"
-                    ));
-                }
-            };
-            let mut boxes = Vec::with_capacity(box_nodes.len());
-            for (box_index, box_node) in box_nodes.iter().enumerate() {
-                let values = match box_node {
-                    vnbt::List::Double(values) if values.len() == 6 => values,
-                    _ => {
-                        return Err(format!(
-                            "collision {collision_index} box {box_index} does not contain six doubles"
-                        ));
-                    }
-                };
-                boxes.push(BoundingBox::new(
-                    values[0], values[1], values[2], values[3], values[4], values[5],
-                ));
+    /// Ported from: org/geysermc/geyser/registry/loader/BlockShapeRegistryLoader.java
+    fn load_shapes() {
+        match Self::load_boxes("block_shapes.nbt") {
+            Ok(states) => {
+                let shapes = states.into_iter().map(|(_, boxes)| boxes).collect();
+                let _ = BlockRegistries::shapes().set(shapes);
             }
+            Err(error) => tracing::error!("Failed to load block_shapes.nbt: {error}"),
+        }
+    }
+
+    fn parse_shapes(file: &vnbt::Compound) -> Result<(Vec<i32>, Vec<Arc<[BoundingBox]>>), String> {
+        let Some(vnbt::Value::IntArray(indices)) = file.get("indices") else {
+            return Err("missing indices int array".to_string());
+        };
+        let Some(vnbt::Value::List(vnbt::List::List(shapes))) = file.get("shapes") else {
+            return Err("missing shapes list".to_string());
+        };
+        let parse_box = |values: &vnbt::List| match values {
+            vnbt::List::Double(values) => match values[..] {
+                [x, y, z, width, height, depth] => {
+                    Some(BoundingBox::new(x, y, z, width, height, depth))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let shapes = shapes.iter().enumerate().map(|(index, shape)| {
+            let boxes: Option<Vec<_>> = match shape {
+                vnbt::List::List(boxes) => boxes.iter().map(parse_box).collect(),
+                // Blocks without a box have a list without a type
+                vnbt::List::End => Some(Vec::new()),
+                _ => None,
+            };
+            let mut boxes = boxes.ok_or_else(|| format!("shape {index} is not a list of boxes"))?;
             // Java sorts by the lowest middle Y to keep correction deterministic.
             boxes.sort_by(|left, right| left.middle_y().total_cmp(&right.middle_y()));
-            collision_shapes.push(boxes.into());
-        }
-
-        Ok((indices, collision_shapes))
+            Ok(boxes.into())
+        });
+        Ok((indices.clone(), shapes.collect::<Result<_, String>>()?))
     }
 
     /// Register Java blocks from mappings/blocks.nbt and items.json
@@ -649,25 +608,6 @@ impl BlockRegistryPopulator {
             // Now map each Java block state to Bedrock
             let java_block_count = blocks_nbt_data.len();
             let mut java_to_bedrock: Vec<i32> = Vec::with_capacity(java_block_count);
-            // First `minecraft:lectern` Java block state ID seen, used to derive `has_book` below.
-            let mut lectern_base_id: Option<i32> = None;
-            // First Java block state ID seen per `ChestBlock`-family identifier (there are ten -
-            // see `CHEST_BLOCK_IDENTIFIERS`), used to derive `CHEST_TYPE`/`HORIZONTAL_FACING` below.
-            let mut chest_family_base_ids: HashMap<String, i32> = HashMap::new();
-            // First Java block state ID seen per shulker box color identifier (there are 17: plain
-            // + 16 dyed colors), used to derive `Properties.FACING` below.
-            let mut shulker_box_base_ids: HashMap<String, i32> = HashMap::new();
-            // First Java block state ID seen per identifier, used to derive `OPEN`/`POWERED` for
-            // each door/trapdoor/fence_gate/button block *instance* (e.g. "minecraft:oak_door" and
-            // "minecraft:iron_door" each get their own base) below.
-            let mut door_family_base_ids: HashMap<String, i32> = HashMap::new();
-            let mut trapdoor_family_base_ids: HashMap<String, i32> = HashMap::new();
-            let mut fence_gate_family_base_ids: HashMap<String, i32> = HashMap::new();
-            let mut button_family_base_ids: HashMap<String, i32> = HashMap::new();
-            // `minecraft:lever` and comparator are each a single block (no per-material variants).
-            let mut lever_base_id: Option<i32> = None;
-            let mut comparator_base_id: Option<i32> = None;
-
             for (java_runtime_id, nbt_entry) in blocks_nbt_data.iter().enumerate() {
                 // Get bedrock_identifier override from NBT, or fall back to Java identifier from items.json
                 // Blocks without an explicit bedrock_identifier use the same identifier as Java
@@ -688,12 +628,6 @@ impl BlockRegistryPopulator {
 
                 let java_state = BlockState::from_java_id(java_runtime_id as i32);
                 let java_identifier = java_state.identifier();
-                if let Some(identifier) = java_identifier {
-                    BlockRegistries::piston_behavior().insert(
-                        java_runtime_id as i32,
-                        Self::vanilla_piston_behavior(identifier),
-                    );
-                }
                 let effective_identifier =
                     bedrock_identifier.or_else(|| java_identifier.map(str::to_string));
 
@@ -737,186 +671,9 @@ impl BlockRegistryPopulator {
 
                 java_to_bedrock.push(bedrock_runtime_id);
 
-                // Use effective_identifier (from NBT override or items.json)
-                let identifier = custom_overrides
-                    .get(&(java_runtime_id as i32))
-                    .map(|state| state.block().identifier().to_string())
-                    .or(effective_identifier.clone())
-                    .unwrap_or_else(|| air_block.identifier.to_string());
-
                 // Register waterlogged state if detected
                 if Self::is_waterlogged(java_state) {
                     BlockRegistries::waterlogged_states().insert(java_runtime_id as i32, true);
-                }
-
-                // Derive `Properties.HAS_BOOK` for lecterns.
-                //
-                // `blocks.nbt`'s per-state "state" compound holds *Bedrock* palette properties
-                // (used above purely to look up `bedrock_runtime_id`), not Java's - there's no
-                // per-property Java block state decoder in this port to read `HAS_BOOK` off
-                // directly (see `BlockRegistries::lectern_has_book` docs). Instead, derive it
-                // from the Java block state ID ordering directly, per
-                // `org/geysermc/geyser/level/block/type/Block.java`'s `Builder#build()`: Java
-                // `Blocks.LECTERN` registers properties in this order (see `Blocks.java`):
-                //   .enumState(HORIZONTAL_FACING, NORTH, SOUTH, WEST, EAST)  // 4 values
-                //   .booleanState(HAS_BOOK)                                  // 2 values: [true, false]
-                //   .booleanState(POWERED)                                   // 2 values: [true, false]
-                // `Builder#build()`'s combinatorial expansion makes the *last* registered
-                // property vary fastest, so consecutive Java state IDs (relative to the first
-                // lectern state) cycle as: [north,true,true], [north,true,false],
-                // [north,false,true], [north,false,false], [south,true,true], ... - i.e. every
-                // group of 4 states is one `facing` value, and `has_book` is `true` for the
-                // first 2 of each group of 4. Cross-checked against the literal state order in
-                // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:lectern[...]`
-                // entries, which lists the exact same sequence.
-                if identifier == "minecraft:lectern" {
-                    let base = *lectern_base_id.get_or_insert(java_runtime_id as i32);
-                    let offset_in_facing_group = (java_runtime_id as i32 - base).rem_euclid(4);
-                    let has_book = offset_in_facing_group < 2;
-                    BlockRegistries::lectern_has_book().insert(java_runtime_id as i32, has_book);
-                }
-
-                // Derive `Properties.CHEST_TYPE`/`Properties.HORIZONTAL_FACING` for every
-                // `ChestBlock` instance (`minecraft:chest`, `minecraft:trapped_chest`, and the
-                // eight copper chest variants - see `CHEST_BLOCK_IDENTIFIERS`). Same gap and
-                // same derivation approach as `has_book` above: `blocks.nbt`'s "state" compound
-                // holds Bedrock palette properties, not Java's, so there's no direct way to read
-                // `CHEST_TYPE`/`HORIZONTAL_FACING` off it - derive from the Java block state ID
-                // ordering instead.
-                //
-                // Every `new ChestBlock(...)` construction in `Blocks.java` registers properties
-                // in the identical order:
-                //   .enumState(HORIZONTAL_FACING, NORTH, SOUTH, WEST, EAST)  // 4 values
-                //   .enumState(CHEST_TYPE, ChestType.VALUES)                 // 3 values: SINGLE, LEFT, RIGHT
-                //   .booleanState(WATERLOGGED)                               // 2 values: [true, false]
-                // giving 4*3*2 = 24 consecutive states per block. `Builder#build()`'s
-                // combinatorial expansion makes the *last* registered property vary fastest (same
-                // rule as `has_book` above), so within each block's 24-state run: `waterlogged`
-                // cycles fastest (period 2), `chest_type` next (period 6), `facing` slowest
-                // (constant across each 24-state run, since there's only one block per 24
-                // states here).
-                //
-                // Cross-checked two ways:
-                //   1. `upstream/GeyserMC/mappings/interactions.json`'s literal
-                //      `minecraft:chest[facing=...,type=...,waterlogged=...]` and
-                //      `minecraft:trapped_chest[...]` entries list exactly this sequence (24
-                //      states each, facing outermost, waterlogged innermost).
-                //   2. `resources/mappings/items.json`'s `firstBlockRuntimeId`/
-                //      `lastBlockRuntimeId` range width is exactly 24 for all ten
-                //      `ChestBlock` identifiers, including the eight copper variants (which
-                //      aren't individually listed in `interactions.json` - they use the
-                //      identical `Blocks.java` builder chain as plain/trapped chest, just
-                //      without a second independent literal-list cross-check).
-                if crate::level::block::chest_block::is_chest_block_identifier(&identifier) {
-                    let base = *chest_family_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let chest_type_idx = (offset / 2).rem_euclid(3) as usize;
-                    let facing_idx = (offset / 6).rem_euclid(4) as usize;
-                    BlockRegistries::chest_type()
-                        .insert(java_runtime_id as i32, ChestType::VALUES[chest_type_idx]);
-                    BlockRegistries::chest_horizontal_facing()
-                        .insert(java_runtime_id as i32, CHEST_FACING_ORDER[facing_idx]);
-                }
-
-                // Derive `Properties.FACING` for every `ShulkerBoxBlock` instance. Same gap and
-                // same derivation approach as `chest_type`/`chest_horizontal_facing` above: no
-                // generic per-property Java block state decoder exists in this port, so derive
-                // from the raw combinatorial state ordering instead. Every `new
-                // ShulkerBoxBlock(...)` construction in `Blocks.java` registers a single
-                // `.enumState(FACING, NORTH, EAST, SOUTH, WEST, UP, DOWN)` property (6 values),
-                // so each color's 6 consecutive states cycle through `SHULKER_BOX_FACING_ORDER`
-                // directly - no other property to divide out first.
-                if identifier.ends_with("shulker_box") {
-                    let base = *shulker_box_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let facing_idx = (java_runtime_id as i32 - base).rem_euclid(6) as usize;
-                    BlockRegistries::shulker_box_facing()
-                        .insert(java_runtime_id as i32, SHULKER_BOX_FACING_ORDER[facing_idx]);
-                }
-
-                // Derive `Properties.OPEN`/`Properties.POWERED`/`Properties.MODE_COMPARATOR` for
-                // door/trapdoor/fence_gate/lever/button/comparator blocks.
-                //
-                // Same gap and same derivation approach as `has_book`/`chest_type` above: there's
-                // no generic per-property Java block state decoder in this port, so these are
-                // populated directly from the raw combinatorial state ordering during block
-                // registry load, per each block family's exact builder chain in
-                // `upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/Blocks.java`
-                // and the ordering rule in `Block.Builder#build()` (last-declared property varies
-                // fastest - confirmed by reading that method directly, not assumed):
-                //   DoorBlock (all wood + iron + copper variants):
-                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(DOUBLE_BLOCK_HALF)  (2)
-                //     .enumState(DOOR_HINGE)  (2)  .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)
-                //     -> 64 states/instance; POWERED fastest (period 1), OPEN next (period 2).
-                //   TrapDoorBlock (all wood + iron + copper variants):
-                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(HALF)  (2)
-                //     .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)  .booleanState(WATERLOGGED)  (2)
-                //     -> 64 states/instance; WATERLOGGED fastest (period 1), POWERED (period 2), OPEN (period 4).
-                //   FenceGateBlock (all wood variants):
-                //     .enumState(HORIZONTAL_FACING, ...4)  .booleanState(IN_WALL)  (2)
-                //     .booleanState(OPEN)  (2)  .booleanState(POWERED)  (2)
-                //     -> 32 states/instance; POWERED fastest (period 1), OPEN next (period 2).
-                //   ButtonBlock (all wood + stone + polished_blackstone variants) and the singleton
-                //   LEVER block:
-                //     .enumState(ATTACH_FACE)  (3)  .enumState(HORIZONTAL_FACING, ...4)  .booleanState(POWERED)  (2)
-                //     -> 24 states/instance; POWERED fastest (period 1).
-                //   COMPARATOR (singleton, `Properties.MODE_COMPARATOR` values `["compare", "subtract"]`
-                //   per `Properties.java`):
-                //     .enumState(HORIZONTAL_FACING, ...4)  .enumState(MODE_COMPARATOR)  (2)  .booleanState(POWERED)  (2)
-                //     -> 16 states; POWERED fastest (period 1), MODE_COMPARATOR next (period 2).
-                // Every family/instance's state range was verified contiguous (one base Java ID
-                // per identifier, no interleaving) against this port's actual populated data,
-                // *except* `comparator`: `blocks.nbt`'s `bedrock_identifier` override splits Java's
-                // single 16-state `minecraft:comparator` block into two different `identifier`
-                // groups ("minecraft:powered_comparator"/"minecraft:unpowered_comparator", Bedrock's
-                // legacy naming for the POWERED state) that interleave every other Java ID - so
-                // comparator can't use the same "first occurrence of this identifier" base-tracking
-                // as the other families; it tracks its base by `identifier.contains("comparator")`
-                // instead, which spans both groups and lands on the true first state of the whole
-                // 16-state run either way (POWERED varies fastest, so java_runtime_id 0 of the run
-                // is always seen first regardless of which of the two identifiers it carries).
-                if identifier.ends_with("_door") {
-                    let base = *door_family_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_open = (offset / 2).rem_euclid(2) == 0;
-                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
-                } else if identifier.ends_with("_trapdoor") {
-                    let base = *trapdoor_family_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_open = (offset / 4).rem_euclid(2) == 0;
-                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
-                } else if identifier.ends_with("_fence_gate") {
-                    let base = *fence_gate_family_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_open = (offset / 2).rem_euclid(2) == 0;
-                    BlockRegistries::open().insert(java_runtime_id as i32, is_open);
-                } else if identifier.ends_with("_button") {
-                    let base = *button_family_base_ids
-                        .entry(identifier.clone())
-                        .or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_powered = offset.rem_euclid(2) == 0;
-                    BlockRegistries::powered().insert(java_runtime_id as i32, is_powered);
-                } else if identifier == "minecraft:lever" {
-                    let base = *lever_base_id.get_or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_powered = offset.rem_euclid(2) == 0;
-                    BlockRegistries::powered().insert(java_runtime_id as i32, is_powered);
-                } else if identifier.contains("comparator") {
-                    let base = *comparator_base_id.get_or_insert(java_runtime_id as i32);
-                    let offset = java_runtime_id as i32 - base;
-                    let is_compare_mode = (offset / 2).rem_euclid(2) == 0;
-                    BlockRegistries::comparator_compare_mode()
-                        .insert(java_runtime_id as i32, is_compare_mode);
                 }
 
             }
@@ -1137,92 +894,6 @@ impl BlockRegistryPopulator {
             .collect();
         states.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
         states.into()
-    }
-
-    /// Decodes the `pushReaction` assigned by `Blocks.java` before its block
-    /// states are expanded. All states of one Java block share that value.
-    fn vanilla_piston_behavior(identifier: &str) -> PistonBehavior {
-        if matches!(identifier,
-            "minecraft:sticky_piston" | "minecraft:piston" | "minecraft:piston_head"
-            | "minecraft:moving_piston" | "minecraft:nether_portal" | "minecraft:end_portal"
-            | "minecraft:anvil" | "minecraft:chipped_anvil" | "minecraft:damaged_anvil"
-            | "minecraft:barrier" | "minecraft:end_gateway" | "minecraft:grindstone"
-            | "minecraft:lodestone") {
-            return PistonBehavior::Block;
-        }
-        if identifier.ends_with("_glazed_terracotta") {
-            return PistonBehavior::PushOnly;
-        }
-        // fac896ef3's DESTROY registrations are all members of these exact
-        // vanilla families plus the individually named forms below. Keep this
-        // classification at registry load time so physics receives a decoded
-        // enum for each state instead of classifying while a piston moves.
-        if matches!(identifier,
-            "minecraft:water" | "minecraft:lava" | "minecraft:mangrove_propagule" | "minecraft:suspicious_sand"
-            | "minecraft:suspicious_gravel" | "minecraft:cobweb" | "minecraft:short_grass"
-            | "minecraft:fern" | "minecraft:dead_bush" | "minecraft:bush"
-            | "minecraft:short_dry_grass" | "minecraft:tall_dry_grass" | "minecraft:seagrass"
-            | "minecraft:tall_seagrass" | "minecraft:dandelion" | "minecraft:golden_dandelion"
-            | "minecraft:torchflower" | "minecraft:poppy" | "minecraft:blue_orchid"
-            | "minecraft:allium" | "minecraft:azure_bluet" | "minecraft:oxeye_daisy"
-            | "minecraft:cornflower" | "minecraft:wither_rose" | "minecraft:lily_of_the_valley"
-            | "minecraft:brown_mushroom" | "minecraft:red_mushroom" | "minecraft:torch"
-            | "minecraft:wall_torch" | "minecraft:fire"
-            | "minecraft:soul_fire" | "minecraft:redstone_wire" | "minecraft:wheat"
-            | "minecraft:ladder" | "minecraft:lever" | "minecraft:stone_pressure_plate"
-            | "minecraft:iron_door" | "minecraft:redstone_torch" | "minecraft:redstone_wall_torch"
-            | "minecraft:stone_button" | "minecraft:snow" | "minecraft:cactus"
-            | "minecraft:cactus_flower" | "minecraft:sugar_cane" | "minecraft:soul_torch"
-            | "minecraft:soul_wall_torch" | "minecraft:copper_torch" | "minecraft:copper_wall_torch"
-            | "minecraft:carved_pumpkin" | "minecraft:jack_o_lantern" | "minecraft:cake"
-            | "minecraft:repeater" | "minecraft:pumpkin" | "minecraft:melon"
-            | "minecraft:attached_pumpkin_stem" | "minecraft:attached_melon_stem"
-            | "minecraft:pumpkin_stem" | "minecraft:melon_stem" | "minecraft:vine"
-            | "minecraft:glow_lichen" | "minecraft:resin_clump" | "minecraft:lily_pad"
-            | "minecraft:nether_wart" | "minecraft:dragon_egg" | "minecraft:cocoa"
-            | "minecraft:tripwire_hook" | "minecraft:tripwire" | "minecraft:flower_pot"
-            | "minecraft:carrots" | "minecraft:potatoes" | "minecraft:structure_void"
-            | "minecraft:kelp" | "minecraft:kelp_plant" | "minecraft:turtle_egg"
-            | "minecraft:sea_pickle" | "minecraft:bamboo_sapling" | "minecraft:bamboo"
-            | "minecraft:bubble_column" | "minecraft:scaffolding" | "minecraft:bell" | "minecraft:lantern"
-            | "minecraft:sweet_berry_bush" | "minecraft:warped_fungus" | "minecraft:warped_roots"
-            | "minecraft:nether_sprouts" | "minecraft:crimson_fungus" | "minecraft:weeping_vines"
-            | "minecraft:weeping_vines_plant" | "minecraft:twisting_vines"
-            | "minecraft:twisting_vines_plant" | "minecraft:crimson_roots"
-            | "minecraft:polished_blackstone_pressure_plate" | "minecraft:candle" | "minecraft:shulker_box"
-            | "minecraft:budding_amethyst" | "minecraft:amethyst_cluster"
-            | "minecraft:large_amethyst_bud" | "minecraft:medium_amethyst_bud"
-            | "minecraft:small_amethyst_bud" | "minecraft:sculk_vein"
-            | "minecraft:pointed_dripstone" | "minecraft:cave_vines"
-            | "minecraft:cave_vines_plant" | "minecraft:spore_blossom" | "minecraft:azalea"
-            | "minecraft:flowering_azalea" | "minecraft:moss_carpet" | "minecraft:pink_petals"
-            | "minecraft:wildflowers" | "minecraft:leaf_litter" | "minecraft:moss_block"
-            | "minecraft:big_dripleaf" | "minecraft:big_dripleaf_stem"
-            | "minecraft:small_dripleaf" | "minecraft:hanging_roots" | "minecraft:frogspawn"
-            | "minecraft:decorated_pot" | "minecraft:pale_moss_block" | "minecraft:pale_moss_carpet"
-            | "minecraft:pale_hanging_moss" | "minecraft:open_eyeblossom"
-            | "minecraft:closed_eyeblossom" | "minecraft:firefly_bush")
-            || identifier.ends_with("_sapling") || identifier.ends_with("_leaves")
-            || identifier.ends_with("_bed") || identifier.ends_with("_flower")
-            || identifier.ends_with("_tulip") || identifier.ends_with("_mushroom")
-            || identifier.ends_with("_door") || identifier.ends_with("_pressure_plate")
-            || identifier.ends_with("_button") || identifier.ends_with("_skull")
-            || identifier.ends_with("_wall_skull") || identifier.ends_with("_head")
-            || identifier.ends_with("_wall_head") || identifier.ends_with("_shulker_box")
-            || identifier.ends_with("_coral") || identifier.ends_with("_coral_fan")
-            || identifier.ends_with("_coral_wall_fan") || identifier.ends_with("_lantern")
-            || identifier.ends_with("_candle") || identifier.ends_with("_candle_cake")
-            || identifier.ends_with("_copper_door") || identifier.ends_with("_copper_golem_statue")
-            || identifier.starts_with("minecraft:potted_")
-            || matches!(identifier,
-                "minecraft:comparator" | "minecraft:sunflower" | "minecraft:lilac"
-                | "minecraft:rose_bush" | "minecraft:peony" | "minecraft:tall_grass"
-                | "minecraft:large_fern" | "minecraft:chorus_plant" | "minecraft:chorus_flower"
-                | "minecraft:torchflower_crop" | "minecraft:pitcher_crop"
-                | "minecraft:pitcher_plant" | "minecraft:beetroots") {
-            return PistonBehavior::Destroy;
-        }
-        PistonBehavior::Normal
     }
 
     fn compound_to_state_string(compound: &vnbt::Compound) -> String {
@@ -1616,14 +1287,11 @@ mod tests {
     }
 
     #[test]
-    fn test_collision_resource_and_chest_teleport_adjustment_are_loaded() {
-        let nbt =
-            BlockRegistryPopulator::load_gzip_nbt_valence("resources/mappings/collisions.nbt")
-                .expect("26.2 collisions.nbt should load");
-        let (indices, shapes) = BlockRegistryPopulator::parse_collision_data(&nbt)
-            .expect("26.2 collision data should parse");
-        assert!(indices.len() > 29_000, "expected every Java block state");
-        assert!(shapes.len() > 100, "expected shared collision shapes");
+    fn every_state_has_its_boxes_and_chests_are_higher_on_bedrock() {
+        for file in ["collisions.nbt", "block_shapes.nbt"] {
+            let states = BlockRegistryPopulator::load_boxes(file).unwrap();
+            assert_eq!(states.len(), JavaBlock::total_states(), "{file}");
+        }
 
         crate::registry::Registries::load();
         let first_state = |block| JavaBlock::by_identifier(block).unwrap().states().next().unwrap();
@@ -1705,205 +1373,6 @@ mod tests {
             let stone_bedrock = mappings.get_bedrock_block(1);
             println!("Java ID 1 -> Bedrock: {}", stone_bedrock.identifier);
         }
-    }
-
-    #[test]
-    fn test_lectern_has_book_derivation() {
-        // Initialize the registries (idempotent - other tests in this module do the same).
-        crate::registry::Registries::load();
-
-        // `minecraft:lectern`'s Java block state range per resources/mappings/items.json
-        // ("firstBlockRuntimeId": 20784, "lastBlockRuntimeId": 20799 - 16 states: 4 facings x
-        // has_book x powered). Base shifted from the pre-`upstream/GeyserMC/mappings@efe0f2c`
-        // value of 20582 because that pin (Java 26.1/26.2 mappings) inserts new block states
-        // earlier in the global Java block-state ID space (e.g. the copper-block family
-        // reorganization and new Sulfur/Cinnabar block states) - expected, version-correct
-        // movement, not a bug; re-derived directly from the new pin's items.json.
-        let lectern_states: Vec<(i32, bool)> = (20784..=20799)
-            .map(|id| {
-                (
-                    id,
-                    BlockRegistries::lectern_has_book()
-                        .get(&id)
-                        .unwrap_or(false),
-                )
-            })
-            .collect();
-
-        // Every lectern state must have been registered.
-        for id in 20784..=20799 {
-            assert!(
-                BlockRegistries::lectern_has_book().get(&id).is_some(),
-                "expected java block state {id} to be registered as a lectern"
-            );
-        }
-
-        // Expected has_book sequence, derived directly from Java's
-        // `Blocks.LECTERN`/`Block.Builder#build()` combinatorial ordering (facing outermost,
-        // then has_book, then powered - see the derivation comment in
-        // `register_java_blocks` above) and cross-checked against the literal state list in
-        // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:lectern[...]` entries:
-        // per facing value, the first two states (powered=true/false) have has_book=true, the
-        // next two have has_book=false.
-        let expected: Vec<bool> = (0..16).map(|offset: i32| offset % 4 < 2).collect();
-        let actual: Vec<bool> = lectern_states
-            .iter()
-            .map(|(_, has_book)| *has_book)
-            .collect();
-        assert_eq!(
-            actual, expected,
-            "has_book pattern must repeat [true,true,false,false] per facing group of 4 states"
-        );
-
-        // A non-lectern block state must never appear in this registry.
-        // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
-        assert!(BlockRegistries::lectern_has_book().get(&1).is_none());
-    }
-
-    #[test]
-    fn test_chest_type_and_facing_derivation() {
-        // Initialize the registries (idempotent - other tests in this module do the same).
-        crate::registry::Registries::load();
-
-        // `HORIZONTAL_FACING`/`CHEST_TYPE`/`WATERLOGGED` ordering per every `ChestBlock`'s
-        // builder chain in `Blocks.java` (facing outermost, then chest_type, then
-        // waterlogged fastest) - see the chest derivation comment above
-        // `register_bedrock_blocks`.
-        let expected_type_for_offset =
-            |offset: i32| -> ChestType { ChestType::VALUES[((offset / 2) % 3) as usize] };
-        let expected_facing_for_offset =
-            |offset: i32| -> Direction { CHEST_FACING_ORDER[((offset / 6) % 4) as usize] };
-
-        // Verify against `resources/mappings/items.json`'s exact `firstBlockRuntimeId`/
-        // `lastBlockRuntimeId` ranges (24 states each: 4 facings x 3 chest types x 2
-        // waterlogged) for a representative sample: plain chest, trapped chest, and one
-        // copper variant. Bases below are re-derived from `upstream/GeyserMC/mappings@efe0f2c`
-        // (Java 26.1/26.2 mappings) - they shifted from the pre-bump values (3786/11005/26893)
-        // because that pin inserts new block states earlier in the global Java block-state ID
-        // space (copper-block family reorganization, new Sulfur/Cinnabar states); each range's
-        // width (24) is unchanged, confirming this is a pure base-offset shift, not a
-        // structural change to these blocks.
-        let ranges: &[(&str, std::ops::RangeInclusive<i32>)] = &[
-            ("minecraft:chest", 3987..=4010),
-            ("minecraft:trapped_chest", 11207..=11230),
-            // Copper chest uses the identical `Blocks.java` `ChestBlock` builder chain as
-            // chest/trapped_chest, but (per the derivation comment's cross-check note) isn't
-            // independently listed in `interactions.json` - confirming its range width is 24
-            // and the formula holds is the best available confirmation for this block short
-            // of a second literal source.
-            ("minecraft:copper_chest", 29568..=29591),
-        ];
-
-        for (identifier, range) in ranges {
-            assert_eq!(
-                range.clone().count(),
-                24,
-                "{identifier} must have exactly 24 states"
-            );
-            let base = *range.start();
-            for id in range.clone() {
-                let offset = id - base;
-                assert_eq!(
-                    BlockRegistries::chest_type().get(&id),
-                    Some(expected_type_for_offset(offset)),
-                    "{identifier} state {id} (offset {offset}) chest_type mismatch"
-                );
-                assert_eq!(
-                    BlockRegistries::chest_horizontal_facing().get(&id),
-                    Some(expected_facing_for_offset(offset)),
-                    "{identifier} state {id} (offset {offset}) facing mismatch"
-                );
-            }
-        }
-
-        // Cross-check the full literal ordering for `minecraft:chest` against
-        // `upstream/GeyserMC/mappings/interactions.json`'s `minecraft:chest[facing=...,
-        // type=...,waterlogged=...]` entries (24 states, facing outermost, then type, then
-        // waterlogged) - same rigor as `test_lectern_has_book_derivation` above.
-        let expected_chest_sequence: [(Direction, ChestType); 24] = [
-            (Direction::North, ChestType::Single),
-            (Direction::North, ChestType::Single),
-            (Direction::North, ChestType::Left),
-            (Direction::North, ChestType::Left),
-            (Direction::North, ChestType::Right),
-            (Direction::North, ChestType::Right),
-            (Direction::South, ChestType::Single),
-            (Direction::South, ChestType::Single),
-            (Direction::South, ChestType::Left),
-            (Direction::South, ChestType::Left),
-            (Direction::South, ChestType::Right),
-            (Direction::South, ChestType::Right),
-            (Direction::West, ChestType::Single),
-            (Direction::West, ChestType::Single),
-            (Direction::West, ChestType::Left),
-            (Direction::West, ChestType::Left),
-            (Direction::West, ChestType::Right),
-            (Direction::West, ChestType::Right),
-            (Direction::East, ChestType::Single),
-            (Direction::East, ChestType::Single),
-            (Direction::East, ChestType::Left),
-            (Direction::East, ChestType::Left),
-            (Direction::East, ChestType::Right),
-            (Direction::East, ChestType::Right),
-        ];
-        for (offset, (facing, chest_type)) in expected_chest_sequence.iter().enumerate() {
-            let id = 3987 + offset as i32;
-            assert_eq!(
-                BlockRegistries::chest_horizontal_facing().get(&id),
-                Some(*facing)
-            );
-            assert_eq!(BlockRegistries::chest_type().get(&id), Some(*chest_type));
-        }
-
-        // Non-chest block states must never appear in either registry.
-        // Java ID 1 is stone in vanilla's block state list (used by other tests in this file).
-        assert!(BlockRegistries::chest_type().get(&1).is_none());
-        assert!(BlockRegistries::chest_horizontal_facing().get(&1).is_none());
-        // `minecraft:ender_chest` is a plain `Block`, not a `ChestBlock` - it must not appear
-        // either, even though it's adjacent to chest concerns. Base re-derived from
-        // `upstream/GeyserMC/mappings@efe0f2c` items.json (shifted from 9374 pre-bump; width
-        // unchanged at 8 states).
-        for id in 9575..=9582 {
-            assert!(
-                BlockRegistries::chest_type().get(&id).is_none(),
-                "ender_chest state {id} must not have CHEST_TYPE"
-            );
-        }
-    }
-
-    #[test]
-    fn test_shulker_box_facing_derivation() {
-        // Initialize the registries (idempotent - other tests in this module do the same).
-        crate::registry::Registries::load();
-
-        let bases_by_identifier: HashMap<_, _> = JavaBlock::all()
-            .iter()
-            .filter(|block| block.identifier().ends_with("shulker_box"))
-            .map(|block| (block.identifier(), block.states().next().unwrap().java_id()))
-            .collect();
-
-        // All 17 identifiers (plain + 16 dyed colors) must be present.
-        assert_eq!(
-            bases_by_identifier.len(),
-            17,
-            "expected 17 shulker box identifiers, found {}: {:?}",
-            bases_by_identifier.len(),
-            bases_by_identifier.keys().collect::<Vec<_>>()
-        );
-
-        for (identifier, base) in &bases_by_identifier {
-            for (offset, expected_facing) in SHULKER_BOX_FACING_ORDER.iter().enumerate() {
-                let id = base + offset as i32;
-                assert_eq!(
-                    BlockRegistries::shulker_box_facing().get(&id),
-                    Some(*expected_facing),
-                    "{identifier} state {id} (offset {offset}) facing mismatch"
-                );
-            }
-        }
-
-        // A non-shulker-box block state must never appear in this registry.
-        assert!(BlockRegistries::shulker_box_facing().get(&1).is_none());
     }
 
     #[test]
@@ -2055,94 +1524,6 @@ mod tests {
         }
     }
 
-    /// Verifies the `OPEN`/`POWERED`/`comparator_compare_mode` derivation added alongside
-    /// `has_book`/`chest_type` above. Ranges below were confirmed against this port's actual
-    /// populated data (contiguous, correctly sized per the `Blocks.java` combinatorial math in
-    /// the derivation comment) before being hardcoded here as expected values.
-    ///
-    /// Bases re-derived from `upstream/GeyserMC/mappings@efe0f2c` (Java 26.1/26.2 mappings)
-    /// after the submodule pin bump - each shifted from its pre-bump value because that pin
-    /// inserts new block states earlier in the global Java block-state ID space (copper-block
-    /// family reorganization, new Sulfur/Cinnabar states), but every range's width is unchanged,
-    /// confirming these are pure base-offset shifts, not structural changes to these blocks.
-    #[test]
-    fn test_door_trapdoor_button_lever_comparator_derivation() {
-        crate::registry::Registries::load();
-
-        // `minecraft:iron_door`: 64 contiguous states (facing x half x hinge x open x powered),
-        // POWERED fastest (period 1), OPEN next (period 2) - so `open` alternates every 2 states.
-        // (was 6596..=6659 pre-bump)
-        for id in 6797..=6860 {
-            let offset = id - 6797;
-            let expected_open = (offset / 2) % 2 == 0;
-            assert_eq!(
-                BlockRegistries::open().get(&id),
-                Some(expected_open),
-                "iron_door state {id} (offset {offset}) open mismatch"
-            );
-        }
-
-        // `minecraft:iron_trapdoor`: 64 contiguous states, WATERLOGGED fastest (period 1),
-        // POWERED next (period 2), OPEN next (period 4). (was 12365..=12428 pre-bump)
-        for id in 12567..=12630 {
-            let offset = id - 12567;
-            let expected_open = (offset / 4) % 2 == 0;
-            assert_eq!(
-                BlockRegistries::open().get(&id),
-                Some(expected_open),
-                "iron_trapdoor state {id} (offset {offset}) open mismatch"
-            );
-        }
-
-        // `minecraft:lever`: 24 contiguous states (attach_face x facing x powered), POWERED
-        // fastest (period 1). (was 6570..=6593 pre-bump)
-        for id in 6771..=6794 {
-            let offset = id - 6771;
-            let expected_powered = offset % 2 == 0;
-            assert_eq!(
-                BlockRegistries::powered().get(&id),
-                Some(expected_powered),
-                "lever state {id} (offset {offset}) powered mismatch"
-            );
-        }
-
-        // `minecraft:stone_button`: 24 contiguous states, same structure as lever.
-        // (was 6694..=6717 pre-bump)
-        for id in 6895..=6918 {
-            let offset = id - 6895;
-            let expected_powered = offset % 2 == 0;
-            assert_eq!(
-                BlockRegistries::powered().get(&id),
-                Some(expected_powered),
-                "stone_button state {id} (offset {offset}) powered mismatch"
-            );
-        }
-
-        // Comparator: 16 contiguous states (facing x mode x powered), POWERED fastest (period 1),
-        // MODE_COMPARATOR next (period 2, values ["compare","subtract"] - index 0 = compare).
-        // Also cross-checks that both `bedrock_identifier`-split halves
-        // ("powered_comparator"/"unpowered_comparator") resolve through the same base, since
-        // POWERED alternates every single ID within this range. (was 11061..=11076 pre-bump)
-        for id in 11263..=11278 {
-            let offset = id - 11263;
-            let expected_compare = (offset / 2) % 2 == 0;
-            assert_eq!(
-                BlockRegistries::comparator_compare_mode().get(&id),
-                Some(expected_compare),
-                "comparator state {id} (offset {offset}) compare-mode mismatch"
-            );
-        }
-
-        // A block with none of these properties must never appear in any of the three registries.
-        assert!(BlockRegistries::open().get(&1).is_none());
-        assert!(BlockRegistries::powered().get(&1).is_none());
-        assert!(BlockRegistries::comparator_compare_mode().get(&1).is_none());
-    }
-
-    /// Regression coverage for Geyser 26.2's `ChaosCubedConverter`: older palettes substitute
-    /// the Sulfur/Cinnabar families rather than silently resolving them to air, while v1001 and
-    /// v2168 keep the native definitions. This also proves all five `PaletteVersion` tables were
-    /// registered rather than one palette being reused for every protocol.
     #[test]
     fn test_26_2_block_palette_remaps_are_versioned_and_non_air() {
         crate::registry::Registries::load();
@@ -2239,43 +1620,6 @@ mod tests {
             for (name, _) in vanilla {
                 assert!(mappings.bedrock_blocks.iter().any(|block| *block.identifier == **name), "{name}");
             }
-        }
-    }
-
-    #[test]
-    fn piston_behavior_decoder_matches_java_push_reaction_families() {
-        assert_eq!(
-            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:obsidian"),
-            PistonBehavior::Normal
-        );
-        assert_eq!(
-            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:piston"),
-            PistonBehavior::Block
-        );
-        assert_eq!(
-            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:oak_sapling"),
-            PistonBehavior::Destroy
-        );
-        assert_eq!(
-            BlockRegistryPopulator::vanilla_piston_behavior("minecraft:red_glazed_terracotta"),
-            PistonBehavior::PushOnly
-        );
-        // These individual entries do not share an identifier suffix. They
-        // guard the source-decoded `Blocks.java` dataset against falling back
-        // to a hand-wavy material classifier.
-        for identifier in [
-            "minecraft:allium",
-            "minecraft:potted_azure_bluet",
-            "minecraft:chorus_plant",
-            "minecraft:shulker_box",
-            "minecraft:lantern",
-            "minecraft:mangrove_propagule",
-        ] {
-            assert_eq!(
-                BlockRegistryPopulator::vanilla_piston_behavior(identifier),
-                PistonBehavior::Destroy,
-                "{identifier}"
-            );
         }
     }
 

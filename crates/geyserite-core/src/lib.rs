@@ -3,6 +3,7 @@
 //! Ported from: org/geysermc/geyser/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser
 
+mod api;
 pub mod auth;
 pub mod block;
 pub mod bootstrap;

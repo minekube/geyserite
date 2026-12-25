@@ -64,6 +64,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
             session.set_closing_inventory(false);
 
             session.clear_waypoints();
+            session.camera_view().on_server_switch();
         }
 
         session.set_dimension_type(new_dimension.clone());
@@ -109,6 +110,7 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         }
         let erosion = erosion::packet::PLUGIN_MESSAGE.as_bytes();
         session.send_downstream_plugin_message("minecraft:register", erosion);
+        session.register_plugin_channels();
 
         if session.bedrock_dimension() != new_dimension.bedrock_id {
             switch_dimension(session, new_dimension);

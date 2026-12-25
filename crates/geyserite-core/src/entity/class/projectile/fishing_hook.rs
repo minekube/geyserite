@@ -149,6 +149,7 @@ impl FishingHookEntity {
             if let Some(entity) = cx.entity_by_geyser_id(cx.entity.geyser_id()) {
                 cx.session.entity_cache().write().reassign_geyser_id(&entity);
                 cx.class().spawn(cx);
+                cx.session.camera_view().on_entity_respawned(cx.entity);
             }
         }
     }

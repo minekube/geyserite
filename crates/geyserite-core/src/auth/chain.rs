@@ -67,22 +67,6 @@ pub enum AuthPayloadKind {
 }
 
 /// Player identity extracted from auth chain
-///
-/// KNOWN GAP: Upstream commit 0aa7f22b3 (API 2.9.4) adds `GeyserConnection.playFabId()`,
-/// sourced from the identity JWT's `extraData.minecraftId` claim (via CloudburstMC's
-/// `ChainValidationResult.IdentityData`). That commit also removes the old (unreliable,
-/// self-reported) `PlayFabId` field from `BedrockClientData`. Not ported here: the claim
-/// key has since been confirmed against `upstream/CloudburstMC/Protocol`'s
-/// `ChainValidationResult.java` - `IdentityData.minecraftId` comes from the compact JWT
-/// claim `"mid"` (`createClaims()`, the current/non-legacy claim format also used for
-/// `"xname"`/`"xid"`/`"cpk"`), and is always `null` in the older extraData-map JWT format
-/// this file's `parse_identity_chain` currently parses (`createLegacyClaims()` never reads
-/// a minecraftId claim at all - it doesn't exist in that older format). So porting this
-/// requires: (1) parsing the newer compact-claim JWT shape here, not just extraData, and
-/// (2) adding `playFabId()` to `GeyserConnection` in `geyserite-api/src/connection.rs`,
-/// which is already a partial subset of the Java extension API (missing `switchHands()`,
-/// `requestOffhandSwap()`, etc.) - `playFabId()` is one more gap in that same
-/// already-acknowledged incomplete extension surface, not a new regression.
 #[derive(Debug, Clone, Default)]
 pub struct IdentityData {
     /// Xbox User ID (XUID) - unique Xbox Live identifier
@@ -93,6 +77,8 @@ pub struct IdentityData {
     pub uuid: Uuid,
     /// Identity public key
     pub identity_public_key: Option<String>,
+    /// Certificate chains don't have it
+    pub play_fab_id: Option<String>,
 }
 
 /// JWT payload structure for identity claims
@@ -340,6 +326,7 @@ fn parse_legacy_certificate_identity(chain: &[String]) -> Result<IdentityData, A
         display_name,
         uuid,
         identity_public_key: Some(identity_public_key),
+        play_fab_id: None,
     })
 }
 
@@ -368,6 +355,7 @@ fn parse_compact_token_identity(token: &str) -> Result<IdentityData, AuthError> 
         xuid,
         display_name,
         identity_public_key: Some(identity_public_key),
+        play_fab_id: payload.mid,
     })
 }
 
@@ -750,7 +738,7 @@ mod tests {
         let certificate = signed_jwt(
             &client,
             serde_json::json!({"alg": "ES384", "x5u": client_key}),
-            serde_json::json!({"xname": "CompactPlayer", "xid": "2535428581850712", "cpk": public_key_b64(&client)}),
+            serde_json::json!({"xname": "CompactPlayer", "xid": "2535428581850712", "cpk": public_key_b64(&client), "mid": "PLAYFAB"}),
         );
         let client_data = signed_jwt(
             &client,
@@ -767,6 +755,7 @@ mod tests {
         .unwrap();
         assert_eq!(parsed.payload_kind, AuthPayloadKind::Token);
         assert_eq!(parsed.identity.display_name, "CompactPlayer");
+        assert_eq!(parsed.identity.play_fab_id.as_deref(), Some("PLAYFAB"));
         verify_client_data_jwt(
             &client_data,
             parsed.identity.identity_public_key.as_deref().unwrap(),

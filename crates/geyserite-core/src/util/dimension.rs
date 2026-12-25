@@ -33,6 +33,7 @@ pub fn switch_dimension(session: &GeyserSession, dimension: Arc<JavaDimension>) 
 
     session.chunk_cache().write().clear();
     session.remove_all_entities();
+    session.camera_view().on_dimension_change();
     session.item_frame_cache().write().clear();
     session.lodestone_cache().write().clear();
     session.piston_cache().write().clear();

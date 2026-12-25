@@ -23,6 +23,11 @@ impl EntityClass for StriderEntity {
         cx.set_flag(EntityFlag::Breathing, true);
     }
 
+    fn tick(&self, cx: Cx) {
+        self.parent.tick(cx);
+        cx.session.tick_vehicle_boost(cx.entity);
+    }
+
     fn update_bedrock_metadata(&self, cx: Cx) {
         let is_shaking = if cx.flag(EntityFlag::Riding) {
             // It is as warm as the strider that carries it
@@ -74,5 +79,9 @@ impl StriderEntity {
 
     pub fn set_cold(&self, _cx: Cx, is_cold: bool) {
         self.is_cold.set(is_cold);
+    }
+
+    pub fn is_cold(&self) -> bool {
+        self.is_cold.get()
     }
 }

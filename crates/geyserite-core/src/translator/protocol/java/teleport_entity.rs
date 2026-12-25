@@ -51,6 +51,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if interpolate {
             cx.class().move_relative(cx, position.sub(current), rotation, packet.on_ground);
         } else {
+            session.sync_client_vehicle_position(entity.geyser_id(), position);
             cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
         }
 

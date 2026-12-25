@@ -169,7 +169,7 @@ impl InventoryTranslator for LecternTranslator {
 /// Shows the lectern as it is on the server.
 fn restore_lectern(session: &GeyserSession, position: (i32, i32, i32)) {
     let state = block_at(session, position);
-    let has_book = crate::registry::BlockRegistries::lectern_has_book().get(&state).unwrap_or(false);
+    let has_book = crate::level::block::types::BlockState::from_java_id(state).is_true("has_book");
     let tag = get_base_lectern_tag(position, has_book);
     block_entity_utils::update_block_entity(session, &tag, position);
 }

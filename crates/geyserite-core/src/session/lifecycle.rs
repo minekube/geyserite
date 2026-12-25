@@ -8,14 +8,19 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{DisconnectPacket, SetTimePacket, TransferPacket};
-use geyserite_api::{CameraData, EventBus, GeyserConnection, RemoteServer, SessionDisconnectEvent, SessionLoginEvent};
+use geyserite_api::{
+    DefineNetworkChannelsState, EventBus, RemoteServer, SessionDisconnectEvent, SessionLoginEvent,
+};
 use serde_json::Value;
 use uuid::Uuid;
 
+pub use super::connection::SessionConnection;
 use super::pending_auth::AuthenticationTask;
 use super::{geyser_session_adapter, session_disconnect_listener, GeyserSession};
 use crate::auth::microsoft::{JavaAuthManager, MicrosoftAuthError};
 use crate::geyser::Geyser;
+use crate::network::api::define_network_channels;
+use crate::network::JoinAddress;
 use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::{convert_component_to_plain_text, convert_message};
@@ -27,51 +32,6 @@ pub struct JavaProfile {
     pub name: String,
     /// Proves to servers in online mode that the profile belongs to the player
     pub access_token: Option<String>,
-}
-
-/// A session as extensions see it in an event
-pub struct SessionConnection {
-    session: Arc<GeyserSession>,
-}
-
-impl SessionConnection {
-    pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { session }
-    }
-}
-
-impl GeyserConnection for SessionConnection {
-    fn uuid(&self) -> Uuid {
-        self.session.player_uuid()
-    }
-
-    fn xuid(&self) -> Option<String> {
-        self.session.xuid()
-    }
-
-    fn name(&self) -> String {
-        self.session.bedrock_username()
-    }
-
-    fn protocol_version(&self) -> i32 {
-        self.session.protocol_version()
-    }
-
-    fn is_connected(&self) -> bool {
-        !self.session.is_closed()
-    }
-
-    fn disconnect(&self, reason: &str) {
-        self.session.disconnect(reason);
-    }
-
-    fn send_message(&self, message: &str) {
-        self.session.send_message(message);
-    }
-
-    fn camera(&self) -> &dyn CameraData {
-        &*self.session
-    }
 }
 
 impl GeyserSession {
@@ -230,6 +190,7 @@ impl GeyserSession {
             self.disconnect(event.disconnect_reason().unwrap_or("disconnect.disconnected"));
             return;
         }
+        define_network_channels(&session, DefineNetworkChannelsState::Authenticated);
         *self.cookies.write() = event.cookies().clone();
         *self.remote_server.write() = event.remote_server().clone();
 
@@ -315,11 +276,18 @@ impl GeyserSession {
         // The session has to be closed before its lookups are cancelled
         self.closed.store(true, Ordering::Release);
         self.erosion().close();
+        self.camera_view().on_disconnect();
     }
 
     /// Sends the player to another Bedrock server
     pub fn transfer(&self, address: &str, port: u16) {
         self.send_packet(&TransferPacket::new(address, port));
+    }
+
+    /// Where the player wanted to join, `None` before they sent their login
+    pub fn join_address(&self) -> Option<JoinAddress> {
+        let server_address = self.client_data()?.server_address;
+        Some(JoinAddress::parse(&server_address, Geyser::current_config().bedrock.port))
     }
 
     /// A text of Geyser in the language of the player

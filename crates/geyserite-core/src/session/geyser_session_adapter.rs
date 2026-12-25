@@ -144,10 +144,8 @@ async fn resolve(server: &RemoteServer) -> io::Result<SocketAddr> {
 fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow::Result<String> {
     let client_data = session.client_data();
     let forward = Geyser::try_instance().is_some_and(|geyser| geyser.config().remote.forward_hostname);
-    let hostname = match &client_data {
-        Some(client_data) if forward => join_address(&client_data.server_address).to_owned(),
-        _ => server.address.clone(),
-    };
+    let join_address = session.join_address().filter(|_| forward);
+    let hostname = join_address.map_or_else(|| server.address.clone(), |address| address.host);
     if server.auth_type != AuthType::Floodgate {
         // A null character would let the player pretend to be somebody else
         floodgate::validate_java_handshake_hostname(&hostname)?;
@@ -177,13 +175,6 @@ fn handshake_hostname(session: &GeyserSession, server: &RemoteServer) -> anyhow:
     let hostname = suffix(subscriber.as_ref().map(|(id, code)| (*id, code.as_str()))).or_else(|_| suffix(None))?;
     floodgate::validate_floodgate_java_handshake_hostname(&hostname)?;
     Ok(hostname)
-}
-
-/// The address the player entered, without the port
-///
-/// Ported from: `GeyserSession.joinAddress`
-fn join_address(server_address: &str) -> &str {
-    server_address.rsplit_once(':').map_or(server_address, |(host, _)| host)
 }
 
 /// Ported from: `GeyserSessionAdapter.connected`
@@ -271,8 +262,22 @@ async fn receive(session: &Arc<GeyserSession>, downstream: &DownstreamSession, m
     let configuration = JavaConfigHandler::new(session.clone());
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
     loop {
-        let packet = match reader.read().await {
-            Ok(packet) => packet,
+        let (received, by_extension) = tokio::select! {
+            received = reader.read() => (received, false),
+            (state, packet) = session.network().next_from_server() => {
+                if state != downstream.state_sync() {
+                    tracing::debug!("The server left the state {state:?} before packet {:#x} of an extension", packet.id);
+                    continue;
+                }
+                (Ok(packet), true)
+            }
+        };
+        let packet = match received {
+            Ok(packet) if by_extension => packet,
+            Ok(packet) => match session.java_packet_received(downstream, packet) {
+                Some(packet) => packet,
+                None => continue,
+            },
             Err(ReadError::Closed) => return,
             Err(error) => {
                 record(Lifecycle::DownstreamReceiveFailed);
@@ -340,6 +345,10 @@ mod tests {
 
     use bedrock_protocol_rs::packet::DisconnectPacket;
     use bytes::BytesMut;
+    use geyserite_api::network::message::HandlerState;
+    use geyserite_api::{
+        DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
+    };
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::packets::clientbound::ClientboundDisconnectPacket;
     use geyserite_protocol_java::packets::login::*;
@@ -352,6 +361,9 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::network::api::java_channel;
+    use crate::session::lifecycle::SessionConnection;
+    use crate::translator::text::convert_component_to_plain_text;
 
     /// The other end of the connection
     struct Server {
@@ -488,6 +500,67 @@ mod tests {
         assert!(session.is_logged_in());
         assert_eq!(session.username(), "Renamed");
         assert_eq!(session.player_uuid(), Uuid::from_u128(5));
+    }
+
+    /// A player whose handlers are registered by an extension while they join
+    async fn player_with_handlers(
+        xuid: &'static str,
+        register: impl Fn(&SessionDefineNetworkChannelsEvent) + Send + Sync + 'static,
+    ) -> (Arc<GeyserSession>, Server) {
+        Geyser::init(Default::default(), None);
+        Geyser::instance().event_bus().subscribe(move |event: &mut SessionDefineNetworkChannelsEvent| {
+            // The other tests have the same event bus
+            if event.connection().xuid().as_deref() == Some(xuid) {
+                register(event);
+            }
+        });
+        let (session, listener) = player(AuthType::Offline).await;
+        session.set_xuid(xuid.into());
+        session.authenticate("Name");
+        let (server, ..) = Server::accept(&listener).await;
+        (session, server)
+    }
+
+    #[tokio::test]
+    async fn extensions_can_take_and_replace_what_the_server_says() {
+        let states = Arc::new(parking_lot::Mutex::new(Vec::new()));
+        let seen = states.clone();
+        let (session, mut server) = player_with_handlers("extension", move |event| {
+            seen.lock().push(event.state());
+            if event.state() == DefineNetworkChannelsState::Authenticated {
+                let disconnect = java_channel::<ClientboundLoginDisconnectPacket>("test");
+                event.define_packet(&disconnect).clientbound(|_| Ok(HandlerState::Handled)).register().unwrap();
+            }
+        })
+        .await;
+        server.send(&ClientboundLoginDisconnectPacket::new(r#"{"text":"Not today"}"#.into())).await;
+        server.let_in().await;
+        assert!(session.is_logged_in());
+        assert_eq!(*states.lock(), [DefineNetworkChannelsState::Authenticated, DefineNetworkChannelsState::LoggedIn]);
+
+        let connection = SessionConnection::new(session.clone());
+        let packet = ClientboundDisconnectPacket { reason: r#"{"text":"An extension says no"}"#.into() };
+        let channel = java_channel("test");
+        connection.network().send_packet(&channel, &packet, MessageDirection::Clientbound, &[]).unwrap();
+        server.left().await;
+        ended(&session).await;
+        assert_eq!(kick_message(&session), "An extension says no");
+    }
+
+    #[tokio::test]
+    async fn a_failing_handler_for_a_packet_of_the_server_ends_the_session() {
+        let (session, mut server) = player_with_handlers("failing extension", |event| {
+            let fail = event.define_packet(&java_channel::<ClientboundLoginCompressionPacket>("test"));
+            let _ = fail.clientbound(|_| Err("boom".into())).register();
+        })
+        .await;
+        server.send(&ClientboundLoginCompressionPacket::new(16)).await;
+        server.left().await;
+        ended(&session).await;
+        let reason = generic_reason(&"").to_string();
+        let expected = convert_component_to_plain_text(&reason, &session.locale());
+        // Without the texts of the game it is only the key
+        assert!(kick_message(&session).starts_with(&expected));
     }
 
     #[tokio::test]
