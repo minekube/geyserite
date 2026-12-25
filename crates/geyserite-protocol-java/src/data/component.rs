@@ -208,7 +208,7 @@ pub enum DataComponentValue {
     StringList(Vec<String>),
     PotDecorations(Box<PotDecorations>),
     /// Data that Java keeps as NBT
-    Nbt(nbtx::Value),
+    Nbt(RawNbt),
     Sound(Sound),
     HolderSet(HolderSet),
     ItemStack(Box<ItemStackTemplate>),
@@ -448,7 +448,7 @@ pub struct PropertyMatcher {
 pub struct BlockPredicate {
     pub blocks: Option<HolderSet>,
     pub properties: Option<Vec<PropertyMatcher>>,
-    pub nbt: Option<nbtx::Value>,
+    pub nbt: Option<RawNbt>,
     pub components: DataComponentMatchers,
 }
 
@@ -464,7 +464,7 @@ pub struct DataComponentMatchers {
 pub struct PartialComponentMatcher {
     pub is_predicate: bool,
     pub id: i32,
-    pub value: nbtx::Value,
+    pub value: RawNbt,
 }
 
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/AdventureModePredicate.java
@@ -912,7 +912,7 @@ pub struct PaintingVariant {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypedEntityData {
     pub type_id: i32,
-    pub tag: nbtx::Value,
+    pub tag: RawNbt,
 }
 
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/item/component/BeehiveOccupant.java
@@ -1371,14 +1371,61 @@ pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError>
 const MAX_NBT_DEPTH: usize = 512;
 const MAX_NBT_LENGTH: usize = 2_097_152;
 
-/// Read NBT data from the buffer, parsed into an [`nbtx::Value`] tree.
+/// How much memory the values of one tag may take. This limit is ours: Java only counts bytes, but
+/// the smallest values take one byte there and [`nbtx::Value`] 56 here.
+const MAX_NBT_MEMORY: usize = 16 * 1024 * 1024;
+
+/// NBT that is kept as its bytes, which takes far less memory than its values. The entries of
+/// compounds are sorted, so that the same data has the same bytes.
+#[derive(Clone, PartialEq)]
+pub struct RawNbt(Bytes);
+
+impl RawNbt {
+    pub(super) fn read_from(buf: &mut Bytes) -> Result<Self, ComponentReadError> {
+        let tag_type = buf.try_get_u8()?;
+        let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
+        let length = limited.len();
+        let mut sorted = vec![tag_type];
+        sort_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH, &mut sorted)?;
+        buf.advance(length - limited.len());
+        Ok(Self(sorted.into_boxed_slice().into()))
+    }
+
+    pub(super) fn write_to(&self, buf: &mut BytesMut) {
+        buf.extend_from_slice(&self.0);
+    }
+
+    /// The values. An error means that they take too much memory.
+    pub fn values(&self) -> Result<nbtx::Value, ComponentReadError> {
+        read_nbt(&mut self.0.clone())
+    }
+}
+
+impl From<&nbtx::Value> for RawNbt {
+    fn from(value: &nbtx::Value) -> Self {
+        let mut bytes = BytesMut::new();
+        write_nbt(&mut bytes, value);
+        Self(bytes.freeze())
+    }
+}
+
+impl std::fmt::Debug for RawNbt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.values() {
+            Ok(value) => value.fmt(f),
+            Err(_) => write!(f, "NBT of {} bytes", self.0.len()),
+        }
+    }
+}
+
+/// Read network NBT, which has no name, from the buffer.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
     let tag_type = buf.try_get_u8()?;
     let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
     let length = limited.len();
-    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH)?;
+    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH, &mut Memory(MAX_NBT_MEMORY))?;
     buf.advance(length - limited.len());
     Ok(value)
 }
@@ -1409,10 +1456,9 @@ fn nbt_type(value: &nbtx::Value) -> u8 {
 }
 
 fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
-    let write_string = |buf: &mut BytesMut, string: &str| {
-        let bytes = to_modified_utf8(string);
+    let write_string = |buf: &mut BytesMut, bytes: &[u8]| {
         buf.put_u16(bytes.len() as u16);
-        buf.put_slice(&bytes);
+        buf.put_slice(bytes);
     };
     match value {
         nbtx::Value::Byte(value) => buf.put_i8(*value),
@@ -1425,7 +1471,7 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
             buf.put_i32(array.len() as i32);
             array.iter().for_each(|value| buf.put_u8(*value as u8));
         }
-        nbtx::Value::String(string) => write_string(buf, string),
+        nbtx::Value::String(string) => write_string(buf, &to_modified_utf8(string)),
         nbtx::Value::List(list) => {
             buf.put_u8(list.first().map_or(0, nbt_type));
             buf.put_i32(list.len() as i32);
@@ -1433,11 +1479,11 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
         }
         nbtx::Value::Compound(map) => {
             // The same data has the same bytes this way
-            let mut entries: Vec<_> = map.iter().collect();
-            entries.sort_unstable_by_key(|(name, _)| *name);
+            let mut entries: Vec<_> = map.iter().map(|(name, value)| (to_modified_utf8(name), value)).collect();
+            entries.sort_unstable_by(|(one, _), (other, _)| one.cmp(other));
             for (name, value) in entries {
                 buf.put_u8(nbt_type(value));
-                write_string(buf, name);
+                write_string(buf, &name);
                 write_nbt_payload(buf, value);
             }
             buf.put_u8(0);
@@ -1517,10 +1563,15 @@ fn read_nbt_array<T>(
 /// Every level of the NBT needs the stack of this once more, so what isn't nested is read elsewhere.
 ///
 /// Ported from: `NBTInputStream.deserialize`
-fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_payload(
+    buf: &mut Bytes,
+    tag_type: u8,
+    depth: usize,
+    memory: &mut Memory,
+) -> Result<nbtx::Value, ComponentReadError> {
     match tag_type {
-        9 => read_nbt_list(buf, depth),
-        10 => read_nbt_compound(buf, depth),
+        9 => read_nbt_list(buf, depth, memory),
+        10 => read_nbt_compound(buf, depth, memory),
         _ => read_flat_nbt(buf, tag_type),
     }
 }
@@ -1536,7 +1587,22 @@ fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
     depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
 }
 
-fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+/// What is left of [`MAX_NBT_MEMORY`]
+struct Memory(usize);
+
+impl Memory {
+    /// Counts the room for more values. What a value has itself besides others isn't bigger than its
+    /// bytes in the NBT, which are limited already.
+    fn grow<T>(&mut self, old_capacity: usize, new_capacity: usize) -> Result<(), ComponentReadError> {
+        let size = (new_capacity - old_capacity) * size_of::<T>();
+        self.0 = self.0.checked_sub(size).ok_or_else(|| {
+            ComponentReadError::InvalidData(format!("NBT needs more than {MAX_NBT_MEMORY} bytes of memory"))
+        })?;
+        Ok(())
+    }
+}
+
+fn read_nbt_list(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
     let element_type = buf.try_get_u8()?;
     let length = buf.try_get_i32()?;
     if element_type > LAST_NBT_TYPE {
@@ -1546,13 +1612,15 @@ fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, Component
     // Without a type there is nothing in it, whatever the length says
     if element_type != 0 {
         for _ in 0..length {
-            list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
+            let capacity = list.capacity();
+            list.push(read_nbt_payload(buf, element_type, deeper(depth)?, memory)?);
+            memory.grow::<nbtx::Value>(capacity, list.capacity())?;
         }
     }
     Ok(nbtx::Value::List(list))
 }
 
-fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_compound(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
     let mut map = HashMap::new();
     loop {
         let tag_type = buf.try_get_u8()?;
@@ -1560,11 +1628,81 @@ fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, Compo
             return Ok(nbtx::Value::Compound(map));
         }
         let name = read_nbt_string(buf)?;
-        let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        let value = read_nbt_payload(buf, tag_type, deeper(depth)?, memory)?;
+        let capacity = map.capacity();
         map.insert(name, value);
+        memory.grow::<(String, nbtx::Value)>(capacity, map.capacity())?;
     }
 }
 
+/// Copies a value as [`write_nbt`] would write it, with the errors of [`read_nbt_payload`]
+fn sort_nbt_payload(
+    buf: &mut Bytes,
+    tag_type: u8,
+    depth: usize,
+    sorted: &mut Vec<u8>,
+) -> Result<(), ComponentReadError> {
+    match tag_type {
+        9 => {
+            let element_type = buf.try_get_u8()?;
+            let length = buf.try_get_i32()?;
+            let length = if element_type == 0 { 0 } else { length.max(0) };
+            sorted.push(if length == 0 { 0 } else { element_type });
+            sorted.extend(length.to_be_bytes());
+            for _ in 0..length {
+                sort_nbt_payload(buf, element_type, deeper(depth)?, sorted)?;
+            }
+        }
+        10 => sort_nbt_compound(buf, depth, sorted)?,
+        _ => drop(copy_nbt(buf, sorted, |buf| read_flat_nbt(buf, tag_type))?),
+    }
+    Ok(())
+}
+
+fn sort_nbt_compound(buf: &mut Bytes, depth: usize, sorted: &mut Vec<u8>) -> Result<(), ComponentReadError> {
+    let mut entries: Vec<std::ops::Range<usize>> = Vec::new();
+    loop {
+        let tag_type = buf.try_get_u8()?;
+        if tag_type == 0 {
+            break;
+        }
+        let start = sorted.len();
+        sorted.push(tag_type);
+        copy_nbt(buf, sorted, read_nbt_string)?;
+        sort_nbt_payload(buf, tag_type, deeper(depth)?, sorted)?;
+        entries.push(start..sorted.len());
+    }
+    // Behind the type and the length of the name
+    let name = |entry: &std::ops::Range<usize>| {
+        let entry = &sorted[entry.clone()];
+        &entry[3..3 + usize::from(u16::from_be_bytes([entry[1], entry[2]]))]
+    };
+    if !entries.is_sorted_by(|one, other| name(one) < name(other)) {
+        let start = entries[0].start;
+        // The last one with a name counts
+        entries.reverse();
+        entries.sort_by(|one, other| name(one).cmp(name(other)));
+        entries.dedup_by(|one, other| name(one) == name(other));
+        let entries: Vec<_> = entries.into_iter().map(|entry| &sorted[entry]).collect();
+        let entries = entries.concat();
+        sorted.truncate(start);
+        sorted.extend(entries);
+    }
+    sorted.push(0);
+    Ok(())
+}
+
+/// Copies the bytes that something is read from
+fn copy_nbt<T>(
+    buf: &mut Bytes,
+    copy: &mut Vec<u8>,
+    read: impl FnOnce(&mut Bytes) -> Result<T, ComponentReadError>,
+) -> Result<T, ComponentReadError> {
+    let start = buf.clone();
+    let value = read(buf)?;
+    copy.extend_from_slice(&start[..start.len() - buf.len()]);
+    Ok(value)
+}
 #[inline(never)]
 fn read_flat_nbt(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, ComponentReadError> {
     use nbtx::Value;
@@ -1631,6 +1769,35 @@ mod tests {
         for array in [7, 11, 12] {
             assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
         }
+    }
+
+    #[test]
+    fn nbt_is_kept_in_little_memory_and_sorted() {
+        let read = |bytes: &[u8]| RawNbt::read_from(&mut Bytes::copy_from_slice(bytes));
+        // {b: {d: 1b, c: 2b}, a: 3b, b: [an empty list of bytes]}, and a byte that isn't part of it
+        let mut bytes = Bytes::from_static(&[
+            10, 10, 0, 1, b'b', 1, 0, 1, b'd', 1, 1, 0, 1, b'c', 2, 0, 1, 0, 1, b'a', 3, 9, 0, 1, b'b', 1, 0, 0, 0, 0,
+            0, 42,
+        ]);
+        let tag = RawNbt::read_from(&mut bytes).unwrap();
+        assert_eq!(bytes, [42][..]);
+        assert_eq!(tag.0, [10, 1, 0, 1, b'a', 3, 9, 0, 1, b'b', 0, 0, 0, 0, 0, 0][..]);
+        assert_eq!(RawNbt::from(&tag.values().unwrap()), tag);
+        let nested = read(&[10, 10, 0, 1, b'b', 1, 0, 1, b'd', 1, 1, 0, 1, b'c', 2, 0, 0]).unwrap();
+        assert_eq!(nested.0, [10, 10, 0, 1, b'b', 1, 0, 1, b'c', 2, 1, 0, 1, b'd', 1, 0, 0][..]);
+
+        // Two million bytes would be 117 MB as values
+        let many = [&[9, 1], &2_000_000i32.to_be_bytes()[..], &[0; 2_000_000]].concat();
+        let kept = read(&many).unwrap();
+        assert_eq!(kept.0, many);
+        assert!(kept.values().is_err());
+        assert!(read(&[9, 1, 0, 0, 0, 2, 0]).is_err());
+        assert!(read(&[10, 1, 0, 1, 0xC3, 0, 0]).is_err());
+
+        let nested = |depth: usize| read(&[&[10], &[10, 0, 0].repeat(depth)[..], &vec![0; depth + 1]].concat());
+        assert!(nested(512).is_ok_and(|tag| tag.values().is_ok()));
+        assert!(nested(513).is_err());
+        assert!(nested(500_000).is_err());
     }
 
     #[test]

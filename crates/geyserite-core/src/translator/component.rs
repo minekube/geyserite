@@ -24,7 +24,8 @@ const NESTING_LIMIT: usize = 30;
 
 const MAX_DEPTH: usize = 512;
 
-/// How much a text can have in it: bytes, and each component counts as one more.
+/// How much a text can have in it: the bytes of everything that is looked at, and each component
+/// counts as one more.
 ///
 /// This limit is ours. A translation can show an argument more than once, so nested ones double the
 /// text at every level: Java works on a small message until its memory is full.
@@ -48,7 +49,7 @@ struct Color {
     id: usize,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Format {
     #[default]
     Reset,
@@ -100,7 +101,6 @@ struct LegacyWriter {
     depth: usize,
     /// The style that was written last
     current: Style,
-    /// Nothing is the same as a reset
     last_written: Format,
     colors: usize,
     without_colors: bool,
@@ -275,6 +275,8 @@ impl<'a, O: Output> Flattener<'a, O> {
                 }
             }
             Value::Object(component) => {
+                let color = component.get("color").and_then(Value::as_str);
+                self.take_room(color.map_or(0, str::len))?;
                 self.output.push_style(component);
                 self.content(component, depth, nested)?;
                 match component.get("extra") {
@@ -343,6 +345,8 @@ impl<'a, O: Output> Flattener<'a, O> {
         let Some(translated) = translated else {
             return self.untranslated(key, arguments, depth, nested);
         };
+        // An argument that doesn't exist shows nothing, but looking for it takes time
+        self.take_room(translated.len())?;
         for part in split_arguments(&translated) {
             match part {
                 Part::Text(text) => self.text(text)?,
@@ -674,7 +678,8 @@ fn legacy_format(text: &str) -> Option<(LegacyFormat, usize)> {
         "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
         "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
     ];
-    let code = text.chars().next()?;
+    // Java also knows the others in upper case
+    let code = text.chars().next().map(|code| if code == 'X' { code } else { code.to_ascii_lowercase() })?;
     let format = match code {
         'r' => LegacyFormat::Reset,
         'k' => LegacyFormat::Decoration("obfuscated"),
@@ -728,9 +733,11 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
-        // So there is nothing to reset
-        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
         assert_eq!(raw(r#"["",{"text":"a","underlined":true,"color":"red"},"b"]"#), "§ca§rb");
+        // They only end with a reset if there was another format before
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
+        assert_eq!(raw(r#"["",{"text":"a","color":"red","underlined":true},{"text":"b","color":"red"}]"#), "§cab");
+        assert_eq!(legacy_to_bedrock("§mb§rT", false), "bT");
     }
 
     #[test]
@@ -805,6 +812,7 @@ mod tests {
         assert_eq!(convert("§mold §nformats"), "old formats");
         assert_eq!(convert("§x§F§F§5§5§5§5hex §#2CBAA8hex"), "§chex §r§shex");
         assert_eq!(convert("§zunknown §"), "§zunknown ");
+        assert_eq!(convert("§A§LServer §X§F§F§5§5§5§5hex"), "§a§lServer §X§r§5hex");
         assert_eq!(legacy_to_plain_text("§cRed §lbold§r plain"), "Red bold plain");
     }
 
@@ -831,6 +839,18 @@ mod tests {
         assert_eq!(to_plain_text(&doubled(10), "en_us"), "a".repeat(1024));
         assert_eq!(to_bedrock(&doubled(45), "en_us", false), "");
         assert_eq!(to_plain_text(&doubled(45), "en_us"), "");
+        // What shows nothing also takes time
+        for inner in [
+            serde_json::json!({"translate": "no.key", "fallback": "%0$s".repeat(16_000)}),
+            serde_json::json!({"text": "", "color": format!("#{}", "0".repeat(60_000))}),
+        ] {
+            let started = std::time::Instant::now();
+            let text = (0..45).fold(inner, |inner, _| {
+                serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
+            });
+            assert_eq!(to_bedrock(&text, "en_us", false), "");
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        }
         // The same without a fallback, and a long argument that is shown often
         let keys = (0..25).fold(Value::from("a"), |inner, _| {
             serde_json::json!({"translate": "%1$s%1$s", "with": [inner]})

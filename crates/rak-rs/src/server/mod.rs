@@ -286,6 +286,8 @@ impl Server {
             debug!("Dropped a datagram whose PROXY header names no client");
             return None;
         };
+        // Java's `InetAddress` does that, too
+        let client = SocketAddr::new(client.ip().to_canonical(), client.port());
         if now >= self.next_cleanup {
             self.next_cleanup = now + CLEANUP_INTERVAL;
             self.clients.retain(|_, (_, seen)| now - *seen < expires_after);

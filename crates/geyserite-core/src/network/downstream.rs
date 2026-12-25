@@ -29,6 +29,10 @@ use tokio::sync::{mpsc, watch};
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+/// The buffer for what the server sends, and how much may be in it before a new one takes its place
+const BUFFER: usize = 4096;
+const LARGE: usize = 16 * 1024;
+
 /// How long a server has to read the rest after the player left
 const LAST_PACKETS: Duration = Duration::from_secs(5);
 
@@ -201,6 +205,8 @@ pub struct DownstreamReader {
     reader: OwnedReadHalf,
     codec: PacketCodec,
     buffer: BytesMut,
+    /// Whether more was in the buffer than it should keep room for
+    is_large: bool,
     connected: watch::Receiver<bool>,
 }
 
@@ -216,6 +222,11 @@ impl DownstreamReader {
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
+            if self.is_large && self.buffer.is_empty() {
+                // It would stay as big as the largest packet, like a chunk, until the player leaves
+                self.buffer = BytesMut::with_capacity(BUFFER);
+                self.is_large = false;
+            }
             let encrypted_from = self.buffer.len();
             let read = tokio::select! {
                 read = tokio::time::timeout(TIMEOUT, self.reader.read_buf(&mut self.buffer)) => read,
@@ -224,7 +235,10 @@ impl DownstreamReader {
             match read {
                 Err(_) => return Err(ReadError::TimedOut),
                 Ok(Ok(0)) => return Err(ReadError::EndOfStream),
-                Ok(Ok(_)) => self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]),
+                Ok(Ok(_)) => {
+                    self.is_large |= self.buffer.len() > LARGE;
+                    self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
+                }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
             }
         }
@@ -280,7 +294,8 @@ impl DownstreamSession {
         let reader = DownstreamReader {
             reader,
             codec: PacketCodec::new(),
-            buffer: BytesMut::with_capacity(4096),
+            buffer: BytesMut::with_capacity(BUFFER),
+            is_large: false,
             connected,
         };
         Ok((session, reader))
@@ -495,6 +510,24 @@ mod tests {
         drop(server);
         assert!(matches!(reader.read().await, Err(ReadError::EndOfStream)));
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_large_packet_does_not_keep_its_buffer() {
+        let (_session, mut reader, mut server) = connected().await;
+        let mut codec = PacketCodec::new();
+        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
+            let sent = RawPacket::new(1, vec![7; size].into());
+            let encoded = codec.encode(&sent).unwrap().repeat(2);
+            // At the same time, as the system doesn't always have room for all of it
+            let read = async { [reader.read().await.unwrap().data, reader.read().await.unwrap().data] };
+            let (written, received) = tokio::join!(server.write_all(&encoded), read);
+            written.unwrap();
+            assert_eq!(received, [sent.data.clone(), sent.data]);
+        }
+        // Reading on is what finds the buffer empty
+        assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
+        assert!(reader.buffer.capacity() <= BUFFER, "{}", reader.buffer.capacity());
     }
 
     #[tokio::test]
