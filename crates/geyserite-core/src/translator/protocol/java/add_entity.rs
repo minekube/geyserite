@@ -227,7 +227,7 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         // Handle FallingBlock block state
         if entity_type == JavaEntityType::FallingBlock {
-            if let ObjectData::FallingBlock { block_state } = &packet.data {
+            if let ObjectData::FallingBlock { block_state, .. } = &packet.data {
                 entity.set_block_state(*block_state);
             }
         }
@@ -266,12 +266,12 @@ impl PacketTranslator<ClientboundAddEntityPacket> for JavaAddEntityTranslator {
 
         // For falling blocks, add block runtime ID to metadata
         if entity_type == JavaEntityType::FallingBlock {
-            if let ObjectData::FallingBlock { block_state } = &packet.data {
+            if let ObjectData::FallingBlock { block_state, .. } = &packet.data {
                 // VARIANT metadata (id=2) holds the block runtime ID
                 use bedrock_protocol_rs::types::EntityDataValue;
                 metadata
                     .entries
-                    .insert(2, EntityDataValue::Int(*block_state));
+                    .insert(2, EntityDataValue::Int(session.bedrock_block_id(*block_state) as i32));
             }
         }
 

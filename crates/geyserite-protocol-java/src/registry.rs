@@ -74,7 +74,16 @@ impl PacketDefinition {
 
     /// Create a new packet instance from bytes
     pub fn new_instance(&self, buf: &mut Bytes) -> Result<BoxedPacket> {
-        (self.deserialize)(buf)
+        let packet = (self.deserialize)(buf)?;
+        // Ported from: `PacketCodec.decode`
+        if !buf.is_empty() {
+            return Err(crate::error::JavaProtocolError::Decoding(format!(
+                "Packet {} not fully read, {} bytes are left",
+                self.name,
+                buf.len()
+            )));
+        }
+        Ok(packet)
     }
 }
 

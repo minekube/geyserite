@@ -339,6 +339,7 @@ pub(crate) mod tests {
                 signature: None,
             }],
             dynamic: false,
+            ..Default::default()
         }
     }
 

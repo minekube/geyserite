@@ -4,8 +4,9 @@
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/packet/Packet.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
+use uuid::Uuid;
 
-use crate::error::Result;
+use crate::error::{JavaProtocolError, Result};
 use crate::state::ProtocolState;
 
 /// Trait for Java protocol packets
@@ -158,18 +159,163 @@ pub fn write_varint(buf: &mut impl BufMut, value: i32) {
     }
 }
 
+/// What Java allows a string to have when a packet sets no other limit
+const MAX_STRING_LENGTH: usize = i16::MAX as usize;
+
+fn decoding(message: impl Into<String>) -> JavaProtocolError {
+    JavaProtocolError::Decoding(message.into())
+}
+
 /// Read a string from a buffer (VarInt length prefix + UTF-8 bytes)
 pub fn read_string(buf: &mut impl Buf) -> Result<String> {
-    let len = read_varint(buf)? as usize;
-    if buf.remaining() < len {
-        return Err(crate::error::JavaProtocolError::Decoding(
-            "Incomplete string".to_string(),
-        ));
+    read_string_max(buf, MAX_STRING_LENGTH)
+}
+
+/// Read a string with at most `max` UTF-16 units, which is how Java counts
+pub fn read_string_max(buf: &mut impl Buf, max: usize) -> Result<String> {
+    let length = read_length(buf)?;
+    if length > max * 3 {
+        return Err(decoding(format!("String of {length} bytes, but the limit is {max} characters")));
     }
-    let bytes = buf.copy_to_bytes(len);
-    String::from_utf8(bytes.to_vec()).map_err(|e| {
-        crate::error::JavaProtocolError::Decoding(format!("Invalid UTF-8: {e}"))
-    })
+    let string = String::from_utf8(read_bytes(buf, length)?)
+        .map_err(|e| decoding(format!("Invalid UTF-8: {e}")))?;
+    if string.encode_utf16().count() > max {
+        return Err(decoding(format!("String is longer than {max} characters")));
+    }
+    Ok(string)
+}
+
+/// Read a length that must not be negative
+pub(crate) fn read_length(buf: &mut impl Buf) -> Result<usize> {
+    let length = read_varint(buf)?;
+    usize::try_from(length).map_err(|_| decoding(format!("Negative length {length}")))
+}
+
+/// Read the length of a list, whose elements have at least one byte each
+pub(crate) fn read_count(buf: &mut impl Buf) -> Result<usize> {
+    let count = read_length(buf)?;
+    if buf.remaining() < count {
+        return Err(decoding(format!("List of {count}, but only {} bytes are left", buf.remaining())));
+    }
+    Ok(count)
+}
+
+/// Read exactly `length` bytes
+pub(crate) fn read_bytes(buf: &mut impl Buf, length: usize) -> Result<Vec<u8>> {
+    if buf.remaining() < length {
+        return Err(decoding(format!("Expected {length} bytes, but only {} are left", buf.remaining())));
+    }
+    let mut bytes = vec![0; length];
+    buf.copy_to_slice(&mut bytes);
+    Ok(bytes)
+}
+
+/// Read a byte array with its length in front
+pub(crate) fn read_byte_array(buf: &mut impl Buf) -> Result<Vec<u8>> {
+    let length = read_length(buf)?;
+    read_bytes(buf, length)
+}
+
+pub(crate) fn write_byte_array(buf: &mut impl BufMut, bytes: &[u8]) {
+    write_varint(buf, bytes.len() as i32);
+    buf.put_slice(bytes);
+}
+
+pub(crate) fn read_bool(buf: &mut impl Buf) -> Result<bool> {
+    Ok(buf.try_get_u8()? != 0)
+}
+
+pub(crate) fn write_bool(buf: &mut impl BufMut, value: bool) {
+    buf.put_u8(u8::from(value));
+}
+
+pub(crate) fn read_uuid(buf: &mut impl Buf) -> Result<Uuid> {
+    Ok(Uuid::from_u128(buf.try_get_u128()?))
+}
+
+pub(crate) fn write_uuid(buf: &mut impl BufMut, uuid: Uuid) {
+    buf.put_u128(uuid.as_u128());
+}
+
+/// Read a value that has a boolean in front, which tells whether it exists
+pub(crate) fn read_nullable<B: Buf, T>(
+    buf: &mut B,
+    read: impl FnOnce(&mut B) -> Result<T>,
+) -> Result<Option<T>> {
+    read_bool(buf)?.then(|| read(buf)).transpose()
+}
+
+pub(crate) fn write_nullable<B: BufMut, T>(
+    buf: &mut B,
+    value: Option<T>,
+    write: impl FnOnce(&mut B, T),
+) {
+    write_bool(buf, value.is_some());
+    if let Some(value) = value {
+        write(buf, value);
+    }
+}
+
+/// Read a list with its length in front
+pub(crate) fn read_list<B: Buf, T>(
+    buf: &mut B,
+    read: impl FnMut(&mut B) -> Result<T>,
+) -> Result<Vec<T>> {
+    read_list_max(buf, usize::MAX, read)
+}
+
+/// Read a list that Java limits to `max` elements
+pub(crate) fn read_list_max<B: Buf, T>(
+    buf: &mut B,
+    max: usize,
+    mut read: impl FnMut(&mut B) -> Result<T>,
+) -> Result<Vec<T>> {
+    let length = read_length(buf)?;
+    if length > max {
+        return Err(decoding(format!("List of {length}, but the limit is {max}")));
+    }
+    // Every element has at least one byte, so a wrong length can't reserve much memory
+    let mut list = Vec::with_capacity(length.min(buf.remaining()));
+    for _ in 0..length {
+        list.push(read(buf)?);
+    }
+    Ok(list)
+}
+
+pub(crate) fn write_list<B: BufMut, T>(buf: &mut B, list: &[T], mut write: impl FnMut(&mut B, &T)) {
+    write_varint(buf, list.len() as i32);
+    for value in list {
+        write(buf, value);
+    }
+}
+
+/// Read everything that is left of the packet
+pub(crate) fn rest(buf: &mut impl Buf) -> Vec<u8> {
+    buf.copy_to_bytes(buf.remaining()).to_vec()
+}
+
+/// The value at the position `id`, like `VALUES[id]` of an enum in Java
+pub(crate) fn by_ordinal<T: Copy>(id: i32, values: &[T]) -> Option<T> {
+    values.get(usize::try_from(id).ok()?).copied()
+}
+
+/// Read a VarInt that is the id of a value
+pub(crate) fn read_enum<T>(
+    buf: &mut impl Buf,
+    name: &str,
+    from_id: impl FnOnce(i32) -> Option<T>,
+) -> Result<T> {
+    let id = read_varint(buf)?;
+    known(id, name, from_id)
+}
+
+/// The value of an id that was read, which fails if there is none
+pub(crate) fn known<I: Copy + std::fmt::Display, T>(
+    id: I,
+    name: &str,
+    from_id: impl FnOnce(I) -> Option<T>,
+) -> Result<T> {
+    from_id(id).ok_or_else(|| decoding(format!("Unknown {name} {id}")))
 }
 
 /// Write a string to a buffer

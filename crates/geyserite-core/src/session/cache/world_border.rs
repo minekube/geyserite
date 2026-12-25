@@ -745,7 +745,8 @@ impl WorldBorder {
         let mut metadata = entity.base().build_entity_data();
         metadata.entries.insert(
             entity_data_id::HITBOX,
-            EntityDataValue::Nbt(bedrock_protocol_rs::types::nbt::empty_compound()),
+            // An empty compound without a name, in the format for the network
+            EntityDataValue::Nbt(vec![10, 0, 0]),
         );
 
         let packet = AddEntityPacket {
@@ -813,6 +814,24 @@ mod collision_tests {
     //! integration/e2e coverage (`e2e/auto-client/converge.sh`).
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_wall_the_player_can_touch_is_spawned() {
+        use bedrock_protocol_rs::packet::VersionedPacket;
+        use bedrock_protocol_rs::types::VarIntRead;
+
+        let session = GeyserSession::for_test().await;
+        let border = centered_border(24.0);
+        border.spawn_or_move_border_collision(&session, Vec3f::new(10.0, 64.0, 0.0));
+
+        let mut packet = session.sent_packets.lock().remove(0);
+        assert_eq!(packet.read_unsigned_var_int().unwrap(), 13);
+        let version = crate::network::DEFAULT_BEDROCK_PROTOCOL;
+        let packet = AddEntityPacket::deserialize(&mut packet, version).unwrap();
+        assert!(packet.metadata.has_flag(bedrock_protocol_rs::types::EntityFlag::Collidable));
+        let hitbox = packet.metadata.get(entity_data_id::HITBOX);
+        assert_eq!(hitbox, Some(&EntityDataValue::Nbt(vec![10, 0, 0])));
+    }
 
     /// A 200x200 border centered at the origin: min/max = -100/100 on both axes.
     fn centered_border(size: f64) -> WorldBorder {

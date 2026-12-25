@@ -181,7 +181,7 @@ impl EntityType {
     /// Get entity type from protocol ID
     pub fn from_id(id: u32) -> Option<Self> {
         // Check if within valid range
-        if id > 157 {
+        if id > Self::FishingBobber as u32 {
             return None;
         }
         // SAFETY: We've verified the id is within the valid enum range
