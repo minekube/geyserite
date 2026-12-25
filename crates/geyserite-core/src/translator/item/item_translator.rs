@@ -23,15 +23,15 @@ use crate::registry::populator::data_component_registry_populator::default_compo
 use crate::registry::ItemMapping;
 use crate::session::GeyserSession;
 use crate::text::MinecraftLocale;
-use crate::translator::item::item_details;
+use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::potion_text::{effect_info, potion_name};
-use crate::translator::text::convert_message;
-use crate::translator::item::custom_item_translator::GeyserItemPredicateContext;
+use crate::translator::text::{convert_message, parse_component};
+use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
+use crate::registry::populator::custom_item_context::CustomItemContext;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
-use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
-use geyserite_api::Identifier;
+use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, HolderSet,
 };
@@ -82,7 +82,7 @@ impl ItemTranslator {
         // default max damage, trim material, and item flags are real item state too.
         let gathered =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        let custom = custom_definition(session, mapping, &gathered, item.amount());
+        let custom = CustomItemTranslator::get_custom_item(session, item, &gathered, mapping);
         let tooltip = tooltip_options::from_components(&gathered);
         if let Some(identifier) =
             item_details::bedrock_identifier(&mapping.java_identifier, &gathered)
@@ -117,9 +117,9 @@ impl ItemTranslator {
             result.block_runtime_id = *block_runtime_id;
         }
 
-        if let Some((runtime_id, identifier)) = custom {
-            result.runtime_id = runtime_id;
-            result.identifier = identifier;
+        if let Some(custom) = custom {
+            result.runtime_id = custom.runtime_id;
+            result.identifier = custom.definition.bedrock_identifier().to_string();
             result.block_runtime_id = 0;
             result.has_blocking_ticks = false;
             if is_potion(&mapping.java_identifier) {
@@ -139,7 +139,7 @@ impl ItemTranslator {
         let components =
             item.gather_components(&mapping.java_identifier, &session.component_cache().read());
         components.contains(DataComponentType::Tool)
-            && custom_definition(session, mapping, &components, item.amount()).is_some()
+            && CustomItemTranslator::get_custom_item(session, item, &components, mapping).is_some()
     }
 
     /// The Java item that belongs to an item of the creative menu
@@ -321,27 +321,6 @@ fn custom_block_item<'a>(
         None => return None,
     };
     items.get(block)
-}
-
-/// The runtime id and the identifier of the custom item that takes the place of this one
-///
-/// Ported from: `CustomItemTranslator.getCustomItem`
-fn custom_definition(
-    session: &GeyserSession,
-    mapping: &ItemMapping,
-    components: &DataComponents,
-    amount: i32,
-) -> Option<(i32, String)> {
-    let registry = crate::geyser::Geyser::try_instance()?.custom_item_registry();
-    let java_identifier = Identifier::parse(&mapping.java_identifier).ok()?;
-    let model = Identifier::parse(components.get_string(DataComponentType::ItemModel)?).ok()?;
-    let dimension = session.dimension().unwrap_or_else(|| "minecraft:overworld".to_string());
-    let dimension = Identifier::parse(&dimension).ok()?;
-    let context = GeyserItemPredicateContext::new(session, components, amount, dimension);
-    let definition =
-        registry.select_definition_for_model(&java_identifier, Some(&model), &context)?;
-    let runtime_id = registry.runtime_id_for(session.protocol_version(), &definition)?;
-    Some((runtime_id, definition.bedrock_identifier().to_string()))
 }
 
 /// Translate Java item components to Bedrock NBT format
@@ -876,7 +855,9 @@ fn attribute_lore(
     for entry in &modifiers.modifiers {
         let text = match &entry.display {
             AttributeModifierDisplay::Hidden => None,
-            AttributeModifierDisplay::Override(component) => Some(convert_message(component, locale)),
+            AttributeModifierDisplay::Override(component) => {
+                Some(convert_message(&override_line(component).to_string(), locale))
+            }
             AttributeModifierDisplay::Default => attribute_modifier_text(session, entry, locale),
         };
         if let Some(text) = text { by_slot.entry(slot_order(entry.slot)).or_default().push(text); }
@@ -888,6 +869,28 @@ fn attribute_lore(
         result.extend(entries.iter().cloned());
     }
     result
+}
+
+/// A line that replaces the one of an attribute, which is white unless the component says otherwise
+fn override_line(component: &str) -> serde_json::Value {
+    let as_object = |component| match component {
+        serde_json::Value::Object(component) => component,
+        // A text without any style
+        text => serde_json::Map::from_iter([("text".to_string(), text)]),
+    };
+    let mut line = match parse_component(component) {
+        // The style of the first component is the one of all others
+        serde_json::Value::Array(mut components) if !components.is_empty() => {
+            let mut first = as_object(components.remove(0));
+            let extra = first.entry("extra").or_insert_with(|| serde_json::json!([]));
+            extra.as_array_mut().into_iter().for_each(|extra| extra.append(&mut components));
+            first
+        }
+        component => as_object(component),
+    };
+    line.entry("color").or_insert_with(|| "white".into());
+    line.entry("italic").or_insert_with(|| false.into());
+    line.into()
 }
 
 fn slot_order(slot: geyserite_protocol_java::data::EquipmentSlotGroup) -> usize {
@@ -964,6 +967,8 @@ pub struct ItemMappings {
     /// Bedrock identifier -> runtime ID, of every item the version has
     bedrock_definitions: HashMap<String, i32>,
     custom_block_items: CustomBlockItems,
+    /// By the ids of the Java items they are shown for
+    custom_items: HashMap<i32, CustomItems>,
 }
 
 impl ItemMappings {
@@ -984,6 +989,7 @@ impl ItemMappings {
             creative_items: Vec::new(),
             bedrock_definitions: HashMap::new(),
             custom_block_items: CustomBlockItems::default(),
+            custom_items: HashMap::new(),
         }
     }
 
@@ -1002,6 +1008,31 @@ impl ItemMappings {
 
     pub fn set_custom_block_items(&mut self, items: CustomBlockItems) {
         self.custom_block_items = items;
+    }
+
+    pub fn custom_items(&self, java_id: i32) -> Option<&CustomItems> {
+        self.custom_items.get(&java_id)
+    }
+
+    pub fn set_custom_items(&mut self, items: HashMap<i32, CustomItems>) {
+        self.custom_items = items;
+    }
+
+    /// What the client has to know about the custom items. This isn't kept, as it is only sent
+    /// while joining and needs a lot more memory than the items themselves.
+    pub fn custom_item_definitions(
+        &self,
+        protocol: i32,
+    ) -> impl Iterator<Item = ItemDefinition> + '_ {
+        let items = self.custom_items.iter().filter_map(|(java_id, items)| {
+            let mapping = self.get_mapping(*java_id)?;
+            Some(items.iter().map(move |item| (mapping, item)))
+        });
+        items.flatten().filter_map(move |(mapping, item)| {
+            let definition = item.definition.clone();
+            let context = CustomItemContext::new(definition, mapping, item.runtime_id, protocol);
+            context.ok().map(|context| context.item_definition())
+        })
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.
@@ -1141,6 +1172,18 @@ impl Default for ItemMappings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_that_replace_an_attribute_are_white() {
+        let line = |component: &str| convert_message(&override_line(component).to_string(), "en_us");
+        assert_eq!(line(r#""Very sharp""#), line(r#"{"text":"Very sharp","color":"white"}"#));
+        assert_eq!(line("Very sharp"), "§r§fVery sharp");
+        assert_eq!(line(r#"{"text":"a","color":"red"}"#), "§r§ca");
+        assert_eq!(line(r#"["a",{"text":"b","color":"red"}]"#), "§r§fa§r§cb");
+        let own_style = override_line(r#"{"text":"a","italic":true}"#);
+        assert_eq!((&own_style["italic"], &own_style["color"]), (&true.into(), &"white".into()));
+        assert_eq!(override_line("a")["italic"], false);
+    }
 
     #[test]
     fn test_air_item() {

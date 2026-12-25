@@ -119,7 +119,7 @@ impl Registries {
     }
 
     fn load_all() {
-        tracing::info!("Loading registries...");
+        tracing::debug!("Loading registries...");
 
         // Load block registries using the populator (loads actual NBT data)
         BlockRegistryPopulator::load_all();
@@ -140,7 +140,7 @@ impl Registries {
         DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
-        tracing::info!("Registries loaded successfully");
+        tracing::debug!("Registries loaded successfully");
     }
 
     /// Reads the waypoint styles, which a reload does again.

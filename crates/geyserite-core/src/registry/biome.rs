@@ -292,7 +292,7 @@ impl BiomeDefinitions {
             write_string(&mut buf, s);
         }
 
-        tracing::info!(
+        tracing::debug!(
             "Serialized {} biome definitions ({} bytes, {} strings)",
             biomes.len(),
             buf.len(),

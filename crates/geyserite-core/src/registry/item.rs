@@ -58,7 +58,7 @@ impl ItemRegistries {
             Self::items().register(protocol_version, Arc::new(mappings));
         }
         if let Some(mappings) = Self::get_default_mappings() {
-            tracing::info!("Loaded {} items", mappings.len());
+            tracing::debug!("Loaded {} items", mappings.len());
         }
     }
 }

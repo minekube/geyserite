@@ -25,7 +25,7 @@ pub struct BedrockBlockState {
 
 /// Item mapping between Java and Bedrock
 ///
-/// Based on Java's ItemMapping
+/// Ported from: org/geysermc/geyser/registry/type/ItemMapping.java
 #[derive(Debug, Clone)]
 pub struct ItemMapping {
     /// Java item ID

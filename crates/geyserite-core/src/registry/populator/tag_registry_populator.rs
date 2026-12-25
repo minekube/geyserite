@@ -102,7 +102,7 @@ impl TagRegistryPopulator {
                 java_items_to_bedrock_tag.insert(java_ids, tag_name);
             }
 
-            tracing::info!(
+            tracing::debug!(
                 "Loaded {} Bedrock item tags for protocol version {protocol_version}",
                 java_items_to_bedrock_tag.len()
             );

@@ -77,5 +77,5 @@ pub use item::custom::v2::{
     install_custom_item_definition_provider, non_vanilla_custom_item_definition_builder,
     CustomItemBedrockOptions, CustomItemBedrockOptionsBuilder, CustomItemDefinition,
     CustomItemDefinitionBuilder, CustomItemDefinitionError, CustomItemDefinitionProvider,
-    NonVanillaCustomItemDefinition, NonVanillaCustomItemDefinitionBuilder,
+    NonVanillaCustomItemDefinition, NonVanillaCustomItemDefinitionBuilder, OldCustomItem,
 };

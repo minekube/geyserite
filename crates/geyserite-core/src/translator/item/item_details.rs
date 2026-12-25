@@ -33,6 +33,7 @@ use geyserite_protocol_java::data::{
 use nbtx::Value;
 
 use super::item_translator::{custom_name, is_potion, ItemTranslator};
+use super::CustomItemTranslator;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{BannerPattern, GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::tooltip_options::TooltipOptions;
@@ -315,22 +316,34 @@ fn shulker_box_item(
     let components =
         item.gather_components(&mapping.java_identifier, &session.component_cache().read());
 
-    // Manual checks for potions/tipped arrows
-    let identifier = mapping.java_identifier.as_str();
-    let has_potion = is_potion(identifier) || identifier.ends_with("arrow");
-    let potion = components
-        .get_potion_contents()
-        .filter(|_| has_potion)
-        .and_then(|contents| Potion::from_java_id(contents.potion_id()));
-    let data = potion.map_or(mapping.bedrock_data as i16, Potion::bedrock_id);
+    // Without a change of the server it can't be a custom item, and the client knows the name
+    let is_changed = !template.data_components.is_empty();
+    let custom = is_changed
+        .then(|| CustomItemTranslator::get_custom_item(session, &item, &components, mapping))
+        .flatten();
 
     // Final item tag to add to the list
-    let mut nbt = item_nbt(&mapping.bedrock_identifier, template.count, data);
+    let mut nbt = if let Some(custom) = custom {
+        item_nbt(&custom.definition.bedrock_identifier().to_string(), template.count, 0)
+    } else {
+        // Manual checks for potions/tipped arrows
+        let identifier = mapping.java_identifier.as_str();
+        let has_potion = is_potion(identifier) || identifier.ends_with("arrow");
+        let potion = components
+            .get_potion_contents()
+            .filter(|_| has_potion)
+            .and_then(|contents| Potion::from_java_id(contents.potion_id()));
+        let data = potion.map_or(mapping.bedrock_data as i16, Potion::bedrock_id);
+        item_nbt(&mapping.bedrock_identifier, template.count, data)
+    };
     nbt.insert("Slot".into(), Value::Byte(slot as i8));
     nbt.insert("WasPickedUp".into(), Value::Byte(0)); // ??? TODO might not be needed
 
     // Only the display name is what we have interest in, so just translate that if relevant
-    if let Some(mut name) = custom_name(Some(&components), mapping, '7', true, locale) {
+    let name = is_changed
+        .then(|| custom_name(Some(&components), mapping, '7', true, locale))
+        .flatten();
+    if let Some(mut name) = name {
         // Fix count display (e.g., x16) with incorrect color due to some items with colored names
         if name.contains('§') {
             name.push_str("§r§7");

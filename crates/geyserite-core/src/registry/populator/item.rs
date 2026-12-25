@@ -299,7 +299,7 @@ impl ItemMappingsBuilder {
             ));
         }
 
-        tracing::info!(
+        tracing::debug!(
             "Loaded {} creative items in {} groups",
             items.len(),
             groups.len()

@@ -76,7 +76,7 @@ impl BlockRegistryPopulator {
                 Some((java_id, BlockCollision::for_state(state, boxes, is_solid)?))
             })
             .collect();
-        tracing::info!("Loaded {} Java block collision mappings", collisions.len());
+        tracing::debug!("Loaded {} Java block collision mappings", collisions.len());
         BlockRegistries::collisions().set_data(collisions);
     }
 

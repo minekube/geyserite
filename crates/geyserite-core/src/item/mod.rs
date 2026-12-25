@@ -8,8 +8,8 @@
 //!
 //! Contains item type definitions and translation utilities.
 
+pub mod component_converters;
 pub mod components;
-pub mod custom;
 pub mod custom_mapping_data;
 pub mod custom_v2;
 pub mod custom_v2_predicates;
@@ -28,11 +28,7 @@ pub mod tooltip_options;
 pub mod r#type;
 pub mod types;
 
-pub use custom::{
-    CustomItemData, CustomItemDataBuilder, CustomItemOptions, CustomItemOptionsBuilder,
-    CustomRenderOffsets, HandOffsets, RenderOffset,
-};
-pub use custom_mapping_data::GeyserCustomMappingData;
+pub use custom_mapping_data::{CustomItems, GeyserCustomMappingData};
 pub use custom_v2::{GeyserCustomItemDefinition, GeyserCustomItemDefinitionProvider};
 pub use custom_v2_predicates::*;
 pub use enchantment::Enchantment;

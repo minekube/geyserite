@@ -295,6 +295,8 @@ fn takes_overrides_from_the_environment() {
             ("GEYSER_DEBUG_MODE", "true"),
             ("GEYSER_MOTD_PRIMARY_MOTD", "a lovely motd"),
             ("GEYSER_BEDROCK_SIGNALING_ADVERTISE_ADDRESSES", "play.example.com, 198.51.100.1, [2001:db8::1]:19133,,"),
+            ("GEYSER_BEDROCK_SIGNALING_STUN_DISCOVERY", "false"),
+            ("GEYSER_ADVANCED_BEDROCK_PREFER_SIGNALING_PROXY_ADDRESS", "true"),
             ("GEYSER_SAVED_USER_LOGINS", ""),
         ]))
         .load()
@@ -306,10 +308,35 @@ fn takes_overrides_from_the_environment() {
         config.bedrock.signaling.advertise_addresses,
         ["play.example.com", "198.51.100.1", "[2001:db8::1]:19133"]
     );
+    assert!(!config.bedrock.signaling.stun_discovery);
+    assert!(config.advanced.bedrock.prefer_signaling_proxy_address);
     assert!(config.saved_user_logins.is_empty());
 
     let reloaded = load(files.new_file());
     assert_eq!((reloaded.bedrock.port, reloaded.debug_mode), (19132, false), "nothing is written to the file");
+}
+
+/// Hosts are told the names of these.
+#[test]
+fn every_option_has_its_own_variable() {
+    fn collect(node: &serde_yaml::Value, name: String, names: &mut Vec<String>) {
+        match node {
+            serde_yaml::Value::Mapping(section) if !section.is_empty() => {
+                for (option, value) in section {
+                    collect(value, format!("{name}_{}", option.as_str().unwrap().replace('-', "_").to_uppercase()), names);
+                }
+            }
+            _ => names.push(name),
+        }
+    }
+    let mut root = serde_yaml::to_value(GeyserConfig::default()).unwrap();
+    let mut names = Vec::new();
+    collect(&root, "GEYSER".to_owned(), &mut names);
+    let unique: std::collections::BTreeSet<_> = names.iter().collect();
+    assert_eq!(unique.len(), names.len());
+    assert!(names.iter().all(|name| name.len() <= 64), "{names:?}");
+    // Each is taken, except the version, which only migrations read
+    assert_eq!(environment::apply(&mut root, names.into_iter().map(|name| (name, "1".to_owned()))), [""; 0]);
 }
 
 #[test]
@@ -324,6 +351,7 @@ fn names_variables_that_are_no_option() {
             ("GEYSER_CONFIG_VERSION", "1"),
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
+            ("GEYSER_RAKNET_PORT", "19140"),
             ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
             ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
         ])

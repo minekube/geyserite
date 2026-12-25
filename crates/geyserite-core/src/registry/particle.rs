@@ -35,7 +35,7 @@ static PARTICLES: LazyLock<HashMap<ParticleType, ParticleMapping>> = LazyLock::n
 
 /// Like Java, we don't start if we don't understand the mappings
 pub fn load_particles() {
-    tracing::info!("Loaded {} particle mappings", PARTICLES.len());
+    tracing::debug!("Loaded {} particle mappings", PARTICLES.len());
 }
 
 /// `None` if Bedrock has nothing like this particle
