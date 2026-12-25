@@ -135,14 +135,29 @@ async fn run(options: Options) {
 
     let mut listener = listen().await;
     let peers = Peers::start(listener.address().port());
-    // What is only created once doesn't count for the players
+    // Also creates what stays from the first player on
     let first = Player::connect(&mut listener, &peers, options.sessions, MEASUREMENTS, &options).await;
     costs(&first, &options).await;
     input_cost(&first).await;
-    first.session.chunk_cache().write().clear();
+    first.leave().await;
     settle().await;
-    let idle = heap::usage();
-    println!("with the player of the measurements: {idle}");
+    let nobody = heap::usage();
+    println!("once a player was there: {nobody}");
+
+    // The second player of a server needs less than the first one
+    let one = Player::connect(&mut listener, &peers, options.sessions + 1, MEASUREMENTS, &options).await;
+    settle().await;
+    let with_one = heap::usage();
+    let two = Player::connect(&mut listener, &peers, options.sessions + 3, MEASUREMENTS, &options).await;
+    settle().await;
+    let with_two = heap::usage();
+    let shared = (with_one.live * 2).saturating_sub(nobody.live + with_two.live);
+    println!("shared by all of a server      {:>10} KiB heap, only once", shared / 1024);
+    one.leave().await;
+    two.leave().await;
+    settle().await;
+    let mut idle = heap::usage();
+    idle.live += shared;
     heap::OWNERS.store(options.owners, Ordering::Relaxed);
 
     let start = heap::usage();
@@ -198,6 +213,14 @@ async fn run(options: Options) {
     log::assert_no_problems();
     println!("the chunks of each session      {:>10.0} KiB heap", end.per_session(&without, &options));
     println!("the rest of each session        {:>10.0} KiB heap", without.per_session(&idle, &options));
+
+    for player in players {
+        player.leave().await;
+    }
+    settle().await;
+    let left = heap::usage();
+    let kept = left.per_session(&nobody, &options);
+    println!("after everyone left: {left}, {kept:.1} KiB of each session");
 }
 
 /// The server has its own listener, but only sessions that logged in can be found there
@@ -257,6 +280,11 @@ impl Player {
         player.session.wait_for_event_loop().await;
         assert!(player.session.is_spawned(), "the player is not in the world");
         player
+    }
+
+    async fn leave(self) {
+        self.session.disconnect("The end");
+        self.session.wait_for_event_loop().await;
     }
 
     /// A packet of the Java server, which waits for its turn
