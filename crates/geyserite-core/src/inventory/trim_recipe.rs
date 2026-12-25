@@ -96,7 +96,7 @@ fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, Strin
             )?;
             match material {
                 DataComponentValue::ProvidesTrimMaterial(holder) => {
-                    Some((holder, mapping.bedrock_identifier.clone()))
+                    Some((*holder, mapping.bedrock_identifier.clone()))
                 }
                 _ => None,
             }

@@ -641,16 +641,14 @@ mod tests {
         assert!(gathered.get_provides_trim_material().is_none());
 
         let base_stack = GeyserItemStack::new(745, 1);
-        assert!(matches!(
+        assert_eq!(
             base_stack.get_component(
                 "minecraft:redstone",
                 &cache,
                 DataComponentType::ProvidesTrimMaterial,
             ),
-            Some(DataComponentValue::ProvidesTrimMaterial(
-                TrimMaterialHolder::RegistryId(1)
-            ))
-        ));
+            Some(DataComponentValue::ProvidesTrimMaterial(Box::new(TrimMaterialHolder::RegistryId(1)))),
+        );
         assert!(base_stack.has_gathered_component(
             "minecraft:redstone",
             &cache,

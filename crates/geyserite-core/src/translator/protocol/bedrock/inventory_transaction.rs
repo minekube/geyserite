@@ -1070,7 +1070,7 @@ mod tests {
             durability_damage: 0,
             description: r#""Horn""#.to_string(),
         };
-        let instrument = DataComponentValue::Instrument(InstrumentHolder::Custom(instrument));
+        let instrument = DataComponentValue::Instrument(Box::new(InstrumentHolder::Custom(instrument)));
         components.put(DataComponentType::Instrument, instrument);
         play_goat_horn(&session, &GeyserItemStack::with_data_components(1, 1, components));
 

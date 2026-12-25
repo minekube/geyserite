@@ -239,7 +239,7 @@ mod tests {
         let mut components = DataComponents::new();
         let data = CustomModelData { floats, ..Default::default() };
         components
-            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(data));
+            .put(DataComponentType::CustomModelData, DataComponentValue::CustomModelData(Box::new(data)));
         components
     }
 

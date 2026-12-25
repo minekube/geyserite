@@ -156,15 +156,12 @@ mod tests {
 
         let ender_pearl = default_components_for_item("minecraft:ender_pearl")
             .expect("there are ender_pearl defaults");
-        assert!(matches!(
-            ender_pearl.get(DataComponentType::UseCooldown),
-            Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(
-                geyserite_protocol_java::data::UseCooldown {
-                    seconds,
-                    cooldown_group: None,
-                }
-            )) if *seconds == 1.0
-        ));
+        let Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(cooldown)) =
+            ender_pearl.get(DataComponentType::UseCooldown)
+        else {
+            panic!("ender pearls have a cooldown")
+        };
+        assert_eq!((cooldown.seconds, &cooldown.cooldown_group), (1.0, &None));
 
         let carpet = default_components_for_item("minecraft:white_carpet")
             .expect("there are white_carpet defaults");

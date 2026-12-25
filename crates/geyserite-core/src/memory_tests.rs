@@ -69,14 +69,17 @@ fn assert_at_most(what: &str, bytes: usize, limit: usize) {
     assert!(bytes <= limit, "{what} takes {bytes} bytes, which is more than {limit}");
 }
 
-/// The packets to the client only stay in tests
+/// Only tests keep the packets to the client
 fn forget_sent(session: &GeyserSession) {
     *session.sent_packets.lock() = Vec::new();
 }
 
 async fn session() -> Arc<GeyserSession> {
     crate::registry::Registries::load();
-    GeyserSession::shared_for_test().await
+    let session = GeyserSession::shared_for_test().await;
+    // What waits for the network would count
+    session.upstream().read().close();
+    session
 }
 
 /// What one of many entities of a type takes, with all that the session keeps about it
@@ -98,9 +101,9 @@ fn bytes_of_entity(session: &GeyserSession, entity_type: EntityType, first_id: i
 #[tokio::test]
 async fn an_entity_is_small() {
     let session = session().await;
-    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 2_000);
-    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 2_000);
-    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 1_550);
+    assert_at_most("a zombie", bytes_of_entity(&session, EntityType::Zombie, 1_000), 1_750);
+    assert_at_most("a cow", bytes_of_entity(&session, EntityType::Cow, 10_000), 1_800);
+    assert_at_most("an armor stand", bytes_of_entity(&session, EntityType::ArmorStand, 20_000), 1_250);
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 1_750);
 }
 
@@ -131,7 +134,7 @@ fn plugin_item(number: usize, with_data: bool) -> ItemStackJava {
             ])),
             ("items:gems", Value::List(vec![Value::String("ruby".into()), Value::String("opal".into())])),
         ]);
-        components.put(DataComponentType::CustomData, DataComponentValue::Nbt(compound([("PublicBukkitValues", values)])));
+        components.put(DataComponentType::CustomData, DataComponentValue::Nbt(Box::new(compound([("PublicBukkitValues", values)]))));
     }
     ItemStackJava { item_id: 1, count: 1, data_components: components }
 }
@@ -162,9 +165,9 @@ async fn equipment_is_small() {
     equip(201, false);
     equip(202, true);
     let plain = kept(|| (1..=100).for_each(|id| equip(id, false)));
-    assert_at_most("five items without components on an entity", plain / 100, 1_600);
+    assert_at_most("five items without components on an entity", plain / 100, 650);
     let equal = kept(|| (101..=200).for_each(|id| equip(id, true)));
-    assert_at_most("five equal items with components on an entity", equal / 100, 28_000);
+    assert_at_most("five equal items with components on an entity", equal / 100, 18_500);
 }
 
 #[tokio::test]
@@ -192,11 +195,11 @@ async fn an_inventory_is_small() {
     fill(empty.clone());
     let bytes = kept(|| fill(full(false)));
     fill(empty.clone());
-    assert_at_most("41 items with a name and lore", bytes, 120_000);
+    assert_at_most("41 items with a name and lore", bytes, 52_000);
     let bytes = kept(|| fill(full(true)));
-    assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 230_000);
+    assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 148_000);
 
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));
-    assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 9_000);
+    assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 4_500);
 }

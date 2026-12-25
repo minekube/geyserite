@@ -438,7 +438,7 @@ mod tests {
             ..Default::default()
         };
         let mut components = DataComponents::new();
-        components.put(DataComponentType::Profile, DataComponentValue::Profile(profile));
+        components.put(DataComponentType::Profile, DataComponentValue::Profile(Box::new(profile)));
         components
     }
 

@@ -38,7 +38,7 @@ pub fn convert_component_patch(
             has_consume_particles: true,
             on_consume_effects: Vec::new(),
         };
-        patch.put(DataComponentType::Consumable, DataComponentValue::Consumable(value));
+        patch.put(DataComponentType::Consumable, DataComponentValue::Consumable(Box::new(value)));
     }
     if let Some(equippable) = added.get(&java::equippable()) {
         patch.set_equippable(Equippable {
@@ -68,7 +68,7 @@ pub fn convert_component_patch(
             seconds: cooldown.seconds,
             cooldown_group: cooldown.cooldown_group.as_ref().map(Identifier::to_string),
         };
-        patch.put(DataComponentType::UseCooldown, DataComponentValue::UseCooldown(value));
+        patch.put(DataComponentType::UseCooldown, DataComponentValue::UseCooldown(Box::new(value)));
     }
     if let Some(tool) = added.get(&java::tool()) {
         let value = ToolData {
@@ -77,7 +77,7 @@ pub fn convert_component_patch(
             damage_per_block: 1,
             can_destroy_blocks_in_creative: tool.can_destroy_blocks_in_creative,
         };
-        patch.put(DataComponentType::Tool, DataComponentValue::Tool(value));
+        patch.put(DataComponentType::Tool, DataComponentValue::Tool(Box::new(value)));
     }
     if let Some(range) = added.get(&java::attack_range()) {
         let value = AttackRange {
@@ -108,12 +108,12 @@ pub fn convert_component_patch(
             sound: None,
             hit_sound: None,
         };
-        patch.put(DataComponentType::KineticWeapon, DataComponentValue::KineticWeapon(value));
+        patch.put(DataComponentType::KineticWeapon, DataComponentValue::KineticWeapon(Box::new(value)));
     }
     if added.get(&java::piercing_weapon()).is_some() {
         let value =
             PiercingWeapon { deals_knockback: false, dismounts: false, sound: None, hit_sound: None };
-        patch.put(DataComponentType::PiercingWeapon, DataComponentValue::PiercingWeapon(value));
+        patch.put(DataComponentType::PiercingWeapon, DataComponentValue::PiercingWeapon(Box::new(value)));
     }
     #[allow(deprecated)]
     let old_name = added.get(&java::swing_animation());
@@ -140,7 +140,7 @@ pub fn convert_component_patch(
             burn_time: Resolvable::Constant(0),
             speed_multiplier: Resolvable::Constant(0.0),
         };
-        patch.put(DataComponentType::CookingFuel, DataComponentValue::CookingFuel(value));
+        patch.put(DataComponentType::CookingFuel, DataComponentValue::CookingFuel(Box::new(value)));
     }
     if let Some(glint) = added.get(&java::enchantment_glint_override()) {
         let value = DataComponentValue::Bool(*glint);
