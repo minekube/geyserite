@@ -8049,15 +8049,15 @@ impl MinecraftPacket for ClientboundMountScreenOpenPacket {
     }
 }
 
-/// Item cost for villager trades
-///
-/// Simplified version - components are skipped during parsing
+/// What a villager wants for a trade
 #[derive(Debug, Clone, Default)]
 pub struct TradeItemCost {
     /// Item registry ID
     pub item_id: i32,
     /// Item count
     pub count: i32,
+    /// The components an item must have to be accepted
+    pub components: crate::data::DataComponents,
 }
 
 /// A single villager trade offer
@@ -8111,15 +8111,11 @@ fn component_error(error: crate::data::ComponentReadError) -> crate::error::Java
     crate::error::JavaProtocolError::Decoding(format!("Failed to read item components: {error}"))
 }
 
-/// Read an item cost (item_id, count, skip components)
-///
-/// ItemCost contains an "exact component matcher" which is a map of components
-/// that must match for the trade to accept the item.
 fn read_item_cost(buf: &mut Bytes) -> Result<TradeItemCost> {
     let item_id = read_varint(buf)?;
     let count = read_varint(buf)?;
-    crate::data::read_exact_component_matcher(buf).map_err(component_error)?;
-    Ok(TradeItemCost { item_id, count })
+    let components = crate::data::read_exact_component_matcher(buf).map_err(component_error)?;
+    Ok(TradeItemCost { item_id, count, components })
 }
 
 /// Read optional item cost
@@ -8203,6 +8199,43 @@ impl MinecraftPacket for ClientboundMerchantOffersPacket {
             show_progress,
             can_restock,
         })
+    }
+}
+
+#[cfg(test)]
+mod merchant_offers_tests {
+    use super::*;
+    use crate::data::{DataComponentType, DataComponentValue};
+    use bytes::BufMut;
+
+    #[test]
+    fn a_cost_keeps_the_components_an_item_must_have() {
+        let mut buf = BytesMut::new();
+        // Container 3 with one trade: 5 of item 7 that stack to 16, for 1 of item 8
+        buf.put_slice(&[3, 1, 7, 5, 1, 1, 16, 1, 8, 0, 0]);
+        // And 2 of item 9 without components
+        buf.put_slice(&[1, 9, 2, 0]);
+        buf.put_u8(0);
+        for number in [1, 12, 2, 0] {
+            buf.put_i32(number);
+        }
+        buf.put_f32(0.05);
+        buf.put_i32(0);
+        buf.put_slice(&[1, 0, 1, 1]);
+
+        let mut buf = buf.freeze();
+        let packet = ClientboundMerchantOffersPacket::deserialize(&mut buf).unwrap();
+        assert!(buf.is_empty());
+        let offer = &packet.offers[0];
+        assert_eq!((offer.cost_a.item_id, offer.cost_a.count), (7, 5));
+        assert_eq!(
+            offer.cost_a.components.get(DataComponentType::MaxStackSize),
+            Some(&DataComponentValue::Int(16))
+        );
+        let cost_b = offer.cost_b.as_ref().unwrap();
+        assert_eq!((cost_b.item_id, cost_b.count), (9, 2));
+        assert!(cost_b.components.is_empty());
+        assert_eq!((offer.max_uses, packet.villager_level), (12, 1));
     }
 }
 

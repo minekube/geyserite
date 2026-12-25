@@ -8,7 +8,8 @@ use std::collections::HashMap;
 use bedrock_protocol_rs::packet::{SetEntityDataPacket, TradeContainerType, UpdateTradePacket};
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue};
 pub use geyserite_protocol_java::packets::ClientboundMerchantOffersPacket;
-use geyserite_protocol_java::packets::ItemStackJava;
+use geyserite_protocol_java::packets::clientbound::TradeItemCost;
+use geyserite_protocol_java::packets::{ItemStackJava, VillagerTradeOffer};
 use nbtx::Value;
 
 use crate::inventory::{ContainerType, GeyserItemStack, InventoryHolder};
@@ -80,38 +81,7 @@ pub fn open_merchant(
         .offers
         .iter()
         .enumerate()
-        .map(|(index, trade)| {
-            let cost = |cost: &geyserite_protocol_java::packets::clientbound::TradeItemCost| {
-                GeyserItemStack::from_item_stack(cost.item_id, cost.count)
-            };
-            let cost_a = cost(&trade.cost_a);
-            let cost_b = trade.cost_b.as_ref().map_or(GeyserItemStack::EMPTY, cost);
-            let price_a = adjusted_price(
-                trade.cost_a.count,
-                trade.special_price_diff,
-                trade.demand,
-                trade.price_multiplier,
-                session.max_stack_size(&cost_a),
-            );
-            compound([
-                ("netId", Value::Int(index as i32 + 1)),
-                ("maxUses", Value::Int(if trade.out_of_stock { 0 } else { trade.max_uses })),
-                ("traderExp", Value::Int(trade.xp)),
-                ("priceMultiplierA", Value::Float(trade.price_multiplier)),
-                ("priceMultiplierB", Value::Float(0.0)),
-                ("sell", result_tag(session, &trade.result)),
-                // The buy count before demand and special price adjustments
-                ("buyCountA", Value::Int(cost_a.amount().max(0))),
-                ("buyCountB", Value::Int(cost_b.amount().max(0))),
-                ("demand", Value::Int(trade.demand)),
-                // -1 crashes the client
-                ("tier", Value::Int((packet.villager_level - 1).max(0))),
-                ("buyA", item_tag(session, &cost_a, price_a)),
-                ("buyB", item_tag(session, &cost_b, cost_b.amount())),
-                ("uses", Value::Int(trade.uses)),
-                ("rewardExp", Value::Byte(1)),
-            ])
-        })
+        .map(|(index, trade)| trade_tag(session, index, trade, packet.villager_level))
         .collect();
 
     // Hidden trade to fix visual experience bug
@@ -156,6 +126,44 @@ pub fn open_merchant(
     let mut inventory = holder.inventory_mut();
     inventory.merchant.trade_experience = packet.villager_xp;
     inventory.merchant.trades = packet.offers;
+}
+
+fn trade_tag(
+    session: &GeyserSession,
+    index: usize,
+    trade: &VillagerTradeOffer,
+    villager_level: i32,
+) -> Value {
+    let cost = |cost: &TradeItemCost| {
+        GeyserItemStack::with_data_components(cost.item_id, cost.count, cost.components.clone())
+    };
+    let cost_a = cost(&trade.cost_a);
+    let cost_b = trade.cost_b.as_ref().map_or(GeyserItemStack::EMPTY, cost);
+    let price_a = adjusted_price(
+        trade.cost_a.count,
+        trade.special_price_diff,
+        trade.demand,
+        trade.price_multiplier,
+        session.max_stack_size(&GeyserItemStack::new(trade.cost_a.item_id, 1)),
+    );
+    compound([
+        ("netId", Value::Int(index as i32 + 1)),
+        ("maxUses", Value::Int(if trade.out_of_stock { 0 } else { trade.max_uses })),
+        ("traderExp", Value::Int(trade.xp)),
+        ("priceMultiplierA", Value::Float(trade.price_multiplier)),
+        ("priceMultiplierB", Value::Float(0.0)),
+        ("sell", result_tag(session, &trade.result)),
+        // The buy count before demand and special price adjustments
+        ("buyCountA", Value::Int(cost_a.amount().max(0))),
+        ("buyCountB", Value::Int(cost_b.amount().max(0))),
+        ("demand", Value::Int(trade.demand)),
+        // -1 crashes the client
+        ("tier", Value::Int((villager_level - 1).max(0))),
+        ("buyA", item_tag(session, &cost_a, price_a)),
+        ("buyB", item_tag(session, &cost_b, cost_b.amount())),
+        ("uses", Value::Int(trade.uses)),
+        ("rewardExp", Value::Byte(1)),
+    ])
 }
 
 /// Bedrock expects all price adjustments to be applied to the item's count
@@ -205,7 +213,56 @@ impl Default for JavaMerchantOffersTranslator {
 
 #[cfg(test)]
 mod tests {
-    use super::adjusted_price;
+    use geyserite_protocol_java::data::DataComponents;
+
+    use super::*;
+    use crate::util::nbt_map::NbtMapExt;
+
+    #[tokio::test]
+    async fn the_components_a_villager_wants_are_shown() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let mut components = DataComponents::new();
+        components.set_custom_name("Tax".to_string());
+        // Only the item itself decides how much fits into the slot
+        components.put(
+            geyserite_protocol_java::data::DataComponentType::MaxStackSize,
+            geyserite_protocol_java::data::DataComponentValue::Int(99),
+        );
+        let trade = VillagerTradeOffer {
+            cost_a: TradeItemCost { item_id: id("minecraft:emerald"), count: 60, components },
+            result: ItemStackJava {
+                item_id: id("minecraft:bread"),
+                count: 6,
+                data_components: DataComponents::new(),
+            },
+            cost_b: Some(TradeItemCost {
+                item_id: id("minecraft:stick"),
+                count: 2,
+                components: DataComponents::new(),
+            }),
+            out_of_stock: false,
+            uses: 1,
+            max_uses: 12,
+            xp: 2,
+            special_price_diff: 10,
+            price_multiplier: 0.05,
+            demand: 0,
+        };
+
+        let Value::Compound(tag) = trade_tag(&session, 0, &trade, 1) else { panic!() };
+        let cost = tag.compound("buyA").unwrap();
+        assert_eq!(cost.string("Name"), "minecraft:emerald");
+        assert_eq!(cost.int("Count"), 64);
+        let display = cost.compound("tag").and_then(|tag| tag.compound("display")).unwrap();
+        assert!(display.string("Name").contains("Tax"));
+        assert_eq!(tag.int("buyCountA"), 60);
+
+        let cost = tag.compound("buyB").unwrap();
+        assert_eq!(cost.string("Name"), "minecraft:stick");
+        assert!(!cost.contains_key("tag"));
+    }
 
     #[test]
     fn prices_include_demand_and_special_offers() {
