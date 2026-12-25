@@ -15,9 +15,6 @@ use crate::text::GeyserLocale;
 use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection};
 
-/// Empty block storage array (no layers)
-pub static EMPTY_BLOCK_STORAGE: Lazy<Vec<BlockStorage>> = Lazy::new(Vec::new);
-
 /// Empty biome data (singleton palette with runtime ID 0)
 pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
     let storage = BlockStorage::with_version(0, BitArrayVersion::V0);

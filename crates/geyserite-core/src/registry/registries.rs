@@ -26,7 +26,7 @@ use crate::registry::mappings::MappingsType;
 /// Global flag to track if registries have been loaded
 static LOADED: Once = Once::new();
 
-/// Simple resource pack registry (stub)
+/// The resource packs that every player gets
 pub struct ResourcePackRegistry {
     packs: RwLock<HashMap<Uuid, ResourcePackHolder>>,
     loaded: AtomicBool,
