@@ -41,7 +41,7 @@ pub struct GeyserItemStack {
     /// of the item
     components: Option<DataComponents>,
     /// Bundle data (if this item is a bundle)
-    bundle_data: Option<BundleData>,
+    bundle_data: Option<Box<BundleData>>,
 }
 
 impl GeyserItemStack {
@@ -495,24 +495,24 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
-            bundle_data: self.bundle_data.as_ref().map(|d| d.deep_copy()),
+            bundle_data: self.bundle_data.as_ref().map(|d| Box::new(d.deep_copy())),
         }
     }
 
     /// Get bundle data if this is a bundle item
     pub fn bundle_data(&self) -> Option<&BundleData> {
-        self.bundle_data.as_ref()
+        self.bundle_data.as_deref()
     }
 
     /// Get mutable bundle data if this is a bundle item
     pub fn bundle_data_mut(&mut self) -> Option<&mut BundleData> {
-        self.bundle_data.as_mut()
+        self.bundle_data.as_deref_mut()
     }
 
     /// Set bundle data for this item
     pub fn set_bundle_data(&mut self, data: Option<BundleData>) {
         if !self.drops_change() {
-            self.bundle_data = data;
+            self.bundle_data = data.map(Box::new);
         }
     }
 
@@ -655,6 +655,10 @@ mod tests {
         // over the session's resolved default.
         assert_eq!(gathered.get_int(DataComponentType::MaxStackSize), Some(16));
         assert!(gathered.get_provides_trim_material().is_none());
+        let one = |component| stack.get_component("minecraft:redstone", &cache, component);
+        assert_eq!(one(DataComponentType::MaxStackSize), Some(DataComponentValue::Int(16)));
+        assert_eq!(one(DataComponentType::ProvidesTrimMaterial), None);
+        assert_eq!(one(DataComponentType::Rarity), gathered.get(DataComponentType::Rarity).cloned());
 
         let base_stack = GeyserItemStack::new(745, 1);
         assert_eq!(

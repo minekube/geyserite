@@ -165,9 +165,9 @@ async fn equipment_is_small() {
     equip(201, false);
     equip(202, true);
     let plain = kept(|| (1..=100).for_each(|id| equip(id, false)));
-    assert_at_most("five items without components on an entity", plain / 100, 650);
+    assert_at_most("five items without components on an entity", plain / 100, 300);
     let equal = kept(|| (101..=200).for_each(|id| equip(id, true)));
-    assert_at_most("five equal items with components on an entity", equal / 100, 650);
+    assert_at_most("five equal items with components on an entity", equal / 100, 300);
 }
 
 #[tokio::test]
@@ -201,5 +201,5 @@ async fn an_inventory_is_small() {
 
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));
-    assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 4_500);
+    assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 3_200);
 }
