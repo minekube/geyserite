@@ -28,7 +28,9 @@ fn first_score_packets_per_second_threshold() -> u32 {
     static THRESHOLD: OnceLock<u32> = OnceLock::new();
     *THRESHOLD.get_or_init(|| {
         let config = Geyser::try_instance().map_or_else(Default::default, Geyser::config);
-        config.advanced.scoreboard_packet_threshold.min(SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD)
+        // A negative number is reached by any number of packets, like 0
+        let threshold = u32::try_from(config.advanced.scoreboard_packet_threshold).unwrap_or(0);
+        threshold.min(SECOND_SCORE_PACKETS_PER_SECOND_THRESHOLD)
     })
 }
 

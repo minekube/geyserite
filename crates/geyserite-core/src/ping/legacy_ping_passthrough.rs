@@ -49,14 +49,20 @@ impl GeyserLegacyPingPassthrough {
         if !config.motd.passthrough_motd && !config.motd.passthrough_player_counts {
             return None;
         }
-        let interval = config.motd.ping_passthrough_interval.max(1);
+        // Ensure delay is not zero
+        let interval = match config.motd.ping_passthrough_interval {
+            0 => 1,
+            interval => interval,
+        };
         debug!("Scheduling ping passthrough at an interval of {interval} second(s).");
         let ping_info = Arc::new(RwLock::new(None));
         let latest = ping_info.clone();
         let task = tokio::spawn(async move {
             loop {
                 update(&latest, ping(&config).await);
-                tokio::time::sleep(Duration::from_secs(interval.into())).await;
+                // Java can't sleep for a negative time either, so the first answer stays
+                let Ok(interval) = interval.try_into() else { break };
+                tokio::time::sleep(Duration::from_secs(interval)).await;
             }
         });
         Some(Self { ping_info, task })
@@ -273,5 +279,13 @@ mod tests {
         assert!(GeyserLegacyPingPassthrough::init(Arc::new(config.clone())).is_none());
         config.motd.passthrough_motd = true;
         assert!(GeyserLegacyPingPassthrough::init(Arc::new(config)).is_some());
+    }
+
+    #[tokio::test]
+    async fn asks_only_once_with_a_negative_interval() {
+        let mut config = config(1);
+        config.motd.ping_passthrough_interval = -1;
+        let mut passthrough = GeyserLegacyPingPassthrough::init(Arc::new(config)).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), &mut passthrough.task).await.unwrap().unwrap();
     }
 }

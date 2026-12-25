@@ -397,6 +397,40 @@ fn a_variable_for_a_section_changes_nothing() {
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
 }
 
+/// What Configurate 4.2.0-GeyserMC does with these
+#[test]
+fn numbers_without_a_range_can_be_negative() {
+    let numbers = |config: GeyserConfig| {
+        let (motd, advanced) = (config.motd, config.advanced);
+        [
+            i64::from(motd.max_players),
+            motd.ping_passthrough_interval.into(),
+            advanced.cache_images.into(),
+            advanced.scoreboard_packet_threshold.into(),
+            advanced.bedrock.mtu.into(),
+            config.pending_authentication_timeout.into(),
+        ]
+    };
+    let (config, _) = migrate(&format!(
+        "motd: {{ max-players: -1, ping-passthrough-interval: '-2' }}\npending-authentication-timeout: -2147483648\n\
+         advanced: {{ cache-images: -3, scoreboard-packet-threshold: -4, bedrock: {{ mtu: -5 }} }}\n\
+         config-version: {CONFIG_VERSION}\n"
+    ));
+    assert_eq!(numbers(config), [-1, -2, -3, -4, -5, i64::from(i32::MIN)]);
+
+    let files = Files::new();
+    let config = ConfigLoader::new(files.new_file())
+        .environment(environment(&[("GEYSER_MOTD_MAX_PLAYERS", "-1"), ("GEYSER_ADVANCED_BEDROCK_MTU", "70000")]))
+        .arguments(environment(&[("advanced.cache-images", "-3")]))
+        .load()
+        .unwrap();
+    assert_eq!(numbers(config), [-1, 3, -3, 20, 70000, 120]);
+
+    for wrong in ["motd: { max-players: 2147483648 }", "bedrock: { port: -1 }", "bedrock: { webrtc-port: -1 }"] {
+        assert!(ConfigLoader::new(files.write("config.yml", wrong)).load().is_err(), "{wrong}");
+    }
+}
+
 #[test]
 fn takes_overrides_from_arguments() {
     let files = Files::new();
