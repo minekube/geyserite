@@ -52,7 +52,7 @@ pub fn block_state_id(identifier: &str) -> i32 {
 }
 
 pub fn block_at(session: &GeyserSession, (x, y, z): BlockPos) -> i32 {
-    session.chunk_cache().read().get_block_at(x, y, z)
+    session.get_block_at(x, y, z)
 }
 
 /// Shows a Java block state at the position, whether it is there or not

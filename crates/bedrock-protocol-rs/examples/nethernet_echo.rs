@@ -7,8 +7,9 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::nethernet::{
-    AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ServerStatus,
+    AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ResponseHeaders, ServerStatus, StunServers,
 };
+use bedrock_protocol_rs::network::IpRangeSet;
 use bytes::Bytes;
 
 #[tokio::main(flavor = "multi_thread")]
@@ -18,6 +19,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         signaling_address: address,
         webrtc_port: address.port(),
         advertised_addresses: std::env::args().skip(2).collect(),
+        stun_servers: StunServers::default(),
+        https: None,
+        response_headers: ResponseHeaders::default(),
+        forwarded_for_proxies: IpRangeSet::default(),
+        proxy_protocol_proxies: IpRangeSet::default(),
+        media_relays: IpRangeSet::default(),
+        prefer_proxied_address: false,
+        log_addresses: Box::new(|| true),
         identity: OperatorIdentity::generate("Geyser-Echo"),
         trust: Arc::new(AnyToken),
         status: Box::new(|_| ServerStatus {

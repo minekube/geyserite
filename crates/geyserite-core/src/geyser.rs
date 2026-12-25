@@ -276,6 +276,10 @@ impl Geyser {
             // The default locale in the config might have changed
             GeyserLocale::finalize_default_locale(&config.default_locale);
         }
+        if !cfg!(target_os = "linux") {
+            debug!("Epoll is not available; Erosion's Unix socket handling will not work.");
+        }
+
         self.code_of_conduct();
 
         // Before anybody can join

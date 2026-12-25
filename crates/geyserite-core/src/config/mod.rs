@@ -276,11 +276,11 @@ pub struct AdvancedBedrockConfig {
     pub compression_level: i8,
     /// HAProxy protocol speaking proxies in front of Geyser. Listing one turns the protocol on
     pub haproxy_protocol_whitelisted_ips: Vec<String>,
-    /// HTTP proxies in front of built-in signaling. Not supported yet
+    /// HTTP proxies in front of built-in signaling, whose X-Forwarded-For says who signals
     pub signaling_trusted_proxies: Vec<String>,
-    /// UDP relays in front of the NetherNet port. Not supported yet
+    /// UDP relays in front of the NetherNet port, which put a PROXY protocol header on every datagram
     pub webrtc_proxy_protocol_relays: Vec<String>,
-    /// Whether to believe the player address the signaling proxies send. Not supported yet
+    /// Whether to report the player address the signaling proxies send instead of where the traffic comes from
     pub prefer_signaling_proxy_address: bool,
     /// Whether Geyser is behind WaterdogPE, which tells the XUID and address of a player
     pub use_waterdogpe_forwarding: bool,

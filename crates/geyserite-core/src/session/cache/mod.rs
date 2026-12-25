@@ -56,7 +56,7 @@ pub use world_border::WorldBorder;
 pub use world_cache::{Difficulty, WorldCache};
 pub use skull_cache::SkullCache;
 pub use bundle_cache::{BundleCache, BundleData, BUNDLE_CONTAINER_ID};
-pub use piston_cache::{Direction as PistonDirection, PistonAction, PistonCache, PistonState};
+pub use piston_cache::{PistonAction, PistonCache, PistonState};
 pub use lodestone_cache::{LodestoneCache, LodestonePos};
 pub use form_cache::FormCache;
 pub use item_frame_cache::ItemFrameCache;

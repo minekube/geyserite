@@ -98,12 +98,14 @@ pub struct BuiltinSignalingConfig {
     pub https: SignalingHttpsConfig,
 }
 
-/// Settings for serving built-in signaling over HTTPS. Not supported yet.
+/// Settings for serving built-in signaling over HTTPS, which refuses plain HTTP then.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct SignalingHttpsConfig {
+    /// A PEM certificate chain, or a PKCS12 file if `private_key` is empty
     pub certificate: String,
     pub private_key: String,
+    /// Of the PKCS12 file or an encrypted private key, or `file:/path/to/password`
     pub password: String,
 }
 

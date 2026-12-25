@@ -43,6 +43,7 @@ use super::cache::{
 use crate::entity::spectate::SpectateMode;
 use crate::entity::{Entity, EntityFlag, SessionPlayerEntity, Vec3f};
 use crate::entity::vehicle::{VehicleController, VehicleKind, VehicleTrait};
+use crate::erosion::{self, Erosion};
 use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
@@ -697,6 +698,8 @@ pub struct GeyserSession {
     /// the negotiated Bedrock protocol.
     item_mappings: HashMap<i32, crate::translator::item::ItemMappings>,
 
+    erosion: Erosion,
+
     // ==================== Player State ====================
     pub(super) movement: MovementState,
     /// Whether the player is sneaking
@@ -914,6 +917,7 @@ impl GeyserSession {
                 }
                 mappings
             },
+            erosion: Erosion::default(),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -977,6 +981,18 @@ impl GeyserSession {
             .iter()
             .map(|packet| P::deserialize(&mut packet.slice(id.len()..), version).expect("it was just sent"))
             .collect()
+    }
+
+    /// Waits until a packet of this type is sent to the client. Returns the last one.
+    #[cfg(test)]
+    pub(crate) async fn wait_for_sent<P: bedrock_protocol_rs::packet::VersionedPacket>(&self) -> P {
+        for _ in 0..200 {
+            if let Some(packet) = self.take_sent::<P>().pop() {
+                return packet;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("nothing was sent");
     }
 
     /// Get the Geyser session ID
@@ -2516,7 +2532,12 @@ impl GeyserSession {
         self.send_java_packet(&packet);
     }
 
-    /// Get access to the chunk cache
+    pub fn erosion(&self) -> &Erosion {
+        &self.erosion
+    }
+
+    /// Get access to the chunk cache, which is empty with [`Erosion`]. To look up blocks use
+    /// [`Self::get_block_at`].
     pub fn chunk_cache(&self) -> &RwLock<ChunkCache> {
         &self.chunk_cache
     }
@@ -2982,6 +3003,20 @@ impl GeyserSession {
     /// Ported from: Java's GeyserSession.tick() method
     /// Called every Minecraft tick (default 20 TPS, 50ms per tick).
     pub fn tick(&self) {
+        // The time goes on even if a tick can't finish, as in Java
+        erosion::run(self, || self.tick_world());
+
+        // Increment tick counter
+        self.increment_ticks();
+
+        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
+        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
+        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
+        // (26.1) replacing the old unconditional `worldTicks++`.
+        self.world_cache().tick_clock(self);
+    }
+
+    fn tick_world(&self) {
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3039,15 +3074,6 @@ impl GeyserSession {
         // Advance the fake attack cooldown indicator. Matches Java's placement: unconditional
         // (not gated on `game_should_update`), right before the tick counter increments.
         crate::util::cooldown_utils::tick_cooldown(self);
-
-        // Increment tick counter
-        self.increment_ticks();
-
-        // Advance the day-time clock simulation (dayTimeTicks/partialTimeTick/clockRate) and
-        // resync the Bedrock client's displayed time when it isn't ticking its own clock.
-        // Ported from: the tail of `GeyserSession.tick()`, added in upstream commit ee8e3d5c0
-        // (26.1) replacing the old unconditional `worldTicks++`.
-        self.world_cache().tick_clock(self);
     }
 
     /// Update the ticking state (tick rate and frozen state)
@@ -4666,7 +4692,7 @@ impl GeyserSession {
 
             // Only run if session is still open
             if !session_arc.is_closed() {
-                task(session_arc);
+                erosion::run(&session_arc.clone(), || task(session_arc));
             }
         });
     }

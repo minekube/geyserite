@@ -187,22 +187,40 @@ pub fn can_piston_destroy_block(block_state: i32) -> bool {
 
 /// Whether a piston may move this Java block state.
 ///
-/// Ported from `BlockStateValues.canPistonMoveBlock`. The physical properties
-/// which Java gets from generated `Blocks` are read from the decoded per-state
-/// `PistonBehavior` registry.
+/// Ported from `BlockStateValues.canPistonMoveBlock`.
 pub fn can_piston_move_block(block_state: i32, is_pushing: bool) -> bool {
+    use crate::level::block::java_block::BlockClass;
+    use crate::level::block::types::BlockState;
     use crate::level::physics::PistonBehavior;
     use crate::registry::BlockRegistries;
+    use crate::util::block_utils::resolve_block;
+
     if block_state == 0 {
         return true;
     }
-    let Some(behavior) = BlockRegistries::piston_behavior().get(&block_state) else {
+    let state = BlockState::from_java_id(block_state);
+    let Some(block) = state.block() else { return false };
+    // Hardcoded as of 1.20.5
+    if matches!(
+        block.id(),
+        "obsidian" | "crying_obsidian" | "respawn_anchor" | "reinforced_deepslate"
+    ) {
         return false;
-    };
-    match behavior {
-        PistonBehavior::Block | PistonBehavior::Destroy => false,
-        PistonBehavior::PushOnly => is_pushing,
-        PistonBehavior::Normal => true,
+    }
+    // Pistons can only be moved if they aren't extended
+    if block.class() == BlockClass::PistonBlock {
+        return !state.is_true("extended");
+    }
+    // Bedrock, end portal frames, etc. can't be moved
+    if resolve_block(block_state).is_some_and(|block| block.destroy_time() == -1.0) {
+        return false;
+    }
+    match BlockRegistries::piston_behavior().get(&block_state) {
+        None | Some(PistonBehavior::Block | PistonBehavior::Destroy) => false,
+        // Glazed terracotta can only be pushed
+        Some(PistonBehavior::PushOnly) => is_pushing,
+        // Pistons can't move block entities
+        Some(PistonBehavior::Normal) => block.block_entity_type().is_none(),
     }
 }
 
@@ -341,17 +359,23 @@ mod tests {
     }
 
     #[test]
-    fn decoded_piston_behaviors_drive_java_block_state_values() {
-        use crate::level::physics::PistonBehavior;
-        use crate::registry::BlockRegistries;
-        BlockRegistries::piston_behavior().insert(91_000, PistonBehavior::Block);
-        BlockRegistries::piston_behavior().insert(91_001, PistonBehavior::Destroy);
-        BlockRegistries::piston_behavior().insert(91_002, PistonBehavior::PushOnly);
-        BlockRegistries::piston_behavior().insert(91_003, PistonBehavior::Normal);
-        assert!(!can_piston_move_block(91_000, true));
-        assert!(can_piston_destroy_block(91_001));
-        assert!(can_piston_move_block(91_002, true));
-        assert!(!can_piston_move_block(91_002, false));
-        assert!(can_piston_move_block(91_003, true));
+    fn pistons_do_not_move_every_block() {
+        crate::registry::Registries::load();
+        let state = |block: &str| crate::level::block::java_block::state(block, &[]).java_id();
+        let extended = |extended| {
+            crate::level::block::java_block::state("piston", &[("extended", extended)]).java_id()
+        };
+        for movable in [0, state("stone"), state("slime_block"), extended("false")] {
+            assert!(can_piston_move_block(movable, true) && can_piston_move_block(movable, false));
+        }
+        let immovable = ["obsidian", "respawn_anchor", "bedrock", "chest", "grindstone", "torch"];
+        for immovable in immovable.map(state).into_iter().chain([extended("true")]) {
+            assert!(!can_piston_move_block(immovable, true), "{immovable}");
+        }
+        let terracotta = state("red_glazed_terracotta");
+        assert!(can_piston_move_block(terracotta, true));
+        assert!(!can_piston_move_block(terracotta, false));
+        assert!(can_piston_destroy_block(state("torch")));
+        assert!(!can_piston_destroy_block(state("chest")));
     }
 }

@@ -114,9 +114,15 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
             "customEntities": geyser.entity_definitions().custom_definitions().len(),
         },
         "netherNetInfo": geyser.nethernet().map(|nethernet| {
-            let shown = |address: &SocketAddr| if full { address.to_string() } else { censor_endpoint(*address) };
-            let advertised: Vec<String> = nethernet.advertised.iter().map(shown).collect();
-            json!({ "builtin": { "advertised": advertised, "stunDiscovery": false, "discovered": [] } })
+            let shown = |addresses: &[SocketAddr]| -> Vec<String> {
+                let shown = |address: &SocketAddr| if full { address.to_string() } else { censor_endpoint(*address) };
+                addresses.iter().map(shown).collect()
+            };
+            json!({ "builtin": {
+                "advertised": shown(&nethernet.advertised),
+                "stunDiscovery": nethernet.stun,
+                "discovered": shown(&nethernet.discovered()),
+            } })
         }),
     });
     if let Some(link) = logs {

@@ -10,7 +10,6 @@ use bedrock_protocol_rs::packet::UpdateBlockPacket;
 use bedrock_protocol_rs::types::Vector3i;
 use nbtx::Value;
 
-use crate::level::block::types::BlockState;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::{
     bedrock_mirror, bedrock_rotation, block_entity_tag, translate_skull, BlockEntityType,
@@ -40,8 +39,7 @@ impl PacketTranslator<ClientboundBlockEntityDataPacket> for JavaBlockEntityDataT
         let nbt = packet.nbt.as_ref().and_then(as_compound);
         // The state makes up for some inconsistencies between Java block states and Bedrock block
         // entity data
-        let block_state = session.chunk_cache().read().get_block_at(x, y, z);
-        let state = BlockState::from_java_id(block_state);
+        let state = session.block_at((x, y, z));
         let Some(tag) = block_entity_tag(session, block_entity_type, (x, y, z), nbt, state) else {
             return;
         };

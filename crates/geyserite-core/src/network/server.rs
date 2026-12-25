@@ -10,10 +10,11 @@ use bedrock_protocol_rs::network::nethernet::NetherNetListener;
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use super::connection_handler::init_session;
-use super::{connection_requests, nethernet_server, raknet_server};
+use super::nethernet_server::{self, NetherNetInfo};
+use super::{connection_requests, raknet_server};
 use crate::config::GeyserConfig;
 use crate::geyser::Geyser;
 use crate::text::GeyserLocale;
@@ -30,13 +31,6 @@ pub(crate) struct RunningServer {
     tasks: Vec<JoinHandle<()>>,
     /// The UDP ports, which are free once the last connection is gone
     ports: Vec<SocketAddr>,
-}
-
-/// How NetherNet runs.
-#[derive(Debug, Clone)]
-pub struct NetherNetInfo {
-    /// The configured addresses clients get. Without any, they get the ones of this machine.
-    pub advertised: Vec<SocketAddr>,
 }
 
 impl RunningServer {
@@ -70,9 +64,9 @@ impl RunningServer {
         }
 
         match nethernet_server::bind(geyser, config, address).await {
-            Ok(mut listener) => {
+            Ok((mut listener, info)) => {
                 server.ports.push(SocketAddr::new(address.ip(), listener.webrtc_port()));
-                server.nethernet = Some(NetherNetInfo { advertised: listener.advertised().to_vec() });
+                server.nethernet = Some(info);
                 let accepting = server.accepting(geyser);
                 server.tasks.push(tokio::spawn(async move {
                     accepting.run(&mut listener).await;
@@ -128,7 +122,7 @@ trait Accept: Send {
     fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send;
 
     /// Lets extensions refuse a client before it has a session.
-    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, client: SocketAddr) -> bool;
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool;
 }
 
 impl Accept for Listener {
@@ -136,7 +130,7 @@ impl Accept for Listener {
         Listener::accept(self)
     }
 
-    fn admits(&self, _: &Geyser, _: &AtomicU32, _: SocketAddr) -> bool {
+    fn admits(&self, _: &Geyser, _: &AtomicU32, _: &Connection) -> bool {
         // RakNet asked before the handshake already
         true
     }
@@ -147,9 +141,20 @@ impl Accept for NetherNetListener {
         NetherNetListener::accept(self)
     }
 
-    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, client: SocketAddr) -> bool {
+    /// Ported from: org/geysermc/geyser/network/bedrock/nethernet/NetherNetChannelInitialiser.java
+    fn admits(&self, geyser: &Geyser, attempts: &AtomicU32, connection: &Connection) -> bool {
         attempts.fetch_add(1, Ordering::Relaxed);
-        connection_requests::accept(geyser, client, None, None)
+        let Some((signaled, reported)) = connection.nethernet_addresses() else {
+            return false; // Not a NetherNet connection
+        };
+        if signaled.address != reported.address {
+            let privacy_policy = geyser.privacy_policy();
+            let address = privacy_policy.address(signaled.address);
+            let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
+            debug!("NetherNet signaling met {address} ({}{via})", signaled.source);
+        }
+        let source = reported.source.to_string();
+        connection_requests::accept(geyser, reported.address, reported.via, Some(&source))
     }
 }
 
@@ -162,7 +167,7 @@ impl Accepting {
             };
             match accepted {
                 Ok(connection) => {
-                    if listener.admits(self.geyser, &self.attempts, connection.address()) {
+                    if listener.admits(self.geyser, &self.attempts, &connection) {
                         init_session(self.geyser, connection);
                     } else {
                         connection.close().await;

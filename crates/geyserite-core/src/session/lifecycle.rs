@@ -308,7 +308,9 @@ impl GeyserSession {
         }
         self.stop_ticking();
         self.clear_queued_immediately_packets();
+        // The session has to be closed before its lookups are cancelled
         self.closed.store(true, Ordering::Release);
+        self.erosion().close();
     }
 
     /// Sends the player to another Bedrock server

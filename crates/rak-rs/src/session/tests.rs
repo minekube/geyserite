@@ -347,3 +347,22 @@ fn a_goodbye_reaches_the_other_side() {
     assert_eq!(pair.server.closed(), Some(DisconnectReason::Disconnected));
     assert_eq!(pair.client.closed(), Some(DisconnectReason::ClosedByRemotePeer));
 }
+
+#[test]
+fn only_datagrams_of_the_peer_keep_a_session_open() {
+    let mut pair = Pair::new();
+    pair.run(20_000, |_, _| true);
+    assert_eq!((pair.server.closed(), pair.client.closed()), (None, None));
+
+    // From here on just acknowledgements arrive, while the server keeps sending and resending
+    let silent_since = pair.server.last_received;
+    for _ in 0..200 {
+        pair.send(vec![0xfe; 3000]);
+        pair.run(50, |from_server, datagram| from_server || is_ack(datagram));
+        if pair.server.closed().is_some() {
+            break;
+        }
+    }
+    assert_eq!(pair.server.closed(), Some(DisconnectReason::TimedOut));
+    assert!((10_000..=10_050).contains(&(pair.now - silent_since)), "{}", pair.now - silent_since);
+}

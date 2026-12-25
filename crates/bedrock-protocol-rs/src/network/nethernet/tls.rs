@@ -1,0 +1,170 @@
+//! Reads the certificate signaling serves HTTPS with.
+//!
+//! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java
+//! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignaling.java
+
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+
+use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
+use pkcs8::EncryptedPrivateKeyInfoRef;
+use rustls::crypto::ring;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::ServerConfig;
+
+/// A certificate with its key.
+#[derive(Clone)]
+pub struct Https(pub(super) Arc<ServerConfig>);
+
+impl Https {
+    /// Reads PEM files, the certificate chain with the server's own certificate first.
+    pub fn from_pem(chain: &Path, key: &Path, key_password: Option<&str>) -> Result<Self, String> {
+        let chain_pem = read(chain, "certificate chain")?;
+        let key_pem = read(key, "private key")?;
+        let certificates = CertificateDer::pem_slice_iter(&chain_pem)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| error.to_string());
+        certificates
+            .and_then(|certificates| Self::new(certificates, private_key(&key_pem, key_password)?))
+            .map_err(|error| {
+                format!(
+                    "Cannot use the TLS certificate chain {} with the private key {}: {error}",
+                    chain.display(),
+                    key.display()
+                )
+            })
+    }
+
+    /// Reads a PKCS12 keystore.
+    pub fn from_keystore(file: &Path, password: &str) -> Result<Self, String> {
+        let unreadable = |error: String| format!("Cannot read the TLS keystore {}: {error}", file.display());
+        let contents = std::fs::read(file).map_err(|error| unreadable(error.to_string()))?;
+        let store = KeyStore::from_pkcs12(&contents, password, Pkcs12ImportPolicy::Relaxed)
+            .map_err(|error| unreadable(error.to_string()))?;
+        let (_, entry) = store.private_key_chain().ok_or_else(|| unreadable("it holds no private key".to_owned()))?;
+        let certificates = entry.certs().iter().map(|certificate| certificate.as_der().to_vec().into()).collect();
+        Self::new(certificates, PrivatePkcs8KeyDer::from(entry.key().as_der().to_vec()).into()).map_err(unreadable)
+    }
+
+    fn new(certificates: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<Self, String> {
+        ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
+            .with_safe_default_protocol_versions()
+            .and_then(|builder| builder.with_no_client_auth().with_single_cert(certificates, key))
+            .map(|config| Self(Arc::new(config)))
+            .map_err(|error| error.to_string())
+    }
+}
+
+fn read(file: &Path, what: &str) -> Result<Vec<u8>, String> {
+    std::fs::read(file).map_err(|error| match error.kind() {
+        io::ErrorKind::NotFound => format!("The TLS {what} {} does not exist", file.display()),
+        io::ErrorKind::PermissionDenied => {
+            format!("The TLS {what} {} cannot be read with the permissions this server runs with", file.display())
+        }
+        _ => format!("Cannot read the TLS {what} {}: {error}", file.display()),
+    })
+}
+
+fn private_key(pem: &[u8], password: Option<&str>) -> Result<PrivateKeyDer<'static>, String> {
+    let Some(encrypted) = encrypted_key(pem)? else {
+        return PrivateKeyDer::from_pem_slice(pem).map_err(|error| error.to_string());
+    };
+    let password = password.ok_or("the private key is encrypted, and no password is set")?;
+    let decrypted = EncryptedPrivateKeyInfoRef::try_from(encrypted.as_slice())
+        .and_then(|key| key.decrypt(password))
+        .map_err(|_| "the private key could not be decrypted, the password may be wrong")?;
+    Ok(PrivatePkcs8KeyDer::from(decrypted.as_bytes().to_vec()).into())
+}
+
+fn encrypted_key(pem: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let Ok(pem) = std::str::from_utf8(pem) else {
+        return Ok(None);
+    };
+    let Some(start) = pem.find("-----BEGIN ENCRYPTED PRIVATE KEY-----") else {
+        return Ok(None);
+    };
+    let (_, contents) = pkcs8::SecretDocument::from_pem(&pem[start..]).map_err(|error| error.to_string())?;
+    Ok(Some(contents.as_bytes().to_vec()))
+}
+
+/// Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/NetherNetHTTPServerSignalingBuilderTest.java
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use p12_keystore::{Certificate, EncryptionAlgorithm, MacAlgorithm, PrivateKey, PrivateKeyChain};
+    use pkcs8::der::pem::LineEnding;
+
+    /// A certificate for localhost, once ready to serve and once for a client to trust.
+    pub fn self_signed() -> (Https, CertificateDer<'static>) {
+        let made = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
+        let certificate = made.cert.der().clone();
+        let key = PrivatePkcs8KeyDer::from(made.signing_key.serialize_der()).into();
+        (Https::new(vec![certificate.clone()], key).unwrap(), certificate)
+    }
+
+    #[test]
+    fn reads_pem_files_and_keystores() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        let made = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
+        std::fs::write(path("chain.pem"), made.cert.pem()).unwrap();
+        std::fs::write(path("key.pem"), made.signing_key.serialize_pem()).unwrap();
+        Https::from_pem(&path("chain.pem"), &path("key.pem"), None).unwrap();
+
+        let key = made.signing_key.serialize_der();
+        let encrypted = pkcs8::PrivateKeyInfoRef::try_from(key.as_slice()).unwrap().encrypt("secret").unwrap();
+        let encrypted = encrypted.to_pem("ENCRYPTED PRIVATE KEY", LineEnding::LF).unwrap();
+        std::fs::write(path("encrypted.pem"), encrypted.as_bytes()).unwrap();
+        Https::from_pem(&path("chain.pem"), &path("encrypted.pem"), Some("secret")).unwrap();
+        for (password, reason) in [(None, "no password is set"), (Some("wrong"), "the password may be wrong")] {
+            let refused = Https::from_pem(&path("chain.pem"), &path("encrypted.pem"), password).err().unwrap();
+            assert!(refused.contains(reason), "{refused}");
+        }
+
+        let certificate = Certificate::from_der(made.cert.der()).unwrap();
+        let mut store = KeyStore::new();
+        store.add_entry(
+            "server",
+            p12_keystore::KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(
+                vec![1],
+                PrivateKey::from_der(&key).unwrap(),
+                [certificate],
+            )),
+        );
+        let written = store
+            .writer("secret")
+            .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
+            .mac_algorithm(MacAlgorithm::HmacSha256)
+            .write()
+            .unwrap();
+        std::fs::write(path("store.p12"), written).unwrap();
+        Https::from_keystore(&path("store.p12"), "secret").unwrap();
+        assert!(Https::from_keystore(&path("store.p12"), "wrong").is_err());
+    }
+
+    #[test]
+    fn names_the_file_that_cannot_be_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let (chain, key) = (folder.path().join("fullchain.pem"), folder.path().join("privkey.pem"));
+        assert!(Https::from_keystore(&key, "").err().unwrap().contains("Cannot read the TLS keystore"));
+        std::fs::write(&chain, "chain").unwrap();
+        let missing = Https::from_pem(&chain, &key, None).err().unwrap();
+        assert_eq!(missing, format!("The TLS private key {} does not exist", key.display()));
+        std::fs::write(&key, "key").unwrap();
+        let unusable = Https::from_pem(&chain, &key, None).err().unwrap();
+        assert!(unusable.contains(&format!("certificate chain {}", chain.display())), "{unusable}");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).unwrap();
+            if std::fs::read(&key).is_ok() {
+                return; // Running as root, which reads it anyway
+            }
+            let unreadable = Https::from_pem(&chain, &key, None).err().unwrap();
+            assert!(unreadable.contains("private key") && unreadable.contains("cannot be read"), "{unreadable}");
+        }
+    }
+}

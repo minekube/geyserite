@@ -11,7 +11,6 @@ use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use crate::level::GeyserWorldManager;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
@@ -382,9 +381,8 @@ impl WorldCache {
 
         // This block may be out of sync with the server. In 1.19.0 Java, you can verify this
         // by trying to mine in spawn protection.
-        let world_manager = GeyserWorldManager::new();
         for (x, y, z) in to_roll_back {
-            let java_block_state = world_manager.get_block_at(session, x, y, z);
+            let java_block_state = session.get_block_at(x, y, z);
             update_block_client_side(session, java_block_state, (x, y, z));
         }
     }
