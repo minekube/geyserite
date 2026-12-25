@@ -3,15 +3,13 @@
 //! Ported from: org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-#[allow(deprecated)]
-use geyserite_api::event::lifecycle::GeyserLoadResourcePacksEvent;
 use geyserite_api::EventBus;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
@@ -21,9 +19,10 @@ use zip::ZipArchive;
 use crate::event::r#type::GeyserDefineResourcePacksEventImpl;
 use crate::geyser::Geyser;
 use crate::pack::path::GeyserPathPackCodec;
-use crate::pack::skull_resource_pack_manager::create_resource_pack;
 use crate::pack::url::{test_for_changes, GeyserUrlPackCodec};
-use crate::pack::{GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder};
+use crate::pack::{
+    skull_resource_pack_manager, GeyserResourcePack, GeyserResourcePackManifest, ResourcePackHolder,
+};
 use crate::privacy::runtime_detail;
 use crate::registry::{BlockRegistries, Registries};
 use crate::session::GeyserSession;
@@ -48,18 +47,15 @@ impl ResourcePackLoader {
 
     /// Reads the packs in the `packs` folder and from the URLs in the config, and lets extensions
     /// change what is sent to clients
-    #[allow(deprecated)]
     pub async fn load(geyser: &Geyser) -> HashMap<Uuid, ResourcePackHolder> {
         let config_folder = geyser.config_folder();
         let mut paths = pack_files(&config_folder.join("packs"));
-        paths.extend(create_resource_pack(config_folder, &BlockRegistries::sorted_custom_skulls()));
-
-        let mut event = GeyserLoadResourcePacksEvent::new(paths);
-        geyser.event_bus().fire(&mut event);
+        let skulls = BlockRegistries::sorted_custom_skulls();
+        paths.extend(skull_resource_pack_manager::create_resource_pack(config_folder, &skulls));
 
         let mut packs = GeyserDefineResourcePacksEventImpl::new(config_folder);
-        for path in event.resource_packs() {
-            let registered = Self::read_pack(path)
+        for path in paths {
+            let registered = Self::read_pack(&path)
                 .and_then(|pack| packs.register(&pack, Vec::new()).map_err(|error| error.to_string()));
             if let Err(error) = registered {
                 log_broken(&path.display().to_string(), &error);
@@ -139,17 +135,7 @@ impl ResourcePackLoader {
         if !Self::is_pack_file(&path) {
             return Err(format!("Invalid pack format from url {url}! Not a .zip or .mcpack file."));
         }
-        let pack = open(&path)?;
-        if !pack.file_names().any(|name| name.contains("manifest.json")) {
-            return Err(format!("The pack at the url {url} does not contain a manifest file!"));
-        }
-        if pack.file_names().any(|name| name == "manifest.json" || name == "pack_manifest.json") {
-            tracing::debug!(
-                "The remote resource pack from {url} contains a manifest.json file at the root of the zip file. \
-                 This may not work for remote packs, and could cause Bedrock clients to fall back to request the pack \
-                 from the server. Please put the pack file in a subfolder, and provide that zip in the URL."
-            );
-        }
+        // Whoever downloads a pack reads it next, which checks the manifest
         Ok(GeyserPathPackCodec::new(path))
     }
 
@@ -180,17 +166,11 @@ fn pack_files(folder: &Path) -> Vec<PathBuf> {
     }
 }
 
-fn open(path: &Path) -> Result<ZipArchive<File>, String> {
-    let file = File::open(path).map_err(|error| error.to_string())?;
-    ZipArchive::new(file).map_err(|error| error.to_string())
-}
-
 /// Reads who the pack is. `location` is what the pack is called in the log.
 fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManifest, String> {
-    let mut pack = open(path)?;
-    let names: Vec<_> = pack.file_names().map(str::to_owned).collect();
-    let mut manifest = None;
-    for name in names {
+    let file = File::open(path).map_err(|error| error.to_string())?;
+    let mut pack = ZipArchive::new(file).map_err(|error| error.to_string())?;
+    for name in pack.file_names() {
         let length = name.encode_utf16().count();
         if length >= MAX_PATH_LENGTH {
             tracing::warn!(
@@ -199,18 +179,45 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
                  rename it to be shorter, or reduce the amount of folders needed to get to the file."
             );
         }
-        if name.contains("manifest.json") {
-            let mut bytes = Vec::new();
-            let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
-            file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
-            let found: GeyserResourcePackManifest =
-                serde_json::from_str(&without_comments(&String::from_utf8_lossy(&bytes))).map_err(|error| error.to_string())?;
-            if !found.header.uuid.is_nil() {
-                manifest = Some(found);
-            }
-        }
     }
-    manifest.ok_or_else(|| format!("{location} does not contain a valid pack_manifest.json or manifest.json"))
+    if pack.file_names().any(|name| name.contains('\\')) {
+        tracing::warn!(
+            "The resource pack {location} uses backslashes (\\) as folder separators. Bedrock clients can fail to load it \
+             when it is downloaded from a URL. Please re-zip it with a tool that writes forward slashes (/)."
+        );
+    }
+
+    let name = manifest_name(&pack).map_err(|error| format!("{location} {error}"))?;
+    let mut bytes = Vec::new();
+    let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
+    file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+    let manifest: GeyserResourcePackManifest =
+        serde_json::from_str(&without_comments(&String::from_utf8_lossy(&bytes))).map_err(|error| error.to_string())?;
+    if manifest.header.uuid.is_nil() {
+        return Err(format!("{name} in {location} has no header uuid"));
+    }
+    Ok(manifest)
+}
+
+/// The manifest is at the root of the pack or in its only top-level folder
+fn manifest_name(pack: &ZipArchive<File>) -> Result<String, String> {
+    let find = |folder: &str| {
+        let names = ["manifest.json", "pack_manifest.json"].map(|name| format!("{folder}{name}"));
+        names.into_iter().find(|name| pack.index_for_name(name).is_some())
+    };
+    // Some zip tools write \ as the folder separator, which Bedrock clients treat like /
+    let folders: BTreeSet<_> =
+        pack.file_names().filter_map(|name| Some(&name[..=name.find(['/', '\\'])?])).collect();
+    let in_only_folder = || match folders.iter().next() {
+        Some(folder) if folders.len() == 1 => find(folder),
+        _ => None,
+    };
+    find("").or_else(in_only_folder).ok_or_else(|| {
+        format!(
+            "does not contain a manifest.json or pack_manifest.json at its root, or in its only top-level folder \
+             (found folders: {folders:?})"
+        )
+    })
 }
 
 /// Many manifests have comments, which the game and Java read over
@@ -315,10 +322,53 @@ mod tests {
         let pack = ResourcePackLoader::read_pack(&encrypted).unwrap();
         assert_eq!(pack.content_key(), "JAGcSXcXwcODc1YS70GzeWAUKEO172UA");
 
-        let empty = folder.path().join("empty.zip");
-        write_pack(&empty, &[("texture.png", "")]);
-        assert!(ResourcePackLoader::read_pack(&empty).is_err());
-        assert_eq!(pack_files(folder.path()).len(), 3);
+        assert_eq!(pack_files(folder.path()).len(), 2);
+    }
+
+    /// Ported from: `ResourcePackLoaderTest.testManifestLocation` and `testBackslashSeparators`
+    #[test]
+    fn the_manifest_is_at_the_root_or_in_the_only_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("pack.zip");
+        let read = |files: &[&str]| {
+            let manifest = manifest(1, 1);
+            let files: Vec<_> = files
+                .iter()
+                .map(|file| {
+                    let name = file.rsplit(['/', '\\']).next().unwrap();
+                    let is_manifest = name == "manifest.json" || name == "pack_manifest.json";
+                    (*file, if is_manifest { manifest.as_str() } else { "\0\u{5}\u{16}Mac" })
+                })
+                .collect();
+            write_pack(&path, &files);
+            ResourcePackLoader::read_pack(&path).map(|pack| pack.uuid())
+        };
+        for files in [
+            &["manifest.json"][..],
+            &["pack_manifest.json"],
+            &["MyPack/manifest.json"],
+            // The one at the root wins over other folders
+            &["manifest.json", "__MACOSX/._manifest.json", "textures/a.png"],
+            &["MyPack\\manifest.json", "MyPack\\textures\\stone.png"],
+            &["manifest.json", "textures\\stone.png"],
+        ] {
+            assert_eq!(read(files), Ok(Uuid::from_u128(1)), "{files:?}");
+        }
+        for files in [
+            &["texture.png"][..],
+            &["._manifest.json"],
+            &["a/MyPack/manifest.json"],
+            &["MyPack/manifest.json", "__MACOSX/MyPack/._manifest.json"],
+            &["a\\MyPack\\manifest.json"],
+            &["MyPack\\manifest.json", "Other/file.png"],
+        ] {
+            let error = read(files).unwrap_err();
+            assert!(error.contains("does not contain a manifest.json"), "{files:?}: {error}");
+        }
+
+        write_pack(&path, &[("manifest.json", "{\"header\": {}}")]);
+        let error = ResourcePackLoader::read_pack(&path).err().unwrap();
+        assert_eq!(error, "manifest.json in pack.zip has no header uuid");
     }
 
     #[test]
