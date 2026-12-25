@@ -42,6 +42,6 @@ impl EntityClass for PigEntity {
 
 impl PigEntity {
     pub fn set_boost(&self, cx: Cx, ticks: i32) {
-        cx.session.boost_vehicle(cx.entity.geyser_id(), ticks);
+        cx.session.change_vehicle(cx.entity, |it| it.start_boost(ticks));
     }
 }

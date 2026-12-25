@@ -75,6 +75,7 @@ pub fn server_port_from_args() -> Option<u16> {
 }
 
 pub fn run(port: u16) {
+    use_all_processors();
     let java = TcpListener::bind("127.0.0.1:0").expect("a port");
     println!("{}", java.local_addr().expect("an address"));
     std::thread::spawn(move || {
@@ -99,6 +100,18 @@ pub fn run(port: u16) {
         }
     }
     std::process::exit(0);
+}
+
+/// The first process can be limited to one of them, which the clients would then need as well
+fn use_all_processors() {
+    #[cfg(target_os = "linux")]
+    // SAFETY: a zeroed set of processors is valid, and the system only reads it. If the system
+    // refuses, everything stays as it was.
+    unsafe {
+        let mut processors: libc::cpu_set_t = std::mem::zeroed();
+        (0..libc::CPU_SETSIZE as usize).for_each(|processor| libc::CPU_SET(processor, &mut processors));
+        libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &processors);
+    }
 }
 
 async fn client(port: u16, playing: Arc<AtomicBool>) {

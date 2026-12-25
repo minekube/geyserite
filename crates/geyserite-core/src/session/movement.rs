@@ -361,7 +361,7 @@ impl GeyserSession {
     }
 
     pub fn with_mounted_vehicle<T>(&self, get: impl FnOnce(&VehicleController) -> T) -> Option<T> {
-        self.mounted_vehicle.read().as_ref().map(get)
+        self.mounted_vehicle.read().as_deref().map(get)
     }
 
     pub fn simulated_vehicle_box(&self) -> Option<BoundingBox> {

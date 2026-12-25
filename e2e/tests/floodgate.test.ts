@@ -5,7 +5,8 @@ const hasDocker = Bun.spawnSync(["docker", "compose", "version"]).exitCode === 0
 const hasTmpfs = Bun.spawnSync(["test", "-d", "/dev/shm"]).exitCode === 0;
 const proof = new URL("../gophertunnel-probe/paper-proof.sh", import.meta.url).pathname;
 
-if ((!hasDocker || !hasTmpfs) && !agentOS) {
+// On GitHub it has to run, so there it fails without them
+if ((!hasDocker || !hasTmpfs) && !agentOS && !process.env.CI) {
   test.skip(
     "synthetic Floodgate proof prerequisites are unavailable locally",
     () => {},

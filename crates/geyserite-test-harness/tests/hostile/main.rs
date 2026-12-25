@@ -324,3 +324,41 @@ async fn players_come_and_go() -> Result<()> {
     }
     hostile.check(1, &other).await
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn offers_without_a_connection() -> Result<()> {
+    let mut hostile = Hostile::start("offers").await?;
+    let other = hostile.join("Alex").await?;
+    let mut memory = vec![hostile.proxy.memory().await?];
+    let files = hostile.proxy.open_files()?;
+    for _ in 0..3 {
+        let answered = join_all((0..8).map(|client| {
+            let hostile = &hostile;
+            async move {
+                let mut answered = 0;
+                for index in 0..60 {
+                    let player = Player::new(&format!("Offer{client}x{index}"));
+                    let claims = player.claims()?;
+                    let joining = Connection::connect_nethernet(hostile.proxy.address, &player.key, &claims);
+                    // Gone before the path is found, but not before the server answered
+                    answered += usize::from(timeout(Duration::from_millis(100 + index % 5 * 50), joining).await.is_err());
+                }
+                anyhow::Ok(answered)
+            }
+        }))
+        .await
+        .into_iter()
+        .sum::<Result<usize>>()?;
+        memory.push(hostile.proxy.memory().await?);
+        println!("{answered} offers were given up");
+        hostile.check(1, &other).await?;
+        // The handshake may take 30 seconds
+        sleep(Duration::from_secs(35)).await;
+        memory.push(hostile.proxy.memory().await?);
+    }
+    println!("MiB before, and then with and without them: {memory:.0?}");
+    ensure!(memory[6] < memory[2] * 1.1, "the memory grows: {memory:.0?}");
+    let left = hostile.proxy.open_files()?;
+    ensure!(left <= files, "{left} files are open and before it were {files}");
+    hostile.check(1, &other).await
+}

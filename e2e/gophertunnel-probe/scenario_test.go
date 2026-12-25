@@ -10,6 +10,7 @@ import (
 
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 )
 
 func TestScenarioResultIsBoundedAndCurrentProtocol(t *testing.T) {
@@ -104,5 +105,18 @@ func TestMarkerCommandNonceIsBounded(t *testing.T) {
 	}
 	if _, _, err := markerCommandWithNonce("contains space"); err == nil {
 		t.Fatal("accepted unsafe marker nonce")
+	}
+}
+
+// Without the answer Geyserite never confirms a teleport to the Java server.
+func TestLatencyPacketsAreAnsweredOnce(t *testing.T) {
+	answer := answerTo(&packet.NetworkStackLatency{Timestamp: 7, NeedsResponse: true})
+	if want := (&packet.NetworkStackLatency{Timestamp: 7}); !reflect.DeepEqual(answer, want) {
+		t.Fatalf("got the answer %+v, want %+v", answer, want)
+	}
+	for _, pk := range []packet.Packet{&packet.NetworkStackLatency{Timestamp: 7}, &packet.Text{}} {
+		if answer := answerTo(pk); answer != nil {
+			t.Fatalf("%T needs no answer, but got %+v", pk, answer)
+		}
 	}
 }
