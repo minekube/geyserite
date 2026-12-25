@@ -1,40 +1,31 @@
-//! Stores the advancements of the player and tells them about new ones
+//! Java update advancements translator
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaUpdateAdvancementsTranslator.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaUpdateAdvancementsTranslator.java
 
 use bedrock_protocol_rs::packet::ToastRequestPacket;
-pub use geyserite_protocol_java::packets::clientbound::ClientboundUpdateAdvancementsPacket;
+use geyserite_protocol_java::packets::ClientboundUpdateAdvancementsPacket;
 
 use crate::session::GeyserSession;
+use crate::text::MinecraftLocale;
+use crate::translator::text::convert_message;
 use crate::translator::PacketTranslator;
 
 pub struct JavaUpdateAdvancementsTranslator;
 
 impl PacketTranslator<ClientboundUpdateAdvancementsPacket> for JavaUpdateAdvancementsTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundUpdateAdvancementsPacket) {
-        let cache = session.advancements_cache();
-        if packet.reset {
-            cache.reset();
-        }
-        for removed in &packet.removed {
-            cache.remove(removed);
-        }
-        let updated: Vec<_> = packet.progress.iter().map(|(id, _)| id.clone()).collect();
-        for (id, criteria) in packet.progress {
-            cache.update_progress(id, criteria);
-        }
-        for advancement in packet.advancements {
-            cache.add(advancement);
-        }
-
-        // The player already knows about the advancements they have when they join
-        if packet.reset {
-            return;
-        }
-        for id in updated {
-            if let Some((title, content)) = cache.toast(&id, &session.locale()) {
-                session.send_packet(&ToastRequestPacket::new(title, content));
+        let locale = session.locale();
+        for advancement in session.advancements_cache().update(packet) {
+            if !advancement.shows_toast() {
+                continue;
             }
+            let made = format!("advancements.toast.{}", advancement.type_name());
+            let made = MinecraftLocale::get_locale_string(&made, &locale);
+            session.send_packet(&ToastRequestPacket::new(
+                format!("{}{made}", advancement.display_color()),
+                convert_message(&advancement.display.title, &locale),
+            ));
         }
     }
 }

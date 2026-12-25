@@ -21,7 +21,6 @@ use crate::util::entity_utils::EntityUtils;
 /// Bedrock doesn't support more in either direction
 const MAX_WORLD_HEIGHT: i32 = 512;
 
-const BORDER_FOG: &str = "minecraft:fog_crimson_forest";
 
 pub(super) struct WorldState {
     /// None before the player has joined a Java server
@@ -35,8 +34,6 @@ pub(super) struct WorldState {
     rain_strength: f32,
     thunder_strength: f32,
     fog: Vec<String>,
-    /// Whether the fog that warns of the world border is shown
-    border_fog: bool,
 }
 
 impl Default for WorldState {
@@ -49,7 +46,6 @@ impl Default for WorldState {
             rain_strength: 0.0,
             thunder_strength: 0.0,
             fog: Vec::new(),
-            border_fog: false,
         }
     }
 }
@@ -237,25 +233,6 @@ impl GeyserSession {
         let fog_stack = world.fog.clone();
         drop(world);
         self.send_packet(&PlayerFogPacket { fog_stack });
-    }
-
-    // ==================== World border ====================
-
-    /// Bedrock has no world border. A wall of particles and red fog show where it is.
-    pub(super) fn show_world_border(&self) {
-        let border = self.world_border();
-        let position = self.player_entity().position();
-        let is_warned = !border.is_within_warning(position.x, position.z);
-        if is_warned || border.is_close_to_boundaries(position) {
-            border.draw_wall(self);
-        }
-
-        let had_fog = std::mem::replace(&mut self.world.write().border_fog, is_warned);
-        if is_warned && !had_fog {
-            self.send_fog(BORDER_FOG);
-        } else if !is_warned && had_fog {
-            self.remove_fog(BORDER_FOG);
-        }
     }
 }
 

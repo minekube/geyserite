@@ -6,15 +6,19 @@
 //! Caches world-related state including title timing, difficulty, scoreboard, and the
 //! client-side block prediction rollback map.
 
-use parking_lot::RwLock;
+use bedrock_protocol_rs::packet::SetTitlePacket;
+use parking_lot::{Mutex, RwLock};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use crate::level::GeyserWorldManager;
 use crate::scoreboard::ScoreboardSession;
 use crate::session::cache::block_break::BlockPos;
 use crate::session::GeyserSession;
 use crate::level::block::update::{update_block, update_block_client_side};
+
+/// The title times of Java Edition 1.18.2
+const DEFAULT_TITLE_TIMES: [i32; 3] = [10, 70, 20];
 
 /// World cache for a session
 ///
@@ -23,14 +27,8 @@ pub struct WorldCache {
     /// Whether title times need to be reset due to cooldown changes
     title_times_need_reset: AtomicBool,
 
-    /// True title fade in time (in ticks)
-    true_title_fade_in_time: AtomicI32,
-
-    /// True title stay time (in ticks)
-    true_title_stay_time: AtomicI32,
-
-    /// True title fade out time (in ticks)
-    true_title_fade_out_time: AtomicI32,
+    /// How many ticks a title fades in, stays and fades out in Java
+    true_title_times: Mutex<[i32; 3]>,
 
     /// Current difficulty
     difficulty: RwLock<Difficulty>,
@@ -124,10 +122,7 @@ impl WorldCache {
     pub fn new() -> Self {
         Self {
             title_times_need_reset: AtomicBool::new(false),
-            // Default title times from Java Edition 1.18.2
-            true_title_fade_in_time: AtomicI32::new(10),
-            true_title_stay_time: AtomicI32::new(70),
-            true_title_fade_out_time: AtomicI32::new(20),
+            true_title_times: Mutex::new(DEFAULT_TITLE_TIMES),
             difficulty: RwLock::new(Difficulty::Easy),
             editing_sign_on_front: AtomicBool::new(false),
             active_records: RwLock::new(HashMap::new()),
@@ -186,56 +181,39 @@ impl WorldCache {
         self.active_cooldowns.read().contains_key(&cooldown_group)
     }
 
-    /// Mark that title times are incorrect and need to be reset
+    /// Notes that the cooldown changed the title times of the client
     pub fn mark_title_times_as_incorrect(&self) {
         self.title_times_need_reset.store(true, Ordering::Release);
     }
 
-    /// Check if title times need reset
-    pub fn title_times_need_reset(&self) -> bool {
+    pub fn is_title_times_incorrect(&self) -> bool {
         self.title_times_need_reset.load(Ordering::Acquire)
     }
 
-    /// Clear the title times need reset flag
-    pub fn clear_title_times_need_reset(&self) {
+    pub fn set_title_times(&self, session: &GeyserSession, fade_in: i32, stay: i32, fade_out: i32) {
+        *self.true_title_times.lock() = [fade_in, stay, fade_out];
+        self.force_sync_correct_title_times(session);
+    }
+
+    /// If needed, ensure that the Bedrock client will use the correct timings for titles.
+    pub fn synchronize_correct_title_times(&self, session: &GeyserSession) {
+        if self.is_title_times_incorrect() {
+            self.force_sync_correct_title_times(session);
+        }
+    }
+
+    fn force_sync_correct_title_times(&self, session: &GeyserSession) {
+        // We need a tick rate multiplier as otherwise the timings are incorrect on different tick
+        // rates because Bedrock can only run at 20 TPS (50ms = 1 tick)
+        let multiplier = session.milliseconds_per_tick().round() as i32 / 50;
+        let [fade_in, stay, fade_out] = self.true_title_times.lock().map(|time| time.wrapping_mul(multiplier));
+        session.send_packet(&SetTitlePacket::times(fade_in, stay, fade_out));
         self.title_times_need_reset.store(false, Ordering::Release);
     }
 
-    /// Store the true active title times
-    pub fn set_title_times(&self, fade_in_time: i32, stay_time: i32, fade_out_time: i32) {
-        self.true_title_fade_in_time.store(fade_in_time, Ordering::Release);
-        self.true_title_stay_time.store(stay_time, Ordering::Release);
-        self.true_title_fade_out_time.store(fade_out_time, Ordering::Release);
-        // The translator will sync this for us
-        self.title_times_need_reset.store(false, Ordering::Release);
-    }
-
-    /// Get the true title fade in time
-    pub fn true_title_fade_in_time(&self) -> i32 {
-        self.true_title_fade_in_time.load(Ordering::Acquire)
-    }
-
-    /// Get the true title stay time
-    pub fn true_title_stay_time(&self) -> i32 {
-        self.true_title_stay_time.load(Ordering::Acquire)
-    }
-
-    /// Get the true title fade out time
-    pub fn true_title_fade_out_time(&self) -> i32 {
-        self.true_title_fade_out_time.load(Ordering::Acquire)
-    }
-
-    /// Reset the true active title times to the (Java Edition 1.18.2) defaults
-    ///
-    /// Returns the default times if client sync is needed
-    pub fn reset_title_times(&self) -> (i32, i32, i32) {
-        let fade_in = 10;
-        let stay = 70;
-        let fade_out = 20;
-        self.true_title_fade_in_time.store(fade_in, Ordering::Release);
-        self.true_title_stay_time.store(stay, Ordering::Release);
-        self.true_title_fade_out_time.store(fade_out, Ordering::Release);
-        (fade_in, stay, fade_out)
+    pub fn reset_title_times(&self, session: &GeyserSession) {
+        *self.true_title_times.lock() = DEFAULT_TITLE_TIMES;
+        self.force_sync_correct_title_times(session);
     }
 
     /// Get the current difficulty

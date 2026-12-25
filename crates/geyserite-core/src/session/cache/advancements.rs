@@ -1,340 +1,486 @@
-//! The advancements of the player, and the forms that show them
+//! The advancements of the player and the forms that show them
 //!
 //! Ported from: org/geysermc/geyser/session/cache/AdvancementsCache.java
-//! Ported from: org/geysermc/geyser/level/GeyserAdvancement.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/AdvancementsCache.java
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
+use std::collections::HashMap;
 
-use geyserite_protocol_java::packets::clientbound::{AdvancementData, CriterionProgress};
-use geyserite_protocol_java::packets::ServerboundSeenAdvancementsPacket as Seen;
+use geyserite_protocol_java::packets::{
+    ClientboundUpdateAdvancementsPacket, ServerboundSeenAdvancementsPacket,
+};
+use geyserite_protocol_java::MinecraftPacket;
+use indexmap::IndexMap;
 use parking_lot::Mutex;
 
-use super::FormResponse;
+use crate::level::GeyserAdvancement;
 use crate::session::{FormButton, GeyserSession};
-use crate::text::{GeyserLocale, MinecraftLocale};
+use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
 
-const SHOWS_TOAST: i32 = 0x2;
-const HIDDEN: i32 = 0x4;
-
-const GREEN: &str = "§a";
-const DARK_PURPLE: &str = "§5";
-const LIGHT_PURPLE: &str = "§d";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdvancementType {
-    Task,
-    Challenge,
-    Goal,
-}
-
-/// An advancement that can be shown to the player
-#[derive(Debug)]
-pub struct Advancement {
-    id: String,
-    /// `None` for the root of a category
-    parent_id: Option<String>,
-    /// A text component
-    title: String,
-    /// A text component
-    description: String,
-    advancement_type: AdvancementType,
-    shows_toast: bool,
-    is_hidden: bool,
-    /// One of each list has to be fulfilled
-    requirements: Vec<Vec<String>>,
-}
-
-impl Advancement {
-    /// `None` if the server doesn't want it to be shown
-    fn from_java(advancement: AdvancementData) -> Option<Self> {
-        let display = advancement.display?;
-        Some(Self {
-            id: advancement.id,
-            parent_id: advancement.parent,
-            title: display.title,
-            description: display.description,
-            advancement_type: match display.frame_type {
-                1 => AdvancementType::Challenge,
-                2 => AdvancementType::Goal,
-                _ => AdvancementType::Task,
-            },
-            shows_toast: display.flags & SHOWS_TOAST != 0,
-            is_hidden: display.flags & HIDDEN != 0,
-            requirements: advancement.requirements,
-        })
-    }
-
-    fn color(&self) -> &'static str {
-        if self.advancement_type == AdvancementType::Challenge { LIGHT_PURPLE } else { GREEN }
-    }
-
-    /// The title and the text of the message that tells the player about the advancement
-    fn toast(&self, locale: &str) -> (String, String) {
-        let title = match self.advancement_type {
-            AdvancementType::Task => "advancements.toast.task",
-            AdvancementType::Challenge => "advancements.toast.challenge",
-            AdvancementType::Goal => "advancements.toast.goal",
-        };
-        let title = format!("{}{}", self.color(), MinecraftLocale::get_locale_string(title, locale));
-        (title, convert_message(&self.title, locale))
-    }
-}
+#[derive(Default)]
+pub struct AdvancementsCache(Mutex<Advancements>);
 
 #[derive(Default)]
 struct Advancements {
-    /// Sorted, to always show them in the same order. In Java the order is arbitrary.
-    advancements: BTreeMap<String, Arc<Advancement>>,
-    /// The fulfilled criteria of each advancement
+    /// In the order of the server, so that the lists don't change from one form to the next
+    stored: IndexMap<String, GeyserAdvancement>,
+    /// The criteria that the player met, for each advancement
     progress: HashMap<String, Vec<String>>,
-    /// The root of the open category
+    /// The category that the player looked at last
     category: Option<String>,
-    is_form_open: bool,
-}
-
-impl Advancements {
-    fn progress(&self, advancement: &Advancement) -> usize {
-        let Some(fulfilled) = self.progress.get(&advancement.id) else { return 0 };
-        advancement.requirements.iter().flatten().filter(|criterion| fulfilled.contains(criterion)).count()
-    }
-
-    fn is_earned(&self, advancement: &Advancement) -> bool {
-        !advancement.requirements.is_empty() && self.progress(advancement) >= advancement.requirements.len()
-    }
-
-    fn is_visible(&self, advancement: &Advancement) -> bool {
-        !advancement.is_hidden || self.is_earned(advancement)
-    }
-
-    fn parent(&self, advancement: &Advancement) -> Option<&Arc<Advancement>> {
-        self.advancements.get(advancement.parent_id.as_ref()?)
-    }
-
-    /// The root of its category. An advancement without a known parent is the root itself.
-    fn root_id<'a>(&'a self, advancement: &'a Advancement) -> &'a str {
-        let mut root = advancement;
-        // The parents of a broken data pack could form a circle
-        for _ in 0..self.advancements.len() {
-            match self.parent(root) {
-                Some(parent) => root = parent,
-                None => break,
-            }
-        }
-        &root.id
-    }
-}
-
-#[derive(Default)]
-pub struct AdvancementsCache {
-    state: Mutex<Advancements>,
+    form_open: bool,
 }
 
 impl AdvancementsCache {
-    pub fn new() -> Self {
-        Self::default()
+    /// Returns the advancements that the player just got.
+    pub fn update(&self, packet: ClientboundUpdateAdvancementsPacket) -> Vec<GeyserAdvancement> {
+        let mut cache = self.0.lock();
+        if packet.reset {
+            cache.stored.clear();
+            cache.progress.clear();
+        }
+        for removed in &packet.removed {
+            cache.stored.shift_remove(removed);
+        }
+
+        let mut changed = Vec::new();
+        for (id, criteria) in packet.progress {
+            let met = criteria.into_iter().filter(|criterion| criterion.achieved.is_some());
+            cache.progress.insert(id.clone(), met.map(|criterion| criterion.criterion).collect());
+            changed.push(id);
+        }
+
+        // The server decides which advancements the player should see: a hidden one is only sent
+        // once it is completed. Old servers send them all, the forms leave those out.
+        for advancement in packet.advancements {
+            let id = advancement.id.clone();
+            match GeyserAdvancement::from(advancement) {
+                Some(advancement) => cache.stored.insert(id, advancement),
+                None => cache.stored.shift_remove(&id),
+            };
+        }
+
+        // After a reset these are the advancements that the player already had
+        if packet.reset {
+            return Vec::new();
+        }
+        let changed = changed.iter().filter_map(|id| cache.stored.get(id));
+        changed.filter(|advancement| cache.is_earned(advancement)).cloned().collect()
     }
 
-    /// Forgets all advancements, but not which category was open
-    pub fn reset(&self) {
-        let mut state = self.state.lock();
-        state.advancements.clear();
-        state.progress.clear();
-    }
-
-    pub fn remove(&self, id: &str) {
-        self.state.lock().advancements.remove(id);
-    }
-
-    /// Unearned hidden advancements are stored as well, and not shown in the forms
-    pub fn add(&self, advancement: AdvancementData) {
-        let id = advancement.id.clone();
-        let mut state = self.state.lock();
-        match Advancement::from_java(advancement) {
-            Some(advancement) => state.advancements.insert(id, Arc::new(advancement)),
-            None => state.advancements.remove(&id),
+    /// The server opens another category.
+    pub fn select_category(&self, session: &GeyserSession, category: Option<String>) {
+        let form_open = {
+            let mut cache = self.0.lock();
+            if cache.category == category {
+                return;
+            }
+            cache.category = category;
+            cache.form_open
         };
-    }
-
-    pub fn update_progress(&self, id: String, criteria: Vec<CriterionProgress>) {
-        let fulfilled = criteria.into_iter().filter(|it| it.achieved.is_some()).map(|it| it.criterion);
-        self.state.lock().progress.insert(id, fulfilled.collect());
-    }
-
-    /// The title and the text of the message about this advancement, if it was earned and has one
-    pub fn toast(&self, id: &str, locale: &str) -> Option<(String, String)> {
-        let state = self.state.lock();
-        let advancement = state.advancements.get(id)?;
-        (advancement.shows_toast && state.is_earned(advancement)).then(|| advancement.toast(locale))
-    }
-
-    /// The server opens another category
-    pub fn select_category(&self, session: &GeyserSession, id: Option<String>) {
-        let mut state = self.state.lock();
-        if state.category == id {
-            return;
-        }
-        state.category = id;
-        let is_form_open = state.is_form_open;
-        drop(state);
-
-        if is_form_open {
-            session.close_forms();
-            self.show_form(session);
-            self.state.lock().is_form_open = true;
+        if form_open {
+            session.close_form();
+            self.show(session);
+            self.0.lock().form_open = true;
         }
     }
 
-    /// Shows the category that was open last, or all of them
-    pub fn show_form(&self, session: &GeyserSession) {
-        if self.state.lock().category.is_some() {
-            self.show_list_form(session);
+    /// Shows what the player looked at last.
+    pub fn show(&self, session: &GeyserSession) {
+        // The server may have removed the category since then
+        let has_category = {
+            let cache = self.0.lock();
+            cache.category.as_ref().is_some_and(|category| cache.stored.contains_key(category))
+        };
+        if has_category {
+            self.show_category(session);
         } else {
-            self.show_menu_form(session);
+            self.show_categories(session);
         }
     }
 
-    /// Shows all categories
-    fn show_menu_form(&self, session: &GeyserSession) {
+    fn show_categories(&self, session: &GeyserSession) {
         let locale = session.locale();
-        let roots: Vec<_> = {
-            let mut state = self.state.lock();
-            state.is_form_open = true;
-            let advancements = state.advancements.values();
-            advancements.filter(|it| it.parent_id.is_none() && state.is_visible(it)).cloned().collect()
+        let (ids, buttons): (Vec<_>, Vec<_>) = {
+            let mut cache = self.0.lock();
+            cache.form_open = true;
+            let categories = cache.stored.values().filter(|advancement| {
+                advancement.parent_id.is_none() && cache.is_visible(advancement)
+            });
+            categories
+                .map(|category| {
+                    let title = convert_message(&category.display.title, &locale);
+                    (category.id.clone(), FormButton::new(title))
+                })
+                .unzip()
         };
-        let buttons: Vec<_> =
-            roots.iter().map(|root| FormButton::new(convert_message(&root.title, &locale))).collect();
-        let content = if roots.is_empty() {
+
+        let title = MinecraftLocale::get_locale_string("gui.advancements", &locale);
+        let content = if ids.is_empty() {
             MinecraftLocale::get_locale_string("advancements.empty", &locale)
         } else {
             String::new()
         };
-
-        let handler = session.form_handler(move |session, response| {
+        session.send_button_form(&title, &content, &buttons, move |session, button| {
             let cache = session.advancements_cache();
-            match response {
-                FormResponse::SimpleButton(button) => {
-                    let Some(root) = usize::try_from(button).ok().and_then(|button| roots.get(button)) else {
-                        return;
-                    };
-                    session.send_java_packet(&Seen::OpenedTab(root.id.clone()));
-                    cache.state.lock().category = Some(root.id.clone());
-                    cache.show_list_form(session);
-                }
-                _ => cache.state.lock().is_form_open = false,
-            }
+            let Some(button) = button else {
+                cache.0.lock().form_open = false;
+                return;
+            };
+            seen_advancements(session, ServerboundSeenAdvancementsPacket::OpenedTab(ids[button].clone()));
+            cache.0.lock().category = Some(ids[button].clone());
+            cache.show_category(session);
         });
-        let title = MinecraftLocale::get_locale_string("gui.advancements", &locale);
-        session.send_simple_form_with_handler(&title, &content, &buttons, Some(handler));
     }
 
-    /// Shows all advancements of a category
-    fn show_list_form(&self, session: &GeyserSession) {
+    fn show_category(&self, session: &GeyserSession) {
         let locale = session.locale();
-        let default_locale = GeyserLocale::get_default_locale();
-        let state = self.state.lock();
-        let Some(category) = state.category.as_ref().and_then(|id| state.advancements.get(id)).cloned() else {
-            tracing::debug!("Not showing a category of advancements that doesn't exist");
-            return;
+        let (title, content, ids, mut buttons) = {
+            let cache = self.0.lock();
+            let category = cache.category.as_ref().and_then(|category| cache.stored.get(category));
+            let Some(category) = category else { return };
+
+            let default_locale = GeyserLocale::get_default_locale();
+            let listed = cache.stored.values().filter(|advancement| {
+                advancement.parent_id.is_some()
+                    && cache.is_visible(advancement)
+                    && advancement.root_id(&cache.stored) == category.id
+            });
+            let (ids, buttons): (Vec<_>, Vec<_>) = listed
+                .map(|advancement| {
+                    let earned = cache.is_earned(advancement);
+                    let color = if earned { advancement.display_color() } else { "" };
+                    let title = convert_message(&advancement.display.title, &default_locale);
+                    (advancement.id.clone(), FormButton::new(format!("{color}{title}\n")))
+                })
+                .unzip();
+            (
+                convert_message(&category.display.title, &locale),
+                convert_message(&category.display.description, &locale),
+                ids,
+                buttons,
+            )
         };
-        let advancements: Vec<_> = state
-            .advancements
-            .values()
-            .filter(|it| state.is_visible(it) && it.parent_id.is_some() && state.root_id(it) == category.id)
-            .cloned()
-            .collect();
-        let mut buttons: Vec<_> = advancements
-            .iter()
-            .map(|advancement| {
-                let color = if state.is_earned(advancement) { advancement.color() } else { "" };
-                FormButton::new(format!("{color}{}\n", convert_message(&advancement.title, &default_locale)))
-            })
-            .collect();
-        drop(state);
         buttons.push(back_button(&locale));
 
-        let handler = session.form_handler(move |session, response| {
+        session.send_button_form(&title, &content, &buttons, move |session, button| {
             let cache = session.advancements_cache();
-            match response {
-                FormResponse::SimpleButton(button) => {
-                    match usize::try_from(button).ok().and_then(|button| advancements.get(button)) {
-                        Some(advancement) => cache.show_info_form(session, advancement),
-                        None => {
-                            cache.show_menu_form(session);
-                            cache.state.lock().category = None;
-                            session.send_java_packet(&Seen::ClosedScreen);
-                        }
-                    }
+            match button.map(|button| ids.get(button)) {
+                Some(Some(advancement)) => cache.show_advancement(session, advancement),
+                Some(None) => {
+                    cache.show_categories(session);
+                    cache.0.lock().category = None;
+                    seen_advancements(session, ServerboundSeenAdvancementsPacket::ClosedScreen);
                 }
-                // Java shows the same category again the next time, so it's not forgotten
-                _ => cache.close(session),
+                // The category stays, the player sees it again the next time like in Java
+                None => cache.closed(session),
             }
         });
-        session.send_simple_form_with_handler(
-            &convert_message(&category.title, &locale),
-            &convert_message(&category.description, &locale),
-            &buttons,
-            Some(handler),
-        );
     }
 
-    /// Shows one advancement
-    fn show_info_form(&self, session: &GeyserSession, advancement: &Arc<Advancement>) {
+    /// Shows an advancement like this:
+    ///
+    /// ```text
+    /// Stone Age
+    ///
+    /// Mine stone with your new pickaxe
+    ///
+    /// Earned: Yes
+    /// Progress: 1/4
+    /// Parent advancement: Minecraft
+    /// ```
+    ///
+    /// The progress is only there with more than one requirement, the parent only if it isn't the
+    /// category.
+    fn show_advancement(&self, session: &GeyserSession, id: &str) {
         let locale = session.locale();
-        let content = self.describe(advancement, &locale);
-        let handler = session.form_handler(|session, response| {
+        let geyser_text = |key: &str, argument: &str| {
+            GeyserLocale::get_player_locale_string(key, &locale, &[argument])
+        };
+        let (title, content) = {
+            let cache = self.0.lock();
+            let Some(advancement) = cache.stored.get(id) else { return };
+
+            let color = if advancement.is_challenge() { chat_color::DARK_PURPLE } else { chat_color::GREEN };
+            let description = convert_message(&advancement.display.description, &locale);
+            let earned = if cache.is_earned(advancement) { "gui.yes" } else { "gui.no" };
+            let earned = MinecraftLocale::get_locale_string(earned, &locale);
+            let earned = geyser_text("geyser.advancements.earned", &earned);
+            let mut content = format!("{color}{description}\n\n§f{earned}\n");
+
+            let requirements = advancement.requirements.len();
+            if requirements > 1 {
+                let progress = MinecraftLocale::get_locale_string("advancements.progress", &locale)
+                    .replacen("%s", &cache.progress(advancement).to_string(), 1)
+                    .replacen("%s", &requirements.to_string(), 1);
+                content += &geyser_text("geyser.advancements.progress", &progress);
+                content.push('\n');
+            }
+
+            if advancement.parent_id != cache.category {
+                let parent = advancement.parent_id.as_ref().and_then(|parent| cache.stored.get(parent));
+                if let Some(parent) = parent {
+                    let parent = convert_message(&parent.display.title, &locale);
+                    content += &geyser_text("geyser.advancements.parentid", &parent);
+                }
+            }
+            (convert_message(&advancement.display.title, &GeyserLocale::get_default_locale()), content)
+        };
+
+        session.send_button_form(&title, &content, &[back_button(&locale)], |session, button| {
             let cache = session.advancements_cache();
-            match response {
-                FormResponse::SimpleButton(_) => cache.show_list_form(session),
-                _ => cache.close(session),
+            match button {
+                Some(_) => cache.show_category(session),
+                None => cache.closed(session),
             }
         });
-        session.send_simple_form_with_handler(
-            &convert_message(&advancement.title, &GeyserLocale::get_default_locale()),
-            &content,
-            &[back_button(&locale)],
-            Some(handler),
-        );
     }
 
-    fn describe(&self, advancement: &Advancement, locale: &str) -> String {
-        let state = self.state.lock();
-        let geyser_text = |key, value: &str| GeyserLocale::get_player_locale_string(key, locale, &[value]);
+    fn closed(&self, session: &GeyserSession) {
+        self.0.lock().form_open = false;
+        seen_advancements(session, ServerboundSeenAdvancementsPacket::ClosedScreen);
+    }
+}
 
-        let color = if advancement.advancement_type == AdvancementType::Challenge { DARK_PURPLE } else { GREEN };
-        let description = convert_message(&advancement.description, locale);
-        let earned = if state.is_earned(advancement) { "gui.yes" } else { "gui.no" };
-        let earned = MinecraftLocale::get_locale_string(earned, locale);
-        let earned = geyser_text("geyser.advancements.earned", &earned);
-        let mut content = format!("{color}{description}\n\n§f{earned}\n");
-
-        if advancement.requirements.len() > 1 {
-            let progress = MinecraftLocale::get_locale_string("advancements.progress", locale)
-                .replacen("%s", &state.progress(advancement).to_string(), 1)
-                .replacen("%s", &advancement.requirements.len().to_string(), 1);
-            content += &geyser_text("geyser.advancements.progress", &progress);
-            content.push('\n');
-        }
-        if state.category != advancement.parent_id {
-            if let Some(parent) = state.parent(advancement) {
-                content += &geyser_text("geyser.advancements.parentid", &convert_message(&parent.title, locale));
-            }
-        }
-        content
+impl Advancements {
+    fn is_visible(&self, advancement: &GeyserAdvancement) -> bool {
+        self.is_earned(advancement) || !advancement.is_hidden()
     }
 
-    fn close(&self, session: &GeyserSession) {
-        self.state.lock().is_form_open = false;
-        session.send_java_packet(&Seen::ClosedScreen);
+    fn is_earned(&self, advancement: &GeyserAdvancement) -> bool {
+        let requirements = advancement.requirements.len();
+        requirements > 0 && self.progress(advancement) >= requirements
+    }
+
+    fn progress(&self, advancement: &GeyserAdvancement) -> usize {
+        let Some(met) = self.progress.get(&advancement.id) else { return 0 };
+        advancement.requirements.iter().flatten().filter(|criterion| met.contains(criterion)).count()
     }
 }
 
 fn back_button(locale: &str) -> FormButton {
-    // Geyser has no text for it, but Bedrock does
     FormButton::new(GeyserLocale::get_player_locale_string("gui.back", locale, &[]))
 }
 
+fn seen_advancements(session: &GeyserSession, packet: ServerboundSeenAdvancementsPacket) {
+    session.send_java(ServerboundSeenAdvancementsPacket::PACKET_ID, |buf| packet.serialize(buf));
+}
+
 #[cfg(test)]
-#[path = "advancements_tests.rs"]
-mod tests;
+mod tests {
+    use std::sync::Arc;
+
+    use bedrock_protocol_rs::packet::{
+        ClientboundCloseFormPacket, ModalFormRequestPacket, ModalFormResponsePacket,
+        ToastRequestPacket,
+    };
+    use geyserite_protocol_java::data::{DataComponents, ItemStackTemplate};
+    use geyserite_protocol_java::packets::{
+        AdvancementData, AdvancementDisplayDataProto, ClientboundSelectAdvancementsTabPacket,
+        CriterionProgress,
+    };
+    use serde_json::Value;
+
+    use super::*;
+    use crate::translator::protocol::bedrock::BedrockModalFormResponseTranslator;
+    use crate::translator::protocol::java::{
+        JavaSelectAdvancementsTabTranslator, JavaUpdateAdvancementsTranslator,
+    };
+    use crate::translator::PacketTranslator;
+
+    const TOAST: i32 = 0x2;
+    const HIDDEN: i32 = 0x4;
+
+    fn advancement(id: &str, parent: Option<&str>, frame_type: i32, flags: i32) -> AdvancementData {
+        AdvancementData {
+            id: id.to_string(),
+            parent: parent.map(str::to_string),
+            display: Some(AdvancementDisplayDataProto {
+                title: format!(r#"{{"text":"{id}"}}"#),
+                description: format!(r#"{{"text":"about {id}"}}"#),
+                icon: ItemStackTemplate { item_id: 1, count: 1, data_components: DataComponents::new() },
+                frame_type,
+                flags,
+                background: None,
+                x: 0.0,
+                y: 0.0,
+            }),
+            requirements: vec![vec!["a".to_string()], vec!["b".to_string()]],
+            sends_telemetry: false,
+        }
+    }
+
+    fn progress(id: &str, met: &[&str]) -> (String, Vec<CriterionProgress>) {
+        let criteria = ["a", "b"].map(|criterion| CriterionProgress {
+            criterion: criterion.to_string(),
+            achieved: met.contains(&criterion).then_some(1),
+        });
+        (id.to_string(), criteria.to_vec())
+    }
+
+    fn send(
+        session: &GeyserSession,
+        reset: bool,
+        advancements: Vec<AdvancementData>,
+        progress: Vec<(String, Vec<CriterionProgress>)>,
+    ) {
+        let packet = ClientboundUpdateAdvancementsPacket {
+            reset,
+            advancements,
+            removed: Vec::new(),
+            progress,
+            show_advancements: true,
+        };
+        JavaUpdateAdvancementsTranslator.translate(session, packet);
+    }
+
+    /// The id, title, content and buttons of the form that was just sent
+    fn form(session: &GeyserSession) -> (u32, String, String, Vec<String>) {
+        let packet = session.take_sent::<ModalFormRequestPacket>().pop().expect("a form");
+        let form: Value = serde_json::from_str(&packet.form_data).unwrap();
+        let text = |value: &Value| value.as_str().unwrap().replace("§r", "");
+        let buttons = form["buttons"].as_array().unwrap().iter().map(|button| text(&button["text"]));
+        (packet.form_id, text(&form["title"]), text(&form["content"]), buttons.collect())
+    }
+
+    fn respond(session: &GeyserSession, form_id: u32, button: Option<usize>) {
+        let packet = ModalFormResponsePacket {
+            form_id,
+            form_data: button.map(|button| button.to_string()),
+            cancel_reason: None,
+        };
+        BedrockModalFormResponseTranslator.translate(session, packet);
+    }
+
+    fn seen(session: &GeyserSession) -> Vec<Vec<u8>> {
+        let sent = std::mem::take(&mut *session.sent_java_packets.lock());
+        let seen = sent.into_iter().filter(|(id, _)| *id == ServerboundSeenAdvancementsPacket::PACKET_ID);
+        seen.map(|(_, bytes)| bytes.to_vec()).collect()
+    }
+
+    async fn session() -> Arc<GeyserSession> {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        session.set_upstream_initialized(true);
+        session
+    }
+
+    #[tokio::test]
+    async fn the_forms_lead_from_the_categories_to_an_advancement_and_back() {
+        let session = session().await;
+        session.advancements_cache().show(&session);
+        let (id, title, content, buttons) = form(&session);
+        assert_eq!((title.as_str(), content.as_str()), ("gui.advancements", "advancements.empty"));
+        assert!(buttons.is_empty());
+        respond(&session, id, None);
+
+        send(
+            &session,
+            true,
+            vec![
+                advancement("story", None, 0, 0),
+                advancement("secret", None, 0, HIDDEN),
+                advancement("done secret", None, 0, HIDDEN),
+                advancement("stone", Some("story"), 0, 0),
+                advancement("iron", Some("stone"), 1, 0),
+                advancement("lost", Some("gone"), 0, 0),
+            ],
+            vec![progress("done secret", &["a", "b"]), progress("iron", &["a", "b"]), progress("stone", &["b"])],
+        );
+        session.advancements_cache().show(&session);
+        let (id, _, content, buttons) = form(&session);
+        assert_eq!((content.as_str(), buttons), ("", vec!["story".to_string(), "done secret".to_string()]));
+
+        respond(&session, id, Some(0));
+        assert_eq!(seen(&session), [b"\x00\x05story".to_vec()]);
+        let (id, title, content, buttons) = form(&session);
+        assert_eq!((title.as_str(), content.as_str()), ("story", "about story"));
+        assert_eq!(buttons, ["stone\n", "§diron\n", "gui.back"]);
+
+        respond(&session, id, Some(1));
+        let (id, title, content, buttons) = form(&session);
+        assert_eq!((title.as_str(), buttons), ("iron", vec!["gui.back".to_string()]));
+        assert!(content.starts_with("§5about iron\n\n§f"), "{content}");
+        assert!(content.contains("gui.yes"), "{content}");
+        // The parent isn't the category, so it is there too
+        assert!(content.contains("advancements.progress") && content.ends_with("stone"), "{content}");
+
+        respond(&session, id, Some(0));
+        let (id, ..) = form(&session);
+        respond(&session, id, Some(0));
+        let (id, _, content, _) = form(&session);
+        assert!(content.starts_with("§aabout stone") && content.contains("gui.no"), "{content}");
+        assert!(!content.contains("story"), "{content}");
+
+        // Closing keeps the category for the next time
+        respond(&session, id, None);
+        assert_eq!(seen(&session), [vec![1]]);
+        session.advancements_cache().show(&session);
+        let (id, title, ..) = form(&session);
+        assert_eq!(title, "story");
+
+        respond(&session, id, Some(2));
+        assert_eq!(seen(&session), [vec![1]]);
+        let (id, title, ..) = form(&session);
+        assert_eq!(title, "gui.advancements");
+        respond(&session, id, None);
+        session.advancements_cache().show(&session);
+        assert_eq!(form(&session).1, "gui.advancements");
+    }
+
+    #[tokio::test]
+    async fn the_server_switches_the_category_of_an_open_form() {
+        let session = session().await;
+        let select = |tab: &str| {
+            let packet = ClientboundSelectAdvancementsTabPacket { tab_id: Some(tab.to_string()) };
+            JavaSelectAdvancementsTabTranslator.translate(&session, packet);
+        };
+        send(&session, true, vec![advancement("story", None, 0, 0), advancement("end", None, 0, 0)], vec![]);
+        select("end");
+        assert!(session.take_sent::<ModalFormRequestPacket>().is_empty());
+
+        // A category that is gone by now leads to the menu
+        send(&session, true, vec![advancement("story", None, 0, 0)], vec![]);
+        session.advancements_cache().show(&session);
+        assert_eq!(form(&session).1, "gui.advancements");
+        select("story");
+        assert_eq!(session.take_sent::<ClientboundCloseFormPacket>().len(), 1);
+        let (id, title, ..) = form(&session);
+        assert_eq!(title, "story");
+        assert!(session.form_cache().has_form_open());
+        respond(&session, id, None);
+        assert!(!session.form_cache().has_form_open());
+    }
+
+    #[tokio::test]
+    async fn new_advancements_show_a_toast() {
+        let session = session().await;
+        let advancements = || {
+            vec![
+                advancement("quiet", None, 0, 0),
+                advancement("goal", None, 2, TOAST),
+                advancement("challenge", None, 1, TOAST | HIDDEN),
+                advancement("half", None, 0, TOAST),
+            ]
+        };
+        let progress = || {
+            vec![
+                progress("quiet", &["a", "b"]),
+                progress("goal", &["a", "b"]),
+                progress("challenge", &["a", "b"]),
+                progress("half", &["a"]),
+            ]
+        };
+        // The player had them before
+        send(&session, true, advancements(), progress());
+        assert!(session.take_sent::<ToastRequestPacket>().is_empty());
+
+        send(&session, false, advancements(), progress());
+        let toasts = session.take_sent::<ToastRequestPacket>();
+        let toasts: Vec<_> = toasts.iter().map(|toast| (toast.title.as_str(), toast.content.as_str())).collect();
+        assert_eq!(
+            toasts,
+            [("§aadvancements.toast.goal", "§rgoal"), ("§dadvancements.toast.challenge", "§rchallenge")]
+        );
+    }
+}

@@ -102,8 +102,7 @@ use crate::translator::protocol::bedrock::{
     BedrockShowCreditsTranslator, BedrockStructureBlockUpdateTranslator,
     BedrockStructureTemplateDataRequestTranslator, BedrockTextTranslator,
     BedrockToggleCrafterSlotRequestTranslator, InteractAction as GeyseriteInteractAction,
-    ServerboundBlockEntityDataPacket, ServerboundBlockPickRequestPacket, ServerboundBookEditAction,
-    ServerboundBookEditPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
+    ServerboundBlockPickRequestPacket, ServerboundCommandBlockUpdatePacket, ServerboundEntityPickRequestPacket,
     ServerboundFilterTextPacket, ServerboundInteractPacket, ServerboundLecternUpdatePacket,
     ServerboundToggleCrafterSlotRequestPacket,
 };
@@ -1451,8 +1450,7 @@ impl PacketHandler {
                 if let Ok(pkt) =
                     BlockEntityDataPacket::deserialize(&mut data, self.protocol_version)
                 {
-                    BedrockBlockEntityDataTranslator
-                        .translate(&self.session, convert_block_entity_data_packet(pkt));
+                    BedrockBlockEntityDataTranslator.translate(&self.session, pkt);
                 }
             }
             packet_ids::ENTITY_EVENT => {
@@ -1531,7 +1529,7 @@ impl PacketHandler {
             }
             packet_ids::BLOCK_PICK_REQUEST => if let Ok(packet) = BlockPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockBlockPickRequestTranslator.translate(&self.session, convert_block_pick_request_packet(packet)); },
             packet_ids::ENTITY_PICK_REQUEST => if let Ok(packet) = EntityPickRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockEntityPickRequestTranslator.translate(&self.session, convert_entity_pick_request_packet(packet)); },
-            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { if let Some(packet) = convert_book_edit_packet(packet) { BedrockBookEditTranslator.translate(&self.session, packet); } },
+            packet_ids::BOOK_EDIT => if let Ok(packet) = BookEditPacket::deserialize(&mut data, self.protocol_version) { BedrockBookEditTranslator.translate(&self.session, packet); },
             packet_ids::COMMAND_BLOCK_UPDATE => if let Ok(packet) = CommandBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockCommandBlockUpdateTranslator.translate(&self.session, convert_command_block_update_packet(packet)); },
             packet_ids::STRUCTURE_BLOCK_UPDATE => if let Ok(packet) = StructureBlockUpdatePacket::deserialize(&mut data, self.protocol_version) { BedrockStructureBlockUpdateTranslator.translate(&self.session, packet); },
             packet_ids::STRUCTURE_TEMPLATE_DATA_REQUEST => if let Ok(packet) = StructureTemplateDataRequestPacket::deserialize(&mut data, self.protocol_version) { BedrockStructureTemplateDataRequestTranslator.translate(&self.session, packet); },
@@ -2200,22 +2198,6 @@ fn convert_interact_packet(pkt: InteractPacket) -> ServerboundInteractPacket {
     }
 }
 
-/// Converts a wire-format `BlockEntityDataPacket` into
-/// `BedrockBlockEntityDataTranslator`'s `ServerboundBlockEntityDataPacket`.
-///
-/// Extracted from `translate_packet_raw`'s `BLOCK_ENTITY_DATA` arm for unit testing (see
-/// `convert_interact_packet` doc comment for why).
-fn convert_block_entity_data_packet(
-    pkt: BlockEntityDataPacket,
-) -> ServerboundBlockEntityDataPacket {
-    ServerboundBlockEntityDataPacket {
-        x: pkt.block_position.x,
-        y: pkt.block_position.y as i32,
-        z: pkt.block_position.z,
-        nbt: pkt.data,
-    }
-}
-
 /// Converts a wire-format `FilterTextPacket` into `BedrockFilterTextTranslator`'s
 /// `ServerboundFilterTextPacket`.
 ///
@@ -2267,20 +2249,6 @@ fn convert_block_pick_request_packet(pkt: BlockPickRequestPacket) -> Serverbound
 
 fn convert_entity_pick_request_packet(pkt: EntityPickRequestPacket) -> ServerboundEntityPickRequestPacket {
     ServerboundEntityPickRequestPacket { runtime_entity_id: pkt.runtime_entity_id, hotbar_slot: pkt.hotbar_slot, with_data: pkt.with_data }
-}
-
-fn convert_book_edit_packet(pkt: BookEditPacket) -> Option<ServerboundBookEditPacket> {
-    let inventory_slot = u8::try_from(pkt.inventory_slot).ok()?;
-    let page_index = u8::try_from(pkt.page_number).ok()?;
-    let secondary_page_index = u8::try_from(pkt.secondary_page_number).ok()?;
-    let action = match pkt.action {
-        bedrock_protocol_rs::packet::BookEditAction::ReplacePage => ServerboundBookEditAction::ReplacePage,
-        bedrock_protocol_rs::packet::BookEditAction::AddPage => ServerboundBookEditAction::AddPage,
-        bedrock_protocol_rs::packet::BookEditAction::DeletePage => ServerboundBookEditAction::DeletePage,
-        bedrock_protocol_rs::packet::BookEditAction::SwapPages => ServerboundBookEditAction::SwapPages,
-        bedrock_protocol_rs::packet::BookEditAction::SignBook => ServerboundBookEditAction::Sign,
-    };
-    Some(ServerboundBookEditPacket { action, inventory_slot, page_index, secondary_page_index, text: pkt.text, photo_name: pkt.photo_name, title: pkt.title, author: pkt.author, xuid: pkt.xuid })
 }
 
 fn convert_command_block_update_packet(pkt: CommandBlockUpdatePacket) -> ServerboundCommandBlockUpdatePacket {
@@ -2468,10 +2436,6 @@ mod dispatch_wiring_tests {
     fn inbound_editor_packet_converters_preserve_live_translator_fields() {
         let block = convert_block_pick_request_packet(BlockPickRequestPacket { block_position: bedrock_protocol_rs::types::Vector3i::new(1, 2, 3), add_user_data: true, hotbar_slot: 5 });
         assert_eq!((block.x, block.y, block.z, block.include_data, block.hotbar_slot), (1, 2, 3, true, 5));
-        let book = convert_book_edit_packet(BookEditPacket { action: bedrock_protocol_rs::packet::BookEditAction::SignBook, inventory_slot: 1, title: "Title".into(), author: "Author".into(), ..Default::default() }).unwrap();
-        assert_eq!(book.action, ServerboundBookEditAction::Sign);
-        assert_eq!((book.title, book.author), ("Title".to_string(), "Author".to_string()));
-        assert!(convert_book_edit_packet(BookEditPacket { inventory_slot: 256, ..Default::default() }).is_none());
     }
 
     #[test]
@@ -2541,23 +2505,6 @@ mod dispatch_wiring_tests {
             };
             assert_eq!(convert_interact_packet(pkt).action, expected);
         }
-    }
-
-    #[test]
-    fn convert_block_entity_data_packet_maps_position_and_nbt_without_transposing_axes() {
-        use bedrock_protocol_rs::packet::BlockPosition;
-
-        let pkt = BlockEntityDataPacket {
-            block_position: BlockPosition {
-                x: 10,
-                y: 20,
-                z: -30,
-            },
-            data: vec![1, 2, 3],
-        };
-        let serverbound = convert_block_entity_data_packet(pkt);
-        assert_eq!((serverbound.x, serverbound.y, serverbound.z), (10, 20, -30));
-        assert_eq!(serverbound.nbt, vec![1, 2, 3]);
     }
 
     #[test]

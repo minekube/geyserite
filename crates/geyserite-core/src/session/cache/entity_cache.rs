@@ -444,16 +444,6 @@ impl EntityCache {
         self.player_entities.write().clear();
     }
 
-    /// Remove all boss bars
-    ///
-    /// Note: Boss bars are now managed by BossBarCache, not EntityCache.
-    /// Use session.boss_bar_cache() to access boss bars.
-    #[deprecated(note = "Use BossBarCache instead")]
-    pub fn remove_all_boss_bars(&self) {
-        // Boss bars are now managed by BossBarCache
-        // This method is kept for backwards compatibility
-    }
-
     /// Get the entities that are ticked
     pub fn tickable_entities(&self) -> Vec<Arc<dyn Entity>> {
         let entities = self.entities.read();

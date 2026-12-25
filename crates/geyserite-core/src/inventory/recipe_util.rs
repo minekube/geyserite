@@ -77,18 +77,12 @@ pub fn translate_to_input(
         }
         SlotDisplay::Tag(tag) => {
             let key = ResourceKey::parse(tag);
-            let mut items = session.tag_cache().get_raw(&tag_registry::item(), &key);
+            let items = session.tag_cache().get_raw(&tag_registry::item(), &key);
             if items.is_empty() {
                 Some(vec![ItemDescriptorWithCount::empty()])
             } else if items.len() == 1 {
                 Some(vec![from_item(session, items[0])])
             } else {
-                // Java's `TagCache.loadTags` pre-sorts item-registry tag arrays at load time
-                // specifically so this lookup can compare them directly against `Registries.TAGS`'
-                // sorted keys (see `TagCache.loadTags(..., sort=true)` for the item registry).
-                // This port's `tag_cache` doesn't pre-sort, so sort locally here instead - same
-                // result, just deferred to point of use.
-                items.sort_unstable();
                 if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
                     return Some(tag_descriptor);
                 }

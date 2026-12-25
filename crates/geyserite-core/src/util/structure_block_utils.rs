@@ -1,9 +1,13 @@
-//! Sending structure blocks and the size of their structure
+//! Structure blocks
 //!
 //! Ported from: org/geysermc/geyser/util/StructureBlockUtils.java
 
-use bedrock_protocol_rs::packet::{StructureTemplateDataResponsePacket, StructureTemplateResponseType};
-use bedrock_protocol_rs::types::{StructureMirror, StructureRotation, StructureSettings, Vector3i};
+use bedrock_protocol_rs::packet::{
+    StructureTemplateDataResponsePacket, StructureTemplateResponseType,
+};
+use bedrock_protocol_rs::types::{
+    StructureMirror as Mirror, StructureRotation as Rotation, StructureSettings, Vector3i,
+};
 use geyserite_protocol_java::packets::serverbound::{
     JavaStructureMirror, JavaStructureRotation, ServerboundSetStructureBlockPacket,
     UpdateStructureBlockAction, UpdateStructureBlockMode,
@@ -13,29 +17,28 @@ use nbtx::Value;
 use crate::session::GeyserSession;
 use crate::util::nbt_map::Compound;
 
+/// Says that there is no such structure
 pub fn send_empty_structure_data(session: &GeyserSession) {
     session.send_packet(&StructureTemplateDataResponsePacket {
-        name: String::new(),
-        save: false,
-        tag: Vec::new(),
         response_type: StructureTemplateResponseType::Query,
+        ..Default::default()
     });
 }
 
-pub fn send_structure_data(session: &GeyserSession, (x, y, z): (i32, i32, i32), name: &str) {
-    let ints = |values: [i32; 3]| Value::List(values.map(Value::Int).to_vec());
-    let empty_list = || Value::List(Vec::new());
+/// Tells the size of a structure, which is all that Bedrock needs to show its bounds
+pub fn send_structure_data(session: &GeyserSession, size: Vector3i, name: &str) {
+    let list = |values: [i32; 3]| Value::List(values.map(Value::Int).to_vec());
     let structure = Compound::from([
-        ("block_indices".to_string(), Value::List(vec![empty_list(), empty_list()])),
-        ("entities".to_string(), empty_list()),
+        ("block_indices".to_string(), Value::List(vec![Value::List(vec![]), Value::List(vec![])])),
+        ("entities".to_string(), Value::List(vec![])),
         ("palette".to_string(), Value::Compound(Compound::new())),
     ]);
     let tag = Value::Compound(Compound::from([
         ("format_version".to_string(), Value::Int(1)),
         ("structure".to_string(), Value::Compound(structure)),
-        ("structure_world_origin".to_string(), ints([0, 0, 0])),
+        ("structure_world_origin".to_string(), list([0, 0, 0])),
         // Bedrock does not like negative sizes here
-        ("size".to_string(), ints([x.abs(), y, z.abs()])),
+        ("size".to_string(), list([size.x.abs(), size.y, size.z.abs()])),
     ]));
     match nbtx::to_net_bytes(&tag) {
         Ok(tag) => {
@@ -46,20 +49,17 @@ pub fn send_structure_data(session: &GeyserSession, (x, y, z): (i32, i32, i32), 
                 response_type: StructureTemplateResponseType::Query,
             });
         }
-        Err(error) => tracing::error!("Failed to encode the data of a structure: {error}"),
+        Err(error) => tracing::error!("Failed to encode the size of a structure: {error}"),
     }
 }
 
-/// Bedrock mirrors and rotates around another point than Java
+/// How far Bedrock moves the structure when it is mirrored or rotated
 pub fn calculate_offset(
-    rotation: StructureRotation,
-    mirror: StructureMirror,
+    rotation: Rotation,
+    mirror: Mirror,
     size_x: i32,
     size_z: i32,
 ) -> (i32, i32, i32) {
-    use StructureMirror as Mirror;
-    use StructureRotation as Rotation;
-
     let (x, z) = (1 - size_x, 1 - size_z);
     match (rotation, mirror) {
         (Rotation::None, Mirror::Z) => (0, 0, z),
@@ -75,48 +75,55 @@ pub fn calculate_offset(
     }
 }
 
+/// Changes, loads or saves the structure block on the server
+#[allow(clippy::too_many_arguments)]
 pub fn send_java_structure_packet(
     session: &GeyserSession,
     position: Vector3i,
     mode: UpdateStructureBlockMode,
     action: UpdateStructureBlockAction,
     settings: &StructureSettings,
-    bounding_box_visible: bool,
+    show_bounding_box: bool,
     name: String,
 ) {
     let mirror = match settings.mirror {
-        StructureMirror::X => JavaStructureMirror::FrontBack,
-        StructureMirror::Z => JavaStructureMirror::LeftRight,
-        _ => JavaStructureMirror::None,
+        Mirror::X => JavaStructureMirror::FrontBack,
+        Mirror::Z => JavaStructureMirror::LeftRight,
+        Mirror::None | Mirror::Xz => JavaStructureMirror::None,
     };
     let rotation = match settings.rotation {
-        StructureRotation::None => JavaStructureRotation::None,
-        StructureRotation::Rotate90 => JavaStructureRotation::Clockwise90,
-        StructureRotation::Rotate180 => JavaStructureRotation::Clockwise180,
-        StructureRotation::Rotate270 => JavaStructureRotation::Counterclockwise90,
+        Rotation::Rotate90 => JavaStructureRotation::Clockwise90,
+        Rotation::Rotate180 => JavaStructureRotation::Clockwise180,
+        Rotation::Rotate270 => JavaStructureRotation::Counterclockwise90,
+        Rotation::None => JavaStructureRotation::None,
     };
-    // The client has what calculate_offset added
+    let Vector3i { x: size_x, y: size_y, z: size_z } = settings.size;
+    let offset = settings.offset;
     let (x, y, z) = session.structure_block_cache().read().bedrock_offset().unwrap_or_default();
-    session.send_java_packet(&ServerboundSetStructureBlockPacket::new(
-        position.x,
-        position.y,
-        position.z,
+    let packet = ServerboundSetStructureBlockPacket {
+        x: position.x,
+        y: position.y,
+        z: position.z,
         action,
         mode,
         name,
-        (settings.offset.x - x) as i8,
-        (settings.offset.y - y) as i8,
-        (settings.offset.z - z) as i8,
-        settings.size.x as u8,
-        settings.size.y as u8,
-        settings.size.z as u8,
+        offset_x: (offset.x - x) as i8,
+        offset_y: (offset.y - y) as i8,
+        offset_z: (offset.z - z) as i8,
+        size_x: size_x as u8,
+        size_y: size_y as u8,
+        size_z: size_z as u8,
         mirror,
         rotation,
-        settings.integrity_value,
-        i64::from(settings.integrity_seed),
-        settings.ignoring_entities,
-        bounding_box_visible,
-    ));
+        metadata: String::new(),
+        integrity: settings.integrity_value,
+        seed: settings.integrity_seed.into(),
+        ignore_entities: settings.ignoring_entities,
+        show_air: false,
+        show_bounding_box,
+        strict: false,
+    };
+    session.send_java(ServerboundSetStructureBlockPacket::PACKET_ID, |buf| packet.encode(buf));
 }
 
 #[cfg(test)]

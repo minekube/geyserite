@@ -7,6 +7,7 @@
 //! Block entities store extra data for blocks like signs, chests, command blocks, etc.
 
 use bedrock_protocol_rs::packet::UpdateBlockPacket;
+use bedrock_protocol_rs::types::Vector3i;
 use nbtx::Value;
 
 use crate::level::block::types::BlockState;
@@ -89,7 +90,7 @@ fn handle_command_block(session: &GeyserSession, (x, y, z): (i32, i32, i32), nbt
 
 /// When a Java client is trying to load a structure, it expects the server to send it the size of
 /// the structure. We can pass that through to Bedrock, so we're properly selecting the area.
-fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nbt: &Compound) {
+pub(crate) fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nbt: &Compound) {
     if session.game_mode() != 1
         || session.structure_block_cache().read().current_structure_block() != Some(position)
         || nbt.len() <= 5
@@ -113,7 +114,7 @@ fn handle_structure_block(session: &GeyserSession, position: (i32, i32, i32), nb
         cache.set_bedrock_offset(Some(offset));
         cache.set_current_structure_name(Some(name.to_string()));
     }
-    send_structure_data(session, size, name);
+    send_structure_data(session, Vector3i::new(size.0, size.1, size.2), name);
 }
 
 impl JavaBlockEntityDataTranslator {

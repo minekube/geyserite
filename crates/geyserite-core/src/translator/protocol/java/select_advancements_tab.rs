@@ -1,8 +1,9 @@
-//! Opens a category of advancements that the server has selected
+//! Java select advancements tab translator
 //!
 //! Ported from: org/geysermc/geyser/translator/protocol/java/JavaSelectAdvancementsTabTranslator.java
+//! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/JavaSelectAdvancementsTabTranslator.java
 
-pub use geyserite_protocol_java::packets::ClientboundSelectAdvancementsTabPacket;
+use geyserite_protocol_java::packets::ClientboundSelectAdvancementsTabPacket;
 
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;

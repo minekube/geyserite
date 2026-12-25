@@ -27,7 +27,7 @@ impl PacketTranslator<PlayerActionPacket> for BedrockPlayerActionTranslator {
                 // The client forgets it since 1.19.40
                 player.update_bounding_box(session);
                 // Needed to change the dimension since 1.19.81
-                session.boss_bar_cache().read().update_all(session);
+                session.boss_bar_cache().update_all(session);
             }
             PlayerActionType::StopSleep => session.send_player_command(PlayerState::LeaveBed),
             PlayerActionType::DimensionChangeSuccess => {

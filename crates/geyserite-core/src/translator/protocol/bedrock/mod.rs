@@ -76,7 +76,7 @@ pub use mob_equipment::{
 };
 
 // Block/entity interaction translators
-pub use block_entity_data::{BedrockBlockEntityDataTranslator, ServerboundBlockEntityDataPacket};
+pub use block_entity_data::BedrockBlockEntityDataTranslator;
 pub use block_pick_request::{BedrockBlockPickRequestTranslator, ServerboundBlockPickRequestPacket};
 pub use entity_pick_request::{
     BedrockEntityPickRequestTranslator, ServerboundEntityPickRequestPacket,
@@ -84,7 +84,7 @@ pub use entity_pick_request::{
 pub use entity_event::BedrockEntityEventTranslator;
 
 // Book/text translators
-pub use book_edit::{BedrockBookEditTranslator, ServerboundBookEditAction, ServerboundBookEditPacket};
+pub use book_edit::BedrockBookEditTranslator;
 pub use filter_text::{BedrockFilterTextTranslator, ServerboundFilterTextPacket};
 pub use lectern_update::{BedrockLecternUpdateTranslator, ServerboundLecternUpdatePacket};
 

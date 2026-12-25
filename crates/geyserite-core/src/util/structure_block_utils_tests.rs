@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use bedrock_protocol_rs::packet::{StructureBlockUpdatePacket, StructureTemplateDataRequestPacket};
-use bedrock_protocol_rs::types::{StructureBlockType, StructureTemplateRequestOperation};
+use bedrock_protocol_rs::types::{
+    StructureBlockType, StructureMirror, StructureRotation, StructureTemplateRequestOperation,
+};
 use geyserite_protocol_java::packets::BlockPos;
 use geyserite_protocol_java::packets::ClientboundBlockEntityDataPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
@@ -119,7 +121,8 @@ async fn a_structure_block_with_a_known_size_needs_no_server() {
 
     // Another structure has another size
     BedrockStructureTemplateDataRequestTranslator.translate(&session, request("a:c", Vector3i::new(4, 5, 6)));
-    assert_eq!(to_java(&session).len(), 1);
+    let sent = to_java(&session);
+    assert_eq!((sent[0].size_x, sent[0].size_y, sent[0].size_z), (4, 5, 6));
 }
 
 #[tokio::test]

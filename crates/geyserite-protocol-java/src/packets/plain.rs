@@ -209,6 +209,10 @@ pub enum ServerboundSeenAdvancementsPacket {
     ClosedScreen,
 }
 
+impl ServerboundSeenAdvancementsPacket {
+    pub const PACKET_ID: i32 = 0x32;
+}
+
 impl MinecraftPacket for ServerboundSeenAdvancementsPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         match self {
