@@ -2042,12 +2042,11 @@ impl GeyserSession {
                 .block_mappings()
                 .map(|mappings| {
                     mappings
-                        .custom_block_properties
-                        .iter()
+                        .block_properties()
                         .map(
                             |(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
-                                name: name.clone(),
-                                nbt: nbt.clone(),
+                                name: name.to_string(),
+                                nbt: nbt.to_vec(),
                             },
                         )
                         .collect()
@@ -2600,7 +2599,7 @@ impl GeyserSession {
     /// Convenience method for `block_mappings().get_bedrock_block(java_id)`.
     pub fn get_bedrock_block(&self, java_block_state: i32) -> crate::registry::BedrockBlock {
         self.block_mappings()
-            .map(|m| m.get_bedrock_block(java_block_state).clone())
+            .map(|m| m.get_bedrock_block(java_block_state))
             .unwrap_or_default()
     }
 

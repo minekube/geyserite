@@ -1363,7 +1363,6 @@ mod tests {
     }
 
     fn state_of(java_identifier: &str, patch: DataComponents) -> HashMap<String, nbtx::Value> {
-        crate::registry::populator::DataComponentRegistryPopulator::populate();
         let mut components =
             default_components_for_item(java_identifier).cloned().unwrap_or_default();
         patch.apply_patch_to(&mut components);

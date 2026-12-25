@@ -288,7 +288,7 @@ pub(crate) mod tests {
     use crate::level::block::java_block::state;
     use bedrock_protocol_rs::Connection;
     use crate::registry::custom_types::CustomSkull;
-    use crate::registry::BlockMappings;
+    use crate::registry::populator::block::mappings_with_blocks;
     use crate::skin::web::testing::{answer_skin, requests, textures_property};
 
     /// Versions that don't exist, so every test has its own mappings
@@ -303,13 +303,8 @@ pub(crate) mod tests {
     /// A session that has the head with this skin as a block of its own
     pub(crate) async fn session_with_defined_head(skin_hash: &str) -> Arc<GeyserSession> {
         let skull = CustomSkull::new(skin_hash).unwrap();
-        let mut states = HashMap::new();
-        for rotation in 0..16 {
-            let key = (skull.identifier().to_string(), skull.floor_state(rotation));
-            states.insert(key, 5000 + rotation);
-        }
+        let mappings = mappings_with_blocks(&[skull.block.clone()]);
         BlockRegistries::custom_skulls().insert(skin_hash.to_string(), Arc::new(skull));
-        let mappings = BlockMappings { custom_states: states, ..Default::default() };
         let protocol = NEXT_PROTOCOL.fetch_add(1, Ordering::Relaxed);
         BlockRegistries::blocks().register(protocol, Arc::new(mappings));
 
@@ -319,6 +314,13 @@ pub(crate) mod tests {
         let session = Arc::new(session);
         session.set_self_ref(&session);
         session
+    }
+
+    /// The block of this head in the palette of the session
+    pub(crate) fn defined_head(session: &GeyserSession, skin_hash: &str, rotation: i32) -> u32 {
+        let skull = CustomSkull::new(skin_hash).unwrap();
+        let mappings = session.block_mappings().unwrap();
+        mappings.custom_state_id(skull.identifier(), &skull.floor_state(rotation)).unwrap()
     }
 
     fn cache(max_visible_custom_skulls: i32, custom_skull_render_distance: i32) -> SkullCache {
@@ -526,10 +528,11 @@ pub(crate) mod tests {
 
         let defined = profile(textures_property("d0d0cafe"));
         assert!(cache.put_skull(&session, (0, 64, 0), &defined, head_on_floor("3")));
-        assert_eq!(cache.defined_block((0, 64, 0)), Some(5003));
+        let block = |rotation| Some(defined_head(&session, "d0d0cafe", rotation));
+        assert_eq!(cache.defined_block((0, 64, 0)), block(3));
         assert_eq!(shown(&cache), [5]);
         let turned = cache.update_skull(&session, (0, 64, 0), head_on_floor("9"));
-        assert_eq!(turned, Some(5009));
+        assert_eq!(turned, block(9));
 
         walk_to(&mut cache, &session, 10.0);
         walk_to(&mut cache, &session, 0.0);

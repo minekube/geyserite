@@ -14,57 +14,12 @@ use super::read_resource;
 
 /// Reads a compressed file, given by its path in the repository
 pub fn read_gzip_nbt(path: &str) -> Result<Compound, String> {
-    read_compound(path, &mut unzip(path)?.as_slice())
-}
-
-/// Reads a compressed file that only has one list of compounds, given by its path in the repository
-///
-/// Each compound is freed before the next one is read. All those of a block palette together need
-/// seven times the memory of the file.
-pub fn read_gzip_nbt_list<T>(
-    path: &str,
-    name: &str,
-    mut read: impl FnMut(Compound) -> Result<T, String>,
-) -> Result<Vec<T>, String> {
-    /// The type of a compound and the length of its name
-    const UNNAMED_COMPOUND: [u8; 3] = [10, 0, 0];
-
-    let mut bytes = unzip(path)?;
-    let start = [&UNNAMED_COMPOUND, &[9][..], &(name.len() as u16).to_be_bytes(), name.as_bytes(), &[10]].concat();
-    let length = bytes.strip_prefix(&*start).and_then(|rest| rest.first_chunk());
-    let length = i32::from_be_bytes(*length.ok_or_else(|| format!("{path} doesn't start with the list {name}"))?);
-
-    let mut position = start.len() + size_of::<i32>();
-    let mut entries = Vec::with_capacity(length.max(0) as usize);
-    for _ in 0..length {
-        // Entries of a list have no type and no name, but the library wants them. They fit in front
-        // of the entry, as what is there has been read already.
-        position -= UNNAMED_COMPOUND.len();
-        bytes[position..][..UNNAMED_COMPOUND.len()].copy_from_slice(&UNNAMED_COMPOUND);
-        let mut rest = &bytes[position..];
-        let entry = read_compound(path, &mut rest)?;
-        position = bytes.len() - rest.len();
-        entries.push(read(entry)?);
-    }
-    match bytes[position..] {
-        [0] => Ok(entries),
-        _ => Err(format!("{path} has more than the list {name}")),
-    }
-}
-
-fn unzip(path: &str) -> Result<Vec<u8>, String> {
     let compressed = read_resource(path)?;
-    // The file ends with the size of what is in it, so the buffer doesn't have to grow
-    let size = compressed.last_chunk().map_or(0, |size| u32::from_le_bytes(*size));
-    let mut bytes = Vec::with_capacity(size as usize);
+    let mut bytes = Vec::new();
     GzDecoder::new(compressed.as_slice())
         .read_to_end(&mut bytes)
         .map_err(|error| format!("Bad compression of {path}: {error}"))?;
-    Ok(bytes)
-}
-
-fn read_compound(path: &str, bytes: &mut &[u8]) -> Result<Compound, String> {
-    valence_nbt::from_binary::<String>(bytes)
+    valence_nbt::from_binary::<String>(&mut bytes.as_slice())
         .map(|(compound, _name)| compound)
         .map_err(|error| format!("Bad NBT in {path}: {error}"))
 }
@@ -189,20 +144,6 @@ mod tests {
         let mut buf = Vec::new();
         write_value(&mut buf, &value);
         buf
-    }
-
-    #[test]
-    fn lists_read_one_by_one_are_the_same() {
-        for (path, name) in [
-            ("resources/bedrock/block_palette.26_70.nbt", "blocks"),
-            ("resources/mappings/blocks.nbt", "bedrock_mappings"),
-        ] {
-            let entries = read_gzip_nbt_list(path, name, Ok).unwrap();
-            let whole = read_gzip_nbt(path).unwrap();
-            assert!(entries.len() > 10_000);
-            assert!(whole.get(name) == Some(&Value::List(List::Compound(entries))), "{path}");
-            assert!(read_gzip_nbt_list(path, "other", Ok).is_err());
-        }
     }
 
     #[test]

@@ -260,21 +260,20 @@ mod tests {
 
     use super::*;
     use crate::inventory::Inventory;
-    use crate::registry::{BlockMappings, BlockRegistries};
+    use crate::registry::populator::block::mappings_with_blocks;
+    use crate::registry::BlockRegistries;
     use crate::translator::inventory::InventoryTranslatorRegistry;
 
     #[tokio::test]
     async fn a_custom_chest_is_not_shown_for_a_menu_without_a_block() {
         const PROTOCOL: i32 = 9100;
-        const VANILLA: i32 = 7;
         const CUSTOM: i32 = 8;
         crate::registry::Registries::load();
         let chest = block_state_id(DEFAULT_STATE);
-        let mappings = BlockMappings {
-            java_to_bedrock: vec![CUSTOM; chest as usize + 1],
-            replaced_vanilla_ids: [(chest, VANILLA)].into(),
-            ..Default::default()
-        };
+        let mappings = mappings_with_blocks(&[]);
+        let vanilla = mappings.get_bedrock_block_id(chest);
+        assert_ne!(vanilla, CUSTOM);
+        let mappings = mappings.with_overrides((0..=chest).map(|state| (state, CUSTOM)));
         BlockRegistries::blocks().register(PROTOCOL, Arc::new(mappings));
         let translators = Arc::new(InventoryTranslatorRegistry::new());
         let session = GeyserSession::new(Connection::for_test().await, PROTOCOL, translators);
@@ -287,7 +286,7 @@ mod tests {
         for (translator, size, blocks) in menus {
             let holder = InventoryHolder::new(Inventory::new(1, size, None), translator.clone());
             assert!(translator.prepare_inventory(&session, &holder));
-            assert_eq!(shown(), vec![VANILLA; blocks]);
+            assert_eq!(shown(), vec![vanilla; blocks]);
             // What is really there may be a custom block
             translator.close_inventory(&session, &holder, false);
             assert_eq!(shown(), vec![CUSTOM; blocks]);

@@ -119,25 +119,24 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
     for version in SUPPORTED_PROTOCOLS {
         let version = version.protocol;
         let blocks = BlockRegistries::get_mappings(version).unwrap();
-        assert_eq!(blocks.java_to_bedrock.len() as i32, first + 2, "{version}");
         let block = |id| blocks.get_bedrock_block(first + id);
-        assert_eq!((&*block(0).identifier, &*block(1).identifier), ("mymod:crate", "mymod:crate"));
+        assert_eq!((block(0).identifier, block(1).identifier), ("mymod:crate", "mymod:crate"));
         assert_ne!(block(0).runtime_id, block(1).runtime_id);
         let state = |open| blocks.custom_state_id("mymod:crate", open);
         assert_eq!(state("open=0"), Some(block(0).runtime_id as u32));
         assert_eq!(state("open=1"), Some(block(1).runtime_id as u32));
         let chest = BlockState::by_identifier(CHEST).unwrap().java_id();
         assert_eq!(blocks.get_bedrock_block_id(chest), block(0).runtime_id);
-        let vanilla = blocks.get_vanilla_bedrock_block_id(chest);
-        assert_eq!(&*blocks.bedrock_blocks[vanilla as usize].identifier, "minecraft:chest");
+        assert_eq!(blocks.get_vanilla_bedrock_block(chest).identifier, "minecraft:chest");
+        assert_eq!(blocks.get_vanilla_bedrock_block(first).identifier, "mymod:crate");
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {
-            assert_eq!(&*block(gap).identifier, "minecraft:air");
+            assert_eq!(block(gap).identifier, "minecraft:air");
         }
-        assert_ne!(&*block(-4).identifier, "minecraft:air");
+        assert_ne!(block(-4).identifier, "minecraft:air");
         // The client gets the definition of the block and knows the order of the palette
-        let properties = blocks.custom_block_properties.iter();
-        let crates: Vec<_> = properties.filter(|(name, _)| name == "mymod:crate").collect();
+        let properties = blocks.block_properties();
+        let crates: Vec<_> = properties.filter(|(name, _)| *name == "mymod:crate").collect();
         assert_eq!(crates.len(), 1);
         assert!(crates[0].1.windows(4).any(|part| part == b"open"));
 
