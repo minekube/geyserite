@@ -20,9 +20,7 @@ use geyserite_protocol_java::data::{
 };
 use geyserite_protocol_java::packets::ClientboundCommandsPacket;
 
-use crate::entity::ENTITY_DEFINITIONS;
-use crate::level::block::JavaBlock;
-use crate::registry::java::JavaRegistries;
+use crate::registry::java::Keys;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
@@ -284,8 +282,9 @@ enum ParamKind {
 /// Ported from: `JavaCommandsTranslator.CommandBuilderContext`.
 struct CommandBuilderContext<'a> {
     session: Option<&'a GeyserSession>,
-    item_names: OnceCell<Vec<String>>,
-    block_names: OnceCell<Vec<String>>,
+    blocks: OnceCell<Vec<String>>,
+    items: OnceCell<Vec<String>>,
+    entity_types: OnceCell<Vec<String>>,
     enchantments: OnceCell<Vec<String>>,
     teams: OnceCell<Vec<String>>,
 }
@@ -294,8 +293,9 @@ impl<'a> CommandBuilderContext<'a> {
     fn new(session: impl Into<Option<&'a GeyserSession>>) -> Self {
         Self {
             session: session.into(),
-            item_names: OnceCell::new(),
-            block_names: OnceCell::new(),
+            blocks: OnceCell::new(),
+            items: OnceCell::new(),
+            entity_types: OnceCell::new(),
             enchantments: OnceCell::new(),
             teams: OnceCell::new(),
         }
@@ -307,6 +307,14 @@ impl<'a> CommandBuilderContext<'a> {
         load: impl FnOnce(&GeyserSession) -> Vec<String>,
     ) -> Vec<String> {
         cell.get_or_init(|| self.session.map(load).unwrap_or_default()).clone()
+    }
+
+    /// The names of everything in a registry
+    fn names(&self, cell: &OnceCell<Vec<String>>, registry: &str) -> ParamKind {
+        ParamKind::Values(self.cached(cell, |session| {
+            let registries = session.java_registries();
+            registries.keys(registry).into_iter().flat_map(Keys::keys).map(str::to_string).collect()
+        }))
     }
 
     /// Ported from: `JavaCommandsTranslator.mapCommandType(CommandBuilderContext, CommandNode)`.
@@ -329,14 +337,8 @@ impl<'a> CommandBuilderContext<'a> {
             }
             CommandParser::Bool => strings(&["true", "false"]),
             CommandParser::Operation => ParamKind::Type(param::OPERATOR),
-            CommandParser::BlockState => ParamKind::Values(
-                self.cached(&self.block_names, |_| {
-                    JavaBlock::all().iter().map(|block| block.identifier().to_string()).collect()
-                }),
-            ),
-            CommandParser::ItemStack => ParamKind::Values(
-                self.cached(&self.item_names, |session| session.item_mappings().java_identifiers()),
-            ),
+            CommandParser::BlockState => self.names(&self.blocks, "minecraft:block"),
+            CommandParser::ItemStack => self.names(&self.items, "minecraft:item"),
             CommandParser::TeamColor => strings(&VALID_COLORS),
             CommandParser::ScoreboardSlot => ParamKind::Values(
                 ["list", "sidebar", "belowName"]
@@ -372,22 +374,12 @@ impl<'a> CommandBuilderContext<'a> {
                     .map(|attribute| attribute.identifier().to_string())
                     .collect(),
             ),
-            "minecraft:enchantment" => ParamKind::Values(self.cached(&self.enchantments, |session| {
-                let registries = session.java_registries();
-                registries.registry(JavaRegistries::ENCHANTMENT).keys().map(str::to_string).collect()
-            })),
-            "minecraft:entity_type" => ParamKind::Values(java_entity_identifiers()),
+            "minecraft:enchantment" => self.names(&self.enchantments, registry),
+            "minecraft:entity_type" => self.names(&self.entity_types, registry),
             "minecraft:mob_effect" => ParamKind::Values(EntityUtils::get_all_effect_identifiers()),
             _ => ParamKind::Type(param::STRING),
         }
     }
-}
-
-/// Ported from: the keys of `Registries.JAVA_ENTITY_IDENTIFIERS`
-fn java_entity_identifiers() -> Vec<String> {
-    let mut types: Vec<_> = ENTITY_DEFINITIONS.values().map(|definition| definition.entity_type).collect();
-    types.sort_by_key(|entity_type| *entity_type as u32);
-    types.into_iter().map(|entity_type| format!("minecraft:{}", entity_type.name())).collect()
 }
 
 /// The name of the enum an argument is shown with.
@@ -589,7 +581,6 @@ mod tests {
         parameter.enum_data.iter().flat_map(|data| data.values.keys().map(String::as_str)).collect()
     }
 
-    /// The example in the documentation of Java's `ParamInfo.isCompatible`.
     #[test]
     fn help_is_the_first_command() {
         let command = |name: &str| BedrockCommandInfo {
@@ -606,15 +597,25 @@ mod tests {
         assert_eq!(names(["give"].map(command).into()), ["help", "give"], "Brigadier may send none");
     }
 
-    #[test]
-    fn every_entity_can_be_summoned() {
-        let entities = java_entity_identifiers();
-        assert!(entities.len() > 150, "{}", entities.len());
-        for entity in ["acacia_boat", "text_display", "cow", "zombified_piglin", "happy_ghast"] {
-            assert!(entities.contains(&format!("minecraft:{entity}")), "{entity}");
+    #[tokio::test]
+    async fn every_block_item_and_entity_has_a_suggestion() {
+        let session = GeyserSession::for_test().await;
+        let context = CommandBuilderContext::new(&session);
+        let resource = |name: &str| CommandProperties::Resource { registry_key: name.to_string() };
+        for (parser, properties, names) in [
+            (CommandParser::BlockState, CommandProperties::None, ["poplar_log", "stone"]),
+            (CommandParser::ItemStack, CommandProperties::None, ["diamond_sword", "poplar_boat"]),
+            (CommandParser::Resource, resource("minecraft:entity_type"), ["text_display", "poplar_boat"]),
+        ] {
+            let ParamKind::Values(values) = context.kind(parser, &properties) else { panic!("{parser:?} has no names") };
+            assert!(values.len() > 150, "{}", values.len());
+            for name in names {
+                assert!(values.contains(&format!("minecraft:{name}")), "{name}");
+            }
         }
     }
 
+    /// The example in the documentation of Java's `ParamInfo.isCompatible`.
     #[test]
     fn literals_that_go_on_the_same_way_share_an_overload() {
         let nodes = [
