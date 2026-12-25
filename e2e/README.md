@@ -46,6 +46,8 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
+| `looks::` | Every type of entity in all its variants, almost a thousand, has the identifier, size, metadata, properties and equipment that the original Geyser sends, and disappears when it is removed |
+| `events::` | The same for what happens to them: hurt, death, love, taming, totems, equipment, effects, riding, and what mobs do on their own |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
@@ -58,10 +60,25 @@ the server.
 |----------|-------------|
 | `GEYSERITE_BIN` | Another binary of the proxy instead of the one of this checkout |
 | `GEYSERITE_LIVE_KEEP_PAPER` | Lets the Paper server run at the end and uses it again, which saves its start |
+| `GEYSERITE_LIVE_PAPER_NAME` | The container of the Paper server, `geyserite-e2e-paper` |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
+| `GEYSERITE_LIVE_SERVER` | The address of another proxy in front of the same Paper server, where the clients join instead |
+| `GEYSERITE_LIVE_RECORD` | Writes what `looks::` and `events::` see into their files instead of comparing it |
+| `GEYSERITE_LIVE_SCENE` | Only the scenes of `events::` with this in what they summon, such as `warden` |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
 | `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log` |
+
+What `looks::` and `events::` expect is in `looks.txt` and `events.txt` next to them. It comes from the
+original Geyser, never from ours. To add an entity, write the line that summons it, start the
+[build of Geyser](https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone)
+that belongs to the ported commit with `auth-type: offline`, `validate-bedrock-login: false` and the
+port of the Paper server, and record it:
+
+```bash
+GEYSERITE_LIVE_SERVER=127.0.0.1:19132 GEYSERITE_LIVE_RECORD=1 \
+  cargo test -p geyserite-test-harness --test live -- looks events
+```
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 

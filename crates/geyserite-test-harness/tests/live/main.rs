@@ -4,9 +4,11 @@
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
 mod entities;
+mod events;
 mod join;
 mod live;
 mod load;
+mod looks;
 mod players;
 mod talk;
 mod world;
@@ -58,6 +60,8 @@ async fn main() -> Result<ExitCode> {
         entities::armor_stand,
         entities::horse,
         entities::villager,
+        looks::every_entity,
+        events::every_event,
         talk::chat,
         talk::commands,
         talk::dialogs,
@@ -95,7 +99,12 @@ async fn main() -> Result<ExitCode> {
         let mut failed = Vec::new();
         for (name, scenario) in chosen {
             let begun = Instant::now();
-            let longest = if is_long(name) { LONGEST + load::duration()? } else { LONGEST };
+            let longest = match name.split("::").next() {
+                Some("load") => LONGEST + load::duration()?,
+                // They look at a thousand entities
+                Some("looks" | "events") => LONGEST * 10,
+                _ => LONGEST,
+            };
             let problems = live.check(*scenario, longest).await;
             let seconds = begun.elapsed().as_secs_f32();
             if problems.is_empty() {

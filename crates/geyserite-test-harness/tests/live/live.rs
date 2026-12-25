@@ -1,7 +1,8 @@
+use std::net::SocketAddr;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
+use anyhow::{bail, ensure, Context, Result};
 use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
@@ -15,12 +16,18 @@ pub const GROUND: i32 = -60;
 pub struct Live {
     pub paper: Paper,
     pub proxy: Geyserite,
+    /// Where everybody joins, which is the proxy if nobody wants to know what another one does
+    server: SocketAddr,
     joined: Mutex<Vec<Watch>>,
 }
 
 impl Live {
     pub async fn new(paper: Paper, proxy: Geyserite) -> Result<Self> {
-        let live = Self { paper, proxy, joined: Mutex::default() };
+        let server = match std::env::var("GEYSERITE_LIVE_SERVER") {
+            Ok(server) => server.parse().context("GEYSERITE_LIVE_SERVER is not an address")?,
+            Err(_) => proxy.address,
+        };
+        let live = Self { paper, proxy, server, joined: Mutex::default() };
         // Only what a scenario does may change the world
         for command in [
             "gamerule minecraft:spawn_mobs false",
@@ -69,7 +76,7 @@ impl Live {
 
     pub fn options(&self) -> Options {
         Options {
-            server: self.proxy.address,
+            server: self.server,
             transport: Transport::RakNet,
             version: NEWEST,
             keeps_history: true,
