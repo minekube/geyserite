@@ -101,14 +101,14 @@ async fn run(options: Options) {
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
 
-    costs(&players[0], &options);
+    costs(&players[0], &options).await;
     input_cost(&players[0]).await;
     // The first player already has the world from the measurements
     for player in &players {
         for packet in traffic::join(VIEW_DISTANCE, options.mobs) {
-            player.java.handle_packet(&packet);
-            tokio::task::yield_now().await;
+            player.receive(packet);
         }
+        player.session.wait_for_event_loop().await;
     }
     settle().await;
     let in_world = heap::usage();
@@ -142,9 +142,10 @@ fn config() -> GeyserConfig {
     config
 }
 
+#[derive(Clone)]
 struct Player {
     session: Arc<GeyserSession>,
-    java: JavaPacketHandler,
+    java: Arc<JavaPacketHandler>,
 }
 
 impl Player {
@@ -154,6 +155,7 @@ impl Player {
         let translators = geyser.inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators));
         session.set_self_ref(&session);
+        session.start_event_loop();
         geyser.session_manager().add_pending_session(session.clone());
         tokio::spawn(receive(session.clone()));
 
@@ -163,7 +165,13 @@ impl Player {
         session.connect();
         session.set_spawned(true);
         session.update_ticking_state(20.0, false);
-        Self { java: JavaPacketHandler::new(session.clone()), session }
+        Self { java: Arc::new(JavaPacketHandler::new(session.clone())), session }
+    }
+
+    /// A packet of the Java server, which waits for its turn
+    fn receive(&self, packet: RawPacket) {
+        let java = self.java.clone();
+        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
     }
 }
 
@@ -178,27 +186,31 @@ async fn receive(session: Arc<GeyserSession>) {
 }
 
 /// How long the packets take that there are many of, each on its own
-fn costs(player: &Player, options: &Options) {
-    let measure = |name: &str, packets: Vec<RawPacket>| {
-        let before = heap::usage();
-        let start = Instant::now();
-        for packet in &packets {
-            player.java.handle_packet(packet);
-        }
-        print_cost(name, start.elapsed(), heap::usage().allocations - before.allocations, packets.len());
+async fn costs(player: &Player, options: &Options) {
+    let measure = |name: &'static str, packets: Vec<RawPacket>| {
+        let java = player.java.clone();
+        // As one task, so that nothing else of the session is measured
+        player.session.execute_in_event_loop(move |_| {
+            let before = heap::usage();
+            let start = Instant::now();
+            packets.iter().for_each(|packet| java.handle_packet(packet));
+            print_cost(name, start.elapsed(), heap::usage().allocations - before.allocations, packets.len());
+        });
+        player.session.wait_for_event_loop()
     };
     let chunks = |kind| (0..200).map(|index| traffic::chunk(index % 17, index / 17, kind)).collect();
     // Creates everything that is only created once
-    traffic::join(1, options.mobs).iter().for_each(|packet| player.java.handle_packet(packet));
+    traffic::join(1, options.mobs).into_iter().for_each(|packet| player.receive(packet));
+    player.session.wait_for_event_loop().await;
 
-    measure("chunk, surface", chunks(traffic::Terrain::Surface));
-    measure("chunk, large palettes", chunks(traffic::Terrain::Mixed));
+    measure("chunk, surface", chunks(traffic::Terrain::Surface)).await;
+    measure("chunk, large palettes", chunks(traffic::Terrain::Mixed)).await;
     let ticks = 0..200;
-    measure("entity move", ticks.clone().flat_map(|tick| traffic::moves(tick, options.mobs)).collect());
-    measure("entity metadata", ticks.clone().flat_map(|tick| traffic::metadata(tick, options.mobs)).collect());
-    measure("block update", ticks.clone().flat_map(traffic::block_updates).collect());
-    measure("section update, 64 blocks", ticks.clone().map(traffic::section_update).collect());
-    measure("sidebar score", ticks.flat_map(traffic::scores).collect());
+    measure("entity move", ticks.clone().flat_map(|tick| traffic::moves(tick, options.mobs)).collect()).await;
+    measure("entity metadata", ticks.clone().flat_map(|tick| traffic::metadata(tick, options.mobs)).collect()).await;
+    measure("block update", ticks.clone().flat_map(traffic::block_updates).collect()).await;
+    measure("section update, 64 blocks", ticks.clone().map(traffic::section_update).collect()).await;
+    measure("sidebar score", ticks.flat_map(traffic::scores).collect()).await;
 }
 
 /// How long the packet takes that every client sends 20 times a second, with all the collisions
@@ -211,6 +223,7 @@ async fn input_cost(player: &Player) {
     for input in inputs {
         handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input).await;
     }
+    player.session.wait_for_event_loop().await;
     print_cost("player input", start.elapsed(), heap::usage().allocations - before.allocations, INPUTS as usize);
 }
 
@@ -233,38 +246,45 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let tasks: Vec<_> = players
         .iter()
         .map(|player| {
-            let java = JavaPacketHandler::new(player.session.clone());
+            let player = player.clone();
             let (mobs, ticks) = (options.mobs, options.seconds as i32 * 20);
             let stressed = options.stress.then(|| player.session.player_entity().entity_id());
             tokio::spawn(async move {
-                let mut slowest = Duration::ZERO;
+                // How long the packets of every tick take until all of them are translated
+                let mut waits = Vec::new();
                 let mut interval = tokio::time::interval(TICK);
                 interval.set_missed_tick_behavior(MissedTickBehavior::Burst);
                 for tick in 0..ticks {
                     let due = interval.tick().await;
                     let stress = stressed.map(|player| traffic::stress(tick, player)).unwrap_or_default();
                     for packet in traffic::tick(tick, mobs).into_iter().chain(stress) {
-                        java.handle_packet(&packet);
-                        tokio::task::yield_now().await;
+                        player.receive(packet);
                     }
-                    slowest = slowest.max(due.elapsed());
+                    player.session.wait_for_event_loop().await;
+                    waits.push(due.elapsed());
                 }
-                slowest
+                waits
             })
         })
         .collect();
-    let mut slowest = Duration::ZERO;
+    let mut waits = Vec::new();
     for task in tasks {
-        slowest = slowest.max(task.await.expect("the session goes on"));
+        waits.extend(task.await.expect("the session goes on"));
     }
+    waits.sort();
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
     let cpu = (after.cpu - before.cpu).as_secs_f64();
     println!(
-        "playing: {:.2} % of a core per player, slowest tick {:.1} ms, {:.0} allocations per player and tick",
+        "playing: {:.2} % of a core per player, {:.0} allocations per player and tick",
         cpu / time / players.len() as f64 * 100.0,
-        millis(slowest),
         (after.allocations - before.allocations) as f64 / (time * 20.0) / players.len() as f64,
+    );
+    println!(
+        "the packets of a tick take {:.1} ms (median), {:.1} ms (99 %), {:.1} ms (longest)",
+        millis(waits[waits.len() / 2]),
+        millis(waits[waits.len() * 99 / 100]),
+        millis(waits[waits.len() - 1]),
     );
     let ticks: Vec<u64> = players.iter().map(|player| player.session.ticks()).collect();
     println!("session ticks: {ticks:?}, open sessions: {}", players.iter().filter(|it| !it.session.is_closed()).count());
@@ -293,6 +313,11 @@ impl heap::Usage {
     }
 }
 
+/// A port that is free for both TCP and UDP, Geyser listens on both
 fn free_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0").and_then(|it| it.local_addr()).expect("a port").port()
+    let free = || {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        std::net::UdpSocket::bind(("127.0.0.1", port)).map(|_| port)
+    };
+    (0..100).find_map(|_| free().ok()).expect("a port")
 }

@@ -276,9 +276,13 @@ mod tests {
         let arrivals = Arrivals::open("127.0.0.1:0").await;
         let help = at_home(&arrivals);
         let login = OperatorIdentity::generate("player").public_key();
-        for index in 0..33 {
-            let mut dialer = Dialer::new("127.0.0.1:0").await;
-            let join = join(&arrivals, &format!("{index:032x}"), &dialer.offer("typ host"), login, 1500);
+        // Each needs a new key, which can take longer than the first ones wait
+        let mut offers = Vec::new();
+        for _ in 0..33 {
+            offers.push(Dialer::new("127.0.0.1:0").await.offer("typ host"));
+        }
+        for (index, offer) in offers.iter().enumerate() {
+            let join = join(&arrivals, &format!("{index:032x}"), offer, login, 1500);
             assert_eq!(assist(&arrivals.host, &join, &help, always()).await.is_ok(), index < 32, "{index}");
         }
         let all = timeout(SOON, arrivals.host.assisted.acquire_many(32)).await.unwrap();
