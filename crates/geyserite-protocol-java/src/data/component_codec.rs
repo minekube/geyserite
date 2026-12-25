@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
-use crate::nesting;
+use crate::{memory, nesting};
 use crate::packet::{write_string, write_varint};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
@@ -294,7 +294,7 @@ fn read_list<T>(
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
     }
-    let mut list = Vec::new();
+    let mut list = memory::list(size)?;
     for _ in 0..size {
         list.push(read(buf)?);
     }
@@ -342,6 +342,7 @@ impl<T: Wire> Wire for Option<T> {
 
 impl<T: Wire> Wire for Box<T> {
     fn read(buf: &mut Bytes) -> Result<Self> {
+        memory::spend(size_of::<T>())?;
         T::read(buf).map(Box::new)
     }
 
@@ -837,7 +838,10 @@ impl Wire for DataComponents {
 
 fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()> {
     let component = DataComponentType::read(buf)?;
-    components.put(component, read_value(buf, component)?);
+    let value = read_value(buf, component)?;
+    // Even with a single component the map has four places
+    memory::spend(4 * size_of::<(DataComponentType, DataComponentValue)>())?;
+    components.put(component, value);
     Ok(())
 }
 

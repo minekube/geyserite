@@ -25,6 +25,7 @@ pub mod data;
 pub mod error;
 #[cfg(test)]
 mod java_vectors;
+pub mod memory;
 pub mod minecraft_codec;
 pub mod nesting;
 pub mod packet;

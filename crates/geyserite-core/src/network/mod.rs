@@ -50,6 +50,8 @@ mod java_packet;
 mod join_address;
 mod login_identity;
 mod login_packet_handler;
+#[cfg(test)]
+mod memory_tests;
 pub mod nethernet_connection_stats;
 #[cfg(test)]
 mod nesting_tests;

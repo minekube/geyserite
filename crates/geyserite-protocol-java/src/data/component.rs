@@ -1319,6 +1319,12 @@ impl From<crate::nesting::TooDeep> for ComponentReadError {
     }
 }
 
+impl From<crate::memory::TooLarge> for ComponentReadError {
+    fn from(error: crate::memory::TooLarge) -> Self {
+        Self::InvalidData(error.to_string())
+    }
+}
+
 impl From<ComponentReadError> for crate::error::JavaProtocolError {
     fn from(error: ComponentReadError) -> Self {
         Self::Decoding(error.to_string())

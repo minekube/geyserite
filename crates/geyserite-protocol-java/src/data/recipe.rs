@@ -12,7 +12,7 @@ use super::component_codec::{
 };
 use super::{HolderSet, ItemStackTemplate};
 use crate::error::{JavaProtocolError, Result};
-use crate::nesting;
+use crate::{memory, nesting};
 use crate::packet::{
     read_list, read_varint, write_list, write_varint,
 };
@@ -199,7 +199,10 @@ impl SlotDisplayData {
     /// Ported from: `MinecraftTypes.readSlotDisplay`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
         let _level = nesting::enter()?;
-        let slot = |buf: &mut Bytes| Self::read(buf).map(Box::new);
+        let slot = |buf: &mut Bytes| {
+            memory::spend(size_of::<Self>())?;
+            Self::read(buf).map(Box::new)
+        };
         Ok(match read_varint(buf)? {
             0 => Self::Empty,
             1 => Self::AnyFuel,

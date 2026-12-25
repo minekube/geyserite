@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use bytes::{Bytes, BytesMut};
 
 use crate::error::Result;
+use crate::memory;
 
 /// Trait for Java protocol packets
 ///
@@ -79,7 +80,7 @@ impl PacketDefinition {
 
     /// Create a new packet instance from bytes
     pub fn new_instance(&self, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let packet = (self.deserialize)(buf)?;
+        let packet = memory::limited(|| (self.deserialize)(buf))?;
         // Ported from: `PacketCodec.decode`
         if !buf.is_empty() {
             return Err(crate::error::JavaProtocolError::Decoding(format!(
