@@ -168,6 +168,19 @@ async fn run(player_count: usize) {
 
     let mut players = vec![Player::join(&mut listener, &peers).await];
     tokio::time::sleep(Duration::from_secs(1)).await;
+    let translators = Geyser::instance().inventory_translator_registry().clone();
+    let mut connections = Vec::new();
+    for _ in 0..10 {
+        peers.connect();
+        connections.push(listener.accept().await.expect("the client connects"));
+    }
+    let measurement = Measurement::start();
+    let new = |connection| Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators.clone()));
+    let sessions: Vec<_> = connections.into_iter().map(new).collect();
+    measurement.print("10 sessions without their connection").await;
+    drop(sessions);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
     let measurement = Measurement::start();
     for _ in 0..player_count {
         players.push(Player::join(&mut listener, &peers).await);
@@ -241,6 +254,9 @@ async fn run(player_count: usize) {
     }));
     one(&packet(ClientboundSetDisplayObjectivePacket { position: ScoreboardPosition::Sidebar, name: "sidebar".into() }));
     players[0].session.wait_for_event_loop().await;
+    let measurement = Measurement::start();
+    changes[..15].iter().for_each(one);
+    measurement.print("a sidebar of 15 lines").await;
     let java = players[0].java.clone();
     players[0].session.execute_in_event_loop(move |_| {
         for round in 0..2 {

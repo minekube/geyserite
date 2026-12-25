@@ -39,9 +39,11 @@ pub struct GeyserItemStack {
     net_id: i32,
     /// The components that the server sent or that were changed since, on top of the default ones
     /// of the item
-    components: Option<DataComponents>,
+    ///
+    /// Most slots are empty or have an item without any, and a player always has 47 of them.
+    components: Option<Box<DataComponents>>,
     /// Bundle data (if this item is a bundle)
-    bundle_data: Option<BundleData>,
+    bundle_data: Option<Box<BundleData>>,
 }
 
 impl GeyserItemStack {
@@ -70,7 +72,7 @@ impl GeyserItemStack {
 
     /// Creates a stack with a component patch. Java has none for an empty one.
     pub fn with_data_components(java_id: i32, amount: i32, components: DataComponents) -> Self {
-        Self { components: Some(components).filter(|it| !it.is_empty()), ..Self::new(java_id, amount) }
+        Self { components: Some(components).filter(|it| !it.is_empty()).map(Box::new), ..Self::new(java_id, amount) }
     }
 
     /// A stack that Java describes in a recipe
@@ -165,7 +167,7 @@ impl GeyserItemStack {
     ///
     /// Ported from: `GeyserItemStack.getComponents`
     pub fn component_patch(&self) -> Option<&DataComponents> {
-        self.components.as_ref().filter(|_| !self.is_empty())
+        self.components.as_deref().filter(|_| !self.is_empty())
     }
 
     /// Ported from: `GeyserItemStack.getOrCreateComponents`
@@ -174,7 +176,7 @@ impl GeyserItemStack {
             // What is put in here is neither shown nor compared
             self.components = None;
         }
-        self.components.get_or_insert_with(DataComponents::new)
+        self.components.get_or_insert_with(Default::default)
     }
 
     /// Looks up a component in the patch, which may remove it, and then in the default components
@@ -391,7 +393,7 @@ impl GeyserItemStack {
         let mut hasher = DefaultHasher::new();
         self.java_id.hash(&mut hasher);
         self.amount.hash(&mut hasher);
-        self.components.as_ref().map(DataComponents::content_hash).hash(&mut hasher);
+        self.components.as_deref().map(DataComponents::content_hash).hash(&mut hasher);
 
         let hash = hasher.finish() as i32;
         if hash == 0 {
@@ -479,24 +481,24 @@ impl GeyserItemStack {
             amount,
             net_id: self.net_id,
             components: self.components.clone(),
-            bundle_data: self.bundle_data.as_ref().map(|d| d.deep_copy()),
+            bundle_data: self.bundle_data.as_ref().map(|data| Box::new(data.deep_copy())),
         }
     }
 
     /// Get bundle data if this is a bundle item
     pub fn bundle_data(&self) -> Option<&BundleData> {
-        self.bundle_data.as_ref()
+        self.bundle_data.as_deref()
     }
 
     /// Get mutable bundle data if this is a bundle item
     pub fn bundle_data_mut(&mut self) -> Option<&mut BundleData> {
-        self.bundle_data.as_mut()
+        self.bundle_data.as_deref_mut()
     }
 
     /// Set bundle data for this item
     pub fn set_bundle_data(&mut self, data: Option<BundleData>) {
         if !self.drops_change() {
-            self.bundle_data = data;
+            self.bundle_data = data.map(Box::new);
         }
     }
 
@@ -525,7 +527,7 @@ impl GeyserItemStack {
         ItemStackTemplate {
             item_id: self.java_id(),
             count: self.amount(),
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.components.as_deref().cloned().unwrap_or_default(),
         }
     }
 
@@ -539,7 +541,7 @@ impl GeyserItemStack {
         ItemStackJava {
             item_id: self.java_id,
             count: amount,
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.components.as_deref().cloned().unwrap_or_default(),
         }
     }
 
