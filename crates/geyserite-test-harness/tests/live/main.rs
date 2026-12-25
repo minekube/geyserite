@@ -5,6 +5,7 @@
 
 mod digging;
 mod entities;
+mod fighting;
 mod join;
 mod live;
 mod load;
@@ -75,6 +76,11 @@ async fn main() -> Result<ExitCode> {
         movement::powder_snow,
         movement::sneak_below_slabs,
         movement::emotes,
+        movement::turned_by_the_server,
+        movement::pistons,
+        movement::riptide,
+        fighting::shield,
+        fighting::throwing,
         digging::times,
         digging::cracks_of_others,
         vehicles::horse,
@@ -84,6 +90,8 @@ async fn main() -> Result<ExitCode> {
         vehicles::minecart,
         vehicles::on_a_vehicle,
         vehicles::teleports,
+        vehicles::happy_ghast,
+        vehicles::nautilus,
         talk::chat,
         talk::commands,
         talk::dialogs,

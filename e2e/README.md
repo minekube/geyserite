@@ -25,9 +25,10 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
-| `movement::` | Players with a body that fall, walk, climb, swim, glide and sneak: explosions, quick teleports, a client that never confirms one, beds, blocks with another shape on Java, emotes. The server never puts them back |
+| `movement::` | Players with a body that fall, walk, climb, swim, glide and sneak: explosions, quick teleports, a client that never confirms one, beds, blocks with another shape on Java, emotes, pistons, riptide, and a server that turns them. The server never puts them back |
+| `fighting::` | A shield stops hits until an axe disables it. Snowballs, eggs, ender pearls, potions and experience bottles are thrown |
 | `digging::` | Blocks break as fast as on Java with effects and below water, others see the cracks, and a client that is too fast gets the block back |
-| `vehicles::` | Riding a horse, boat, pig and minecart, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
+| `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast and nautilus, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 

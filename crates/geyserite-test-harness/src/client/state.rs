@@ -224,6 +224,7 @@ impl ClientState {
                 self.teleported = true;
                 if let Some(body) = &mut self.body {
                     body.velocity = Vector3f::default();
+                    body.pitch = p.rotation.x;
                 }
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);

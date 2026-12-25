@@ -48,6 +48,37 @@ impl Client {
         Ok(())
     }
 
+    /// Uses what is in the hand without looking at something, as for a bow or a potion.
+    pub async fn use_item(&self) -> Result<()> {
+        const NO_FACE: i32 = 255;
+        self.act_with_item(InventoryTransactionPacket {
+            action_type: 1,
+            trigger_type: TriggerType::PlayerInput,
+            block_face: NO_FACE,
+            ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
+        })
+        .await
+    }
+
+    /// Lets the button go again.
+    pub async fn release_item(&self) -> Result<()> {
+        self.act_with_item(InventoryTransactionPacket::new(InventoryTransactionType::ItemRelease)).await
+    }
+
+    async fn act_with_item(&self, action: InventoryTransactionPacket) -> Result<()> {
+        let action = {
+            let state = self.state();
+            InventoryTransactionPacket {
+                hotbar_slot: state.hotbar_slot.into(),
+                item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
+                player_position: state.position,
+                head_position: state.position,
+                ..action
+            }
+        };
+        self.send(&action).await
+    }
+
     /// Clicks on an entity with what is in the hand.
     pub async fn click_entity(&self, runtime_id: u64, action: EntityClick) -> Result<()> {
         let click = {

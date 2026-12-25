@@ -474,6 +474,131 @@ pub async fn emotes(live: &Live) -> Result<()> {
     Ok(())
 }
 
+/// The server turns them, and what they send afterwards fits to it.
+pub async fn turned_by_the_server(live: &Live) -> Result<()> {
+    const X: i32 = 5100;
+    let steve = arrive(live, X).await?;
+    live.command(&format!("summon minecraft:cow {X}.5 {GROUND} -9.5 {{Tags:[\"live\"],NoAI:1b}}")).await?;
+    let up = (100.0 - 1.62_f32).atan2(10.0).to_degrees();
+    for (command, yaw, pitch) in [
+        ("rotate Steve 90 20".to_owned(), 90.0, 20.0),
+        (format!("rotate Steve facing {}.5 {} 0.5", X + 10, GROUND + 100), -90.0, -up),
+        ("rotate Steve facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 9.2),
+        ("tp Steve ~ ~ ~ 45 -30".to_owned(), 45.0, -30.0),
+        ("tp Steve ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 9.2),
+    ] {
+        steve.look(10.0, 0.0);
+        steve.press(Keys::NONE, 5).await?;
+        live.command(&command).await?;
+        steve
+            .until(&format!("\"{command}\" turns them to {yaw} {pitch}"), |state| {
+                let looks_up = state.body.as_ref().map_or(0.0, |body| body.pitch);
+                angle(state.yaw - yaw) < 1.0 && (looks_up - pitch).abs() < 1.0
+            })
+            .await?;
+        steve.press(Keys::NONE, 10).await?;
+        let answer = live.command("data get entity Steve Rotation").await?;
+        let seen: Vec<f32> = answer
+            .split(['[', ']', ','])
+            .filter_map(|it| it.trim().trim_end_matches('f').parse().ok())
+            .collect();
+        ensure!(
+            matches!(seen[..], [x, y] if angle(x - yaw) < 1.0 && (y - pitch).abs() < 1.0),
+            "after \"{command}\" the server has {answer} instead of {yaw} {pitch}"
+        );
+        is_where_the_server_thinks(live, &steve).await?;
+    }
+    steve.leave().await;
+    Ok(())
+}
+
+/// How far two directions are apart
+fn angle(difference: f32) -> f32 {
+    ((difference + 180.0).rem_euclid(360.0) - 180.0).abs()
+}
+
+/// Pistons take players along, up and to the side, and slime blocks throw them.
+pub async fn pistons(live: &Live) -> Result<()> {
+    const X: i32 = 5200;
+    let steve = arrive(live, X).await?;
+
+    live.command(&format!("setblock {X} {GROUND} 0 minecraft:piston[facing=up]")).await?;
+    live.teleport(&steve, X, GROUND + 1, 0).await?;
+    lands(&steve).await?;
+    live.command(&format!("setblock {} {GROUND} 0 minecraft:redstone_block", X + 1)).await?;
+    steve.until("the piston lifts them", |state| state.feet().y > FLOOR + 1.9).await?;
+    steve.press(Keys::NONE, 20).await?;
+    is_where_the_server_thinks(live, &steve).await.context("on the piston")?;
+    let height = steve.state().feet().y - FLOOR;
+    ensure!((height - 2.0).abs() < 0.1, "they stand {height} blocks high on the piston");
+
+    let x = X + 10;
+    live.command(&format!("setblock {x} {GROUND} 0 minecraft:piston[facing=south]")).await?;
+    live.teleport(&steve, x, GROUND, 1).await?;
+    live.command(&format!("setblock {} {GROUND} 0 minecraft:redstone_block", x + 1)).await?;
+    steve.until("the piston pushes them away", |state| state.feet().z > 2.2).await?;
+    steve.press(Keys::NONE, 20).await?;
+    is_where_the_server_thinks(live, &steve).await.context("next to the piston")?;
+    let z = steve.state().feet().z;
+    ensure!((z - 2.3).abs() < 0.2, "the piston pushed them to {z}");
+
+    let x = X + 20;
+    live.command(&format!("setblock {x} {GROUND} 0 minecraft:piston[facing=up]")).await?;
+    live.command(&format!("setblock {x} {} 0 minecraft:slime_block", GROUND + 1)).await?;
+    live.teleport(&steve, x, GROUND + 2, 0).await?;
+    lands(&steve).await?;
+    reset_height(&steve);
+    live.command(&format!("setblock {} {GROUND} 0 minecraft:redstone_block", x + 1)).await?;
+    steve.until("the slime block throws them", |state| state.feet().y > FLOOR + 5.0).await?;
+    steve.press(Keys::SNEAK, 60).await?;
+    lands(&steve).await?;
+    is_where_the_server_thinks(live, &steve).await.context("on the slime block")?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// A trident with riptide pulls them along in the rain, and hurts what is in their way.
+pub async fn riptide(live: &Live) -> Result<()> {
+    const X: i32 = 5300;
+    let steve = arrive(live, X).await?;
+    live.command("item replace entity Steve weapon.mainhand with minecraft:trident[enchantments={riptide:3}]").await?;
+    steve.until("they hold the trident", |state| state.slot(0, 0).0 == "minecraft:trident").await?;
+    live.command(&format!("summon minecraft:husk {X}.5 {GROUND} 8.5 {{Tags:[\"live\"],NoAI:1b}}")).await?;
+    live.command("weather rain").await?;
+    let result = flies_with_riptide(live, &steve).await;
+    live.command("weather clear").await?;
+    result?;
+    steve.leave().await;
+    Ok(())
+}
+
+async fn flies_with_riptide(live: &Live, steve: &Client) -> Result<()> {
+    steve.press(Keys::NONE, 20).await?;
+    steve.look(SOUTH, 0.0);
+    steve.press(Keys::NONE, 3).await?;
+    let since = steve.now();
+    steve.use_item().await?;
+    steve.press(Keys::NONE, 15).await?;
+    steve.release_item().await?;
+    {
+        let mut state = steve.state();
+        // The client throws the player on its own, as in Java. On the ground it lifts them first.
+        state.position.y += 1.2;
+        state.body.as_mut().context("no body")?.velocity = Vector3f::new(0.0, 0.0, 3.0);
+    }
+    steve.input(|input| _ = input.input_data.insert(PlayerAuthInputData::StartSpinAttack));
+    steve.press(Keys::NONE, 20).await?;
+    steve.input(|input| _ = input.input_data.insert(PlayerAuthInputData::StopSpinAttack));
+    lands(steve).await?;
+    let far = steve.state().feet().z;
+    ensure!(far > 15.0, "they only flew {far} blocks");
+    stayed(steve, since)?;
+    is_where_the_server_thinks(live, steve).await?;
+    let health = number(&live.command("data get entity @e[type=husk,tag=live,limit=1] Health").await?)?;
+    ensure!(health < 20.0, "the husk in their way was not hurt");
+    Ok(())
+}
+
 /// Steve with a body on an empty place
 pub async fn arrive(live: &Live, x: i32) -> Result<Client> {
     let steve = live.join_at("Steve", x, 0).await?;
@@ -544,7 +669,7 @@ async fn has_health(live: &Live, expected: f64) -> Result<()> {
     Ok(())
 }
 
-async fn heal(live: &Live, client: &Client) -> Result<()> {
+pub async fn heal(live: &Live, client: &Client) -> Result<()> {
     live.command("effect give Steve minecraft:instant_health 1 10 true").await?;
     client.until("they are healthy", |state| state.attributes.get("minecraft:health") == Some(&20.0)).await
 }

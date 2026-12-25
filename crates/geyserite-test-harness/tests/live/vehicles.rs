@@ -2,6 +2,7 @@
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{InteractAction, InteractPacket, PlayerAuthInputData as Input};
+use bedrock_protocol_rs::types::EntityFlag;
 use geyserite_test_harness::client::{Client, EntityClick, Keys, SeenEntity};
 
 use crate::live::{position_in, Live, GROUND};
@@ -164,6 +165,99 @@ pub async fn teleports(live: &Live) -> Result<()> {
     Ok(())
 }
 
+/// A happy ghast flies where the player looks, and up while they jump.
+pub async fn happy_ghast(live: &Live) -> Result<()> {
+    const X: i32 = 6700;
+    const GHAST: &str = "minecraft:happy_ghast";
+    let steve = arrive(live, X).await?;
+    summon(live, "happy_ghast", X + 5, "equipment:{body:{id:\"minecraft:white_harness\",count:1}}").await?;
+    ride(live, &steve, GHAST).await?;
+    let since = steve.now();
+    let from = vehicle(live).await?;
+    steve.look(0.0, 0.0);
+    for _ in 0..40 {
+        steve.input(|input| {
+            input.motion = (0.0, 1.0);
+            input.input_data.extend([Input::Up, Input::Jumping, Input::JumpDown]);
+        });
+    }
+    steve.press(Keys::NONE, 80).await?;
+    let to = vehicle(live).await?;
+    ensure!(to[1] - from[1] > 2.0 && to[2] - from[2] > 3.0, "it only flew from {from:?} to {to:?}");
+    sees_vehicle_at(&steve, GHAST, to)?;
+
+    // Looking down it goes down
+    steve.look(0.0, 60.0);
+    for _ in 0..20 {
+        steve.input(|input| {
+            input.motion = (0.0, 1.0);
+            input.input_data.insert(Input::Up);
+        });
+    }
+    steve.press(Keys::NONE, 60).await?;
+    let down = vehicle(live).await?;
+    ensure!(down[1] < to[1] - 0.5, "it did not go down from {to:?} but to {down:?}");
+
+    // Without keys it stays where it is
+    steve.press(Keys::NONE, 30).await?;
+    let still = vehicle(live).await?;
+    ensure!((0..3).all(|i| (still[i] - down[i]).abs() < 0.2), "it still moves from {down:?} to {still:?}");
+    sees_vehicle_at(&steve, GHAST, still)?;
+    ensure!(steve.state().vehicle.is_some(), "they fell off");
+    stayed(&steve, since)?;
+    leave_vehicle(&steve).await?;
+    // They stand on it, which the body of this client does not know
+    live.teleport(&steve, X, GROUND, 0).await?;
+    walks_again(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// A nautilus swims and dashes, but not again right away.
+pub async fn nautilus(live: &Live) -> Result<()> {
+    const X: i32 = 6800;
+    const NAUTILUS: &str = "minecraft:nautilus";
+    let steve = arrive(live, X).await?;
+    for (from, to) in [(0, 20), (21, 40), (41, 60)] {
+        live.command(&format!("fill {} {GROUND} {from} {} {} {to} minecraft:water", X + 2, X + 6, GROUND + 4)).await?;
+    }
+    summon(live, "nautilus", X + 4, "Tame:1b,NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}").await?;
+    ride(live, &steve, NAUTILUS).await?;
+    steer(live, &steve, NAUTILUS, 40, 2.0).await?;
+
+    let dash = async || -> Result<f64> {
+        let from = vehicle(live).await?;
+        for _ in 0..10 {
+            steve.input(|input| input.input_data.extend([Input::Jumping, Input::JumpDown]));
+        }
+        steve.press(Keys::NONE, 20).await?;
+        let to = vehicle(live).await?;
+        Ok(to[2] - from[2])
+    };
+    let first = dash().await?;
+    ensure!(first > 3.0, "it only dashed {first} blocks");
+    let has_cooldown = steve
+        .state()
+        .entities_of(NAUTILUS)
+        .any(|it| it.metadata.has_flag(EntityFlag::HasDashCooldown));
+    ensure!(has_cooldown, "the client does not know that it can not dash again yet");
+    let second = dash().await?;
+    ensure!(second < first / 2.0, "it dashed {second} blocks again right after {first}");
+    steve
+        .until("it can dash again", |state| {
+            state.entities_of(NAUTILUS).any(|it| !it.metadata.has_flag(EntityFlag::HasDashCooldown))
+        })
+        .await?;
+    let third = dash().await?;
+    ensure!(third > 3.0, "it only dashed {third} blocks after the cooldown");
+    sees_vehicle_at(&steve, NAUTILUS, vehicle(live).await?)?;
+    leave_vehicle(&steve).await?;
+    live.teleport(&steve, X, GROUND, 0).await?;
+    walks_again(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
 async fn summon(live: &Live, entity: &str, x: i32, data: &str) -> Result<()> {
     let data = if data.is_empty() { String::new() } else { format!(",{data}") };
     live.command(&format!("summon minecraft:{entity} {x}.5 {GROUND} 0.5 {{Tags:[\"live\"]{data}}}")).await?;
@@ -234,10 +328,14 @@ async fn steer(live: &Live, client: &Client, entity: &str, ticks: u32, least: f6
     client.press(Keys::NONE, ticks + 15).await?;
     let to = vehicle(live).await?;
     ensure!(to[2] - from[2] > least, "the {entity} only went from {from:?} to {to:?}");
+    sees_vehicle_at(client, entity, to)
+}
+
+fn sees_vehicle_at(client: &Client, entity: &str, at: [f64; 3]) -> Result<()> {
     let (_, _, seen) = find(client, entity)?;
     ensure!(
-        (0..3).all(|i| (f64::from(seen[i]) - to[i]).abs() < 0.7),
-        "the {entity} is at {to:?}, but the client sees it at {seen:?}"
+        (0..3).all(|i| (f64::from(seen[i]) - at[i]).abs() < 0.7),
+        "the {entity} is at {at:?}, but the client sees it at {seen:?}"
     );
     Ok(())
 }
