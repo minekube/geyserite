@@ -2,6 +2,7 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/populator/CustomItemRegistryPopulator.java
 //! Ported from: org/geysermc/geyser/api/item/custom/v2/CustomItemDefinitionRegisterException.java
+//! Ported from: org/geysermc/geyser/event/type/GeyserDefineCustomItemsEventImpl.java
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -9,12 +10,15 @@ use std::sync::Arc;
 
 use geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar;
 use geyserite_api::{
-    CustomItemDefinition, GeyserDefineCustomItemsEvent, Identifier, NonVanillaCustomItemDefinition,
+    CustomItemData, CustomItemDefinition, CustomItemDefinitionBuilder, GeyserDefineCustomItemsEvent,
+    Identifier, NonVanillaCustomItemData, NonVanillaCustomItemDefinition,
+    NonVanillaCustomItemDefinitionBuilder,
 };
 use parking_lot::RwLock;
 
 use super::item_id_order::JAVA_ITEM_ID_ORDER;
 use crate::event::GeyserEventBus;
+use crate::item::{geyser_custom_item_data, geyser_non_vanilla_custom_item_data};
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::mappings::mappings_config_reader::MappingsConfigReader;
 use crate::registry::mappings::MappingsType;
@@ -27,6 +31,9 @@ pub struct CustomItemRegistry {
     /// By the Java item they are shown for, in the order they were registered
     definitions: RwLock<Definitions>,
     non_vanilla: RwLock<HashMap<Identifier, Vec<Arc<dyn NonVanillaCustomItemDefinition>>>>,
+    /// What extensions registered with the old API. The definitions above have these items, too.
+    old: RwLock<HashMap<String, Vec<Arc<dyn CustomItemData>>>>,
+    old_non_vanilla: RwLock<Vec<Arc<dyn NonVanillaCustomItemData>>>,
 }
 
 impl CustomItemRegistry {
@@ -170,15 +177,44 @@ impl CustomItemDefinitionRegistrar for CustomItemRegistry {
         definitions.insert(identifier.clone(), vec![definition]);
         Ok(())
     }
+
+    fn register_old(&self, identifier: &str, item: Arc<dyn CustomItemData>) -> Result<(), String> {
+        let java_item = Identifier::parse(identifier).map_err(|error| error.to_string())?;
+        let definition = geyser_custom_item_data::to_definition(item.as_ref(), java_item.clone())?;
+        let definition = Box::new(definition).build().map_err(|error| error.to_string())?;
+        self.register(java_item, definition)?;
+        self.old.write().entry(identifier.to_string()).or_default().push(item);
+        Ok(())
+    }
+
+    fn register_old_non_vanilla(&self, item: Arc<dyn NonVanillaCustomItemData>) -> Result<(), String> {
+        let definition = geyser_non_vanilla_custom_item_data::to_definition(item.as_ref())?;
+        let definition =
+            Box::new(definition).build_non_vanilla().map_err(|error| error.to_string())?;
+        self.register_non_vanilla(definition)?;
+        self.old_non_vanilla.write().push(item);
+        Ok(())
+    }
+
+    fn old_items(&self) -> HashMap<String, Vec<Arc<dyn CustomItemData>>> {
+        self.old.read().clone()
+    }
+
+    fn old_non_vanilla_items(&self) -> Vec<Arc<dyn NonVanillaCustomItemData>> {
+        self.old_non_vanilla.read().clone()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use geyserite_api::{CustomItemDefinitionBuilder, ItemConditionPredicate, ItemPredicateRef};
+    use geyserite_api::{ItemConditionPredicate, ItemPredicateRef};
 
     use super::*;
     use crate::item::custom_v2::GeyserCustomItemDefinitionBuilder;
-    use crate::item::GeyserFlagPredicate;
+    use crate::item::{
+        GeyserCustomItemData, GeyserCustomItemOptions, GeyserFlagPredicate,
+        GeyserNonVanillaCustomItemData,
+    };
 
     fn definition(
         identifier: &str,
@@ -243,5 +279,45 @@ mod tests {
             )
         );
         assert_eq!(registry.count(), 5);
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn items_of_the_old_api_become_definitions() {
+        let registry = Arc::new(CustomItemRegistry::default());
+        let mut event = GeyserDefineCustomItemsEvent::new(registry.clone());
+
+        let wand = || {
+            let mut wand = GeyserCustomItemData::builder();
+            wand.name("Wand".to_string());
+            wand.custom_item_options(Box::new(
+                GeyserCustomItemOptions::builder().custom_model_data(3).build(),
+            ));
+            Arc::new(wand.build().unwrap())
+        };
+        event.register_old("stick", wand()).unwrap();
+        // The definition is the same one again
+        assert!(event.register_old("minecraft:stick", wand()).is_err());
+        assert!(event.register_old("minecraft:wand", wand()).is_err());
+
+        let existing = event.existing_custom_items();
+        assert_eq!((existing.len(), existing["stick"][0].name()), (1, "Wand"));
+        let stick = Identifier::minecraft("stick").unwrap();
+        let definitions = event.custom_item_definitions();
+        let [definition] = definitions[&stick].as_slice() else { panic!("one definition") };
+        assert_eq!(definition.bedrock_identifier().to_string(), "geyser_custom:wand");
+        assert_eq!(definition.predicates().len(), 1);
+
+        let coin = || {
+            let mut coin = GeyserNonVanillaCustomItemData::builder();
+            coin.name("coin".to_string()).identifier("mymod:coin".to_string()).java_id(7000);
+            Arc::new(coin.build().unwrap())
+        };
+        event.register_old_non_vanilla(coin()).unwrap();
+        assert!(event.register_old_non_vanilla(coin()).is_err());
+        assert_eq!(event.existing_non_vanilla_custom_items().len(), 1);
+        let coin = Identifier::parse("mymod:coin").unwrap();
+        assert_eq!(event.non_vanilla_custom_item_definitions()[&coin][0].java_id(), 7000);
+        assert_eq!(registry.count(), 2);
     }
 }
