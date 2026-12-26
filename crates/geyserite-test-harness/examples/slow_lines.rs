@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
-use geyserite_test_harness::client::{Client, Options, Player, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, UdpSocket};
 use tokio::time::{sleep, Instant};
@@ -44,7 +44,7 @@ async fn main() -> Result<()> {
             server,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: false,
+            keeps: Keeps::Nothing,
             keeps_blocks: false,
             downloads_packs: false,
         };
