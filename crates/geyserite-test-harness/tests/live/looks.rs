@@ -19,8 +19,9 @@ const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/live/looks.txt");
 /// The entities float around this place in a square, so that nothing touches them
 const MIDDLE: i32 = 6000;
 const HEIGHT: i32 = GROUND + 10;
-const ROW: i32 = 10;
-const SPACE: i32 = 6;
+/// Paper only sends paintings that are less than 32 blocks away, also those in the corners
+const ROW: i32 = 9;
+const SPACE: i32 = 5;
 /// Whoever is there and does not change for this long is complete
 const SETTLED: Duration = Duration::from_millis(250);
 /// Almost all entities have these
@@ -221,9 +222,12 @@ fn looks(state: &ClientState, count: usize) -> Vec<Vec<String>> {
             ((value - first) / SPACE as f32).round() as usize
         };
         let index = closest(at.z, 0) * ROW as usize + closest(at.x, MIDDLE);
-        if let Some(look) = looks.get_mut(index) {
-            let (x, z) = place(index);
-            look.push(describe(state, entity, (x as f32 + 0.5, z as f32 + 0.5)));
+        let (x, z) = place(index);
+        let (x, z) = (x as f32 + 0.5, z as f32 + 0.5);
+        match looks.get_mut(index) {
+            // The parts of a dragon are far away until it moves
+            Some(look) if (at.x - x).abs() < SPACE as f32 => look.push(describe(state, entity, (x, z))),
+            _ => {}
         }
     }
     for (index, look) in looks.iter_mut().enumerate() {
@@ -250,10 +254,14 @@ fn describe(state: &ClientState, entity: &SeenEntity, (x, z): (f32, f32)) -> Str
         let height = if off[1] > ROW as f32 { "up".to_owned() } else { short(off[1]) };
         say(format!("at {} {height} {}", short(off[0]), short(off[2])));
     }
-    if entity.yaw.abs() > 0.5 {
-        say(format!("yaw {}", entity.yaw.round()));
+    let vehicle = state.vehicles.get(&entity.unique_id);
+    match entity.yaw.round() {
+        0.0 => {}
+        // In a boat, their number on the server decides to which side animals look
+        90.0 | 270.0 if vehicle.is_some() => say("yaw sideways".to_owned()),
+        yaw => say(format!("yaw {yaw}")),
     }
-    if let Some(vehicle) = state.vehicles.get(&entity.unique_id) {
+    if let Some(vehicle) = vehicle {
         say(format!("on {}", who(state, *vehicle)));
     }
     let metadata = &entity.metadata;
@@ -323,9 +331,24 @@ pub fn show_item(state: &ClientState, item: &ItemData) -> String {
 }
 
 fn show_nbt(nbt: &std::collections::HashMap<String, nbtx::Value>) -> String {
-    let sorted: BTreeMap<_, _> = nbt.iter().filter(|(key, _)| !matches!(key.as_str(), "x" | "y" | "z")).collect();
-    let entries: Vec<_> = sorted.into_iter().map(|(key, value)| format!("{key}:{}", show_value(value))).collect();
+    let is_told = |(key, value): &(&String, &nbtx::Value)| match key.as_str() {
+        "x" | "y" | "z" => false,
+        "tag" | "display" => !has_only_a_name(value),
+        _ => true,
+    };
+    let sorted: BTreeMap<_, _> = nbt.iter().filter(is_told).collect();
+    let entries: Vec<_> = sorted.into_iter().map(|(key, value)| match key.as_str() {
+        // It depends on the order of a hash map
+        "GeyserHash" => format!("{key}:some"),
+        _ => format!("{key}:{}", show_value(value)),
+    }).collect();
     format!("{{{}}}", entries.join(","))
+}
+
+/// Since 26.70 the original gives every item its Java name, which is a mistake
+fn has_only_a_name(value: &nbtx::Value) -> bool {
+    let nbtx::Value::Compound(nbt) = value else { return false };
+    nbt.iter().all(|(key, value)| key == "Name" || key == "display" && has_only_a_name(value))
 }
 
 fn show_value(value: &nbtx::Value) -> String {
