@@ -260,7 +260,6 @@ impl ItemMappingsBuilder {
                 Some(b64) => STANDARD.decode(b64).unwrap(),
                 None => Vec::new(),
             };
-            let nbt_data = if item_json.id == "minecraft:firework_rocket" { rocket_nbt(&nbt_data) } else { nbt_data };
 
             net_id += 1;
             let item_data = BedrockItemData {
@@ -307,6 +306,13 @@ impl ItemMappingsBuilder {
             icons.push(icon.map(|icon| (icon, blocks[icon])));
             let icon = icon.map_or_else(BedrockItemData::air, |icon| items[icon].item.clone());
             groups.push(CreativeItemGroup::new(category, group_json.name.clone(), icon));
+        }
+
+        // As in Java the icons of the groups stay as they were
+        for (identifier, entry) in item_identifiers.iter().zip(&mut items) {
+            if identifier == "minecraft:firework_rocket" {
+                entry.item.nbt_data = rocket_nbt(&entry.item.nbt_data);
+            }
         }
 
         drop(states_by_name);
@@ -647,6 +653,7 @@ fn make_version(palette: &str, version: usize, names: &[String], shared: &mut Sh
         making::numbers::<1>(groups.iter().map(|group| group.category as usize)),
         making::numbers::<2>(icons.iter().map(|icon| icon.map_or(0, |(place, _)| place + 1))),
         making::numbers::<2>(icons.iter().map(|icon| block_number(icon.and_then(|(_, block)| block)))),
+        making::numbers::<1>(groups.iter().map(|group| shared.creative_nbt.number_of(&group.icon.nbt_data))),
     ])
 }
 
@@ -832,6 +839,13 @@ fn rockets_in_the_creative_menu_show_their_fireworks() {
         shown.sort();
         shown.dedup();
         assert_eq!(shown.len(), 17, "{palette} has rockets that look the same");
+
+        // Java makes the lore after it chose the icons
+        let icon = mappings.creative_item_groups().map(|group| group.icon).find(|icon| icon.runtime_id == rocket);
+        let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut icon.unwrap().nbt_data.as_slice()) else {
+            panic!("the icon of {palette} has no tag")
+        };
+        assert!(tag.contains_key("Fireworks") && !tag.contains_key("display"), "{palette} {tag:?}");
     }
 }
 
