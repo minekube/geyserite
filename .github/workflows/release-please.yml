@@ -12,7 +12,7 @@ permissions: {}
 jobs:
   release-please:
     name: Release Please
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     # One after the other. Not for the whole workflow, or a push would wait for the builds of a release
     concurrency: release-please
