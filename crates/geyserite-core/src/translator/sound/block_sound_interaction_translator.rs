@@ -15,7 +15,7 @@
 //! `@SoundTranslator` annotation.
 
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
@@ -71,7 +71,7 @@ struct Registration {
 /// registered directly since Rust has no equivalent reflection scan. One entry per concrete
 /// translator in `translator/sound/block/`.
 fn registrations() -> &'static Vec<Registration> {
-    static REGISTRATIONS: Lazy<Vec<Registration>> = Lazy::new(|| {
+    static REGISTRATIONS: LazyLock<Vec<Registration>> = LazyLock::new(|| {
         vec![
             // @SoundTranslator(items = "flint_and_steel", ignoreSneakingWhileHolding = true)
             Registration {

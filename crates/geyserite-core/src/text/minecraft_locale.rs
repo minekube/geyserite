@@ -15,10 +15,9 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -27,10 +26,10 @@ use tokio::runtime::Handle;
 use super::translations::Translations;
 
 /// The languages that are loaded, by their Bedrock locales
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> = Lazy::new(Default::default);
+static LOCALE_MAPPINGS: LazyLock<RwLock<HashMap<String, Arc<Translations>>>> = LazyLock::new(Default::default);
 
 /// The languages that players have, or had not long ago
-static LANGUAGES_OF_PLAYERS: Lazy<Mutex<HashMap<String, Usage>>> = Lazy::new(Default::default);
+static LANGUAGES_OF_PLAYERS: LazyLock<Mutex<HashMap<String, Usage>>> = LazyLock::new(Default::default);
 
 /// How long a language stays after its last player left. Many of them come back soon.
 const KEPT_WITHOUT_PLAYERS: Duration = Duration::from_secs(5 * 60);
@@ -45,13 +44,13 @@ struct Usage {
 /// Locale keys removed by Mojang since the current version's `deprecated.json` was generated.
 ///
 /// Ported from: `MinecraftLocale.REMOVED_KEYS`.
-static REMOVED_KEYS: Lazy<RwLock<HashSet<String>>> = Lazy::new(Default::default);
+static REMOVED_KEYS: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(Default::default);
 
 /// Locale keys renamed by Mojang since the current version's `deprecated.json` was generated
 /// (old key -> new key).
 ///
 /// Ported from: `MinecraftLocale.REPLACED_KEYS`.
-static REPLACED_KEYS: Lazy<RwLock<HashMap<String, String>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+static REPLACED_KEYS: LazyLock<RwLock<HashMap<String, String>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// Default locale to use when requested locale isn't available
 const DEFAULT_LOCALE: &str = "en_us";

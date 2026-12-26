@@ -4,13 +4,13 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/PluginMessageUtils.java
 
 use crate::session::GeyserSession;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// Geyser brand name
 const GEYSER_NAME: &str = "Geyser";
 
 /// Prebuilt Geyser brand data as VarInt length + UTF-8 bytes
-static GEYSER_BRAND_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
+static GEYSER_BRAND_DATA: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let brand_bytes = GEYSER_NAME.as_bytes();
     let var_int_length = write_var_int(brand_bytes.len() as i32);
 

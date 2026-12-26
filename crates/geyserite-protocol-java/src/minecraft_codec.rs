@@ -6,7 +6,7 @@
 //! This module defines the protocol codec for Minecraft 26.4.1 (protocol version 779).
 //! Packet IDs are determined by registration order, matching MCProtocolLib exactly.
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::packets::clientbound::*;
 use crate::packets::serverbound::*;
@@ -28,7 +28,7 @@ pub const MINECRAFT_VERSION: &str = "26.4.1";
 /// The global Minecraft codec for protocol version 779 (26.4.1)
 ///
 /// Packet IDs are assigned by registration order, matching MCProtocolLib.
-pub static MINECRAFT_CODEC: Lazy<ProtocolCodec> = Lazy::new(|| {
+pub static MINECRAFT_CODEC: LazyLock<ProtocolCodec> = LazyLock::new(|| {
     ProtocolCodec::builder()
         .protocol_version(PROTOCOL_VERSION)
         .minecraft_version(MINECRAFT_VERSION)

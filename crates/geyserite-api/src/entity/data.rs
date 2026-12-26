@@ -8,8 +8,8 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/data
 
 use std::{fmt, marker::PhantomData, ops::Deref};
+use std::sync::LazyLock;
 
-use once_cell::sync::Lazy;
 
 use crate::util::Identifier;
 
@@ -151,28 +151,28 @@ pub mod geyser_entity_data_types {
     use super::*;
     use types::{Hitbox, Vector3f};
 
-    pub static COLOR: Lazy<GeyserEntityDataType<i8>> = Lazy::new(|| key("minecraft", "color"));
-    pub static VARIANT: Lazy<GeyserEntityDataType<i32>> = Lazy::new(|| key("minecraft", "variant"));
-    pub static WIDTH: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("geysermc", "width"));
-    pub static HEIGHT: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("geysermc", "height"));
-    pub static VERTICAL_OFFSET: Lazy<GeyserEntityDataType<f32>> =
-        Lazy::new(|| key("geysermc", "vertical_offset"));
-    pub static SCALE: Lazy<GeyserEntityDataType<f32>> = Lazy::new(|| key("minecraft", "scale"));
-    pub static HITBOXES: Lazy<GeyserListEntityDataType<Hitbox>> = Lazy::new(|| {
+    pub static COLOR: LazyLock<GeyserEntityDataType<i8>> = LazyLock::new(|| key("minecraft", "color"));
+    pub static VARIANT: LazyLock<GeyserEntityDataType<i32>> = LazyLock::new(|| key("minecraft", "variant"));
+    pub static WIDTH: LazyLock<GeyserEntityDataType<f32>> = LazyLock::new(|| key("geysermc", "width"));
+    pub static HEIGHT: LazyLock<GeyserEntityDataType<f32>> = LazyLock::new(|| key("geysermc", "height"));
+    pub static VERTICAL_OFFSET: LazyLock<GeyserEntityDataType<f32>> =
+        LazyLock::new(|| key("geysermc", "vertical_offset"));
+    pub static SCALE: LazyLock<GeyserEntityDataType<f32>> = LazyLock::new(|| key("minecraft", "scale"));
+    pub static HITBOXES: LazyLock<GeyserListEntityDataType<Hitbox>> = LazyLock::new(|| {
         GeyserListEntityDataType::new(
             Identifier::new("minecraft", "custom_hit_test").expect("valid key"),
         )
     });
-    pub static SEAT_OFFSET: Lazy<GeyserEntityDataType<Vector3f>> =
-        Lazy::new(|| key("geysermc", "seat_offset"));
-    pub static ROTATION_LOCKED_TO_VEHICLE: Lazy<GeyserEntityDataType<bool>> =
-        Lazy::new(|| key("minecraft", "rotation_locked_to_vehicle"));
-    pub static SEAT_LOCK_RIDER_ROTATION_DEGREES: Lazy<GeyserEntityDataType<f32>> =
-        Lazy::new(|| key("minecraft", "seat_lock_rider_rotation_degrees"));
-    pub static SEAT_HAS_ROTATION: Lazy<GeyserEntityDataType<bool>> =
-        Lazy::new(|| key("geysermc", "seat_has_rotation"));
-    pub static ROTATE_RIDER_DEGREES: Lazy<GeyserEntityDataType<f32>> =
-        Lazy::new(|| key("minecraft", "rotate_rider_by"));
+    pub static SEAT_OFFSET: LazyLock<GeyserEntityDataType<Vector3f>> =
+        LazyLock::new(|| key("geysermc", "seat_offset"));
+    pub static ROTATION_LOCKED_TO_VEHICLE: LazyLock<GeyserEntityDataType<bool>> =
+        LazyLock::new(|| key("minecraft", "rotation_locked_to_vehicle"));
+    pub static SEAT_LOCK_RIDER_ROTATION_DEGREES: LazyLock<GeyserEntityDataType<f32>> =
+        LazyLock::new(|| key("minecraft", "seat_lock_rider_rotation_degrees"));
+    pub static SEAT_HAS_ROTATION: LazyLock<GeyserEntityDataType<bool>> =
+        LazyLock::new(|| key("geysermc", "seat_has_rotation"));
+    pub static ROTATE_RIDER_DEGREES: LazyLock<GeyserEntityDataType<f32>> =
+        LazyLock::new(|| key("minecraft", "rotate_rider_by"));
 }
 
 #[cfg(test)]

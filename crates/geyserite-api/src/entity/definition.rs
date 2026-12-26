@@ -6,9 +6,8 @@
 //!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/definition
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
-use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
 use crate::{
@@ -49,9 +48,9 @@ pub trait EntityDefinitionProvider: Send + Sync {
     ) -> Result<Arc<CustomEntityDefinition>, CustomEntityDefinitionError>;
 }
 
-pub(crate) static ENTITY_DEFINITION_PROVIDER: Lazy<
+pub(crate) static ENTITY_DEFINITION_PROVIDER: LazyLock<
     RwLock<Option<Arc<dyn EntityDefinitionProvider>>>,
-> = Lazy::new(|| RwLock::new(None));
+> = LazyLock::new(|| RwLock::new(None));
 
 /// Installs the standalone core's definition provider before extensions begin
 /// registering entity definitions.

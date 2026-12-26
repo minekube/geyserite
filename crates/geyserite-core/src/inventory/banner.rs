@@ -10,7 +10,7 @@
 //! Maps banner patterns and dye colors between Java and Bedrock editions.
 
 use std::collections::HashMap;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::util::nbt_map::{as_compound, NbtMapExt};
 use crate::util::MinecraftKey;
@@ -234,7 +234,7 @@ static ALL_PATTERNS: [BannerPattern; 43] = [
 ];
 
 /// Mapping from Java identifier to pattern
-static JAVA_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|| {
+static JAVA_TO_PATTERN: LazyLock<HashMap<&'static str, BannerPattern>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for pattern in ALL_PATTERNS {
         map.insert(pattern.java_identifier(), pattern);
@@ -243,7 +243,7 @@ static JAVA_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|
 });
 
 /// Mapping from Bedrock identifier to pattern
-static BEDROCK_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|| {
+static BEDROCK_TO_PATTERN: LazyLock<HashMap<&'static str, BannerPattern>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for pattern in ALL_PATTERNS {
         map.insert(pattern.bedrock_identifier(), pattern);

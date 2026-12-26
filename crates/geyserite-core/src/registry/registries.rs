@@ -13,7 +13,6 @@ use std::sync::{Arc, LazyLock, Once, OnceLock, RwLock};
 use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use indexmap::IndexMap;
-use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use super::populator::DataComponentRegistryPopulator;
@@ -74,12 +73,12 @@ impl ResourcePackRegistry {
     }
 }
 
-static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> =
-    Lazy::new(ResourcePackRegistry::new);
+static RESOURCE_PACK_REGISTRY: LazyLock<ResourcePackRegistry> =
+    LazyLock::new(ResourcePackRegistry::new);
 
 /// Standalone custom waypoint styles loaded from `custom_mappings`.
-static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
-    Lazy::new(|| RwLock::new(HashMap::new()));
+static WAYPOINT_STYLE_MAPPINGS: LazyLock<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// What extensions registered at the start, by the Java biome
 static CUSTOM_BIOMES: OnceLock<IndexMap<Identifier, CustomBiomeDefinition>> = OnceLock::new();

@@ -6,9 +6,9 @@
 
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::sync::LazyLock;
 
 use bedrock_protocol_rs::packet::{ItemData, ItemDescriptor, ItemDescriptorWithCount, RecipeData};
-use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use crate::inventory::item_stack::GeyserItemStack;
@@ -29,7 +29,7 @@ pub const CARTOGRAPHY_RECIPE_IDS: [&str; 4] = [
 ];
 
 /// They have the network ids from 1 on, the recipes of a session come after them.
-pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
+pub static CARTOGRAPHY_RECIPES: LazyLock<Vec<RecipeData>> = LazyLock::new(|| {
     CARTOGRAPHY_RECIPE_IDS
         .iter()
         .zip(1..)

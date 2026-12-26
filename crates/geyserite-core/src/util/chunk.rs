@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bytes::BytesMut;
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 
 use crate::session::GeyserSession;
@@ -16,7 +16,7 @@ use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection};
 
 /// Empty biome data (singleton palette with runtime ID 0)
-pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
+pub static EMPTY_BIOME_DATA: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let storage = BlockStorage::with_version(0, BitArrayVersion::V0);
     let mut buf = BytesMut::new();
     storage.write_to_network(&mut buf);
@@ -25,11 +25,11 @@ pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
 
 /// Cache for empty chunk payloads keyed by sub-chunk count.
 /// Avoids re-building the same payload on every sendEmptyChunk call.
-static EMPTY_CHUNK_PAYLOAD_CACHE: Lazy<Mutex<HashMap<i32, Vec<u8>>>> =
-    Lazy::new(|| Mutex::new(HashMap::with_capacity(3)));
+static EMPTY_CHUNK_PAYLOAD_CACHE: LazyLock<Mutex<HashMap<i32, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::with_capacity(3)));
 
 /// Empty chunk section size in bytes
-pub static EMPTY_CHUNK_SECTION_SIZE: Lazy<usize> = Lazy::new(|| {
+pub static EMPTY_CHUNK_SECTION_SIZE: LazyLock<usize> = LazyLock::new(|| {
     // Empty section = version + 0 storage layers + sub_chunk_index
     // with_storage(vec![], 0) creates a section with no block storage layers
     let section = GeyserChunkSection::with_storage(vec![], 0);

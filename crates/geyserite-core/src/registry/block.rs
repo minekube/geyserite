@@ -3,8 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/BlockRegistries.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java
 
-use once_cell::sync::Lazy;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use super::custom_types::CustomSkull;
 use super::loader::block_boxes;
@@ -24,14 +23,14 @@ impl BlockRegistries {
     ///
     /// Based on BLOCKS in Java
     pub fn blocks() -> &'static VersionedRegistry<Arc<BlockMappings>> {
-        static REGISTRY: Lazy<VersionedRegistry<Arc<BlockMappings>>> = Lazy::new(VersionedRegistry::new);
+        static REGISTRY: LazyLock<VersionedRegistry<Arc<BlockMappings>>> = LazyLock::new(VersionedRegistry::new);
         &REGISTRY
     }
 
     /// The player heads that the server owner has defined as blocks, by the hash of their skin
     pub fn custom_skulls() -> &'static MappedRegistry<String, Arc<CustomSkull>> {
-        static REGISTRY: Lazy<MappedRegistry<String, Arc<CustomSkull>>> =
-            Lazy::new(MappedRegistry::new);
+        static REGISTRY: LazyLock<MappedRegistry<String, Arc<CustomSkull>>> =
+            LazyLock::new(MappedRegistry::new);
         &REGISTRY
     }
 
@@ -74,7 +73,7 @@ impl BlockRegistries {
 
     /// The collisions of the blocks that vanilla doesn't have, by Java block state ID
     pub fn collisions() -> &'static MappedRegistry<i32, BlockCollision> {
-        static REGISTRY: Lazy<MappedRegistry<i32, BlockCollision>> = Lazy::new(MappedRegistry::new);
+        static REGISTRY: LazyLock<MappedRegistry<i32, BlockCollision>> = LazyLock::new(MappedRegistry::new);
         &REGISTRY
     }
 

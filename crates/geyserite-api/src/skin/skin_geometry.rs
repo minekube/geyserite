@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/geyser/api/skin/SkinGeometry.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/skin/SkinGeometry.java
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 /// Represents the geometry of a skin
 ///
@@ -57,7 +57,7 @@ impl SkinGeometry {
 }
 
 /// Wide (Steve) model geometry constant
-static WIDE: Lazy<SkinGeometry> = Lazy::new(|| SkinGeometry::get_legacy(false));
+static WIDE: LazyLock<SkinGeometry> = LazyLock::new(|| SkinGeometry::get_legacy(false));
 
 /// Slim (Alex) model geometry constant
-static SLIM: Lazy<SkinGeometry> = Lazy::new(|| SkinGeometry::get_legacy(true));
+static SLIM: LazyLock<SkinGeometry> = LazyLock::new(|| SkinGeometry::get_legacy(true));
