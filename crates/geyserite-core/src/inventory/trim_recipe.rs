@@ -5,7 +5,7 @@
 use bedrock_protocol_rs::packet as bedrock;
 use bedrock_protocol_rs::packet::TrimDataPacket;
 use geyserite_protocol_java::data::component::{TrimMaterial, TrimMaterialHolder, TrimPattern};
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::{component_from_json, DataComponentType, DataComponentValue};
 use serde_json::Value as Json;
 
 use crate::inventory::{GeyserItemStack, GeyserSmithingRecipe};
@@ -38,7 +38,7 @@ pub fn read_trim_pattern(context: &Context) -> Result<TrimPattern, String> {
 
 /// The legacy color of a description. The client uses it when the mouse is over the item.
 fn legacy_color(description: &str) -> String {
-    let description: Json = serde_json::from_str(description).unwrap_or_default();
+    let description: Json = component_from_json(description).unwrap_or_default();
     match description["color"].as_str().and_then(color_to_code) {
         Some(code) => format!("{}{code}", chat_color::ESCAPE),
         None => chat_color::WHITE.to_string(),
@@ -72,7 +72,7 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
     let patterns = patterns.map(|(_, key, _)| {
         // Java has a description for this, but the client wants the template
         let template = format!("{key}{TEMPLATE_SUFFIX}");
-        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier.as_str());
+        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier);
         bedrock::TrimPattern::new(item.to_string(), minimal_key(key))
     });
     let (materials, patterns) = (materials.collect(), patterns.collect());
@@ -84,19 +84,18 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
 /// Ported from: `TrimRecipes.getTrimMaterialProviders`
 fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, String)> {
     let components = session.component_cache().read();
-    let mut mappings: Vec<_> = session.item_mappings().iter().collect();
-    mappings.sort_unstable_by_key(|mapping| mapping.java_id);
+    let mappings = session.item_mappings();
     mappings
-        .into_iter()
+        .iter()
         .filter_map(|mapping| {
             let material = GeyserItemStack::new(mapping.java_id, 1).get_component(
-                &mapping.java_identifier,
+                mapping.java_identifier,
                 &components,
                 DataComponentType::ProvidesTrimMaterial,
             )?;
             match material {
                 DataComponentValue::ProvidesTrimMaterial(holder) => {
-                    Some((*holder, mapping.bedrock_identifier.clone()))
+                    Some((*holder, mapping.bedrock_identifier.to_string()))
                 }
                 _ => None,
             }

@@ -23,9 +23,11 @@ use geyserite_protocol_java::packets::{
     EquipmentSlotJava, ItemStackJava,
 };
 use nbtx::Value;
+use serde_json::json;
 
 use super::*;
 use crate::entity::class::{Cx, PlayerClass};
+use crate::inventory::GeyserItemStack;
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -41,6 +43,7 @@ use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTransla
 use crate::translator::protocol::java::set_equipment::JavaSetEquipmentTranslator;
 use crate::translator::protocol::java::set_passengers::JavaSetPassengersTranslator;
 use crate::translator::protocol::java::swing_animation::JavaSwingAnimationTranslator;
+use crate::translator::text_budget::growing_text;
 use crate::translator::PacketTranslator;
 use crate::util::nbt_map::Compound;
 
@@ -422,6 +425,26 @@ async fn an_egg_breaks_into_pieces_of_an_egg() {
     assert_eq!(pieces, [egg << 16; 6]);
 }
 
+/// Everything that needs the height of a zoglin asks the class, like Java's `getBoundingBoxHeight`
+#[tokio::test]
+async fn a_baby_zoglin_is_as_high_as_it_looks() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const VILLAGER_SWEAT: i8 = 42;
+    const IS_BABY: u8 = 16;
+    let session = session().await;
+    let zoglin = spawn(&session, 5, EntityType::Zoglin as i32);
+    let splash = || {
+        session.take_sent::<LevelEventPacket>();
+        JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: VILLAGER_SWEAT });
+        session.take_sent::<LevelEventPacket>()[0].position.y
+    };
+    let height = zoglin.definition().height;
+    assert_eq!(splash(), 64.0 + height);
+    set_data(&session, 5, IS_BABY, EntityMetadataValue::Boolean(true));
+    assert_eq!(splash(), 64.0 + height * 0.55);
+}
+
 /// A hook that let go doesn't pull again after the client used the rod.
 #[tokio::test]
 async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
@@ -522,6 +545,174 @@ async fn text_comes_and_goes_with_its_entity() {
     assert_eq!(shown(), [false]);
 }
 
+/// Only the items in an inventory have one, the client refers to them with it
+#[tokio::test]
+async fn what_a_mob_holds_has_no_net_id() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let sword = item(&session, "minecraft:iron_sword");
+    let stack = GeyserItemStack::from(&sword);
+    wear(&session, 5, EquipmentSlotJava::MainHand, sword);
+    let held = session.take_sent::<MobEquipmentPacket>().pop().unwrap().item;
+    assert!(!held.is_air());
+    assert_eq!((held.using_net_id, held.net_id), (false, 0));
+    let in_inventory = session.item_data(&stack);
+    assert_eq!((in_inventory.using_net_id, in_inventory.net_id), (true, stack.net_id()));
+}
+
+#[tokio::test]
+async fn an_entity_without_a_name_has_no_name_data() {
+    let session = session().await;
+    let pig = spawn(&session, 5, EntityType::Pig as i32);
+    let name = || pig.base().build_entity_data().entries.get(&entity_data_id::NAME).cloned();
+    assert_eq!(name(), None);
+    // As for players, whose name is known without it
+    pig.base().set_nametag("Pig".to_string());
+    assert_eq!(name(), None);
+    pig.set_custom_name(Some("Porky".to_string()), &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()));
+    assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
+}
+
+#[tokio::test]
+async fn the_heart_of_a_warden_gets_faster_with_its_anger() {
+    const ANGER: u8 = 16;
+    let session = session().await;
+    let warden = spawn(&session, 5, EntityType::Warden as i32);
+    let interval =
+        || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
+    assert_eq!(interval(), Some(EntityDataValue::Int(0)));
+    set_data(&session, 5, ANGER, EntityMetadataValue::Int(80));
+    assert_eq!(interval(), Some(EntityDataValue::Int(10)));
+}
+
+fn shown_text(session: &GeyserSession) -> usize {
+    // Our own codec doesn't read texts that are as long
+    session.sent_packets.lock().drain(..).last().unwrap().len()
+}
+
+/// Pictures that are made of text have to fit in
+#[tokio::test]
+async fn text_displays_have_limits() {
+    let session = session().await;
+    let pixels = [json!({"text": "█", "color": "#ff5555"}), json!({"text": "█", "color": "blue"})];
+    let row = json!({"text": "", "extra": std::iter::repeat_n(pixels, 64).flatten().collect::<Vec<_>>()});
+    let rows: Vec<_> = std::iter::repeat_n([row, "\n".into()], 128).flatten().collect();
+    let picture = json!({"text": "", "extra": rows}).to_string();
+    let text = growing_text(8).to_string();
+    let (mut displays, mut sizes) = (Vec::new(), Vec::new());
+    for id in 5..45 {
+        displays.push(spawn(&session, id, EntityType::TextDisplay as i32));
+        set_data(&session, id, 24, EntityMetadataValue::Int(10_000));
+        session.take_sent::<DebugDrawerPacket>();
+        set_data(&session, id, 23, EntityMetadataValue::Component(if id == 5 { picture.clone() } else { text.clone() }));
+        sizes.push(shown_text(&session));
+    }
+    // A color and a character for each pixel, and the line breaks
+    assert!((128 * 128 * 6..300_000).contains(&sizes[0]), "{}", sizes[0]);
+    assert!((100_000..600_000).contains(&sizes[1]), "{}", sizes[1]);
+    // What is kept, before the lines are wrapped
+    let kept = session.text_display_size().load(std::sync::atomic::Ordering::Relaxed);
+    assert!((7_000_000..=8 * 1024 * 1024).contains(&kept), "{kept}: {sizes:?}");
+    assert!(sizes.iter().sum::<usize>() < 12_000_000, "{sizes:?}");
+    // There is room again when others are gone
+    assert!(*sizes.last().unwrap() < 1000, "{sizes:?}");
+    session.remove_entity(&displays.remove(1));
+    let kept_now = session.text_display_size().load(std::sync::atomic::Ordering::Relaxed);
+    assert!(kept_now + 100_000 < kept, "{kept_now} of {kept}");
+    session.take_sent::<DebugDrawerPacket>();
+    set_data(&session, 44, 23, EntityMetadataValue::Component(text));
+    assert!(shown_text(&session) > 100_000);
+}
+
+#[tokio::test]
+async fn names_of_entities_cannot_become_long() {
+    const NAME: u8 = 2;
+    let session = session().await;
+    let cow = spawn(&session, 5, EntityType::Cow as i32);
+    let name = EntityMetadataValue::OptionalComponent(Some(growing_text(3).to_string()));
+    set_data(&session, 5, NAME, name);
+    let length = cow.base().nametag().len();
+    assert!((1000..5000).contains(&length), "{length}");
+}
+
+/// Entities with equal values share them, but what a player was told yet is their own.
+#[tokio::test]
+async fn all_who_see_an_entity_are_told_what_changes() {
+    const NAME: u8 = 2;
+    let mut sessions = Vec::new();
+    for _ in 0..4 {
+        let session = session().await;
+        spawn(&session, 5, EntityType::Zombie as i32);
+        sessions.push(session);
+    }
+    for name in ["One", "Two", "One"] {
+        for session in &sessions {
+            session.take_sent::<SetEntityDataPacket>();
+            set_data(session, 5, NAME, EntityMetadataValue::OptionalComponent(Some(format!("\"{name}\""))));
+            let sent = session.take_sent::<SetEntityDataPacket>();
+            let names = sent.iter().filter_map(|packet| packet.metadata.get(entity_data_id::NAME)).collect::<Vec<_>>();
+            assert_eq!(names, [&EntityDataValue::String(name.to_string())]);
+        }
+    }
+}
+
+#[tokio::test]
+async fn many_changes_of_a_text_display_are_one_update() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::TextDisplay as i32);
+    session.take_sent::<DebugDrawerPacket>();
+    let text = "a b".repeat(5000);
+    let metadata: Vec<_> = (0..2000)
+        .map(|index| match index % 2 {
+            0 => EntityMetadataEntry { id: 23, value: EntityMetadataValue::Component(text.clone()) },
+            _ => EntityMetadataEntry { id: 24, value: EntityMetadataValue::Int(index % 4) },
+        })
+        .collect();
+    let packet = ClientboundSetEntityDataPacket { entity_id: 5, metadata };
+    let started = std::time::Instant::now();
+    JavaSetEntityDataTranslator.translate(&session, packet);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 1);
+
+    // The same again changes nothing
+    set_data(&session, 5, 23, EntityMetadataValue::Component(text));
+    set_data(&session, 5, 24, EntityMetadataValue::Int(3));
+    set_data(&session, 5, 26, EntityMetadataValue::Byte(-1));
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 0);
+    set_data(&session, 5, 26, EntityMetadataValue::Byte(7));
+    assert_eq!(session.take_sent::<DebugDrawerPacket>().len(), 1);
+}
+
+/// Each of these entries would be a packet for the client
+#[tokio::test]
+async fn repeated_entries_count_once() {
+    use geyserite_protocol_java::packets::clientbound::{ClientboundUpdateAttributesPacket, EntityAttribute};
+
+    use crate::translator::protocol::java::update_attributes::JavaUpdateAttributesTranslator;
+
+    const SCALE: i32 = 30;
+    let session = session().await;
+    let frame = spawn(&session, 5, EntityType::ItemFrame as i32);
+    let cow = spawn(&session, 6, EntityType::Cow as i32);
+    session.sent_packets.lock().clear();
+    let metadata = (0..1001).map(|index| EntityMetadataEntry { id: 10, value: EntityMetadataValue::Int(index % 2) });
+    let packet = ClientboundSetEntityDataPacket { entity_id: 5, metadata: metadata.collect() };
+    JavaSetEntityDataTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert!(frame.is_valid());
+
+    session.sent_packets.lock().clear();
+    let attributes = (0..1001).map(|index| EntityAttribute {
+        attribute_id: SCALE,
+        value: f64::from(1 + index % 2),
+        modifiers: Vec::new(),
+    });
+    let packet = ClientboundUpdateAttributesPacket { entity_id: 6, attributes: attributes.collect() };
+    JavaUpdateAttributesTranslator.translate(&session, packet);
+    assert!(session.sent_packets.lock().len() < 10, "{}", session.sent_packets.lock().len());
+    assert_eq!(cow.base().scale(), 1.0);
+}
+
 #[tokio::test]
 async fn a_panda_only_shows_a_weak_gene_if_it_has_it_twice() {
     const MAIN_GENE: u8 = 21;
@@ -595,7 +786,10 @@ async fn the_inventory_of_a_mount_has_room_for_its_chest() {
         let tag = compound(nbtx::from_net_bytes(&mut sent.tag.as_slice()).unwrap());
         let Value::List(slots) = &tag["slots"] else { panic!("{tag:?}") };
         let slots: Vec<_> = slots.iter().map(|slot| compound(slot.clone())["slotNumber"].clone()).collect();
-        (sent.size, slots)
+        // Java never tells the client how many slots there are
+        assert_eq!(sent.size, 0);
+        let size = session.open_inventory().unwrap().inventory().size() as i32;
+        (size, slots)
     };
     let (saddle, armor) = (Value::Int(0), Value::Int(1));
     assert_eq!(open(5, EntityType::Horse), (2, vec![saddle.clone(), armor]));
@@ -736,6 +930,26 @@ async fn an_enderman_holds_its_block() {
         let packets = session.take_sent::<MobEquipmentPacket>();
         assert_eq!(packets.len(), 1);
         assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
+        assert!(!packets[0].item.using_net_id, "only items in an inventory have one");
+    }
+}
+
+#[tokio::test]
+async fn piglins_and_pillagers_aim_with_every_crossbow() {
+    let session = session().await;
+    for (id, kind) in [(5, EntityType::Piglin), (6, EntityType::Pillager)] {
+        let mob = spawn(&session, id, kind as i32);
+        for (weapon, is_loaded) in [("crossbow", true), ("golden_sword", false)] {
+            wear(&session, id, EquipmentSlotJava::MainHand, item(&session, &format!("minecraft:{weapon}")));
+            if kind == EntityType::Pillager && !is_loaded {
+                // Java only looks at crossbows, so it stays as it was
+                continue;
+            }
+            let flags = [EntityFlag::Charged, EntityFlag::UsingItem].map(|flag| mob.base().get_flag(flag));
+            assert_eq!(flags, [is_loaded; 2], "{kind:?} with {weapon}");
+            let amount = mob.base().get_entity_data(entity_data_id::CHARGE_AMOUNT);
+            assert_eq!(amount, Some(EntityDataValue::Byte(if is_loaded { i8::MAX } else { 0 })));
+        }
     }
 }
 

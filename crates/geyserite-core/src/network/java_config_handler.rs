@@ -39,6 +39,7 @@ use crate::translator::protocol::java::{
     JavaResourcePackPushTranslator,
     JavaUpdateTagsTranslator,
     JavaClearDialogTranslator,
+    JavaCommandsTranslator,
     JavaRegistryDataTranslator,
 };
 
@@ -97,6 +98,8 @@ impl JavaConfigHandler {
             self.handle_update_tags(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundClearDialogPacket>() {
             self.handle_clear_dialog(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCommandsPacket>() {
+            self.handle_commands(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
@@ -255,6 +258,13 @@ impl JavaConfigHandler {
         }
     }
 
+    fn handle_commands(&self, data: &mut Bytes) {
+        match read::<ClientboundCommandsPacket>(data) {
+            Ok(pkt) => JavaCommandsTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Commands packet: {}", e),
+        }
+    }
+
     fn handle_ping(&self, data: &mut Bytes) {
         match read::<ClientboundPingPacket>(data) {
             Ok(pkt) => {
@@ -264,5 +274,30 @@ impl JavaConfigHandler {
             }
             Err(e) => log_failure(&self.session, "Ping", &e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::AvailableCommandsPacket;
+    use bedrock_protocol_rs::types::VarIntRead;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_commands_of_the_configuration_reach_the_client() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        // A root with the command "server"
+        let data = b"\x02\x00\x01\x01\x05\x00\x06server\x00";
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Configuration).unwrap();
+        let id = registry.get_clientbound_id::<ClientboundCommandsPacket>().unwrap();
+        assert_eq!(id, 0x15);
+        JavaConfigHandler::new(session.clone()).handle_packet(id, Bytes::from_static(data));
+
+        let sent = session.sent_packets.lock();
+        let [packet] = &sent[..] else { panic!("{} packets", sent.len()) };
+        assert_eq!(packet.clone().read_unsigned_var_int().unwrap(), AvailableCommandsPacket::PACKET_ID);
+        assert!(packet.windows(6).any(|part| part == b"server"));
+        assert!(session.is_known_command("server"));
     }
 }

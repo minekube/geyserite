@@ -29,7 +29,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_session_ticks_as_fast_as_the_server() {
         let session = GeyserSession::shared_for_test().await;
         session.update_ticking_state(1.0, false);

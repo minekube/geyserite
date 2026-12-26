@@ -24,6 +24,10 @@ Execute applicable tiers in order:
 
 1. **Focused behavior**: unit/integration tests that exercise the changed public
    boundary, state, bytes, or packet output.
+   For translators, codecs, items, blocks and inventories, `cd tools/java-oracle &&
+   bun run oracle` asks the classes of the Java Geyser itself and compares their
+   answers with ours. Its README tells how to choose a topic, and what to do after
+   the pin moved.
 2. **Workspace integrity**: `cargo check --workspace`; use
    `cargo test --workspace` for shared/runtime changes.
 3. **Players on a real server**: `cargo test -p geyserite-test-harness --test live` for login, session, registry,

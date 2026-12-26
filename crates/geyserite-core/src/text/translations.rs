@@ -11,7 +11,7 @@ use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::runtime::{Handle, RuntimeFlavor};
+use crate::erosion::off_workers;
 
 /// The lengths of the key and of the text in front of them, as little endian `u32`
 const LENGTHS: usize = 8;
@@ -251,11 +251,7 @@ fn read_at(file: &File, start: u64, bytes: &mut [u8]) -> io::Result<usize> {
     if let Some(count) = read_from_page_cache(file, start, bytes) {
         return Ok(count);
     }
-    // Only a runtime with several threads can do that
-    match Handle::try_current().map(|runtime| runtime.runtime_flavor()) {
-        Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(|| read_from_disk(file, start, bytes)),
-        _ => read_from_disk(file, start, bytes),
-    }
+    off_workers(|| read_from_disk(file, start, bytes))
 }
 
 fn read_from_disk(file: &File, start: u64, bytes: &mut [u8]) -> io::Result<usize> {
@@ -280,7 +276,7 @@ fn read_from_page_cache(file: &File, start: u64, bytes: &mut [u8]) -> Option<usi
     usize::try_from(count).ok().filter(|count| *count > 0)
 }
 
-/// Other systems can't tell
+/// Other systems can't tell. Java has no such question, all its texts are in memory.
 #[cfg(not(target_os = "linux"))]
 fn read_from_page_cache(_: &File, _: u64, _: &mut [u8]) -> Option<usize> {
     None
@@ -347,6 +343,25 @@ mod tests {
         file.set_len(3).unwrap();
         assert_eq!(texts.get("a"), None);
         assert!(has_failed.load(Ordering::Relaxed));
+    }
+
+    /// Otherwise nobody would notice that every read waits for the disk, as the result is the same
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_was_just_written_is_read_from_the_page_cache() {
+        // The temporary folder can be in memory, which older kernels don't support
+        let folder = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let mut file = file_without_name(folder.path()).unwrap();
+        file.write_all(&[7; 5000]).unwrap();
+        file.write_all(b"behind the first page").unwrap();
+        let mut bytes = [0; 100];
+        let count = read_from_page_cache(&file, 5007, &mut bytes);
+        if count.is_none() && io::Error::last_os_error().raw_os_error() == Some(libc::EOPNOTSUPP) {
+            eprintln!("Not tested, as the file system of {} can't do that", folder.path().display());
+            return;
+        }
+        assert_eq!(&bytes[..count.expect("it is in the page cache")], b"the first page");
+        assert_eq!(read_from_page_cache(&file, 6000, &mut bytes), None);
     }
 
     #[test]

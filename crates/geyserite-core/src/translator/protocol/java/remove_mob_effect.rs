@@ -4,6 +4,7 @@ use bedrock_protocol_rs::packet::MobEffectPacket;
 use geyserite_protocol_java::packets::clientbound::ClientboundRemoveMobEffectPacket;
 
 use crate::entity::vehicle::effect_from_java;
+use crate::level::effect_type::EffectType;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 
@@ -18,6 +19,6 @@ impl PacketTranslator<ClientboundRemoveMobEffectPacket> for JavaRemoveMobEffectT
         } else if let Some(effect) = effect_from_java(packet.effect) {
             session.change_vehicle(entity, |it| it.remove_effect(effect));
         }
-        session.send_packet(&MobEffectPacket::remove(entity.geyser_id(), packet.effect.to_bedrock_id()));
+        session.send_packet(&MobEffectPacket::remove(entity.geyser_id(), EffectType::from_java_effect(packet.effect).bedrock_id()));
     }
 }

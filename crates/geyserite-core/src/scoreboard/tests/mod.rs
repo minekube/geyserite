@@ -21,8 +21,8 @@ use bedrock_protocol_rs::packet::{
     AddEntityPacket, AddPlayerPacket, RemoveObjectivePacket, ScorerType, SetDisplayObjectivePacket,
     SetEntityDataPacket, SetScorePacket, UpdateSoftEnumPacket, VersionedPacket,
 };
-use bedrock_protocol_rs::types::entity_data_id::{NAME, NAMETAG_ALWAYS_SHOW, SCORE};
-use bedrock_protocol_rs::types::EntityDataValue::{self, Byte};
+use bedrock_protocol_rs::types::entity_data_id::{NAME, NAMETAG_ALWAYS_SHOW, SCALE, SCORE};
+use bedrock_protocol_rs::types::EntityDataValue::{self, Byte, Float};
 use bedrock_protocol_rs::types::{EntityDataMap, VarIntRead};
 use bytes::Bytes;
 use geyserite_protocol_java::data::EntityType;

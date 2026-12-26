@@ -15,8 +15,8 @@ use crate::GeyserImpl;
 /// Translates Bedrock packet violation warnings
 ///
 /// These warnings indicate issues with packets we sent to the client
-/// and are useful for debugging protocol issues. In debug mode the full
-/// warning (including raw client-controlled context) is logged. Otherwise
+/// and are useful for debugging protocol issues. In debug mode the
+/// warning is logged with the first KiB of the context of the client. Otherwise
 /// only a sanitized, truncated summary is logged and the client is
 /// disconnected, matching Geyser@864c62cdd.
 pub struct BedrockPacketViolationWarningTranslator;
@@ -44,7 +44,7 @@ impl PacketTranslator<PacketViolationWarningPacket> for BedrockPacketViolationWa
         let message = sanitize(&message);
 
         logger.warning(&format!(
-            "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message.",
+            "Received packet violation warning (type: {:?}, severity: {:?}, packetCauseId: {}) from client ({}): {}! Enable debug mode for the full message (up to 1 KiB).",
             packet.violation_type,
             packet.severity,
             packet.packet_id,

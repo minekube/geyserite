@@ -10,21 +10,21 @@
 
 mod disk;
 mod file;
-mod limit;
 mod space;
 mod table;
 #[cfg(test)]
 mod tests;
 
 use std::path::Path;
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};
 use tracing::{info, warn};
 
 use crate::erosion::off_workers;
-use disk::Disk;
 use file::ByteFile;
 use table::{Found, Table};
 
@@ -34,6 +34,8 @@ const SWITCH: &str = "GEYSER_MEMORY_FILE";
 const MEMORY_SHARE: u64 = 16;
 /// How much larger than the container's memory the file may get
 const FILE_SHARE: u64 = 4;
+/// How often a full disk is tried again
+const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
 /// the system can move memory to the disk by itself then.
@@ -42,25 +44,38 @@ pub fn start_file(config_folder: &Path) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
-    let Some(limit) = limit::memory_limit() else { return };
-    let folders = [std::env::temp_dir(), config_folder.to_owned()];
-    let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
+    let Some(limit) = crate::memory::limit() else { return };
+    let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
+        Ok(opened) => opened,
+        Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
+    };
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
     let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
-    let (file, woken) = ByteFile::new(budget, Box::new(open));
+    let (file, woken) = ByteFile::new(budget, Box::new(file));
     if STORE.use_file(file, maximum) {
         let sweeping = std::thread::Builder::new()
             .name("memory-file".to_owned())
-            .spawn(move || while woken.recv().is_ok() { STORE.sweep() });
+            .spawn(move || loop {
+                match woken.recv_timeout(RETRY_INTERVAL) {
+                    Ok(()) => STORE.sweep(),
+                    Err(RecvTimeoutError::Timeout) => STORE.try_again(),
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            });
         match sweeping {
             Ok(_) => info!(
-                "The container has {} MB. Rarely used data moves to a file when it needs more than {} MB",
+                "The container has {} MB. Rarely used data moves to a file in {place} when it needs more than {} MB",
                 limit >> 20,
                 budget >> 20
             ),
             Err(error) => warn!("Rarely used data stays in memory: {error}"),
         }
     }
+}
+
+/// Whether what is stored leaves the memory when that is short
+pub fn frees_memory() -> bool {
+    STORE.frees_memory()
 }
 
 /// How many bytes are in memory, and how long the file is
@@ -98,9 +113,45 @@ impl StoredBytes {
         STORE.read(self.0)
     }
 
+    /// Whether they can be read without waiting for the disk
+    pub fn is_in_memory(&self) -> bool {
+        STORE.table.lock().is_loaded(self.0)
+    }
+
+    pub fn length(&self) -> usize {
+        STORE.table.lock().length(self.0) as usize
+    }
+
+    /// Whether they can't be read anymore. Whoever stores the same again brings them back.
+    pub fn is_lost(&self) -> bool {
+        STORE.table.lock().is_lost(self.0)
+    }
+
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0
+    }
+}
+
+#[cfg(test)]
+impl StoredBytes {
+    /// As if nobody had read them for a while in a small container
+    pub(crate) fn move_to_file(&self) {
+        static FILE: std::sync::Once = std::sync::Once::new();
+
+        FILE.call_once(|| {
+            let (file, _) = disk::open(&[std::env::temp_dir()]).unwrap();
+            assert!(STORE.use_file(ByteFile::new(usize::MAX, Box::new(file)).0, u32::MAX));
+        });
+        STORE.file.get().unwrap().move_one(&STORE.table, self.0);
+        assert!(!self.is_in_memory());
+    }
+
+    /// As if the disk had broken, so that they can't be read
+    pub(crate) fn lose(&self) {
+        self.move_to_file();
+        STORE.table.lock().lose(self.0);
+        assert!(self.is_lost());
     }
 }
 
@@ -170,6 +221,11 @@ impl ByteStore {
         number
     }
 
+    /// Not without a file, and not if it is full or slower than what comes
+    fn frees_memory(&self) -> bool {
+        self.file.get().is_some_and(|file| !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget().saturating_mul(2))
+    }
+
     fn read(&self, number: u32) -> Option<Arc<[u8]>> {
         // Not in the match, or the table would be locked for as long as the disk needs
         let found = self.table.lock().read(number);
@@ -208,6 +264,12 @@ impl ByteStore {
     fn sweep(&self) {
         if let Some(file) = self.file.get() {
             file.sweep(&self.table);
+        }
+    }
+
+    fn try_again(&self) {
+        if let Some(file) = self.file.get() {
+            file.try_again(&self.table);
         }
     }
 

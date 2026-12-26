@@ -6,7 +6,7 @@ use std::future::Future;
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use bedrock_protocol_rs::network::nethernet::{AddressSource, NetherNetListener, WebRtcPort};
@@ -18,6 +18,7 @@ use tracing::{debug, error, info, warn};
 use super::connection_handler::init_session;
 use super::external_signaling::{self, ExternalSignaling};
 use super::game_outcome_reporter::GameOutcomeReporter;
+use super::health::Probe;
 use super::nethernet_server::{self, NetherNetInfo, Plan};
 use super::{bedrock_ping_handler, connection_requests, raknet_server};
 use crate::config::GeyserConfig;
@@ -31,6 +32,12 @@ const RAKNET_PORT: &str = "GEYSER_RAKNET_PORT";
 /// How long kicked players have to read why.
 const LAST_PACKETS: Duration = Duration::from_millis(200);
 
+/// How long the end of the program waits for the server to stop. Docker ends whoever takes longer than
+/// 10 seconds.
+const LAST_WAIT: Duration = Duration::from_secs(7);
+/// How long the ports have to become free.
+const PORTS_WAIT: Duration = Duration::from_secs(3);
+
 /// Everything that listens for players. NetherNet always does, RakNet only with the "both" transport.
 pub(crate) struct RunningServer {
     connection_attempts: Arc<AtomicU32>,
@@ -40,6 +47,8 @@ pub(crate) struct RunningServer {
     tasks: Vec<JoinHandle<()>>,
     /// The UDP ports, which are free once the last connection is gone
     ports: Vec<SocketAddr>,
+    /// What answers while players can join
+    probe: Option<Probe>,
 }
 
 impl RunningServer {
@@ -55,6 +64,7 @@ impl RunningServer {
             stop: watch::Sender::new(false),
             tasks: Vec::new(),
             ports: Vec::new(),
+            probe: None,
         };
 
         // RakNet takes the UDP side of the Bedrock port; NetherNet signaling its TCP side, and WebRTC
@@ -64,6 +74,8 @@ impl RunningServer {
             match raknet_server::bind(geyser, config, raknet, server.connection_attempts.clone()).await {
                 Ok(mut listener) => {
                     server.ports.push(raknet);
+                    // NetherNet replaces it if it starts too, as its signaling can answer
+                    server.probe = Some(Probe::Udp(listener.address()));
                     let accepting = server.accepting(geyser);
                     server.tasks.push(tokio::spawn(async move {
                         accepting.run(&mut listener).await;
@@ -102,6 +114,9 @@ impl RunningServer {
                 Ok((mut listener, info)) => {
                     port = listener.port();
                     self.ports.push(SocketAddr::new(address.ip(), listener.webrtc_port()));
+                    let has_certificate = !config.bedrock.signaling.builtin.https.certificate.trim().is_empty();
+                    let probe = if has_certificate { Probe::Https } else { Probe::Http };
+                    self.probe = Some(probe(listener.signaling_address()));
                     self.nethernet.builtin = Some(info);
                     let accepting = self.accepting(geyser);
                     self.tasks.push(tokio::spawn(async move {
@@ -128,15 +143,18 @@ impl RunningServer {
         port: Option<Arc<WebRtcPort>>,
     ) -> anyhow::Result<()> {
         let capacity = bedrock_ping_handler::on_query(geyser, SocketAddr::from(([127, 0, 0, 1], 0))).max_players;
+        // First, so that no port is open and the health check doesn't ask for one if they are wrong
+        let settings =
+            external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses.clone(), capacity)?;
         let port = match port {
             Some(port) => port,
             None => {
                 self.ports.push(plan.webrtc);
-                nethernet_server::bind_webrtc(config, &plan).await?
+                let port = nethernet_server::bind_webrtc(config, &plan).await?;
+                self.probe = Some(Probe::Udp(SocketAddr::new(plan.webrtc.ip(), port.number())));
+                port
             }
         };
-        let settings =
-            external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses, capacity)?;
         let external = self.nethernet.external.clone();
         let accepting = self.accepting(geyser);
         let broken = port.broken();
@@ -163,6 +181,10 @@ impl RunningServer {
         &self.nethernet
     }
 
+    pub fn probe(&self) -> Option<Probe> {
+        self.probe
+    }
+
     /// Stops listening and waits until the ports are free, as a reload needs them again.
     pub async fn shutdown(self) {
         tokio::time::sleep(LAST_PACKETS).await;
@@ -171,13 +193,18 @@ impl RunningServer {
             // It only fails if it panicked, which is in the log
             let _ = task.await;
         }
+        let deadline = Instant::now() + PORTS_WAIT;
         for port in self.ports {
-            for _ in 0..30 {
-                if UdpSocket::bind(port).is_ok() {
-                    break;
-                }
+            while UdpSocket::bind(port).is_err() && Instant::now() < deadline {
                 tokio::time::sleep(Duration::from_millis(100)).await;
             }
+        }
+    }
+
+    /// For the end of the program, which cannot wait long. Nothing needs the files and ports after it.
+    pub async fn shutdown_for_good(self) {
+        if tokio::time::timeout(LAST_WAIT, self.shutdown()).await.is_err() {
+            warn!("Not everything has stopped after {} seconds", LAST_WAIT.as_secs());
         }
     }
 
@@ -340,6 +367,7 @@ mod tests {
 
     use super::*;
     use crate::bootstrap::GeyserBootstrap;
+    use crate::network::health;
 
     struct Folder(PathBuf);
     impl GeyserBootstrap for Folder {
@@ -500,6 +528,96 @@ mod tests {
             assert!(!geyser.has_lost_a_listener());
             assert_eq!(stops.load(Ordering::Relaxed), 0);
         }
+    }
+
+    /// Docker ends whoever takes longer than 10 seconds to stop
+    #[tokio::test]
+    async fn stops_in_time_without_the_external_service() {
+        let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+        let server = start("nxs", 0, &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        service.state().refuse("heartbeat", u32::MAX, 503, serde_json::json!({}), Some("10"));
+        let stopping = Instant::now();
+        server.shutdown_for_good().await;
+        assert!(stopping.elapsed() < Duration::from_secs(9), "{:?}", stopping.elapsed());
+    }
+
+    /// Otherwise the files of the service would still be in use when it starts again
+    #[tokio::test]
+    async fn a_reload_waits_longer_for_the_external_service() {
+        let (service, folder) = (FakeProvider::start().await, tempfile::tempdir().unwrap());
+        let server = start("nxs", 0, &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        service.state().refuse("heartbeat", 1, 503, serde_json::json!({}), Some("8"));
+        server.shutdown().await;
+        assert_eq!(service.state().last_heartbeat()["acceptingPlayers"], false);
+        let server = start("nxs", 0, &service, &folder).await.unwrap();
+        assert!(is_registered(&server).await);
+        server.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn raknet_alone_is_healthy() {
+        let (taken, folder) = (take_signaling_port(), tempfile::tempdir().unwrap());
+        std::fs::write(folder.path().join("empty"), "").unwrap();
+        let port = taken.local_addr().unwrap().port();
+        let webrtc_port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        // Signaling cannot start: its port is taken, or the file with the token is empty
+        for signaling in ["mode: builtin", "mode: nxs, nxs: { token: 'file:empty' }"] {
+            let config: GeyserConfig = serde_yaml::from_str(&format!(
+                "bedrock: {{ address: 127.0.0.1, port: {port}, webrtc-port: {webrtc_port}, transport: both, \
+                 signaling: {{ stun-discovery: false, {signaling} }} }}"
+            ))
+            .unwrap();
+            let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+            let server = RunningServer::start(geyser, &config).await.unwrap();
+            assert!(server.nethernet().builtin.is_none());
+            health::announce(folder.path(), server.probe());
+            health::check(folder.path()).expect(signaling);
+            server.shutdown().await;
+            assert!(health::check(folder.path()).is_err(), "{signaling}");
+        }
+    }
+
+    #[tokio::test]
+    async fn knows_what_the_health_check_has_to_ask() {
+        let folder = tempfile::tempdir().unwrap();
+        let service = FakeProvider::start().await;
+        for mode in ["builtin", "nxs", "hybrid"] {
+            let server = start(mode, 0, &service, &folder).await.unwrap();
+            assert_eq!(matches!(server.probe(), Some(Probe::Udp(_))), mode == "nxs", "{mode}: {:?}", server.probe());
+            health::announce(folder.path(), server.probe());
+            let checked = tokio::task::spawn_blocking({
+                let folder = folder.path().to_owned();
+                move || health::check(&folder)
+            });
+            checked.await.unwrap().unwrap();
+            server.shutdown().await;
+            assert!(health::check(folder.path()).is_err(), "{mode}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_certificate_is_healthy_too() {
+        let folder = tempfile::tempdir().unwrap();
+        let made = rcgen::generate_simple_self_signed(["localhost".to_owned()]).unwrap();
+        std::fs::write(folder.path().join("chain.pem"), made.cert.pem()).unwrap();
+        std::fs::write(folder.path().join("key.pem"), made.signing_key.serialize_pem()).unwrap();
+        let config: GeyserConfig = serde_yaml::from_str(
+            "bedrock: { address: 127.0.0.1, port: 0, signaling: { stun-discovery: false, \
+             builtin: { https: { certificate: chain.pem, private-key: key.pem } } } }",
+        )
+        .unwrap();
+        let geyser = Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+        let server = RunningServer::start(geyser, &config).await.unwrap();
+        assert!(matches!(server.probe(), Some(Probe::Https(_))));
+        health::announce(folder.path(), server.probe());
+        let checked = tokio::task::spawn_blocking({
+            let folder = folder.path().to_owned();
+            move || health::check(&folder)
+        });
+        checked.await.unwrap().unwrap();
+        server.shutdown().await;
     }
 
     #[test]

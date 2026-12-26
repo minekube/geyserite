@@ -7,7 +7,9 @@
 //! Ported from: org/cloudburstmc/netty/handler/codec/raknet/common/RakUnhandledMessagesQueue.java
 //! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/main/java/org/cloudburstmc/netty
 
+use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::pin::pin;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -16,13 +18,13 @@ use bytes::{BufMut, Bytes, BytesMut};
 use tokio::net::UdpSocket;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot, watch, Mutex};
-use tokio::time::MissedTickBehavior;
 use tracing::{debug, trace};
 
 use crate::protocol::{
     id, offline, write_address, Malformed, ReadExt, Reliability, FLAG_ACK, FLAG_NACK, FLAG_VALID, SESSION_TIMEOUT,
 };
 use crate::session::{max_message_size, Priority, Session, MAX_QUEUED_BYTES};
+use crate::ticks::Ticks;
 
 /// Datagrams that wait for the session before more are dropped, as a full socket would.
 pub(crate) const DATAGRAM_QUEUE: usize = 2048;
@@ -38,8 +40,6 @@ const MESSAGE_OVERHEAD: usize = 64;
 /// Messages held until the handshake is over.
 const MAX_EARLY_MESSAGES: usize = 128;
 const MAX_EARLY_BYTES: usize = 256 * 1024;
-/// How often a session ticks.
-const TICK: Duration = Duration::from_millis(10);
 /// Addresses of its own that a peer lists in the handshake.
 const INTERNAL_ADDRESSES: usize = 10;
 
@@ -87,9 +87,15 @@ pub enum SendError {
 
 /// Milliseconds on a clock that never jumps.
 pub(crate) fn now() -> i64 {
-    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
     START.elapsed().as_millis() as i64
 }
+
+/// When [`now`] is this time.
+fn instant(time: i64) -> tokio::time::Instant {
+    (*START + Duration::from_millis(time as u64)).into()
+}
+
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 enum Command {
     Send { message: Bytes, reliability: Reliability },
@@ -109,9 +115,9 @@ pub struct Connection {
     remote: SocketAddr,
     proxy: Option<SocketAddr>,
     max_message_size: usize,
-    commands: mpsc::UnboundedSender<Command>,
+    commands: small_queue::Sender<Command>,
     unsent: Arc<Unsent>,
-    messages: Mutex<mpsc::Receiver<Bytes>>,
+    messages: Mutex<small_queue::Receiver<Bytes>>,
     /// Bytes of them.
     unread: Arc<AtomicUsize>,
     closed: watch::Receiver<Option<DisconnectReason>>,
@@ -235,9 +241,9 @@ pub(crate) struct Runner {
     peer: SocketAddr,
     remote: SocketAddr,
     datagrams: Datagrams,
-    commands: mpsc::UnboundedReceiver<Command>,
+    commands: small_queue::Receiver<Command>,
     unsent: Arc<Unsent>,
-    messages: mpsc::Sender<Bytes>,
+    messages: small_queue::Sender<Bytes>,
     unread: Arc<AtomicUsize>,
     /// Since when nothing is taken, because too much is unread
     refuses_since: Option<i64>,
@@ -247,7 +253,7 @@ pub(crate) struct Runner {
 /// Where the datagrams of the peer come from.
 enum Datagrams {
     /// From the listener, that shares its socket
-    Forwarded(mpsc::Receiver<Bytes>),
+    Forwarded(small_queue::Receiver<Bytes>),
     /// From a socket of its own
     Own(Box<[u8; 2048]>),
 }
@@ -271,14 +277,14 @@ impl Drop for End {
 /// The parts of a connection that both sides share.
 struct Parts {
     connection: Connection,
-    commands: mpsc::UnboundedReceiver<Command>,
-    messages: mpsc::Sender<Bytes>,
+    commands: small_queue::Receiver<Command>,
+    messages: small_queue::Sender<Bytes>,
     closed: watch::Sender<Option<DisconnectReason>>,
 }
 
 fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
-    let (command_sender, commands) = mpsc::unbounded_channel();
-    let (messages, message_receiver) = mpsc::channel(MESSAGE_QUEUE);
+    let (command_sender, commands) = small_queue::unbounded();
+    let (messages, message_receiver) = small_queue::bounded(MESSAGE_QUEUE);
     let (closed, closed_receiver) = watch::channel(None);
     let connection = Connection {
         remote,
@@ -302,7 +308,7 @@ pub(crate) struct Accepted {
     pub proxied: bool,
     pub mtu: u16,
     pub guid: u64,
-    pub datagrams: mpsc::Receiver<Bytes>,
+    pub datagrams: small_queue::Receiver<Bytes>,
     pub accept: mpsc::Sender<Connection>,
     pub on_end: Box<dyn FnOnce() + Send>,
 }
@@ -349,7 +355,14 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
 }
 
 impl Runner {
-    pub async fn run(mut self) {
+    /// Not an `async fn`, as that has room for what it is called with and for the variable that goes to. There would
+    /// be two sessions for as long as the connection stays.
+    #[allow(clippy::manual_async_fn)]
+    pub fn run(mut self) -> impl Future<Output = ()> + Send {
+        async move { self.run_until_closed().await }
+    }
+
+    async fn run_until_closed(&mut self) {
         if let Phase::ClientHandshake { guid, .. } = self.phase {
             let now = now();
             let mut request = BytesMut::with_capacity(18);
@@ -361,12 +374,13 @@ impl Runner {
             self.transmit().await;
         }
 
-        let mut tick = tokio::time::interval(TICK);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        let mut ticks = Ticks::new(now());
+        let mut tick = pin!(tokio::time::sleep_until(instant(ticks.next())));
         while self.session.closed().is_none() {
             tokio::select! {
                 datagram = self.datagrams.next(&self.socket, self.peer) => match datagram {
                     Some(datagram) if self.has_room(now()) || is_acknowledgement(&datagram) => {
+                        ticks.wake(now());
                         if let Err(error) = self.session.receive(now(), datagram) {
                             debug!("Closing a RakNet connection that sent something broken: {error}");
                         }
@@ -375,8 +389,17 @@ impl Runner {
                     Some(_) => {}
                     None => self.session.disconnect(now(), DisconnectReason::ShuttingDown),
                 },
+                () = &mut tick => {
+                    let now = now();
+                    self.check_handshake(now);
+                    self.session.tick(now);
+                    self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
+                    self.ping.store(self.session.ping(), Ordering::Relaxed);
+                    ticks.ticked(now, self.due());
+                }
                 command = self.commands.recv() => match command {
                     Some(Command::Send { message, reliability }) => {
+                        ticks.wake(now());
                         let size = message.len();
                         if let Err(error) = self.session.send(now(), message, reliability, Priority::Normal) {
                             debug!("Could not send a RakNet message: {error}");
@@ -390,15 +413,12 @@ impl Runner {
                         self.session.disconnect(now(), DisconnectReason::Disconnected);
                     }
                 },
-                _ = tick.tick() => {
-                    let now = now();
-                    self.check_handshake(now);
-                    self.session.tick(now);
-                    self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
-                    self.ping.store(self.session.ping(), Ordering::Relaxed);
-                }
             }
             self.transmit().await;
+            let next = instant(ticks.next());
+            if tick.deadline() != next {
+                tick.as_mut().reset(next);
+            }
         }
         self.end.reason = self.session.closed();
         trace!("RakNet session closed: {:?}", self.end.reason);
@@ -426,11 +446,22 @@ impl Runner {
     }
 
     fn check_handshake(&mut self, now: i64) {
-        if let Phase::ServerHandshake { since, .. } = self.phase {
-            if now - since >= SESSION_TIMEOUT.as_millis() as i64 {
-                self.session.disconnect(now, DisconnectReason::TimedOut);
-            }
+        if self.handshake_ends().is_some_and(|end| now >= end) {
+            self.session.disconnect(now, DisconnectReason::TimedOut);
         }
+    }
+
+    /// When a client has to be in.
+    fn handshake_ends(&self) -> Option<i64> {
+        match self.phase {
+            Phase::ServerHandshake { since, .. } => Some(since + SESSION_TIMEOUT.as_millis() as i64),
+            _ => None,
+        }
+    }
+
+    /// When to tick next, right after a tick, if nothing happens until then.
+    fn due(&self) -> i64 {
+        self.session.due().min(self.handshake_ends().unwrap_or(i64::MAX))
     }
 
     fn handle_messages(&mut self) {
@@ -562,7 +593,7 @@ impl Datagrams {
                     // Some systems report here that the peer could not be reached. The timeout decides.
                     Err(error) => {
                         trace!("Could not receive a RakNet datagram: {error}");
-                        tokio::time::sleep(TICK).await;
+                        tokio::time::sleep(Duration::from_millis(10)).await;
                     }
                 }
             },
@@ -588,6 +619,15 @@ fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_task_of_a_connection_has_its_session_once() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let (_connection, runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
+        let task = std::mem::size_of_val(&runner.run());
+        let runner = std::mem::size_of::<Runner>();
+        assert!(task < 2 * runner, "{task} bytes for a runner of {runner}");
+    }
 
     #[tokio::test]
     async fn only_so_many_bytes_wait_to_be_read() {

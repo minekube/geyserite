@@ -77,7 +77,7 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
     if nethernet {
         let config = NetherNetConfig {
             signaling_address: any,
-            webrtc_port: 0,
+            webrtc_address: any,
             advertised_addresses: Vec::new(),
             stun_servers: StunServers::default(),
             https: None,
@@ -86,6 +86,8 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
             proxy_protocol_proxies: IpRangeSet::default(),
             media_relays: IpRangeSet::default(),
             prefer_proxied_address: false,
+            throttle: None,
+            on_join_throttled: Box::new(|_| {}),
             identity: OperatorIdentity::generate("Test"),
             trust: Arc::new(AnyToken),
             status: Box::new(|_| status()),
@@ -175,7 +177,8 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
         for connection in &there {
             while connection.recv_raw().await.is_ok() {}
         }
-        drop(there);
+        // In a thread that is counted, as what a session frees
+        server.spawn(async move { drop(there) }).await.unwrap();
         sleep(Duration::from_secs(8)).await;
         let closed = each(USED.load(Ordering::Relaxed));
         drop((first, first_there));

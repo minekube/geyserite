@@ -85,7 +85,7 @@ fn get_enchantments(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(item_stack.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return std::collections::HashMap::new();
     };
@@ -227,7 +227,7 @@ pub fn is_repairing(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(input.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return false;
     };
@@ -278,7 +278,7 @@ fn default_max_damage_for(item_stack: &crate::inventory::GeyserItemStack, sessio
         .get_mapping(item_stack.java_id())
         .and_then(|mapping| {
             crate::registry::populator::data_component_registry_populator::default_components_for_item(
-                &mapping.java_identifier,
+                mapping.java_identifier,
             )
         })
         .and_then(|components| components.get_int(DataComponentType::MaxDamage))
@@ -445,10 +445,7 @@ pub fn hijack_repair_cost(
     tag.insert("RepairCost".to_string(), nbtx::Value::Int(new_repair_cost));
 
     let mut patched = item_data;
-    match nbtx::to_le_bytes(&nbtx::Value::Compound(tag)) {
-        Ok(bytes) => patched.nbt_data = bytes,
-        Err(e) => tracing::warn!("Failed to serialize hijacked anvil RepairCost NBT: {}", e),
-    }
+    patched.nbt_data = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(tag));
     patched
 }
 

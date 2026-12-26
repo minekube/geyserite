@@ -7,6 +7,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use p384::ecdsa::signature::Signer;
 use p384::ecdsa::{Signature, SigningKey};
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -30,7 +31,7 @@ pub(super) struct MachineKey(SigningKey);
 
 impl MachineKey {
     pub fn generate() -> Self {
-        Self(SigningKey::random(&mut rand::rngs::OsRng))
+        Self(SigningKey::generate())
     }
 
     /// Reads what [`Self::to_text`] wrote.
@@ -47,7 +48,7 @@ impl MachineKey {
     }
 
     pub fn public_jwk(&self) -> Value {
-        let point = self.0.verifying_key().to_encoded_point(false);
+        let point = self.0.verifying_key().to_sec1_point(false);
         let (x, y) = point.as_bytes()[1..].split_at(48);
         json!({"crv": "P-384", "kty": "EC", "x": URL_SAFE_NO_PAD.encode(x), "y": URL_SAFE_NO_PAD.encode(y)})
     }

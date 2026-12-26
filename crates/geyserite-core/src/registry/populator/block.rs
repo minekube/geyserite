@@ -5,21 +5,19 @@
 //!
 //! The blocks of both games are in a table, see `block_table`. What comes on top are the custom blocks.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use valence_nbt as vnbt;
 
-use super::network_nbt::{read_gzip_nbt, to_network_nbt};
+use super::network_nbt::to_network_nbt;
 use super::{read_resource, PALETTES};
 use crate::level::block::BlockState;
-use crate::level::physics::BoundingBox;
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
+use crate::registry::bedrock_blocks::CustomBlockDefinition;
 use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BlockMappings, CustomBlockStates};
-use crate::translator::collision::BlockCollision;
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
 
 pub struct BlockRegistryPopulator;
@@ -27,8 +25,6 @@ pub struct BlockRegistryPopulator;
 impl BlockRegistryPopulator {
     pub fn load_all() {
         CustomBlockRegistryPopulator::populate(CustomBlockStage::Definition);
-        Self::load_collisions();
-        Self::load_shapes();
         Self::register_interactions();
         CustomBlockRegistryPopulator::populate(CustomBlockStage::NonVanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::VanillaRegistration);
@@ -37,80 +33,6 @@ impl BlockRegistryPopulator {
         if let Err(error) = Self::register_bedrock_blocks() {
             panic!("{error}");
         }
-    }
-
-    /// The boxes every block state has in a file of the mappings, and at which place in it they are
-    fn load_boxes(name: &str) -> Result<Vec<(i32, Arc<[BoundingBox]>)>, String> {
-        let file = read_gzip_nbt(&format!("resources/mappings/{name}"))?;
-        let (indices, shapes) = Self::parse_shapes(&file)?;
-        indices
-            .into_iter()
-            .map(|index| match shapes.get(index as usize) {
-                Some(boxes) => Ok((index, boxes.clone())),
-                None => Err(format!("there is no shape {index}")),
-            })
-            .collect()
-    }
-
-    /// Ported from: org/geysermc/geyser/registry/loader/CollisionRegistryLoader.java
-    fn load_collisions() {
-        let states = match Self::load_boxes("collisions.nbt") {
-            Ok(states) => states,
-            Err(error) => return tracing::error!("Failed to load collisions.nbt: {error}"),
-        };
-        let collisions: HashMap<_, _> = (0..)
-            .zip(&states)
-            .filter_map(|(java_id, (index, boxes))| {
-                // The mappings put the full block there
-                let is_solid = *index == 1;
-                let state = BlockState::from_java_id(java_id);
-                Some((java_id, BlockCollision::for_state(state, boxes, is_solid)?))
-            })
-            .collect();
-        tracing::debug!("Loaded {} Java block collision mappings", collisions.len());
-        BlockRegistries::collisions().set_data(collisions);
-    }
-
-    /// Ported from: org/geysermc/geyser/registry/loader/BlockShapeRegistryLoader.java
-    fn load_shapes() {
-        match Self::load_boxes("block_shapes.nbt") {
-            Ok(states) => {
-                let shapes = states.into_iter().map(|(_, boxes)| boxes).collect();
-                let _ = BlockRegistries::shapes().set(shapes);
-            }
-            Err(error) => tracing::error!("Failed to load block_shapes.nbt: {error}"),
-        }
-    }
-
-    fn parse_shapes(file: &vnbt::Compound) -> Result<(Vec<i32>, Vec<Arc<[BoundingBox]>>), String> {
-        let Some(vnbt::Value::IntArray(indices)) = file.get("indices") else {
-            return Err("missing indices int array".to_string());
-        };
-        let Some(vnbt::Value::List(vnbt::List::List(shapes))) = file.get("shapes") else {
-            return Err("missing shapes list".to_string());
-        };
-        let parse_box = |values: &vnbt::List| match values {
-            vnbt::List::Double(values) => match values[..] {
-                [x, y, z, width, height, depth] => {
-                    Some(BoundingBox::new(x, y, z, width, height, depth))
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        let shapes = shapes.iter().enumerate().map(|(index, shape)| {
-            let boxes: Option<Vec<_>> = match shape {
-                vnbt::List::List(boxes) => boxes.iter().map(parse_box).collect(),
-                // Blocks without a box have a list without a type
-                vnbt::List::End => Some(Vec::new()),
-                _ => None,
-            };
-            let mut boxes = boxes.ok_or_else(|| format!("shape {index} is not a list of boxes"))?;
-            // Java sorts by the lowest middle Y to keep correction deterministic.
-            boxes.sort_by(|left, right| left.middle_y().total_cmp(&right.middle_y()));
-            Ok(boxes.into())
-        });
-        Ok((indices.clone(), shapes.collect::<Result<_, String>>()?))
     }
 
     /// Loads which blocks do something when they are clicked
@@ -134,7 +56,7 @@ impl BlockRegistryPopulator {
             }
         };
         let ids = |states: Vec<String>| {
-            states
+            let ids = states
                 .iter()
                 .filter_map(|state| {
                     let known = BlockState::by_identifier(state);
@@ -142,8 +64,10 @@ impl BlockRegistryPopulator {
                         tracing::warn!("Unknown block state {state} in {path}");
                     }
                     known.map(|state| state.java_id())
-                })
-                .collect()
+                });
+            let mut ids: Box<[i32]> = ids.collect();
+            ids.sort_unstable();
+            ids
         };
         let _ = BlockRegistries::interactive().set(ids(interactions.always_consumes));
         let _ = BlockRegistries::interactive_may_build().set(ids(interactions.requires_may_build));
@@ -155,13 +79,11 @@ impl BlockRegistryPopulator {
         let states = custom_states(&blocks)?;
         let overrides = Self::overrides(states)?;
 
+        let mut definitions: Arc<[CustomBlockDefinition]> = Arc::default();
         for (palette, protocol_version) in PALETTES {
-            let definitions = blocks.iter().zip(START_OFFSET..).map(|(block, id)| {
-                let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
-                (block.identifier().to_string(), to_network_nbt(&data))
-            });
+            definitions = custom_definitions(&blocks, protocol_version, definitions);
             let mappings =
-                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.collect())
+                BlockMappings::new(palette, states, overrides.iter().copied(), definitions.clone())
                     .map_err(|error| format!("Blocks of Bedrock {palette}: {error}"))?;
             BlockRegistries::blocks().register(protocol_version, Arc::new(mappings));
         }
@@ -228,6 +150,20 @@ impl BlockRegistryPopulator {
     }
 }
 
+/// How a version defines these blocks. Most define them like the `previous` one, and share them.
+fn custom_definitions(
+    blocks: &[Arc<dyn CustomBlockData>],
+    protocol_version: i32,
+    previous: Arc<[CustomBlockDefinition]>,
+) -> Arc<[CustomBlockDefinition]> {
+    let definitions = blocks.iter().zip(START_OFFSET..).map(|(block, id)| {
+        let data = CustomBlockRegistryPopulator::block_property_data(block.as_ref(), id, protocol_version);
+        (block.identifier().into(), to_network_nbt(&data).into())
+    });
+    let definitions: Vec<CustomBlockDefinition> = definitions.collect();
+    if *definitions == *previous { previous } else { definitions.into() }
+}
+
 /// The states of these blocks for all palettes
 fn custom_states(blocks: &[Arc<dyn CustomBlockData>]) -> Result<&'static CustomBlockStates, String> {
     let states = blocks
@@ -242,7 +178,7 @@ fn custom_states(blocks: &[Arc<dyn CustomBlockData>]) -> Result<&'static CustomB
 #[cfg(test)]
 pub(crate) fn mappings_with_blocks(blocks: &[Arc<dyn CustomBlockData>]) -> BlockMappings {
     let (newest, _) = PALETTES[PALETTES.len() - 1];
-    BlockMappings::new(newest, custom_states(blocks).unwrap(), [], Vec::new()).unwrap()
+    BlockMappings::new(newest, custom_states(blocks).unwrap(), [], Arc::default()).unwrap()
 }
 
 /// An entry of a block palette
@@ -303,31 +239,46 @@ mod tests {
     }
 
     #[test]
-    fn collisions_know_that_chests_are_taller_in_bedrock() {
-        Registries::load();
-        let push_up = |block| {
-            BlockRegistries::get_collision(state(block, &[]).java_id()).unwrap().push_up_for_teleport()
-        };
-        assert_eq!(push_up("chest"), 0.075);
-        assert_eq!(push_up("trapped_chest"), 0.0);
+    fn versions_share_the_definitions_of_custom_blocks_until_they_differ() {
+        use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData};
+        use geyserite_api::block::custom::component::BoxComponent;
+
+        let components = GeyserCustomBlockComponents::builder()
+            .collision_boxes(vec![BoxComponent::new(-8.0, 0.0, -8.0, 4.0, 8.0, 16.0)])
+            .unwrap()
+            .build();
+        let block = GeyserCustomBlockData::builder().name("box".to_string()).components(components);
+        let blocks: [Arc<dyn CustomBlockData>; 1] = [block.build().unwrap()];
+
+        let mut all: Vec<Arc<[CustomBlockDefinition]>> = vec![Arc::default()];
+        for (_, version) in PALETTES {
+            let definitions = custom_definitions(&blocks, version, all[all.len() - 1].clone());
+            let data = CustomBlockRegistryPopulator::block_property_data(blocks[0].as_ref(), START_OFFSET, version);
+            assert_eq!(*definitions, [(blocks[0].identifier().into(), to_network_nbt(&data).into())]);
+            all.push(definitions);
+        }
+        all.dedup_by(|left, right| Arc::ptr_eq(left, right));
+        // Nothing, before and since 26.60
+        assert_eq!(all.len(), 3);
     }
 
     #[test]
-    fn every_block_state_has_its_boxes() {
-        for file in ["collisions.nbt", "block_shapes.nbt"] {
-            let boxes = BlockRegistryPopulator::load_boxes(file).unwrap();
-            assert_eq!(boxes.len(), JavaBlock::vanilla_states(), "{file}");
-        }
+    fn the_blocks_that_do_something_are_the_ones_of_the_file() {
         Registries::load();
-        let shape = |block| {
-            let id = state(block, &[]).java_id();
-            BlockRegistries::shapes().get().unwrap()[id as usize].clone()
-        };
-        // Tall grass can be clicked but not be stood on
-        assert!(!shape("short_grass").is_empty() && shape("air").is_empty());
-        assert!(BlockRegistries::get_collision(state("short_grass", &[]).java_id()).is_none());
-        let collision = |block| BlockRegistries::get_collision(state(block, &[]).java_id()).unwrap();
-        assert!(collision("stone").is_solid() && !collision("oak_slab").is_solid());
+        let file: serde_json::Value =
+            serde_json::from_slice(&read_resource("resources/mappings/interactions.json").unwrap()).unwrap();
+        for (name, ids) in [
+            ("always_consumes", BlockRegistries::interactive()),
+            ("requires_may_build", BlockRegistries::interactive_may_build()),
+        ] {
+            let ids = ids.get().unwrap();
+            let states = file[name].as_array().unwrap();
+            assert_eq!(ids.len(), states.len(), "{name}");
+            for state in states {
+                let id = BlockState::by_identifier(state.as_str().unwrap()).unwrap().java_id();
+                assert!(ids.binary_search(&id).is_ok(), "{state}");
+            }
+        }
     }
 
     #[test]
@@ -392,7 +343,11 @@ mod tests {
     #[test]
     fn clients_learn_about_the_data_driven_blocks_of_bedrock() {
         assert_eq!([2168, 2193, 2225, 2259].map(|version| blocks(version).block_properties().count()), [0, 98, 98, 125]);
-        for (name, nbt) in blocks(2259).block_properties() {
+        // The order of the file, as Java sends them
+        let blocks = blocks(2259);
+        let names: Vec<_> = blocks.block_properties().map(|(name, _)| name).collect();
+        assert_eq!(names[..2], ["minecraft:white_concrete_slab", "minecraft:white_wool_double_slab"]);
+        for (name, nbt) in blocks.block_properties() {
             assert!(name.starts_with("minecraft:"), "{name}");
             assert_eq!(nbt[..2], [10, 0]);
         }

@@ -9,11 +9,11 @@
 
 use std::borrow::Cow;
 
-
 use super::bedrock_style_writer::{BedrockStyle, BedrockStyleWriter};
 use super::component_node::{Fields, Node};
 use crate::text::MinecraftLocale;
 use crate::translator::text::{color_to_code, is_named_color, COLOR_ESCAPE, RESET};
+use crate::translator::text_budget::{Full, TextRoom};
 
 /// The colors of Bedrock. Unlike Java it has no strikethrough and underline, `m` and `n` are colors.
 const COLORS: &str = "0123456789abcdefghijmnpqstuv";
@@ -25,13 +25,6 @@ pub(super) const DECORATIONS: &str = "klo";
 const NESTING_LIMIT: usize = 30;
 
 const MAX_DEPTH: usize = 512;
-
-/// How much a text can have in it: the bytes of everything that is looked at, and each component
-/// counts as one more.
-///
-/// This limit is ours. A translation can show an argument more than once, so nested ones double the
-/// text at every level: Java works on a small message until its memory is full.
-const MAX_SIZE: usize = 1 << 20;
 
 /// The decorations of a component, and their format
 const DECORATION_KEYS: [(&str, Option<char>); 5] = [
@@ -223,47 +216,51 @@ fn split_arguments(pattern: &str) -> Vec<Part<'_>> {
     parts
 }
 
-/// Components are nested too deep, or show too much. Nothing of them is shown then, as in Java.
 #[derive(Debug)]
-struct TooLarge;
+enum Stop {
+    /// Components are nested too deep. Java doesn't show anything of them.
+    TooDeep,
+    /// What was written until here is shown.
+    Full,
+}
+
+impl From<Full> for Stop {
+    fn from(_: Full) -> Self {
+        Self::Full
+    }
+}
 
 struct Flattener<'a, O> {
     locale: &'a str,
     output: O,
     /// How deep translations can be nested, None to show their keys instead
     nesting_limit: Option<usize>,
-    /// What is left of [`MAX_SIZE`]
-    room: usize,
+    room: TextRoom,
 }
 
 impl<'a, O: Output> Flattener<'a, O> {
     fn new(locale: &'a str, output: O, nesting_limit: Option<usize>) -> Self {
-        Self { locale, output, nesting_limit, room: MAX_SIZE }
+        Self { locale, output, nesting_limit, room: TextRoom::new() }
     }
 
-    fn take_room(&mut self, size: usize) -> Result<(), TooLarge> {
-        self.room = self.room.checked_sub(size).ok_or(TooLarge)?;
-        Ok(())
-    }
-
-    fn text(&mut self, text: &str) -> Result<(), TooLarge> {
-        self.take_room(text.len())?;
+    fn text(&mut self, text: &str) -> Result<(), Stop> {
+        let (text, result) = self.room.fit(text);
         self.output.text(text);
-        Ok(())
+        Ok(result?)
     }
 
-    fn flatten(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn flatten(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), Stop> {
         self.open(component, depth, nested)?;
         self.output.pop_style();
         Ok(())
     }
 
     /// Like `flatten`, but the style of the component stays for others that belong to it
-    fn open(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn open(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), Stop> {
         if depth > MAX_DEPTH || self.nesting_limit.is_some_and(|limit| nested > limit) {
-            return Err(TooLarge);
+            return Err(Stop::TooDeep);
         }
-        self.take_room(1)?;
+        self.room.work(1)?;
         match component {
             // The first one is the parent of the others
             Node::Array(components) => {
@@ -278,7 +275,7 @@ impl<'a, O: Output> Flattener<'a, O> {
             }
             Node::Object(component) => {
                 let color = component.get("color").and_then(Node::as_str);
-                self.take_room(color.map_or(0, str::len))?;
+                self.room.work(color.map_or(0, str::len))?;
                 self.output.push_style(component);
                 self.content(component, depth, nested)?;
                 match component.get("extra") {
@@ -300,7 +297,7 @@ impl<'a, O: Output> Flattener<'a, O> {
     }
 
     /// What a component shows itself, without its `extra`
-    fn content(&mut self, component: &Fields, depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn content(&mut self, component: &Fields, depth: usize, nested: usize) -> Result<(), Stop> {
         let string = |key| component.get(key).and_then(Node::as_str);
         // Lists in NBT have texts as a component with an empty key
         if let Some(text) = component.get("text").or_else(|| component.get("")) {
@@ -339,8 +336,8 @@ impl<'a, O: Output> Flattener<'a, O> {
         arguments: &[Node],
         depth: usize,
         nested: usize,
-    ) -> Result<(), TooLarge> {
-        self.take_room(key.len())?;
+    ) -> Result<(), Stop> {
+        self.room.work(key.len())?;
         let translated = MinecraftLocale::get_locale_string_if_present(key, self.locale)
             .or_else(|| fallback.map(str::to_string))
             .or_else(|| builtin_translation(key).map(str::to_string));
@@ -348,7 +345,7 @@ impl<'a, O: Output> Flattener<'a, O> {
             return self.untranslated(key, arguments, depth, nested);
         };
         // An argument that doesn't exist shows nothing, but looking for it takes time
-        self.take_room(translated.len())?;
+        self.room.work(translated.len())?;
         for part in split_arguments(&translated) {
             match part {
                 Part::Text(text) => self.text(text)?,
@@ -364,7 +361,7 @@ impl<'a, O: Output> Flattener<'a, O> {
     }
 
     /// Without a translation the key is the text that gets the arguments
-    fn untranslated(&mut self, key: &str, arguments: &[Node], depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn untranslated(&mut self, key: &str, arguments: &[Node], depth: usize, nested: usize) -> Result<(), Stop> {
         if self.nesting_limit.is_none() {
             return self.text(key);
         }
@@ -564,11 +561,11 @@ pub(super) fn to_bedrock_after(
     writer.result()
 }
 
-/// Lets an output write a component, unless its components are nested too deep or show too much
+/// Lets an output write a component, unless its components are nested too deep
 fn write<O: Output>(component: &Node, locale: &str, output: O, nesting_limit: Option<usize>) -> Option<O> {
     let mut flattener = Flattener::new(locale, output, nesting_limit);
-    if flattener.flatten(component, 0, 0).is_err() {
-        tracing::error!("Failed to parse message, its components are nested too deep or show too much");
+    if let Err(Stop::TooDeep) = flattener.flatten(component, 0, 0) {
+        tracing::error!("Failed to parse message, its components are nested too deep");
         return None;
     }
     Some(flattener.output)
@@ -605,7 +602,9 @@ pub(super) fn legacy_to_plain_text(text: &str) -> String {
 
 /// Writes the components that Java makes of a text in its legacy format. They are never built,
 /// because a text with thousands of decorations is as many components in each other.
-fn write_legacy(text: &str, output: &mut impl Output) -> Result<(), TooLarge> {
+fn write_legacy(text: &str, output: &mut impl Output) -> Result<(), Stop> {
+    let mut room = TextRoom::new();
+    let (text, _) = room.fit(text);
     // An empty component is the parent of all parts
     output.push_style(&Fields::default());
     let mut part = LegacyPart::default();
@@ -650,9 +649,9 @@ struct LegacyPart {
 
 impl LegacyPart {
     /// Writes the next component, so that others go into it
-    fn open(&mut self, output: &mut impl Output) -> Result<(), TooLarge> {
+    fn open(&mut self, output: &mut impl Output) -> Result<(), Stop> {
         if self.depth == MAX_DEPTH {
-            return Err(TooLarge);
+            return Err(Stop::TooDeep);
         }
         self.depth += 1;
         output.push_style(&std::mem::take(&mut self.style));
@@ -660,7 +659,7 @@ impl LegacyPart {
         Ok(())
     }
 
-    fn end(&mut self, output: &mut impl Output) -> Result<(), TooLarge> {
+    fn end(&mut self, output: &mut impl Output) -> Result<(), Stop> {
         self.open(output)?;
         for _ in 0..std::mem::take(&mut self.depth) {
             output.pop_style();
@@ -714,6 +713,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
+    use crate::translator::text_budget::growing_text;
 
     fn raw(json: &str) -> String {
         serde_json::from_str::<Value>(json).unwrap();
@@ -739,6 +739,7 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true,"color":"red"},"b"]"#), "§ca§rb");
         // They only end with a reset if there was another format before
         assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
         assert_eq!(raw(r#"["",{"text":"a","color":"red","underlined":true},{"text":"b","color":"red"}]"#), "§cab");
@@ -829,8 +830,8 @@ mod tests {
         assert_eq!(legacy_to_bedrock(&decorated(513), false), "");
         assert_eq!(legacy_to_plain_text(&decorated(1_000_000)), "");
         // Each color starts again
-        let parts = "§ca§lb".repeat(100_000);
-        assert_eq!(legacy_to_plain_text(&parts).len(), 200_000);
+        let parts = "§ca§lb".repeat(4000);
+        assert_eq!(legacy_to_plain_text(&parts).len(), 8000);
     }
 
     #[test]
@@ -844,8 +845,21 @@ mod tests {
         let to_plain_text = |component: &Value| to_plain_text(&component.into(), "en_us");
         let to_bedrock = |component: &Value| to_bedrock(&component.into(), "en_us", false);
         assert_eq!(to_plain_text(&doubled(10)), "a".repeat(1024));
-        assert_eq!(to_bedrock(&doubled(45)), "");
-        assert_eq!(to_plain_text(&doubled(45)), "");
+        // A longer text is cut off
+        for text in [to_bedrock(&doubled(45)), to_plain_text(&doubled(45))] {
+            assert!((3000..=64 * 1024).contains(&text.len()) && text.chars().all(|c| c == 'a'), "{}", text.len());
+        }
+        // Every line gets the formats again
+        for text in [
+            to_bedrock(&growing_text(6)),
+            to_bedrock_without_colors(&(&growing_text(6)).into(), "en_us"),
+            to_bedrock_after(&(&growing_text(6)).into(), "en_us", BedrockStyle::default(), None),
+            to_plain_text(&growing_text(12)),
+            legacy_to_bedrock(&format!("§c§l§o§k{}", "\n".repeat(100_000)), false),
+            legacy_to_plain_text(&"a".repeat(100_000)),
+        ] {
+            assert!((3000..70_000).contains(&text.len()), "{}", text.len());
+        }
         // What shows nothing also takes time
         for inner in [
             serde_json::json!({"translate": "no.key", "fallback": "%0$s".repeat(16_000)}),
@@ -862,7 +876,8 @@ mod tests {
         let keys = (0..25).fold(Value::from("a"), |inner, _| {
             serde_json::json!({"translate": "%1$s%1$s", "with": [inner]})
         });
-        assert_eq!(to_bedrock(&keys), "");
+        let text = to_bedrock(&keys);
+        assert!((3000..=64 * 1024).contains(&text.len()) && text.chars().all(|c| c == 'a'), "{}", text.len());
         let often = serde_json::json!({
             "translate": "no.key", "fallback": "%1$s".repeat(100_000), "with": ["a".repeat(100_000)],
         });

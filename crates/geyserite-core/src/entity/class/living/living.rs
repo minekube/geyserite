@@ -22,7 +22,7 @@ use crate::util::InteractionResult;
 /// Entities further away than this from the player are not moved smoothly.
 const MAX_LERP_DISTANCE_SQUARED: f32 = 64.0 * 64.0;
 /// In how many ticks an entity moves to its new position
-const LERP_STEPS: i32 = 3;
+const LERP_STEPS: u8 = 3;
 
 const INVENTORY: i8 = 0;
 const OFFHAND: i8 = 119;
@@ -45,7 +45,7 @@ struct State {
 #[derive(Clone, Copy, Default)]
 struct Lerp {
     target: Vec3f,
-    steps: i32,
+    steps: u8,
     dirty_yaw: bool,
     dirty_pitch: bool,
     dirty_head_yaw: bool,
@@ -88,9 +88,18 @@ impl EntityClass for LivingEntity {
 
     fn set_equipment(&self, cx: Cx, slot: EquipmentSlot, item: GeyserItemStack) {
         self.equipment.with(|equipment| {
-            let others = std::mem::take(equipment).into_vec().into_iter().filter(|(other, _)| *other != slot);
-            let new = (!item.is_empty()).then(|| (slot, item.clone()));
-            *equipment = others.chain(new).collect();
+            let known = equipment.iter_mut().find(|(other, _)| *other == slot);
+            if let Some((_, known)) = known.filter(|_| !item.is_empty()) {
+                known.clone_from(&item);
+                return;
+            }
+            let mut items = std::mem::take(equipment).into_vec();
+            items.retain(|(other, _)| *other != slot);
+            if !item.is_empty() {
+                items.reserve_exact(1);
+                items.push((slot, item.clone()));
+            }
+            *equipment = items.into_boxed_slice();
         });
         if slot == EquipmentSlot::Saddle {
             let saddled = cx.equippable(&item).is_some_and(|equippable| slot == equippable.slot.into());
@@ -205,7 +214,7 @@ impl EntityClass for LivingEntity {
         let previous = cx.rotation();
         let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
+        cx.session.move_client_vehicle(cx.entity, delta.to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
@@ -241,7 +250,7 @@ impl EntityClass for LivingEntity {
 
     fn tick(&self, cx: Cx) {
         let lerp = self.state.with(|state| state.lerp);
-        if lerp.steps <= 0 {
+        if lerp.steps == 0 {
             return;
         }
         self.state.with(|state| state.lerp = Lerp { target: lerp.target, steps: lerp.steps - 1, ..Default::default() });
@@ -249,7 +258,7 @@ impl EntityClass for LivingEntity {
         let base = cx.base();
         let previous = base.position();
         let distance = lerp.target.sub(previous);
-        let part = 1.0 / lerp.steps as f32;
+        let part = 1.0 / f32::from(lerp.steps);
         let position = previous.add(Vec3f::new(distance.x * part, distance.y * part, distance.z * part));
         base.set_position(position);
 
@@ -472,9 +481,7 @@ fn vehicle_attribute(attribute: JavaAttributeType) -> Option<VehicleAttribute> {
 
 impl Cx<'_> {
     pub fn set_scale(self, scale: f32) {
-        if scale != self.base().scale() {
-            self.base().set_scale(scale);
-        }
+        self.base().set_scale(scale);
     }
 
     /// Sets how large the entity is, for the client and for where the passengers sit.

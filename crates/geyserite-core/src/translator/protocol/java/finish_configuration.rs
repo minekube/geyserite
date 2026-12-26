@@ -6,6 +6,8 @@
 //! Handles the transition from configuration phase to play phase.
 //! This involves clearing player lists, sending crafting data, and resetting scoreboards.
 
+use geyserite_protocol_java::ProtocolState;
+
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 use crate::session::GeyserSession;
@@ -27,20 +29,19 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         use bedrock_protocol_rs::packet::CraftingDataPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundFinishConfigurationPacket;
 
-        // From here on the ids of the game are used, so the answer has to be sent before, and
-        // everything that waits for the handlers of extensions before the answer
-        session.hand_over_packets();
-        if let Some(downstream) = session.downstream().read().as_ref() {
+        // Not locked meanwhile, as sending needs it too
+        let downstream = session.downstream().read().clone();
+        if let Some(downstream) = downstream {
             use crate::downstream_lifecycle_diagnostic::{
                 record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
             };
-            if downstream.send(&ServerboundFinishConfigurationPacket::new()).is_err() {
+            let answer = ServerboundFinishConfigurationPacket::new();
+            if session.end_java_state(&downstream, &answer, ProtocolState::Game).is_err() {
                 // The connection is gone
                 record(Lifecycle::DownstreamSendFailed);
                 return;
             }
             record(Lifecycle::FinishConfigAckQueued);
-            downstream.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
             record(Lifecycle::GameEntered);
         }
 
@@ -164,6 +165,32 @@ mod tests {
         assert!(recipes.clean_recipes);
         assert_eq!(recipes.crafting_data.len(), CARTOGRAPHY_RECIPES.len());
         assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_skin_does_not_bring_a_player_of_the_last_server_back() {
+        use std::{sync::Arc, time::Duration};
+
+        use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+
+        use crate::entity::PlayerListing;
+        use crate::skin::{manager, provider, Avatar};
+
+        let session = GeyserSession::shared_for_test().await;
+        let uuid = uuid::Uuid::from_u128(84);
+        let player = Arc::new(PlayerListing::new(84, uuid, Some("Alex".to_owned()), None));
+        assert!(session.entity_cache().write().add_player(player.clone()));
+        player.set_listed(true);
+        manager::send_skin_packet(&session, &Avatar::listed(&player), &provider::determine_fallback_skin_data(uuid));
+        JavaFinishConfigurationTranslator.translate(&session, ClientboundFinishConfigurationPacket);
+
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let sent: Vec<_> = session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect();
+        // The skin comes after the list is cleared, and does not stay
+        let [PlayerListAction::Remove(_), PlayerListAction::Add(_), PlayerListAction::Remove(removed)] = &sent[..] else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(removed[..], [uuid]);
     }
 
     #[test]

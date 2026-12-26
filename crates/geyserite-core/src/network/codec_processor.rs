@@ -4,7 +4,7 @@
 //! Ported from: org/geysermc/geyser/network/bedrock/IllegalPacketException.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/CodecProcessor.java
 
-use bedrock_protocol_rs::codec::{codec, PacketRecipient};
+use bedrock_protocol_rs::codec::{has_codec, packet_recipient, PacketRecipient};
 use bedrock_protocol_rs::types::{ProtocolError, ProtocolResult, VarIntRead};
 use bytes::{Buf, Bytes};
 
@@ -67,9 +67,9 @@ pub enum ClientPacket {
 }
 
 pub fn check(id: u32, version: i32) -> ClientPacket {
-    let codec = codec(version).or_else(|| codec(DEFAULT_BEDROCK_PROTOCOL));
-    match codec.and_then(|codec| codec.definition(id)) {
-        Some(definition) if definition.recipient == PacketRecipient::Client => ClientPacket::WrongDirection,
+    let version = if has_codec(version) { version } else { DEFAULT_BEDROCK_PROTOCOL };
+    match packet_recipient(id, version) {
+        Some(PacketRecipient::Client) => ClientPacket::WrongDirection,
         _ if ILLEGAL.contains(&id) => ClientPacket::Illegal,
         Some(_) if !IGNORED.contains(&id) => ClientPacket::Readable,
         _ => ClientPacket::Ignored,

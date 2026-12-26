@@ -5,6 +5,7 @@ members = [
     "crates/geyserite-api",
     "crates/geyserite-core",
     "crates/geyserite-standalone",
+    "crates/geyserite-health",
     "crates/geyserite-protocol-java",
     # Debug and testing infrastructure
     "crates/geyserite-debug",
@@ -18,18 +19,19 @@ members = [
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
-# Not ours, see crates/sctp-proto/GEYSERITE.md
-exclude = ["crates/sctp-proto"]
+# Not ours, each has a GEYSERITE.md
+exclude = ["crates/sctp-proto", "crates/str0m-rust-crypto"]
 
 [patch.crates-io]
 sctp-proto = { path = "crates/sctp-proto" }
+str0m-rust-crypto = { path = "crates/str0m-rust-crypto" }
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/example/geyserite"
-rust-version = "1.75"
+repository = "https://github.com/minekube/geyserite"
+rust-version = "1.89"
 
 [workspace.dependencies]
 # Async runtime
@@ -56,7 +58,7 @@ parking_lot = "0.12"
 dashmap = "6.0"
 
 # Collections
-hashbrown = "0.15"
+hashbrown = "0.16"
 indexmap = { version = "2.1", features = ["serde"] }
 
 # Utilities
@@ -73,12 +75,12 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 # Cryptography
 md-5 = "0.10"
-sha2 = "0.10"
-sha1 = "0.10"
+sha2 = "0.11"
+sha1 = "0.11"
+hmac = "0.13"
 aes-gcm = "0.11"
 aes = "0.9"
-p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
-ecdsa = { version = "0.16", features = ["verifying"] }
+p384 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
 jsonwebtoken = "9.3"
 
 # HTTP date parsing
@@ -90,6 +92,7 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
+geyserite-health = { path = "crates/geyserite-health" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 
 # NBT, forked from bedrock-rs

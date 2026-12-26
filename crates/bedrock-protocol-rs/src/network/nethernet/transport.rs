@@ -9,6 +9,7 @@ use str0m::config::{DtlsCert, DtlsVersion, Fingerprint};
 use str0m::net::{Protocol, Receive, Transmit};
 use str0m::{Candidate, IceCreds, Input, Rtc, RtcError};
 
+use super::dtls::{self, Unsent};
 use super::mux::{Datagram, Route};
 use super::names::LongNames;
 use super::{MAX_ADVERTISED_MESSAGE_SIZE, MAX_QUEUED_BYTES};
@@ -29,12 +30,14 @@ pub(in crate::network) struct Parties {
 pub(in crate::network) struct Link {
     pub rtc: Rtc,
     pub names: Option<LongNames>,
+    pub unsent: Unsent,
 }
 
 /// A connection on the shared port.
 pub(in crate::network) struct Wire {
     pub rtc: Rtc,
     names: Option<LongNames>,
+    unsent: Unsent,
     pub route: Route,
     pub datagrams: small_queue::Receiver<Datagram>,
     /// This side of each address family, see [`super::mux::local_side`].
@@ -43,10 +46,11 @@ pub(in crate::network) struct Wire {
 
 impl Wire {
     pub fn new(link: Link, route: Route, datagrams: small_queue::Receiver<Datagram>, local: Vec<SocketAddr>) -> Self {
-        Self { rtc: link.rtc, names: link.names, route, datagrams, local }
+        Self { rtc: link.rtc, names: link.names, unsent: link.unsent, route, datagrams, local }
     }
 
     pub async fn transmit(&mut self, datagram: &Transmit) {
+        self.unsent.on_sent(&datagram.contents);
         let translated = self.names.as_ref().and_then(|names| names.leaving(&datagram.contents));
         let contents = translated.as_deref().unwrap_or(&datagram.contents);
         self.route.send(contents, datagram.destination).await;
@@ -92,7 +96,7 @@ pub(in crate::network) fn answering(sides: &[SocketAddr], parties: Parties) -> R
     if let Some(certificate) = parties.certificate {
         config = config.set_dtls_cert(certificate);
     }
-    let mut rtc = config.build(Instant::now());
+    let (mut rtc, unsent) = dtls::build(config, Instant::now());
     for side in sides {
         rtc.add_local_candidate(Candidate::host(*side, "udp").map_err(|error| error.to_string())?);
     }
@@ -103,5 +107,5 @@ pub(in crate::network) fn answering(sides: &[SocketAddr], parties: Parties) -> R
     api.start_dtls(parties.dtls_active).map_err(|error| error.to_string())?;
     // Clients open the association whichever side opened DTLS
     api.start_sctp(false);
-    Ok(Link { rtc, names })
+    Ok(Link { rtc, names, unsent })
 }

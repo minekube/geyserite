@@ -61,6 +61,15 @@ impl Changes {
     }
 }
 
+/// What was there before a block was replaced
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OldBlock {
+    Known(i32),
+    /// It would have to be read from the disk, which nobody should wait for. It can be the same as
+    /// the new one.
+    Unknown,
+}
+
 /// The sections that are read again and again: around the player, and where entities ask for blocks
 #[derive(Default)]
 struct RecentSections {
@@ -86,13 +95,15 @@ impl RecentSections {
     /// for blocks everywhere doesn't get more either.
     const MAXIMUM: usize = 64;
 
-    /// The block at this index of the section, or the one that the whole section consists of
-    fn block(&mut self, chunk: &PackedChunk, section: usize, index: usize) -> i32 {
+    /// The block at this index of the section, or the one that the whole section consists of. `None` if a
+    /// broken disk has lost it, which isn't remembered.
+    fn block(&mut self, chunk: &PackedChunk, section: usize, index: usize) -> Option<i32> {
         let is_it = |it: &&mut RecentSection| it.index == section && it.chunk == *chunk;
         if let Some(recent) = self.sections.iter_mut().find(is_it) {
             recent.is_used = true;
-            return recent.block(index);
+            return Some(recent.block(index));
         }
+        let unpacked = chunk.section(section)?;
         if self.sections.len() == Self::MAXIMUM {
             // The oldest one that wasn't read lately, or one that is quickly read again. If all are
             // needed, not the oldest: every tick may read them in the same order, and then the next
@@ -101,10 +112,15 @@ impl RecentSections {
             let one = unused.or_else(|| self.sections.iter().position(|it| it.section.is_err()));
             self.sections.remove(one.unwrap_or_else(|| rand::thread_rng().gen_range(0..Self::MAXIMUM)));
         }
-        let section = RecentSection { chunk: chunk.clone(), index: section, section: chunk.section(section), is_used: true };
+        let section = RecentSection { chunk: chunk.clone(), index: section, section: unpacked, is_used: true };
         let block = section.block(index);
         self.sections.push(section);
-        block
+        Some(block)
+    }
+
+    /// Whether a block of the section can be read without waiting for the disk
+    fn can_read(&self, chunk: &PackedChunk, section: usize) -> bool {
+        chunk.is_in_memory() || self.sections.iter().any(|it| it.index == section && it.chunk == *chunk)
     }
 
     /// Only keeps the sections that were read since the last call
@@ -199,6 +215,18 @@ impl ChunkCache {
         self.add_to_cache(x, z, PackedChunk::new(&vec![air; self.chunk_height_y()]));
     }
 
+    /// Moves all chunks to the disk, as if nobody had read them for a while in a small container
+    #[cfg(test)]
+    pub(crate) fn move_to_file(&mut self) {
+        self.recent.get_mut().sections.clear();
+        self.chunks.iter().for_each(|chunk| chunk.packed.move_to_file());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_in_memory(&self, x: i32, z: i32) -> bool {
+        self.chunks[self.find((x, z)).unwrap()].packed.is_in_memory()
+    }
+
     /// The section from the lowest one of the chunk, if chunks have that many
     fn section_index(&self, y: i32) -> Option<usize> {
         let index = usize::try_from((y >> 4) - self.chunk_min_y()).ok()?;
@@ -217,24 +245,31 @@ impl ChunkCache {
 
     /// Returns the block that was there before, or nothing and does nothing if the chunk isn't loaded.
     ///
-    /// Whoever replaces blocks has to call [`Self::pack_changes`] after the last one.
-    pub fn replace_block(&mut self, x: i32, y: i32, z: i32, block: i32) -> Option<i32> {
+    /// This never waits for the disk: a block of a chunk that isn't in memory only becomes a change of
+    /// it, even if it is the same block. Whoever replaces blocks has to call [`Self::pack_changes`]
+    /// after the last one.
+    pub fn replace_block(&mut self, x: i32, y: i32, z: i32, block: i32) -> Option<OldBlock> {
         let section = self.section_index(y)?;
         let position = (x >> 4, z >> 4);
         let chunk = &self.chunks[self.find(position).ok()?];
         let index = index_in_chunk(section, local(x), local(y), local(z));
-        let original = self.recent.get_mut().block(&chunk.packed, section, index as usize % BLOCK_STORAGE_SIZE);
-        if block == original && !self.changes.contains_key(&position) {
-            return Some(original);
+        let recent = self.recent.get_mut();
+        let original = recent
+            .can_read(&chunk.packed, section)
+            .then(|| recent.block(&chunk.packed, section, index as usize % BLOCK_STORAGE_SIZE))
+            .flatten();
+        let is_original = original == Some(block);
+        if is_original && !self.changes.contains_key(&position) {
+            return Some(OldBlock::Known(block));
         }
         let changes = self.changes.entry(position).or_default();
         let place = changes.find(index);
         let blocks = &mut changes.blocks;
-        let old = place.map_or(original, |place| blocks[place].1);
+        let old = place.map_or(original, |place| Some(blocks[place].1));
         match place {
-            Ok(place) if block == original => _ = blocks.remove(place),
+            Ok(place) if is_original => _ = blocks.remove(place),
             Ok(place) => blocks[place].1 = block,
-            Err(_) if block == original => {}
+            Err(_) if is_original => {}
             Err(place) => {
                 if blocks.len() == blocks.capacity() {
                     blocks.reserve_exact((blocks.len() / 4).max(4));
@@ -245,7 +280,7 @@ impl ChunkCache {
         if blocks.is_empty() && changes.maximum == MAXIMUM_CHANGES {
             self.forget_changes(position);
         }
-        Some(old)
+        Some(old.map_or(OldBlock::Unknown, OldBlock::Known))
     }
 
     /// Makes the changes a part of the chunk if there are many of them
@@ -276,7 +311,8 @@ impl ChunkCache {
         let change = self.changes.get(&position).and_then(|changes| Some(changes.blocks[changes.find(index).ok()?].1));
         change.unwrap_or_else(|| {
             let packed = &self.chunks[chunk].packed;
-            self.recent.lock().block(packed, section, index as usize % BLOCK_STORAGE_SIZE)
+            let block = self.recent.lock().block(packed, section, index as usize % BLOCK_STORAGE_SIZE);
+            block.unwrap_or(AIR_BLOCK_STATE)
         })
     }
 
@@ -361,7 +397,8 @@ mod tests {
 
         const SECTIONS: i32 = 3;
         let mut random = StdRng::seed_from_u64(1);
-        // Three players in the same world who get the same changes, except for the last one
+        // Three players in the same world who get the same changes, except for the last one. The chunks
+        // of the second one are sometimes in the file.
         let mut caches = [(); 3].map(|()| ChunkCache::new());
         for cache in &mut caches {
             cache.set_min_y(0);
@@ -369,6 +406,7 @@ mod tests {
         }
         let mut world = std::collections::HashMap::<(i32, i32, i32), i32>::new();
         let mut last_world = world.clone();
+        let (mut known, mut unknown) = (0, 0);
         for round in 0..60 {
             // Sometimes a chunk is sent again, or taken away
             let (chunk_x, chunk_z) = (random.gen_range(-1..2), random.gen_range(-1..2));
@@ -404,9 +442,21 @@ mod tests {
                 let (x, y, z) = position;
                 let block = random.gen_range(0..40);
                 let old = world.get(&position).copied();
+                if random.gen_bool(0.02) {
+                    caches[1].move_to_file();
+                }
                 world.entry(position).and_modify(|it| *it = block);
                 caches[0].update_block(x, y, z, block);
-                assert_eq!(caches[1].replace_block(x, y, z, block), old);
+                match caches[1].replace_block(x, y, z, block) {
+                    Some(OldBlock::Unknown) => {
+                        assert!(old.is_some());
+                        unknown += 1;
+                    }
+                    replaced => {
+                        assert_eq!(replaced, old.map(OldBlock::Known));
+                        known += 1;
+                    }
+                }
                 if random.gen_bool(0.5) {
                     last_world.entry(position).and_modify(|it| *it = block);
                     caches[2].update_block(x, y, z, block);
@@ -425,6 +475,7 @@ mod tests {
             }
             assert!(caches.iter().all(|cache| cache.recent.lock().sections.len() <= RecentSections::MAXIMUM));
         }
+        assert!(known > 100 && unknown > 100, "{known} known, {unknown} unknown");
     }
 
     fn changes(cache: &ChunkCache) -> usize {
@@ -465,6 +516,34 @@ mod tests {
         }
         packed.dedup();
         assert!(packed.len() <= 3, "{}", packed.len());
+    }
+
+    #[test]
+    fn changes_do_not_wait_for_a_chunk_on_the_disk() {
+        let mut cache = cache_with_mixed_sections(&[7]);
+        cache.move_to_file();
+        assert_eq!(cache.replace_block(0, 64, 0, 8), Some(OldBlock::Unknown));
+        assert_eq!(cache.replace_block(0, 64, 0, 9), Some(OldBlock::Known(8)));
+        // The same as before, but nobody can know that yet
+        assert_eq!(cache.replace_block(1, 64, 0, 1), Some(OldBlock::Unknown));
+        for x in 2..MAXIMUM_CHANGES as i32 {
+            cache.update_block(x % 16, 64, x / 16, 1);
+        }
+        assert_eq!(cache.get_block_at(0, 64, 0), 9);
+        assert!(!cache.is_in_memory(0, 0) && changes(&cache) == MAXIMUM_CHANGES);
+        // One too many, now it is worth to read the chunk
+        cache.update_block(0, 65, 0, 9);
+        assert_eq!(changes(&cache), 0);
+        assert_eq!([0, 1, 2].map(|x| cache.get_block_at(x, 64, 0)), [9, 1, 1]);
+        assert_eq!([0, 16, 65].map(|y| cache.get_block_at(0, y, 0)), [7, 7, 9]);
+
+        // Once the chunk is in memory again, what is the same isn't a change anymore
+        let mut cache = cache_with_mixed_sections(&[7]);
+        cache.move_to_file();
+        cache.replace_block(1, 64, 0, 1);
+        assert_eq!((cache.get_block_at(2, 64, 0), changes(&cache)), (1, 1));
+        assert_eq!(cache.replace_block(1, 64, 0, 1), Some(OldBlock::Known(1)));
+        assert_eq!(changes(&cache), 0);
     }
 
     #[test]
@@ -585,5 +664,44 @@ mod tests {
         cache.add_empty_chunk(0, 0);
         assert_eq!(cache.get_block_at(1, 64, 1), AIR_BLOCK_STATE);
         assert!(cache.changes.is_empty());
+    }
+
+    #[test]
+    fn the_air_of_a_lost_chunk_is_not_taken_for_its_blocks() {
+        let blocks = [400, 401];
+        let packed = || {
+            let mut section = DataPalette::create_for_block_state(blocks[0], 30_000);
+            section.set(5, 5, 5, blocks[1]);
+            PackedChunk::new(&vec![section; 24])
+        };
+        let mut cache = ChunkCache::new();
+        cache.add_to_cache(0, 0, packed());
+        cache.chunks[0].packed.lose();
+        assert_eq!(cache.get_block_at(5, 5, 5), 0);
+        // The client still has the block, so it has to hear that it is gone
+        assert_eq!(cache.replace_block(5, 5, 5, 0), Some(OldBlock::Unknown));
+        assert_eq!(cache.replace_block(5, 5, 5, 0), Some(OldBlock::Known(0)));
+
+        // Somebody else gets the same chunk
+        let _again = packed();
+        assert_eq!([4, 5, 6].map(|x| cache.get_block_at(x, 5, 5)), [400, 0, 400]);
+    }
+
+    #[test]
+    fn a_lost_chunk_takes_no_place_from_others() {
+        // 24 sections each
+        let mut cache = cache_with_mixed_sections(&[500, 501, 502, 503]);
+        let places = |cache: &ChunkCache| cache.recent.lock().sections.iter().map(|it| (it.chunk.clone(), it.index)).collect::<Vec<_>>();
+        for index in 0..RecentSections::MAXIMUM as i32 {
+            cache.get_block_at(index / 24 * 16, index % 24 * 16 - 64, 0);
+        }
+        let before = places(&cache);
+        assert_eq!(before.len(), RecentSections::MAXIMUM);
+        let last = cache.find((3, 0)).unwrap();
+        cache.chunks[last].packed.lose();
+        (0..24).for_each(|section| assert_eq!(cache.get_block_at(48, section * 16 - 64, 0), 0));
+        assert!(places(&cache) == before);
+        assert_eq!(cache.replace_block(48, 0, 0, 0), Some(OldBlock::Unknown));
+        assert!(places(&cache) == before);
     }
 }

@@ -19,7 +19,8 @@ async fn npc_and_hologram_of_a_plugin() {
     // The hologram above the npc is a named armor stand
     t.spawn_armor_stand(1298);
     t.custom_name(1298, "tesss");
-    t.expect(data(1298, &[(NAME, string("tesss"))]));
+    // An armor stand sends its size with each name
+    t.expect(data(1298, &[(NAME, string("tesss")), (SCALE, Float(1.0))]));
     t.team("npc_team_1298", EMPTY, EMPTY, Never, Some(White), &[]);
     t.join("npc_team_1298", &[&uuid(1298).to_string()]);
     // An armor stand doesn't care about the visibility
@@ -54,8 +55,9 @@ async fn a_player_that_comes_back_has_the_current_name_and_score() {
     t.leave("red", &["player1"]);
     t.expect_none();
 
+    // The packet that spawns them has the username
     t.spawn_listed_player(2);
-    assert_eq!(t.expect_spawn(2), (Some(string("player1")), score));
+    assert_eq!(t.expect_spawn(2), (None, score));
 
     // Hidden, so the text below the name goes with it
     t.team("hidden", EMPTY, EMPTY, Never, None, &["player1"]);
@@ -84,7 +86,7 @@ async fn nothing_is_left_after_the_configuration_starts_again() {
     t.display(Sidebar, "sidebar");
     t.expect(show("sidebar", "0", "sidebar", 1));
     t.spawn_player("player1", 2);
-    assert_eq!(t.expect_spawn(2).0, Some(string("player1")));
+    assert_eq!(t.expect_spawn(2).0, None);
 }
 
 #[tokio::test]

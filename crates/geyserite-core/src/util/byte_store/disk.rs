@@ -1,10 +1,10 @@
 //! The file itself, which has no name and is gone with the process
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::fs::File;
 use std::io;
 use std::path::PathBuf;
-
-use tracing::info;
 
 /// Everything can be slow, and is called without a lock that others need
 pub(super) trait Disk: Send + Sync {
@@ -62,15 +62,15 @@ impl Disk for File {
     }
 }
 
-/// A file without a name in the first of these folders that allows it
-pub(super) fn open(folders: &[PathBuf]) -> io::Result<File> {
+/// A file without a name in the first of these folders that allows it. Also tells where it is, and
+/// why it isn't in one of the others.
+pub(super) fn open(folders: &[PathBuf]) -> io::Result<(File, String)> {
     let mut errors = Vec::new();
     for folder in folders {
         match open_in(folder) {
             Ok(file) => {
-                let skipped = if errors.is_empty() { String::new() } else { format!(", not in {}", errors.join(", ")) };
-                info!("Rarely used data moves to a file in {}{skipped}", folder.display());
-                return Ok(file);
+                let skipped = if errors.is_empty() { String::new() } else { format!(" (not in {})", errors.join(", ")) };
+                return Ok((file, format!("{}{skipped}", folder.display())));
             }
             Err(error) => errors.push(format!("{}: {error}", folder.display())),
         }
@@ -120,7 +120,8 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         // The first folder that works
         let folders = [folder.path().join("missing"), folder.path().to_owned()];
-        let file = open(&folders).unwrap();
+        let (file, place) = open(&folders).unwrap();
+        assert!(place.starts_with(&*folder.path().to_string_lossy()) && place.contains("missing: "), "{place}");
         file.write(b"0123456789", 5).unwrap();
         Disk::sync(&file).unwrap();
         let mut read = [0; 3];
@@ -150,7 +151,8 @@ mod tests {
         assert!(open(std::slice::from_ref(&shared_memory)).unwrap_err().to_string().contains("are in the memory"));
         // The next folder is on a disk, unless the machine has none
         let config_folder = tempfile::tempdir_in(".").unwrap();
-        let file = open(&[shared_memory, config_folder.path().to_owned()]).unwrap();
+        let (file, place) = open(&[shared_memory, config_folder.path().to_owned()]).unwrap();
+        assert!(place.contains("(not in /dev/shm: its files are in the memory)"), "{place}");
         assert!(!is_in_memory(&file).unwrap());
     }
 }

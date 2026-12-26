@@ -115,22 +115,22 @@ pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
 ///
 /// Returns the raw 32-byte SHA-256 hash of the file contents.
 pub fn calculate_sha256(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
-    use sha2::{Sha256, Digest};
-
-    let contents = fs::read(path)?;
-    let hash = Sha256::digest(&contents);
-    Ok(hash.to_vec())
+    Ok(hash_of_file::<sha2::Sha256>(path)?)
 }
 
-/// Calculate SHA-1 hash of file contents
-///
-/// Returns the raw 20-byte SHA-1 hash of the file contents.
-pub fn calculate_sha1(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
-    use sha1::{Sha1, Digest};
-
-    let contents = fs::read(path)?;
-    let hash = Sha1::digest(&contents);
-    Ok(hash.to_vec())
+/// Java reads all of the file at once, but a pack can be larger than what a small container has
+pub fn hash_of_file<D: sha2::Digest>(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let mut hash = D::new();
+    let mut part = [0; 8192];
+    loop {
+        match file.read(&mut part) {
+            Ok(0) => return Ok(hash.finalize().to_vec()),
+            Ok(length) => hash.update(&part[..length]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// FileUtils struct for Java-style static method access
@@ -168,26 +168,25 @@ impl FileUtils {
     pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
         ensure_dir(path)
     }
-
-    /// Calculate SHA-256 hash of a file
-    ///
-    /// Returns raw 32-byte SHA-256 hash of file contents, or empty vec on error.
-    pub fn calculate_sha256(path: impl AsRef<Path>) -> Vec<u8> {
-        calculate_sha256(path).unwrap_or_default()
-    }
-
-    /// Calculate SHA-1 hash of a file
-    ///
-    /// Returns raw 20-byte SHA-1 hash of file contents, or empty vec on error.
-    pub fn calculate_sha1(path: impl AsRef<Path>) -> Vec<u8> {
-        calculate_sha1(path).unwrap_or_default()
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn a_large_file_has_the_hash_of_all_its_parts() {
+        use sha2::{Digest, Sha256};
+
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("file");
+        for length in [0, 1, 8192, 20_000] {
+            let content: Vec<_> = (0..length).map(|index| (index % 251) as u8).collect();
+            fs::write(&file, &content).unwrap();
+            assert_eq!(calculate_sha256(&file).unwrap(), Sha256::digest(&content).to_vec(), "{length}");
+        }
+    }
 
     #[test]
     fn test_load_json() {

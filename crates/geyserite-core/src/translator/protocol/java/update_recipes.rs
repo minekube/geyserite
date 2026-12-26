@@ -25,7 +25,8 @@ use crate::inventory::GeyserItemStack;
 use crate::network::unhandled_packets::log_failure;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::translator::item::{ItemMappings, ItemTranslator};
+use crate::registry::ItemMappings;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
 /// Vanilla netherite upgrade recipes, used as a workaround on servers whose smithing table
@@ -96,9 +97,8 @@ impl PacketTranslator<ClientboundUpdateRecipesPacket> for JavaUpdateRecipesTrans
         session.set_old_smithing_table(old_smithing_table);
         crafting_data_packet.potion_mix_data = potion_mixes(session.item_mappings(), &packet.item_sets);
 
-        // Group stonecutter recipes by resolved Java input item ID, preserving encounter order
-        // (matches Java's Int2ObjectOpenHashMap insertion-order iteration).
-        // Each output with its size, because it is kept once for every input.
+        // Group stonecutter recipes by the Java id of the input. Only the order of the ones with
+        // the same input matters. Each output with its size, because it is kept once for every input.
         let mut raw_stonecutter_data: IndexMap<i32, Vec<(&ItemStackTemplate, usize)>> = IndexMap::new();
         let mut left = MAX_STONECUTTER_RECIPES;
         let mut budget = RecipeBudget::default();

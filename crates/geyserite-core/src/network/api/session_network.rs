@@ -29,7 +29,7 @@ use geyserite_api::{
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
-use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
+use geyserite_protocol_java::{JavaProtocolError, MinecraftPacket, ProtocolState};
 
 use super::geyser_network::{encode_error, guard, OutgoingPacket, Outcome};
 use super::packet_access::{api_state, core_state};
@@ -221,8 +221,45 @@ impl GeyserSession {
                 .is_some_and(|packet| self.send_to_client(packet, send)),
             OutgoingPacket::ToServer(state, packet) => self
                 .run_handlers(|| self.before_java_send(state, packet))?
-                .is_some_and(|packet| self.send_to_server(&packet)),
+                .is_some_and(|packet| self.send_in_state(state, &packet)),
         })
+    }
+
+    /// Sends a packet with an id of this state. If it is over by now, the server would take it for another packet.
+    fn send_in_state(&self, state: ProtocolState, packet: &RawPacket) -> bool {
+        self.in_java_state(|current| {
+            let is_right = current.unwrap_or(ProtocolState::Handshake) == state;
+            if !is_right {
+                tracing::debug!("Not sending packet {:#x} of the state {state:?}, now it is {current:?}", packet.id);
+            }
+            is_right && self.send_to_server(packet)
+        })
+    }
+
+    /// Sends the last packet of a state, and changes to the next one. It doesn't pass the handlers, as in Java: the
+    /// server would wait forever for one that they keep. Only for the event loop.
+    ///
+    /// Ported from: `ClientListener.packetReceived`
+    pub(crate) fn end_java_state<P: MinecraftPacket + 'static>(
+        &self,
+        downstream: &DownstreamSession,
+        last: &P,
+        next: ProtocolState,
+    ) -> Result<(), JavaProtocolError> {
+        loop {
+            // Whatever waits for the handlers has the ids of the old state
+            self.hand_over_packets();
+            let sent = downstream.in_state(|_| {
+                // Another thread was faster
+                if self.network().has_outgoing() {
+                    return None;
+                }
+                Some(downstream.send(last).inspect(|()| downstream.set_state_sync(next)))
+            });
+            if let Some(sent) = sent {
+                return sent;
+            }
+        }
     }
 
     /// Sends a packet of an extension, which gets the errors of the handlers. It holds none of our
@@ -239,9 +276,15 @@ impl GeyserSession {
 
     /// Queues a written packet for when the client knows the game, or sends it if it does
     pub(crate) fn queue_post_start_game_bytes(&self, packet: Bytes) {
+        if self.is_closed() {
+            return;
+        }
         let not_queued = self.upstream().write().queue_post_start_game_packet(packet);
         if let Some(packet) = not_queued {
             self.send_packet_bytes(packet, UpstreamSession::send);
+        } else if self.upstream().read().has_too_much_before_game() {
+            self.disconnect("The server sent too much before the game started.");
+            while self.upstream().write().next_post_start_game_packet().is_some() {}
         }
     }
 
@@ -265,7 +308,7 @@ impl GeyserSession {
         }
         let mut packet = PacketData { id: id as i32, data };
         let context = self.packet_context(MessageDirection::Serverbound, ProtocolState::Game);
-        match self.network().handle_packet(false, &mut packet, &context) {
+        match self.run_handlers(|| self.network().handle_packet(false, &mut packet, &context)) {
             Ok(Outcome::Handled) => None,
             Ok(_) => Some((packet.id as u32, packet.data)),
             Err(error) => {
@@ -281,12 +324,9 @@ impl GeyserSession {
         if !self.network().has_packet_handlers() {
             return self.send_to_server(&packet);
         }
-        self.hand_over_soon(self.packet_to_server(packet));
+        let state = self.java_state().unwrap_or(ProtocolState::Handshake);
+        self.hand_over_soon(OutgoingPacket::ToServer(state, packet));
         self.downstream().read().is_some()
-    }
-
-    fn packet_to_server(&self, packet: RawPacket) -> OutgoingPacket {
-        OutgoingPacket::ToServer(self.java_state().unwrap_or(ProtocolState::Handshake), packet)
     }
 
     /// Hands a packet for the Java server to the extensions. Gives the packet to send, or nothing if
@@ -325,7 +365,8 @@ impl GeyserSession {
         if !self.network().has_packet_handlers() {
             return Some(packet);
         }
-        match self.hand_to_java_handlers(&mut packet, MessageDirection::Clientbound, downstream.state_sync()) {
+        let state = downstream.state_sync();
+        match self.run_handlers(|| self.hand_to_java_handlers(&mut packet, MessageDirection::Clientbound, state)) {
             Ok(goes_on) => goes_on.then_some(packet),
             Err(error) => {
                 log_failure(&error);
@@ -380,7 +421,9 @@ impl GeyserSession {
                 self.network().push_from_server(state, RawPacket::new(packet.id, packet.data));
             }
             (true, MessageDirection::Serverbound) => {
-                self.hand_over_now(self.packet_to_server(RawPacket::new(packet.id, packet.data)))?;
+                // It was written for this state, which may be over by now
+                let state = core_state(context.java_state);
+                self.hand_over_now(OutgoingPacket::ToServer(state, RawPacket::new(packet.id, packet.data)))?;
             }
         }
         Ok(())
@@ -444,7 +487,7 @@ impl GeyserSession {
         };
         let mut bytes = BytesMut::new();
         ServerboundCustomPayloadPacket::new(channel.to_owned(), data).serialize(&mut bytes);
-        self.hand_over_now(self.packet_to_server(RawPacket::new(id, bytes.freeze())))
+        self.hand_over_now(OutgoingPacket::ToServer(state, RawPacket::new(id, bytes.freeze())))
     }
 }
 

@@ -1,0 +1,12 @@
+[package]
+name = "geyserite-health"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Tells containers whether Geyserite takes players"
+
+# None on purpose, as the program runs next to the server within its memory limit
+[dependencies]
+
+[dev-dependencies]
+tempfile = "3"

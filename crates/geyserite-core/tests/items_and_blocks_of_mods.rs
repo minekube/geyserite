@@ -129,6 +129,8 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         assert_eq!(blocks.get_bedrock_block_id(chest), block(0).runtime_id);
         assert_eq!(blocks.get_vanilla_bedrock_block(chest).identifier, "minecraft:chest");
         assert_eq!(blocks.get_vanilla_bedrock_block(first).identifier, "mymod:crate");
+        assert_eq!([chest, first, first + 1, 0, -1].map(|id| blocks.is_replaced(id)), [true, false, false, false, false]);
+        assert_eq!(blocks.custom_block_count(), 8);
         // Between and after them is air, the last ones of vanilla still have their own block
         for gap in [-3, -1, 2] {
             assert_eq!(block(gap).identifier, "minecraft:air");
@@ -154,8 +156,7 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         let data = &definitions[0].component_data;
         assert!(data.windows(12).any(|part| part == b"block_placer"));
         // The block doesn't have a second item
-        let entries = items.creative_items().iter();
-        let entries = entries.filter(|it| it.item.runtime_id == mapping.bedrock_runtime_id);
+        let entries = items.creative_items().filter(|it| it.item.runtime_id == mapping.bedrock_runtime_id);
         assert_eq!(entries.count(), 1);
         assert!(!items.custom_block_items().items.contains_key("mymod:crate"));
     }

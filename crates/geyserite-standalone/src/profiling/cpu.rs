@@ -205,6 +205,26 @@ mod tests {
 
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
+    /// Lets the threads end, also when the test fails, as their scope waits for them
+    struct StopAtTheEnd<'a>(&'a AtomicBool);
+
+    impl Drop for StopAtTheEnd<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Records again until it is enough, as a busy machine runs the threads only now and then
+    fn until_enough<T>(mut recording: impl FnMut() -> Option<T>) -> T {
+        let start = Instant::now();
+        loop {
+            if let Some(result) = recording() {
+                return result;
+            }
+            assert!(start.elapsed() < Duration::from_secs(60), "the threads hardly ran");
+        }
+    }
+
     /// Doesn't need a stack frame, unlike the function below
     #[inline(never)]
     fn keep_the_processor_busy(stop: &AtomicBool) {
@@ -241,34 +261,45 @@ mod tests {
         black_box(());
     }
 
+    /// How many samples the thread has, and how many of them are in the function
+    fn count(report: &Report, thread: &str, function: &str) -> (isize, isize) {
+        let (mut all, mut right) = (0, 0);
+        for (stack, count) in &report.data {
+            let has = |name: &str| {
+                let named = |symbols: &&Vec<_>| symbols.iter().any(|it: &pprof::Symbol| it.name().contains(name));
+                stack.frames.iter().filter(named).count()
+            };
+            if has(thread) > 0 {
+                all += count;
+                right += if has(function) == 1 { *count } else { 0 };
+            }
+        }
+        (all, right)
+    }
+
     #[test]
     fn shows_what_ran() {
+        const ENOUGH: isize = 50;
         let _alone = ONE_AT_A_TIME.lock();
         let stop = AtomicBool::new(false);
-        let report = std::thread::scope(|scope| {
+        let threads =
+            [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")];
+        let mut counts = [(0, 0); 2];
+        std::thread::scope(|scope| {
+            let _stop = StopAtTheEnd(&stop);
             scope.spawn(|| first_thread(&stop));
             scope.spawn(|| second_thread(&stop));
-            // Long enough for a busy machine too
-            let report = sample(Duration::from_secs(2));
-            stop.store(true, Ordering::Relaxed);
-            report.unwrap()
-        });
-
-        for (thread, function) in
-            [("first_thread", "keep_the_processor_busy"), ("second_thread", "calls_and_works")]
-        {
-            let (mut all, mut right) = (0, 0);
-            for (stack, count) in &report.data {
-                let has = |name: &str| {
-                    let named = |symbols: &&Vec<_>| symbols.iter().any(|it: &pprof::Symbol| it.name().contains(name));
-                    stack.frames.iter().filter(named).count()
-                };
-                if has(thread) > 0 {
-                    all += count;
-                    right += if has(function) == 1 { *count } else { 0 };
+            until_enough(|| {
+                let report = sample(Duration::from_millis(500)).unwrap();
+                for ((all, right), (thread, function)) in counts.iter_mut().zip(threads) {
+                    let (more, more_right) = count(&report, thread, function);
+                    *all += more;
+                    *right += more_right;
                 }
-            }
-            assert!(all > 10, "{thread} has only {all} samples");
+                counts.iter().all(|(all, _)| *all >= ENOUGH).then_some(())
+            });
+        });
+        for ((all, right), (thread, function)) in counts.into_iter().zip(threads) {
             assert!(right * 10 >= all * 9, "only {right} of {all} samples of {thread} are in {function}");
         }
     }
@@ -278,10 +309,9 @@ mod tests {
         let _alone = ONE_AT_A_TIME.lock();
         let stop = AtomicBool::new(false);
         let profile = std::thread::scope(|scope| {
+            let _stop = StopAtTheEnd(&stop);
             scope.spawn(|| keep_the_processor_busy(&stop));
-            let profile = record(Duration::from_millis(100));
-            stop.store(true, Ordering::Relaxed);
-            profile.unwrap()
+            until_enough(|| record(Duration::from_millis(100)).inspect_err(|error| eprintln!("{error}")).ok())
         });
         assert!(String::from_utf8(profile.flamegraph).unwrap().contains("<svg"));
         let pprof = pprof::protos::Profile::decode(profile.pprof.as_slice()).unwrap();

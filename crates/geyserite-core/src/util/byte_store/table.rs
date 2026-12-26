@@ -1,4 +1,6 @@
 //! What is known about all stored bytes
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -195,6 +197,19 @@ impl Table {
         Some(loaded.bytes)
     }
 
+    pub fn is_lost(&self, number: u32) -> bool {
+        self.entry(number).is_lost()
+    }
+
+    /// How many bytes they are, also if they are in the file
+    pub fn length(&self, number: u32) -> u32 {
+        self.entry(number).length
+    }
+
+    pub fn is_loaded(&self, number: u32) -> bool {
+        self.entry(number).loaded != NOWHERE
+    }
+
     /// The file doesn't have them anymore, or something else instead. Nothing else gets this place.
     pub fn lose(&mut self, number: u32) {
         self.entries[number as usize].position = NOWHERE;
@@ -231,6 +246,20 @@ impl Table {
         chosen
     }
 
+    /// Like [`Self::choose`], but only these and even if they were just read
+    #[cfg(test)]
+    pub fn choose_one(&mut self, number: u32) -> Vec<(u32, Arc<[u8]>)> {
+        let entry = &mut self.entries[number as usize];
+        if entry.position != NOWHERE {
+            self.unload(number);
+            return Vec::new();
+        }
+        entry.owners += 1;
+        let loaded = &mut self.loaded[entry.loaded as usize];
+        loaded.is_being_written = true;
+        vec![(number, loaded.bytes.clone())]
+    }
+
     /// `None` if there was no space for them
     pub fn set_written(&mut self, number: u32, place: Option<Place>) {
         let entry = &mut self.entries[number as usize];
@@ -248,9 +277,21 @@ impl Table {
         self.wake_at = wake_at;
     }
 
-    pub fn take_place(&mut self, length: usize) -> Option<Place> {
-        let length = u32::try_from(length).ok()?;
-        Some(Place { position: self.space.take(length)?, length })
+    /// Places for the first ones of these lengths, see [`Space::take`]. None if the file is full.
+    pub fn take_places(&mut self, lengths: impl Iterator<Item = usize> + Clone) -> Vec<Place> {
+        let lengths = lengths.map(|length| u32::try_from(length).unwrap_or(u32::MAX));
+        let Some((mut position, count)) = self.space.take(lengths.clone()) else { return Vec::new() };
+        let places = lengths.take(count).map(|length| {
+            let place = Place { position, length };
+            position += length;
+            place
+        });
+        places.collect()
+    }
+
+    /// If nothing is there after all
+    pub fn give_place_back(&mut self, place: Place) {
+        self.space.give_back(place.position, place.length);
     }
 
     pub fn set_wake_at(&mut self, bytes: usize) {

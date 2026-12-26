@@ -115,14 +115,15 @@ impl AnvilInput {
         let mapping = mappings.get_mapping(item.java_id());
         let patch = item.component_patch();
         let names = mapping.map(|mapping| {
-            let components = item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-            (shown_name(patch, &components, mapping, &locale), hover_name(patch, &components, mapping))
+            let components = item.gather_components(mapping.java_identifier, &session.component_cache().read());
+            let patch = patch.as_ref();
+            (shown_name(patch, &components, &mapping, &locale), hover_name(patch, &components, &mapping))
         });
         let (shown_name, hover_name) = names.unwrap_or_default();
         Self {
             shown_name,
             hover_name: hover_name.map(|name| convert_component_to_plain_text(&name.to_string(), &locale)),
-            components: patch.cloned(),
+            components: patch,
             block_legacy_codes,
             locale,
         }
@@ -192,7 +193,7 @@ fn shown_name(
     mapping: &ItemMapping,
     locale: &str,
 ) -> String {
-    let own_name = java_custom_name(patch).or_else(|| java_name(patch?, components, &mapping.java_identifier));
+    let own_name = java_custom_name(patch).or_else(|| java_name(patch?, components, mapping.java_identifier));
     if own_name.is_none() {
         return String::new();
     }

@@ -3,6 +3,7 @@
 //! Only loaders that more than one registry could use, or that do more than reading a file, are in
 //! here. Every registry reads its other resources itself.
 
+pub mod block_boxes;
 pub mod resource_pack_loader;
 pub mod waypoint_style_loader;
 

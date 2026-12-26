@@ -75,6 +75,7 @@ mod tests {
         let tag = translate_with(&session, "vault", &[], Some(java));
         assert_eq!(tag["connected_players"], Value::List(vec![Value::Long(own_id)]));
         assert_eq!(tag["connected_particle_range"], Value::Float(4.5));
-        assert!(tag.contains_key("display_item"));
+        let Value::Compound(item) = &tag["display_item"] else { panic!("{tag:?}") };
+        assert_eq!(item["Name"], Value::String("minecraft:air".to_string()));
     }
 }

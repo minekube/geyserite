@@ -35,7 +35,7 @@ use parking_lot::Mutex;
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
-use crate::registry::populator::CustomBlockRegistryPopulator;
+use crate::privacy::runtime_detail;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
@@ -135,15 +135,6 @@ struct BlockPredicateCacheState {
     last_block_state: Option<i32>,
     last_item_stack: Option<GeyserItemStack>,
     last_result: Option<bool>,
-}
-
-/// Whether two item stacks are equal for [`BlockPredicateCacheState`] purposes - Java's
-/// `GeyserItemStack` is a Lombok `@Data` class, so its `equals()` covers `javaId`, `amount`, and
-/// `components` (the per-stack patch - `component_patch()` in this port). `GeyserItemStack`'s own
-/// derived `PartialEq` only covers `java_id`/`amount`/`net_id`, so `component_patch()` is checked
-/// separately here.
-fn full_item_stack_eq(a: &GeyserItemStack, b: &GeyserItemStack) -> bool {
-    a == b && a.component_patch() == b.component_patch()
 }
 
 /// Converts a Bedrock `PlayerBlockActionData::face` (validated to `[0, 6)`, matching Java's
@@ -499,7 +490,7 @@ impl BlockBreakHandler {
                         if !valid {
                             tracing::warn!(
                                 "Player {} tried to break block at {:?} ({:?}), without starting to destroy it!",
-                                session.bedrock_username(),
+                                runtime_detail(&session.bedrock_username()),
                                 position,
                                 self.current_block_pos()
                             );
@@ -541,7 +532,7 @@ impl BlockBreakHandler {
                     tracing::warn!(
                         "Unknown block break action ({:?}) received! (origin: {})",
                         other,
-                        session.bedrock_username()
+                        runtime_detail(&session.bedrock_username())
                     );
                     session.disconnect("Invalid block breaking action received!");
                 }
@@ -580,8 +571,7 @@ impl BlockBreakHandler {
             // break time ourselves.
             let custom_item_matches = ItemTranslator::has_custom_tool(session, &item);
             let is_non_vanilla_block = BlockState::from_java_id(state).is_non_vanilla();
-            let block_state_override =
-                CustomBlockRegistryPopulator::has_vanilla_state_override(state);
+            let block_state_override = session.shows_custom_block(state);
             let non_vanilla_custom_item = session.item_mappings().is_non_vanilla(item.java_id());
             let skull_block_override =
                 session.skull_cache().read().defined_block(position).is_some();
@@ -848,7 +838,7 @@ impl BlockBreakHandler {
             if let Some(java_identifier) = session
                 .item_mappings()
                 .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+                .map(|mapping| mapping.java_identifier.to_string())
             {
                 let component_cache = session.component_cache().read();
                 if let Some(DataComponentValue::Tool(tool)) =
@@ -898,7 +888,7 @@ impl BlockBreakHandler {
     /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
     fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
         match BlockState::from_java_id(state).block() {
-            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, stack),
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, &stack.loaded()),
             None => 0.0,
         }
     }
@@ -929,7 +919,12 @@ impl BlockBreakHandler {
             return false;
         }
 
-        current.component_patch() == stack.component_patch()
+        let is_same = current.has_same_components(&stack);
+        if is_same {
+            // The components of one of them may have been stored since, which takes longer to compare
+            self.current.lock().current_item_stack = Some(stack);
+        }
+        is_same
     }
 
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
@@ -958,7 +953,7 @@ impl BlockBreakHandler {
         let Some(java_identifier) = session
             .item_mappings()
             .get_mapping(stack.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
         else {
             return false;
         };
@@ -975,10 +970,7 @@ impl BlockBreakHandler {
         let mut cache = self.block_predicate_cache.lock();
         if cache.last_block_state == Some(state)
             && cache.last_result.is_some()
-            && cache
-                .last_item_stack
-                .as_ref()
-                .is_some_and(|last| full_item_stack_eq(last, stack))
+            && cache.last_item_stack.as_ref() == Some(stack)
         {
             return cache.last_result.expect("checked above");
         }
@@ -1156,18 +1148,6 @@ mod tests {
             assert_eq!(bu.ordinal(), face);
             assert_eq!(java as i32, face);
         }
-    }
-
-    #[test]
-    fn test_full_item_stack_eq() {
-        let a = GeyserItemStack::new(1, 1);
-        let b = GeyserItemStack::new(1, 1);
-        let different_id = GeyserItemStack::new(2, 1);
-        let different_amount = GeyserItemStack::new(1, 2);
-
-        assert!(full_item_stack_eq(&a, &b));
-        assert!(!full_item_stack_eq(&a, &different_id));
-        assert!(!full_item_stack_eq(&a, &different_amount));
     }
 
     #[test]

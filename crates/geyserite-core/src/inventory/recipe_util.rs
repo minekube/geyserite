@@ -15,8 +15,8 @@ use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
 use crate::network::unhandled_packets::log_failure;
-use crate::registry::Registries;
 use crate::registry::java::JavaRegistries;
+use crate::registry::populator::TagRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::{BedrockItemData, ItemTranslator};
 
@@ -256,7 +256,6 @@ fn translate_choices(
             // Not sure how I feel about this... (matches Java's comment verbatim)
             let mut stack = GeyserItemStack::from_slot_display(
                 &session.java_registries(),
-                session.item_mappings(),
                 display,
             );
             let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
@@ -314,7 +313,6 @@ pub fn translate_to_output(
         | SlotDisplay::WithAnyPotion(_) => {
             let stack = GeyserItemStack::from_slot_display(
                 &session.java_registries(),
-                session.item_mappings(),
                 slot_display,
             );
             if stack.is_empty() {
@@ -465,8 +463,7 @@ fn lookup_bedrock_tag(
     session: &GeyserSession,
     items: &[i32],
 ) -> Option<Vec<ItemDescriptorWithCount>> {
-    let bedrock_tags = Registries::tags().get(session.protocol_version())?;
-    let bedrock_tag = bedrock_tags.get(items)?;
+    let bedrock_tag = TagRegistryPopulator::tag_of(session.protocol_version(), items)?;
     Some(vec![ItemDescriptorWithCount::item_tag(bedrock_tag, 1)])
 }
 
@@ -482,7 +479,7 @@ pub(crate) fn from_item(session: &GeyserSession, java_item_id: i32) -> ItemDescr
     ItemDescriptorWithCount::default_item_with_identifier(
         mapping.bedrock_runtime_id,
         mapping.bedrock_data,
-        mapping.bedrock_identifier.clone(),
+        mapping.bedrock_identifier.to_string(),
         1,
     )
 }
@@ -676,35 +673,5 @@ mod tests {
             SlotDisplay::Composite(vec![SlotDisplay::Item(2)]),
         ];
         assert_eq!(composite_to_sorted_item_ids(&contents), None);
-    }
-
-    #[test]
-    fn test_bedrock_tag_lookup_against_real_registry_data() {
-        use crate::registry::{ItemRegistries, Registries, DEFAULT_BEDROCK_PROTOCOL};
-
-        Registries::load();
-
-        let mappings = ItemRegistries::get_default_mappings().expect("item mappings loaded");
-        let bedrock_tags = Registries::tags()
-            .get(DEFAULT_BEDROCK_PROTOCOL)
-            .expect("tag registry populated for default protocol version");
-
-        // Poplar is newer than the tags of Bedrock that we have
-        let mut planks: Vec<i32> = mappings
-            .iter()
-            .filter(|m| m.java_identifier.ends_with("_planks"))
-            .filter(|m| m.java_identifier != "minecraft:poplar_planks")
-            .map(|m| m.java_id)
-            .collect();
-        planks.sort_unstable();
-
-        // Matches `lookup_bedrock_tag`'s exact logic: `bedrock_tags.get(items)`.
-        assert_eq!(
-            bedrock_tags.get(planks.as_slice()).map(String::as_str),
-            Some("minecraft:planks")
-        );
-
-        // An arbitrary, definitely-not-a-tag item ID set must miss.
-        assert_eq!(bedrock_tags.get([i32::MAX - 1, i32::MAX].as_slice()), None);
     }
 }

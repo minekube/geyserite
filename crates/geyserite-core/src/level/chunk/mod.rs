@@ -7,7 +7,7 @@
 
 pub mod bitarray;
 mod block_storage;
-mod packed_chunk;
+pub(crate) mod packed_chunk;
 mod packed_section;
 mod section;
 

@@ -12,6 +12,7 @@ use std::collections::HashMap;
 use bytes::{Bytes, BytesMut};
 
 use crate::error::Result;
+use crate::memory;
 
 /// Trait for Java protocol packets
 ///
@@ -25,17 +26,6 @@ pub trait MinecraftPacket: Send + Sync + Any + 'static {
     fn deserialize(buf: &mut Bytes) -> Result<Self>
     where
         Self: Sized;
-
-    /// Whether this packet should run on the game thread (for async handling)
-    ///
-    /// Matches Java: `Packet.shouldRunOnGameThread()` in MCProtocolLib defaults to `false`
-    /// (see `network/packet/Packet.java`). Geyserite is a protocol translator, not a full
-    /// Minecraft server - it has no "game thread" vs "Netty thread" split, and no packet
-    /// implementation overrides this method, so the value is currently inert. Kept matching
-    /// Java's default for correctness if a caller is added later.
-    fn should_run_on_game_thread(&self) -> bool {
-        false
-    }
 }
 
 /// Type-erased packet for storage in registry
@@ -79,7 +69,7 @@ impl PacketDefinition {
 
     /// Create a new packet instance from bytes
     pub fn new_instance(&self, buf: &mut Bytes) -> Result<BoxedPacket> {
-        let packet = (self.deserialize)(buf)?;
+        let packet = memory::limited(|| (self.deserialize)(buf))?;
         // Ported from: `PacketCodec.decode`
         if !buf.is_empty() {
             return Err(crate::error::JavaProtocolError::Decoding(format!(
@@ -240,15 +230,6 @@ impl MinecraftPacketRegistryBuilder {
         self
     }
 
-    /// Skip N clientbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_clientbound(mut self, count: i32) -> Self {
-        self.next_clientbound_id += count;
-        self
-    }
-
     /// Register a serverbound packet type
     ///
     /// The packet ID is automatically assigned based on registration order.
@@ -268,15 +249,6 @@ impl MinecraftPacketRegistryBuilder {
         };
 
         self.serverbound_packets.push(def);
-        self
-    }
-
-    /// Skip N serverbound packet IDs
-    ///
-    /// Use this to maintain correct packet ID ordering when skipping
-    /// over packet types that don't need to be parsed.
-    pub fn skip_serverbound(mut self, count: i32) -> Self {
-        self.next_serverbound_id += count;
         self
     }
 

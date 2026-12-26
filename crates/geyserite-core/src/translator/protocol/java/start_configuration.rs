@@ -23,9 +23,15 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         // The next server may not have Erosion
         session.erosion().reset();
         session.forget_chunk_batches();
-        session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
-        if let Some(downstream) = session.downstream().read().as_ref() {
-            downstream.set_state_sync(ProtocolState::Configuration);
+        // Not locked meanwhile, as sending needs it too
+        let downstream = session.downstream().read().clone();
+        if let Some(downstream) = downstream {
+            let answer = ServerboundConfigurationAcknowledgedPacket::new();
+            if let Err(error) = session.end_java_state(&downstream, &answer, ProtocolState::Configuration) {
+                // The connection is gone
+                tracing::debug!("Not going back to the configuration: {error}");
+                return;
+            }
         }
 
         // Reset code of conduct being accepted
@@ -39,5 +45,50 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
 
         // The server sends new ones
         session.java_registry_cache().clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundChatCommandSignedPacket, ServerboundKeepAlivePacket, ServerboundPunchPacket,
+    };
+
+    use super::*;
+    use crate::network::downstream::DownstreamSession;
+
+    #[tokio::test]
+    async fn other_threads_do_not_send_with_the_ids_of_the_game_afterwards() {
+        let session = GeyserSession::shared_for_test().await;
+        let (downstream, _reader, mut take) = DownstreamSession::with_queue().await;
+        session.set_downstream(downstream.clone());
+        for _ in 0..200 {
+            downstream.set_state_sync(ProtocolState::Game);
+            let done = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        session.send_java_packet(&ServerboundKeepAlivePacket::new(1));
+                        session.send_arm_swing();
+                        session.send_command_packet("spawn");
+                    }
+                });
+                std::thread::yield_now();
+                JavaStartConfigurationTranslator.translate(&session, ClientboundStartConfigurationPacket);
+                done.store(true, Ordering::Relaxed);
+            });
+            let sent: Vec<_> = take().iter().map(|packet| packet.id).collect();
+            let acknowledged = |id: &i32| *id == ServerboundConfigurationAcknowledgedPacket::PACKET_ID;
+            let last_of_game = sent.iter().position(acknowledged).unwrap();
+            let of_game = [
+                ServerboundKeepAlivePacket::PACKET_ID,
+                ServerboundPunchPacket::PACKET_ID,
+                ServerboundChatCommandSignedPacket::PACKET_ID,
+            ];
+            assert!(sent[..last_of_game].iter().all(|id| of_game.contains(id)));
+            assert!(sent[last_of_game + 1..].iter().all(|id| *id == 4), "{:?}", &sent[last_of_game..]);
+        }
     }
 }

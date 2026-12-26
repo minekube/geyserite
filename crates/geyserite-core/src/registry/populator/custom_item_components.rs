@@ -72,7 +72,7 @@ macro_rules! nbt {
     };
 }
 
-impl CustomItemContext<'_> {
+impl CustomItemContext {
     pub fn item_definition(&self) -> ItemDefinition {
         ItemDefinition {
             identifier: self.definition.bedrock_identifier().to_string(),
@@ -288,7 +288,7 @@ impl CustomItemContext<'_> {
     /// What happens while the item is used: eating it, throwing it or drawing it like a bow
     fn add_use(&self, properties: &mut Compound, components: &mut Compound) {
         let own = self.definition.components();
-        let vanilla = self.vanilla_mapping.map_or("", |mapping| &mapping.vanilla_bedrock_identifier);
+        let vanilla = self.vanilla_mapping.map_or("", |mapping| mapping.vanilla_bedrock_identifier);
 
         // Tridents need it for their animation in third person
         let consume = match component!(self, Consumable) {
@@ -380,7 +380,7 @@ impl CustomItemContext<'_> {
                 .map_or(DEFAULT_SPEED_MULTIPLIER, |effects| effects.speed_multiplier);
             let mut modifiers = nbt! { "movement_modifier": speed, "use_duration": duration };
             if let Some(sound) = kinetic.and_then(|weapon| weapon.sound.as_ref()) {
-                modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.clone());
+                modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.into_owned());
             }
             components.insert("minecraft:use_modifiers", modifiers);
         }
@@ -392,7 +392,7 @@ impl CustomItemContext<'_> {
         let mapping = self.vanilla_mapping;
         let block_placer = match own.get(&geyser::block_placer()) {
             Some(placer) => Some((placer.block.to_string(), placer.use_block_icon)),
-            None => match mapping.map_or("", |mapping| &mapping.vanilla_bedrock_identifier) {
+            None => match mapping.map_or("", |mapping| mapping.vanilla_bedrock_identifier) {
                 "minecraft:fire_charge" | "minecraft:flint_and_steel" => {
                     Some(("minecraft:fire".to_string(), false))
                 }

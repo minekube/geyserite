@@ -15,16 +15,28 @@
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity
 
 use std::{
+    borrow::Cow,
     collections::HashMap,
     sync::{atomic::{AtomicI32, Ordering}, Arc},
 };
 
+use bedrock_protocol_rs::packet::{AvailableEntityIdentifiersPacket, SyncEntityPropertyPacket};
+use bytes::Bytes;
 use parking_lot::RwLock;
 
 use geyserite_api::{
     CustomEntityDefinition, CustomEntityDefinitionError, EntityDefinitionProvider,
     EntityDefinitionRegistrar, EntityPropertyDescriptor, GeyserEntityDefinition, Identifier,
 };
+
+use crate::resources;
+use crate::registry::bedrock_items::write_packet;
+use crate::util::written_packets::WrittenPackets;
+
+/// The entities of the game, as network NBT
+fn vanilla_identifiers() -> Cow<'static, [u8]> {
+    resources::read("bedrock/entity_identifiers.dat").expect("the entity identifiers are part of the program")
+}
 
 /// A built-in Bedrock entity definition and its registered property identities.
 #[derive(Debug)]
@@ -86,6 +98,8 @@ pub struct BedrockEntityDefinitionRegistry {
     unregistered_custom: RwLock<HashMap<Identifier, Arc<CustomEntityDefinition>>>,
     frozen: RwLock<bool>,
     next_custom_runtime_id: AtomicI32,
+    property_packets: WrittenPackets,
+    identifier_packet: WrittenPackets,
 }
 
 impl BedrockEntityDefinitionRegistry {
@@ -216,10 +230,44 @@ impl BedrockEntityDefinitionRegistry {
         Err(DefinitionRegistrationError::UnknownDefinition(entity_identifier.clone()))
     }
 
+    /// Tells a client the properties that entities can have, each entity once
+    ///
+    /// Ported from: `GeyserSession.syncEntityProperties`
+    pub fn property_packets(&self, codec: i32) -> Arc<[Bytes]> {
+        self.written(&self.property_packets, codec, || {
+            let all = self.entity_property_data().unwrap_or_else(|error| {
+                tracing::error!(%error, "Failed to serialize the entity properties");
+                Vec::new()
+            });
+            all.into_iter().filter_map(|data| write_packet(&SyncEntityPropertyPacket::with_data(data), codec)).collect()
+        })
+    }
+
+    /// Tells a client which entities there are
+    pub fn identifier_packet(&self, codec: i32) -> Option<Bytes> {
+        let packets = self.written(&self.identifier_packet, codec, || {
+            let vanilla = vanilla_identifiers();
+            let data = self.entity_identifier_data(&vanilla).unwrap_or_else(|error| {
+                tracing::error!(%error, "Failed to serialize custom entity identifiers");
+                vanilla.to_vec()
+            });
+            write_packet(&AvailableEntityIdentifiersPacket::with_data(data), codec).into_iter().collect()
+        });
+        packets.first().cloned()
+    }
+
+    /// Keeps the packets, but only once nothing can be registered anymore that belongs into them
+    fn written(&self, packets: &WrittenPackets, codec: i32, write: impl FnOnce() -> Vec<Bytes>) -> Arc<[Bytes]> {
+        if self.is_frozen() { packets.get(codec, write) } else { write().into() }
+    }
+
     /// Appends registered custom definitions to the vanilla Bedrock entity
     /// identifier registry sent during login. This is Java's
     /// `BEDROCK_ENTITY_IDENTIFIERS` update in `EntityUtils`.
     pub fn entity_identifier_data(&self, vanilla_data: &[u8]) -> Result<Vec<u8>, String> {
+        if self.custom_definitions.read().is_empty() {
+            return Ok(vanilla_data.to_vec());
+        }
         let mut input = vanilla_data;
         let identifiers: nbtx::Value =
             nbtx::from_net_bytes(&mut input).map_err(|error| error.to_string())?;
@@ -602,6 +650,37 @@ mod tests {
     }
 
     #[test]
+    fn the_packets_are_kept_once_nothing_can_be_added() {
+        // The fields can be in any order
+        let nbt = |mut data: &[u8]| nbtx::from_net_bytes::<nbtx::Value, _>(&mut data).unwrap();
+        let registry = BedrockEntityDefinitionRegistry::new();
+        assert!(registry.property_packets(2259).is_empty());
+        assert_eq!(registry.identifier_packet(2259).unwrap()[..], [&[119], &vanilla_identifiers()[..]].concat());
+
+        let identifier = Identifier::parse("test:entity").unwrap();
+        let definition = CustomEntityDefinition::new_unregistered(identifier.clone()).unwrap();
+        registry.register_custom(Arc::new(definition)).unwrap();
+        let property = EntityPropertyDescriptor::Float {
+            identifier: Identifier::parse("test:size").unwrap(),
+            default: 1.0,
+            min: 0.0,
+            max: 2.0,
+        };
+        registry.register_property(&identifier, property).unwrap();
+        registry.freeze();
+        for _ in 0..2 {
+            let packets = registry.property_packets(2259);
+            // The id of 165 takes two bytes
+            assert_eq!((packets.len(), &packets[0][..2]), (1, &[165, 1][..]));
+            assert_eq!(nbt(&packets[0][2..]), nbt(&registry.entity_property_data().unwrap()[0]));
+            assert!(Arc::ptr_eq(&packets, &registry.property_packets(2259)));
+            let identifiers = registry.identifier_packet(2259).unwrap();
+            assert_eq!(nbt(&identifiers[1..]), nbt(&registry.entity_identifier_data(&vanilla_identifiers()).unwrap()));
+            assert_eq!(identifiers.as_ptr(), registry.identifier_packet(2259).unwrap().as_ptr());
+        }
+    }
+
+    #[test]
     fn custom_definition_and_property_schema_serialize_for_bedrock_login() {
         let registry = BedrockEntityDefinitionRegistry::new();
         let identifier = Identifier::parse("test:serialized_entity").unwrap();
@@ -620,7 +699,7 @@ mod tests {
         .unwrap();
 
         let data = registry
-            .entity_identifier_data(include_bytes!("../../../../resources/bedrock/entity_identifiers.dat"))
+            .entity_identifier_data(&vanilla_identifiers())
             .unwrap();
         let mut input = data.as_slice();
         let root: nbtx::Value = nbtx::from_net_bytes(&mut input).unwrap();

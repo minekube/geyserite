@@ -43,7 +43,7 @@ For every selected Java file:
 3. Port the final behavior, data model, error handling, and runtime call sites.
    Update resources with `bun run sync:resources --write`, never by hand. After a change of the mappings write the
    tables in `crates/geyserite-core/tables/` as well, and commit both together:
-   `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`.
+   `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`. Repeat it until it passes.
 4. Port all newly required dependencies, even when they are large.
 5. Add the exact `Ported from:` header to the Rust file containing the behavior.
    Do not claim Java files from unrelated `mod.rs` files.

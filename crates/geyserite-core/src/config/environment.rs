@@ -7,19 +7,23 @@
 use std::collections::BTreeMap;
 
 use serde_yaml::Value;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 17] = [
+const NON_CONFIG_KEYS: [&str; 23] = [
     "GEYSER_ADDITIONAL_HEADERS",
     "GEYSER_ADVERTISE_ADDRESSES",
+    "GEYSER_DEBUG_TEXT_DISPLAYS",
     "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS",
     "GEYSER_MAX_CONNECTIONS_PER_ADDRESS",
     "GEYSER_MEMORY_FILE",
+    "GEYSER_MEMORY_LIMIT",
+    "GEYSER_MICROSOFT_LOGIN_THREADS",
     "GEYSER_NETHERNET_LOG_LEVEL",
     "GEYSER_NO_PLAYER_LIST_PS",
+    "GEYSER_OOM_SCORE_ADJ",
     "GEYSER_PRINT_PINGS_IN_DEBUG_MODE",
     "GEYSER_PROFILING_PORT",
     "GEYSER_RAKNET_PORT",
@@ -27,9 +31,11 @@ const NON_CONFIG_KEYS: [&str; 17] = [
     "GEYSER_RAK_PACKET_LIMIT",
     "GEYSER_RAK_RATE_LIMITING_DISABLED",
     "GEYSER_RAK_SEND_COOKIE",
+    "GEYSER_SIGNALING_ADDRESS",
     "GEYSER_SIGNALING_PORT",
     "GEYSER_STUN_SERVERS",
     "GEYSER_TRUSTED_PROXIES_FETCH",
+    "GEYSER_VALIDATE_DECOMPRESSION",
 ];
 /// Options that exist, just not in Standalone.
 const PLUGIN_KEYS: [&str; 5] = [
@@ -40,18 +46,43 @@ const PLUGIN_KEYS: [&str; 5] = [
     "GEYSER_ADVANCED_JAVA_DISABLE_COMPRESSION",
 ];
 
+/// The environment variable that stands for a system property of Java, such as `GEYSER_STUN_SERVERS` for
+/// `geyserStunServers`. Not for the properties that set an option of the config.
+pub fn variable_of_property(property: &str) -> Option<&'static str> {
+    let letters = |name: &str| name.replace(['.', '_'], "").to_lowercase();
+    NON_CONFIG_KEYS.into_iter().find(|variable| letters(variable) == letters(property))
+}
+
 /// Applies `environment` and returns the variables that name no option.
 pub(super) fn apply(root: &mut Value, environment: impl Iterator<Item = (String, String)>) -> Vec<String> {
     let mut remaining: BTreeMap<String, String> = environment
         .filter(|(key, _)| key.starts_with("GEYSER_") && !NON_CONFIG_KEYS.contains(&key.as_str()))
+        .filter(|(key, value)| !is_address_from_kubernetes(key, value))
         .collect();
     // The config version is only read by migrations, which have already run at this point
     if remaining.remove(CONFIG_VERSION_KEY).is_some() {
         warn!("The config version cannot be set via environment variables; ignoring {CONFIG_VERSION_KEY}");
     }
     visit(root, PREFIX, &mut remaining);
-    remaining.retain(|key, _| !PLUGIN_KEYS.contains(&key.as_str()));
+    remaining.retain(|key, _| !PLUGIN_KEYS.contains(&key.as_str()) && !is_of_a_service(key));
     remaining.into_keys().collect()
+}
+
+/// Kubernetes sets variables for every Service, such as `GEYSER_BEDROCK_PORT=tcp://10.96.0.7:19132` for
+/// one that is called "geyser-bedrock".
+fn is_address_from_kubernetes(key: &str, value: &str) -> bool {
+    let is_address = ["tcp://", "udp://", "sctp://"].iter().any(|scheme| value.starts_with(scheme));
+    if is_address {
+        debug!("Ignoring {key}, which Kubernetes has set for a Service");
+    }
+    is_address
+}
+
+/// The other variables for such a Service, such as `GEYSER_BEDROCK_SERVICE_HOST` and
+/// `GEYSER_BEDROCK_PORT_19132_TCP_PROTO`.
+fn is_of_a_service(key: &str) -> bool {
+    let numbered = key.split_once("_PORT_").is_some_and(|(_, port)| port.starts_with(|c: char| c.is_ascii_digit()));
+    numbered || key.contains("_SERVICE_HOST") || key.contains("_SERVICE_PORT")
 }
 
 fn visit(node: &mut Value, key: &str, remaining: &mut BTreeMap<String, String>) {

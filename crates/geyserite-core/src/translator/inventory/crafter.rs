@@ -128,7 +128,33 @@ impl InventoryTranslator for CrafterTranslator {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use bedrock_protocol_rs::packet::{InventoryContentPacket, InventorySlotPacket, VersionedPacket};
+
     use super::*;
+    use crate::inventory::updater::container_id;
+    use crate::inventory::Inventory;
+
+    #[tokio::test]
+    async fn the_client_gets_the_grid_then_the_player_and_then_the_result() {
+        const ID: i32 = 2;
+        let session = GeyserSession::for_test().await;
+        let inventory = Inventory::with_title(ID, 46, None, String::new());
+        let id = inventory.bedrock_id() as u32;
+        let holder = InventoryHolder::new(inventory, Arc::new(translator()));
+        session.sent_packets.lock().clear();
+        holder.translator().update_inventory(&session, &holder);
+
+        let kinds: Vec<_> = session.sent_packets.lock().iter().map(|packet| u32::from(packet[0])).collect();
+        let (content, slot) = (InventoryContentPacket::packet_id(), InventorySlotPacket::packet_id());
+        assert_eq!(kinds, [content, content, slot]);
+        let contents = session.take_sent::<InventoryContentPacket>();
+        let contents: Vec<_> = contents.iter().map(|packet| (packet.container_id, packet.contents.len())).collect();
+        assert_eq!(contents, [(id, 9), (container_id::INVENTORY, 36)]);
+        let result = &session.take_sent::<InventorySlotPacket>()[0];
+        assert_eq!((result.container_id, result.slot), (id, 50));
+    }
 
     #[test]
     fn the_result_comes_after_the_player() {
