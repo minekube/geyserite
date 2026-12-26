@@ -880,10 +880,13 @@ mod tests {
         while server.read(&mut rest).await.is_ok_and(|read| read > 0) {}
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn who_makes_us_send_has_to_wait_for_a_server_that_does_not_read() {
-        // Nobody writes what is in this queue
+        // Nobody writes what is in these queues
         let (session, _reader, mut take) = DownstreamSession::with_queue().await;
+        let (other, _other_reader, _take) = DownstreamSession::with_queue().await;
+        // Not before they are connected, as that would end by its timeout at once
+        tokio::time::pause();
         let large = RawPacket::new(1, vec![7; MAX_QUEUED_BYTES / 2].into());
         session.send_packet(&large).unwrap();
         assert!(session.wait_for_server().await.is_ok());
@@ -895,11 +898,10 @@ mod tests {
         assert_eq!(take().len(), 2);
 
         // Many answers to packets that are almost nothing
-        let (session, _reader, _take) = DownstreamSession::with_queue().await;
         for _ in 0..=MAX_QUEUED {
-            session.send_packet(&packet(1, b"")).unwrap();
+            other.send_packet(&packet(1, b"")).unwrap();
         }
-        assert!(session.is_behind());
+        assert!(other.is_behind());
     }
 
     #[tokio::test]
