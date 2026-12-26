@@ -4,7 +4,7 @@ import { mkdtemp, rm, cp, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { container, docker, DockerError, network, PROXY, CLIENTS } from "./docker.ts"
+import { container, docker, DockerError, network, NO_SKINS, PROXY, CLIENTS } from "./docker.ts"
 import { rounded, type System } from "./results.ts"
 
 export const images = fileURLToPath(new URL("images/", import.meta.url))
@@ -90,9 +90,9 @@ export const prepareJava = Effect.fn("prepareJava")(function*(tuned: Variant | u
   if (known.trim()) return
   yield* inTemporaryFolder((folder) =>
     Effect.scoped(Effect.gen(function*() {
-      const net = yield* network("outside")
+      const net = yield* network
       const flags = tuned.command.map((flag) => flag.replace("-XX:AOTCache=/opt/", "-XX:AOTCacheOutput=/data/"))
-      const proxy = yield* container("training", ["--network", net, "--ip", PROXY, "--cpus", "2", "--memory", "3g"], "geybench-java", flags)
+      const proxy = yield* container("training", ["--network", net, ...NO_SKINS, "--ip", PROXY, "--cpus", "2", "--memory", "3g"], "geybench-java", flags)
       yield* docker("cp", fileURLToPath(new URL("config.yml", import.meta.url)), `${proxy}:/data/config.yml`)
       const clients = yield* container("clients", ["--network", net, "--ip", CLIENTS, "-v", `${images}play.sh:/play.sh:ro`, "--entrypoint", "bash"],
         "geybench-harness", ["/play.sh", PROXY, "--players", "2", "--seconds", "5", "--rest", "0", "--walk", "yes"])

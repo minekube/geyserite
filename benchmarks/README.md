@@ -34,8 +34,9 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
   skins as the game makes them, load 289 chunks and walk back and forth, so chunks come and go. They join one after the other.
 - **The Java servers** are simulated by the same program, so that both proxies get the same packets: up to 100 players in
   20 worlds, 120 moving mobs around each, blocks, scoreboards and a player list of 90 others.
-- **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. The network has no way out. Before the
-  first run each proxy runs once with internet, so that it has its downloads.
+- **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. Before the first
+  run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
+  from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
 
 ## What the numbers mean
@@ -76,4 +77,6 @@ A `trial` has too few runs or a busy machine.
 - Geyserite and its test clients come from the same authors and share their code for the packets of Bedrock.
 - Both proxies use more memory if they have more. `memory_playing` is what they take with 2048 MB, `smallest_limit` what they need.
 - The JVM gets faster while it runs, as it compiles what is used a lot. A scene takes a few minutes, a server runs for days.
+- With the check of Xbox logins switched off, Geyser asks for the public keys at the first login and not before it takes players. So its `ready` is
+  a bit too good, and `first_player` has the time of this request to the internet in it, as it would have in either case. Geyserite asks in the background.
 - Geyser also runs as a plugin inside of a Java server, where it needs no process of its own. That isn't measured.

@@ -4,7 +4,7 @@ import { loadavg, tmpdir } from "node:os"
 import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { CLIENTS, container, docker, inspect, network, PROXY } from "./docker.ts"
+import { CLIENTS, container, docker, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
 import { ready, samples, steps, stepsOf } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
 import { images, type Variant } from "./systems.ts"
@@ -16,7 +16,6 @@ export interface Play {
   readonly flags: ReadonlyArray<string>
   /** The folder of the proxy, which stays for the next time */
   readonly volume: string
-  readonly network: "inside" | "outside"
   readonly scene: Scene
   readonly walks: boolean
 }
@@ -33,10 +32,10 @@ const config = Effect.runSync(Effect.cached(Effect.promise(async () => {
 const play = (options: Play) =>
   Effect.scoped(Effect.gen(function*() {
     const { variant, scene } = options
-    const net = ["--network", yield* network(options.network)]
+    const net = ["--network", yield* network]
     const memory = `${scene.memory_mb * 1e6}b`
     const proxy = yield* container("proxy", [
-      ...net, "--ip", PROXY, "--memory", memory, "--memory-swap", memory, "--cpus", `${scene.processors}`,
+      ...net, ...NO_SKINS, "--ip", PROXY, "--memory", memory, "--memory-swap", memory, "--cpus", `${scene.processors}`,
       ...variant.environment.flatMap((it) => ["-e", it]), "-v", `${options.volume}:/data`
     ], variant.image, [...options.flags, ...variant.command])
     yield* docker("cp", yield* config, `${proxy}:/data/config.yml`)

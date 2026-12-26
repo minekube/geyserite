@@ -24,14 +24,17 @@ export const PROXY = "10.253.77.2"
 export const CLIENTS = "10.253.77.3"
 const SUBNET = "10.253.77.0/24"
 
-/** `inside` has no way out of the machine, so no run depends on the internet, and nobody is asked for invented skins. */
-export const network = (kind: "inside" | "outside") => {
-  const name = `geybench-${kind}`
-  return Effect.acquireRelease(
-    docker("network", "create", "--subnet", SUBNET, ...(kind === "inside" ? ["--internal"] : []), name).pipe(Effect.as(name)),
-    () => Effect.ignore(docker("network", "rm", name))
-  )
-}
+/**
+ * With a way to the internet, as Geyser asks Microsoft for the public keys of logins and lets nobody in without them,
+ * even if it doesn't check the logins.
+ */
+export const network = Effect.acquireRelease(
+  docker("network", "create", "--subnet", SUBNET, "geybench").pipe(Effect.as("geybench")),
+  () => Effect.ignore(docker("network", "rm", "geybench"))
+)
+
+/** The skins of the simulated players are invented, so nobody outside is asked for them */
+export const NO_SKINS = ["--add-host", "textures.minecraft.net:127.0.0.1"]
 
 export const container = (name: string, options: ReadonlyArray<string>, image: string, args: ReadonlyArray<string>) =>
   Effect.acquireRelease(
