@@ -11,11 +11,10 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/ZlibCompression.java
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
-use flate2::read::DeflateDecoder;
-use std::io::Read;
+use bytes::{Buf, Bytes, BytesMut};
 
-use super::deflate::deflate;
+use super::deflate::{deflate, inflate};
+use super::encryption::CHECKSUM_SIZE;
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
@@ -65,13 +64,13 @@ impl CompressionAlgorithm {
 }
 
 /// How many bytes a packet takes up in a batch, with its length ahead of it
-pub fn size_in_batch(packet: &Bytes) -> usize {
+pub fn size_in_batch(packet: &[u8]) -> usize {
     let bits = usize::BITS - (packet.len() | 1).leading_zeros();
     bits.div_ceil(7) as usize + packet.len()
 }
 
 /// Packet codec for encoding/decoding Bedrock packet batches
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct PacketCodec {
     /// Compression algorithm to use
     pub compression: CompressionAlgorithm,
@@ -135,52 +134,67 @@ impl PacketCodec {
     /// Each packet in the batch is prefixed with its varint length,
     /// then the batch is optionally compressed.
     pub fn encode_batch(&self, packets: &[Bytes]) -> Result<Bytes, std::io::Error> {
-        let size: usize = packets.iter().map(size_in_batch).sum();
-        let mut batch = BytesMut::new();
+        let mut batch = Vec::new();
+        self.append_batch(packets, &mut batch)?;
+        Ok(batch.into())
+    }
 
-        // The packets go into the compression one by one, so that they aren't there twice
-        if self.prefixed && self.compression == CompressionAlgorithm::Zlib && size >= self.compression_threshold {
-            packets.iter().for_each(|packet| batch.write_unsigned_var_int(packet.len() as u32));
-            let mut lengths = &batch[..];
-            let parts = packets.iter().flat_map(|packet| {
-                let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
-                lengths = others;
-                [length, &packet[..]]
-            });
-            let mut compressed = vec![CompressionAlgorithm::Zlib.header_byte()];
-            deflate(parts, size, self.compression_level, &mut compressed)?;
-            compressed.shrink_to_fit();
-            return Ok(compressed.into());
+    /// Encode packets that have their lengths in front already. The parts can begin and end anywhere.
+    pub fn encode_framed(&self, parts: &[Bytes]) -> Result<Bytes, std::io::Error> {
+        let mut batch = Vec::new();
+        self.append_framed(parts, &mut batch)?;
+        Ok(batch.into())
+    }
+
+    /// Like [`Self::encode_batch`], but behind what is in `output` already
+    pub(super) fn append_batch(&self, packets: &[Bytes], output: &mut Vec<u8>) -> Result<(), std::io::Error> {
+        let size: usize = packets.iter().map(|packet| size_in_batch(packet)).sum();
+        let mut lengths = BytesMut::new();
+        packets.iter().for_each(|packet| lengths.write_unsigned_var_int(packet.len() as u32));
+        let mut lengths = &lengths[..];
+        let parts = packets.iter().flat_map(|packet| {
+            let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
+            lengths = others;
+            [length, &packet[..]]
+        });
+        self.append(parts, size, output)
+    }
+
+    /// Like [`Self::encode_framed`], but behind what is in `output` already
+    pub(super) fn append_framed(&self, parts: &[Bytes], output: &mut Vec<u8>) -> Result<(), std::io::Error> {
+        self.append(parts.iter().map(|part| &part[..]), parts.iter().map(Bytes::len).sum(), output)
+    }
+
+    fn append<'a>(
+        &self,
+        parts: impl Iterator<Item = &'a [u8]>,
+        size: usize,
+        output: &mut Vec<u8>,
+    ) -> Result<(), std::io::Error> {
+        // Before the negotiation there is neither compression nor a header
+        let is_compressed = self.prefixed && size >= self.compression_threshold;
+        let algorithm = if is_compressed { self.compression } else { CompressionAlgorithm::None };
+        if self.prefixed {
+            output.push(algorithm.header_byte());
         }
-
-        // Otherwise, concatenate all packets with length prefixes
-        batch.reserve(size);
-        for packet in packets {
-            batch.write_unsigned_var_int(packet.len() as u32);
-            batch.put_slice(packet);
+        match algorithm {
+            CompressionAlgorithm::None => {
+                // The encryption appends its checksum
+                output.reserve_exact(size + CHECKSUM_SIZE);
+                parts.for_each(|part| output.extend_from_slice(part));
+            }
+            // The parts go into the compression one by one, so that they aren't there twice
+            CompressionAlgorithm::Zlib => deflate(parts, size, self.compression_level, output)?,
+            CompressionAlgorithm::Snappy => {
+                let mut batch = Vec::with_capacity(size);
+                parts.for_each(|part| batch.extend_from_slice(part));
+                let start = output.len();
+                output.resize(start + snap::raw::max_compress_len(size), 0);
+                let compressed = snap::raw::Encoder::new().compress(&batch, &mut output[start..])?;
+                output.truncate(start + compressed);
+            }
         }
-
-        // If not prefixed (initial handshake), return raw batch without header
-        if !self.prefixed {
-            return Ok(batch.freeze());
-        }
-
-        if self.compression == CompressionAlgorithm::Snappy && batch.len() >= self.compression_threshold {
-            let compressed = snap::raw::Encoder::new()
-                .compress_vec(&batch)
-                .map_err(std::io::Error::other)?;
-
-            let mut result = BytesMut::with_capacity(1 + compressed.len());
-            result.put_u8(CompressionAlgorithm::Snappy.header_byte());
-            result.put_slice(&compressed);
-            Ok(result.freeze())
-        } else {
-            // No compression but prefixed mode - include header
-            let mut result = BytesMut::with_capacity(1 + batch.len());
-            result.put_u8(CompressionAlgorithm::None.header_byte());
-            result.put_slice(&batch);
-            Ok(result.freeze())
-        }
+        Ok(())
     }
 
     /// Decode a network frame into individual packets
@@ -208,15 +222,10 @@ impl PacketCodec {
             // Decompress if needed
             match compression {
                 CompressionAlgorithm::None => data,
-                CompressionAlgorithm::Zlib => {
-                    let decoder = DeflateDecoder::new(data.as_ref());
-                    let mut decompressed = Vec::new();
-                    decoder.take(MAX_DECOMPRESSED_BYTES as u64 + 1).read_to_end(&mut decompressed)?;
-                    if decompressed.len() > MAX_DECOMPRESSED_BYTES {
-                        return Err(invalid_data("Inflated data exceeds maximum size"));
-                    }
-                    Bytes::from(decompressed)
-                }
+                CompressionAlgorithm::Zlib => match inflate(&data, MAX_DECOMPRESSED_BYTES)? {
+                    Some(decompressed) => Bytes::from(decompressed),
+                    None => return Err(invalid_data("Inflated data exceeds maximum size")),
+                },
                 CompressionAlgorithm::Snappy => {
                     if snap::raw::decompress_len(&data)? > MAX_DECOMPRESSED_BYTES {
                         return Err(invalid_data("Inflated data exceeds maximum size"));
@@ -292,6 +301,30 @@ mod tests {
                 assert_eq!(codec.decode_batch(encoded).unwrap(), packets);
             }
         }
+    }
+
+    #[test]
+    fn a_deflated_batch_may_end_early() {
+        // Flushed, but without the block that ends a stream
+        let mut codec = PacketCodec::new();
+        let packets = [Bytes::from(vec![7; 300]), Bytes::from_static(&[1, 2, 3])];
+        let whole = codec.encode_batch(&packets).unwrap();
+        codec.enable_compression(CompressionAlgorithm::Zlib, 0, 6);
+        let mut flushed = vec![0];
+        let mut deflater = flate2::Compress::new(flate2::Compression::new(6), false);
+        let raw = PacketCodec::uncompressed().encode_batch(&packets).unwrap();
+        flushed.resize(100, 0);
+        deflater.compress(&raw, &mut flushed[1..], flate2::FlushCompress::Sync).unwrap();
+        flushed.truncate(1 + deflater.total_out() as usize);
+        for batch in [whole, flushed.into()] {
+            assert_eq!(codec.decode_batch(batch).unwrap(), packets);
+        }
+
+        // Reads what is there, but not what is broken
+        let batch = codec.encode_batch(&[Bytes::from((0..=255).collect::<Vec<u8>>())]).unwrap();
+        let error = codec.decode_batch(batch.slice(..100)).unwrap_err().to_string();
+        assert!(error.contains("Invalid packet length"), "{error}");
+        assert!(codec.decode_batch(Bytes::from_static(&[0, 0xff, 0xff])).is_err());
     }
 
     #[test]

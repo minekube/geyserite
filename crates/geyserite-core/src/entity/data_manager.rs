@@ -277,6 +277,13 @@ impl GeyserEntityDataManager {
         values.set_all_dirty(false);
     }
 
+    /// Forgets which values are pending, for when all of them are sent.
+    pub fn mark_sent(&self) {
+        let mut data = self.data.write();
+        data.values.set_all_dirty(false);
+        data.overrides.iter_mut().for_each(|overrides| overrides.set_all_dirty(false));
+    }
+
     pub fn has_entries(&self) -> bool {
         let data = self.data.read();
         data.values.is_dirty() || data.overrides.as_ref().is_some_and(|overrides| overrides.is_dirty())
@@ -539,6 +546,9 @@ mod tests {
         let mut all = EntityDataMap::new();
         manager.apply_all(&mut all);
         assert_eq!((all.entries.len(), all.get(3)), (11, Some(&Byte(7))));
+        manager.put(3, Byte(2));
+        manager.mark_sent();
+        assert!(!manager.has_entries());
 
         manager.reset_values();
         assert_eq!(changes(), [(3, Byte(7))]);

@@ -31,7 +31,7 @@ pub use advancements::AdvancementsCache;
 pub use block_break::{BlockBreakHandler, DestructionProgress, Direction as BlockBreakDirection};
 pub use book_edit::BookEditCache;
 pub use boss_bar::{BossBar, BossBarCache};
-pub use chunk_cache::{ChunkCache, AIR_BLOCK_STATE};
+pub use chunk_cache::{ChunkCache, OldBlock, AIR_BLOCK_STATE};
 pub use component_cache::ComponentCache;
 pub use custom_biome_cache::CustomBiomeCache;
 pub use effect_cache::EntityEffectCache;

@@ -225,7 +225,8 @@ impl Session {
         result
     }
 
-    /// Checks the limits and sends what is due. To be called every 10 ms.
+    /// Checks the limits and sends what is due. To be called every 10 ms, but only has something to do within 10 ms
+    /// of a message or datagram, and from [`Self::due`] on.
     pub fn tick(&mut self, now: i64) {
         if self.closed.is_some() {
             return;
@@ -254,6 +255,16 @@ impl Session {
             self.send_own(now, ping, Reliability::Unreliable);
         }
         self.flush(now);
+    }
+
+    /// When to tick next, right after a tick, if nothing is sent or received until then.
+    pub fn due(&self) -> i64 {
+        // What is still queued waits for acknowledgements, and the limits only change with what comes and goes
+        let ping = self.last_ping_sent.map_or(0, |sent| sent + PING_INTERVAL + 1);
+        let timeout = self.last_received + SESSION_TIMEOUT.as_millis() as i64;
+        let resends = self.sent.values().map(|datagram| datagram.next_send);
+        let splits = self.splits.values().map(SplitPacket::expires);
+        resends.chain(splits).fold(ping.min(timeout), i64::min)
     }
 
     /// Tells the peer and ends the session.

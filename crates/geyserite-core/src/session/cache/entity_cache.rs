@@ -6,12 +6,15 @@
 //! Each session has its own EntityCache to handle entities that may only
 //! be visible to that player (e.g., vanished players).
 
-use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
+use std::hash::{BuildHasher, RandomState};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::ResolvableProfile;
+// The entities are looked up for every packet about one, and the hash of the standard library takes longer for that
+use hashbrown::hash_map::Entry;
+use hashbrown::{HashMap, HashTable};
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
@@ -55,11 +58,53 @@ impl KnownPlayer {
         }
     }
 
+    fn uuid(&self) -> Uuid {
+        self.listing().uuid()
+    }
+
     fn entity(&self) -> Option<&Arc<PlayerEntity>> {
         match self {
             Self::Listed(_) => None,
             Self::Spawnable(entity) => Some(entity),
         }
+    }
+}
+
+/// The players of the player list by their UUID, which they have themselves. A map would have it once more,
+/// and on a server everybody has everybody in here.
+#[derive(Default)]
+struct KnownPlayers {
+    players: HashTable<KnownPlayer>,
+    hasher: RandomState,
+}
+
+impl KnownPlayers {
+    fn get(&self, uuid: &Uuid) -> Option<&KnownPlayer> {
+        self.players.find(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid)
+    }
+
+    fn get_mut(&mut self, uuid: &Uuid) -> Option<&mut KnownPlayer> {
+        self.players.find_mut(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid)
+    }
+
+    /// Returns whether the player is new. One that already exists is kept.
+    fn insert(&mut self, player: KnownPlayer) -> bool {
+        let uuid = player.uuid();
+        if self.get(&uuid).is_some() {
+            return false;
+        }
+        let hasher = &self.hasher;
+        self.players.insert_unique(hasher.hash_one(uuid), player, |player| hasher.hash_one(player.uuid()));
+        true
+    }
+
+    fn remove(&mut self, uuid: &Uuid) -> Option<KnownPlayer> {
+        let entry = self.players.find_entry(self.hasher.hash_one(uuid), |player| player.uuid() == *uuid);
+        Some(entry.ok()?.remove().0)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &KnownPlayer> {
+        self.players.iter()
     }
 }
 
@@ -71,7 +116,7 @@ pub struct EntityCache {
     entities: RwLock<Entities>,
 
     /// Everybody in the player list, by UUID
-    players: RwLock<HashMap<Uuid, KnownPlayer>>,
+    players: RwLock<KnownPlayers>,
 
     /// What extensions changed since the last tick, which is sent with the next one
     dirty_entities: Mutex<HashMap<u64, Arc<dyn Entity>>>,
@@ -230,23 +275,13 @@ impl EntityCache {
     ///
     /// Ported from: `EntityCache.addPlayerEntity(PlayerEntity)`
     pub fn add_player(&self, player: Arc<PlayerListing>) -> bool {
-        self.add_known_player(player.uuid(), KnownPlayer::Listed(player))
-    }
-
-    fn add_known_player(&self, uuid: Uuid, player: KnownPlayer) -> bool {
-        match self.players.write().entry(uuid) {
-            Entry::Occupied(_) => false,
-            Entry::Vacant(entry) => {
-                entry.insert(player);
-                true
-            }
-        }
+        self.players.write().insert(KnownPlayer::Listed(player))
     }
 
     /// Adds a player who has an entity already
     #[cfg(test)]
     pub(crate) fn add_player_entity(&self, player: Arc<PlayerEntity>) -> bool {
-        self.add_known_player(player.uuid(), KnownPlayer::Spawnable(player))
+        self.players.write().insert(KnownPlayer::Spawnable(player))
     }
 
     /// A player of the player list
@@ -284,12 +319,12 @@ impl EntityCache {
 
     /// Everybody in the player list
     pub fn all_players(&self) -> Vec<Arc<PlayerListing>> {
-        self.players.read().values().map(|player| player.listing().clone()).collect()
+        self.players.read().iter().map(|player| player.listing().clone()).collect()
     }
 
     /// Everybody in the player list who has an entity
     pub fn all_player_entities(&self) -> Vec<Arc<PlayerEntity>> {
-        self.players.read().values().filter_map(KnownPlayer::entity).cloned().collect()
+        self.players.read().iter().filter_map(KnownPlayer::entity).cloned().collect()
     }
 
     /// The ids of everybody in the player list with this name
@@ -297,7 +332,7 @@ impl EntityCache {
     /// Ported from: `EntityCache.getPlayersByName(String)`
     pub fn player_ids_by_name(&self, name: &str) -> Vec<u64> {
         let players = self.players.read();
-        let players = players.values().map(KnownPlayer::listing);
+        let players = players.iter().map(KnownPlayer::listing);
         players.filter(|player| player.username() == Some(name)).map(|player| player.geyser_id()).collect()
     }
 
@@ -315,7 +350,7 @@ impl EntityCache {
     pub fn clear(&self) {
         let entities = std::mem::take(&mut *self.entities.write());
         entities.by_geyser_id.values().for_each(|entity| entity.base().set_ticked(false));
-        self.players.write().clear();
+        *self.players.write() = KnownPlayers::default();
         self.dirty_entities.lock().clear();
         self.custom_heads.write().clear();
         self.delayed_leash_holders.lock().clear();
@@ -345,7 +380,7 @@ impl EntityCache {
     ///
     /// Ported from: `EntityCache.removeAllPlayerEntities()`
     pub fn clear_players(&self) {
-        *self.players.write() = HashMap::new();
+        *self.players.write() = KnownPlayers::default();
     }
 
     /// Sends the metadata of the entity with the next tick.
@@ -540,6 +575,30 @@ mod tests {
         assert_eq!((cache.tickable_count(), cache.get_java_id(old_id), cache.get_java_id(new_id)), (1, None, Some(7)));
         cache.remove_entity_by_geyser_id(new_id).unwrap();
         assert!(cache.is_empty() && cache.get_geyser_id(7).is_none() && !entity.base().is_ticked());
+    }
+
+    #[test]
+    fn listed_players_are_found_until_they_leave() {
+        let cache = EntityCache::new();
+        let uuid = |index: u64| Uuid::from_u128(u128::from(index) << 64 | 7);
+        let player = |index| Arc::new(PlayerListing::new(index + 10, uuid(index), Some(format!("Player{}", index % 50)), None));
+        assert!((0..500).all(|index| cache.add_player(player(index))));
+        let first = cache.get_player(&uuid(3)).unwrap();
+        assert!(!cache.add_player(player(3)));
+        assert!(Arc::ptr_eq(&first, &cache.get_player(&uuid(3)).unwrap()), "the first one stays");
+        assert_eq!((cache.all_players().len(), cache.player_ids_by_name("Player3").len()), (500, 10));
+
+        let (entity, is_new) = cache.spawnable_player(&uuid(3)).unwrap();
+        assert!(is_new && Arc::ptr_eq(entity.listing(), &first));
+        assert!(!cache.spawnable_player(&uuid(3)).unwrap().1);
+        assert_eq!(cache.all_player_entities().len(), 1);
+        for index in (0..500).filter(|index| index % 2 == 1) {
+            assert_eq!(cache.remove_player(&uuid(index)).unwrap().uuid(), uuid(index));
+            assert!(cache.remove_player(&uuid(index)).is_none());
+        }
+        assert!((0..500).all(|index| cache.get_player(&uuid(index)).is_some() == (index % 2 == 0)));
+        cache.clear_players();
+        assert!(cache.all_players().is_empty());
     }
 
     #[test]

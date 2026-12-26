@@ -195,6 +195,10 @@ impl Table {
         Some(loaded.bytes)
     }
 
+    pub fn is_loaded(&self, number: u32) -> bool {
+        self.entry(number).loaded != NOWHERE
+    }
+
     /// The file doesn't have them anymore, or something else instead. Nothing else gets this place.
     pub fn lose(&mut self, number: u32) {
         self.entries[number as usize].position = NOWHERE;
@@ -231,6 +235,20 @@ impl Table {
         chosen
     }
 
+    /// Like [`Self::choose`], but only these and even if they were just read
+    #[cfg(test)]
+    pub fn choose_one(&mut self, number: u32) -> Vec<(u32, Arc<[u8]>)> {
+        let entry = &mut self.entries[number as usize];
+        if entry.position != NOWHERE {
+            self.unload(number);
+            return Vec::new();
+        }
+        entry.owners += 1;
+        let loaded = &mut self.loaded[entry.loaded as usize];
+        loaded.is_being_written = true;
+        vec![(number, loaded.bytes.clone())]
+    }
+
     /// `None` if there was no space for them
     pub fn set_written(&mut self, number: u32, place: Option<Place>) {
         let entry = &mut self.entries[number as usize];
@@ -251,6 +269,11 @@ impl Table {
     pub fn take_place(&mut self, length: usize) -> Option<Place> {
         let length = u32::try_from(length).ok()?;
         Some(Place { position: self.space.take(length)?, length })
+    }
+
+    /// If nothing is there after all
+    pub fn give_place_back(&mut self, place: Place) {
+        self.space.give_back(place.position, place.length);
     }
 
     pub fn set_wake_at(&mut self, bytes: usize) {

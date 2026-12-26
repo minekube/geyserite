@@ -575,17 +575,6 @@ pub struct GeyserSession {
     /// Makes something panic while the session ends
     #[cfg(test)]
     pub(crate) panics_at_the_end: AtomicBool,
-    /// The last field, so that the items of the player are gone when this is dropped
-    _forget_items: ForgetItems,
-}
-
-/// Forgets the components of items that no other player has when a session ends.
-struct ForgetItems;
-
-impl Drop for ForgetItems {
-    fn drop(&mut self) {
-        geyserite_protocol_java::data::forget_unused_components();
-    }
 }
 
 /// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
@@ -766,7 +755,6 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
-            _forget_items: ForgetItems,
             #[cfg(test)]
             panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]
@@ -3593,7 +3581,29 @@ impl GeyserSession {
     /// Packets are queued to a channel and sent asynchronously by a dedicated
     /// background task, ensuring reliable delivery and proper ordering.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
-        self.send_packet_with(packet, UpstreamSession::send)
+        // Most packets come here, and nobody else wants to see them
+        if self.looks_at_packets() {
+            return self.send_packet_with(packet, UpstreamSession::send);
+        }
+        let packet_id = P::packet_id();
+        let upstream = self.upstream.read();
+        let version = upstream.codec_version();
+        let sent = with_written_packet(packet_id, |buf| packet.serialize(buf, version), |data| {
+            if data.len() <= LARGEST_BORROWED { upstream.send_borrowed(data) } else { upstream.send(bytes::Bytes::copy_from_slice(data)) }
+        });
+        if sent == Some(false) {
+            tracing::debug!("Not sending packet {packet_id}: the connection is closed");
+        }
+        sent == Some(true)
+    }
+
+    /// Whether what is sent to the client goes to somebody else as well
+    fn looks_at_packets(&self) -> bool {
+        #[cfg(feature = "packet-capture")]
+        if self.packet_recorder().is_some() {
+            return true;
+        }
+        cfg!(test) || self.network().has_packet_handlers()
     }
 
     fn send_packet_with<P: bedrock_protocol_rs::packet::VersionedPacket>(
@@ -4011,25 +4021,9 @@ impl GeyserSession {
         &self,
         packet: &P,
     ) {
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-
-        // Get protocol version from upstream
-        let protocol_version = self.upstream.read().codec_version();
-
-        // Serialize: VarInt packet ID + packet data (same as send_packet)
-        let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(P::packet_id());
-        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
-            tracing::error!(
-                "Failed to serialize queued packet {}: {}",
-                P::packet_id(),
-                e
-            );
-            return;
-        }
-
-        let data = buf.freeze();
+        let version = self.upstream.read().codec_version();
+        let data = with_written_packet(P::packet_id(), |buf| packet.serialize(buf, version), bytes::Bytes::copy_from_slice);
+        let Some(data) = data else { return };
         #[cfg(test)]
         self.sent_packets.lock().push(data.clone());
         self.queued_immediately_packets.write().push(data);
@@ -4663,23 +4657,64 @@ fn session_state_label(spawned: bool, logged_in: bool, logging_in: bool) -> &'st
     }
 }
 
-/// Writes a packet with its id. Nothing if that fails, which is logged.
+/// Writes a packet with its id. Nothing if that fails, which is logged. It only has the memory it needs, so `size`
+/// only matters if the packet is large.
 fn write_packet(
     packet_id: u32,
     size: usize,
     body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
 ) -> Option<bytes::Bytes> {
+    if size <= LARGEST_KEPT {
+        return with_written_packet(packet_id, body, bytes::Bytes::copy_from_slice);
+    }
+    let mut buf = bytes::BytesMut::with_capacity(size);
+    write_with_id(packet_id, &mut buf, body).then(|| buf.freeze())
+}
+
+fn write_with_id(
+    packet_id: u32,
+    buf: &mut bytes::BytesMut,
+    body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
+) -> bool {
     use bedrock_protocol_rs::types::VarIntWrite;
 
-    let mut buf = bytes::BytesMut::with_capacity(size);
     buf.write_unsigned_var_int(packet_id);
-    if let Err(e) = body(&mut buf) {
-        tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
-        return None;
+    if let Err(error) = body(buf) {
+        tracing::error!("Failed to serialize packet {packet_id}: {error}");
+        return false;
     }
-    let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-    tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
-    Some(buf.freeze())
+    tracing::debug!(
+        "[P→C] ID={packet_id} (0x{packet_id:02X}) Name={} Size={}",
+        bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown"),
+        buf.len()
+    );
+    true
+}
+
+/// A packet with more bytes gets memory of its own at once
+const LARGEST_BORROWED: usize = 1024;
+
+/// What a thread keeps for the next packet it writes
+const LARGEST_KEPT: usize = 16 * 1024;
+
+thread_local! {
+    static WRITTEN_PACKET: std::cell::RefCell<bytes::BytesMut> = std::cell::RefCell::default();
+}
+
+/// Writes a packet with its id into memory that only grows once, for somebody who doesn't need it for long
+fn with_written_packet<T>(
+    packet_id: u32,
+    body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
+    then: impl FnOnce(&[u8]) -> T,
+) -> Option<T> {
+    // Taken out, so that it doesn't matter if another packet is written meanwhile
+    let mut buf = WRITTEN_PACKET.take();
+    buf.clear();
+    let result = write_with_id(packet_id, &mut buf, body).then(|| then(&buf));
+    if buf.capacity() <= LARGEST_KEPT {
+        WRITTEN_PACKET.set(buf);
+    }
+    result
 }
 
 #[cfg(feature = "packet-capture")]
@@ -5020,5 +5055,51 @@ mod ping_tests {
         assert!((60..1000).contains(&session.ping()), "{}", session.ping());
         session.upstream().write().close();
         assert_eq!(session.ping(), 0, "gone");
+    }
+}
+
+#[cfg(test)]
+mod write_packet_tests {
+    use bedrock_protocol_rs::types::ProtocolError;
+    use bytes::BufMut;
+
+    use super::write_packet;
+    use crate::test_allocator::allocations;
+
+    #[test]
+    fn packets_share_a_buffer_but_nothing_that_is_in_it() {
+        let write = |byte: u8, count: usize| {
+            write_packet(5, 0, |buf| {
+                buf.put_bytes(byte, count);
+                Ok(())
+            })
+            .unwrap()
+        };
+        let expected = |byte: u8, count: usize| [&[5], &vec![byte; count][..]].concat();
+        let first = write(1, 100);
+        let failed = write_packet(5, 0, |buf| {
+            buf.put_bytes(9, 50);
+            Err(ProtocolError::SerializeError("half of a packet".to_string()))
+        });
+        assert!(failed.is_none());
+        let second = write(2, 10);
+        let large = write(3, 100_000);
+        let third = write(4, 20);
+        assert_eq!(first, expected(1, 100));
+        assert_eq!(second, expected(2, 10));
+        assert_eq!(large, expected(3, 100_000));
+        assert_eq!(third, expected(4, 20));
+
+        // A packet can be written while another one is
+        let outer = write_packet(5, 0, |buf| {
+            buf.put_u8(7);
+            assert_eq!(write(8, 3), expected(8, 3));
+            Ok(())
+        });
+        assert_eq!(outer.unwrap(), expected(7, 1));
+
+        // Only what the packet itself needs, without room for more
+        write(1, 1000);
+        assert_eq!(allocations(|| drop(write(1, 1000))), 1);
     }
 }
