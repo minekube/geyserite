@@ -86,7 +86,7 @@ async fn main() -> Result<ExitCode> {
     let keeps = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
     let result = async {
-        let network = Network::start(&directory, keeps).await?;
+        let network = Network::start(&directory, front, keeps).await?;
         let mut stage = Stage::new(network, front, &binary, &directory.join("proxy")).await?;
         println!("The network with {front:?} runs after {:.1} s", started.elapsed().as_secs_f32());
         let mut failed = Vec::new();

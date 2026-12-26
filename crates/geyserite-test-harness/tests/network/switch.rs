@@ -384,12 +384,13 @@ pub async fn between_dimensions(stage: &Stage) -> Result<()> {
         steve.run(&format!("/server {}", server.name())).await?;
         stage.says(server, "list", &name).await?;
         stage.command(server, &format!("execute in minecraft:overworld run tp {name} 8.5 {GROUND} 8.5")).await?;
+        // A command during the switch would be lost
+        stage.arrives(&steve, server).await?;
         for (dimension, _) in DIMENSIONS {
             stage.command(server, &format!("execute in {dimension} run forceload remove 64 0 79 15")).await?;
             stage.command(server, "fill 64 99 0 79 99 15 minecraft:air").await?;
         }
     }
-    stage.arrives(&steve, Server::One).await?;
     steve.leave().await;
     Ok(())
 }
