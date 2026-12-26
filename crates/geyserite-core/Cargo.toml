@@ -81,6 +81,7 @@ reqwest = { version = "0.12", default-features = false, features = ["charset", "
 chrono = "0.4.42"
 iana-time-zone = "0.1"
 url = "2"
+idna = "1.1"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
 # What the system knows about the process

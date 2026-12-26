@@ -36,7 +36,7 @@ use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
-use crate::util::web_utils::resolve_address;
+use crate::util::web_utils::resolve_server;
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -120,7 +120,7 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_address(&server.address, server.port)
+    let address = resolve_server(server)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
