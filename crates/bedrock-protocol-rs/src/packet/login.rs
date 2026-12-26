@@ -333,7 +333,7 @@ fn read_auth_jwt_v291(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
         .iter()
         .map(|v| {
             v.as_str()
-                .map(|s| s.to_string())
+                .map(ToString::to_string)
                 .ok_or_else(|| {
                     ProtocolError::DeserializeError("Expected String in login chain".to_string())
                 })
@@ -409,7 +409,7 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
     }
     let auth_type_ordinal = json
         .get("AuthenticationType")
-        .and_then(|v| v.as_i64())
+        .and_then(serde_json::Value::as_i64)
         .ok_or_else(|| {
             ProtocolError::DeserializeError("Missing AuthenticationType in JWT".to_string())
         })? as i32;

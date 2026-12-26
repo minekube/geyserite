@@ -51,11 +51,10 @@ pub fn from_components(components: &DataComponents) -> Box<dyn TooltipOptions> {
             return Box::new(AllHidden);
         } else if display.hidden_components.is_empty() {
             return Box::new(AllShown);
-        } else {
-            return Box::new(CustomTooltip {
-                hidden: display.hidden_components.iter().copied().collect(),
-            });
         }
+        return Box::new(CustomTooltip {
+            hidden: display.hidden_components.iter().copied().collect(),
+        });
     }
     Box::new(AllShown)
 }

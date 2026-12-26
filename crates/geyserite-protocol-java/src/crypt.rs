@@ -306,7 +306,7 @@ mod tests {
             let expected: [u8; 32] = hex(sent);
             let mut java = PacketCodec::new();
             java.apply(&ConnectionSettings {
-                encryption: settings.encryption.map(|keys| keys.of_the_server()),
+                encryption: settings.encryption.map(Encryption::of_the_server),
                 compression: None,
             });
             let mut bytes = expected;

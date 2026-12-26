@@ -18,7 +18,7 @@ impl BlockEntityTranslator for BannerBlockEntityTranslator {
         java: Option<&Compound>,
         state: BlockState,
     ) {
-        if let Some(color) = state.block().and_then(|block| block.dye_color()) {
+        if let Some(color) = state.block().and_then(crate::level::block::java_block::JavaBlock::dye_color) {
             bedrock.insert("Base".into(), Value::Int(15 - color));
         }
         let Some(java) = java else { return };

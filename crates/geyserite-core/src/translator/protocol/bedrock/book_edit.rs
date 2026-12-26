@@ -139,7 +139,7 @@ mod tests {
     }
 
     fn encoded(pages: &[&str], title: Option<&str>) -> (i32, bytes::Bytes) {
-        let pages = pages.iter().map(|page| page.to_string()).collect();
+        let pages = pages.iter().map(ToString::to_string).collect();
         let packet = ServerboundEditBookPacket::new(2, pages, title.map(str::to_string));
         let mut buf = bytes::BytesMut::new();
         packet.encode(&mut buf);

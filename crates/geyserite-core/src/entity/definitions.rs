@@ -232,6 +232,6 @@ pub fn int_property(name: &str, min: i32, max: i32, default: i32) -> EntityPrope
 
 /// The first value is the default
 pub fn enum_property(name: &str, values: &[&str]) -> EntityPropertyDescriptor {
-    let values: Vec<_> = values.iter().map(|value| value.to_string()).collect();
+    let values: Vec<_> = values.iter().map(ToString::to_string).collect();
     EntityPropertyDescriptor::Enum { identifier: vanilla_identifier(name), default: values[0].clone(), values }
 }

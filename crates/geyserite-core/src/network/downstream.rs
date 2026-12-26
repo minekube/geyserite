@@ -607,7 +607,7 @@ impl DownstreamSession {
 
     fn encode<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<RawPacket, JavaProtocolError> {
         let state = self.state_sync();
-        let id = MINECRAFT_CODEC.get_registry(state).and_then(|registry| registry.get_serverbound_id::<P>()).ok_or_else(
+        let id = MINECRAFT_CODEC.get_registry(state).and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<P>).ok_or_else(
             || JavaProtocolError::Protocol(format!("{} doesn't exist in {state:?}", std::any::type_name::<P>())),
         )?;
         let mut data = BytesMut::new();

@@ -92,7 +92,7 @@ struct FieldInput {
 }
 
 fn attribute<T: syn::parse::Parse>(attrs: &[Attribute], name: &str) -> syn::Result<Option<T>> {
-    attrs.iter().find(|attr| attr.path().is_ident(name)).map(|attr| attr.parse_args::<T>()).transpose()
+    attrs.iter().find(|attr| attr.path().is_ident(name)).map(Attribute::parse_args::<T>).transpose()
 }
 
 impl FieldInput {

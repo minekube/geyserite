@@ -122,7 +122,7 @@ impl ServerboundChatPacket {
         write_string(buf, &self.message);
         buf.put_i64(self.timestamp);
         buf.put_i64(self.salt);
-        write_nullable(buf, self.signature.as_deref(), |buf, signature| buf.put_slice(signature));
+        write_nullable(buf, self.signature.as_deref(), BufMut::put_slice);
         write_varint(buf, self.message_count);
         buf.put_slice(&self.acknowledged);
         buf.put_u8(self.checksum);

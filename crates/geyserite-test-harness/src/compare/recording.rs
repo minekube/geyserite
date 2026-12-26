@@ -374,7 +374,7 @@ fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
 }
 
 fn sorted_recipes(mut recipes: Vec<Tree>) -> Vec<Tree> {
-    for recipe in recipes.iter_mut() {
+    for recipe in &mut recipes {
         let is = |field: &str, value: &str| recipe.get(field).and_then(Tree::as_leaf).is_some_and(|it| it == value);
         let (is_multi, is_stonecutter) = (is("recipe_type", "Multi"), is("tag", "\"stonecutter\"") || is("tag", "stonecutter"));
         // The others have a random one
@@ -413,7 +413,7 @@ fn sorted_variants(mut variants: Vec<Tree>) -> Vec<Tree> {
 }
 
 fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
-    for command in commands.iter_mut() {
+    for command in &mut commands {
         // Any of the aliases can be the name
         let names = match command.get("aliases").and_then(|it| it.get("values")) {
             Some(Tree::Map(_, names)) => names.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>().join(" "),

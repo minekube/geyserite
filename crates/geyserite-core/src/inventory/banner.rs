@@ -624,11 +624,11 @@ mod tests {
     fn test_all_patterns_have_unique_identifiers() {
         let java_ids: std::collections::HashSet<_> = ALL_PATTERNS
             .iter()
-            .map(|p| p.java_identifier())
+            .map(BannerPattern::java_identifier)
             .collect();
         let bedrock_ids: std::collections::HashSet<_> = ALL_PATTERNS
             .iter()
-            .map(|p| p.bedrock_identifier())
+            .map(BannerPattern::bedrock_identifier)
             .collect();
 
         assert_eq!(java_ids.len(), ALL_PATTERNS.len());

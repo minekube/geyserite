@@ -1063,7 +1063,7 @@ fn read_biomes_v844(buf: &mut Bytes, version: i32) -> Result<BiomeDefinitions, P
             definition: read_definition_v844(buf, version)?,
         })
     })?;
-    let strings = read_array(buf, |buf| buf.read_string())?;
+    let strings = read_array(buf, VarIntRead::read_string)?;
     let mut biomes = BiomeDefinitions {
         definitions,
         strings,

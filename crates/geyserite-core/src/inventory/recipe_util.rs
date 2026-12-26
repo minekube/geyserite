@@ -406,7 +406,7 @@ pub fn combinations(
         }
     }
 
-    let total_simple_recipes = inputs.iter().map(|list| list.len()).max().unwrap_or(1).min(max_combinations);
+    let total_simple_recipes = inputs.iter().map(Vec::len).max().unwrap_or(1).min(max_combinations);
 
     for list in &mut inputs {
         list.sort_by(descriptor_cmp);
@@ -442,10 +442,9 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
             }
             _ => None,
         };
-        match id {
-            Some(id) => items.push(id),
-            // We couldn't guarantee a "normal" item from this stack.
-            None => return None,
+        {
+            let id = id?;
+            items.push(id);
         }
     }
     items.sort_unstable();

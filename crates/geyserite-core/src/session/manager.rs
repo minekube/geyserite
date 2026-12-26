@@ -97,7 +97,7 @@ impl SessionManager {
     where
         F: FnMut(&Arc<GeyserSession>),
     {
-        for entry in self.sessions.iter() {
+        for entry in &self.sessions {
             f(entry.value());
         }
     }

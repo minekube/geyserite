@@ -71,7 +71,7 @@ impl Translations {
     fn in_file(folder: &Path, add_all: impl Fn(&mut Writer) -> io::Result<()>) -> io::Result<Self> {
         let mut output = BufWriter::new(file_without_name(folder)?);
         let mut translations = Self::write(&mut output, add_all)?;
-        let file = output.into_inner().map_err(|error| error.into_error())?;
+        let file = output.into_inner().map_err(io::IntoInnerError::into_error)?;
         translations.content = Content::File { file, has_failed: AtomicBool::new(false) };
         Ok(translations)
     }

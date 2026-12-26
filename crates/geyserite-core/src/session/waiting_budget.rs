@@ -66,7 +66,7 @@ fn level(mut waiting: Vec<usize>, budget: usize) -> usize {
 impl GeyserSession {
     /// Everything that waits for this player, their client or their server
     fn all_waiting_bytes(&self) -> usize {
-        let to_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
+        let to_server = self.downstream().read().as_ref().map_or(0, super::super::network::downstream::DownstreamSession::queued_bytes);
         self.event_loop().waiting_bytes() + self.upstream().read().unsent_bytes_in_memory() + to_server
     }
 

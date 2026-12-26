@@ -79,7 +79,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
     // Something else may have changed the block in the meantime
     let item = BlockState::from_java_id(java_block_state)
         .block()
-        .and_then(|block| block.item_identifier())
+        .and_then(crate::level::block::java_block::JavaBlock::item_identifier)
         .and_then(|item| Some(session.item_mappings().get_by_identifier(&item)?.java_id));
     if item.is_none() || item != session.last_block_placed_item_id() {
         session.set_last_block_place_position(None);

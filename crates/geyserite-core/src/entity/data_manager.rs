@@ -758,7 +758,7 @@ mod tests {
 
         // What looks almost the same isn't
         for (id, value) in [(56, Vector3f(0.0, 1.5, 0.0)), (201, Float(f32::from_bits(7))), (4, Text("A zombie".into()))] {
-            let changed = [(); 2].map(|_| {
+            let changed = [(); 2].map(|()| {
                 let zombie = zombie(-2);
                 zombie.put(id, value.clone());
                 zombie.mark_sent();
@@ -781,7 +781,7 @@ mod tests {
             manager.apply(&mut map);
             map.entries.into_iter().collect::<Vec<_>>()
         };
-        let players = [(); 5].map(|_| zombie(-3));
+        let players = [(); 5].map(|()| zombie(-3));
         // The first ones share the new values already when the server tells the others
         for value in [1, 2, 1] {
             for player in &players {
@@ -823,7 +823,7 @@ mod tests {
             manager.drain_dirty_properties().0.iter().map(|property| property.value).collect::<Vec<_>>()
         };
 
-        let [cow, pig] = [(); 2].map(|_| GeyserEntityDataManager::new());
+        let [cow, pig] = [(); 2].map(|()| GeyserEntityDataManager::new());
         cow.register_properties(definitions.clone());
         pig.register_properties(definitions.clone());
         assert_eq!((sent(&cow), sent(&pig)), (vec![1], vec![1]));

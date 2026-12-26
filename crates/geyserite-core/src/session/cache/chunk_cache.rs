@@ -613,7 +613,7 @@ mod tests {
         cache.forget_unread_sections();
         assert_eq!(cache.get_block_at(0, 0, 0), 3);
         cache.forget_unread_sections();
-        assert_eq!(unpacked.iter().map(|it| it.strong_count()).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(unpacked.iter().map(std::sync::Weak::strong_count).collect::<Vec<_>>(), [0, 1]);
         cache.forget_unread_sections();
         assert_eq!(unpacked[1].strong_count(), 0);
         assert_eq!(cache.recent.lock().sections.capacity(), 0);

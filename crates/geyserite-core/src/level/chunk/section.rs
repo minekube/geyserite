@@ -89,13 +89,13 @@ impl GeyserChunkSection {
 
     /// Check if this section is empty (all air)
     pub fn is_empty(&self) -> bool {
-        self.storage.iter().all(|s| s.is_empty())
+        self.storage.iter().all(BlockStorage::is_empty)
     }
 
     /// Copy this section with a new sub-chunk index
     pub fn copy(&self, sub_chunk_index: u8) -> Self {
         Self {
-            storage: self.storage.iter().map(|s| s.copy()).collect(),
+            storage: self.storage.iter().map(BlockStorage::copy).collect(),
             sub_chunk_index,
         }
     }

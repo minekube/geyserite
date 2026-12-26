@@ -479,7 +479,7 @@ impl GeyserSession {
     fn send_plugin_message_of_extension(&self, channel: &str, data: Vec<u8>) -> Result<(), NetworkApiError> {
         let state = self.java_state().unwrap_or(ProtocolState::Handshake);
         let packets = MINECRAFT_CODEC.get_registry(state);
-        let Some(id) = packets.and_then(|packets| packets.get_serverbound_id::<ServerboundCustomPayloadPacket>()) else {
+        let Some(id) = packets.and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<ServerboundCustomPayloadPacket>) else {
             return Err(NetworkApiError::dispatch(
                 channel.split(':').next(),
                 format!("Channel '{channel}' can't be used in the {} protocol state", api_state(state)),

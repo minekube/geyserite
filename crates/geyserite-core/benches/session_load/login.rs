@@ -33,7 +33,7 @@ const GROUP: usize = 10;
 const FIRST_PLAYER: i32 = 500;
 
 fn raw<P: MinecraftPacket>(state: ProtocolState, packet: P) -> RawPacket {
-    let id = MINECRAFT_CODEC.get_registry(state).and_then(|registry| registry.get_clientbound_id::<P>());
+    let id = MINECRAFT_CODEC.get_registry(state).and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>);
     let mut data = BytesMut::new();
     packet.serialize(&mut data);
     RawPacket::new(id.expect("a packet of the server"), data.freeze())

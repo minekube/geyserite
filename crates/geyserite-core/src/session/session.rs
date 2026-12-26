@@ -847,7 +847,7 @@ impl GeyserSession {
         self.self_ref
             .read()
             .as_ref()
-            .and_then(|weak| weak.upgrade())
+            .and_then(Weak::upgrade)
     }
 
     pub(crate) fn weak(&self) -> Weak<GeyserSession> {
@@ -2808,10 +2808,10 @@ impl GeyserSession {
     fn tick_game(&self) {
         self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
-        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+        if self.ticks().is_multiple_of(TICKS_UNTIL_CLEANUP) {
             self.chunk_cache().read().forget_unread_sections();
         }
-        if self.ticks() % TICKS_UNTIL_ITEMS_ARE_STORED == 0 {
+        if self.ticks().is_multiple_of(TICKS_UNTIL_ITEMS_ARE_STORED) {
             self.store_old_items();
         }
         crate::translator::level::block::entity::piston::tick_pistons(self);

@@ -40,7 +40,7 @@ impl BiomeIdentifiers {
                 Ok(json) => {
                     if let Some(obj) = json.as_object() {
                         for (biome_id, data) in obj {
-                            if let Some(bedrock_id) = data.get("bedrock_id").and_then(|v| v.as_i64()) {
+                            if let Some(bedrock_id) = data.get("bedrock_id").and_then(serde_json::Value::as_i64) {
                                 map.insert(biome_id.clone(), bedrock_id as i32);
                             }
                         }

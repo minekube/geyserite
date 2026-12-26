@@ -1423,7 +1423,7 @@ pub fn refresh_nametag_after_passengers_change(
     let owned_ctx = OwnedNametagContext::for_session(session);
     let scoreboard = session.scoreboard();
     let team = entity.team_identifier().and_then(|identifier| scoreboard.team_for(&identifier));
-    entity.update_nametag(team.map(|team| team.as_ref()), &owned_ctx.as_context(&scoreboard));
+    entity.update_nametag(team.map(AsRef::as_ref), &owned_ctx.as_context(&scoreboard));
 }
 
 /// Sends the properties that changed since the last packet, if the client knows the entity.
@@ -1548,7 +1548,7 @@ mod nametag_tests {
         let session = GeyserSession::for_test().await;
         let mut scoreboard = Scoreboard::default();
         for (name, (prefix, visibility, members)) in teams.iter().enumerate() {
-            let members: Vec<_> = members.iter().map(|member| member.to_string()).collect();
+            let members: Vec<_> = members.iter().map(ToString::to_string).collect();
             let prefix = format!("\"{prefix}\"");
             let name = name.to_string();
             scoreboard.register_new_team(&session, &name, &members, &prefix, "", Some(*visibility), None);

@@ -675,7 +675,7 @@ async fn slots() {
 #[test]
 fn everything_but_the_known_part_has_to_be_equal() {
     let answer = |packets: &[&str]| Answer {
-        to_client: packets.iter().map(|packet| packet.to_string()).collect(),
+        to_client: packets.iter().map(ToString::to_string).collect(),
         to_server: Vec::new(),
     };
     let known = |what: &str| Known {

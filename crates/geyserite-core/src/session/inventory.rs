@@ -453,7 +453,7 @@ impl GeyserSession {
         packet: &P,
     ) -> Option<RawPacket> {
         let registry = MINECRAFT_CODEC.get_registry(state);
-        let Some(id) = registry.and_then(|registry| registry.get_serverbound_id::<P>()) else {
+        let Some(id) = registry.and_then(geyserite_protocol_java::PacketRegistry::get_serverbound_id::<P>) else {
             tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>());
             return None;
         };

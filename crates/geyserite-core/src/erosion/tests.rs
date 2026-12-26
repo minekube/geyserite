@@ -492,7 +492,7 @@ async fn the_time_goes_on_if_a_tick_is_cancelled() {
     session.piston_cache().write().set_piston((6, 64, 8), piston);
 
     let ticks = session.ticks();
-    let tick = spawn(&session, |session| session.tick());
+    let tick = spawn(&session, GeyserSession::tick);
     next_requests(&session).await;
     session.erosion().reset();
     // The tick itself is not cancelled

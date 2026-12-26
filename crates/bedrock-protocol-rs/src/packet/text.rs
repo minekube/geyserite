@@ -106,7 +106,7 @@ impl VersionedPacket for TextPacket {
         }
         packet.xuid = buf.read_string()?;
         packet.platform_chat_id = buf.read_string()?;
-        packet.filtered_message = read_optional(buf, |buf| buf.read_string())?.unwrap_or_default();
+        packet.filtered_message = read_optional(buf, VarIntRead::read_string)?.unwrap_or_default();
         Ok(packet)
     }
 }

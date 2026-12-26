@@ -281,7 +281,7 @@ static HANDLERS: LazyLock<Vec<Option<Handler>>> = LazyLock::new(|| {
 fn add<P: 'static>(handlers: &mut Vec<Option<Handler>>, handler: Handler) {
     let name = std::any::type_name::<P>();
     let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game);
-    let id = registry.and_then(|registry| registry.get_clientbound_id::<P>());
+    let id = registry.and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>);
     let id = id.unwrap_or_else(|| panic!("{name} has no id")) as usize;
     if handlers.len() <= id {
         handlers.resize(id + 1, None);

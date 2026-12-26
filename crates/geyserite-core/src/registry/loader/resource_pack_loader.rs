@@ -87,7 +87,7 @@ impl ResourcePackLoader {
         geyser.event_bus().fire(&mut packs);
 
         // Otherwise a typo in a UUID would only be seen in the game
-        let expected: HashSet<_> = custom_biomes.filter_map(|biome| biome.pack_uuid()).collect();
+        let expected: HashSet<_> = custom_biomes.filter_map(geyserite_api::CustomBiomeDefinition::pack_uuid).collect();
         for uuid in expected.iter().filter(|uuid| !packs.packs().contains_key(uuid)) {
             tracing::warn!("Custom biomes expect the resource pack {uuid}, but there is no pack with that UUID");
         }

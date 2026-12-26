@@ -26,7 +26,7 @@ const UNORDERED: [(&str, &str); 5] = [
 fn block_entities(chunk: &[u8]) -> usize {
     // A compound without a name, and the type and name of its first entry
     let starts = |rest: &[u8]| match rest {
-        [10, 0, 3, 1, b'x' | b'y' | b'z', ..] => true,
+        [10, 0, 3, 1, b'x'..=b'z', ..] => true,
         [10, 0, 1..=10, length @ 2..=30, name @ ..] => name.iter().take(*length as usize).all(u8::is_ascii_alphabetic),
         _ => false,
     };

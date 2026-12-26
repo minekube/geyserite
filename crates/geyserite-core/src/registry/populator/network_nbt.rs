@@ -65,7 +65,7 @@ fn write_value(buf: &mut Vec<u8>, value: &Value) {
 
 fn write_list(buf: &mut Vec<u8>, list: &List) {
     match list {
-        List::End => write_entries::<()>(buf, 0, &[], |_, _| {}),
+        List::End => write_entries::<()>(buf, 0, &[], |_, ()| {}),
         List::Byte(entries) => write_entries(buf, 1, entries, |buf, it| buf.push(*it as u8)),
         List::Short(entries) => write_entries(buf, 2, entries, |buf, it| buf.extend(it.to_le_bytes())),
         List::Int(entries) => write_entries(buf, 3, entries, |buf, it| write_int(buf, *it)),

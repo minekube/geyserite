@@ -361,7 +361,7 @@ async fn nobody_else_waits_for_a_slow_disk() {
         std::thread::sleep(Duration::from_millis(1));
     }
     let went_on = others.is_finished();
-    let is_somebody_done = readers.iter().any(|reader| reader.is_finished());
+    let is_somebody_done = readers.iter().any(tokio::task::JoinHandle::is_finished);
     // Before anything can fail, as the runtime waits for all threads at its end
     disk.is_stuck.store(false, Ordering::Release);
     assert!(went_on, "somebody waits for the disk of another player");

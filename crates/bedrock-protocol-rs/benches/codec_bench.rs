@@ -122,7 +122,7 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         message: "Hello everyone!".to_string(),
         parameters: vec![],
         xuid: "12345".to_string(),
-        platform_chat_id: "".to_string(),
+        platform_chat_id: String::new(),
         filtered_message: "Hello everyone!".to_string(),
         ..Default::default()
     };
@@ -167,7 +167,7 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
         message: "Hello everyone!".to_string(),
         parameters: vec![],
         xuid: "12345".to_string(),
-        platform_chat_id: "".to_string(),
+        platform_chat_id: String::new(),
         filtered_message: "Hello everyone!".to_string(),
         ..Default::default()
     };

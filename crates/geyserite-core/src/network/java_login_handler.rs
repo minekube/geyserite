@@ -46,7 +46,7 @@ type Result<T> = std::result::Result<T, JavaPacketError>;
 /// The packet, if it is of this type
 fn read<P: MinecraftPacket + 'static>(packet: &RawPacket) -> Result<Option<P>> {
     let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Login);
-    if registry.and_then(|registry| registry.get_clientbound_id::<P>()) != Some(packet.id) {
+    if registry.and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>) != Some(packet.id) {
         return Ok(None);
     }
     java_packet::read(&mut packet.data.clone()).map(Some)

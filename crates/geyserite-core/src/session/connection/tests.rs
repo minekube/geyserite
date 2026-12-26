@@ -204,7 +204,7 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
         let connection = connection.clone();
         let channel = bedrock_channel::<TransferPacket>("test");
         let handler = define_event(&session, DefineNetworkChannelsState::LoggedIn).define_packet(&channel);
-        handler.clientbound(move |_| Ok(connection.is_connected().then_some(HandlerState::Unhandled).unwrap_or(HandlerState::Handled)))
+        handler.clientbound(move |_| Ok(if connection.is_connected() { HandlerState::Unhandled } else { HandlerState::Handled }))
     };
     let ping = |session: &Arc<GeyserSession>| {
         let captured = session.clone();
