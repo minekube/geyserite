@@ -184,23 +184,17 @@ impl GeyserWaypoint {
     ///
     /// Ported from: `GeyserWaypoint(GeyserSession, UUID, CustomWaypointStyle,
     /// Identifier, Color, Optional<Entity>)`.
-    fn new(style: Arc<NamedStyle>, entity: Option<&dyn Entity>, color: WaypointColor, kind: WaypointKind) -> Self {
-        let mut waypoint = Self {
+    fn new(style: Arc<NamedStyle>, entity_id: Option<NonZeroU64>, color: WaypointColor, kind: WaypointKind) -> Self {
+        Self {
             color,
-            entity_id: None,
+            entity_id,
             style,
             kind,
             position: Vector3f::ZERO,
             dimension: 0,
             distance: 0.0,
             last_sent: None,
-        };
-        waypoint.initialise_from_entity(entity);
-        waypoint
-    }
-
-    fn initialise_from_entity(&mut self, entity: Option<&dyn Entity>) {
-        self.entity_id = entity.and_then(|entity| NonZeroU64::new(entity.geyser_id()));
+        }
     }
 
     /// Ported from: `GeyserWaypoint.track(WaypointData data)`.
@@ -224,7 +218,7 @@ impl GeyserWaypoint {
     /// Ported from: `GeyserWaypoint.setEntity(Entity entity)`.
     fn set_entity(&mut self, session: &GeyserSession, group: Uuid, entity: Option<&dyn Entity>) {
         self.untrack(session, group);
-        self.initialise_from_entity(entity);
+        self.entity_id = entity.and_then(|entity| NonZeroU64::new(entity.geyser_id()));
         self.send_track_packets(session, group, true);
     }
 
@@ -486,8 +480,16 @@ impl WaypointCache {
         self.untrack(session, &key);
 
         let uuid = waypoint.identity.uuid();
-        let entity: Option<Arc<dyn Entity>> =
-            uuid.and_then(|id| session.entity_cache().read().get_entity_by_uuid(&id));
+        let player = session.player_entity().base();
+        let entity = match uuid {
+            // The own player isn't one of the entities
+            Some(uuid) if uuid == player.uuid() => NonZeroU64::new(player.geyser_id()),
+            Some(uuid) => {
+                let entity = session.entity_cache().read().get_entity_by_uuid(&uuid);
+                entity.and_then(|entity| NonZeroU64::new(entity.geyser_id()))
+            }
+            None => None,
+        };
 
         // Java can't show these either
         let Some(group) = key.group() else {
@@ -503,7 +505,7 @@ impl WaypointCache {
             tracing::warn!("Invalid waypoint style identifier (identifier=redacted)");
             Identifier::minecraft("default").expect("the vanilla identifier is valid")
         });
-        let mut tracked = GeyserWaypoint::new(self.style(style_identifier), entity.as_deref(), color, kind);
+        let mut tracked = GeyserWaypoint::new(self.style(style_identifier), entity, color, kind);
         tracked.track(session, group, payload);
         self.waypoints.insert(key, tracked);
     }

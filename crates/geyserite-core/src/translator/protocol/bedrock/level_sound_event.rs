@@ -70,7 +70,7 @@ mod tests {
             BedrockLevelSoundEventTranslator.translate(&session, LevelSoundEventPacket { sound, ..Default::default() });
             let sent = session.take_sent::<LevelSoundEventPacket>();
             assert_eq!(sent.iter().map(|packet| packet.sound).collect::<Vec<_>>(), [sound]);
-            assert_eq!(session.last_hit_time() != 0, attack);
+            assert_eq!(session.last_hit_time().is_some(), attack);
         }
     }
 }

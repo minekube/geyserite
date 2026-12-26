@@ -56,7 +56,7 @@ impl ScoreboardSession {
     }
 
     /// Starts a new second. Returns whether packets update Bedrock on their own again.
-    pub(super) fn reset_packets_per_second(&self, threshold: u32) -> bool {
+    pub(crate) fn reset_packets_per_second(&self, threshold: u32) -> bool {
         let new = self.pending_packets_per_second.swap(0, Ordering::Relaxed);
         let old = self.packets_per_second.swap(new, Ordering::Relaxed);
         old >= threshold && new < threshold

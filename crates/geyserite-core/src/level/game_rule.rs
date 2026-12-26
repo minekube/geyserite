@@ -26,7 +26,7 @@ impl GameRuleCategory {
         let id = format!("{self:?}").to_lowercase();
         let label = serde_json::json!({
             "translate": format!("gamerule.category.minecraft.{id}"),
-            "color": "yellow",
+            // Java wants yellow as well, but its `style` takes the place of the color before it
             "bold": true,
         });
         convert_message(&label.to_string(), locale)

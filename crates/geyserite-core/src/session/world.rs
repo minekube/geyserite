@@ -157,9 +157,13 @@ impl GeyserSession {
 
     /// Changes the game mode for this session and the client
     pub fn change_game_mode(&self, game_mode: GameMode) {
+        self.send_game_type(game_mode);
+        self.set_game_mode(game_mode.id() as u32);
+    }
+
+    pub fn send_game_type(&self, game_mode: GameMode) {
         let game_type = EntityUtils::to_bedrock_gamemode(game_mode) as i32;
         self.send_packet(&SetPlayerGameTypePacket { game_type });
-        self.set_game_mode(game_mode.id() as u32);
     }
 
     // ==================== Weather ====================

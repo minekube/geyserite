@@ -8,7 +8,7 @@ use std::sync::Arc;
 use geyserite_protocol_java::data::DataComponentType;
 pub use geyserite_protocol_java::packets::ClientboundOpenBookPacket;
 
-use crate::inventory::{ContainerType, InventoryHolder, InventoryHolderRef};
+use crate::inventory::{ContainerType, GeyserItemStack, InventoryHolder, InventoryHolderRef};
 use crate::session::GeyserSession;
 use crate::translator::inventory::RequestInfo;
 use crate::translator::PacketTranslator;
@@ -24,7 +24,7 @@ pub struct JavaOpenBookTranslator;
 
 impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
     fn translate(&self, session: &GeyserSession, _: ClientboundOpenBookPacket) {
-        let book = session.player_inventory().read().item_in_hand().clone();
+        let mut book = session.player_inventory().read().item_in_hand().clone();
         // Don't spawn a fake lectern for books already opened "normally" by the client.
         if session.take_current_book(&book) {
             return;
@@ -61,6 +61,7 @@ impl PacketTranslator<ClientboundOpenBookPacket> for JavaOpenBookTranslator {
             Some(ContainerType::Lectern),
         );
         lectern.set_virtual_lectern(true);
+        session.track_item(&GeyserItemStack::EMPTY, &mut book);
         lectern.set_item(0, book);
         let holder = Arc::new(InventoryHolder::new(lectern, translator));
         inventory_utils::open_inventory(session, &InventoryHolderRef::Container(holder));

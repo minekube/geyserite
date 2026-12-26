@@ -33,6 +33,11 @@ pub struct SessionPlayerEntity {
     /// Base entity data
     base: EntityBase,
 
+    /// The name on the Java server, or that of the Bedrock account before the player is there
+    username: RwLock<String>,
+
+    has_nametag: AtomicBool,
+
     class: SessionPlayerClass,
 
     /// The health and all other attributes, see `session_attributes.rs`
@@ -124,6 +129,8 @@ impl SessionPlayerEntity {
         base.set_offset(PLAYER_OFFSET);
         Self {
             last_air_supply: AtomicI32::new(base.air_supply_max().into()),
+            username: RwLock::default(),
+            has_nametag: AtomicBool::new(false),
             base,
             class: SessionPlayerClass::default(),
             attributes: Default::default(),
@@ -148,6 +155,15 @@ impl SessionPlayerEntity {
     /// Get the base entity data
     pub fn base(&self) -> &EntityBase {
         &self.base
+    }
+
+    pub fn username(&self) -> String {
+        self.username.read().clone()
+    }
+
+    /// This doesn't show it yet. The client knows who it is.
+    pub fn set_username(&self, username: String) {
+        *self.username.write() = username;
     }
 
     /// Get the entity position (convenience method)
@@ -241,6 +257,28 @@ impl Entity for SessionPlayerEntity {
     fn bedrock_offset_from(&self, _offset: f32) -> f32 {
         self.offset()
     }
+
+    // The same as for other players, see below
+
+    fn team_identifier(&self) -> Option<String> {
+        Some(self.username())
+    }
+
+    fn display_name(&self, _include_standard_name: bool, _locale: &str) -> Option<String> {
+        Some(self.username())
+    }
+
+    fn nametag_null_fallback(&self, _locale: &str) -> Option<String> {
+        Some(self.username())
+    }
+
+    fn is_first_nametag(&self) -> bool {
+        !self.has_nametag.swap(true, Ordering::AcqRel)
+    }
+
+    fn set_custom_name(&self, _name: Option<String>, _ctx: &NametagContext) {}
+
+    fn set_custom_name_visible(&self, _visible: bool, _ctx: &NametagContext) {}
 }
 
 fn player_definition() -> &'static EntityDefinition {

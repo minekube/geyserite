@@ -110,17 +110,17 @@ impl PistonCache {
         (!was_done).then(|| piston.clone())
     }
 
-    /// Removes the pistons which are done for a while
+    /// Removes the pistons which are done for a while. The blocks they moved belong to nobody one
+    /// tick before that.
     pub fn remove_finished(&mut self) {
-        let removed: Vec<_> = self
-            .pistons
-            .iter()
-            .filter_map(|(pos, piston)| piston.can_be_removed().then_some((*pos, piston.clone())))
-            .collect();
-        for (position, piston) in removed {
-            self.remove_moving_blocks(&piston);
-            self.pistons.remove(&position);
+        for piston in self.pistons.values_mut().filter(|piston| piston.has_let_go()) {
+            for block_pos in piston.attached_blocks.keys() {
+                self.moving_blocks.remove(block_pos);
+            }
+            self.moving_blocks.remove(&piston.piston_head_pos());
+            piston.attached_blocks.clear();
         }
+        self.pistons.retain(|_, piston| !piston.can_be_removed());
     }
 
     /// The blocks a piston moved belong to nobody now
@@ -369,6 +369,11 @@ impl PistonState {
         }
     }
 
+    /// Whether collisions with what it moved are over
+    fn has_let_go(&self) -> bool {
+        self.is_done() && self.time_since_completion >= Self::REMOVAL_DELAY
+    }
+
     /// Check if piston can be removed from cache
     pub fn can_be_removed(&self) -> bool {
         self.is_done() && self.time_since_completion > Self::REMOVAL_DELAY
@@ -579,13 +584,15 @@ mod tests {
         let block = (1, 64, 0);
         let mut state = PistonState::new(pos, Direction::East, false, true);
         state.attached_blocks.insert(block, 1);
-        state.time_since_completion = 6;
         let mut cache = PistonCache::new();
         cache.set_piston(pos, state);
         cache.add_moving_block(block, pos);
-        assert!(cache.move_piston(pos).is_none());
-        cache.remove_finished();
-        assert!(!cache.has_active_pistons());
-        assert!(cache.get_moving_block_piston(&block).is_none());
+        // What it moved lets go of the player one tick before the piston is gone
+        for (moves, exists) in [(true, true), (true, true), (true, true), (true, true), (false, true), (false, false)] {
+            assert!(cache.move_piston(pos).is_none());
+            cache.remove_finished();
+            assert_eq!(cache.get_moving_block_piston(&block).is_some(), moves);
+            assert_eq!(cache.has_active_pistons(), exists);
+        }
     }
 }

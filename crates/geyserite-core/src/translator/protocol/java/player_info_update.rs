@@ -53,7 +53,6 @@ fn add_player(session: &GeyserSession, entry: &PlayerListEntry) {
     if uuid == player.base().uuid() {
         if let Some(name) = &entry.name {
             session.set_username(name.clone());
-            player.base().set_nametag(name.clone());
         }
         player.set_skin(session, textures(entry, |value, _| Textures::parse(value)));
         return;

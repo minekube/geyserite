@@ -11,7 +11,7 @@ import geyser from "./geyser.json";
 
 const USAGE = `Usage: bun run oracle [topic...] [options]
 
-Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "world", "bedrock-codec", "java-codec"].join(", ")}
+Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "world", "mixed", "stories", "bedrock-codec", "java-codec"].join(", ")}
 
   --many <n>    Ask n times as many random questions (default 1)
   --seed <n>    Ask other random questions (default 0)
@@ -149,6 +149,8 @@ const TOPICS: Record<string, Topic> = {
   packets: core("packets"),
   client: core("client"),
   world: core("world"),
+  mixed: core("mixed"),
+  stories: core("stories"),
   "bedrock-codec": {
     ask: Effect.all([bedrock.ask, typeMaps(join(ANSWERS, "type-maps.tsv"))]),
     store: Effect.all([bedrock.store, typeMaps(TYPE_MAPS)]),

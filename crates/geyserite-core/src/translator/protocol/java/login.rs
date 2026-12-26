@@ -68,18 +68,19 @@ impl PacketTranslator<ClientboundLoginPacket> for JavaLoginTranslator {
         session.set_dimension_type(new_dimension.clone());
         session.set_world_name(spawn_info.world_name);
         session.set_levels(packet.world_names);
+        // Before the client is told, as the HUD of a spectator is another one
+        session.set_game_mode(spawn_info.game_mode.id() as u32);
 
         let needs_spawn_packet = !session.sent_spawn_packet();
         if needs_spawn_packet {
             // The player has yet to spawn so let's do that using some of the information in this
             // Java packet
-            session.set_game_mode(spawn_info.game_mode.id() as u32);
             session.set_bedrock_dimension(new_dimension.bedrock_id);
             session.connect();
             // It is now safe to send these packets
             session.send_post_start_game_packets();
         } else {
-            session.change_game_mode(spawn_info.game_mode);
+            session.send_game_type(spawn_info.game_mode);
         }
 
         player.set_last_death_position(session, spawn_info.last_death_pos.as_ref());

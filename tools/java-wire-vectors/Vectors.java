@@ -64,6 +64,7 @@ import org.geysermc.mcprotocollib.protocol.data.game.Holder;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataTypes;
+import org.geysermc.mcprotocollib.protocol.data.game.item.ItemStack;
 import org.geysermc.mcprotocollib.protocol.data.game.item.component.*;
 
 /**
@@ -241,7 +242,7 @@ public class Vectors {
         if (random.nextInt(3) == 0) style.hoverEvent(switch (random.nextInt(3)) {
             case 0 -> HoverEvent.showText(depth < 3 ? rich(depth + 1) : Component.text("h"));
             case 1 -> HoverEvent.showItem(Key.key("stone"), 1 + random.nextInt(2));
-            default -> HoverEvent.showEntity(Key.key("cow"), new UUID(random.nextLong(), random.nextLong()), random.nextBoolean() ? Component.text("Bob") : null);
+            default -> HoverEvent.showEntity(Key.key("cow"), uuid(), random.nextBoolean() ? Component.text("Bob") : null);
         });
         base = base.style(style.build());
         for (int i = depth < 3 ? random.nextInt(3) : 0; i > 0; i--) base = base.append(rich(depth + 1));
@@ -281,6 +282,14 @@ public class Vectors {
     }
 
     static Object pick(Object[] values) { return values[random.nextInt(values.length)]; }
+
+    /** Where packets are about blocks near the player and about items that exist, if somebody wants that */
+    static boolean near;
+
+    /** One of only a few if somebody wants packets that are about the same thing */
+    static UUID[] uuids = {};
+
+    static UUID uuid() { return uuids.length > 0 ? (UUID) pick(uuids) : new UUID(random.nextLong(), random.nextLong()); }
 
     static int count(int depth) { return depth > 5 ? 0 : random.nextInt(3); }
 
@@ -342,7 +351,7 @@ public class Vectors {
         if (raw == String.class) return text();
         if (raw == Key.class) return Key.key("minecraft", (String) pick(new String[] {"stone", "a/b", "overworld"}));
         if (raw == Component.class) return component();
-        if (raw == UUID.class) return new UUID(random.nextLong(), random.nextLong());
+        if (raw == UUID.class) return uuid();
         if (raw == NbtMap.class) return map();
         if (raw == NbtList.class) return random.nextBoolean() ? new NbtList<>(NbtType.STRING, "minecraft:stick") : new NbtList<>(NbtType.STRING, "a:b", "a:c");
         if (raw == Object.class) return switch (random.nextInt(4)) { case 0 -> number(); case 1 -> text(); case 2 -> new NbtList<>(NbtType.INT, 1, 2); default -> map(); };
@@ -350,6 +359,8 @@ public class Vectors {
         if (raw == byte[].class) { byte[] bytes = new byte[(Integer) pick(new Integer[] {0, 3, 8, 32, 256})]; random.nextBytes(bytes); return bytes; }
         if (raw == int[].class) return new int[] {number(), number()};
         if (raw == long[].class) return new long[] {random.nextLong(), number()};
+        if (raw == ItemStack.class && near) return new ItemStack(1 + random.nextInt(1400), 1 + random.nextInt(64), (DataComponents) make(DataComponents.class, variables, depth + 1));
+        if (raw == Vector3i.class && near) return Vector3i.from(random.nextInt(6) - 2, 62 + random.nextInt(5), random.nextInt(6) - 2);
         if (raw == Vector3i.class) return Vector3i.from(random.nextInt(60_000_000) - 30_000_000, random.nextInt(4000) - 2000, random.nextInt(60_000_000) - 30_000_000);
         if (raw == Vector3f.class) return Vector3f.from((Float) make(float.class, variables, depth), (Float) make(float.class, variables, depth), (Float) make(float.class, variables, depth));
         if (raw == Vector3d.class) return Vector3d.from((Double) make(double.class, variables, depth), (Double) make(double.class, variables, depth), (Double) make(double.class, variables, depth));
@@ -372,7 +383,7 @@ public class Vectors {
             return KeyFactory.getInstance("X25519").generatePublic(new X509EncodedKeySpec(encoded));
         }
         if (raw == GameProfile.class) {
-            GameProfile profile = new GameProfile(new UUID(random.nextLong(), random.nextLong()), "Steve");
+            GameProfile profile = new GameProfile(uuid(), "Steve");
             if (random.nextBoolean()) profile.setProperties(List.of(new GameProfile.Property("textures", "abc", random.nextBoolean() ? "def" : null)));
             return profile;
         }

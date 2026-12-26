@@ -10,7 +10,9 @@ use bytes::Bytes;
 use super::quote;
 
 /// Lists that are a map or a set in Java, with the place there
-const UNORDERED: [(&str, &str); 5] = [
+const UNORDERED: [(&str, &str); 6] = [
+    // The values of a map, and we have `help` before them on purpose, see `add_help_first`
+    ("AvailableCommandsPacket", "commands"),
     // The file with these blocks is a compound, and ours reads it in the order of their names
     ("StartGamePacket", "block_properties"),
     // The values of `ItemMappings.itemDefinitions`
@@ -202,7 +204,9 @@ impl<'a> Text<'a> {
     /// The value of a field with this name
     fn value(&mut self, field: &str) -> String {
         if self.rest.starts_with('"') {
-            return self.quoted().to_string();
+            let text = self.quoted();
+            let is_form = ["ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&self.packet) && field == "form_data";
+            return if is_form { json(text) } else { text.to_string() };
         }
         if self.rest.starts_with("b\"") {
             self.take(1);
@@ -242,6 +246,14 @@ impl<'a> Text<'a> {
     }
 }
 
+/// The text in this debug text is JSON, in which objects have no order
+fn json(text: &str) -> String {
+    let json = String::from_utf8(unescape(&text[1..text.len() - 1]).into()).unwrap();
+    let mut json: serde_json::Value = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{json}: {error}"));
+    json.sort_all_objects();
+    json.to_string()
+}
+
 /// The bytes of the debug text of [`Bytes`]
 fn unescape(text: &str) -> Bytes {
     let mut bytes = Vec::new();
@@ -258,6 +270,13 @@ fn unescape(text: &str) -> Bytes {
                 b'x' => {
                     let digits = [characters.next().unwrap(), characters.next().unwrap()];
                     u8::from_str_radix(std::str::from_utf8(&digits).unwrap(), 16).unwrap()
+                }
+                // The debug text of a string has these for characters that nobody would see
+                b'u' => {
+                    let digits: Vec<_> = characters.by_ref().take_while(|digit| *digit != b'}').skip(1).collect();
+                    let character = u32::from_str_radix(std::str::from_utf8(&digits).unwrap(), 16).unwrap();
+                    bytes.extend(char::from_u32(character).unwrap().encode_utf8(&mut [0; 4]).bytes());
+                    continue;
                 }
                 quoted => quoted,
             }
@@ -281,4 +300,7 @@ fn only_maps_have_no_order() {
     assert_ne!(canonical("Packet { list: [2, 1] }"), canonical("Packet { list: [1, 2] }"));
     assert_ne!(canonical("SetHudPacket { other: [2, 1] }"), canonical("SetHudPacket { other: [1, 2] }"));
     assert_eq!(canonical("SetHudPacket { elements: [B, A] }"), canonical("SetHudPacket { elements: [A, B] }"));
+    let form = |json: &str| canonical(&format!("ModalFormRequestPacket {{ form_data: {json:?} }}"));
+    assert_eq!(form(r#"{"b": "\u003da\u200b", "a": [1, 2]}"#), form("{\"a\": [1, 2], \"b\": \"=a\u{200b}\"}"));
+    assert_ne!(form(r#"{"a": [1, 2]}"#), form(r#"{"a": [2, 1]}"#));
 }

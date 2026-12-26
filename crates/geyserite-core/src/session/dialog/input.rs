@@ -149,20 +149,28 @@ impl DialogInput {
 #[derive(Clone, Default)]
 pub struct ParsedInputs {
     values: Vec<(Arc<DialogInput>, InputValue)>,
+    /// What the server filled in is never wrong
+    is_from_player: bool,
 }
 
 impl ParsedInputs {
     /// What is filled in at the beginning
     pub fn defaults(inputs: &[Arc<DialogInput>]) -> Self {
-        Self { values: inputs.iter().map(|input| (input.clone(), input.default.clone())).collect() }
+        let values = inputs.iter().map(|input| (input.clone(), input.default.clone())).collect();
+        Self { values, is_from_player: false }
     }
 
     pub fn read(inputs: &[Arc<DialogInput>], values: &mut FormValues) -> Self {
-        Self { values: inputs.iter().map(|input| (input.clone(), input.read_value(values))).collect() }
+        let values = inputs.iter().map(|input| (input.clone(), input.read_value(values))).collect();
+        Self { values, is_from_player: true }
     }
 
     pub fn has_errors(&self) -> bool {
-        self.values.iter().any(|(input, value)| input.exceeded_limit(value).is_some())
+        self.values.iter().any(|(input, value)| self.exceeded_limit(input, value).is_some())
+    }
+
+    fn exceeded_limit(&self, input: &DialogInput, value: &InputValue) -> Option<usize> {
+        input.exceeded_limit(value).filter(|_| self.is_from_player)
     }
 
     /// Adds the fields with these values and what is wrong with them
@@ -170,7 +178,7 @@ impl ParsedInputs {
         let locale = session.locale();
         let translate = |key, args: &[&str]| GeyserLocale::get_player_locale_string(key, &locale, args);
         for (input, value) in &self.values {
-            if let Some(limit) = input.exceeded_limit(value) {
+            if let Some(limit) = self.exceeded_limit(input, value) {
                 let error = translate("geyser.dialogs.text_input_limit", &[&limit.to_string()]);
                 form = form
                     .label(&format!("§c{}", translate("geyser.dialogs.input_validation_error", &[&error])))

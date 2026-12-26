@@ -135,7 +135,8 @@ impl PlayerInventoryTranslator {
             packet.flags = flags.iter().copied().collect();
             session.send_packet(&packet);
         };
-        let portal = block_state_id("minecraft:nether_portal[axis=x]");
+        // Java keeps the last state of the block
+        let portal = block_state_id("minecraft:nether_portal[axis=z]");
         show(session, portal, &[UpdateBlockFlag::Network]);
         session.schedule_in_event_loop(Duration::from_millis(50), move |session| {
             let block = block_at(&session, position);

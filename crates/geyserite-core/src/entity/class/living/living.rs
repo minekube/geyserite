@@ -256,9 +256,8 @@ impl EntityClass for LivingEntity {
 
         let base = cx.base();
         let previous = base.position();
-        let distance = lerp.target.sub(previous);
         let part = 1.0 / f32::from(lerp.steps);
-        let position = previous.add(Vec3f::new(distance.x * part, distance.y * part, distance.z * part));
+        let position = previous.lerp(lerp.target, part);
         base.set_position(position);
 
         let bedrock_position = cx.entity.bedrock_position();
@@ -529,7 +528,7 @@ impl Cx<'_> {
         self.send_hand(item, EquipmentSlot::MainHand, hotbar_slot);
     }
 
-    fn send_hand(self, item: &GeyserItemStack, slot: EquipmentSlot, hotbar_slot: u8) {
+    pub fn send_hand(self, item: &GeyserItemStack, slot: EquipmentSlot, hotbar_slot: u8) {
         if self.base().is_valid() {
             let item = self.class().translate_equipment(self, item, slot);
             let container = if slot == EquipmentSlot::OffHand { OFFHAND } else { INVENTORY };

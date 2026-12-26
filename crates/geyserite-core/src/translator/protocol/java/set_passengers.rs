@@ -101,8 +101,8 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
         cx.class().passengers_changed(cx);
         if matches!(cx.java_type(), T::Horse | T::SkeletonHorse | T::Donkey | T::Mule | T::Ravager) {
             cx.put_float(entity_data_id::SEAT_ROTATION_OFFSET_DEGREES, 181.0);
+            cx.update_bedrock_metadata();
         }
-        cx.update_bedrock_metadata();
     }
 }
 
@@ -136,13 +136,13 @@ pub fn remove_passengers(session: &GeyserSession, vehicle: &dyn Entity) {
             session.dismount_client_vehicle(vehicle);
             // The server puts the player somewhere else with this id
             player.set_removed_player_vehicle_id(Some(vehicle.entity_id()));
-            riding::stand_up(session, player);
+            riding::fall_off(session, player);
             continue;
         }
         let passenger = session.entity_cache().read().get_entity_by_geyser_id(id);
         if let Some(passenger) = passenger {
             stop_riding(Cx::new(session, passenger.as_ref()), vehicle);
-            riding::stand_up(session, passenger.as_ref());
+            riding::fall_off(session, passenger.as_ref());
         }
     }
 }
@@ -441,6 +441,29 @@ mod tests {
             session.tick();
         }
         assert!((pig.position().z - 10.55).abs() < 0.01, "{:?}", pig.position());
+    }
+
+    /// Java forgets the vehicle of a player whom any vehicle loses, and so who moves it
+    #[tokio::test]
+    async fn a_boat_stays_where_the_player_left_it() {
+        for next in [&[PLAYER][..], &[]] {
+            let (session, _) = session_with(EntityType::OakBoat).await;
+            let minecart = spawn(&session, 8, EntityType::Minecart, (8.5, 64.0, 8.5));
+            let on_minecart = |passengers: &[i32]| {
+                let packet = ClientboundSetPassengersPacket { entity_id: 8, passenger_ids: passengers.to_vec() };
+                JavaSetPassengersTranslator.translate(&session, packet);
+            };
+            on_minecart(&[PLAYER]);
+            set_passengers(&session, &[PLAYER]);
+            assert_eq!(session.mounted_vehicle_kind(), Some(VehicleKind::Boat));
+            on_minecart(next);
+            assert_eq!(session.mounted_vehicle_kind(), None);
+            let vehicle = next.first().map(|_| minecart.geyser_id());
+            assert_eq!(session.player_entity().vehicle(), vehicle);
+            sent(&session);
+            session.tick();
+            assert!(sent(&session).iter().all(|(id, _)| *id != MOVE_VEHICLE));
+        }
     }
 
     #[tokio::test]

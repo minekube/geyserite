@@ -133,7 +133,7 @@ impl DisplaySlot {
     pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>, ids: &mut Ids) {
         match &mut self.scores {
             Scores::PlayerList(slot) => slot.add_score(session, reference, ids),
-            Scores::BelowName(slot) => slot.add_score(session, reference),
+            Scores::BelowName(slot) => slot.add_score(session, reference, ids),
             // It selects its scores when it's rendered
             Scores::Sidebar(_) => {}
         }

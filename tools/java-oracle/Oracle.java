@@ -38,9 +38,11 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.Clientbound
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
+import org.cloudburstmc.nbt.NbtMapBuilder;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockCodecHelper;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
 import org.cloudburstmc.protocol.bedrock.data.ClientPlayMode;
 import org.cloudburstmc.protocol.bedrock.data.InputInteractionModel;
@@ -89,6 +91,25 @@ import org.geysermc.geyser.text.GeyserLocale;
 import org.geysermc.geyser.translator.inventory.InventoryTranslator;
 import org.geysermc.geyser.translator.item.ItemTranslator;
 import org.geysermc.geyser.translator.text.MessageTranslator;
+import net.kyori.adventure.text.Component;
+import org.cloudburstmc.protocol.bedrock.data.ModalFormCancelReason;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ModalFormResponsePacket;
+import org.geysermc.mcprotocollib.protocol.data.game.Holder;
+import org.geysermc.mcprotocollib.protocol.data.game.ServerLink;
+import org.geysermc.mcprotocollib.protocol.data.game.ServerLinkType;
+import org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundServerLinksPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundShowDialogGamePacket;
+import java.util.OptionalInt;
+import java.util.concurrent.TimeUnit;
+import org.cloudburstmc.protocol.bedrock.data.command.CommandData;
+import org.geysermc.geyser.command.CommandRegistry;
+import org.geysermc.geyser.command.standalone.StandaloneCloudCommandManager;
+import org.geysermc.geyser.session.auth.AuthData;
+import org.geysermc.geyser.session.auth.BedrockClientData;
+import org.geysermc.mcprotocollib.protocol.data.game.command.*;
+import org.geysermc.mcprotocollib.protocol.data.game.command.properties.*;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundCommandsPacket;
 import org.geysermc.mcprotocollib.network.codec.PacketDefinition;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.packet.PacketRegistry;
@@ -98,6 +119,7 @@ import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.EntityEvent;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.EntityMetadata;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.GlobalPos;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.metadata.MetadataType;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.object.*;
 import org.geysermc.mcprotocollib.protocol.data.game.entity.type.EntityType;
@@ -144,6 +166,8 @@ public class Oracle {
         if (wanted(only, "packets")) packets();
         if (wanted(only, "client")) client();
         if (wanted(only, "world")) world();
+        if (wanted(only, "mixed")) mixed();
+        if (wanted(only, "stories")) Stories.write();
         if (wanted(only, "effects")) effects();
         if (wanted(only, "blocks")) blocks();
         if (wanted(only, "slots")) slots();
@@ -167,7 +191,7 @@ public class Oracle {
         logger.set(bootstrap, new GeyserStandaloneLogger() {
             @Override public void error(String message, Throwable error) {
                 StackTraceElement[] trace = error.getStackTrace();
-                FAILURES.add(error.getClass().getSimpleName() + (trace.length == 0 ? "" : " at " + trace[0]));
+                FAILURES.add(error.getClass().getSimpleName() + Arrays.stream(trace).filter(it -> it.getClassName().startsWith("org.geysermc")).findFirst().map(it -> " at " + it).orElse(""));
             }
         });
         // What `GeyserImpl.initialize` does, without everything that needs a network
@@ -185,6 +209,14 @@ public class Oracle {
         }
         Registries.WAYPOINT_STYLE_MAPPINGS.load();
         Packets.initGeyser();
+        // Those of Geyser itself are left out, as the tests of Rust have no such registry
+        Field commands = GeyserStandaloneBootstrap.class.getDeclaredField("commandRegistry");
+        commands.setAccessible(true);
+        commands.set(bootstrap, new CommandRegistry(geyser, new StandaloneCloudCommandManager(geyser)) {
+            @Override public void export(GeyserSession session, List<CommandData> commands, Set<String> known) { }
+            // The files with the permissions aren't there either. Here everybody may do what operators do.
+            @Override public boolean hasPermission(org.geysermc.geyser.command.GeyserCommandSource source, String permission) { return permission.equals(org.geysermc.geyser.Permissions.SERVER_SETTINGS); }
+        });
     }
 
     /** The registries that a server sends, in this order and all as they are built in */
@@ -200,14 +232,24 @@ public class Oracle {
                 REGISTRIES.put(key, entries);
                 line(out, key, String.join(" ", entries.stream().map(it -> it.getId().asString()).toList()));
             }
+            // What Geyser does something about, so that a packet that none of the questions is about is seen
+            line(out, "packets of the server", String.join(" ", Registries.JAVA_PACKET_TRANSLATORS.get().keySet().stream().map(Class::getSimpleName).sorted().toList()));
+            line(out, "packets of the client", String.join(" ", Registries.BEDROCK_PACKET_TRANSLATORS.get().keySet().stream().map(Class::getSimpleName).sorted().toList()));
         }
     }
+
+    static final UUID PLAYER = new UUID(0, 99);
 
     /** A session that is in the game, with what it sent */
     static GeyserSession session(BedrockCodec codec, List<BedrockPacket> sent) throws Exception {
         // Its event loop runs in this thread, so everything happens at once
         var channel = new EmbeddedChannel(new BedrockPacketCodec_v3());
-        var peer = new GeyserBedrockPeer(channel, (it, id) -> null);
+        // What is to be done later is never due, no matter how long this computer needs
+        channel.freezeTime();
+        var peer = new GeyserBedrockPeer(channel, (it, id) -> null) {
+            // What the entities send in a tick
+            @Override public void sendPacketsImmediately(int from, int to, BedrockPacket... packets) { sent.addAll(List.of(packets)); }
+        };
         var upstream = new BedrockServerSession(peer, 0) {
             @Override public void sendPacket(BedrockPacket packet) { sent.add(packet); }
             @Override public void sendPacketImmediately(BedrockPacket packet) { sent.add(packet); }
@@ -220,11 +262,42 @@ public class Oracle {
         REGISTRIES.forEach((key, entries) -> registries.loadRegistryData(new ClientboundRegistryDataPacket(Key.key(key), entries)));
         registries.freeze();
         session.getComponentCache().resolveComponents();
+        // Who it is, as after the login. The same as in `session` of oracle.rs.
+        Player.set(session, "authData", new AuthData("Steve", PLAYER, "2535400000000001", 0, ""));
+        session.setClientData(GeyserImpl.GSON.fromJson("{\"GameVersion\": \"1.26.0\", \"LanguageCode\": \"en_US\", \"DeviceOS\": 1, \"UIProfile\": 1, \"CurrentInputMode\": 2, \"DefaultInputMode\": 2}", BedrockClientData.class));
+        session.getPlayerEntity().uuid(PLAYER);
+        session.getPlayerEntity().setUsername("Steve");
+        tickNever(session);
         var helper = session.getUpstream().getCodecHelper();
         helper.setItemDefinitions(session.getItemMappings());
         helper.setBlockDefinitions(session.getBlockMappings());
         helper.setCameraPresetDefinitions(CameraDefinitions.CAMERA_DEFINITIONS);
         return session;
+    }
+
+    /** What the commands of Geyser itself do, whose registry isn't there */
+    static void command(GeyserSession session, String name) {
+        switch (name) {
+            case "statistics" -> {
+                session.setWaitingForStatistics(true);
+                session.sendDownstreamGamePacket(new org.geysermc.mcprotocollib.protocol.packet.ingame.serverbound.ServerboundClientCommandPacket(org.geysermc.mcprotocollib.protocol.data.game.ClientCommand.REQUEST_STATS));
+            }
+            case "advancements" -> session.getAdvancementsCache().buildAndShowForm();
+            case "settings" -> session.sendForm(org.geysermc.geyser.util.SettingsUtils.buildForm(session));
+            case "offhand" -> session.requestOffhandSwap();
+            case "options" -> session.openPauseScreenAdditions();
+            case "quickactions" -> session.openQuickActions();
+            case "gamerules" -> session.getGameRuleHandler().requestGamerules();
+            default -> throw new IllegalArgumentException(name);
+        }
+    }
+
+    /** Only with `~` */
+    static void tickNever(GeyserSession session) throws Exception {
+        Field field = GeyserSession.class.getDeclaredField("tickThread");
+        field.setAccessible(true);
+        if (field.get(session) instanceof java.util.concurrent.Future<?> ticks) ticks.cancel(false);
+        field.set(session, session.getTickEventLoop().schedule(() -> { }, 1, TimeUnit.DAYS));
     }
 
     /**
@@ -233,10 +306,11 @@ public class Oracle {
      */
     static final class Scene implements AutoCloseable {
         static final PacketRegistry GAME = MinecraftCodec.CODEC.getCodec(ProtocolState.GAME);
+        static final PacketRegistry CONFIGURATION = MinecraftCodec.CODEC.getCodec(ProtocolState.CONFIGURATION);
         /** Often enough that a random number is another one at least once */
         static final int TIMES = 4;
 
-        /** `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java server */
+        /** `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java server, `#` is one of the Java server while it configures the player, `~` is a tick, and `+` some time */
         record Step(String way, int id, String name, String bytes, List<List<Sent>> answers) { }
         /** Without a packet if something failed */
         record Sent(String way, int id, String name, String bytes) { }
@@ -259,6 +333,29 @@ public class Oracle {
             int id = GAME.getClientboundId(packet);
             ((PacketDefinition<Packet>) GAME.getClientboundDefinition(id)).getSerializer().serialize(bytes, packet);
             receive(id, bytes);
+        }
+
+        /** A twentieth of a second goes by */
+        void tick() {
+            receive(new Step("~", 0, "tick", "", new ArrayList<>()));
+        }
+
+        /** This many milliseconds go by, and what was due then happens */
+        void wait(int milliseconds) {
+            receive(new Step("+", milliseconds, "time", "", new ArrayList<>()));
+        }
+
+        /** A command of Geyser itself */
+        void command(String name) {
+            receive(new Step("=", 0, name, "", new ArrayList<>()));
+        }
+
+        /** Between a `ClientboundStartConfigurationPacket` and a `ClientboundFinishConfigurationPacket` */
+        void configure(Packet packet) {
+            ByteBuf bytes = Unpooled.buffer();
+            int id = CONFIGURATION.getClientboundId(packet);
+            ((PacketDefinition<Packet>) CONFIGURATION.getClientboundDefinition(id)).getSerializer().serialize(bytes, packet);
+            receive(new Step("#", id, packet.getClass().getSimpleName(), ByteBufUtil.hexDump(bytes), new ArrayList<>()));
         }
 
         void receive(int id, ByteBuf bytes) {
@@ -311,18 +408,50 @@ public class Oracle {
             if (first.length() > 20_000 && !LARGE.add(first)) return "?";
             // Chat has the time, whose first bytes are another one only days later
             int before = name.startsWith("ServerboundChat") ? 12 : 6;
+            // Each recipe has a random UUID, whose sixteen bytes are never the same
+            var uuids = new java.util.BitSet();
+            if (name.equals("CraftingDataPacket")) {
+                int length = 0;
+                for (int at = 0; at <= first.length(); at += 2) {
+                    int here = at;
+                    if (at < first.length() && !all.stream().allMatch(it -> it.regionMatches(here, first, here, 2))) length++;
+                    else {
+                        if (length > 8) uuids.set(at - 2 * length, at);
+                        length = 0;
+                    }
+                }
+            }
             for (int at = 0; at < first.length(); at++) {
                 int here = at;
                 if (all.stream().allMatch(it -> it.charAt(here) == first.charAt(here))) continue;
+                if (uuids.get(at)) {
+                    common.setCharAt(at / 2 * 2, '.');
+                    common.setCharAt(at / 2 * 2 + 1, '.');
+                    continue;
+                }
                 // A float has four bytes, and some of them may be the same by accident
                 for (int near = Math.max(0, at / 2 * 2 - before); near < Math.min(first.length(), at / 2 * 2 + 8); near++) common.setCharAt(near, '.');
             }
             return common.toString();
         }
 
-        /** The hash of an item, which is another one after each start of Java: "GeyserHash" and an int */
-        static String withoutHash(String bytes) {
+        /**
+         * The hash of an item, which is another one after each start of Java: "GeyserHash" and an int. It has a
+         * different number of bytes in the data of block entities and trades.
+         */
+        static String withoutHash(String name, String bytes) {
+            if (name.equals("BlockEntityDataPacket") || name.equals("UpdateTradePacket")) return bytes.replaceAll("(?<=47657973657248617368)([89a-f][0-9a-f])*[0-7][0-9a-f]", "00");
             return bytes.replaceAll("(?<=47657973657248617368)[0-9a-f]{8}", "00000000");
+        }
+    }
+
+    static final java.lang.reflect.Method TICK;
+    static {
+        try {
+            TICK = GeyserSession.class.getDeclaredMethod("tick");
+            TICK.setAccessible(true);
+        } catch (ReflectiveOperationException error) {
+            throw new IllegalStateException(error);
         }
     }
 
@@ -332,6 +461,11 @@ public class Oracle {
         final GeyserSession session;
         final List<Scene.Sent> sent = new ArrayList<>();
         final BedrockPacketHandler client;
+        final MinecraftProtocol protocol = new MinecraftProtocol("Steve");
+        /** What the packets for the Java server are written with */
+        PacketRegistry registry = Scene.GAME;
+        /** Geyser finds it in the connection, which is closed before it says goodbye */
+        BedrockCodecHelper helper;
         int received = PLAYERS.incrementAndGet() % Scene.TIMES << 20;
 
         Player(String name, int version) throws Exception {
@@ -341,15 +475,16 @@ public class Oracle {
                 @Override public BedrockPacket get(int index) { throw new IndexOutOfBoundsException(); }
                 @Override public int size() { return 0; }
             });
+            helper = session.getUpstream().getCodecHelper();
             session.setSpawned(!name.startsWith("world"));
             // The others begin after the login
             if (session.isSpawned()) {
                 session.setDimensionType(JavaRegistries.DIMENSION_TYPE.getOrThrow(session.javaRegistries(), 0));
                 session.getPlayerEntity().setEntityId(77);
+                set(session, "sentSpawnPacket", true);
+                session.setLevels(new String[] {"minecraft:overworld", "a:b"});
             }
-            var protocol = new MinecraftProtocol("Steve");
-            protocol.setInboundState(ProtocolState.GAME);
-            protocol.setOutboundState(ProtocolState.GAME);
+            enter(ProtocolState.GAME);
             set(session, "protocol", protocol);
             set(session, "loggedIn", true);
             var channel = session.getUpstream().getSession().getPeer().getChannel();
@@ -363,6 +498,13 @@ public class Oracle {
             client = (BedrockPacketHandler) handler.newInstance(GeyserImpl.getInstance(), session);
         }
 
+        /** As MCProtocolLib does before Geyser sees the packet */
+        void enter(ProtocolState state) {
+            protocol.setInboundState(state);
+            protocol.setOutboundState(state);
+            registry = MinecraftCodec.CODEC.getCodec(state);
+        }
+
         static void set(GeyserSession session, String name, Object value) throws Exception {
             Field field = GeyserSession.class.getDeclaredField(name);
             field.setAccessible(true);
@@ -373,8 +515,8 @@ public class Oracle {
             String name = packet.getClass().getSimpleName();
             try {
                 ByteBuf bytes = Unpooled.buffer();
-                int id = Scene.GAME.getServerboundId(packet);
-                ((PacketDefinition<Packet>) Scene.GAME.getServerboundDefinition(id)).getSerializer().serialize(bytes, packet);
+                int id = registry.getServerboundId(packet);
+                ((PacketDefinition<Packet>) registry.getServerboundDefinition(id)).getSerializer().serialize(bytes, packet);
                 sent.add(new Scene.Sent("v", id, name, ByteBufUtil.hexDump(bytes)));
             } catch (Throwable error) {
                 sent.add(new Scene.Sent("!", -1, name, error.getClass().getSimpleName()));
@@ -389,8 +531,8 @@ public class Oracle {
             String name = packet.getClass().getSimpleName();
             try {
                 ByteBuf bytes = Unpooled.buffer();
-                definition.getSerializer().serialize(bytes, session.getUpstream().getCodecHelper(), packet);
-                sent.add(new Scene.Sent("<", definition.getId(), name, Scene.withoutHash(ByteBufUtil.hexDump(bytes))));
+                definition.getSerializer().serialize(bytes, helper, packet);
+                sent.add(new Scene.Sent("<", definition.getId(), name, Scene.withoutHash(name, ByteBufUtil.hexDump(bytes))));
             } catch (Throwable error) {
                 sent.add(new Scene.Sent("!", -1, name, error.getClass().getSimpleName()));
             }
@@ -409,17 +551,40 @@ public class Oracle {
                 throw new IllegalStateException(error);
             }
             randomNumbers(++received);
-            // Two clicks are one if they are close together, no matter how long this computer needs in between
-            if (session.getLastInteractionTime() != 0) session.setLastInteractionTime(System.currentTimeMillis());
-            if (step.way.equals("^")) {
+            // Otherwise the scoreboard waits for a thread that isn't there
+            session.getWorldCache().getScoreboardSession().getPendingPacketsPerSecond().set(0);
+            if (step.way.equals("~")) {
+                try {
+                    TICK.invoke(session);
+                } catch (ReflectiveOperationException error) {
+                    throw new IllegalStateException(error);
+                }
+            } else if (step.way.equals("=")) {
+                command(session, step.name);
+            } else if (step.way.equals("+")) {
+                Covered.pass(step.id);
+                ((EmbeddedChannel) session.getUpstream().getSession().getPeer().getChannel()).advanceTimeBy(step.id, TimeUnit.MILLISECONDS);
+            } else if (step.way.equals("^")) {
                 var definition = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(step.id);
                 BedrockPacket read = definition.getFactory().get();
-                definition.getSerializer().deserialize(bytes, session.getUpstream().getCodecHelper(), read);
+                definition.getSerializer().deserialize(bytes, helper, read);
                 read.handle(client);
             } else {
-                Packet read = Scene.GAME.getClientboundDefinition(step.id).newInstance(bytes);
+                Packet read = registry.getClientboundDefinition(step.id).newInstance(bytes);
+                if (step.name.equals("ClientboundStartConfigurationPacket")) enter(ProtocolState.CONFIGURATION);
+                if (step.name.equals("ClientboundFinishConfigurationPacket")) enter(ProtocolState.GAME);
                 Registries.JAVA_PACKET_TRANSLATORS.translate(read.getClass(), read, session, true);
+                // Geyser starts to tick anew with another tick rate
+                if (step.name.equals("ClientboundTickingStatePacket")) {
+                    try {
+                        tickNever(session);
+                    } catch (Exception error) {
+                        throw new IllegalStateException(error);
+                    }
+                }
             }
+            // What Geyser does at once, but only after the packet
+            ((EmbeddedChannel) session.getUpstream().getSession().getPeer().getChannel()).runPendingTasks();
             FAILURES.forEach(failure -> sent.add(new Scene.Sent("!", -1, "throws", failure)));
             return List.copyOf(sent);
         }
@@ -501,13 +666,214 @@ public class Oracle {
 
     /** These end the session, or need more than one session to mean anything */
     static final Set<String> NOT_ALONE = Set.of("ClientboundLoginPacket", "ClientboundRespawnPacket", "ClientboundStartConfigurationPacket", "ClientboundDisconnectPacket",
-        "ClientboundResourcePackPushPacket", "ClientboundTransferPacket", "ClientboundLowDiskSpaceWarningPacket", "ClientboundDelimiterPacket", "ClientboundBundlePacket", "ClientboundLevelChunkWithLightPacket");
+        "ClientboundResourcePackPushPacket", "ClientboundTransferPacket", "ClientboundLowDiskSpaceWarningPacket", "ClientboundDelimiterPacket", "ClientboundBundlePacket", "ClientboundLevelChunkWithLightPacket",
+        // Random values are never a dialog, see `dialogs`
+        "ClientboundShowDialogGamePacket");
+
+    static final Set<String> STORIES = Set.of("ClientboundBossEventPacket", "ClientboundTrackedWaypointPacket", "ClientboundPlayerInfoUpdatePacket");
+
+    static TreeMap<Integer, PacketDefinition<?>> definitions() throws Exception {
+        Field field = PacketRegistry.class.getDeclaredField("clientbound");
+        field.setAccessible(true);
+        return new TreeMap<>((Map<Integer, PacketDefinition<?>>) field.get(Scene.GAME));
+    }
+
+    /** What boss bars, waypoints and players in the list have, so that they are changed and removed too */
+    static final UUID[] FEW = {new UUID(0, 1), new UUID(5, 6), new UUID(-7, 8), PLAYER};
+
+    /** A packet with random values about one of these entities, or null if the values can't be written */
+    static Packet any(PacketDefinition<?> definition, int... entities) {
+        Class<?> type = definition.getPacketClass();
+        Vectors.uuids = FEW;
+        try {
+            Packet packet = type == ClientboundCommandsPacket.class ? commands() : (Packet) Vectors.construct(type, Map.of(), 0);
+            for (Field it : type.getDeclaredFields()) {
+                if (it.getType() != int.class) continue;
+                boolean container = Vectors.near && it.getName().equals("containerId");
+                if (!container && !it.getName().equals("entityId")) continue;
+                it.setAccessible(true);
+                it.setInt(packet, container ? Vectors.random.nextInt(3) : entities[Vectors.random.nextInt(entities.length)]);
+            }
+            ByteBuf bytes = Unpooled.buffer();
+            var any = (PacketDefinition<Packet>) definition;
+            any.getSerializer().serialize(bytes, packet);
+            if (bytes.readableBytes() > 1000) return null;
+            any.newInstance(bytes);
+            return bytes.isReadable() ? null : packet;
+        } catch (Throwable ignored) {
+            return null;
+        } finally {
+            Vectors.uuids = new UUID[0];
+        }
+    }
+
+    /** The commands of a server: the root, a few commands, and what comes after them. Nothing leads back to what is before it, as Java doesn't come to an end then. */
+    static ClientboundCommandsPacket commands() throws Exception {
+        var random = Vectors.random;
+        int commands = 1 + random.nextInt(3), size = 1 + commands + random.nextInt(10);
+        var nodes = new CommandNode[size];
+        for (int at = 0; at < size; at++) {
+            int first = at == 0 ? 1 : Math.max(at + 1, 1 + commands), here = at;
+            // Those without parameters become one command, whose name is that which Java's hash set has first
+            int[] children = at == 0 ? java.util.stream.IntStream.rangeClosed(1, commands).toArray()
+                : first >= size ? new int[0] : random.ints(random.nextInt(4) + (at <= commands ? 1 : 0), first, size).distinct().toArray();
+            // Something that takes the same again and again
+            if (at > commands && random.nextInt(10) == 0) children = java.util.stream.IntStream.concat(Arrays.stream(children), java.util.stream.IntStream.of(here)).toArray();
+            boolean literal = at <= commands || random.nextInt(3) == 0;
+            CommandParser parser = literal ? null : (CommandParser) Vectors.pick(CommandParser.values());
+            CommandProperties properties = parser == null ? null : (CommandProperties) switch (parser) {
+                case INTEGER, TIME -> new IntegerProperties(random.nextInt(5), Integer.MAX_VALUE);
+                case LONG -> new LongProperties(random.nextInt(5), Long.MAX_VALUE);
+                case FLOAT -> new FloatProperties(random.nextInt(5), Float.MAX_VALUE);
+                case DOUBLE -> new DoubleProperties(random.nextInt(5), Double.MAX_VALUE);
+                case ENTITY -> new EntityProperties(random.nextBoolean(), random.nextBoolean());
+                case SCORE_HOLDER -> new ScoreHolderProperties(random.nextBoolean());
+                case RESOURCE, RESOURCE_OR_TAG, RESOURCE_SELECTOR -> new ResourceProperties(Key.key(List.of("attribute", "enchantment", "entity_type", "mob_effect", "worldgen/biome", "block").get(random.nextInt(6))));
+                default -> null;
+            };
+            String name = at == 0 ? null : at <= commands ? List.of("help", "Give", "tp", "a:b", "say").get((at + random.nextInt(2) * commands) % 5) : List.of("add", "remove", "list", "value", "x", "y", "to", "Targets").get(random.nextInt(8));
+            var redirect = at > 0 && at <= commands && first < size && random.nextInt(8) == 0 ? OptionalInt.of(random.nextInt(first, size)) : OptionalInt.empty();
+            nodes[at] = new CommandNode(at == 0 ? CommandType.ROOT : literal ? CommandType.LITERAL : CommandType.ARGUMENT, random.nextBoolean(), random.nextBoolean(), children, redirect, name, parser, properties, null, null);
+        }
+        return new ClientboundCommandsPacket(nodes, 0);
+    }
+
+    /** Something that a server wants to know, with everything that a dialog can have */
+    static NbtMap dialog(int depth) {
+        var random = Vectors.random;
+        var dialog = NbtMap.builder();
+        String type = List.of("notice", "server_links", "dialog_list", "multi_action", "confirmation").get(random.nextInt(depth > 2 ? 1 : 5));
+        dialog.putString("type", random.nextBoolean() ? type : "minecraft:" + type);
+        dialog.put("title", label());
+        if (random.nextInt(3) == 0) dialog.put("external_title", label());
+        if (random.nextBoolean()) dialog.putBoolean("can_close_with_escape", random.nextBoolean());
+        if (random.nextBoolean()) dialog.putString("after_action", List.of("close", "none", "wait_for_response").get(random.nextInt(3)));
+        java.util.function.Supplier<NbtMap> body = () -> random.nextInt(4) == 0 ? NbtMap.builder().putString("type", "item").build() : with("contents", label()).putString("type", "plain_message").build();
+        if (random.nextInt(3) == 0) dialog.putCompound("body", body.get());
+        else if (random.nextBoolean()) dialog.putList("body", NbtType.COMPOUND, body.get(), body.get());
+        List<NbtMap> inputs = new ArrayList<>();
+        for (int i = random.nextBoolean() ? 0 : random.nextInt(4); i > 0; i--) inputs.add(input("key" + i));
+        if (!inputs.isEmpty()) dialog.putList("inputs", NbtType.COMPOUND, inputs);
+        switch (type) {
+            case "notice" -> { if (random.nextBoolean()) dialog.putCompound("action", button(depth)); }
+            case "confirmation" -> dialog.putCompound("yes", button(depth)).putCompound("no", button(depth));
+            case "multi_action" -> dialog.putList("actions", NbtType.COMPOUND, button(depth), button(depth));
+            case "dialog_list" -> dialog.putList("dialogs", NbtType.COMPOUND, dialog(depth + 1), dialog(depth + 1));
+            default -> { }
+        }
+        if (random.nextBoolean()) dialog.putCompound("exit_action", button(depth));
+        return dialog.build();
+    }
+
+    static NbtMapBuilder with(String key, Object value) {
+        var builder = NbtMap.builder();
+        builder.put(key, value);
+        return builder;
+    }
+
+    static Object label() {
+        return Vectors.random.nextBoolean() ? Vectors.pick(new String[] {"", "Some text", "a\nb", "\u00a7cred"})
+            : NbtMap.builder().putString(Vectors.random.nextBoolean() ? "text" : "translate", "gui.ok").putString("color", "gold").putBoolean("bold", Vectors.random.nextBoolean()).build();
+    }
+
+    static NbtMap input(String key) {
+        var random = Vectors.random;
+        String type = List.of("text", "boolean", "number_range", "single_option").get(random.nextInt(4));
+        var input = with("label", label()).putString("type", type).putString("key", key);
+        if (random.nextInt(3) == 0) input.putBoolean("label_visible", random.nextBoolean());
+        switch (type) {
+            case "text" -> { if (random.nextBoolean()) input.putString("initial", "abc").putInt("max_length", 2 + random.nextInt(5)); }
+            case "boolean" -> { if (random.nextBoolean()) input.putBoolean("initial", random.nextBoolean()).putString("on_true", "yes").putString("on_false", "no"); }
+            case "number_range" -> {
+                input.putFloat("start", random.nextInt(5)).putFloat("end", 5 + random.nextInt(20) / 4f);
+                if (random.nextBoolean()) input.putFloat("step", 0.25f).putFloat("initial", 5);
+            }
+            default -> input.putList("options", NbtType.COMPOUND, NbtMap.builder().putString("id", "one").build(),
+                with("display", label()).putString("id", "two").putBoolean("initial", random.nextBoolean()).build());
+        }
+        return input.build();
+    }
+
+    static NbtMap button(int depth) {
+        var random = Vectors.random;
+        var button = with("label", label());
+        if (random.nextInt(6) == 0) return button.build();
+        var action = NbtMap.builder();
+        switch (random.nextInt(6)) {
+            case 0 -> action.putString("type", "open_url").putString("url", "https://example.com/a");
+            case 1 -> action.putString("type", "run_command").putString("command", (String) Vectors.pick(new String[] {"/help", "say hello", "Give x", "nothing"}));
+            case 2 -> action.putString("type", "show_dialog").putCompound("dialog", dialog(depth + 1));
+            case 3 -> action.putString("type", "minecraft:custom").putString("id", "a:b").putCompound("payload", NbtMap.builder().putInt("x", 1).build());
+            case 4 -> action.putString("type", "dynamic/run_command").putString("template", (String) Vectors.pick(new String[] {"say $(key1)", "$(key1) and $(key2)!", "tp $x $(nothing) "}));
+            default -> action.putString("type", "dynamic/custom").putString("id", "c").putCompound("additions", NbtMap.builder().putString("more", "yes").build());
+        }
+        return button.putCompound("action", action.build()).build();
+    }
+
+    /** Fills in the form that came last, if there is one */
+    static boolean fill(Scene scene) throws Exception {
+        var random = Vectors.random;
+        Scene.Sent form = scene.steps.getLast().answers.getFirst().stream().filter(it -> it.name.equals("ModalFormRequestPacket") || it.name.equals("ServerSettingsResponsePacket")).reduce((a, b) -> b).orElse(null);
+        if (form == null) return false;
+        var definition = (BedrockPacketDefinition<BedrockPacket>) scene.player.codec.getPacketDefinition(form.id);
+        BedrockPacket asked = definition.getFactory().get();
+        definition.getSerializer().deserialize(Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(form.bytes)), BedrockVectors.helper(scene.player.codec), asked);
+        int id = asked instanceof ModalFormRequestPacket it ? it.getFormId() : ((org.cloudburstmc.protocol.bedrock.packet.ServerSettingsResponsePacket) asked).getFormId();
+        String data = asked instanceof ModalFormRequestPacket it ? it.getFormData() : ((org.cloudburstmc.protocol.bedrock.packet.ServerSettingsResponsePacket) asked).getFormData();
+        var answer = new ModalFormResponsePacket();
+        answer.setFormId(id);
+        answer.setCancelReason(java.util.Optional.empty());
+        var json = com.google.gson.JsonParser.parseString(data).getAsJsonObject();
+        boolean canOnlyClose = json.get("type").getAsString().equals("form") && json.getAsJsonArray("buttons").isEmpty();
+        if (canOnlyClose || random.nextInt(6) == 0) {
+            answer.setCancelReason(java.util.Optional.of(ModalFormCancelReason.USER_CLOSED));
+        } else {
+            answer.setFormData(switch (json.get("type").getAsString()) {
+                case "form" -> String.valueOf(random.nextInt(json.getAsJsonArray("buttons").size()));
+                case "modal" -> String.valueOf(random.nextBoolean());
+                default -> {
+                    var values = new com.google.gson.JsonArray();
+                    for (var part : json.getAsJsonArray("content")) {
+                        switch (part.getAsJsonObject().get("type").getAsString()) {
+                            case "input" -> values.add((String) Vectors.pick(new String[] {"", "abc", "a longer text \u00e4"}));
+                            case "toggle" -> values.add(random.nextBoolean());
+                            case "slider" -> values.add(random.nextBoolean() ? 5 : 5.25);
+                            case "dropdown" -> values.add(random.nextInt(part.getAsJsonObject().getAsJsonArray("options").size()));
+                            // Labels have no value
+                            default -> values.add(com.google.gson.JsonNull.INSTANCE);
+                        }
+                    }
+                    yield new com.google.gson.GsonBuilder().serializeNulls().create().toJson(values);
+                }
+            });
+        }
+        scene.receive(answer);
+        return true;
+    }
+
+    /** Dialogs, whose forms the player fills in */
+    static void dialogs(Scene scene) throws Exception {
+        var random = Vectors.random;
+        var commandsOfServer = definitions().values().stream().filter(it -> it.getPacketClass() == ClientboundCommandsPacket.class).findFirst().orElseThrow();
+        for (int time = 0; time < 100 * MANY; time++) {
+            while (time % 20 == 0) {
+                Packet commands = any(commandsOfServer);
+                if (commands == null) continue;
+                scene.receive(commands);
+                break;
+            }
+            if (time % 20 == 10) scene.receive(new ClientboundServerLinksPacket(List.of(new ServerLink(ServerLinkType.BUG_REPORT, null, "https://example.com/b"), new ServerLink(null, Component.text("Rules"), "https://example.com/c"))));
+            scene.receive(new ClientboundShowDialogGamePacket(Holder.ofCustom(dialog(0))));
+            if (random.nextInt(8) == 0) scene.receive(new org.geysermc.mcprotocollib.protocol.packet.common.clientbound.ClientboundClearDialogPacket());
+            for (int i = 0; i < 6; i++) {
+                if (!fill(scene)) break;
+            }
+        }
+    }
 
     /** Every packet of the game with random values, next to a few entities */
     static void packets() throws Exception {
-        Field field = PacketRegistry.class.getDeclaredField("clientbound");
-        field.setAccessible(true);
-        var definitions = new TreeMap<>((Map<Integer, PacketDefinition<?>>) field.get(Scene.GAME));
+        var definitions = definitions();
         try (PrintWriter out = file("packets")) {
             for (var definition : definitions.values()) {
                 Class<?> type = definition.getPacketClass();
@@ -516,31 +882,18 @@ public class Oracle {
                 try (Scene scene = new Scene(out, type.getSimpleName(), GameProtocol.DEFAULT_BEDROCK_PROTOCOL)) {
                 int id = 1;
                 for (EntityType entity : List.of(EntityType.COW, EntityType.ZOMBIE, EntityType.ARMOR_STAND)) scene.receive(spawn(id++, entity));
-                int made = 0;
-                for (int attempt = 0; attempt < 400 * MANY && made < 25 * MANY; attempt++) {
-                    Packet packet;
-                    try {
-                        packet = (Packet) Vectors.construct(type, Map.of(), 0);
-                        for (Field it : type.getDeclaredFields()) {
-                            if (!it.getName().equals("entityId") || it.getType() != int.class) continue;
-                            it.setAccessible(true);
-                            it.setInt(packet, 1 + Vectors.random.nextInt(3));
-                        }
-                        ByteBuf bytes = Unpooled.buffer();
-                        var any = (PacketDefinition<Packet>) definition;
-                        any.getSerializer().serialize(bytes, packet);
-                        if (bytes.readableBytes() > 1000) continue;
-                        any.newInstance(bytes);
-                        if (bytes.isReadable()) continue;
-                    } catch (Throwable ignored) {
-                        continue;
-                    }
+                // Most of these mean nothing without one before
+                int many = STORIES.contains(type.getSimpleName()) ? 8 * MANY : MANY, made = 0;
+                for (int attempt = 0; attempt < 400 * many && made < 25 * many; attempt++) {
+                    Packet packet = any(definition, 1, 2, 3);
+                    if (packet == null) continue;
                     made++;
                     scene.receive(packet);
                 }
                 if (made == 0) NOTES.append("no packet of ").append(type.getSimpleName()).append('\n');
                 }
             }
+            try (Scene scene = clientScene(out, "ClientboundShowDialogGamePacket", GameProtocol.DEFAULT_BEDROCK_PROTOCOL)) { dialogs(scene); }
         }
     }
 
@@ -712,6 +1065,8 @@ public class Oracle {
                     for (int i = 0; i < 120 * MANY; i++) {
                         scene.receive(new ClientboundSetPlayerInventoryPacket(0, random.nextInt(4) == 0 ? null : vanillaItem(scene.player.session)));
                         scene.receive(new ClientboundBlockUpdatePacket(new BlockChangeEntry(position, random.nextInt(states))));
+                        // The server knows of all that happened before, or not yet
+                        if (random.nextInt(3) == 0) scene.receive(new org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundBlockChangedAckPacket(random.nextInt(4) == 0 ? 0 : 1000));
                         if (random.nextInt(2) == 0) {
                             InventoryTransactionPacket use = new InventoryTransactionPacket();
                             use.setTransactionType(InventoryTransactionType.ITEM_USE);
@@ -743,6 +1098,96 @@ public class Oracle {
                         }
                     }
                 }
+                try (Scene scene = new Scene(out, "world again", version)) { again(scene); }
+            }
+        }
+    }
+
+    /** What a server leaves behind when the player goes to another one, or dies */
+    static final Set<String> LEFT_BEHIND = Set.of("ClientboundBossEventPacket", "ClientboundTrackedWaypointPacket", "ClientboundPlayerInfoUpdatePacket", "ClientboundPlayerInfoRemovePacket", "ClientboundUpdateAttributesPacket", "ClientboundUpdateMobEffectPacket", "ClientboundSetHealthPacket", "ClientboundSetExperiencePacket",
+        "ClientboundGameEventPacket", "ClientboundOpenScreenPacket", "ClientboundSetTimePacket", "ClientboundPlayerAbilitiesPacket", "ClientboundSetCameraPacket", "ClientboundInitializeBorderPacket", "ClientboundSetPassengersPacket", "ClientboundCooldownPacket");
+
+    /** Again and again to another server, or back to life */
+    static void again(Scene scene) throws Exception {
+        var random = Vectors.random;
+        var definitions = definitions().values().stream().filter(it -> LEFT_BEHIND.contains(it.getPacketClass().getSimpleName())).toList();
+        if (definitions.size() != LEFT_BEHIND.size()) throw new IllegalStateException("Some packets have another name: " + definitions.size());
+        var values = GeyserEntityType.of(EntityType.PLAYER).definition().orElseThrow().translators();
+        enter(scene);
+        for (int time = 0; time < 100 * MANY; time++) {
+            for (int id = 1; id <= 3; id++) {
+                if (random.nextInt(4) == 0) scene.receive(spawn(id, (EntityType) Vectors.pick(new EntityType[] {EntityType.COW, EntityType.ZOMBIE, EntityType.HORSE})));
+            }
+            for (int i = random.nextInt(8); i > 0; i--) {
+                var definition = definitions.get(random.nextInt(definitions.size()));
+                while (random.nextInt(3) == 0 && !STORIES.contains(definition.getPacketClass().getSimpleName())) definition = definitions.get(random.nextInt(definitions.size()));
+                Packet packet = any(definition, 1, 2, 3, 77);
+                if (packet != null) scene.receive(packet);
+            }
+            int index = random.nextInt(values.size());
+            if (values.get(index) != null) {
+                var value = metadata(index, (MetadataType<Object>) (Object) values.get(index).acceptedType());
+                if (value != null) scene.receive(new ClientboundSetEntityDataPacket(77, new EntityMetadata[] {value}));
+            }
+            var mode = GameMode.values()[random.nextInt(4)];
+            var world = Key.key(List.of("minecraft:overworld", "minecraft:the_nether", "a:b").get(random.nextInt(3)));
+            var death = random.nextInt(3) == 0 ? null : new GlobalPos(Key.key(List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "a:b").get(random.nextInt(4))), Vector3i.from(random.nextInt(-3000, 3000), random.nextInt(-64, 320), random.nextInt(-3000, 3000)));
+            var info = new PlayerSpawnInfo(random.nextInt(4), world, mode, random.nextBoolean() ? null : mode, random.nextBoolean(), death, random.nextInt(3), 63);
+            if (random.nextBoolean()) {
+                scene.receive(new ClientboundRespawnPacket(info, random.nextBoolean(), random.nextBoolean()));
+            } else {
+                scene.receive(new ClientboundLoginPacket(77, random.nextBoolean(), new Key[] {world}, 20, 2 + random.nextInt(30), 8, random.nextBoolean(), random.nextBoolean(), random.nextBoolean(), info, false, false));
+            }
+            // Some servers send the next one before the player is anywhere
+            if (random.nextInt(5) == 0) continue;
+            scene.receive(new ClientboundPlayerPositionPacket(2 + time, 0.5, 64, 0.5, 0, 0, 0, 0, 0));
+            if (random.nextInt(3) > 0) arrive(scene);
+        }
+    }
+
+    /** What belongs together, by a part of the names of the packets. The last group has all others. */
+    static final Map<String, String> AREAS = Map.of(
+        "scoreboard", "Score|Objective|PlayerTeam|PlayerInfo|TabList",
+        "containers", "Container|Screen|Merchant|OpenBook|CursorItem|PlayerInventory|HeldSlot|Recipe|Cooldown",
+        "entities", "Entity|Entities|Passengers|Minecart|Vehicle|Hurt|Damage|Animate|Projectile|MobEffect|Attributes|Equipment|SetCamera|Combat|Health|Experience|Abilities",
+        "border", "Border",
+        "blocks", "Block|LevelEvent|LevelParticles|MapItem|Explode|Biomes|Light",
+        "others", "");
+
+    /** Packets of one area in any order, which are about the same few things, while the player walks and time goes by */
+    static void mixed() throws Exception {
+        BedrockVectors.load(Path.of(jar));
+        try (PrintWriter out = file("mixed")) {
+            for (String area : List.of("scoreboard", "containers", "entities", "border", "blocks", "others")) {
+                Vectors.random = Vectors.random(area);
+                BedrockVectors.random = Vectors.random;
+                var random = Vectors.random;
+                var definitions = definitions().values().stream().filter(it -> {
+                    String name = it.getPacketClass().getSimpleName();
+                    if (NOT_ALONE.contains(name) || name.equals("ClientboundKeepAlivePacket")) return false;
+                    String first = List.of("scoreboard", "containers", "border", "blocks", "entities", "others").stream().filter(group -> java.util.regex.Pattern.compile(AREAS.get(group)).matcher(name).find()).findFirst().orElseThrow();
+                    return first.equals(area);
+                }).toList();
+                try (Scene scene = new Scene(out, "world " + area, GameProtocol.DEFAULT_BEDROCK_PROTOCOL)) {
+                    enter(scene);
+                    Vectors.near = true;
+                    List<EntityType> types = List.of(EntityType.COW, EntityType.HORSE, EntityType.ZOMBIE, EntityType.ARMOR_STAND, EntityType.MINECART, EntityType.OAK_BOAT, EntityType.PIG, EntityType.VILLAGER);
+                    for (int id = 1; id <= 6; id++) scene.receive(spawn(id, types.get(id)));
+                    float x = 0.5f, z = 0.5f;
+                    for (int time = 0; time < 600 * MANY; time++) {
+                        if (area.equals("entities") && random.nextInt(8) == 0) scene.receive(spawn(1 + random.nextInt(6), types.get(random.nextInt(types.size()))));
+                        Packet packet = any(definitions.get(random.nextInt(definitions.size())), 1, 2, 3, 4, 5, 6, 77);
+                        if (packet != null) scene.receive(packet);
+                        if (random.nextInt(3) == 0) {
+                            x = Math.clamp(x + random.nextInt(-3, 4) / 16f, -14, 14);
+                            z = Math.clamp(z + random.nextInt(-3, 4) / 16f, -14, 14);
+                            scene.receive(at(x, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, z));
+                        }
+                        if (random.nextInt(3) == 0) scene.tick();
+                    }
+                } finally {
+                    Vectors.near = false;
+                }
             }
         }
     }
@@ -755,6 +1200,7 @@ public class Oracle {
 
     static void enter(Scene scene) throws Exception {
         scene.receive(new ClientboundLoginPacket(77, false, new Key[] {Key.key("minecraft:overworld")}, 20, 8, 8, false, true, false, spawnInfo(0, GameMode.SURVIVAL), false, false));
+        scene.receive(new ClientboundSetChunkCacheCenterPacket(0, 0));
         for (int x = -1; x <= 1; x++) {
             // Stone up to 63, and grass on it
             for (int z = -1; z <= 1; z++) scene.receive(chunk(x, z, (at, y) -> y < 63 ? 1 : y == 63 ? 9 : 0));

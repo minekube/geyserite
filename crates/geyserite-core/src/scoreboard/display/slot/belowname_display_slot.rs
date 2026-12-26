@@ -9,7 +9,7 @@ use serde_json::Value;
 use super::display_slot::SlotContext;
 use crate::entity::{send_dirty_entity_data, PlayerEntity, PlayerListing};
 use crate::scoreboard::display::score::BelownameDisplayScore;
-use crate::scoreboard::{Objective, ScoreReference, UpdateType};
+use crate::scoreboard::{Ids, Objective, ScoreReference, UpdateType};
 use crate::session::GeyserSession;
 use crate::text::chat_decoration::chat_style;
 use crate::text::RESET;
@@ -57,9 +57,11 @@ impl BelownameDisplaySlot {
         }
     }
 
-    pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>) {
+    pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>, ids: &mut Ids) {
         let players = all_players(session);
         for player in players.into_iter().filter(|player| player.listing().username() == Some(reference.name())) {
+            // As in Java each of them has an id, even though nobody sees it
+            ids.next_display();
             self.scores.insert(player.geyser_id(), BelownameDisplayScore::new(player, reference.clone()));
         }
     }
@@ -68,6 +70,7 @@ impl BelownameDisplaySlot {
         let reference = score_of(context.objective, player);
         set_text(context, player, reference);
         if let Some(reference) = reference {
+            context.ids.next_display();
             let mut score = BelownameDisplayScore::new(player.clone(), reference.clone());
             score.mark_updated();
             self.scores.insert(player.geyser_id(), score);

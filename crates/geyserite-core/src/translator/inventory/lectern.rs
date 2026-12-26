@@ -137,7 +137,11 @@ impl InventoryTranslator for LecternTranslator {
             }
             (inventory.holder_position(), inventory.get_item(0).clone())
         };
-        let (tag, _) = book_tag(session, position, &book, page);
+        let (mut tag, _) = book_tag(session, position, &book, page);
+        if let nbtx::Value::Compound(tag) = &mut tag {
+            // Whatever the server says, even if the book doesn't have it
+            tag.insert("page".to_string(), nbtx::Value::Int(page));
+        }
         block_entity_utils::update_block_entity(session, &tag, position);
     }
 
@@ -265,7 +269,11 @@ fn translated_lectern_book(
     if let Some(nbt) = item.nbt.as_ref().filter(|nbt| !nbt.is_empty()) {
         let mut encoded = nbt.as_slice();
         match nbtx::from_le_bytes::<nbtx::Value, _>(&mut encoded) {
-            Ok(nbtx::Value::Compound(tag)) => {
+            Ok(nbtx::Value::Compound(mut tag)) => {
+                if let Some(pages) = tag.get_mut("pages").filter(|pages| matches!(pages, nbtx::Value::List(list) if list.is_empty())) {
+                    // Reading forgets what isn't in it
+                    *pages = nbtx::Value::EmptyList(nbtx::FieldType::Compound);
+                }
                 nested.insert("tag".to_string(), nbtx::Value::Compound(tag));
             }
             Ok(_) => tracing::warn!("Translated lectern book NBT was not a compound"),

@@ -5,6 +5,7 @@ import java.lang.classfile.ClassTransform;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.CodeElement;
 import java.lang.classfile.CodeTransform;
+import java.lang.classfile.instruction.InvokeInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDescs;
 import java.lang.constant.MethodTypeDesc;
@@ -14,10 +15,23 @@ import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 
-/** Remembers which methods of Geyser ran while it answered. An agent puts a note at the start of each of them. */
+/**
+ * Remembers which methods of Geyser ran while it answered. An agent puts a note at the start of each of them, and lets
+ * Geyser ask for a time that stands still until the oracle moves it on, no matter how busy this computer is.
+ */
 public class Covered {
+    /** In nanoseconds, somewhere in the year 2026 */
+    private static volatile long time = 1_780_000_000_000_000_000L;
+
+    public static long currentTimeMillis() { return time / 1_000_000; }
+
+    public static long nanoTime() { return time; }
+
+    static void pass(int milliseconds) { time += milliseconds * 1_000_000L; }
+
     private static final List<String> METHODS = new ArrayList<>();
     private static volatile boolean[] ran = new boolean[60_000];
 
@@ -42,6 +56,14 @@ public class Covered {
         String name = type.substring(type.lastIndexOf('/') + 1);
         // Anonymous classes and the like belong to the file they are in
         String outer = name.contains("$") ? name.substring(0, name.indexOf('$')) : name;
+        CodeTransform frozen = (code, element) -> {
+            if (element instanceof InvokeInstruction call && call.owner().asInternalName().equals("java/lang/System") && Set.of("currentTimeMillis", "nanoTime").contains(call.name().stringValue())) {
+                code.invokestatic(ClassDesc.of("Covered"), call.name().stringValue(), call.typeSymbol());
+            } else {
+                code.with(element);
+            }
+        };
+        bytes = file.transformClass(file.parse(bytes), ClassTransform.transformingMethodBodies(frozen));
         return file.transformClass(file.parse(bytes), ClassTransform.transformingMethodBodies(
             // Lambdas and what the compiler adds are no methods that somebody has to port
             method -> !method.methodName().stringValue().contains("$") && !method.methodName().stringValue().equals("<clinit>"),

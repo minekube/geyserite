@@ -81,6 +81,12 @@ impl Vec3f {
         Self::new(self.x * factor, self.y * factor, self.z * factor)
     }
 
+    /// This part of the way to another point, with the last digits as in `GenericMath.lerp` of Java
+    pub fn lerp(&self, target: Vec3f, part: f32) -> Self {
+        let between = |from: f32, to: f32| (1.0 - part) * from + part * to;
+        Self::new(between(self.x, target.x), between(self.y, target.y), between(self.z, target.z))
+    }
+
     pub fn to_f64(&self) -> [f64; 3] {
         [self.x.into(), self.y.into(), self.z.into()]
     }
@@ -1250,6 +1256,13 @@ pub trait Entity: Send + Sync {
         None
     }
 
+    /// Whether this is the first name of all. Even an empty one is a change then.
+    ///
+    /// Ported from: `Entity.nametag`, which is null for the player of the session until then
+    fn is_first_nametag(&self) -> bool {
+        false
+    }
+
     /// Shows the name. Text displays do that with another entity.
     ///
     /// Ported from: `Entity.setNameEntityData`
@@ -1343,7 +1356,7 @@ pub trait Entity: Send + Sync {
         }
         let final_nametag = final_nametag.unwrap_or_default();
 
-        let changed = self.base().nametag() != final_nametag;
+        let changed = self.is_first_nametag() || self.base().nametag() != final_nametag;
         self.base().set_nametag(final_nametag.clone());
         // We only update metadata if the value has changed.
         if !changed {

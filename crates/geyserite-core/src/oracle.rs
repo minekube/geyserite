@@ -9,6 +9,7 @@ use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bedrock_protocol_rs::codec::packet_name;
 use bedrock_protocol_rs::types::{ContainerSlotType, VarIntRead};
@@ -26,6 +27,7 @@ use crate::level::block::block_state_values::is_waterlogged;
 use crate::level::block::BlockState;
 use crate::level::physics::BoundingBox;
 use crate::network::handler::{PacketHandler, PacketResult};
+use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::registry::java::JavaRegistries;
 use crate::registry::BlockRegistries;
@@ -93,7 +95,7 @@ impl Answer {
         for packet in &mut packets {
             for (name, field) in what.iter().filter_map(|known| known.split_once('.')) {
                 if packet.starts_with(name) {
-                    remove_field(packet, &format!(" {field}: "));
+                    remove_field(packet, &format!("{field}: "));
                 }
             }
         }
@@ -111,7 +113,11 @@ impl std::fmt::Display for Answer {
 fn remove_field(packet: &mut String, field: &str) {
     let mut from = 0;
     while let Some(at) = packet[from..].find(field) {
+        let is_whole_name = packet[..from + at].ends_with([' ', '{']);
         from += at + field.len();
+        if !is_whole_name {
+            continue;
+        }
         let mut depth = 0;
         let end = packet[from..].find(|character| {
             match character {
@@ -172,7 +178,8 @@ impl Report {
     fn differs(&mut self, group: String, example: String) {
         let (count, shortest) = self.differences.entry(group).or_insert_with(|| (0, example.clone()));
         *count += 1;
-        if example.len() < shortest.len() {
+        // The first one shows where it begins, if others only come from it
+        if example.len() < shortest.len() && std::env::var_os("ORACLE_FIRST").is_none() {
             *shortest = example;
         }
     }
@@ -240,8 +247,43 @@ async fn session(protocol: i32) -> Arc<GeyserSession> {
     let registries: Vec<_> = registries.iter().map(|(registry, entries)| (*registry, entries.as_slice())).collect();
     session.java_registry_cache().set_for_test(&registries);
     session.component_cache().write().resolve_components(&session.java_registries());
+    // Who it is, as after the login. The same as in `session` of Oracle.java.
+    let player = uuid::Uuid::from_u64_pair(0, 99);
+    session.set_username("Steve".to_string());
+    session.set_xuid("2535400000000001".to_string());
+    session.set_uuid(player);
+    session.player_entity().base().set_uuid(player);
+    session.set_client_data_for_test(crate::auth::ClientData {
+        game_version: "1.26.0".to_string(),
+        language_code: "en_US".to_string(),
+        device_os: crate::auth::DeviceOS::Android,
+        ui_profile: crate::auth::UIProfile::Pocket,
+        current_input_mode: crate::auth::InputMode::Touch,
+        default_input_mode: crate::auth::InputMode::Touch,
+        ..Default::default()
+    });
+    session.permissions_for_test.lock().insert(crate::permissions::Permissions::SERVER_SETTINGS);
     session.sent_packets.lock().clear();
     session
+}
+
+/// What the commands of Geyser itself do, whose registry isn't there. The same as in Oracle.java.
+fn command(session: &GeyserSession, name: &str) {
+    match name {
+        "statistics" => {
+            session.set_waiting_for_statistics(true);
+            session.request_statistics();
+        }
+        "advancements" => session.advancements_cache().show(session),
+        "settings" => {
+            session.send_form(crate::util::settings_utils::build_form(session));
+        }
+        "offhand" => session.request_offhand_swap(),
+        "options" => session.open_pause_screen_additions(),
+        "quickactions" => session.open_quick_actions(),
+        "gamerules" => session.game_rule_handler().request_gamerules(session),
+        name => panic!("{name}"),
+    }
 }
 
 #[tokio::test]
@@ -377,15 +419,20 @@ async fn items() {
     report.finish();
 }
 
-/// The bytes without the hash of an item, which is another one after each start of Java
-fn without_hash(packet: &[u8]) -> Vec<u8> {
+/// The bytes without the hash of an item, which is another one after each start of Java. It has a different number of
+/// bytes in the data of block entities and trades.
+fn without_hash(name: &str, packet: &[u8]) -> Vec<u8> {
     const NAME: &[u8] = b"GeyserHash";
-    let mut bytes = packet.to_vec();
-    for at in 0..packet.len().saturating_sub(NAME.len() + 3) {
-        if packet[at..].starts_with(NAME) {
-            bytes[at + NAME.len()..][..4].fill(0);
-        }
+    let is_var_int = ["BlockEntityDataPacket", "UpdateTradePacket"].contains(&name);
+    let (mut bytes, mut rest) = (Vec::with_capacity(packet.len()), packet);
+    while let Some(at) = rest.windows(NAME.len()).position(|part| part == NAME) {
+        let (before, hash) = rest.split_at(at + NAME.len());
+        bytes.extend(before);
+        bytes.extend(if is_var_int { &[0][..] } else { &[0; 4] });
+        let length = if is_var_int { hash.iter().take_while(|byte| **byte >= 0x80).count() + 1 } else { 4 };
+        rest = hash.get(length..).unwrap_or_default();
     }
+    bytes.extend(rest);
     bytes
 }
 
@@ -399,7 +446,15 @@ fn sorted(bytes: &[u8]) -> Vec<u8> {
 fn show(version: i32, id: i32, bytes: &Bytes) -> String {
     let mut rest = bytes.clone();
     match bedrock_protocol_rs::codec::codec(version).unwrap().try_decode(&mut rest, id as u32) {
-        Ok(packet) if rest.is_empty() => canonical::canonical(&format!("{packet:?}")),
+        // The other tests of this crate have these two blocks
+        Ok(packet) if rest.is_empty() => {
+            let mut text = canonical::canonical(&format!("{packet:?}")).replace(", \"mymod:crate\": {}, \"mymod:lamp\": {}", "");
+            if text.starts_with("CraftingDataPacket") {
+                // Each recipe has a random one
+                remove_field(&mut text, "uuid: ");
+            }
+            text
+        }
         Ok(packet) => format!("{} and {rest:02x?} after it", canonical::canonical(&format!("{packet:?}"))),
         Err(error) => format!("{} {bytes:02x?} {error}", packet_name(id as u32).unwrap_or("?")),
     }
@@ -411,8 +466,8 @@ fn without_dots(java: &str) -> Bytes {
 }
 
 /// Both without the random digits
-fn without_random(java: &str, rust: &Bytes) -> (Bytes, Bytes) {
-    let mut rust = without_hash(rust);
+fn without_random(name: &str, java: &str, rust: &Bytes) -> (Bytes, Bytes) {
+    let mut rust = without_hash(name, rust);
     for (rust, _) in rust.iter_mut().zip(java.as_bytes().chunks(2)).filter(|(_, java)| java.contains(&b'.')) {
         *rust = 0;
     }
@@ -428,9 +483,11 @@ fn same(version: i32, id: i32, name: &str, java: &str, rust: &Bytes) -> bool {
     if name == "SpawnParticleEffectPacket" && java.contains(&to_hex(GLOW)) {
         return rust.windows(GLOW.len()).any(|bytes| bytes == GLOW);
     }
-    let (java, rust) = without_random(java, rust);
-    // Another order has the same bytes
-    if java == rust || sorted(&java) != sorted(&rust) {
+    let (java, rust) = without_random(name, java, rust);
+    // Another order has the same bytes. Only commands have numbers of their enums, which are others in another order,
+    // and forms have JSON, in which Java writes some characters with their number.
+    let has_other_bytes = ["AvailableCommandsPacket", "ModalFormRequestPacket", "ServerSettingsResponsePacket"].contains(&name);
+    if java == rust || !has_other_bytes && sorted(&java) != sorted(&rust) {
         return java == rust;
     }
     if name == "LevelChunkPacket" {
@@ -444,13 +501,16 @@ fn same(version: i32, id: i32, name: &str, java: &str, rust: &Bytes) -> bool {
 ///
 /// `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java
 /// server. The order between the last two isn't compared, as they have nothing to do with each other. The time stands
-/// still, as two clicks are one if they are close together.
+/// still, as two clicks are one if they are close together, and only goes on with `+`. `~` is a tick, `=` a command of
+/// Geyser, and `#` a packet of the Java server while it configures the player.
 async fn scenes(topic: &'static str) {
     let mut report = Report::new(topic);
     let answers = read(topic);
     let mut lines = answers.lines().peekable();
     let (mut current, mut scene, mut version) = (None, "", 0);
     let mut before = 0;
+    // How many packets of the kind that a scene is about have an answer
+    let mut answered: BTreeMap<&str, usize> = BTreeMap::new();
     while let Some(line) = lines.next() {
         let fields: Vec<_> = line.split('\t').collect();
         if let ["scene", number, name] = fields[..] {
@@ -461,6 +521,8 @@ async fn scenes(topic: &'static str) {
             if session.is_spawned() {
                 session.set_dimension_type(session.dimension_type_by_id(0).unwrap());
                 session.player_entity().base().set_entity_id(77);
+                session.set_sent_spawn_packet(true);
+                session.set_levels(["minecraft:overworld", "a:b"].map(String::from).to_vec());
             }
             session.set_logged_in(true);
             let client = PacketHandler::new(session.clone());
@@ -470,10 +532,40 @@ async fn scenes(topic: &'static str) {
             before = 0;
             continue;
         }
-        let [way @ (">" | "^"), id, name, bytes] = fields[..] else { panic!("{line}") };
+        let [way @ (">" | "^" | "#" | "~" | "+" | "="), id, name, bytes] = fields[..] else { panic!("{line}") };
         let (session, client) = current.as_mut().unwrap();
         let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
+        // Otherwise the scoreboard waits for a thread that isn't there
+        session.world_cache().scoreboard_session().reset_packets_per_second(u32::MAX);
+        if way == "+" {
+            // What is due then runs in tasks of its own, one after the other
+            tokio::time::advance(Duration::from_millis(id.parse().unwrap())).await;
+            for _ in 0..100 {
+                tokio::task::yield_now().await;
+            }
+        }
         let result = answer(|| {
+            if way == "~" {
+                session.tick();
+                return String::new();
+            }
+            if way == "+" {
+                return String::new();
+            }
+            if way == "=" {
+                command(session, name);
+                return String::new();
+            }
+            if way == "#" {
+                JavaConfigHandler::new(session.clone()).handle_packet(packet.id, packet.data.clone());
+                if name == "ClientboundFinishConfigurationPacket" {
+                    *session.java_state_for_test.lock() = ProtocolState::Game;
+                }
+                return String::new();
+            }
+            if name == "ClientboundStartConfigurationPacket" {
+                *session.java_state_for_test.lock() = ProtocolState::Configuration;
+            }
             if way == ">" {
                 JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
@@ -483,6 +575,8 @@ async fn scenes(topic: &'static str) {
                 result => format!("{result:?}"),
             }
         });
+        // The server may have changed how often it ticks, but here only `~` does
+        session.stop_ticking();
         let (mut java, mut java_to_server) = (Vec::new(), Vec::new());
         let mut fails = false;
         while let Some(line) = lines.next_if(|line| line.starts_with(['<', 'v', '!'])) {
@@ -497,6 +591,9 @@ async fn scenes(topic: &'static str) {
             .collect();
         let rust_to_server = std::mem::take(&mut *session.sent_java_packets.lock());
         before += 1;
+        if scene == name {
+            *answered.entry(scene).or_default() += usize::from(!fails);
+        }
         if fails {
             report.skipped += 1;
             continue;
@@ -507,6 +604,30 @@ async fn scenes(topic: &'static str) {
         const SYNC_ENTITY_PROPERTY: i32 = 165;
         java.sort_by_cached_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, &without_dots(bytes))));
         rust.sort_by_cached_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, bytes)));
+        // Those that go because the whole world does are in the order of a hash map, too
+        if ["ClientboundLoginPacket", "ClientboundRespawnPacket"].contains(&name) {
+            const REMOVE_ENTITY: i32 = 14;
+            // Those who sat on them get other flags in between, and one of them may be the camera
+            const SET_ENTITY_DATA: i32 = 39;
+            const CAMERA_INSTRUCTION: i32 = 300;
+            let is_removed = |id: &i32| [REMOVE_ENTITY, SET_ENTITY_DATA, CAMERA_INSTRUCTION].contains(id);
+            for run in java.chunk_by_mut(|(a, ..), (b, ..)| is_removed(a) && is_removed(b)) {
+                run.sort_unstable();
+            }
+            for run in rust.chunk_by_mut(|(a, _), (b, _)| is_removed(a) && is_removed(b)) {
+                run.sort_unstable();
+            }
+        }
+        // So are the blocks that the client changed too early
+        if name == "ClientboundBlockChangedAckPacket" {
+            java.sort_unstable();
+            rust.sort_unstable();
+        }
+        // Everything that ticks is in a hash map in Java
+        if way == "~" {
+            java.sort_by_cached_key(|(id, _, bytes)| (*id, show(*id, &without_dots(bytes))));
+            rust.sort_by_cached_key(|(id, bytes)| (*id, show(*id, bytes)));
+        }
         // Java sends some block entities twice, for example that of a flower pot. Only the last one counts.
         const BLOCK_ENTITY_DATA: i32 = 56;
         let is_last = |seen: &mut BTreeSet<String>, id: i32, bytes: &Bytes| id != BLOCK_ENTITY_DATA || seen.insert(show(id, bytes));
@@ -522,8 +643,8 @@ async fn scenes(topic: &'static str) {
             && java.len() == rust.len()
             && java.iter().zip(&rust).all(|((id, name, java), (other, rust))| id == other && same(version, *id, name, java, rust))
             && java_to_server.len() == rust_to_server.len()
-            && java_to_server.iter().zip(&rust_to_server).all(|((id, _, java), (other, rust))| {
-                let (java, rust) = without_random(java, rust);
+            && java_to_server.iter().zip(&rust_to_server).all(|((id, name, java), (other, rust))| {
+                let (java, rust) = without_random(name, java, rust);
                 id == other && java == rust
             });
         if is_equal {
@@ -540,7 +661,7 @@ async fn scenes(topic: &'static str) {
         let what = describe(way, &packet);
         let kind = match topic {
             "entities" | "effects" => format!("{scene} {what}"),
-            "world" | "client" => format!("{scene} {name}"),
+            "world" | "client" | "mixed" | "stories" => format!("{scene} {name}"),
             _ => scene.to_string(),
         };
         let example = format!("{version} after {} packets {name} {bytes} {what}\n    Java {java}\n    Rust {rust}{result}", before - 1);
@@ -550,8 +671,14 @@ async fn scenes(topic: &'static str) {
             report.differs(kind, example);
         }
     }
+    for (packet, _) in answered.iter().filter(|(packet, count)| **count == 0 && !NEVER_ANSWERED.contains(packet)) {
+        report.differs(packet.to_string(), "Java throws each time, so nothing is compared".to_string());
+    }
     report.finish();
 }
+
+/// It has no tag if Geyser doesn't know the lodestone, which Java fails to write
+const NEVER_ANSWERED: [&str; 1] = ["PositionTrackingDBClientRequestPacket"];
 
 /// Which value of an entity a packet changes
 fn describe(way: &str, packet: &RawPacket) -> String {
@@ -591,6 +718,16 @@ async fn client() {
 #[tokio::test(start_paused = true)]
 async fn world() {
     scenes("world").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn mixed() {
+    scenes("mixed").await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn stories() {
+    scenes("stories").await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -693,6 +830,10 @@ fn everything_but_the_known_part_has_to_be_equal() {
     assert!(!known("Add.nbt").explains(&java, &other_id));
     assert!(known("Add.item").explains(&java, &other_id));
     assert!(!known("Move.nbt").explains(&java, &other_nbt));
+    // The first field, and one whose name only ends like it
+    let first = answer(&["Add {id: 1, net_id: 0}"]);
+    assert!(known("Add.id").explains(&first, &answer(&["Add {id: 2, net_id: 0}"])));
+    assert!(!known("Add.id").explains(&first, &answer(&["Add {id: 1, net_id: 1}"])));
     assert!(known("Move").explains(&java, &answer(&[java.to_client[0].as_str()])));
     assert!(!known("").explains(&java, &answer(&[])));
 
@@ -711,6 +852,48 @@ fn everything_but_the_known_part_has_to_be_equal() {
     assert_ne!(before, other.known[0].found());
     other.compare_answers("ab".to_string(), &java, &other_nbt, String::new());
     assert_eq!(1, other.differences.len());
+}
+
+/// Types of packets that Geyser does something about, but whose answer isn't in what we compare
+fn types_without_answer() -> std::collections::BTreeSet<String> {
+    let registries = read("registries");
+    let translated = |name: &str| {
+        let packets = registries.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'));
+        packets.unwrap().split(' ').map(str::to_string).collect::<Vec<_>>()
+    };
+    let mut left: std::collections::BTreeSet<_> =
+        ["packets of the server", "packets of the client"].into_iter().flat_map(translated).collect();
+    for topic in ["packets", "client", "world", "mixed", "stories", "entities", "effects"] {
+        let answers = read(topic);
+        let mut asked = None;
+        for line in answers.lines() {
+            let mut fields = line.split('\t');
+            match fields.next().unwrap() {
+                ">" | "^" | "#" => asked = fields.nth(1),
+                // It may throw after it sent something
+                "<" | "v" => {
+                    if let Some(name) = asked.take() {
+                        left.remove(name);
+                    }
+                }
+                _ => asked = None,
+            }
+        }
+    }
+    left
+}
+
+/// A type that never has an answer isn't compared, however often it is in the questions. That was so for the chat and
+/// for the scoreboard, and nobody saw it.
+#[test]
+fn every_type_of_packet_has_an_answer_or_a_reason() {
+    let file = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/silent.tsv")).unwrap();
+    let reasons = file.lines().skip(1).map(|line| line.split_once('\t').unwrap().0.to_string()).collect();
+    let left = types_without_answer();
+    let news: Vec<_> = left.difference(&reasons).collect();
+    assert!(news.is_empty(), "nothing compares what these do: {news:?}");
+    let old: Vec<_> = reasons.difference(&left).collect();
+    assert!(old.is_empty(), "these have an answer, or Geyser ignores them: {old:?}");
 }
 
 /// The stored answers are those of the Java build that `tools/java-oracle` names, and that is what we port.

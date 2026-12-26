@@ -39,9 +39,9 @@ pub struct JavaMountScreenOpenTranslator;
 
 impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundMountScreenOpenPacket) {
-        let Some(entity) = session.entity_cache().read().get_entity_by_java_id(packet.entity_id) else { return };
+        let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else { return };
 
-        let (size, translator, slots) = layout(entity.as_ref());
+        let (size, translator, slots) = layout(entity.as_entity());
         // Tells the client what the slots look like while they are empty
         let tag = Value::Compound(Compound::from([("slots".to_string(), Value::List(slots))]));
         let tag = match nbtx::to_net_bytes(&tag) {
