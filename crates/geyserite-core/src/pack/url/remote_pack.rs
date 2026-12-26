@@ -79,8 +79,10 @@ impl RemotePack {
         self.file.path()
     }
 
-    /// New players get this one instead of the last one from the URL, which is deleted once nobody has it anymore
-    pub(crate) fn use_from_now_on(self: &Arc<Self>) -> Result<(), String> {
+    /// New players get this one instead of the last one from the URL, which is deleted once nobody has it anymore.
+    /// If the same file is in use already, as for a URL that is in the configuration twice, that one is returned: only
+    /// then everybody who can read the file is known.
+    pub(crate) fn use_from_now_on(self) -> Result<Arc<Self>, String> {
         if !self.file.is_kept.load(Ordering::Acquire) {
             save_pack_metadata(&self.metadata_file, &self.metadata).map_err(|error| {
                 // A part of it would be worse than nothing
@@ -89,11 +91,16 @@ impl RemotePack {
             })?;
             self.file.is_kept.store(true, Ordering::Release);
         }
-        let last = IN_USE.lock().insert(self.metadata_file.clone(), self.clone());
-        // After a reload it can be the same file
-        if let Some(last) = last.filter(|last| last.path() != self.path()) {
+        let pack = Arc::new(self);
+        let mut in_use = IN_USE.lock();
+        if let Some(same) = in_use.get(&pack.metadata_file).filter(|last| last.path() == pack.path()) {
+            return Ok(same.clone());
+        }
+        let last = in_use.insert(pack.metadata_file.clone(), pack.clone());
+        drop(in_use);
+        if let Some(last) = last {
             last.file.is_kept.store(false, Ordering::Release);
         }
-        Ok(())
+        Ok(pack)
     }
 }

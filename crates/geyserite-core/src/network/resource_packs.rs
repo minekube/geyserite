@@ -154,6 +154,7 @@ impl PackTransfer {
         let packs = self.event.packs();
         self.requested_chunks.retain(|uuid, _| packs.get(uuid).is_some_and(|pack| pack.codec().is_url_codec()));
         self.requested_chunks.shrink_to_fit();
+        self.chunks.shrink_to_fit();
     }
 
     /// Clients can ask for no pack at all, and expect no answer then
@@ -493,7 +494,8 @@ mod tests {
         request_chunk(&mut transfer, SECOND, 0);
         send_chunks(&mut transfer);
         transfer.finish();
-        assert!(transfer.requested.capacity() == 0 && !transfer.requested_chunks.contains_key(&FIRST));
+        assert_eq!(transfer.requested.capacity() + transfer.chunks.capacity(), 0);
+        assert!(!transfer.requested_chunks.contains_key(&FIRST));
 
         // Each chunk still comes only once
         request_chunk(&mut transfer, SECOND, 0);

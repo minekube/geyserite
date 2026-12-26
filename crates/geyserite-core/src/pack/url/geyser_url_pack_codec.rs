@@ -31,9 +31,7 @@ impl GeyserUrlPackCodec {
     /// Downloads the pack, if that didn't happen yet
     pub async fn create(mut self) -> Result<GeyserResourcePack, String> {
         if self.fallback.is_none() {
-            let fallback = Arc::new(ResourcePackLoader::download_pack(&self.url, false).await?);
-            fallback.use_from_now_on()?;
-            self.fallback = Some(fallback);
+            self.fallback = Some(ResourcePackLoader::download_pack(&self.url, false).await?.use_from_now_on()?);
         }
         ResourcePackLoader::read_url_pack(self)
     }
@@ -79,8 +77,7 @@ async fn update(
         tracing::info!("Detected a new resource pack at the url {url}!");
     }
 
-    let fallback = Arc::new(fallback);
-    fallback.use_from_now_on()?;
+    let fallback = fallback.use_from_now_on()?;
     if !is_same_pack {
         registry.remove(&holder.uuid());
     }
@@ -210,14 +207,15 @@ mod tests {
 
         // The start
         offer(pack(id, 1));
-        let first = Arc::new(download(false).await.unwrap());
-        first.use_from_now_on().unwrap();
+        let first = download(false).await.unwrap().use_from_now_on().unwrap();
         let first = GeyserUrlPackCodec { url: url.clone(), fallback: Some(first) }.create().await.unwrap();
         registry.insert(ResourcePackHolder::of(first));
         // The one that a player was offered
         let first = registered(id).unwrap();
         let first_file = files(folder);
         assert_eq!(first_file.len(), 1);
+        // The URL is in the configuration twice, and the second pack isn't registered
+        drop(download(false).await.unwrap().use_from_now_on().unwrap());
 
         // The same version, although it is another file
         offer(zip("pack.zip", &pack(id, 1)));
