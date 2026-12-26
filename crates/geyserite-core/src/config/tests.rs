@@ -366,6 +366,8 @@ fn names_variables_that_are_no_option() {
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
             ("GEYSER_RAKNET_PORT", "19140"),
+            ("GEYSER_MICROSOFT_LOGIN_THREADS", "4"),
+            ("GEYSER_DEBUG_TEXT_DISPLAYS", "true"),
             ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
             ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
         ])
@@ -489,9 +491,9 @@ fn secrets_in_arguments_are_not_logged() {
     let signaling = &config.bedrock.signaling;
     assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
 
-    let log = read_log();
+    let log = fs::read_to_string(log).unwrap();
     assert!(!log.contains("hidden"), "{log}");
-    for line in shown {
-        assert!(log.contains(line), "{line} is missing in:\n{log}");
+    for shown in ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"] {
+        assert!(log.contains(shown), "{shown} is missing in:\n{log}");
     }
 }
