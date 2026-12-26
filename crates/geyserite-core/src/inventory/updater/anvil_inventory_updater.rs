@@ -445,10 +445,7 @@ pub fn hijack_repair_cost(
     tag.insert("RepairCost".to_string(), nbtx::Value::Int(new_repair_cost));
 
     let mut patched = item_data;
-    match nbtx::to_le_bytes(&nbtx::Value::Compound(tag)) {
-        Ok(bytes) => patched.nbt_data = bytes,
-        Err(e) => tracing::warn!("Failed to serialize hijacked anvil RepairCost NBT: {}", e),
-    }
+    patched.nbt_data = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(tag));
     patched
 }
 

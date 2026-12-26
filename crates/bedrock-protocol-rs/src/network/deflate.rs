@@ -1,4 +1,7 @@
-//! Compresses batches without a new state for each of them, which takes 353 KB
+//! Compresses batches without a new state for each of them, which takes about 400 KB
+//!
+//! Ported from: org/cloudburstmc/protocol/common/util/Zlib.java
+//! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/common/src/main/java/org/cloudburstmc/protocol/common/util/Zlib.java
 
 use std::io;
 use std::sync::{Mutex, PoisonError};

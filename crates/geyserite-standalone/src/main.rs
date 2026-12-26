@@ -34,7 +34,8 @@ fn main() -> ExitCode {
         commit: env!("GEYSERITE_COMMIT"),
         build_number: env!("GEYSERITE_BUILD_NUMBER"),
     });
-    GeyserLocale::init(Path::new("languages"));
+    // Without a folder for files, as this may only answer a question
+    GeyserLocale::init(Path::new("languages"), None);
     let arguments = match Arguments::parse(std::env::args_os().skip(1)) {
         Ok(arguments) => arguments,
         Err(Exit::Asked(answer)) => {
@@ -57,7 +58,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    GeyserLocale::init(&folder.join("languages"));
+    GeyserLocale::init(&folder.join("languages"), Some(&folder));
     oom_score::apply();
 
     let terminal = TerminalState::save();

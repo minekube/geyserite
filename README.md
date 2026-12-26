@@ -92,6 +92,11 @@ in Kubernetes). Keep that volume: it has the config and the key that players tru
 Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
 server stops, and ends the process after about a second.
 
+On ARM Linux, the program is for kernels with pages of 4 KiB, which nearly all have; `getconf PAGESIZE` tells it. On one with larger
+pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported system page size`. Build it with
+`--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
+that as an environment variable.
+
 ### Memory
 
 Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
@@ -122,7 +127,8 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
   the config. Nobody else can open it, it has no name, and it is gone when Geyserite ends.
 - It gets at most 4 times as large as the memory limit. About 3 KB are written for each different chunk that a player gets.
-- If the disk is full or doesn't work, there is one warning and the chunks stay in memory. A slow disk doesn't hold up other players.
+- If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
+  waits when a player needs a chunk from a slow disk.
 
 If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
 there is no file. `geyser profile stats` shows how large it is.

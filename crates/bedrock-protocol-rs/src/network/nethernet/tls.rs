@@ -111,6 +111,58 @@ pub(super) mod tests {
         (Https::new(vec![certificate.clone()], key).unwrap(), certificate)
     }
 
+    /// The same with an RSA key, which many certificate authorities still sign. Only for tests.
+    pub fn rsa_signed() -> (Https, CertificateDer<'static>) {
+        let certificate = CertificateDer::from_pem_slice(RSA_CERTIFICATE.as_bytes()).unwrap();
+        let key = private_key(RSA_KEY.as_bytes(), None).unwrap();
+        (Https::new(vec![certificate.clone()], key).unwrap(), certificate)
+    }
+
+    const RSA_CERTIFICATE: &str = include_str!("../../../tests/fixtures/https/rsa-cert.pem");
+    const RSA_KEY: &str = include_str!("../../../tests/fixtures/https/rsa-key.pem");
+    /// The same key as older tools write it: `BEGIN RSA PRIVATE KEY`
+    const OLD_RSA_KEY: &str = include_str!("../../../tests/fixtures/https/rsa-key-pkcs1.pem");
+
+    #[test]
+    fn reads_rsa_keys() {
+        let folder = tempfile::tempdir().unwrap();
+        let (chain, key) = (folder.path().join("chain.pem"), folder.path().join("key.pem"));
+        std::fs::write(&chain, RSA_CERTIFICATE).unwrap();
+        for pem in [RSA_KEY, OLD_RSA_KEY] {
+            std::fs::write(&key, pem).unwrap();
+            Https::from_pem(&chain, &key, None).unwrap();
+        }
+
+        let der = PrivatePkcs8KeyDer::from_pem_slice(RSA_KEY.as_bytes()).unwrap();
+        let der = der.secret_pkcs8_der();
+        let encrypted = pkcs8::PrivateKeyInfoRef::try_from(der).unwrap().encrypt("secret").unwrap();
+        std::fs::write(&key, encrypted.to_pem("ENCRYPTED PRIVATE KEY", LineEnding::LF).unwrap().as_bytes()).unwrap();
+        Https::from_pem(&chain, &key, Some("secret")).unwrap();
+
+        let certificate = CertificateDer::from_pem_slice(RSA_CERTIFICATE.as_bytes()).unwrap();
+        std::fs::write(&key, keystore(der, &certificate)).unwrap();
+        Https::from_keystore(&key, "secret").unwrap();
+    }
+
+    /// A PKCS12 file with the password `secret`
+    fn keystore(key: &[u8], certificate: &[u8]) -> Vec<u8> {
+        let mut store = KeyStore::new();
+        store.add_entry(
+            "server",
+            p12_keystore::KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(
+                vec![1],
+                PrivateKey::from_der(key).unwrap(),
+                [Certificate::from_der(certificate).unwrap()],
+            )),
+        );
+        store
+            .writer("secret")
+            .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
+            .mac_algorithm(MacAlgorithm::HmacSha256)
+            .write()
+            .unwrap()
+    }
+
     #[test]
     fn reads_pem_files_and_keystores() {
         let folder = tempfile::tempdir().unwrap();
@@ -130,23 +182,7 @@ pub(super) mod tests {
             assert!(refused.contains(reason), "{refused}");
         }
 
-        let certificate = Certificate::from_der(made.cert.der()).unwrap();
-        let mut store = KeyStore::new();
-        store.add_entry(
-            "server",
-            p12_keystore::KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(
-                vec![1],
-                PrivateKey::from_der(&key).unwrap(),
-                [certificate],
-            )),
-        );
-        let written = store
-            .writer("secret")
-            .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
-            .mac_algorithm(MacAlgorithm::HmacSha256)
-            .write()
-            .unwrap();
-        std::fs::write(path("store.p12"), written).unwrap();
+        std::fs::write(path("store.p12"), keystore(&key, made.cert.der())).unwrap();
         Https::from_keystore(&path("store.p12"), "secret").unwrap();
         assert!(Https::from_keystore(&path("store.p12"), "wrong").is_err());
     }

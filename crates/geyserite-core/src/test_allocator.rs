@@ -45,13 +45,6 @@ pub fn allocations(code: impl FnOnce()) -> usize {
     ALLOCATIONS.get() - before
 }
 
-/// How many bytes are left of the code, with what it returns
-pub fn kept_with_result<T>(code: impl FnOnce() -> T) -> (T, isize) {
-    let before = BYTES.get();
-    let result = code();
-    (result, BYTES.get() - before)
-}
-
 /// How many bytes the code has at once at most
 pub fn peak(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
@@ -82,4 +75,9 @@ fn difference(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
     code();
     BYTES.get() - before
+}
+
+/// What this thread allocated and didn't free, for code that has to wait in between
+pub fn heap_bytes() -> isize {
+    BYTES.get()
 }

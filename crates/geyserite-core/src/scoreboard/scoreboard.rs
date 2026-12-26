@@ -15,7 +15,7 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 
 use super::display::slot::{DisplaySlot, SlotContext, SlotHandle};
-use super::{Objective, Team};
+use super::{Name, Objective, Team};
 use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
@@ -49,9 +49,9 @@ pub struct Scoreboard {
     objective_slots: BTreeMap<ScoreboardPosition, DisplaySlot>,
     /// Slots that Bedrock still displays, but that have to go with the next update
     removed_slots: Vec<SlotHandle>,
-    teams: BTreeMap<Box<str>, Arc<Team>>,
+    teams: BTreeMap<Name, Arc<Team>>,
     /// A name is in one team at a time, whatever the teams themselves were told last
-    pub(super) player_to_team: HashMap<Arc<str>, Arc<Team>>,
+    pub(super) player_to_team: HashMap<Name, Arc<Team>>,
     last_sidebar_color: Option<TeamColor>,
     last_sidebar_id: Option<String>,
 }
@@ -204,6 +204,10 @@ impl Scoreboard {
     }
 
     fn team_of(&self, entity: &dyn Entity) -> Option<Arc<Team>> {
+        // Most servers have no teams, and the identifier of a mob is a text that has to be made
+        if self.player_to_team.is_empty() {
+            return None;
+        }
         self.team_for(&entity.team_identifier()?).cloned()
     }
 

@@ -37,7 +37,7 @@ use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
-use crate::util::web_utils::resolve_address;
+use crate::util::web_utils::resolve_server;
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -52,8 +52,8 @@ pub enum DisconnectCause {
 }
 
 /// Connects the session to its server and stays until one of them leaves
-pub async fn run(session: Arc<GeyserSession>, transferring: bool) {
-    watch(session.clone(), run_connection(session, transferring)).await;
+pub async fn run(session: Arc<GeyserSession>) {
+    watch(session.clone(), run_connection(session)).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
@@ -64,7 +64,7 @@ async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()>
     }
 }
 
-async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
+async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
     let (downstream, reader) = match connect(&session, &server).await {
         Ok(connection) => connection,
@@ -101,7 +101,9 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
             return;
         }
     };
-    let intent = if transferring { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+    // Never `Transfer`, not even after `SessionLoginEvent::set_transferring`: Geyser does the same,
+    // and a server that doesn't accept transfers would refuse the player
+    let intent = HandshakeIntent::Login;
     send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
     downstream.set_state_sync(ProtocolState::Login);
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
@@ -126,7 +128,7 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_address(&server.address, server.port)
+    let address = resolve_server(server)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
@@ -335,7 +337,13 @@ async fn receive(
                 session.wait_until_done(AnswersFrom::Server).await;
             }
             _ => {
-                handle_game_packet(session, &game, packet).await;
+                // An extension wants to see each packet before the next one
+                let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
+                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, &mut reader) };
+                match last {
+                    Some(packet) => handle_game_packet(session, &game, packet).await,
+                    None => session.wait_for_room().await,
+                }
                 // The packet is done, and everybody else with a large one would wait for this client as well
                 reader.let_others_go_on();
                 if session.wait_for_client(reader.caught_up().last()).await {
@@ -344,6 +352,35 @@ async fn receive(
             }
         }
     }
+}
+
+/// How many packets are translated as one task at most, and how many bytes they have before the last one
+const MAX_TOGETHER: usize = 256;
+const MAX_BYTES_TOGETHER: usize = 16 * 1024;
+
+/// Whether a packet of the game only has to be translated in its turn, and the next one can be read already
+fn is_translated(packet: &RawPacket) -> bool {
+    !runs_on_network_thread(ProtocolState::Game, packet) && !LAST_OF_GAME.contains(&Some(packet.id))
+}
+
+/// Translates a packet and what arrived together with it as one task. Gives back the packet after them if that one
+/// can't be in it.
+fn translate_together(
+    session: &GeyserSession,
+    game: &Arc<JavaPacketHandler>,
+    packet: RawPacket,
+    reader: &mut DownstreamReader,
+) -> Option<RawPacket> {
+    let mut size = packet.data.len();
+    let mut packets = vec![packet];
+    let mut other = None;
+    while packets.len() < MAX_TOGETHER && size < MAX_BYTES_TOGETHER && other.is_none() {
+        let Some(packet) = reader.read_waiting() else { break };
+        size += packet.data.len();
+        if is_translated(&packet) { packets.push(packet) } else { other = Some(packet) }
+    }
+    session.translate_in_event_loop(game, packets);
+    other
 }
 
 /// Handles a packet of the game after what came before it. Only what the connection needs is
@@ -452,9 +489,14 @@ mod tests {
     use geyserite_api::network::message::HandlerState;
     use geyserite_api::{
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
+        SessionLoginEvent,
     };
     use geyserite_protocol_java::codec::PacketCodec;
-    use geyserite_protocol_java::packets::clientbound::ClientboundChunkBatchFinishedPacket;
+    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::packets::clientbound::{
+        ClientboundAddEntityPacket, ClientboundChunkBatchFinishedPacket, ClientboundMoveEntityPosRotPacket, ClientboundPingPacket,
+        ClientboundRemoveEntitiesPacket, EntityDelta, ObjectData,
+    };
     use geyserite_protocol_java::packets::login::*;
     use geyserite_protocol_java::packets::serverbound::{ServerboundClientInformationPacket, ServerboundKeepAlivePacket};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -659,6 +701,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_transferred_player_logs_in_like_any_other() {
+        Geyser::init(Default::default(), None);
+        let (set, asked) = tokio::sync::oneshot::channel();
+        let set = parking_lot::Mutex::new(Some(set));
+        Geyser::instance().event_bus().subscribe(move |event: &mut SessionLoginEvent| {
+            // The other tests have the same event bus
+            if event.connection().xuid().as_deref() == Some("transferred") {
+                event.set_transferring(true);
+                set.lock().take().unwrap().send(()).unwrap();
+            }
+        });
+        let (session, listener) = player(AuthType::Offline).await;
+        session.set_xuid("transferred".into());
+        session.authenticate("Name");
+        let (_server, intention, _) = Server::accept(&listener).await;
+        asked.await.unwrap();
+        assert!(matches!(intention.intent, HandshakeIntent::Login));
+    }
+
+    #[tokio::test]
     async fn extensions_can_take_and_replace_what_the_server_says() {
         let states = Arc::new(parking_lot::Mutex::new(Vec::new()));
         let seen = states.clone();
@@ -815,6 +877,107 @@ mod tests {
         session.wait_for_event_loop().await;
         assert_eq!(session.world_name(), "a chunk");
         assert_eq!(session.sent_java_packets.lock().len(), 1);
+    }
+
+    /// The same world for a player whose server sends every packet on its own or all of them at once.
+    /// Returns what the client and the server got.
+    async fn played(together: bool) -> (Vec<bytes::Bytes>, Vec<(i32, bytes::Bytes)>) {
+        let (session, mut server) = joined().await;
+        session.start_event_loop();
+        session.downstream().read().as_ref().unwrap().set_state_sync(ProtocolState::Game);
+        session.take_sent::<DisconnectPacket>();
+        server.state = ProtocolState::Game;
+
+        let mut frames = Vec::new();
+        let mut add = |server: &mut Server, packet: RawPacket| frames.push(server.codec.encode(&packet).unwrap());
+        add(&mut server, in_game(&zombie(5)));
+        for step in 0..600i16 {
+            // Too far away for the ticks to move it
+            add(&mut server, in_game(&ClientboundMoveEntityPosRotPacket {
+                entity_id: 5,
+                delta: EntityDelta::Move([step, 7, -step]),
+                yaw: f32::from(step % 180),
+                pitch: 0.0,
+                on_ground: step % 3 == 0,
+            }));
+            match step {
+                // Can't be read, which must not stop the ones after it
+                100 => add(&mut server, RawPacket::new(game_id::<ClientboundMoveEntityPosRotPacket>().unwrap(), vec![5].into())),
+                // Is answered at once
+                200 => add(&mut server, in_game(&ClientboundKeepAlivePacket { id: 77 })),
+                // More than is taken together
+                300 => add(&mut server, in_game(&ClientboundCustomPayloadPacket { channel: "a:b".into(), data: vec![1; 40_000] })),
+                400 => add(&mut server, in_game(&ClientboundRemoveEntitiesPacket { entity_ids: vec![5] })),
+                401 => add(&mut server, in_game(&zombie(5))),
+                _ => {}
+            }
+        }
+        add(&mut server, in_game(&ClientboundStartConfigurationPacket));
+        // Has to be read in the other state
+        let ping = ClientboundPingPacket { id: 88 };
+        let id = MINECRAFT_CODEC.get_registry(ProtocolState::Configuration).unwrap().get_clientbound_id::<ClientboundPingPacket>();
+        add(&mut server, RawPacket::new(id.unwrap(), written(&ping)));
+
+        if together {
+            server.stream.write_all(&frames.concat()).await.unwrap();
+        } else {
+            for frame in frames {
+                server.stream.write_all(&frame).await.unwrap();
+                tokio::time::sleep(Duration::from_micros(100)).await;
+            }
+        }
+        let mut answers = Vec::new();
+        while !answers.iter().any(|(_, data): &(i32, bytes::Bytes)| data[..] == 88i32.to_be_bytes()) {
+            let packet = server.read().await.expect("the player left");
+            answers.push((packet.id, packet.data));
+        }
+        session.wait_for_event_loop().await;
+        assert!(!session.is_closed());
+        let sent = session.sent_packets.lock().clone();
+        (sent, answers)
+    }
+
+    fn written<P: MinecraftPacket>(packet: &P) -> bytes::Bytes {
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        data.freeze()
+    }
+
+    fn in_game<P: MinecraftPacket + 'static>(packet: &P) -> RawPacket {
+        RawPacket::new(game_id::<P>().unwrap(), written(packet))
+    }
+
+    fn zombie(entity_id: i32) -> ClientboundAddEntityPacket {
+        ClientboundAddEntityPacket {
+            entity_id,
+            uuid: Uuid::from_u128(9),
+            entity_type: EntityType::Zombie as i32,
+            x: 900.0,
+            y: 65.0,
+            z: 900.0,
+            velocity_x: 0.0,
+            velocity_y: 0.0,
+            velocity_z: 0.0,
+            pitch: 0.0,
+            yaw: 0.0,
+            head_yaw: 0.0,
+            data: ObjectData::None,
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn packets_that_arrive_together_do_what_single_ones_do() {
+        let (single, single_answers) = played(false).await;
+        let (together, together_answers) = played(true).await;
+        // Two spawns, a removal and the moves before and after it
+        assert!(single.len() > 600, "only {} packets", single.len());
+        assert!(single == together, "the client got something else");
+        let sorted = |mut answers: Vec<(i32, bytes::Bytes)>| {
+            // The answer to a keep alive packet doesn't wait for the others
+            answers.sort();
+            answers
+        };
+        assert_eq!(sorted(single_answers), sorted(together_answers));
     }
 
     #[tokio::test]

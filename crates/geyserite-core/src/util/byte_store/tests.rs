@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
+use super::disk::Disk;
 use super::*;
 
 const BUDGET: usize = 64 * 1024;
@@ -16,13 +17,14 @@ struct TestDisk {
     writes: AtomicUsize,
     reads: AtomicUsize,
     read_time: Mutex<Duration>,
+    is_full: AtomicBool,
     fails_to_write: AtomicBool,
     fails_to_sync: AtomicBool,
     fails_to_read: AtomicBool,
 }
 
 fn fail_if(fails: &AtomicBool) -> io::Result<()> {
-    if fails.load(Ordering::Relaxed) { Err(io::ErrorKind::StorageFull.into()) } else { Ok(()) }
+    if fails.load(Ordering::Relaxed) { Err(io::ErrorKind::ReadOnlyFilesystem.into()) } else { Ok(()) }
 }
 
 impl Disk for Arc<TestDisk> {
@@ -41,6 +43,9 @@ impl Disk for Arc<TestDisk> {
     fn write(&self, bytes: &[u8], position: u64) -> io::Result<()> {
         self.writes.fetch_add(1, Ordering::Relaxed);
         fail_if(&self.fails_to_write)?;
+        if self.is_full.load(Ordering::Relaxed) {
+            return Err(io::ErrorKind::StorageFull.into());
+        }
         let position = position as usize;
         let mut data = self.data.lock();
         let end = data.len().max(position + bytes.len());
@@ -63,8 +68,7 @@ impl Disk for Arc<TestDisk> {
 fn store(maximum_length: u32) -> (ByteStore, Arc<TestDisk>) {
     let disk = Arc::new(TestDisk::default());
     let store = ByteStore::default();
-    let opened = disk.clone();
-    let (file, _) = ByteFile::new(BUDGET, Box::new(move || Ok(Box::new(opened.clone()))));
+    let (file, _) = ByteFile::new(BUDGET, Box::new(disk.clone()));
     assert!(store.use_file(file, maximum_length));
     (store, disk)
 }
@@ -89,8 +93,7 @@ fn nothing_is_written_while_there_is_room() {
     add(&store, 0..10);
     store.sweep();
     assert_eq!((disk.writes.load(Ordering::Relaxed), store.table.lock().file_length()), (0, 0));
-    // The file isn't even opened
-    assert!(store.table.lock().has_work() == false && loaded(&store) > 0);
+    assert!(!store.table.lock().has_work() && loaded(&store) > 0);
 }
 
 #[test]
@@ -195,15 +198,28 @@ fn a_disk_that_can_not_be_written_changes_nothing() {
 }
 
 #[test]
-fn without_a_file_everything_stays_in_memory() {
-    let store = ByteStore::default();
-    let missing = std::env::temp_dir().join("geyserite-missing-folder");
-    let open = move || disk::open(std::slice::from_ref(&missing)).map(|file| Box::new(file) as Box<dyn Disk>);
-    assert!(store.use_file(ByteFile::new(BUDGET, Box::new(open)).0, u32::MAX));
+fn a_full_disk_is_tried_again() {
+    let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..100);
     store.sweep();
-    assert!(store.file.get().unwrap().has_failed());
-    assert!(numbers.iter().all(|(number, seed)| *store.read(*number).unwrap() == bytes(*seed)));
+    let length = store.table.lock().file_length();
+    disk.is_full.store(true, Ordering::Relaxed);
+    let more = add(&store, 100..200);
+    let all = loaded(&store);
+    store.sweep();
+    store.try_again();
+    assert!(loaded(&store) == all && !store.file.get().unwrap().has_failed());
+    // Not with every new one
+    assert!(!store.table.lock().has_work());
+    disk.is_full.store(false, Ordering::Relaxed);
+    store.try_again();
+    assert!(loaded(&store) <= BUDGET);
+    // The places of the ones that failed are used
+    let written: usize = disk.data.lock().len();
+    assert!(written < length as usize * 5 / 2, "{written} after {length}");
+    for (number, seed) in numbers.iter().chain(&more) {
+        assert_eq!(*store.read(*number).unwrap(), bytes(*seed));
+    }
 }
 
 #[test]
@@ -314,9 +330,8 @@ async fn nobody_else_waits_for_a_slow_disk() {
 fn many_threads_use_the_file_at_once() {
     let store = Arc::new(ByteStore::default());
     let folder = tempfile::tempdir().unwrap();
-    let folders = [folder.path().to_owned()];
-    let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
-    let (file, woken) = ByteFile::new(BUDGET, Box::new(open));
+    let (file, _) = disk::open(&[folder.path().to_owned()]).unwrap();
+    let (file, woken) = ByteFile::new(BUDGET, Box::new(file));
     assert!(store.use_file(file, u32::MAX));
     let weak = Arc::downgrade(&store);
     let sweeping = std::thread::spawn(move || {
@@ -394,16 +409,14 @@ fn bytes_are_found_by_their_source_until_the_last_owner_is_gone() {
 fn cold_reads() {
     use std::os::fd::AsRawFd;
 
-    let file = disk::open(&[std::env::temp_dir()]).unwrap();
+    let (file, place) = disk::open(&[std::env::temp_dir()]).unwrap();
     let descriptor = file.as_raw_fd();
     let store = ByteStore::default();
-    let file = Mutex::new(Some(Box::new(file) as Box<dyn Disk>));
-    let open = move || file.lock().take().ok_or(io::ErrorKind::NotFound.into());
-    assert!(store.use_file(ByteFile::new(BUDGET, Box::new(open)).0, u32::MAX));
+    assert!(store.use_file(ByteFile::new(BUDGET, Box::new(file)).0, u32::MAX));
     let numbers = add(&store, 0..30_000);
     let started = Instant::now();
     store.sweep();
-    println!("{} bytes written in {:?}", store.table.lock().file_length(), started.elapsed());
+    println!("{} bytes written to {place} in {:?}", store.table.lock().file_length(), started.elapsed());
     for is_cold in [false, true] {
         if is_cold {
             // SAFETY: the store has the file until the end of the test

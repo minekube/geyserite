@@ -349,6 +349,25 @@ mod tests {
         assert!(has_failed.load(Ordering::Relaxed));
     }
 
+    /// Otherwise nobody would notice that every read waits for the disk, as the result is the same
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn what_was_just_written_is_read_from_the_page_cache() {
+        // The temporary folder can be in memory, which older kernels don't support
+        let folder = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let mut file = file_without_name(folder.path()).unwrap();
+        file.write_all(&[7; 5000]).unwrap();
+        file.write_all(b"behind the first page").unwrap();
+        let mut bytes = [0; 100];
+        let count = read_from_page_cache(&file, 5007, &mut bytes);
+        if count.is_none() && io::Error::last_os_error().raw_os_error() == Some(libc::EOPNOTSUPP) {
+            eprintln!("Not tested, as the file system of {} can't do that", folder.path().display());
+            return;
+        }
+        assert_eq!(&bytes[..count.expect("it is in the page cache")], b"the first page");
+        assert_eq!(read_from_page_cache(&file, 6000, &mut bytes), None);
+    }
+
     #[test]
     fn texts_can_be_read_in_every_thread() {
         let folder = tempfile::tempdir().unwrap();

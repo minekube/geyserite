@@ -44,7 +44,7 @@ impl Data {
 #[derive(Default)]
 struct Entries {
     small: Vec<Entry>,
-    /// Vectors, texts and NBT. Most entities have none, so an empty list has to be as small as possible.
+    /// Vectors, texts and NBT with something in it. Most entities have none, so an empty list has to be as small as possible.
     #[allow(clippy::box_collection)]
     large: Option<Box<Vec<LargeEntry>>>,
 }
@@ -74,7 +74,12 @@ enum Kind {
     /// As long as it isn't larger than an int, like the id of an entity
     Long,
     EmptyText,
+    /// The hitbox of who can't be touched
+    EmptyCompound,
 }
+
+/// In network format, without a name
+const EMPTY_COMPOUND: [u8; 3] = [10, 0, 0];
 
 /// `None` for a value that is large
 fn to_bits(value: &EntityDataValue) -> Option<(Kind, u32)> {
@@ -85,6 +90,7 @@ fn to_bits(value: &EntityDataValue) -> Option<(Kind, u32)> {
         EntityDataValue::Float(value) => (Kind::Float, value.to_bits()),
         EntityDataValue::Long(value) => (Kind::Long, i32::try_from(*value).ok()? as u32),
         EntityDataValue::String(text) if text.is_empty() => (Kind::EmptyText, 0),
+        EntityDataValue::Nbt(bytes) if *bytes == EMPTY_COMPOUND => (Kind::EmptyCompound, 0),
         _ => return None,
     })
 }
@@ -98,6 +104,7 @@ impl Entry {
             Kind::Float => EntityDataValue::Float(f32::from_bits(self.value)),
             Kind::Long => EntityDataValue::Long(i64::from(self.value as i32)),
             Kind::EmptyText => EntityDataValue::String(String::new()),
+            Kind::EmptyCompound => EntityDataValue::Nbt(EMPTY_COMPOUND.into()),
         }
     }
 }
@@ -268,6 +275,13 @@ impl GeyserEntityDataManager {
             overrides.set_all_dirty(false);
         }
         values.set_all_dirty(false);
+    }
+
+    /// Forgets which values are pending, for when all of them are sent.
+    pub fn mark_sent(&self) {
+        let mut data = self.data.write();
+        data.values.set_all_dirty(false);
+        data.overrides.iter_mut().for_each(|overrides| overrides.set_all_dirty(false));
     }
 
     pub fn has_entries(&self) -> bool {
@@ -507,7 +521,7 @@ mod tests {
         // In no order, one of every kind and an empty text
         let values = [
             (9, Text("name".into())), (3, Byte(1)), (7, Short(300)), (5, Long(-1)), (2, Int(8)), (6, Float(0.5)),
-            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (0, Text(String::new())),
+            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (10, Nbt(vec![10, 0, 1, 7, 0])), (0, Text(String::new())),
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
@@ -531,7 +545,10 @@ mod tests {
         assert_eq!((manager.get(3), manager.own_value(3)), (Some(Byte(7)), Some(Byte(2))));
         let mut all = EntityDataMap::new();
         manager.apply_all(&mut all);
-        assert_eq!((all.entries.len(), all.get(3)), (10, Some(&Byte(7))));
+        assert_eq!((all.entries.len(), all.get(3)), (11, Some(&Byte(7))));
+        manager.put(3, Byte(2));
+        manager.mark_sent();
+        assert!(!manager.has_entries());
 
         manager.reset_values();
         assert_eq!(changes(), [(3, Byte(7))]);

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use bedrock_protocol_rs::packet::{
     BiomeDefinitionData, BiomeDefinitionListPacket, BiomeDefinitions, IndexedBiomeDefinition,
 };
+use bytes::Bytes;
 use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::Identifier;
 use indexmap::IndexMap;
@@ -17,6 +18,8 @@ use crate::level::JavaBiome;
 use crate::registry::java::{JavaRegistries, JavaRegistry};
 use crate::registry::{vanilla_biomes, Registries};
 use crate::session::GeyserSession;
+use crate::translator::item::item_translator::write_packet;
+use crate::util::written_packets::WrittenPackets;
 
 /// The client only takes ids from here to `LAST_ID`
 const FIRST_ID: u16 = 30000;
@@ -41,9 +44,19 @@ impl CustomBiomeCache {
         self.0.lock().bedrock_ids.clone()
     }
 
-    /// What to send when the client spawns
-    pub fn login_definitions(&self) -> BiomeDefinitions {
-        self.0.lock().with_vanilla()
+    /// Tells the client all biomes. Most players have no custom ones, and share the packet.
+    pub fn packet(&self, codec: i32) -> Option<Bytes> {
+        static VANILLA: WrittenPackets = WrittenPackets::new();
+
+        let write = |biomes| write_packet(&BiomeDefinitionListPacket::with_biomes(biomes), codec);
+        let state = self.0.lock();
+        if state.definitions.is_empty() {
+            drop(state);
+            return VANILLA.get(codec, || write(vanilla_biomes().clone()).into_iter().collect()).first().cloned();
+        }
+        let biomes = state.with_vanilla();
+        drop(state);
+        write(biomes)
     }
 
     /// The server is about to send new registries. What the client didn't get yet was made for the
@@ -66,7 +79,10 @@ impl CustomBiomeCache {
         let has_new = self.update(custom_biomes, &biomes);
         if has_new && session.sent_spawn_packet() {
             // With the earlier ones, so that those keep their ids
-            session.send_packet(&BiomeDefinitionListPacket::with_biomes(self.login_definitions()));
+            let codec = session.upstream().read().codec_version();
+            if let Some(biomes) = self.packet(codec) {
+                session.send_written_packet(biomes);
+            }
         }
     }
 
@@ -172,8 +188,23 @@ pub(crate) mod tests {
     }
 
     fn definition(cache: &CustomBiomeCache, name: &str) -> Option<BiomeDefinitionData> {
-        let definitions = cache.login_definitions().definitions;
+        let definitions = cache.0.lock().with_vanilla().definitions;
         definitions.into_iter().find(|biome| biome.name == name.into()).map(|biome| biome.definition)
+    }
+
+    #[test]
+    fn players_without_custom_biomes_share_the_packet() {
+        let written = |biomes| write_packet(&BiomeDefinitionListPacket::with_biomes(biomes), 2259);
+        let cache = CustomBiomeCache::default();
+        let vanilla = cache.packet(2259).unwrap();
+        assert_eq!(Some(&vanilla), written(vanilla_biomes().clone()).as_ref());
+        assert_eq!(vanilla.as_ptr(), CustomBiomeCache::default().packet(2259).unwrap().as_ptr());
+
+        cache.update(&all(), &registry(JAVA_BIOME, &["test:java_biome"]));
+        let custom = cache.packet(2259).unwrap();
+        assert_ne!(custom, vanilla);
+        assert_eq!(Some(custom), written(cache.0.lock().with_vanilla()));
+        assert_eq!(CustomBiomeCache::default().packet(2259), Some(vanilla));
     }
 
     /// The ids of the first Java biomes

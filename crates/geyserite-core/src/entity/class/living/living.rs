@@ -88,9 +88,18 @@ impl EntityClass for LivingEntity {
 
     fn set_equipment(&self, cx: Cx, slot: EquipmentSlot, item: GeyserItemStack) {
         self.equipment.with(|equipment| {
-            let others = std::mem::take(equipment).into_vec().into_iter().filter(|(other, _)| *other != slot);
-            let new = (!item.is_empty()).then(|| (slot, item.clone()));
-            *equipment = others.chain(new).collect();
+            let known = equipment.iter_mut().find(|(other, _)| *other == slot);
+            if let Some((_, known)) = known.filter(|_| !item.is_empty()) {
+                known.clone_from(&item);
+                return;
+            }
+            let mut items = std::mem::take(equipment).into_vec();
+            items.retain(|(other, _)| *other != slot);
+            if !item.is_empty() {
+                items.reserve_exact(1);
+                items.push((slot, item.clone()));
+            }
+            *equipment = items.into_boxed_slice();
         });
         if slot == EquipmentSlot::Saddle {
             let saddled = cx.equippable(&item).is_some_and(|equippable| slot == equippable.slot.into());

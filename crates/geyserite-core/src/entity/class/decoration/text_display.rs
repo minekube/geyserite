@@ -45,9 +45,9 @@ const HAS_DEFAULT_BACKGROUND: i8 = 0x04;
 
 #[derive(Clone)]
 struct Text {
-    /// As it was before its lines were wrapped
-    unwrapped: String,
-    text: String,
+    text: Box<str>,
+    /// With more lines, if one of them is too long
+    wrapped: Option<Box<str>>,
     /// The color of the whole text, if it has only one
     color: Option<u32>,
     /// In pixels
@@ -61,8 +61,8 @@ struct Text {
 impl Default for Text {
     fn default() -> Self {
         Self {
-            unwrapped: String::new(),
-            text: String::new(),
+            text: Box::default(),
+            wrapped: None,
             color: None,
             line_width: 200,
             background: DEFAULT_BACKGROUND,
@@ -70,6 +70,17 @@ impl Default for Text {
             has_default_background: false,
             is_see_through: false,
         }
+    }
+}
+
+impl Text {
+    fn wrap(&mut self) {
+        let wrapped = wrap_lines(&self.text, self.line_width);
+        self.wrapped = (*wrapped != *self.text).then(|| wrapped.into());
+    }
+
+    fn shown(&self) -> &str {
+        self.wrapped.as_ref().unwrap_or(&self.text)
     }
 }
 
@@ -186,16 +197,16 @@ impl TextDisplayEntity {
             (convert_message(&component, &locale), None)
         };
         self.change(|it| {
-            it.text = wrap_lines(&text, it.line_width);
-            it.unwrapped = text;
+            it.text = text.into();
             it.color = color;
+            it.wrap();
         });
     }
 
     pub fn set_line_width(&self, _cx: Cx, width: i32) {
         self.change(|it| {
             it.line_width = width;
-            it.text = wrap_lines(&it.unwrapped, width);
+            it.wrap();
         });
     }
 
@@ -230,7 +241,7 @@ impl TextDisplayEntity {
         let geyser_id = cx.entity.geyser_id();
         let text = self.text.get();
         let transformation = self.parent.transformation();
-        let mut placement = place(&transformation, cx.rotation(), text.text.split('\n').count());
+        let mut placement = place(&transformation, cx.rotation(), text.shown().split('\n').count());
         // A server can send rotations that are none, such as only zeros
         if !placement.is_finite() {
             return;
@@ -248,7 +259,7 @@ impl TextDisplayEntity {
             let position = cx.entity.bedrock_position();
             format!("ID: {geyser_id}, Pos: {position:?}, Off: {:?}", placement.position)
         } else {
-            text.text
+            text.shown().to_string()
         };
         cx.session.send_packet(&DebugDrawerPacket {
             shapes: vec![DebugShape {

@@ -38,6 +38,7 @@ use bedrock_protocol_rs::packet::{
 };
 use bedrock_protocol_rs::types::VarIntWrite;
 use bytes::{Bytes, BytesMut};
+use serde::{Serialize, Serializer};
 use parking_lot::Mutex;
 use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
@@ -305,17 +306,9 @@ impl BedrockItemData {
         self.runtime_id == other.runtime_id
             && self.damage == other.damage
             && self.block_runtime_id == other.block_runtime_id
-            && self.has_same_nbt(other)
+            && self.nbt == other.nbt
             && self.can_place == other.can_place
             && self.can_break == other.can_break
-    }
-
-    /// The bytes of equal NBT can differ, as the entries of a compound have no order.
-    fn has_same_nbt(&self, other: &Self) -> bool {
-        let read = |nbt: &Option<Vec<u8>>| -> Option<nbtx::Value> {
-            nbtx::from_le_bytes(&mut nbt.as_ref()?.as_slice()).ok()
-        };
-        self.nbt == other.nbt || read(&self.nbt).is_some_and(|nbt| Some(nbt) == read(&other.nbt))
     }
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
@@ -718,12 +711,30 @@ fn advanced_tooltip(
     lore
 }
 
-/// The user data of a Bedrock item
+/// The user data of a Bedrock item. Equal data always has equal bytes.
 pub fn item_nbt_bytes(tag: nbtx::Value) -> Vec<u8> {
-    nbtx::to_le_bytes(&tag).unwrap_or_else(|e| {
+    nbtx::to_le_bytes(&Ordered(&tag)).unwrap_or_else(|e| {
         tracing::warn!("Failed to serialize item NBT: {}", e);
         Vec::new()
     })
+}
+
+/// Writes the entries of every compound sorted by their names. Java keeps the order in which they
+/// were added, but a hash map has another order each time.
+struct Ordered<'a>(&'a nbtx::Value);
+
+impl Serialize for Ordered<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            nbtx::Value::Compound(entries) => {
+                let mut entries: Vec<_> = entries.iter().collect();
+                entries.sort_unstable_by_key(|(name, _)| *name);
+                serializer.collect_map(entries.into_iter().map(|(name, value)| (name, Ordered(value))))
+            }
+            nbtx::Value::List(values) => serializer.collect_seq(values.iter().map(Ordered)),
+            value => value.serialize(serializer),
+        }
+    }
 }
 
 /// Plugins can create books that are larger than any edition can write. The client sends the whole
@@ -926,7 +937,7 @@ impl Clone for MadePackets {
 }
 
 /// A packet with its id, as it is sent
-fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
+pub(crate) fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
     let mut bytes = BytesMut::new();
     bytes.write_unsigned_var_int(P::packet_id());
     let result = packet.serialize(&mut bytes, codec);
@@ -1428,6 +1439,7 @@ mod tests {
     #[test]
     fn many_enchantments_are_sorted_quickly() {
         use crate::session::cache::registry::TagCache;
+        use crate::util::interner::Interned;
         use geyserite_protocol_java::data::ResourceKey;
         const KNOWN: i32 = 6;
         const MANY: i32 = 100_000;
@@ -1438,7 +1450,7 @@ mod tests {
             (ResourceKey::minecraft("curse"), curses),
         ]);
         let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
-        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags).into());
+        let registries = enchantments(text("Breach"), 4).with_tags(Interned::own(TagCache::new(tags)));
         let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
         let components = enchanted(&entries);
 
@@ -1455,6 +1467,28 @@ mod tests {
         assert_eq!(lore.len(), 5);
         assert!(lore[0].contains("Untagged") && lore[4].contains("Unused"), "{lore:?}");
         assert!(matches!(&tag["ench"], nbtx::Value::List(list) if list.len() == 1));
+    }
+
+    /// The ids mean something else on each server, even if the tags and everything else are the same
+    #[test]
+    fn players_who_share_tags_see_the_enchantments_of_their_own_server() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::data::{read_data_component_patch, write_data_component_patch};
+
+        let servers = ["Breach", "Drill"].map(|name| enchantments(text(name), 1));
+        let [one, other] = &servers;
+        assert!(std::ptr::eq(one.enchantment_tags(), other.enchantment_tags()));
+        assert!(!std::sync::Arc::ptr_eq(one.networked(), other.networked()));
+
+        // They also share the item. What one of them was shown must not be there for the other.
+        let mut item = BytesMut::new();
+        write_data_component_patch(&mut item, &enchanted(&[(1, 1), (3, 1)]), false);
+        let item = item.freeze();
+        let items = [(); 2].map(|()| read_data_component_patch(&mut item.clone()).unwrap());
+        for _ in 0..2 {
+            let lore = [(one, &items[0]), (other, &items[1])].map(|(registries, item)| lore_and_tag(registries, item).0);
+            assert_eq!(lore, [["§r§7First", "§r§cBreach"], ["§r§7First", "§r§cDrill"]]);
+        }
     }
 
     #[test]

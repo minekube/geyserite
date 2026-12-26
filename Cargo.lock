@@ -307,7 +307,6 @@ dependencies = [
  "if-addrs",
  "indexmap",
  "nbtx",
- "once_cell",
  "p12-keystore",
  "p384 0.13.1",
  "pkcs8 0.11.0",
@@ -321,6 +320,7 @@ dependencies = [
  "serde_json",
  "sha1 0.10.6",
  "sha2 0.10.9",
+ "small-queue",
  "snap",
  "socket2",
  "str0m",
@@ -1538,6 +1538,7 @@ dependencies = [
  "hickory-resolver",
  "httpdate",
  "iana-time-zone",
+ "idna",
  "image",
  "indexmap",
  "jsonwebtoken",
@@ -1560,6 +1561,7 @@ dependencies = [
  "serial_test",
  "sha1 0.10.6",
  "sha2 0.10.9",
+ "small-queue",
  "tempfile",
  "thiserror 1.0.69",
  "tikv-jemallocator",
@@ -1600,6 +1602,7 @@ dependencies = [
  "hmac 0.12.1",
  "nbtx",
  "once_cell",
+ "parking_lot",
  "rand 0.8.8",
  "serde_json",
  "sha2 0.10.9",
@@ -3944,6 +3947,14 @@ name = "slab"
 version = "0.4.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a2ae44ef20feb57a68b23d846850f861394c2e02dc425a50098ae8c90267589"
+
+[[package]]
+name = "small-queue"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "tokio",
+]
 
 [[package]]
 name = "smallvec"

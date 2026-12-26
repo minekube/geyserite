@@ -14,11 +14,14 @@ use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot, watch};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::ProtocolState;
+use tokio::sync::{oneshot, watch};
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
-use crate::network::unhandled_packets::log_failure;
+use crate::network::java_handler::JavaPacketHandler;
+use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
 /// How many tasks may wait before the connections have to wait, too
@@ -47,6 +50,9 @@ const TASK_OVERHEAD: usize = 256;
 /// How long a session may go on while others wait for the thread
 const MAX_TURN: Duration = Duration::from_millis(1);
 
+/// How many packets that arrived together are translated before a look at the clock. Large ones never do.
+const PACKETS_WITHOUT_LOOK: usize = 8;
+
 thread_local! {
     /// The session whose task runs in this thread
     static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
@@ -55,7 +61,7 @@ thread_local! {
 #[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
-    tasks: OnceLock<mpsc::UnboundedSender<Task>>,
+    tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
     waiting_bytes: Arc<AtomicUsize>,
     /// Missing for [`ALL`]
@@ -74,8 +80,24 @@ pub(crate) enum AnswersFrom {
 }
 
 struct Task {
-    run: Box<dyn FnOnce(&GeyserSession) + Send>,
+    work: Work,
     size: WaitingBytes,
+}
+
+enum Work {
+    Run(Box<dyn FnOnce(&GeyserSession) + Send>),
+    /// Packets of the Java server that arrived together
+    Packets(Arc<JavaPacketHandler>, Vec<RawPacket>),
+}
+
+impl Work {
+    /// How many tasks these are, as every packet is one
+    fn count(&self) -> usize {
+        match self {
+            Self::Run(_) => 1,
+            Self::Packets(_, packets) => packets.len(),
+        }
+    }
 }
 
 /// What waits in the event loops of all players
@@ -173,7 +195,7 @@ impl GeyserSession {
     /// once.
     pub fn start_event_loop(self: &Arc<Self>) {
         self.event_loop.tasks.get_or_init(|| {
-            let (sender, tasks) = mpsc::unbounded_channel();
+            let (sender, tasks) = small_queue::unbounded();
             tokio::spawn(run_tasks(Arc::downgrade(self), tasks));
             sender
         });
@@ -194,14 +216,28 @@ impl GeyserSession {
         task: impl FnOnce(&GeyserSession) + Send + 'static,
     ) {
         match self.event_loop.tasks.get() {
-            Some(tasks) => {
-                self.event_loop.waiting.fetch_add(1, Ordering::Relaxed);
-                let size = WaitingBytes::new(&self.event_loop, size + TASK_OVERHEAD);
-                // Fails only if the whole runtime ends
-                let _ = tasks.send(Task { run: Box::new(task), size });
-            }
+            Some(tasks) => self.queue(tasks, size, Work::Run(Box::new(task))),
             None => erosion::run(self, || task(self)),
         }
+    }
+
+    /// Like [`Self::execute_packet_in_event_loop`] for each of these packets, which are translated one after the other
+    pub(crate) fn translate_in_event_loop(&self, handler: &Arc<JavaPacketHandler>, packets: Vec<RawPacket>) {
+        match self.event_loop.tasks.get() {
+            Some(tasks) => {
+                let size = packets.iter().map(|packet| packet.data.len()).sum();
+                self.queue(tasks, size, Work::Packets(handler.clone(), packets));
+            }
+            None => packets.iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+        }
+    }
+
+    fn queue(&self, tasks: &small_queue::Sender<Task>, size: usize, work: Work) {
+        let count = work.count();
+        self.event_loop.waiting.fetch_add(count, Ordering::Relaxed);
+        let size = WaitingBytes::new(&self.event_loop, size + count * TASK_OVERHEAD);
+        // Fails only if the whole runtime ends
+        let _ = tasks.send(Task { work, size });
     }
 
     /// Runs something at once if this is already the turn of a task of this session
@@ -267,22 +303,40 @@ impl GeyserSession {
     }
 }
 
-async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedReceiver<Task>) {
+async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receiver<Task>) {
     let mut turn_started = Instant::now();
-    while let Some(task) = next_task(&mut tasks, &mut turn_started).await {
+    while let Some(Task { work, size }) = next_task(&mut tasks, &mut turn_started).await {
         let Some(session) = session.upgrade() else { return };
-        session.event_loop.waiting.fetch_sub(1, Ordering::Relaxed);
-        CURRENT.set(Some(session.session_id()));
-        let Task { run, size } = task;
-        run_task(&session, run);
-        // The packet itself is gone
-        drop(size);
-        // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
-        while session.network().has_packet_handlers() && session.network().has_outgoing() {
-            run_task(&session, GeyserSession::hand_over_packets);
+        session.event_loop.waiting.fetch_sub(work.count(), Ordering::Relaxed);
+        match work {
+            Work::Run(run) => take_turn(&session, run),
+            Work::Packets(handler, packets) => {
+                for (index, packet) in packets.into_iter().enumerate() {
+                    if index % PACKETS_WITHOUT_LOOK == PACKETS_WITHOUT_LOOK - 1 {
+                        let_others_run(&mut turn_started).await;
+                    }
+                    take_turn(&session, |session| translate_java(session, &handler, &packet));
+                }
+            }
         }
-        CURRENT.set(None);
+        // The packets themselves are gone
+        drop(size);
     }
+}
+
+fn take_turn(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+    CURRENT.set(Some(session.session_id()));
+    run_task(session, task);
+    // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
+    while session.network().has_packet_handlers() && session.network().has_outgoing() {
+        run_task(session, GeyserSession::hand_over_packets);
+    }
+    CURRENT.set(None);
+}
+
+fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: &RawPacket) {
+    let name = || java_packet_name(ProtocolState::Game, packet.id).unwrap_or("of an unknown type");
+    translate_named(session, name, || handler.handle_packet(packet));
 }
 
 fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
@@ -294,11 +348,15 @@ fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     );
 }
 
-async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+async fn let_others_run(turn_started: &mut Instant) {
     if turn_started.elapsed() > MAX_TURN {
         tokio::task::yield_now().await;
         *turn_started = Instant::now();
     }
+}
+
+async fn next_task(tasks: &mut small_queue::Receiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+    let_others_run(turn_started).await;
     if let Ok(task) = tasks.try_recv() {
         return Some(task);
     }
@@ -311,6 +369,11 @@ async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut
 ///
 /// Ported from: `PacketTranslatorRegistry.translate0`
 pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl FnOnce()) {
+    translate_named(session, || packet, translator);
+}
+
+/// Like [`translate`], for a packet whose name is only looked up if it is needed
+fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str, translator: impl FnOnce()) {
     if session.is_closed() {
         return;
     }
@@ -319,7 +382,7 @@ pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl 
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet, &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
 }
 
 /// The text of a panic, for the log

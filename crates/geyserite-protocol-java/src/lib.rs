@@ -23,6 +23,8 @@ pub mod codec;
 pub mod crypt;
 pub mod data;
 pub mod error;
+mod inflate;
+pub mod interner;
 #[cfg(test)]
 mod java_vectors;
 pub mod minecraft_codec;
