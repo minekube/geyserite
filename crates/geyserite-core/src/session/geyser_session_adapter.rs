@@ -25,6 +25,7 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinHandle;
 
 use super::event_loop::{self, AnswersFrom};
+use super::slow_client::LONGEST_PAUSE;
 use super::GeyserSession;
 use crate::downstream_lifecycle_diagnostic::{
     record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
@@ -449,7 +450,7 @@ async fn receive_game_packet(
             session.wait_until_done(AnswersFrom::Server).await;
         }
         // As long as `slow_client` makes a server wait at most
-        let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().elapsed());
+        let longest = LONGEST_PAUSE.saturating_sub(reader.caught_up().elapsed());
         let share = session.upstream().read().wait_for_share(longest);
         share.await;
     }

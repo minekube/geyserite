@@ -115,13 +115,14 @@ that as an environment variable.
 
 Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
 together are about 39 MiB over NetherNet and 63 MiB over RakNet. There is one budget for everything that waits for all players, an
-eighth of the memory limit, but at least 8 MiB:
+eighth of the memory limit, at least 2 MiB:
 
 - What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
-  players with the most have to wait. Everybody may have 64 KiB, and one more packet of any size, so nobody waits forever.
+  players with the most have to wait. Everybody may have 16 KiB, and one more packet of any size, so nobody waits forever. While
+  the memory is short, the budget for that is only a quarter.
 - What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
   processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
-  wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  wait for 5 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
   the budget. Without a memory limit this kind does not count.
 - Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
   alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a

@@ -14,6 +14,7 @@
 //!
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
+//! `--stall 2` is how many seconds it gets no processor once everybody plays, instead of 1.
 //! `--holders 40` adds connections with messages that never get complete, once everybody has joined.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
@@ -139,6 +140,8 @@ struct Settings {
     peaks: Option<Duration>,
     /// How long a round trip to the clients takes then
     distance: Duration,
+    /// How long the proxy gets no processor then
+    stall: Duration,
     /// How many connections keep a message that never gets complete then
     holders: usize,
     /// Whether to wait for a line before the first player
@@ -151,7 +154,7 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--holders", "--waits", "--answers", "--moves-every"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--stall", "--holders", "--waits", "--answers", "--moves-every"];
         ensure!(
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -188,6 +191,7 @@ impl Settings {
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
+            stall: Duration::from_secs(number("--stall", 1)?.into()),
             holders: number("--holders", 0)? as usize,
             waits: value("--waits").as_deref() == Some("yes"),
             answers_at_once: value("--answers").as_deref() == Some("at-once"),

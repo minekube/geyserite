@@ -178,6 +178,11 @@ impl EventLoop {
         &self.share
     }
 
+    #[cfg(test)]
+    pub(super) fn set_share_for_test(&mut self, share: Share) {
+        self.share = Arc::new(share);
+    }
+
     fn place(&self) -> &'static Semaphore {
         self.place.get().copied().unwrap_or(&PLACE_OF_ALL)
     }
