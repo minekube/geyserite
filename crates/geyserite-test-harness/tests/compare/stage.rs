@@ -145,8 +145,13 @@ impl<'a> Stage<'a> {
 
     /// Lets somebody leave as they came, so that they join in the same way the next time.
     pub async fn leave(&self, client: Client) -> Result<()> {
+        self.reset(client.name()).await?;
+        self.log_out(client).await
+    }
+
+    /// Lets somebody leave where they are and with what they have.
+    pub async fn log_out(&self, client: Client) -> Result<()> {
         let name = client.name().to_owned();
-        self.reset(&name).await?;
         client.leave().await;
         self.recording().forget(&name);
         for _ in 0..100 {

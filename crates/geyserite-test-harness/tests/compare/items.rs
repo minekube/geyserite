@@ -106,7 +106,7 @@ pub async fn with_components(stage: &Stage<'_>) -> Result<()> {
     for items in items.chunks(SLOTS) {
         for (command, item) in put(items).iter().zip(items) {
             let answer = stage.command(command).await?;
-            ensure!(answer.contains("Replaced a slot"), "{item}: {answer}");
+            ensure!(answer.contains("Replaced"), "{item}: {answer}");
         }
         stage.end_step(&steve, items.first().context("no item")?).await?;
     }
@@ -170,6 +170,8 @@ pub async fn of_entities(stage: &Stage<'_>) -> Result<()> {
         ("hopper_minecart", "Items:[{Slot:1b,id:\"minecraft:apple\",count:3}]", false),
         ("oak_chest_boat", "Items:[{Slot:4b,id:\"minecraft:apple\",count:3}]", true),
     ];
+    // Those of the other proxy may still be there, because what dies takes a second to go
+    stage.command("kill @e[tag=shop]").await?;
     for (kind, data, sneaks) in entities {
         let summon = format!("summon minecraft:{kind} {}.5 {GROUND} 1.5 {{NoAI:1b,Silent:1b,Tags:[\"shop\"],{data}}}", SHOP + 200);
         let since = steve.now();

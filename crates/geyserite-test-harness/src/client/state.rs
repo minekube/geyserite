@@ -260,6 +260,12 @@ impl ClientState {
             // Opens the screen of a merchant
             UpdateTradePacket => |p| self.open_container =
                 Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
+            // and that of an animal
+            UpdateEquipPacket => |p| if let Some(kind) = ContainerType::from_id(p.window_type as i8) {
+                self.open_container = Some(ContainerOpenPacket::for_entity(p.window_id as i8, kind, p.unique_entity_id));
+            } else {
+                self.problem(format!("UpdateEquip opens a window of the type {}", p.window_type));
+            };
             ContainerClosePacket => |_p| self.open_container = None;
             PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {

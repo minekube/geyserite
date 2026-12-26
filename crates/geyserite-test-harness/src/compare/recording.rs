@@ -5,7 +5,7 @@ use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
 use bedrock_protocol_rs::BedrockPacket;
 
-use super::entities::Entities;
+use super::entities::{rounded, Entities};
 use super::{diff, Difference, Tree};
 use crate::client::{Client, ClientState, Palette};
 
@@ -52,8 +52,8 @@ struct Player {
     states: Entities,
     blocks: Option<Arc<Palette>>,
     items: HashMap<String, String>,
-    /// The scores in the order in which they came, by their ids
-    scores: HashMap<String, usize>,
+    /// The scores and objectives in the order in which they came, by their fields and ids
+    counted: HashMap<(String, String), usize>,
 }
 
 /// A packet type of a step that is not the same
@@ -87,7 +87,7 @@ impl Recording {
             }
             player.meet(&**packet, &state);
             let mut tree = Tree::of(packet);
-            player.count_scores(&mut tree);
+            player.count(&mut tree);
             player.name_things(&mut tree, "");
             if player.states.take(name, &mut tree) {
                 tidy(name, &mut tree);
@@ -193,21 +193,21 @@ impl Player {
         }
     }
 
-    /// The ids of scores count up, also for those that no client ever gets.
-    fn count_scores(&mut self, tree: &mut Tree) {
+    /// The ids of scores and objectives count up, also for those that no client ever gets.
+    fn count(&mut self, tree: &mut Tree) {
         match tree {
             Tree::Map(_, fields) => {
                 for (field, value) in fields {
                     match value {
-                        Tree::Leaf(id) if field == "scoreboard_id" => {
-                            let next = self.scores.len();
-                            *id = format!("score {}", self.scores.entry(std::mem::take(id)).or_insert(next));
+                        Tree::Leaf(id) if matches!(&**field, "scoreboard_id" | "objective_id") => {
+                            let next = self.counted.len();
+                            *id = self.counted.entry((field.clone(), std::mem::take(id))).or_insert(next).to_string();
                         }
-                        value => self.count_scores(value),
+                        value => self.count(value),
                     }
                 }
             }
-            Tree::List(values) => values.iter_mut().for_each(|value| self.count_scores(value)),
+            Tree::List(values) => values.iter_mut().for_each(|value| self.count(value)),
             Tree::Leaf(_) => {}
         }
     }
@@ -239,7 +239,13 @@ impl Player {
                             }
                         }
                     }
-                    "EntityLink" => {
+                    // The shapes of Geyser have the id of the entity they are for
+                    "DebugShape" => {
+                        for (_, id) in fields.iter_mut().filter(|(field, _)| field == "id") {
+                            self.name_things(id, "entity_id");
+                        }
+                    }
+                    "EntityLinkData" => {
                         for (_, id) in fields.iter_mut().filter(|(field, _)| matches!(&**field, "from" | "to")) {
                             self.name_things(id, "entity_id");
                         }
@@ -313,6 +319,13 @@ fn tidy(packet: &str, tree: &mut Tree) {
                 json.retain(|character| character != ' ');
             }
             return;
+        }
+        "DebugDrawer" => {
+            let mut shapes = list(tree, "shapes");
+            for shape in &mut shapes {
+                shape.get_mut("rotation").map(|rotation| *rotation = rounded(rotation));
+            }
+            ("shapes", shapes)
         }
         "SetHud" => ("elements", sorted_by_name(list(tree, "elements"))),
         "SetTime" => {

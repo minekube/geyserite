@@ -198,7 +198,9 @@ pub async fn others(stage: &Stage<'_>) -> Result<()> {
             ("is big", vec![format!("attribute {name} minecraft:scale base reset")]),
             ("is a creative player", vec![format!("gamemode creative {name}")]),
             ("is a spectator", vec![format!("gamemode spectator {name}")]),
-            ("is hurt", vec![format!("gamemode survival {name}"), format!("damage {name} 2 minecraft:generic")]),
+            // The server shows spectators to nobody, so the client only sees the damage if they are back before it
+            ("is back", vec![format!("gamemode survival {name}")]),
+            ("is hurt", vec![format!("damage {name} 2 minecraft:generic")]),
             ("dies", vec![format!("clear {name}"), format!("kill {name}")]),
         ] {
             stage.step(&steve, &format!("{name} {step}"), &commands).await?;

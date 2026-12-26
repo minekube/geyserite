@@ -3,6 +3,7 @@
 //!
 //! The packets stay in memory. Only the fields that differ are printed.
 
+mod changes;
 mod effects;
 mod entities;
 mod items;
@@ -64,6 +65,13 @@ async fn main() -> Result<ExitCode> {
         world::dimensions after freeze,
         entities::every_entity after summon_all,
         entities::variants after summon_variants,
+        changes::frames,
+        changes::texts,
+        changes::mobs,
+        changes::things,
+        changes::projectiles,
+        changes::together,
+        changes::own_player,
         items::every_item,
         items::with_components,
         items::containers,

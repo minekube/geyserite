@@ -4,7 +4,7 @@ use geyserite_protocol_java::data::EntityType;
 use crate::stage::{Stage, GROUND};
 
 const ZOO: i32 = 2000;
-const SHOW: i32 = 3000;
+const SHOW: i32 = 4000;
 
 /// Nothing moves or burns, and both proxies see the same animals with the same colors.
 pub async fn summon_all(stage: &Stage<'_>) -> Result<()> {
@@ -131,7 +131,7 @@ fn variant_data() -> Vec<(&'static str, String)> {
         ("text_display", "text:\"Fixed\",billboard:\"fixed\",shadow:1b,text_opacity:100b"),
         ("interaction", "width:2f,height:3f,response:1b"),
         ("area_effect_cloud", "Radius:3f,Duration:100000,custom_particle:{type:\"minecraft:flame\"}"),
-        ("potion", "Item:{id:\"minecraft:splash_potion\",components:{\"minecraft:potion_contents\":\"minecraft:healing\"}}"),
+        ("splash_potion", "Item:{id:\"minecraft:splash_potion\",components:{\"minecraft:potion_contents\":\"minecraft:healing\"}}"),
         ("arrow", "inGround:1b,item:{id:\"minecraft:tipped_arrow\",components:{\"minecraft:potion_contents\":\"minecraft:poison\"}}"),
         ("arrow", "crit:1b"),
         ("firework_rocket", "LifeTime:100000,FireworksItem:{id:\"minecraft:firework_rocket\",components:{\"minecraft:fireworks\":{explosions:[{shape:\"star\",colors:[I;255]}]}}}"),
