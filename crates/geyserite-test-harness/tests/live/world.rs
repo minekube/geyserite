@@ -121,6 +121,8 @@ pub async fn slot_of_the_server(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", X, 0).await?;
     steve.hold(0).await?;
     live.server_says("data get entity Steve SelectedItemSlot", ": 0").await?;
+    // The one that an earlier run placed
+    live.paper.run(&format!("setblock {X} {} 2 minecraft:air", GROUND + 1)).await?;
     live.command(&format!("setblock {X} {GROUND} 2 minecraft:gold_block")).await?;
     live.command("item replace entity Steve hotbar.4 with minecraft:gold_block 5").await?;
     is_block(&steve, (X, GROUND, 2), "minecraft:gold_block").await?;
