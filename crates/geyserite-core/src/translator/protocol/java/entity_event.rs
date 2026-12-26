@@ -173,7 +173,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
 fn show_break_particles(cx: Cx) {
     let position = cx.bedrock_position();
     if let Some(egg) = cx.class().find::<ThrowableEggEntity>() {
-        let item = egg.item().map_or(0, |item| cx.bedrock_item_id(&item));
+        let item = cx.bedrock_item_id(&egg.item(cx));
         for _ in 0..6 {
             cx.show_particle(ParticleType::IconCrack, position, item << 16);
         }

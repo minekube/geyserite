@@ -4,6 +4,8 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
@@ -50,16 +52,14 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[cfg(unix)]
 #[test]
-fn can_be_read_without_touching_the_file() {
+fn says_which_file_cannot_be_read() {
     let files = Files::new();
-    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
-    let file = files.write("config.yml", old);
-    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
-    assert_eq!(fs::read_to_string(file).unwrap(), old);
-
-    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
-    assert!(!files.new_file().exists());
+    // Not a missing permission, as tests can run as root
+    let file = files.write("config.yml", "").join("config.yml");
+    let error = ConfigLoader::new(&file).load().unwrap_err().to_string();
+    assert!(error.starts_with(&format!("Could not read {}: ", file.display())), "{error}");
 }
 
 fn latest_comment(path: &[&str]) -> String {
@@ -333,7 +333,7 @@ fn takes_overrides_from_the_environment() {
 fn every_option_has_its_own_variable() {
     fn collect(node: &serde_yaml::Value, name: String, names: &mut Vec<String>) {
         match node {
-            serde_yaml::Value::Mapping(section) if !section.is_empty() => {
+            serde_yaml::Value::Mapping(section) => {
                 for (option, value) in section {
                     collect(value, format!("{name}_{}", option.as_str().unwrap().replace('-', "_").to_uppercase()), names);
                 }
@@ -360,17 +360,100 @@ fn names_variables_that_are_no_option() {
         environment(&[
             ("GEYSER_DOES_NOT_EXIST", "1"),
             ("GEYSER_BEDROCK", "section"),
+            // Empty, but still a section
+            ("GEYSER_ADVANCED_NXS_LOCATION", "DE"),
             ("GEYSER_CONFIG_VERSION", "1"),
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
             ("GEYSER_RAKNET_PORT", "19140"),
+            ("GEYSER_MICROSOFT_LOGIN_THREADS", "4"),
+            ("GEYSER_DEBUG_TEXT_DISPLAYS", "true"),
             ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
             ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
         ])
         .into_iter(),
     );
-    assert_eq!(unknown, ["GEYSER_BEDROCK", "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "GEYSER_DOES_NOT_EXIST"]);
+    assert_eq!(
+        unknown,
+        [
+            "GEYSER_ADVANCED_NXS_LOCATION",
+            "GEYSER_BEDROCK",
+            "GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES",
+            "GEYSER_DOES_NOT_EXIST"
+        ]
+    );
     assert_eq!(root, before);
+}
+
+#[test]
+fn a_variable_for_a_section_changes_nothing() {
+    let files = Files::new();
+    let load = |file: PathBuf| {
+        let variables = [("GEYSER_ADVANCED_NXS_LOCATION", "DE"), ("GEYSER_ADVANCED_NXS_LOCATION_COUNTRY", "FR")];
+        ConfigLoader::new(file).environment(environment(&variables)).load().unwrap().advanced.nxs.location
+    };
+    assert!(load(files.new_file()).is_empty());
+    // The names in it are options only if the file has them
+    let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
+    let location = load(file);
+    assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
+}
+
+/// Kubernetes makes these for a Service that is called "geyser-bedrock"
+#[test]
+fn variables_of_a_service_are_no_options() {
+    let files = Files::new();
+    let service = [
+        ("GEYSER_BEDROCK_PORT", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PROTO", "tcp"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PORT", "19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_ADDR", "10.96.0.7"),
+        ("GEYSER_BEDROCK_PORT_19132_UDP", "udp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_SERVICE_HOST", "10.96.0.7"),
+        ("GEYSER_BEDROCK_SERVICE_PORT", "19132"),
+        ("GEYSER_BEDROCK_SERVICE_PORT_SIGNALING", "19132"),
+    ];
+    let config = ConfigLoader::new(files.new_file()).environment(environment(&service)).load().unwrap();
+    assert_eq!(config.bedrock.port, 19132);
+    let options = serde_yaml::to_value(config).unwrap();
+    let mut root = options.clone();
+    assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
+    assert_eq!(root, options);
+}
+
+/// What Configurate 4.2.0-GeyserMC does with these
+#[test]
+fn numbers_without_a_range_can_be_negative() {
+    let numbers = |config: GeyserConfig| {
+        let (motd, advanced) = (config.motd, config.advanced);
+        [
+            i64::from(motd.max_players),
+            motd.ping_passthrough_interval.into(),
+            advanced.cache_images.into(),
+            advanced.scoreboard_packet_threshold.into(),
+            advanced.bedrock.mtu.into(),
+            config.pending_authentication_timeout.into(),
+        ]
+    };
+    let (config, _) = migrate(&format!(
+        "motd: {{ max-players: -1, ping-passthrough-interval: '-2' }}\npending-authentication-timeout: -2147483648\n\
+         advanced: {{ cache-images: -3, scoreboard-packet-threshold: -4, bedrock: {{ mtu: -5 }} }}\n\
+         config-version: {CONFIG_VERSION}\n"
+    ));
+    assert_eq!(numbers(config), [-1, -2, -3, -4, -5, i64::from(i32::MIN)]);
+
+    let files = Files::new();
+    let config = ConfigLoader::new(files.new_file())
+        .environment(environment(&[("GEYSER_MOTD_MAX_PLAYERS", "-1"), ("GEYSER_ADVANCED_BEDROCK_MTU", "70000")]))
+        .arguments(environment(&[("advanced.cache-images", "-3")]))
+        .load()
+        .unwrap();
+    assert_eq!(numbers(config), [-1, 3, -3, 20, 70000, 120]);
+
+    for wrong in ["motd: { max-players: 2147483648 }", "bedrock: { port: -1 }", "bedrock: { webrtc-port: -1 }"] {
+        assert!(ConfigLoader::new(files.write("config.yml", wrong)).load().is_err(), "{wrong}");
+    }
 }
 
 #[test]
@@ -383,4 +466,34 @@ fn takes_overrides_from_arguments() {
         .unwrap();
     assert_eq!((config.bedrock.port, config.remote.address.as_str()), (19300, "10.1.1.1"));
     assert_eq!(load(files.new_file()).bedrock.port, 19132);
+}
+
+#[test]
+fn secrets_in_arguments_are_not_logged() {
+    let files = Files::new();
+    let loader = ConfigLoader::new(files.new_file()).arguments(environment(&[
+        ("bedrock.signaling.nxs.token", "hidden-token"),
+        ("bedrock.signaling.builtin.https.password", "hidden-password"),
+        ("java.address", "hidden.example.org"),
+        ("motd.primary-motd", "shown"),
+    ]));
+    let log = files.write("log", "");
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(Arc::new(fs::File::create(&log).unwrap())).finish();
+    // Another test that reaches a log line first turns it off, as it has no subscriber, and it can be in the
+    // middle of that. So turn all of them on again until ours are there.
+    let mut configs = (0..100).map(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        tracing::callsite::rebuild_interest_cache();
+        loader.load().unwrap()
+    });
+    let is_logged = |_: &GeyserConfig| fs::read_to_string(&log).unwrap().contains("primary-motd");
+    let config = tracing::subscriber::with_default(subscriber, || configs.find(is_logged)).unwrap();
+    let signaling = &config.bedrock.signaling;
+    assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
+
+    let log = fs::read_to_string(log).unwrap();
+    assert!(!log.contains("hidden"), "{log}");
+    for shown in ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"] {
+        assert!(log.contains(shown), "{shown} is missing in:\n{log}");
+    }
 }

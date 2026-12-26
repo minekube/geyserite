@@ -21,7 +21,8 @@
 //!
 //! `block_states.json` has the blocks of Blocks.java with the values of their properties. It and
 //! `block_hardness.json` are extracted by `tools/extract_block_states.ts` and
-//! `tools/extract_block_hardness.ts`.
+//! `tools/extract_block_hardness.ts`. The program reads `tables/java_blocks.bin`, which a test makes
+//! from both.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -29,12 +30,43 @@ use std::sync::OnceLock;
 use geyserite_api::block::custom::nonvanilla::JavaBlockState;
 use geyserite_protocol_java::data::component::HolderSet;
 use geyserite_protocol_java::data::BlockEntityType;
-use serde::de::DeserializeOwned;
-use serde::Deserialize;
 
 use crate::level::physics::{Direction, PistonBehavior};
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
+use crate::tables::Parts;
+
+static TABLE: Parts = Parts::new(include_bytes!("../../../tables/java_blocks.bin"));
+
+/// The parts of the table. Most lists have an entry for each block, in the order of Blocks.java.
+mod part {
+    /// The different texts, the first one is empty
+    pub const TEXTS: usize = 0;
+    /// The different lists of properties, the first one is empty. A property is a list of its name and
+    /// its values.
+    pub const PROPERTIES: usize = 1;
+    /// The registry IDs of the blocks in the order of their identifiers
+    pub const BY_NAME: usize = 2;
+    /// With their namespace
+    pub const IDENTIFIERS: usize = 3;
+    /// The number of its list
+    pub const PROPERTIES_OF_BLOCKS: usize = 4;
+    /// The place in [`super::BlockClass::ALL`]
+    pub const CLASSES: usize = 5;
+    /// 0 for none, or one more than the ID of the type
+    pub const BLOCK_ENTITIES: usize = 6;
+    /// The number of its text
+    pub const ARGUMENTS: usize = 7;
+    /// The number of its text, 0 if the item has the name of the block
+    pub const ITEMS: usize = 8;
+    /// The bits of an `f32`
+    pub const DESTROY_TIMES: usize = 9;
+    pub const REQUIRES_TOOL: usize = 10;
+    /// The number of its text
+    pub const PUSH_REACTIONS: usize = 11;
+    /// The registry ID of the block of every state, as this is asked for all the time
+    pub const BLOCKS_OF_STATES: usize = 12;
+}
 
 const NAMESPACE: &str = "minecraft:";
 
@@ -55,7 +87,8 @@ impl BlockState {
 }
 
 /// The subclass of `Block` in Java
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 pub enum BlockClass {
     #[default]
     Block,
@@ -76,43 +109,75 @@ pub enum BlockClass {
     WallSkullBlock,
 }
 
-#[derive(Debug, Deserialize)]
+impl BlockClass {
+    const ALL: [Self; 16] = [
+        Self::Block,
+        Self::BannerBlock,
+        Self::BedBlock,
+        Self::ButtonBlock,
+        Self::CauldronBlock,
+        Self::ChestBlock,
+        Self::DoorBlock,
+        Self::FlowerPotBlock,
+        Self::FurnaceBlock,
+        Self::LecternBlock,
+        Self::MovingPistonBlock,
+        Self::PistonBlock,
+        Self::ShulkerBoxBlock,
+        Self::SkullBlock,
+        Self::TrapDoorBlock,
+        Self::WallSkullBlock,
+    ];
+}
+
+#[derive(Debug)]
 pub struct JavaBlock {
-    /// With its namespace. The file doesn't have the namespace.
-    #[serde(rename = "id")]
-    identifier: String,
-    /// The properties with their values, the last of which changes fastest
-    #[serde(default)]
-    states: Vec<(String, Vec<String>)>,
-    #[serde(default, rename = "entity", deserialize_with = "block_entity_type")]
-    block_entity_type: Option<BlockEntityType>,
-    #[serde(default)]
-    class: BlockClass,
-    /// What the constructor of the subclass gets on top of the identifier
-    #[serde(default)]
-    argument: Option<String>,
-    #[serde(default)]
-    item: Option<String>,
-    #[serde(skip)]
+    /// With its namespace
+    identifier: &'static str,
     first_state: i32,
-    #[serde(skip)]
+    state_count: i32,
     registry_id: i32,
-    #[serde(skip)]
-    breaking: Breaking,
-}
-
-/// What Blocks.java says about breaking and moving a block
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Breaking {
     destroy_time: f32,
+    /// Which of the lists in the table has its properties
+    properties: u16,
+    /// Which of the texts in the table the constructor of the subclass gets on top of the identifier
+    argument: u16,
+    /// Which of the texts in the table is the name of its item, 0 if it has the name of the block
+    item: u16,
+    block_entity_type: Option<BlockEntityType>,
+    class: BlockClass,
+    push_reaction: PistonBehavior,
     requires_correct_tool: bool,
-    push_reaction: Option<String>,
 }
 
-fn load_mapping<T: DeserializeOwned>(name: &str) -> T {
-    serde_json::from_str(&crate::resources::text(&format!("mappings/{name}")))
-        .unwrap_or_else(|error| panic!("mappings/{name}: {error}"))
+/// A property of a block with its values
+#[derive(Clone, Copy)]
+struct Property(Parts);
+
+impl Property {
+    fn name(self) -> &'static str {
+        self.0.text(0)
+    }
+
+    fn value_count(self) -> i32 {
+        self.0.len() as i32 - 1
+    }
+
+    fn value(self, index: i32) -> &'static str {
+        self.0.text(index as usize + 1)
+    }
+
+    fn values(self) -> impl Iterator<Item = &'static str> {
+        (0..self.value_count()).map(move |index| self.value(index))
+    }
+
+    fn index_of(self, value: &str) -> Option<i32> {
+        (0..self.value_count()).find(|index| self.value(*index) == value)
+    }
+}
+
+fn text(number: u16) -> Option<&'static str> {
+    (number != 0).then(|| TABLE.parts(part::TEXTS).text(number.into()))
 }
 
 /// The blocks that mods add to the Java server, by the IDs the server has for them
@@ -147,20 +212,20 @@ impl NonVanillaBlocks {
                      vanilla block state ({vanilla_states})"
                 ));
             }
+            // They stay until the process ends, like the ones of vanilla
             let block = JavaBlock {
-                identifier: identifier.split('[').next().unwrap_or_default().to_string(),
-                states: Vec::new(),
+                identifier: identifier.split('[').next().unwrap_or_default().to_string().leak(),
+                first_state: java_id,
+                state_count: 1,
+                registry_id: state.state_group_id(),
+                destroy_time: state.block_hardness(),
+                properties: 0,
+                argument: 0,
+                item: 0,
                 block_entity_type: None,
                 class: BlockClass::Block,
-                argument: None,
-                item: None,
-                first_state: java_id,
-                registry_id: state.state_group_id(),
-                breaking: Breaking {
-                    destroy_time: state.block_hardness(),
-                    requires_correct_tool: !state.can_break_with_hand(),
-                    push_reaction: state.piston_behavior().map(str::to_string),
-                },
+                push_reaction: state.piston_behavior().map_or_else(Default::default, PistonBehavior::by_name),
+                requires_correct_tool: !state.can_break_with_hand(),
             };
             if blocks.by_state.insert(java_id, block).is_some() {
                 return Err(format!(
@@ -210,42 +275,43 @@ fn direction(name: &str) -> Option<Direction> {
     })
 }
 
-fn block_entity_type<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<BlockEntityType>, D::Error> {
-    let name = String::deserialize(deserializer)?;
-    (0..)
-        .map_while(BlockEntityType::from_id)
-        .find(|it| it.name() == name)
-        .map(Some)
-        .ok_or_else(|| serde::de::Error::custom(format!("unknown block entity type {name}")))
-}
-
 impl JavaBlock {
     /// Every block of vanilla in the order of Blocks.java, which is the one of their state ids
     pub fn all() -> &'static [JavaBlock] {
         static BLOCKS: OnceLock<Vec<JavaBlock>> = OnceLock::new();
         BLOCKS.get_or_init(|| {
-            let mut blocks: Vec<JavaBlock> = load_mapping("block_states.json");
-            let mut breaking: HashMap<String, Breaking> = load_mapping("block_hardness.json");
             let mut next_state = 0;
-            for (id, block) in (0..).zip(&mut blocks) {
-                match breaking.remove(&block.identifier) {
-                    Some(it) => block.breaking = it,
-                    None => tracing::error!("block_hardness.json lacks {}", block.identifier),
+            let number = |part, block| TABLE.numbers::<2>(part).at(block) as u16;
+            let byte = |part, block| TABLE.numbers::<1>(part).at(block);
+            let block = |id| {
+                let properties = number(part::PROPERTIES_OF_BLOCKS, id);
+                let state_count = properties_of(properties).map(Property::value_count).product();
+                let first_state = next_state;
+                next_state += state_count;
+                let block_entity = byte(part::BLOCK_ENTITIES, id).checked_sub(1);
+                let push_reaction = text(number(part::PUSH_REACTIONS, id));
+                JavaBlock {
+                    identifier: TABLE.parts(part::IDENTIFIERS).text(id),
+                    first_state,
+                    state_count,
+                    registry_id: id as i32,
+                    destroy_time: f32::from_bits(TABLE.numbers::<4>(part::DESTROY_TIMES).at(id) as u32),
+                    properties,
+                    argument: number(part::ARGUMENTS, id),
+                    item: number(part::ITEMS, id),
+                    block_entity_type: block_entity.and_then(|id| BlockEntityType::from_id(id as i32)),
+                    class: BlockClass::ALL[byte(part::CLASSES, id)],
+                    push_reaction: push_reaction.map_or_else(Default::default, PistonBehavior::by_name),
+                    requires_correct_tool: byte(part::REQUIRES_TOOL, id) != 0,
                 }
-                block.identifier.insert_str(0, NAMESPACE);
-                block.registry_id = id;
-                block.first_state = next_state;
-                next_state += block.state_count();
-            }
-            blocks
+            };
+            (0..TABLE.parts(part::IDENTIFIERS).len()).map(block).collect()
         })
     }
 
     /// How many states all blocks of vanilla have together
     pub fn vanilla_states() -> usize {
-        Self::all().last().map_or(0, |block| (block.first_state + block.state_count()) as usize)
+        Self::all().last().map_or(0, |block| (block.first_state + block.state_count) as usize)
     }
 
     /// The highest state id plus one, with the blocks of mods
@@ -264,19 +330,20 @@ impl JavaBlock {
 
     /// Finds a block of vanilla
     pub fn by_identifier(identifier: &str) -> Option<&'static JavaBlock> {
-        static BLOCKS: OnceLock<HashMap<&str, &JavaBlock>> = OnceLock::new();
-        let blocks =
-            BLOCKS.get_or_init(|| Self::all().iter().map(|block| (block.id(), block)).collect());
-        blocks.get(identifier.strip_prefix(NAMESPACE).unwrap_or(identifier)).copied()
+        let id = identifier.strip_prefix(NAMESPACE).unwrap_or(identifier);
+        let blocks = Self::all();
+        let by_name = TABLE.numbers::<2>(part::BY_NAME);
+        let place = by_name.partition_point(|block| blocks[block].id() < id);
+        by_name.get(place).map(|block| &blocks[block]).filter(|block| block.id() == id)
     }
 
-    pub fn identifier(&self) -> &str {
-        &self.identifier
+    pub fn identifier(&self) -> &'static str {
+        self.identifier
     }
 
     /// The identifier, without its namespace if it's a block of vanilla
-    pub fn id(&self) -> &str {
-        self.identifier.strip_prefix(NAMESPACE).unwrap_or(&self.identifier)
+    pub fn id(&self) -> &'static str {
+        self.identifier.strip_prefix(NAMESPACE).unwrap_or(self.identifier)
     }
 
     /// Whether it comes from a mod of the Java server
@@ -299,15 +366,15 @@ impl JavaBlock {
 
     /// How long it takes to break the block, -1 if it can't be broken
     pub fn destroy_time(&self) -> f32 {
-        self.breaking.destroy_time
+        self.destroy_time
     }
 
     pub fn requires_correct_tool_for_drops(&self) -> bool {
-        self.breaking.requires_correct_tool
+        self.requires_correct_tool
     }
 
     pub fn push_reaction(&self) -> PistonBehavior {
-        self.breaking.push_reaction.as_deref().map_or_else(Default::default, PistonBehavior::by_name)
+        self.push_reaction
     }
 
     /// Whether the block is in a list or a tag of the server
@@ -318,8 +385,8 @@ impl JavaBlock {
     }
 
     /// The item that places the block, without its namespace
-    fn item(&self) -> Option<&str> {
-        let item = self.item.as_deref().unwrap_or(self.id());
+    fn item(&self) -> Option<&'static str> {
+        let item = text(self.item).unwrap_or(self.id());
         // Java doesn't know which item places the block of a mod either
         (item != "air" && !self.is_non_vanilla()).then_some(item)
     }
@@ -340,18 +407,18 @@ impl JavaBlock {
     /// The color of a banner or a bed, 0 is white
     pub fn dye_color(&self) -> Option<i32> {
         matches!(self.class, BlockClass::BannerBlock | BlockClass::BedBlock)
-            .then(|| self.argument.as_deref()?.parse().ok())
+            .then(|| text(self.argument)?.parse().ok())
             .flatten()
     }
 
     /// The identifier of the plant in a flower pot, without its namespace. `air` if it's empty.
-    pub fn flower(&self) -> Option<&str> {
-        self.argument.as_deref().filter(|_| self.class == BlockClass::FlowerPotBlock)
+    pub fn flower(&self) -> Option<&'static str> {
+        text(self.argument).filter(|_| self.class == BlockClass::FlowerPotBlock)
     }
 
     /// Whether this is the head of a player, on the ground or at a wall
     pub fn is_player_head(&self) -> bool {
-        self.is_skull() && self.argument.as_deref() == Some("player")
+        self.is_skull() && text(self.argument) == Some("player")
     }
 
     /// Java's `instanceof SkullBlock`
@@ -368,36 +435,42 @@ impl JavaBlock {
     /// All states of the block
     pub fn states(&self) -> impl Iterator<Item = BlockState> {
         let first = self.first_state;
-        (first..first + self.state_count()).map(BlockState::from_java_id)
+        (first..first + self.state_count).map(BlockState::from_java_id)
     }
 
     pub fn has_property(&self, property: &str) -> bool {
-        self.states.iter().any(|(name, _)| name == property)
+        self.properties().any(|it| it.name() == property)
+    }
+
+    /// The last one changes fastest
+    fn properties(&self) -> impl DoubleEndedIterator<Item = Property> {
+        properties_of(self.properties)
     }
 
     /// Reads a value of a property of the block, `None` if the property can't have it
     ///
     /// Ported from: `Property.valueOf`
     pub fn parse_value<'a>(&self, property: &str, value: &'a str) -> Option<PropertyValue<'a>> {
-        let (_, values) = self.states.iter().find(|(name, _)| name == property)?;
-        if values[0].parse::<i32>().is_ok() {
+        let values = self.properties().find(|it| it.name() == property)?;
+        if values.value(0).parse::<i32>().is_ok() {
             let number: i32 = value.parse().ok()?;
-            let is_known = values.iter().any(|it| it.parse() == Ok(number));
+            let is_known = values.values().any(|it| it.parse() == Ok(number));
             return is_known.then_some(PropertyValue::Number(number));
         }
-        let index = values.iter().position(|it| it == value)?;
+        let index = values.index_of(value)?;
         Some(match property {
             "facing" | "vertical_direction" => PropertyValue::Number(direction(value)? as i32),
             // The other enums of Java that aren't in the order of the alphabet
-            "orientation" => PropertyValue::Number(index as i32),
-            "type" if self.class == BlockClass::ChestBlock => PropertyValue::Number(index as i32),
+            "orientation" => PropertyValue::Number(index),
+            "type" if self.class == BlockClass::ChestBlock => PropertyValue::Number(index),
             _ => PropertyValue::Text(value),
         })
     }
+}
 
-    fn state_count(&self) -> i32 {
-        self.states.iter().map(|(_, values)| values.len() as i32).product()
-    }
+fn properties_of(list: u16) -> impl DoubleEndedIterator<Item = Property> {
+    let list = TABLE.parts(part::PROPERTIES).parts(list.into());
+    (0..list.len()).map(move |property| Property(list.parts(property)))
 }
 
 /// Reading the block and the properties. In Java every state carries them; here they follow from
@@ -405,10 +478,9 @@ impl JavaBlock {
 impl BlockState {
     pub fn block(&self) -> Option<&'static JavaBlock> {
         let blocks = JavaBlock::all();
-        let next = blocks.partition_point(|block| block.first_state <= self.java_id());
-        let block = blocks.get(next.checked_sub(1)?)?;
-        if self.java_id() < block.first_state + block.state_count() {
-            return Some(block);
+        let index = usize::try_from(self.java_id()).ok()?;
+        if let Some(block) = TABLE.numbers::<2>(part::BLOCKS_OF_STATES).get(index) {
+            return blocks.get(block);
         }
         let non_vanilla = NON_VANILLA.get()?;
         if self.java_id() > non_vanilla.last_state()? {
@@ -452,11 +524,11 @@ impl BlockState {
             JavaBlock::by_identifier(identifier).filter(|block| block.identifier == identifier)?;
         let mut properties = properties.split_terminator(',');
         let mut index = 0;
-        for (name, values) in &block.states {
-            let value = properties.next()?.strip_prefix(name)?.strip_prefix('=')?;
-            index = index * values.len() + values.iter().position(|it| it == value)?;
+        for property in block.properties() {
+            let value = properties.next()?.strip_prefix(property.name())?.strip_prefix('=')?;
+            index = index * property.value_count() + property.index_of(value)?;
         }
-        let state = BlockState::from_java_id(block.first_state + index as i32);
+        let state = BlockState::from_java_id(block.first_state + index);
         properties.next().is_none().then_some(state)
     }
 
@@ -466,10 +538,10 @@ impl BlockState {
     pub fn value(&self, property: &str) -> Option<&'static str> {
         let block = self.block()?;
         let mut rest = self.java_id() - block.first_state;
-        for (name, values) in block.states.iter().rev() {
-            let count = values.len() as i32;
-            if name == property {
-                return Some(&values[(rest % count) as usize]);
+        for its_property in block.properties().rev() {
+            let count = its_property.value_count();
+            if its_property.name() == property {
+                return Some(its_property.value(rest % count));
             }
             rest /= count;
         }
@@ -497,11 +569,11 @@ impl BlockState {
     pub fn with_value(&self, property: &str, value: &str) -> Option<BlockState> {
         let block = self.block()?;
         let mut step = 1;
-        for (name, values) in block.states.iter().rev() {
-            let count = values.len() as i32;
-            if name == property {
+        for its_property in block.properties().rev() {
+            let count = its_property.value_count();
+            if its_property.name() == property {
                 let old = (self.java_id() - block.first_state) / step % count;
-                let new = values.iter().position(|it| it == value)? as i32;
+                let new = its_property.index_of(value)?;
                 return Some(BlockState::from_java_id(self.java_id() + (new - old) * step));
             }
             step *= count;
@@ -517,11 +589,13 @@ impl std::fmt::Display for BlockState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let Some(block) = self.block() else { return write!(f, "minecraft:air") };
         write!(f, "{}", block.identifier)?;
-        for (index, (name, _)) in block.states.iter().enumerate() {
-            let separator = if index == 0 { '[' } else { ',' };
+        let mut separator = '[';
+        for property in block.properties() {
+            let name = property.name();
             write!(f, "{separator}{name}={}", self.value(name).unwrap_or_default())?;
+            separator = ',';
         }
-        if block.states.is_empty() { Ok(()) } else { write!(f, "]") }
+        if separator == '[' { Ok(()) } else { write!(f, "]") }
     }
 }
 
@@ -583,9 +657,142 @@ pub(crate) const MOD_CRATE_ID: i32 = 5000;
 
 #[cfg(test)]
 mod tests {
+    use serde::de::DeserializeOwned;
+    use serde::Deserialize;
+
     use super::*;
     use crate::level::block::GeyserJavaBlockState;
     use crate::registry::java::JavaRegistryProvider;
+    use crate::tables::making::{self, Distinct};
+    use std::iter::repeat_n;
+
+    /// A block of `block_states.json`
+    #[derive(Deserialize)]
+    struct BlockEntry {
+        /// Without its namespace
+        id: String,
+        /// The properties with their values, the last of which changes fastest
+        #[serde(default)]
+        states: Vec<(String, Vec<String>)>,
+        #[serde(default)]
+        entity: Option<String>,
+        #[serde(default)]
+        class: BlockClass,
+        #[serde(default)]
+        argument: Option<String>,
+        #[serde(default)]
+        item: Option<String>,
+    }
+
+    /// What Blocks.java says about breaking and moving a block
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Breaking {
+        destroy_time: f32,
+        requires_correct_tool: bool,
+        push_reaction: Option<String>,
+    }
+
+    fn load_mapping<T: DeserializeOwned>(name: &str) -> T {
+        serde_json::from_str(&crate::resources::text(&format!("mappings/{name}")))
+            .unwrap_or_else(|error| panic!("mappings/{name}: {error}"))
+    }
+
+    fn load_blocks() -> Vec<(BlockEntry, Breaking)> {
+        let blocks: Vec<BlockEntry> = load_mapping("block_states.json");
+        let mut breaking: HashMap<String, Breaking> = load_mapping("block_hardness.json");
+        let blocks = blocks.into_iter().map(|block| {
+            let breaking = breaking.remove(&block.id).unwrap_or_else(|| panic!("no hardness of {}", block.id));
+            (block, breaking)
+        });
+        blocks.collect()
+    }
+
+    fn block_entity_type(name: &str) -> BlockEntityType {
+        let mut types = (0..).map_while(BlockEntityType::from_id);
+        types.find(|it| it.name() == name).unwrap_or_else(|| panic!("unknown block entity type {name}"))
+    }
+
+    #[test]
+    fn java_blocks_table_fits() {
+        let blocks = load_blocks();
+        let (mut texts, mut lists) = (Distinct::default(), Distinct::default());
+        // The first ones are for blocks without any
+        assert_eq!((texts.number_of(""), lists.number_of(making::parts::<&str>([]))), (0, 0));
+
+        let mut by_name: Vec<_> = (0..blocks.len()).collect();
+        by_name.sort_unstable_by_key(|id| &blocks[*id].0.id);
+        let properties = blocks.iter().map(|(block, _)| {
+            let properties = block.states.iter();
+            lists.number_of(making::parts(
+                properties.map(|(name, values)| making::parts([name].into_iter().chain(values))),
+            ))
+        });
+        let properties: Vec<_> = properties.collect();
+        let mut numbers_of = |text_of: fn(&(BlockEntry, Breaking)) -> Option<&String>| {
+            making::numbers::<2>(blocks.iter().map(|block| text_of(block).map_or(0, |text| texts.number_of(text))))
+        };
+        let arguments = numbers_of(|(block, _)| block.argument.as_ref());
+        let items = numbers_of(|(block, _)| block.item.as_ref());
+        let push_reactions = numbers_of(|(_, breaking)| breaking.push_reaction.as_ref());
+        let entities = blocks.iter().map(|(block, _)| {
+            block.entity.as_ref().map_or(0, |name| block_entity_type(name) as usize + 1)
+        });
+        let class = |class| BlockClass::ALL.iter().position(|it| *it == class).unwrap();
+        let states = blocks.iter().enumerate().flat_map(|(id, (block, _))| {
+            repeat_n(id, block.states.iter().map(|(_, values)| values.len()).product())
+        });
+        // In the order of `part`
+        let table = making::parts([
+            making::parts(texts.parts),
+            making::parts(lists.parts),
+            making::numbers::<2>(by_name),
+            making::parts(blocks.iter().map(|(block, _)| format!("{NAMESPACE}{}", block.id))),
+            making::numbers::<2>(properties),
+            making::numbers::<1>(blocks.iter().map(|(block, _)| class(block.class))),
+            making::numbers::<1>(entities),
+            arguments,
+            items,
+            making::numbers::<4>(blocks.iter().map(|(_, breaking)| breaking.destroy_time.to_bits() as usize)),
+            making::numbers::<1>(blocks.iter().map(|(_, breaking)| usize::from(breaking.requires_correct_tool))),
+            push_reactions,
+            making::numbers::<2>(states),
+        ]);
+        making::check("java_blocks.bin", include_bytes!("../../../tables/java_blocks.bin"), &table);
+    }
+
+    #[test]
+    fn every_block_is_like_in_the_files() {
+        let mut next_state = 0;
+        assert_eq!(JavaBlock::all().len(), load_blocks().len());
+        for (id, (expected, breaking)) in (0..).zip(load_blocks()) {
+            let block = JavaBlock::by_identifier(&expected.id).unwrap();
+            assert!(std::ptr::eq(block, &JavaBlock::all()[id as usize]), "{}", expected.id);
+            assert!(std::ptr::eq(block, JavaBlock::by_identifier(block.identifier()).unwrap()));
+            assert_eq!((block.id(), block.registry_id()), (expected.id.as_str(), id));
+            assert_eq!(block.identifier(), format!("minecraft:{}", expected.id));
+
+            let properties = block.properties().map(|it| (it.name().to_string(), it.values().map(str::to_string).collect()));
+            assert_eq!(properties.collect::<Vec<_>>(), expected.states, "{}", expected.id);
+            let states: Vec<_> = block.states().map(|state| state.java_id()).collect();
+            let count: usize = expected.states.iter().map(|(_, values)| values.len()).product();
+            assert_eq!(states, (next_state..next_state + count as i32).collect::<Vec<_>>());
+            next_state += count as i32;
+
+            assert_eq!(block.class(), expected.class);
+            assert_eq!(block.block_entity_type(), expected.entity.as_deref().map(block_entity_type));
+            assert_eq!(text(block.argument), expected.argument.as_deref());
+            assert_eq!(text(block.item), expected.item.as_deref());
+            assert_eq!(block.destroy_time(), breaking.destroy_time);
+            assert_eq!(block.requires_correct_tool_for_drops(), breaking.requires_correct_tool);
+            let push_reaction = breaking.push_reaction.as_deref().map(PistonBehavior::by_name);
+            assert_eq!(block.push_reaction(), push_reaction.unwrap_or_default());
+        }
+        assert_eq!(JavaBlock::vanilla_states(), next_state as usize);
+        for unknown in ["", "minecraft:", "nothing", "mod:stone", "zzz"] {
+            assert!(JavaBlock::by_identifier(unknown).is_none(), "{unknown}");
+        }
+    }
 
     #[test]
     fn states_know_their_block_and_properties() {
@@ -744,8 +951,7 @@ mod tests {
     fn values_have_the_order_of_java() {
         let values = |id: &str, property: &str| {
             let block = JavaBlock::by_identifier(id).unwrap();
-            let (_, values) = block.states.iter().find(|(name, _)| name == property).unwrap();
-            values.clone()
+            block.properties().find(|it| it.name() == property).unwrap().values().collect::<Vec<_>>()
         };
         assert_eq!(values("chest", "type"), ["single", "left", "right"]);
         let orientations = values("crafter", "orientation");
@@ -753,7 +959,7 @@ mod tests {
         assert_eq!(orientations[0], "down_east");
         let instruments = values("note_block", "instrument");
         assert_eq!(instruments.len(), 27);
-        let pling = instruments.iter().position(|it| it == "pling").unwrap();
+        let pling = instruments.iter().position(|it| *it == "pling").unwrap();
         let trumpets = ["trumpet", "trumpet_exposed", "trumpet_oxidized", "trumpet_weathered"];
         assert_eq!(instruments[pling + 1..pling + 5], trumpets);
     }

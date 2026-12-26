@@ -69,9 +69,11 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     alex.close_container().await?;
 
     // Blocks they break and place themselves
+    // The proxy closes the chest for them before the server knows, which would still send the planks to the chest
+    alex.hold(1).await?;
+    live.server_says("execute if data entity Alex {SelectedItemSlot:1}", "Test passed").await?;
     live.command("item replace entity Alex hotbar.1 with minecraft:oak_planks 3").await?;
     alex.until("they have planks", |state| state.slot(INVENTORY, 1).0 == "minecraft:oak_planks").await?;
-    alex.hold(1).await?;
     alex.click_block(X + 4, GROUND - 1, 2).await?;
     steve.until("Alex placed the planks", |state| state.block(X + 4, GROUND, 2) == Some("minecraft:oak_planks")).await?;
     alex.break_block(X + 4, GROUND, 2, 80);

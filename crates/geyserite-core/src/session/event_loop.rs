@@ -9,25 +9,48 @@
 
 use std::any::Any;
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::ProtocolState;
+use parking_lot::Mutex;
+use tokio::sync::{oneshot, watch};
+use tokio::time::Instant as Time;
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
-use crate::network::unhandled_packets::log_failure;
+use crate::network::java_handler::JavaPacketHandler;
+use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
-type Task = Box<dyn FnOnce(&GeyserSession) + Send>;
-
-/// How much may wait before the connections have to wait, too
+/// How many tasks may wait before the connections have to wait, too
 const MAX_WAITING: usize = 1024;
+
+/// How many bytes of packets may wait before the connections have to wait. What comes after that stays with
+/// the sender, as nobody takes it out of the socket. One more packet always fits, whatever its size.
+const MAX_WAITING_BYTES: usize = 1024 * 1024;
+
+/// How many bytes may wait for all players together. If there are more, whoever has more than their share has
+/// to wait until their own packets are translated. That never depends on the others, so everybody gets on.
+const MAX_WAITING_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
+
+/// How many bytes may wait while a task waits for an answer of the server. The answer comes after them, so
+/// the connection has to go on. A server that never answers can't fill the memory this way. The largest
+/// packet has 8 MiB and has to fit besides the others.
+const MAX_WAITING_BYTES_IN_LOOKUP: usize = 12 * 1024 * 1024;
+
+/// What a task needs besides its packet, or tiny packets would cost nothing
+const TASK_OVERHEAD: usize = 256;
 
 /// How long a session may go on while others wait for the thread
 const MAX_TURN: Duration = Duration::from_millis(1);
+
+/// How many packets that arrived together are translated before a look at the clock. Large ones never do.
+const PACKETS_WITHOUT_LOOK: usize = 8;
 
 thread_local! {
     /// The session whose task runs in this thread
@@ -37,16 +60,147 @@ thread_local! {
 #[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
-    tasks: OnceLock<mpsc::UnboundedSender<Task>>,
+    tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
+    waiting_bytes: Arc<AtomicUsize>,
+    /// Missing for [`ALL`]
+    all: OnceLock<&'static AllWaiting>,
+    /// Whether a task waits for an answer, and who reads that
+    looks_up: watch::Sender<Option<AnswersFrom>>,
+    /// What runs later, by its time and then in the order of the calls
+    scheduled: Mutex<Scheduled>,
+}
+
+#[derive(Default)]
+struct Scheduled {
+    tasks: BTreeMap<(Time, u64), Box<dyn FnOnce(Arc<GeyserSession>) + Send>>,
+    count: u64,
+}
+
+/// The connection over which the answer to a lookup of Erosion comes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AnswersFrom {
+    /// Between the other packets of the server
+    Server,
+    /// The Unix socket of Erosion
+    Socket,
+}
+
+struct Task {
+    work: Work,
+    size: WaitingBytes,
+}
+
+enum Work {
+    Run(Box<dyn FnOnce(&GeyserSession) + Send>),
+    /// Packets of the Java server that arrived together
+    Packets(Arc<JavaPacketHandler>, Vec<RawPacket>),
+}
+
+impl Work {
+    /// How many tasks these are, as every packet is one
+    fn count(&self) -> usize {
+        match self {
+            Self::Run(_) => 1,
+            Self::Packets(_, packets) => packets.len(),
+        }
+    }
+}
+
+/// What waits in the event loops of all players
+struct AllWaiting {
+    bytes: AtomicUsize,
+    /// How many of them have something. For a moment it can be less than none, if somebody was faster.
+    sessions: AtomicIsize,
+}
+
+static ALL: AllWaiting = AllWaiting::new();
+
+impl AllWaiting {
+    const fn new() -> Self {
+        Self { bytes: AtomicUsize::new(0), sessions: AtomicIsize::new(0) }
+    }
+
+    /// How many bytes a session may have
+    fn share(&self) -> usize {
+        if self.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL {
+            return MAX_WAITING_BYTES;
+        }
+        let sessions = self.sessions.load(Ordering::Relaxed).max(1) as usize;
+        (MAX_WAITING_BYTES_OF_ALL / sessions).min(MAX_WAITING_BYTES)
+    }
+}
+
+/// Counts as waiting until it is dropped, which also happens if the task fails or never runs
+struct WaitingBytes {
+    session: Arc<AtomicUsize>,
+    all: &'static AllWaiting,
+    size: usize,
+}
+
+impl WaitingBytes {
+    fn new(event_loop: &EventLoop, size: usize) -> Self {
+        let (session, all) = (event_loop.waiting_bytes.clone(), event_loop.all());
+        all.bytes.fetch_add(size, Ordering::Relaxed);
+        if session.fetch_add(size, Ordering::Relaxed) == 0 {
+            all.sessions.fetch_add(1, Ordering::Relaxed);
+        }
+        Self { session, all, size }
+    }
+}
+
+impl Drop for WaitingBytes {
+    fn drop(&mut self) {
+        self.all.bytes.fetch_sub(self.size, Ordering::Relaxed);
+        if self.session.fetch_sub(self.size, Ordering::Relaxed) == self.size {
+            self.all.sessions.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+}
+
+impl EventLoop {
+    /// The bytes of the packets that wait for their turn, and of the one whose turn it is
+    pub(crate) fn waiting_bytes(&self) -> usize {
+        self.waiting_bytes.load(Ordering::Relaxed)
+    }
+
+    fn all(&self) -> &'static AllWaiting {
+        self.all.get().copied().unwrap_or(&ALL)
+    }
+
+    fn has_room(&self) -> bool {
+        self.waiting.load(Ordering::Relaxed) <= MAX_WAITING && self.waiting_bytes() <= self.all().share()
+    }
+
+    /// Lets the connection with the answer go on while a task waits for that
+    pub(crate) fn while_looking_up<T>(&self, from: AnswersFrom, wait: impl FnOnce() -> T) -> T {
+        struct Done<'a>(&'a watch::Sender<Option<AnswersFrom>>);
+        impl Drop for Done<'_> {
+            fn drop(&mut self) {
+                self.0.send_replace(None);
+            }
+        }
+        self.looks_up.send_replace(Some(from));
+        let _done = Done(&self.looks_up);
+        wait()
+    }
+}
+
+/// The session whose task runs in this thread right now, see [`GeyserSession::session_id`]
+pub(crate) fn current_session() -> Option<u64> {
+    CURRENT.get()
 }
 
 impl GeyserSession {
+    pub(crate) fn event_loop(&self) -> &EventLoop {
+        &self.event_loop
+    }
+
     /// From now on what happens waits for its turn. Until then, as in most tests, it happens at
     /// once.
     pub fn start_event_loop(self: &Arc<Self>) {
         self.event_loop.tasks.get_or_init(|| {
-            let (sender, tasks) = mpsc::unbounded_channel();
+            let (sender, tasks) = small_queue::unbounded();
             tokio::spawn(run_tasks(Arc::downgrade(self), tasks));
             sender
         });
@@ -57,25 +211,85 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.executeInEventLoop`
     pub fn execute_in_event_loop(&self, task: impl FnOnce(&GeyserSession) + Send + 'static) {
+        self.execute_packet_in_event_loop(0, task);
+    }
+
+    /// Like [`Self::execute_in_event_loop`], for a task with a packet of so many bytes
+    pub(crate) fn execute_packet_in_event_loop(
+        &self,
+        size: usize,
+        task: impl FnOnce(&GeyserSession) + Send + 'static,
+    ) {
         match self.event_loop.tasks.get() {
-            Some(tasks) => {
-                self.event_loop.waiting.fetch_add(1, Ordering::Relaxed);
-                // Fails only if the whole runtime ends
-                let _ = tasks.send(Box::new(task));
-            }
+            Some(tasks) => self.queue(tasks, size, Work::Run(Box::new(task))),
             None => erosion::run(self, || task(self)),
         }
+    }
+
+    /// Like [`Self::execute_packet_in_event_loop`] for each of these packets, which are translated one after the other
+    pub(crate) fn translate_in_event_loop(&self, handler: &Arc<JavaPacketHandler>, packets: Vec<RawPacket>) {
+        match self.event_loop.tasks.get() {
+            Some(tasks) => {
+                let size = packets.iter().map(|packet| packet.data.len()).sum();
+                self.queue(tasks, size, Work::Packets(handler.clone(), packets));
+            }
+            None => packets.iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+        }
+    }
+
+    fn queue(&self, tasks: &small_queue::Sender<Task>, size: usize, work: Work) {
+        let count = work.count();
+        self.event_loop.waiting.fetch_add(count, Ordering::Relaxed);
+        let size = WaitingBytes::new(&self.event_loop, size + count * TASK_OVERHEAD);
+        // Fails only if the whole runtime ends
+        let _ = tasks.send(Task { work, size });
+    }
+
+    /// Runs something later, if the session is still open then
+    ///
+    /// Ported from: `GeyserSession.scheduleInEventLoop`
+    pub fn schedule_in_event_loop(&self, delay: Duration, task: impl FnOnce(Arc<GeyserSession>) + Send + 'static) {
+        let Some(session) = self.get_arc() else {
+            tracing::warn!("Cannot schedule task: session Arc not available");
+            return;
+        };
+        if self.is_closed() {
+            return;
+        }
+        let time = Time::now() + delay;
+        {
+            let mut scheduled = self.event_loop.scheduled.lock();
+            let number = scheduled.count;
+            scheduled.count += 1;
+            scheduled.tasks.insert((time, number), Box::new(task));
+        }
+        tokio::spawn(async move {
+            tokio::time::sleep_until(time).await;
+            session.clone().execute_in_event_loop(move |_| {
+                // Timers of the same moment come in any order. As each runs the first task, and not its
+                // own, the order of the tasks is right, and it is time for all of them.
+                let next = session.event_loop.scheduled.lock().tasks.pop_first();
+                if let Some((_, task)) = next.filter(|_| !session.is_closed()) {
+                    task(session);
+                }
+            });
+        });
     }
 
     /// Runs something at once if this is already the turn of a task of this session
     ///
     /// Ported from: `GeyserSession.ensureInEventLoop`
     pub fn ensure_in_event_loop(&self, task: impl FnOnce(&GeyserSession) + Send + 'static) {
-        if CURRENT.get() == Some(self.session_id()) {
+        if self.is_in_event_loop() {
             erosion::run(self, || task(self));
         } else {
             self.execute_in_event_loop(task);
         }
+    }
+
+    /// Whether this is the turn of a task of this session
+    pub(crate) fn is_in_event_loop(&self) -> bool {
+        CURRENT.get() == Some(self.session_id())
     }
 
     /// Waits until everything is done that waits now
@@ -88,36 +302,98 @@ impl GeyserSession {
 
     /// Makes a connection wait that sends more than we can handle, or the queue would only grow.
     pub(crate) async fn wait_for_room(&self) {
-        // With Erosion a task may wait for the next packet of the server
-        if self.event_loop.waiting.load(Ordering::Relaxed) > MAX_WAITING && !self.erosion().is_active() {
-            self.wait_for_event_loop().await;
+        self.wait_for_room_from(AnswersFrom::Server).await;
+    }
+
+    /// Like [`Self::wait_for_room`], for one of the connections that can have answers for a lookup
+    pub(crate) async fn wait_for_room_from(&self, connection: AnswersFrom) {
+        if !self.event_loop.has_room() {
+            self.wait_until_done(connection).await;
         }
     }
-}
 
-async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedReceiver<Task>) {
-    let mut turn_started = Instant::now();
-    while let Some(task) = next_task(&mut tasks, &mut turn_started).await {
-        let Some(session) = session.upgrade() else { return };
-        session.event_loop.waiting.fetch_sub(1, Ordering::Relaxed);
-        CURRENT.set(Some(session.session_id()));
-        let result = catch_unwind(AssertUnwindSafe(|| erosion::run(&session, || task(&session))));
-        CURRENT.set(None);
-        if let Err(panic) = result {
-            tracing::error!(
-                "Error thrown in session of {}: {}",
-                runtime_detail(&session.bedrock_username()),
-                runtime_detail(panic_message(&*panic))
+    /// Waits until everything is done that waits now, or until a task needs what this connection reads next
+    pub(crate) async fn wait_until_done(&self, connection: AnswersFrom) {
+        // The server never waits for the socket, or it would not hear that the player should leave
+        let goes_on = |looks_up: &Option<AnswersFrom>| match connection {
+            AnswersFrom::Server => looks_up.is_some(),
+            AnswersFrom::Socket => *looks_up == Some(AnswersFrom::Socket),
+        };
+        let mut looks_up = self.event_loop.looks_up.subscribe();
+        if !goes_on(&looks_up.borrow_and_update()) {
+            tokio::select! {
+                () = self.wait_for_event_loop() => return,
+                _ = looks_up.wait_for(goes_on) => {}
+            }
+        }
+        // The answer wasn't read yet, so waiting for the task would never end
+        let waiting = self.event_loop.waiting_bytes();
+        if waiting > MAX_WAITING_BYTES_IN_LOOKUP {
+            tracing::warn!(
+                "Disconnecting {}: their server sent {} MiB instead of the answer to a lookup of Erosion",
+                runtime_detail(&self.bedrock_username()),
+                waiting / (1024 * 1024)
             );
+            self.disconnect("The server sent too much at once.");
         }
     }
 }
 
-async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receiver<Task>) {
+    let mut turn_started = Instant::now();
+    while let Some(Task { work, size }) = next_task(&mut tasks, &mut turn_started).await {
+        let Some(session) = session.upgrade() else { return };
+        session.event_loop.waiting.fetch_sub(work.count(), Ordering::Relaxed);
+        match work {
+            Work::Run(run) => take_turn(&session, run),
+            Work::Packets(handler, packets) => {
+                for (index, packet) in packets.into_iter().enumerate() {
+                    if index % PACKETS_WITHOUT_LOOK == PACKETS_WITHOUT_LOOK - 1 {
+                        let_others_run(&mut turn_started).await;
+                    }
+                    take_turn(&session, |session| translate_java(session, &handler, &packet));
+                }
+            }
+        }
+        // The packets themselves are gone
+        drop(size);
+    }
+}
+
+fn take_turn(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+    CURRENT.set(Some(session.session_id()));
+    run_task(session, task);
+    // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
+    while session.network().has_packet_handlers() && session.network().has_outgoing() {
+        run_task(session, GeyserSession::hand_over_packets);
+    }
+    CURRENT.set(None);
+}
+
+fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: &RawPacket) {
+    let name = || java_packet_name(ProtocolState::Game, packet.id).unwrap_or("of an unknown type");
+    translate_named(session, name, || handler.handle_packet(packet));
+}
+
+/// Runs something for a session. If it fails, that ends in the log.
+pub(crate) fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+    let Err(panic) = catch_unwind(AssertUnwindSafe(|| erosion::run(session, || task(session)))) else { return };
+    tracing::error!(
+        "Error thrown in session of {}: {}",
+        runtime_detail(&session.bedrock_username()),
+        runtime_detail(panic_message(&*panic))
+    );
+}
+
+async fn let_others_run(turn_started: &mut Instant) {
     if turn_started.elapsed() > MAX_TURN {
         tokio::task::yield_now().await;
         *turn_started = Instant::now();
     }
+}
+
+async fn next_task(tasks: &mut small_queue::Receiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+    let_others_run(turn_started).await;
     if let Ok(task) = tasks.try_recv() {
         return Some(task);
     }
@@ -130,6 +406,11 @@ async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut
 ///
 /// Ported from: `PacketTranslatorRegistry.translate0`
 pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl FnOnce()) {
+    translate_named(session, || packet, translator);
+}
+
+/// Like [`translate`], for a packet whose name is only looked up if it is needed
+fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str, translator: impl FnOnce()) {
     if session.is_closed() {
         return;
     }
@@ -138,7 +419,7 @@ pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl 
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet, &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
 }
 
 /// The text of a panic, for the log
@@ -151,12 +432,16 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 mod tests {
     use std::sync::mpsc::channel;
 
-    use parking_lot::Mutex;
-
     use super::*;
 
     async fn session() -> Arc<GeyserSession> {
+        session_among(Box::leak(Box::new(AllWaiting::new()))).await
+    }
+
+    /// Other tests don't count, as they run at the same time
+    async fn session_among(all: &'static AllWaiting) -> Arc<GeyserSession> {
         let session = GeyserSession::shared_for_test().await;
+        session.event_loop.all.set(all).ok().unwrap();
         session.start_event_loop();
         session
     }
@@ -203,6 +488,22 @@ mod tests {
         assert!(session.ticks() > 0);
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn tasks_for_later_keep_their_order() {
+        let session = session().await;
+        let order = Arc::new(Mutex::new(vec![]));
+        for index in 0..500 {
+            let order = order.clone();
+            // Later calls for an earlier time go first
+            let (delay, index) = if index < 250 { (1000, index + 250) } else { (50, index - 250) };
+            session.schedule_in_event_loop(Duration::from_millis(delay), move |_| order.lock().push(index));
+        }
+        while order.lock().len() < 500 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*order.lock(), (0..500).collect::<Vec<_>>());
+    }
+
     #[tokio::test]
     async fn a_task_that_fails_does_not_stop_the_others() {
         let session = session().await;
@@ -239,11 +540,33 @@ mod tests {
         assert!(order.contains(&"outside") && order.contains(&"other"));
     }
 
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn ticks_do_not_pile_up() {
+        let session = session().await;
+        let start = Instant::now();
+        let ticks = session.ticks();
+        session.update_ticking_state(1000.0, false);
+        let (go_on, blocked) = channel::<()>();
+        session.execute_in_event_loop(move |_| _ = blocked.recv());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(session.event_loop.waiting.load(Ordering::Relaxed) <= 1);
+
+        // But the time that was lost is made up for, as in Java
+        go_on.send(()).unwrap();
+        for _ in 0..100 {
+            if (session.ticks() - ticks) as u128 + 50 >= start.elapsed().as_millis() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{} ticks in {:?}", session.ticks() - ticks, start.elapsed());
+    }
+
     #[tokio::test]
     async fn it_ends_with_the_session() {
         let session = session().await;
         session.update_ticking_state(1000.0, false);
-        let (sender, ran) = channel();
+        let (sender, ran) = oneshot::channel();
         session.schedule_in_event_loop(Duration::from_millis(20), move |_| sender.send(()).unwrap());
         session.disconnect("Bye");
         session.wait_for_event_loop().await;
@@ -251,7 +574,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
         assert_eq!(session.ticks(), ticks);
         // Neither ran nor waits anymore
-        assert!(ran.recv().is_err());
+        assert!(ran.await.is_err());
 
         let weak = Arc::downgrade(&session);
         drop(session);
@@ -284,5 +607,84 @@ mod tests {
         assert!(waiting.is_err());
         go_on.send(()).unwrap();
         session.wait_for_room().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn few_large_packets_have_to_wait_as_well() {
+        // The largest that Java sends
+        const LARGEST: usize = 8 * 1024 * 1024;
+        let session = session().await;
+        let (go_on, blocked) = channel::<()>();
+        session.execute_in_event_loop(move |_| blocked.recv().unwrap());
+        for _ in 0..3 {
+            session.execute_packet_in_event_loop(MAX_WAITING_BYTES / 4, |_| {});
+            session.wait_for_room().await;
+        }
+        session.execute_packet_in_event_loop(LARGEST, |_| {});
+        let waiting = tokio::time::timeout(Duration::from_millis(20), session.wait_for_room()).await;
+        assert!(waiting.is_err());
+        assert!(session.event_loop().waiting_bytes() > LARGEST);
+        go_on.send(()).unwrap();
+        // One that is larger than the limit fits, too, so nobody waits forever
+        for _ in 0..3 {
+            session.execute_packet_in_event_loop(LARGEST, |_| {});
+            tokio::time::timeout(Duration::from_secs(5), session.wait_for_room()).await.unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 12)]
+    async fn all_players_share_what_may_wait() {
+        const PLAYERS: usize = 10;
+        const PACKET: usize = 100 * 1024;
+        let all: &AllWaiting = Box::leak(Box::new(AllWaiting::new()));
+        let mut players = vec![];
+        for _ in 0..PLAYERS {
+            let session = session_among(all).await;
+            let (go_on, blocked) = channel::<()>();
+            session.execute_in_event_loop(move |_| _ = blocked.recv());
+            players.push((session, go_on));
+        }
+        // What the server of each of them can send while nothing is translated
+        for round in 0..30 {
+            for (session, _) in &players {
+                if session.event_loop.has_room() {
+                    session.execute_packet_in_event_loop(PACKET, |_| {});
+                }
+            }
+            assert!(all.bytes.load(Ordering::Relaxed) <= MAX_WAITING_BYTES_OF_ALL + PLAYERS * 2 * PACKET, "{round}");
+        }
+        assert!(all.bytes.load(Ordering::Relaxed) > MAX_WAITING_BYTES_OF_ALL);
+        assert!(players.iter().all(|(session, _)| !session.event_loop.has_room()));
+        // Somebody new still gets everything, one packet after the other
+        let late = session_among(all).await;
+        for _ in 0..20 {
+            late.execute_packet_in_event_loop(8 * 1024 * 1024, |_| {});
+            tokio::time::timeout(Duration::from_secs(5), late.wait_for_room()).await.expect("they starve");
+        }
+        drop(late);
+        for (session, go_on) in players {
+            go_on.send(()).unwrap();
+            session.wait_for_room().await;
+            session.wait_for_event_loop().await;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!((all.bytes.load(Ordering::Relaxed), all.sessions.load(Ordering::Relaxed)), (0, 0));
+    }
+
+    #[tokio::test]
+    async fn what_failed_or_was_skipped_does_not_wait_anymore() {
+        let session = session().await;
+        let nothing_waits = || async {
+            session.wait_for_event_loop().await;
+            tokio::task::yield_now().await;
+            assert_eq!(session.event_loop().waiting_bytes(), 0);
+        };
+        session.execute_packet_in_event_loop(1000, |_| panic!("this is meant to happen"));
+        session.execute_packet_in_event_loop(1000, |session| translate(session, "Broken", || panic!("this too")));
+        assert_eq!(session.event_loop().waiting_bytes(), 2 * (1000 + TASK_OVERHEAD));
+        nothing_waits().await;
+        session.disconnect("Bye");
+        session.execute_packet_in_event_loop(1000, |session| translate(session, "Late", || unreachable!()));
+        nothing_waits().await;
     }
 }

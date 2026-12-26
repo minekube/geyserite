@@ -43,7 +43,7 @@ the server.
 |----------|-------------|
 | `GEYSERITE_BIN` | Another binary of the proxy instead of the one of this checkout |
 | `GEYSERITE_LIVE_KEEP_PAPER` | Lets the Paper server run at the end and uses it again, which saves its start |
-| `GEYSERITE_LIVE_PAPER_NAME` | The container of the Paper server, `geyserite-e2e-paper` |
+| `GEYSERITE_LIVE_PAPER_NAME` | The name of the container of the Paper server, `geyserite-e2e-paper`. Two checkouts that test at the same time need different names and different values for both ports |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
@@ -69,13 +69,19 @@ downloaded once into `target/tmp/java-geyser`. The server is `geyserite-compare-
 pack has a dimension with every block there is. Both containers are removed at the end.
 
 What has no meaning is made equal before: ids of entities and scores, blocks and items by their
-names, the order of what Java takes out of hash maps, how many packets move an entity to its place.
+names, the order of what Java takes out of hash maps, how many packets move an entity to its place
+or set the scores.
 `tests/compare/known.rs` lists what is meant to differ, with the reason. Everything else is a
 finding: the Java source of the pin decides who is right. Three examples of each kind are printed,
 `--all` prints all of them, and `--bedrock=26.40` compares what an older client gets.
 
-The packets are only kept in memory and the players are made up, as `CAPTURE_ARTIFACT_POLICY.md`
-wants it. The report has values of single fields, so don't commit it.
+The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every item a custom name on
+26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item.rs`), so
+there every packet with an item differs.
+
+The packets are only kept in memory and the players are made up, see
+[what a trace may contain](../crates/geyserite-debug/README.md#what-a-trace-may-contain). The report has
+values of single fields, so don't commit it.
 
 | Variable | Description |
 |----------|-------------|

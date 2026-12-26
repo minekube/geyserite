@@ -16,6 +16,8 @@
 //! - `MappedRegistry<K, V>`: Key-value mapping registry
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
+mod bedrock_blocks;
+pub(crate) mod bedrock_items;
 mod biome;
 mod block;
 pub mod custom_types;
@@ -31,10 +33,12 @@ mod sound;
 pub mod r#type;
 mod types;
 
+pub use bedrock_blocks::{BedrockBlock, BedrockBlockStates, BlockMappings, CustomBlockStates};
 pub use biome::{vanilla_biomes, BiomeIdentifiers};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
 pub use effect::sound_level_event;
+pub use bedrock_items::{ItemMapping, ItemMappings, ItemPackets};
 pub use item::ItemRegistries;
 pub use particle::particle_mapping;
 pub use registries::Registries;

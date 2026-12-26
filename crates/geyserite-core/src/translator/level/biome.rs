@@ -12,6 +12,7 @@ use crate::level::chunk::{BlockStorage, BLOCK_STORAGE_SIZE};
 use crate::level::{JavaBiome, JavaDimension};
 use crate::registry::java::JavaRegistry;
 use crate::registry::BiomeIdentifiers;
+use crate::util::chunk::index_xzy_to_yzx;
 
 /// Gives the Bedrock biomes for the biomes of a Java server
 pub struct BiomeTranslator<'a> {
@@ -51,35 +52,46 @@ impl<'a> BiomeTranslator<'a> {
         };
         let Some(storage) = biomes.storage() else { return only(0) };
 
+        let mut ids = [0; BLOCK_STORAGE_SIZE];
+        storage.copy_to(&mut ids);
         let java_ids = match palette {
             Palette::Singleton(_) => return only(0),
             Palette::List(states) => states,
-            Palette::Global => {
-                let mut bedrock = BlockStorage::new(0);
-                for index in 0..BLOCK_STORAGE_SIZE {
-                    bedrock.set_full_block(bedrock_index(index), self.bedrock_id(storage.get(index)));
-                }
-                return bedrock;
-            }
+            Palette::Global => return self.global_to_bedrock(&mut ids),
         };
-        let first = storage.get(0);
-        if (1..BLOCK_STORAGE_SIZE).all(|index| storage.get(index) == first) {
-            return only(first);
+        if ids.iter().all(|id| *id == ids[0]) {
+            return only(ids[0]);
         }
-        let mut indices = BitArrayVersion::for_bits_ceil(storage.bits_per_entry())
+        let indices = BitArrayVersion::for_bits_ceil(storage.bits_per_entry())
             .expect("a palette has at most 8 bits per entry")
-            .create_array(BLOCK_STORAGE_SIZE);
-        for index in 0..BLOCK_STORAGE_SIZE {
-            indices.set(bedrock_index(index), storage.get(index) as u32);
-        }
+            .create_array_from(BLOCK_STORAGE_SIZE, |xzy| ids[index_xzy_to_yzx(xzy)] as u32);
         BlockStorage::from_parts(indices, java_ids.iter().map(|id| self.bedrock_id(*id)).collect())
     }
-}
 
-/// Java counts x, then z, then y, but Bedrock y, then z, then x
-fn bedrock_index(java_index: usize) -> usize {
-    let (x, z, y) = (java_index & 15, (java_index >> 4) & 15, java_index >> 8);
-    (x << 8) | (z << 4) | y
+    /// The palette starts with 0, and the others follow in the order in which they appear in Java
+    fn global_to_bedrock(&self, ids: &mut [i32; BLOCK_STORAGE_SIZE]) -> BlockStorage {
+        let mut palette = vec![0];
+        // Most of them are the same as the one before
+        let mut last = None;
+        for id in ids.iter_mut() {
+            let index = match last {
+                Some((java_id, index)) if java_id == *id => index,
+                _ => {
+                    let biome = self.bedrock_id(*id);
+                    let known = palette.iter().position(|it| *it == biome);
+                    known.unwrap_or_else(|| {
+                        palette.push(biome);
+                        palette.len() - 1
+                    }) as i32
+                }
+            };
+            last = Some((*id, index));
+            *id = index;
+        }
+        let indices = BlockStorage::version_for(palette.len())
+            .create_array_from(BLOCK_STORAGE_SIZE, |xzy| ids[index_xzy_to_yzx(xzy)] as u32);
+        BlockStorage::from_parts(indices, palette)
+    }
 }
 
 #[cfg(test)]
@@ -92,10 +104,10 @@ mod tests {
     const UNKNOWN: i32 = BiomeIdentifiers::UNKNOWN_BIOME;
 
     fn registry(bedrock_ids: &[i32]) -> JavaRegistry<JavaBiome> {
-        let keys: Vec<_> = (0..bedrock_ids.len()).map(|id| format!("test:{id}")).collect();
+        let keys = (0..).map(|id| &*format!("test:{id}").leak());
         let biome =
             |bedrock_id: &i32| JavaBiome { bedrock_id: *bedrock_id, temperature: 0.0, downfall: 0.0, has_precipitation: false };
-        keys.iter().map(String::as_str).zip(bedrock_ids.iter().map(biome)).collect()
+        keys.zip(bedrock_ids.iter().map(biome)).collect()
     }
 
     fn section(palette: Palette, bits: u8, biomes: &[((usize, usize, usize), i32)]) -> DataPalette {

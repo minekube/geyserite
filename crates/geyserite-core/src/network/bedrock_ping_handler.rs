@@ -71,7 +71,7 @@ fn status(
     }
     let (count, max) = match ping.and_then(|ping| ping.players).filter(|_| options.passthrough_player_counts) {
         Some(java) => (java.online, java.max),
-        None => (to_i32(players), to_i32(options.max_players)),
+        None => (i32::try_from(players).unwrap_or(i32::MAX), options.max_players),
     };
 
     let mut event = GeyserBedrockPingEvent::new(address, motd, sub_motd, count, max);
@@ -114,10 +114,6 @@ fn shown(motd: &str) -> String {
     }
 }
 
-fn to_i32(count: impl TryInto<i32>) -> i32 {
-    count.try_into().unwrap_or(i32::MAX)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +143,9 @@ mod tests {
         assert_eq!((status.players, status.max_players), (2, 3));
         assert!(!status.self_signed_auth);
         assert_eq!(query(&config("a", "b"), None, 1).max_players, 2);
+        let mut negative = config("a", "b");
+        negative.motd.max_players = -1;
+        assert_eq!(query(&negative, None, 1).max_players, 2);
     }
 
     #[test]
@@ -193,7 +192,8 @@ mod tests {
         let text = (0..45).fold("a".into(), |inner: serde_json::Value, _| {
             serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
         });
-        assert_eq!(passed_through(text), NAME);
+        let length = MAGIC_RAKNET_LENGTH - DEFAULT_BEDROCK_VERSION.len() - "own sub".len();
+        assert_eq!(passed_through(text), "a".repeat(length));
     }
 
     #[test]

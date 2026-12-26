@@ -5,6 +5,7 @@ members = [
     "crates/geyserite-api",
     "crates/geyserite-core",
     "crates/geyserite-standalone",
+    "crates/geyserite-health",
     "crates/geyserite-protocol-java",
     # Debug and testing infrastructure
     "crates/geyserite-debug",
@@ -14,9 +15,15 @@ members = [
     "crates/bedrock-protocol-macros",
     # RakNet - our maintained fork of rak-rs
     "crates/rak-rs",
+    "crates/small-queue",
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
+# Not ours, see crates/sctp-proto/GEYSERITE.md
+exclude = ["crates/sctp-proto"]
+
+[patch.crates-io]
+sctp-proto = { path = "crates/sctp-proto" }
 
 [workspace.package]
 version = "0.1.0"
@@ -41,9 +48,6 @@ valence_nbt = { version = "0.8", features = ["binary"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
-# CLI
-clap = { version = "4.4", features = ["derive"] }
-
 # Error handling
 thiserror = "1.0"
 anyhow = "1.0"
@@ -65,15 +69,15 @@ futures = "0.3"
 vek = "0.17"
 rand = "0.8"
 
-# Compression
-flate2 = "1.0"
+# Compression. zlib-rs is a port of zlib to Rust, more than twice as fast for chunks as miniz_oxide.
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 # Cryptography
 md-5 = "0.10"
 sha2 = "0.10"
 sha1 = "0.10"
-aes-gcm = "0.10"
-aes = "0.8"
+aes-gcm = "0.11"
+aes = "0.9"
 p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
 ecdsa = { version = "0.16", features = ["verifying"] }
 jsonwebtoken = "9.3"
@@ -87,6 +91,7 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
+geyserite-health = { path = "crates/geyserite-health" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 
 # NBT, forked from bedrock-rs
@@ -97,7 +102,6 @@ bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
 
 # Debug and testing infrastructure
 geyserite-debug = { path = "crates/geyserite-debug" }
-geyserite-test-harness = { path = "crates/geyserite-test-harness" }
 
 [profile.release]
 lto = true

@@ -1,6 +1,7 @@
 //! Hashes the components of an item
 //!
 //! Ported from: org/geysermc/geyser/item/hashing/DataComponentHashers.java
+//! Ported from: org/geysermc/geyser/item/hashing/data/ItemContainerSlot.java
 
 use geyserite_protocol_java::data::DataComponentType as Type;
 use geyserite_protocol_java::data::DataComponentValue as Value;
@@ -14,6 +15,7 @@ use super::encoder::{hash_list, hash_map, int_array, key, unit, HashCode, Minecr
 use super::map_hasher::MapHasher;
 use super::registry_hasher::*;
 use crate::inventory::item_stack::GeyserItemStack;
+use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 
 /// Components that only exist while an item is sent, never when it's saved or hashed
@@ -27,6 +29,10 @@ const SWING_ANIMATIONS: &[&str] = &["none", "whack", "stab"];
 const RARITIES: &[&str] = &["common", "uncommon", "rare", "epic"];
 
 /// `None` for an empty stack
+///
+/// A component without a hash is left out on purpose. Java throws then: the server never hears of
+/// the click, and the client gets no answer. This way the click counts, and as the hashes differ,
+/// the server sends the slot again.
 pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> Option<HashedStack> {
     if item.is_empty() {
         return None;
@@ -39,10 +45,10 @@ pub fn hash_stack(registries: &JavaRegistryProvider, item: &GeyserItemStack) -> 
     for (component, value) in patch.iter().filter(|(component, _)| !NOT_HASHED.contains(component)) {
         match hasher.component(component, value) {
             Some(hash) => hashed.added_components.push((component as i32, hash.0)),
-            // The server sends the slot again because the component is missing
             None => tracing::error!(
-                "Failed to hash item data component {} with value {value:?}",
-                component.key()
+                "Failed to hash item data component {} with value {}",
+                component.key(),
+                brief(format_args!("{value:?}"))
             ),
         }
     }
@@ -93,9 +99,11 @@ impl RegistryHasher<'_> {
                     .nullable("front", face(&pot.front)?)
                     .build()
             }
-            // The key of a behavior, or one that isn't in the registry
-            Value::Nbt(nbtx::Value::String(value)) if component == Type::DispenseBehavior => key(value),
-            Value::Nbt(value) => value.hash_code(),
+            Value::Nbt(value) => match value.values().ok()? {
+                // The key of a behavior, or one that isn't in the registry
+                nbtx::Value::String(value) if component == Type::DispenseBehavior => key(&value),
+                value => value.hash_code(),
+            },
             Value::Sound(value) => sound(value)?,
             Value::HolderSet(holders) => match component {
                 Type::DamageResistant => {
@@ -505,7 +513,7 @@ mod tests {
             ("geyser", compound([("is", string("very cool"))])),
             ("a list", nbtx::Value::List(vec![nbtx::Value::List(vec![string("in a list")])])),
         ]);
-        assert_eq!(hash(Type::CustomData, Value::Nbt(data)), -385053299);
+        assert_eq!(hash(Type::CustomData, Value::Nbt((&data).into())), -385053299);
 
         let decoration = compound([
             ("type", string("minecraft:player")),
@@ -514,7 +522,7 @@ mod tests {
             ("rotation", nbtx::Value::Float(39.5)),
         ]);
         let decorations = compound([("test_decoration", decoration)]);
-        assert_eq!(hash(Type::MapDecorations, Value::Nbt(decorations)), -625782954);
+        assert_eq!(hash(Type::MapDecorations, Value::Nbt((&decorations).into())), -625782954);
     }
 
     #[test]
@@ -604,7 +612,7 @@ mod tests {
                 strings: strings.iter().map(|string| string.to_string()).collect(),
                 colors: colors.into(),
             };
-            hash(Type::CustomModelData, Value::CustomModelData(data))
+            hash(Type::CustomModelData, Value::CustomModelData(Box::new(data)))
         };
         assert_eq!(
             hash(&[5.0, 3.0, -1.0], &[false, true, false], &["1", "3", "2"], &[3424, -123, 345]),
@@ -617,7 +625,7 @@ mod tests {
     fn tooltip_display() {
         let hash = |hide_tooltip, hidden_components| {
             let display = TooltipDisplay { hide_tooltip, hidden_components, split_lines: false };
-            hash(Type::TooltipDisplay, Value::TooltipDisplay(display))
+            hash(Type::TooltipDisplay, Value::TooltipDisplay(Box::new(display)))
         };
         assert_eq!(hash(false, vec![Type::Consumable, Type::Damage]), -816418453);
         assert_eq!(hash(true, vec![]), 14016722);
@@ -644,7 +652,7 @@ mod tests {
                 ConsumeEffect::TeleportRandomly { diameter: 3.0, directional_particles: true },
             ],
         };
-        assert_eq!(hash(Type::Consumable, Value::Consumable(consumable)), 1742669333);
+        assert_eq!(hash(Type::Consumable, Value::Consumable(Box::new(consumable))), 1742669333);
     }
 
     #[test]
@@ -682,7 +690,7 @@ mod tests {
         let tool = |rules, default_mining_speed, damage_per_block, can_destroy_blocks_in_creative| {
             let tool =
                 ToolData { rules, default_mining_speed, damage_per_block, can_destroy_blocks_in_creative };
-            hash(Type::Tool, Value::Tool(tool))
+            hash(Type::Tool, Value::Tool(Box::new(tool)))
         };
         assert_eq!(tool(vec![], 5.0, 3, false), -1789071928);
         assert_eq!(tool(vec![], 3.0, 1, true), -7422944);
@@ -720,7 +728,7 @@ mod tests {
             can_be_sheared: false,
             shearing_sound: None,
         };
-        let hash = |equippable| hash(Type::Equippable, Value::Equippable(equippable));
+        let hash = |equippable| hash(Type::Equippable, Value::Equippable(Box::new(equippable)));
         assert_eq!(hash(default(EquipmentSlot::Body)), 1294431019);
         assert_eq!(hash(default(EquipmentSlot::Helmet)), 497790992);
         assert_eq!(
@@ -785,7 +793,7 @@ mod tests {
                 custom_effects: effects.into_iter().collect(),
                 custom_name: name.map(str::to_string),
             };
-            hash(Type::PotionContents, Value::PotionContents(contents))
+            hash(Type::PotionContents, Value::PotionContents(Box::new(contents)))
         };
         let fire_resistance = Potion::FireResistance.to_component().potion_id;
         assert_eq!(contents(fire_resistance, -1, None, None), -772576502);
@@ -807,7 +815,7 @@ mod tests {
     fn lodestone_tracker() {
         let target = GlobalPos { dimension: "minecraft:overworld".into(), x: 5, y: 6, z: 7 };
         let hash = |target, tracked| {
-            hash(Type::LodestoneTracker, Value::LodestoneTracker(LodestoneTracker { target, tracked }))
+            hash(Type::LodestoneTracker, Value::LodestoneTracker(Box::new(LodestoneTracker { target, tracked })))
         };
         assert_eq!(hash(Some(target), true), 63561894);
         assert_eq!(hash(None, false), 1595667667);
@@ -837,8 +845,8 @@ mod tests {
         ] {
             assert_eq!(hash(component, Value::Int(1)), second, "{}", component.key());
         }
-        assert_eq!(hash(Type::PaintingVariant, Value::PaintingVariant(Holder::RegistryId(1))), second);
-        assert_eq!(hash(Type::Instrument, Value::Instrument(Holder::RegistryId(1))), second);
+        assert_eq!(hash(Type::PaintingVariant, Value::PaintingVariant(Box::new(Holder::RegistryId(1)))), second);
+        assert_eq!(hash(Type::Instrument, Value::Instrument(Box::new(Holder::RegistryId(1)))), second);
         assert_eq!(hash(Type::VillagerVariant, Value::Int(2)), "minecraft:plains".hash_code().0);
         assert_eq!(hash(Type::FoxVariant, Value::Int(1)), "snow".hash_code().0);
         assert_eq!(hash(Type::SheepColor, Value::Int(3)), "light_blue".hash_code().0);
@@ -854,7 +862,7 @@ mod tests {
             .accept("material", "minecraft:first")
             .accept("pattern", "minecraft:second")
             .build();
-        assert_eq!(hash(Type::Trim, Value::Trim(trim)), expected.0);
+        assert_eq!(hash(Type::Trim, Value::Trim(Box::new(trim))), expected.0);
     }
 
     #[test]
@@ -878,7 +886,7 @@ mod tests {
             speed_multiplier: Resolvable::Key("minecraft:fast".into()),
         };
         let expected = MapHasher::new().accept("burn_time", 200).accept("speed_multiplier", "minecraft:fast").build();
-        assert_eq!(hash(Type::CookingFuel, Value::CookingFuel(fuel)), expected.0);
+        assert_eq!(hash(Type::CookingFuel, Value::CookingFuel(Box::new(fuel))), expected.0);
         let expected = MapHasher::new().accept("layers", 2).build();
         assert_eq!(hash(Type::Compostable, Value::Compostable(Resolvable::Constant(2))), expected.0);
         let expected = MapHasher::new().accept("nutrition", 4).build();
@@ -888,7 +896,7 @@ mod tests {
             MobVisibility { targeting_entity_types: HolderSet::Tag("minecraft:undead".into()), visibility: 0.5 };
         let expected =
             MapHasher::new().accept("targeting_entity_types", "#minecraft:undead").accept("visibility", 0.5f32).build();
-        assert_eq!(hash(Type::MobVisibility, Value::MobVisibility(visibility)), expected.0);
+        assert_eq!(hash(Type::MobVisibility, Value::MobVisibility(Box::new(visibility))), expected.0);
 
         let line = |text: &str| serde_json::json!(text).to_string();
         let sign = SignText {
@@ -910,7 +918,7 @@ mod tests {
         for component in [Type::AttackAnimation, Type::InteractAnimation] {
             assert_eq!(hash(component, Value::SwingAnimation(animation)), expected.0);
         }
-        let behavior = |tag| hash(Type::DispenseBehavior, Value::Nbt(tag));
+        let behavior = |tag: nbtx::Value| hash(Type::DispenseBehavior, Value::Nbt((&tag).into()));
         assert_eq!(behavior(nbtx::Value::String("boat".into())), "minecraft:boat".hash_code().0);
     }
 
@@ -939,7 +947,7 @@ mod tests {
         };
         let flowers = MapHasher::new().accept("blocks", "#minecraft:flowers").build();
         let air = MapHasher::new().accept("blocks", "#minecraft:air").accept("nbt", "{a:1b}").build();
-        let nbt = compound([("a", nbtx::Value::Byte(1))]);
+        let nbt = (&compound([("a", nbtx::Value::Byte(1))])).into();
         assert_eq!(hash(vec![predicate("flowers", None)]), flowers.0);
         assert_eq!(
             hash(vec![predicate("flowers", None), predicate("air", Some(nbt))]),
@@ -949,9 +957,9 @@ mod tests {
 
     #[test]
     fn block_entities_keep_their_data_next_to_the_id() {
-        let data = TypedEntityData { type_id: 3, tag: compound([("Lock", nbtx::Value::Short(4))]) };
+        let data = TypedEntityData { type_id: 3, tag: (&compound([("Lock", nbtx::Value::Short(4))])).into() };
         let expected = MapHasher::new().accept("id", "minecraft:ender_chest").accept("Lock", 4i16).build();
-        assert_eq!(hash(Type::BlockEntityData, Value::TypedEntityData(data)), expected.0);
+        assert_eq!(hash(Type::BlockEntityData, Value::TypedEntityData(Box::new(data))), expected.0);
     }
 
     #[test]
@@ -970,7 +978,7 @@ mod tests {
             .accept("properties", hash_list([property]))
             .accept("model", "slim")
             .build();
-        assert_eq!(hash(Type::Profile, Value::Profile(profile)), expected.0);
+        assert_eq!(hash(Type::Profile, Value::Profile(Box::new(profile))), expected.0);
     }
 
     #[test]
@@ -989,7 +997,7 @@ mod tests {
             block_sound: None,
             disable_sound: None,
         };
-        assert_eq!(hash(Type::BlocksAttacks, Value::BlocksAttacks(blocking)), unit().0);
+        assert_eq!(hash(Type::BlocksAttacks, Value::BlocksAttacks(Box::new(blocking))), unit().0);
         assert_eq!(hash(Type::BlockState, Value::BlockState(BTreeMap::new())), unit().0);
     }
 

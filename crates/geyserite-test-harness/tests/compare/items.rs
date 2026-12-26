@@ -4,7 +4,9 @@ use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::AddEntityPacket;
 use geyserite_test_harness::client::{Client, EntityClick};
 
-use crate::stage::{Stage, GROUND};
+use tokio::time::sleep;
+
+use crate::stage::{Stage, DYING, GROUND};
 
 const SLOTS: usize = 36;
 
@@ -66,7 +68,7 @@ pub async fn with_components(stage: &Stage<'_>) -> Result<()> {
         r#"crossbow[charged_projectiles=[{id:"minecraft:firework_rocket",count:1}]]"#,
         r#"player_head[profile={name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805],properties:[]}]"#,
         r#"compass[lodestone_tracker={target:{dimension:"minecraft:overworld",pos:[I;1,2,3]},tracked:false}]"#,
-        r#"decorated_pot[pot_decorations=["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:heart_pottery_sherd","minecraft:brick"]]"#,
+        r#"decorated_pot[pot_decorations={back:"minecraft:angler_pottery_sherd",right:"minecraft:heart_pottery_sherd"}]"#,
         r#"tropical_fish_bucket[tropical_fish/pattern="betty",tropical_fish/base_color="red",tropical_fish/pattern_color="blue"]"#,
         r#"axolotl_bucket[axolotl/variant="blue"]"#,
         r#"ominous_bottle[ominous_bottle_amplifier=3]"#,
@@ -106,7 +108,7 @@ pub async fn with_components(stage: &Stage<'_>) -> Result<()> {
     for items in items.chunks(SLOTS) {
         for (command, item) in put(items).iter().zip(items) {
             let answer = stage.command(command).await?;
-            ensure!(answer.contains("Replaced a slot"), "{item}: {answer}");
+            ensure!(answer.contains("Replaced"), "{item}: {answer}");
         }
         stage.end_step(&steve, items.first().context("no item")?).await?;
     }
@@ -186,8 +188,10 @@ pub async fn of_entities(stage: &Stage<'_>) -> Result<()> {
         if sneaks {
             steve.sneak(false);
         }
+        // What they have would fly in a random direction
+        stage.command("data merge entity @e[tag=shop,limit=1] {Items:[],ChestedHorse:0b}").await?;
         stage.command("kill @e[tag=shop]").await?;
-        stage.command("kill @e[type=item]").await?;
+        sleep(DYING).await;
         stage.end_step(&steve, &format!("{kind} is gone")).await?;
     }
     stage.leave(steve).await

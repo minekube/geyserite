@@ -201,7 +201,7 @@ impl GeyserConnection for SessionConnection {
     fn send_skin(&self, player: Uuid, skin: &geyserite_api::SkinData) -> Result<(), String> {
         let geyserite_api::SkinData { skin, cape, geometry } = skin;
         for (name, image) in [("skin", &skin.skin_data), ("cape", &cape.cape_data)] {
-            if provider::image_size(image).is_none() {
+            if provider::image_size(image.len()).is_none() {
                 return Err(format!("The image of the {name} has {} bytes, which no size of Bedrock has", image.len()));
             }
         }
@@ -249,10 +249,10 @@ impl SessionConnection {
         }
         let (entity, listed) = {
             let cache = self.session.entity_cache().read();
-            (cache.get_entity_by_uuid(&uuid), cache.get_player_entity(&uuid))
+            (cache.get_entity_by_uuid(&uuid), cache.get_player(&uuid))
         };
         let entity = entity.filter(|entity| entity.class().is::<AvatarEntity>());
-        let Some(entity) = entity else { return listed.map(|player| Avatar::player(&player)) };
+        let Some(entity) = entity else { return listed.map(|player| Avatar::listed(&player)) };
         let geyser_id = entity.geyser_id();
         let player = entity.as_player_arc().map(|player| Avatar::player(&player));
         Some(player.unwrap_or_else(|| Avatar::other(uuid, String::new(), geyser_id, None)))

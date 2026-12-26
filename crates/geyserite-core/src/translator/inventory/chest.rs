@@ -260,21 +260,20 @@ mod tests {
 
     use super::*;
     use crate::inventory::Inventory;
-    use crate::registry::{BlockMappings, BlockRegistries};
+    use crate::registry::populator::block::mappings_with_blocks;
+    use crate::registry::BlockRegistries;
     use crate::translator::inventory::InventoryTranslatorRegistry;
 
     #[tokio::test]
     async fn a_custom_chest_is_not_shown_for_a_menu_without_a_block() {
         const PROTOCOL: i32 = 9100;
-        const VANILLA: i32 = 7;
         const CUSTOM: i32 = 8;
         crate::registry::Registries::load();
         let chest = block_state_id(DEFAULT_STATE);
-        let mappings = BlockMappings {
-            java_to_bedrock: vec![CUSTOM; chest as usize + 1],
-            replaced_vanilla_ids: [(chest, VANILLA)].into(),
-            ..Default::default()
-        };
+        let mappings = mappings_with_blocks(&[]);
+        let vanilla = mappings.get_bedrock_block_id(chest);
+        assert_ne!(vanilla, CUSTOM);
+        let mappings = mappings.with_overrides((0..=chest).map(|state| (state, CUSTOM)));
         BlockRegistries::blocks().register(PROTOCOL, Arc::new(mappings));
         let translators = Arc::new(InventoryTranslatorRegistry::new());
         let session = GeyserSession::new(Connection::for_test().await, PROTOCOL, translators);
@@ -287,11 +286,30 @@ mod tests {
         for (translator, size, blocks) in menus {
             let holder = InventoryHolder::new(Inventory::new(1, size, None), translator.clone());
             assert!(translator.prepare_inventory(&session, &holder));
-            assert_eq!(shown(), vec![VANILLA; blocks]);
+            assert_eq!(shown(), vec![vanilla; blocks]);
             // What is really there may be a custom block
             translator.close_inventory(&session, &holder, false);
             assert_eq!(shown(), vec![CUSTOM; blocks]);
         }
+    }
+
+    #[tokio::test]
+    async fn the_blocks_behind_a_double_chest_come_back_without_flags() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        let translator: Arc<dyn InventoryTranslator> = Arc::new(double(6));
+        let holder = InventoryHolder::new(Inventory::new(1, 54, None), translator.clone());
+        assert!(translator.prepare_inventory(&session, &holder));
+        let shown = session.take_sent::<UpdateBlockPacket>();
+        translator.close_inventory(&session, &holder, false);
+        let hidden = session.take_sent::<UpdateBlockPacket>();
+        let positions = |packets: &[UpdateBlockPacket]| -> Vec<_> {
+            packets.iter().map(|it| (it.block_position_x, it.block_position_y, it.block_position_z)).collect()
+        };
+        assert_eq!(hidden.len(), 2);
+        assert_eq!(positions(&hidden), positions(&shown));
+        assert!(shown.iter().all(|packet| packet.flags.len() == 3));
+        assert!(hidden.iter().all(|packet| packet.flags.is_empty() && packet.data_layer == 0));
     }
 
     #[test]

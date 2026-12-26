@@ -29,7 +29,7 @@ use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
-use crate::translator::item::ItemMappings;
+use crate::registry::ItemMappings;
 
 type Compound = HashMap<String, Value>;
 
@@ -50,7 +50,7 @@ pub fn item_data_to_java(
     let mut components = DataComponents::new();
     let damage = data.damage;
 
-    match mapping.java_identifier.as_str() {
+    match mapping.java_identifier {
         "minecraft:arrow" => {
             if let Some(potion) = Potion::from_tipped_arrow_damage(damage as i16) {
                 if let Some(tipped) = mappings.get_by_identifier("minecraft:tipped_arrow") {
@@ -64,9 +64,9 @@ pub fn item_data_to_java(
         "minecraft:goat_horn" => components.put(
             DataComponentType::Instrument,
             // This could cause an issue since -1 is returned for non-vanilla goat horns
-            DataComponentValue::Instrument(InstrumentHolder::RegistryId(
+            DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(
                 GeyserInstrument::bedrock_id_to_java(registries, damage),
-            )),
+            ))),
         ),
         identifier if is_potion(identifier) => {
             if let Some(potion) = Potion::from_bedrock_id(damage as i16) {
@@ -77,7 +77,7 @@ pub fn item_data_to_java(
     }
 
     if let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut data.nbt_data.as_slice()) {
-        translate_nbt(registries, &mapping.java_identifier, &tag, &mut components);
+        translate_nbt(registries, mapping.java_identifier, &tag, &mut components);
     }
 
     let count = i32::from(data.count);
@@ -117,7 +117,7 @@ fn translate_nbt(
         }
         "minecraft:firework_rocket" => {
             if let Some(fireworks) = fireworks(tag) {
-                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
             }
         }
         "minecraft:firework_star" => {
@@ -125,7 +125,7 @@ fn translate_nbt(
             if let Some(explosion) = explosion(item) {
                 components.put(
                     DataComponentType::FireworkExplosion,
-                    DataComponentValue::FireworkExplosion(explosion),
+                    DataComponentValue::FireworkExplosion(Box::new(explosion)),
                 );
             }
         }
@@ -148,11 +148,11 @@ fn translate_nbt(
             // as of 1.21.5
             components.put(
                 DataComponentType::TooltipDisplay,
-                DataComponentValue::TooltipDisplay(TooltipDisplay {
+                DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                     split_lines: true,
                     hide_tooltip: false,
                     hidden_components: vec![DataComponentType::BannerPatterns],
-                }),
+                })),
             );
             components.put(
                 DataComponentType::ItemName,
@@ -169,12 +169,9 @@ fn translate_nbt(
 }
 
 /// Ported from: `FireworkRocketItem.translateNbtToJava`
-pub(super) fn fireworks(tag: &Compound) -> Option<Fireworks> {
+pub(crate) fn fireworks(tag: &Compound) -> Option<Fireworks> {
     let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return None };
-    if fireworks.is_empty() {
-        return None;
-    }
-    Some(Fireworks {
+    (!fireworks.is_empty()).then(|| Fireworks {
         flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
         explosions: compounds(fireworks.get("Explosions")).filter_map(explosion).collect(),
     })
@@ -251,10 +248,9 @@ mod tests {
     #[test]
     fn every_creative_item_is_one_of_java() {
         let mappings = item_mappings();
-        assert!(!mappings.creative_items().is_empty());
+        assert!(mappings.creative_items().next().is_some());
         let missing: Vec<_> = mappings
             .creative_items()
-            .iter()
             .filter(|creative| {
                 item_data_to_java(&mappings, &JavaRegistryProvider::default(), &creative.item).is_empty()
             })
@@ -282,14 +278,14 @@ mod tests {
         let mappings = item_mappings();
         let potion = component(&translate("minecraft:potion", 5, None), DataComponentType::PotionContents);
         let expected = Potion::from_bedrock_id(5).unwrap().to_component();
-        assert_eq!(potion, Some(DataComponentValue::PotionContents(expected.clone())));
+        assert_eq!(potion, Some(DataComponentValue::PotionContents(Box::new(expected.clone()))));
 
         let arrow = translate("minecraft:arrow", 6, None);
         let tipped = mappings.get_by_identifier("minecraft:tipped_arrow").unwrap().java_id;
         assert_eq!(arrow.java_id(), tipped);
         assert_eq!(
             component(&arrow, DataComponentType::PotionContents),
-            Some(DataComponentValue::PotionContents(expected))
+            Some(DataComponentValue::PotionContents(Box::new(expected)))
         );
         assert_eq!(translate("minecraft:arrow", 0, None).component_patch(), None);
     }
@@ -318,7 +314,7 @@ mod tests {
         };
         assert_eq!(
             component(&rocket, DataComponentType::Fireworks),
-            Some(DataComponentValue::Fireworks(expected))
+            Some(DataComponentValue::Fireworks(Box::new(expected)))
         );
     }
 
@@ -345,7 +341,7 @@ mod tests {
             let mut components = banner.component_patch().unwrap().clone();
             components
                 .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
-            custom_name(Some(&components), &components, mapping, "en_us").unwrap()
+            custom_name(Some(&components), &components, &mapping, "en_us").unwrap()
         };
         assert_eq!(named(r#"{"text":"Ominous Banner"}"#), "§r§eOminous Banner");
         assert_eq!(named(r#"{"text":"Named Banner","color":"red"}"#), "§r§cNamed Banner");

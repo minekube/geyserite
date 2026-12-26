@@ -13,11 +13,13 @@ use std::time::Duration;
 use bedrock_protocol_rs::packet::{sound_events, LevelSoundEventPacket};
 use bedrock_protocol_rs::types::Vector3f;
 use bytes::Bytes;
+use geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket;
 use nbtx::Value;
 use parking_lot::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 
-use super::cancellation::{cancel, off_workers};
+use super::cancellation::cancel;
+use super::off_workers;
 use super::packet::{
     BackendboundPacket, BlockPos, GeyserboundPacket, PistonEvent, PLUGIN_MESSAGE,
 };
@@ -26,6 +28,7 @@ use crate::level::block::can_piston_move_block;
 use crate::level::block::BlockState;
 use crate::level::physics::BlockPositionIterator;
 use crate::session::cache::{PistonAction, PistonState};
+use crate::session::event_loop::AnswersFrom;
 use crate::session::GeyserSession;
 use crate::translator::level::block::entity::piston;
 use crate::util::block_entity_utils::update_block_entity;
@@ -87,15 +90,12 @@ impl ActiveHandler {
     }
 
     pub fn send(&self, session: &GeyserSession, packet: &BackendboundPacket) {
-        let data = packet.encode();
         match &self.transport {
-            Transport::PluginMessages => {
-                session.send_downstream_plugin_message(PLUGIN_MESSAGE, &data);
-            }
+            Transport::PluginMessages => session.send_java_packet(&plugin_message(packet)),
             Transport::UnixSocket(socket) => {
                 if let Some(socket) = &*socket.lock() {
                     // If the connection just ended, it cancels what waits for an answer
-                    let _ = socket.send(data);
+                    let _ = socket.send(packet.encode());
                 }
             }
         }
@@ -159,6 +159,16 @@ impl ActiveHandler {
         set_pending: impl FnOnce(&mut Pending, Sender<T>),
     ) -> T {
         off_workers(|| {
+            // The handlers of extensions get other packets when the task ends, but this task waits
+            // here. They may look up blocks themselves, so they come before this lookup starts.
+            let plugin_message = match self.transport {
+                Transport::PluginMessages => {
+                    let packet = session.hand_over_at_once(&plugin_message(request));
+                    // Java would wait for the answer to a request that an extension keeps
+                    Some(packet.unwrap_or_else(|| cancel()))
+                }
+                Transport::UnixSocket(_) => None,
+            };
             let _one_at_a_time = self.lookup.lock();
             let (answer, receiver) = channel();
             {
@@ -168,8 +178,15 @@ impl ActiveHandler {
                 }
                 set_pending(&mut pending, answer);
             }
-            self.send(session, request);
-            wait(session, &receiver)
+            match plugin_message {
+                Some(packet) => _ = session.send_to_server(&packet),
+                None => self.send(session, request),
+            }
+            let from = match self.transport {
+                Transport::PluginMessages => AnswersFrom::Server,
+                Transport::UnixSocket(_) => AnswersFrom::Socket,
+            };
+            session.event_loop().while_looking_up(from, || wait(session, &receiver))
         })
     }
 
@@ -201,13 +218,13 @@ impl ActiveHandler {
                 }
             }
             GeyserboundPacket::BlockEntity(nbt) => {
-                session.execute_in_event_loop(move |session| show_block_entity(session, &nbt));
+                session.ensure_in_event_loop(move |session| show_block_entity(session, &nbt));
             }
             GeyserboundPacket::BlockPlace { position, block_id } => {
-                session.execute_in_event_loop(move |session| play_place_sound(session, position, block_id));
+                session.ensure_in_event_loop(move |session| play_place_sound(session, position, block_id));
             }
             GeyserboundPacket::PistonEvent(event) => {
-                session.execute_in_event_loop(move |session| move_piston(session, event));
+                session.ensure_in_event_loop(move |session| move_piston(session, event));
             }
         }
     }
@@ -234,6 +251,10 @@ impl ActiveHandler {
         session.execute_in_event_loop(move |session| then(session, block_id));
         true
     }
+}
+
+fn plugin_message(packet: &BackendboundPacket) -> ServerboundCustomPayloadPacket {
+    ServerboundCustomPayloadPacket::new(PLUGIN_MESSAGE.to_owned(), packet.encode().to_vec())
 }
 
 fn wait<T>(session: &GeyserSession, answer: &Receiver<T>) -> T {

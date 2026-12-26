@@ -1,18 +1,19 @@
 /**
- * Checks that every file of geyserite-core says which Java files it is ported from
+ * Checks that every file with behavior says which Java files it is ported from
  *
  * A file without a Java counterpart has to say so and why: `//! No Java counterpart: <reason>`.
- * Files that only exist for tests don't have behavior that could be ported.
+ * Files and crates that only exist for tests don't have behavior that could be ported.
  */
 
 import { basename, dirname, join, relative } from "path";
 import type { MissingHeader } from "../types.js";
-import { type ModuleFile, readModuleFiles } from "../utils/rust-parser.js";
+import { type ModuleFile, readFunctions, readModuleFiles } from "../utils/rust-parser.js";
 
-const HEADER_LINES = 30;
 const JAVA_ORIGIN = /ported\s+from:/i;
 /** Copies of Rust libraries. They have no Java source that a stub could be compared with. */
-export const RUST_FORKS = ["crates/bedrock/nbtx/", "crates/rak-rs/"];
+export const RUST_FORKS = ["crates/bedrock/nbtx/", "crates/rak-rs/", "crates/sctp-proto/"];
+/** Tools of this repository: they capture and compare packets, play the client in tests, or write codecs */
+const OWN_TOOLS = ["crates/geyserite-debug/", "crates/geyserite-test-harness/", "crates/bedrock-protocol-macros/"];
 const RUST_ONLY = /^\s*\/\/!\s*No Java counterpart:\s*(\S.*)$/;
 
 /** Why a file has no Java counterpart, if it says so */
@@ -74,10 +75,11 @@ export function checkForPortedHeader(
   filePath: string,
   geyseritePath: string
 ): MissingHeader | null {
-  // The other crates aren't ports of Geyser itself
-  if (!relative(geyseritePath, filePath).startsWith("crates/geyserite-core/")) return null;
-  if (["mod.rs", "lib.rs"].includes(basename(filePath))) return null;
-  const header = content.split("\n").slice(0, HEADER_LINES);
-  if (header.some((line) => JAVA_ORIGIN.test(line) || RUST_ONLY.test(line))) return null;
-  return { file: filePath, reason: "Neither 'Ported from:' nor 'No Java counterpart:' in the header" };
+  const file = relative(geyseritePath, filePath);
+  if ([...RUST_FORKS, ...OWN_TOOLS].some((it) => file.startsWith(it))) return null;
+  // Files with many small classes name the origin at each of them
+  if (JAVA_ORIGIN.test(content) || findRustOnlyReason(content)) return null;
+  // Most of these only list their modules
+  if (["mod.rs", "lib.rs"].includes(basename(file)) && readFunctions(content).every((it) => it.isTest)) return null;
+  return { file: filePath, reason: "Neither 'Ported from:' nor 'No Java counterpart:' in the file" };
 }

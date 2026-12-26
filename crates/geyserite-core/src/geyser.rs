@@ -1,6 +1,7 @@
 //! Main Geyser singleton - coordinates all subsystems
 //!
 //! Ported from: org/geysermc/geyser/GeyserImpl.java
+//! Ported from: org/geysermc/geyser/FloodgateKeyLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/GeyserImpl.java
 
 use std::net::{IpAddr, SocketAddr};
@@ -22,6 +23,7 @@ use parking_lot::{Mutex, RwLock};
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
 
+use crate::auth::prefetch_full_token_keys;
 use crate::auth::saved_auth_chains::SavedAuthChains;
 use crate::bootstrap::GeyserBootstrap;
 use crate::command::CommandRegistry;
@@ -33,18 +35,18 @@ use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
-use crate::network::{server_status, NetherNetInfo, RunningServer};
+use crate::network::{health, server_status, NetherNetInfo, RunningServer};
 use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::mappings::built_in_mappings::BuiltInMappings;
 use crate::registry::populator::custom_item::CustomItemRegistry;
 use crate::registry::java::BuiltInJavaRegistries;
-use crate::registry::populator::{custom_biome, custom_content, custom_skull};
-use crate::registry::Registries;
+use crate::registry::populator::{custom_biome, custom_skull};
+use crate::registry::{ItemRegistries, Registries};
 use crate::scoreboard::ScoreboardUpdater;
 use crate::session::{PendingMicrosoftAuthentication, SessionManager};
-use crate::skin::provider::clean_image_cache;
+use crate::skin::provider::{clean_caches, clean_image_cache};
 use crate::skin::uploader::FloodgateSkinUploader;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::inventory::{init_registry, InventoryTranslatorRegistry};
@@ -88,6 +90,7 @@ pub struct Geyser {
     started: AtomicBool,
     /// From the beginning of a stop or reload until players can join again
     shutting_down: AtomicBool,
+    lost_listener: AtomicBool,
     /// What a reload replaces.
     running: Mutex<Option<Running>>,
     command_registry: OnceCell<CommandRegistry>,
@@ -163,6 +166,7 @@ impl Geyser {
             lifecycle: tokio::sync::Mutex::new(()),
             started: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
+            lost_listener: AtomicBool::new(false),
             running: Mutex::new(None),
             command_registry: OnceCell::new(),
             code_of_conduct: OnceCell::new(),
@@ -259,6 +263,7 @@ impl Geyser {
         self.entity_definitions.freeze();
 
         self.load_registries().await;
+        crate::util::byte_store::start_file(self.config_folder());
 
         // English is the fallback for every player, whatever the default locale is
         let config_folder = self.config_folder();
@@ -289,9 +294,7 @@ impl Geyser {
         Registries::load();
         if custom_content {
             Registries::set_custom_biomes(custom_biome::define(&custom_mappings, &self.event_bus));
-            for (index, (_, protocol)) in crate::registry::populator::PALETTES.into_iter().enumerate() {
-                custom_content::populate(&self.custom_item_registry, protocol, index == 0);
-            }
+            ItemRegistries::set_custom_items(Arc::clone(&self.custom_item_registry));
         }
         BuiltInJavaRegistries::freeze();
     }
@@ -323,7 +326,7 @@ impl Geyser {
             config.advanced.bedrock.broadcast_port = config.bedrock.port;
         }
         find_java_server(&mut config).await;
-        *self.floodgate_cipher.write() = self.read_floodgate_key(&config)?.map(Arc::new);
+        let has_floodgate_key = config.remote.auth_type == AuthType::Floodgate && self.load_floodgate_key(&config);
         self.prepare_microsoft_logins(&config);
         self.set_config(config);
         let config = self.config();
@@ -338,6 +341,10 @@ impl Geyser {
                 return Err(error);
             }
         };
+        if validates_logins {
+            tokio::spawn(prefetch_full_token_keys());
+        }
+        let probe = server.probe();
         let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
@@ -346,9 +353,12 @@ impl Geyser {
             _news: news,
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
-            housekeeping: tokio::spawn(clean_image_cache(self.config_folder(), cache_images)),
-            skin_uploader: (self.floodgate_cipher().is_some() && validates_logins).then(FloodgateSkinUploader::start),
+            housekeeping: tokio::spawn(async move {
+                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches());
+            }),
+            skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
+        health::announce(self.config_folder(), probe);
         self.started.store(true, Ordering::Release);
         self.shutting_down.store(false, Ordering::Release);
 
@@ -368,11 +378,11 @@ impl Geyser {
             Arc::new(PendingMicrosoftAuthentication::new(config.pending_authentication_timeout));
         // Without online mode nobody needs the file
         *self.saved_auth_chains.write() = (config.remote.auth_type == AuthType::Online)
-            .then(|| SavedAuthChains::load(&self.config_folder, &config.saved_user_logins));
+            .then(|| SavedAuthChains::load(&self.bootstrap.saved_user_logins_folder(), &config.saved_user_logins));
     }
 
-    /// Disconnects everyone and frees the ports.
-    async fn disable(&self) {
+    /// Disconnects everyone and frees the ports, unless that takes too long `for_good`.
+    async fn disable(&self, for_good: bool) {
         self.shutting_down.store(true, Ordering::Release);
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown"));
         let players = self.session_manager.size();
@@ -382,6 +392,7 @@ impl Geyser {
             info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.done"));
         }
 
+        health::announce(self.config_folder(), None);
         let running = self.running.lock().take();
         if let Some(running) = running {
             running.housekeeping.abort();
@@ -389,7 +400,11 @@ impl Geyser {
             if let Some(uploader) = running.skin_uploader {
                 uploader.close();
             }
-            running.server.shutdown().await;
+            if for_good {
+                running.server.shutdown_for_good().await;
+            } else {
+                running.server.shutdown().await;
+            }
         }
         ResourcePackLoader::clear();
         Registries::clear_waypoint_styles();
@@ -401,7 +416,7 @@ impl Geyser {
     pub async fn shutdown(&self) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.is_started() {
-            self.disable().await;
+            self.disable(true).await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
         self.extension_manager.disable_extensions(&self.event_bus);
@@ -413,23 +428,30 @@ impl Geyser {
         let _lifecycle = self.lifecycle.lock().await;
         let config = self.bootstrap.load_config()?;
         self.event_bus.fire(&mut GeyserPreReloadEvent);
-        self.disable().await;
+        self.disable(false).await;
         self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
         self.set_config(config);
         self.start_instance(true).await
     }
 
-    /// The key that Floodgate, or Gate, encrypts with too. Its path is relative to the config. Errors
-    /// name neither the key nor the path.
-    fn read_floodgate_key(&self, config: &GeyserConfig) -> anyhow::Result<Option<FloodgateCipher>> {
-        if config.remote.auth_type != AuthType::Floodgate {
-            return Ok(None);
+    /// Reads the key that Floodgate, or Gate, encrypts with too. Its path is relative to the config.
+    /// Returns whether that worked. If not, the key from before a reload stays, and without one
+    /// everybody who joins is told that it's missing.
+    fn load_floodgate_key(&self, config: &GeyserConfig) -> bool {
+        let file = self.config_folder().join(&config.advanced.floodgate_key_file);
+        let cipher = std::fs::read(file).map_err(anyhow::Error::from).and_then(|key| Ok(FloodgateCipher::new(&key)?));
+        match cipher {
+            Ok(cipher) => {
+                *self.floodgate_cipher.write() = Some(Arc::new(cipher));
+                debug!("Loaded Floodgate key!");
+                true
+            }
+            // The reason names neither the key nor the path
+            Err(error) => {
+                error!("{}: {error}", GeyserLocale::get_locale_string_log("geyser.auth.floodgate.bad_key"));
+                false
+            }
         }
-        let key = std::fs::read(self.config_folder().join(&config.advanced.floodgate_key_file))
-            .map_err(|_| anyhow::anyhow!("Floodgate key could not be loaded"))?;
-        let cipher = FloodgateCipher::new(&key).map_err(|_| anyhow::anyhow!("Floodgate key is invalid"))?;
-        debug!("Loaded Floodgate key!");
-        Ok(Some(cipher))
     }
 
     /// Get the event bus
@@ -477,7 +499,7 @@ impl Geyser {
         *self.config.write() = Arc::new(config);
     }
 
-    /// The folder of the config, which also has the packs, the extensions and the caches.
+    /// The folder with the packs, the extensions, the caches and everything else that is no config.
     pub fn config_folder(&self) -> &Path {
         &self.config_folder
     }
@@ -498,6 +520,19 @@ impl Geyser {
     /// Whether players can join.
     pub fn is_started(&self) -> bool {
         self.started.load(Ordering::Acquire)
+    }
+
+    /// Ends the program, so that whatever started it can start it again. Without this it would look alive
+    /// while nobody can join.
+    pub(crate) fn lose_listener(&self) {
+        error!("Nobody can join anymore, as a listener has stopped");
+        self.lost_listener.store(true, Ordering::Release);
+        self.bootstrap.stop();
+    }
+
+    /// Whether the program ends because something that players connect to stopped on its own.
+    pub fn has_lost_a_listener(&self) -> bool {
+        self.lost_listener.load(Ordering::Acquire)
     }
 
     /// Whether nobody may log in, because Geyser stops or reloads.

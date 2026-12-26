@@ -1,6 +1,6 @@
 //! Error types for the Java protocol
 //!
-//! No single corresponding Java file: MCProtocolLib signals these conditions via generic
+//! No Java counterpart: MCProtocolLib signals these conditions via generic
 //! `java.io.IOException`/`RuntimeException` thrown inline at call sites (see
 //! `org/geysermc/mcprotocollib/network/packet/Packet.java` and
 //! `org/geysermc/mcprotocollib/network/ClientSession.java`) rather than a dedicated exception
@@ -74,6 +74,12 @@ impl From<bytes::TryGetError> for JavaProtocolError {
 
 impl From<crate::nesting::TooDeep> for JavaProtocolError {
     fn from(error: crate::nesting::TooDeep) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
+impl From<crate::memory::TooLarge> for JavaProtocolError {
+    fn from(error: crate::memory::TooLarge) -> Self {
         Self::Decoding(error.to_string())
     }
 }

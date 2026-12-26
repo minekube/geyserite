@@ -9,7 +9,7 @@ use geyserite_api::block::custom::CustomBlockPermutation;
 use geyserite_api::block::custom::property::{CustomBlockProperty, PropertyType, PropertyValue};
 pub use geyserite_api::util::CreativeCategory;
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Weak};
 
 /// Geyser custom namespace
 const GEYSER_CUSTOM_NAMESPACE: &str = "geyser_custom";
@@ -26,14 +26,8 @@ pub struct GeyserCustomBlockData {
     components: Option<GeyserCustomBlockComponents>,
     properties: HashMap<String, CustomBlockProperty>,
     permutations: Vec<CustomBlockPermutation>,
-    /// Cache of [`default_block_state`](Self::default_block_state), populated once right after
-    /// construction in [`GeyserCustomBlockDataBuilder::build`] - the state holds an `Arc` back to
-    /// this block, which can only be formed once the block itself is behind an `Arc`.
-    default_block_state: OnceLock<GeyserCustomBlockState>,
-    /// `Arc` back to this block, populated once in [`GeyserCustomBlockDataBuilder::build`] - lets
-    /// `block_state_builder` (part of the `CustomBlockData` trait, which only receives `&self`)
-    /// still construct a [`GeyserCustomBlockStateBuilder`], which needs `Arc<Self>`.
-    self_arc: OnceLock<Weak<GeyserCustomBlockData>>,
+    /// This block itself, for its states, which share it
+    this: Weak<Self>,
 }
 
 impl GeyserCustomBlockData {
@@ -78,14 +72,18 @@ impl GeyserCustomBlockData {
         &self.permutations
     }
 
-    pub fn default_block_state(&self) -> &GeyserCustomBlockState {
-        self.default_block_state
-            .get()
-            .expect("default_block_state is populated in GeyserCustomBlockDataBuilder::build")
+    fn shared(&self) -> Arc<Self> {
+        self.this.upgrade().expect("whoever has a reference to it keeps it")
     }
 
-    pub fn block_state_builder(self: &Arc<Self>) -> GeyserCustomBlockStateBuilder {
-        GeyserCustomBlockStateBuilder::new(Arc::clone(self))
+    /// The state with the first value of each property. It holds this block, so the block can't keep it.
+    pub fn default_block_state(&self) -> GeyserCustomBlockState {
+        let first = self.properties.iter().map(|(name, property)| (name.clone(), property.values()[0].clone()));
+        GeyserCustomBlockState::new(self.shared(), first.collect())
+    }
+
+    pub fn block_state_builder(&self) -> GeyserCustomBlockStateBuilder {
+        GeyserCustomBlockStateBuilder::new(self.shared())
     }
 }
 
@@ -197,7 +195,6 @@ impl GeyserCustomBlockDataBuilder {
         let name = self.name.ok_or_else(|| "Name must be set".to_string())?;
 
         // Validate properties
-        let mut default_properties = HashMap::new();
         for (prop_name, property) in &self.properties {
             let values = property.values();
 
@@ -219,14 +216,11 @@ impl GeyserCustomBlockDataBuilder {
             if values.is_empty() {
                 return Err(format!("{} contains no values", prop_name));
             }
-
-            // Set default to first value
-            default_properties.insert(prop_name.clone(), values[0].clone());
         }
 
         let namespace = self.namespace.as_deref().unwrap_or(GEYSER_CUSTOM_NAMESPACE);
         let identifier = format!("{namespace}:{name}");
-        let block = Arc::new(GeyserCustomBlockData {
+        Ok(Arc::new_cyclic(|this| GeyserCustomBlockData {
             name,
             identifier,
             is_non_vanilla: self.namespace.is_some(),
@@ -236,14 +230,8 @@ impl GeyserCustomBlockDataBuilder {
             components: self.components,
             properties: self.properties,
             permutations: self.permutations,
-            default_block_state: OnceLock::new(),
-            self_arc: OnceLock::new(),
-        });
-        let _ = block
-            .default_block_state
-            .set(GeyserCustomBlockState::new(Arc::clone(&block), default_properties));
-        let _ = block.self_arc.set(Arc::downgrade(&block));
-        Ok(block)
+            this: this.clone(),
+        }))
     }
 }
 
@@ -287,20 +275,34 @@ impl geyserite_api::block::custom::CustomBlockData for GeyserCustomBlockData {
         GeyserCustomBlockData::permutations(self)
     }
 
-    fn default_block_state(&self) -> &dyn geyserite_api::block::custom::CustomBlockState {
-        GeyserCustomBlockData::default_block_state(self)
+    fn default_block_state(&self) -> Box<dyn geyserite_api::block::custom::CustomBlockState> {
+        Box::new(GeyserCustomBlockData::default_block_state(self))
     }
 
     fn block_state_builder(&self) -> Box<dyn geyserite_api::block::custom::CustomBlockStateBuilder> {
-        let self_arc = self
-            .self_arc
-            .get()
-            .and_then(Weak::upgrade)
-            .expect("self_arc is populated in GeyserCustomBlockDataBuilder::build");
-        Box::new(GeyserCustomBlockStateBuilder::new(self_arc))
+        Box::new(GeyserCustomBlockData::block_state_builder(self))
     }
 
     fn as_non_vanilla(&self) -> Option<&dyn NonVanillaCustomBlockData> {
         self.is_non_vanilla.then_some(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_block_ends_with_its_last_owner() {
+        let block = GeyserCustomBlockData::builder().name("lamp".to_string()).boolean_property("lit".to_string());
+        let block = block.build().unwrap();
+        let state = block.default_block_state();
+        assert_eq!(state.property("lit"), Some(&block.properties()["lit"].values()[0]));
+
+        let weak = Arc::downgrade(&block);
+        drop(block);
+        assert_eq!(state.block().name(), "lamp");
+        drop(state);
+        assert!(weak.upgrade().is_none());
     }
 }

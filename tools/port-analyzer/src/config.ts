@@ -72,24 +72,30 @@ export const STUB_RETURN_PATTERNS: StubReturnPattern[] = [
 /** A function that only panics */
 export const PANIC_BODY = /^(?:panic|unimplemented|todo)!\s*\([\s\S]*\)$/;
 
-/** Comments that say what Java does there, or why there is nothing of Java */
-export const EXPLAINED_BY_JAVA = /\bJava\b|\bNo Java counterpart\b/;
+/** A function that somebody still has to write, whatever its comments say */
+export const UNFINISHED_BODY = /^(?:unimplemented|todo)!/;
+
+/** Comments that say what Java does there, or why there is nothing of Java. "The Java inventory" says neither. */
+export const EXPLAINED_BY_JAVA =
+  /\bJava\b(?!\s+(?:block|chunk|client|edition|entity|id|inventory|item|packet|player|protocol|server|slot|version|window)s?\b)/;
 
 // =============================================================================
-// Standalone Entry Points & Exclusions
+// Scope
 // =============================================================================
 
-/**
- * Entry points for standalone CLI (excluding GUI)
- */
-export const STANDALONE_ENTRY_POINTS = [
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneBootstrap.java",
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneLogger.java",
-  "bootstrap/standalone/src/main/java/org/geysermc/geyser/platform/standalone/GeyserStandaloneDumpInfo.java",
+/** The Java files that don't belong to Standalone at all. Everything else has to be accounted for. */
+export const OUT_OF_SCOPE: { pattern: RegExp; reason: string }[] = [
+  { pattern: /^bootstrap\/(?!standalone\/)/, reason: "integrate Geyser into another platform" },
+  {
+    pattern: /^bootstrap\/standalone\/.*\/gui\/(?:ANSIColor|ColorPane|GeyserStandaloneGUI|GraphPanel)\.java$/,
+    reason: "are the window of Standalone, which Java leaves out with --nogui. Geyserite runs on servers without a screen",
+  },
+  { pattern: /^ap\//, reason: "list annotated classes while Java compiles" },
+  { pattern: /\/package-info\.java$/, reason: "only document a package" },
 ];
 
 /**
- * Patterns to EXCLUDE from dependency tracing (GUI, other platforms)
+ * Imports that don't count as a dependency (GUI, other platforms)
  */
 export const EXCLUDED_IMPORT_PATTERNS: RegExp[] = [
   /\.gui\./,                    // Standalone GUI
@@ -106,30 +112,56 @@ export const EXCLUDED_IMPORT_PATTERNS: RegExp[] = [
  * Java files that stay without a port, and why. The reports list them with the reason.
  */
 export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
-  { pattern: /\/(?:GeyserPluginConfig|InternalPlatformType)\.java$/, reason: "only for other platforms than Standalone" },
-  { pattern: /\/LocalSession\.java$/, reason: "connects to a Java server in the same process, which only plugins and mods have" },
   {
-    pattern: /\/(?:AnnotationUtils|PacketRegistryPopulator|translator\/level\/block\/entity\/BlockEntity)\.java$/,
+    pattern: /\/(?:GeyserPluginConfig|InternalPlatformType|CommandSourceConverter|(?:Ex|In)cludePlatform|PluginSpecific)\.java$/,
+    reason: "only for other platforms than Standalone",
+  },
+  { pattern: /\/GeyserMain\.java$/, reason: "says how to install the plugin if somebody runs its jar" },
+  {
+    pattern: /\/network\/java\/(?:LocalSession|GeyserInjector|DefaultChannelPipelinePublic|\w*Wrapper|LocalChannelWithRemoteAddress)\.java$/,
+    reason: "connects to a Java server in the same process, which only plugins and mods have",
+  },
+  {
+    pattern: /\/AnnotationUtils\.java$/,
+    reason: "finds classes by their annotation, a match in Rust, and refuses predicates of others, which the types in Rust rule out",
+  },
+  {
+    pattern: /\/(?:PacketRegistryPopulator|translator\/level\/block\/entity\/BlockEntity)\.java$/,
     reason: "finds classes by their annotation, the dispatch in Rust is a match",
   },
   {
-    pattern: /\/(?:ProviderRegistryLoader|ProviderSupplier|GeyserCoreProvided)\.java$/,
+    pattern: /\/(?:ProviderRegistryLoader|ProviderSupplier)\.java$/,
     reason: "gives the API its implementations, geyserite-api has them itself",
   },
-  { pattern: /\/(?:RegistryLoader|RegistryLoaders|ListRegistry)\.java$/, reason: "every registry in Rust loads its own resource into the type it needs" },
+  { pattern: /\/GeyserCoreProvided\.java$/, reason: "marks the predicates that Geyser takes, it can't get others in Rust because of their types" },
+  {
+    pattern: /\/geyser\/registry\/(?:(?!PacketTranslator)\w*Registry|loader\/(?:RegistryLoaders?|(?:Annotated|Effect|MultiResource|Nbt)RegistryLoader))\.java$/,
+    reason: "generic holder or loader, every registry in Rust loads its own resource into the type it needs",
+  },
+  {
+    pattern: /\/(?:PredicateCreator|PredicateReader|EntityRemapper|EnumMapDispatchHasher)\.java$/,
+    reason: "type of a function that is picked at runtime, a match in Rust",
+  },
+  {
+    pattern: /\/(?:KeyProducer|Topping|ExtensionEventSubscriber|inventory\/holder\/InventoryHolder)\.java$/,
+    reason: "interface with one implementation, which is ported",
+  },
   { pattern: /\/StoredItemMappings\.java$/, reason: "holds items to find them faster, Rust finds them by identifier" },
   { pattern: /\/EnvironmentUtils\.java$/, reason: "asks if a test runs, which is cfg(test) in Rust" },
   { pattern: /\/GeyserBedrockPeer\.java$/, reason: "adds the address behind a proxy to the peer, the listener in Rust hands it over with the connection" },
-  { pattern: /\/util\/TypeAdapter\.java$/, reason: "nothing in Geyser uses it" },
-  {
-    pattern: /\/DummyLegacyHoverEventSerializer\.java$/,
-    reason: "keeps Adventure from failing at old hover events, the text conversion in Rust reads no hover events",
-  },
-  { pattern: /\/BoatItem\.java$/, reason: "class without behavior" },
+  { pattern: /\/(?:ArmorMaterial|FloodgateInfoHolder|DummyLegacyHoverEventSerializer)\.java$/, reason: "nothing in Geyser uses it" },
+  { pattern: /\/util\/TypeAdapter\.java$/, reason: "reads and writes the values of game rules, a match on their type in Rust, see level/game_rule_handler.rs" },
+  { pattern: /\/LinkedPlayer\.java$/, reason: "only Floodgate links players, Geyser always sends that there is none" },
+  { pattern: /\/ConfigSpecificData\.java$/, reason: "Geyser never asks which options a news item is about" },
+  { pattern: /\/UntypedEntityType\.java$/, reason: "gives the parts of the ender dragon no Java type, they have the type of the dragon in Rust, and nothing asks them for it" },
   { pattern: /\/level\/block\/Blocks\.java$/, reason: "generated from the data of Minecraft, Rust reads the blocks from the mappings" },
-  { pattern: /\/GeyserExtensionClassLoader\.java$/, reason: "loads extensions from jars, the ones in Rust are compiled into the program" },
+  { pattern: /\/GeyserExtension(?:ClassLoader|Container)\.java$/, reason: "loads extensions from jars, the ones in Rust are compiled into the program" },
+  { pattern: /\/(?:Geyser)?ExtensionLogger\.java$/, reason: "extensions in Rust log with tracing, which says where a line is from" },
   { pattern: /\/raknet\/Bootstraps\.java$/, reason: "lets several sockets share the RakNet port, Rust reads all players from one" },
 ];
+
+/** Java files that headers may name although no submodule has them */
+export const LIBRARIES_WITHOUT_SUBMODULE = [/^org\/geysermc\/api\//]; // base-api, once a part of Geyser
 
 // =============================================================================
 // External Upstream Mappings

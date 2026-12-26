@@ -14,6 +14,11 @@ use crate::level::physics::BlockPositionIterator;
 /// The channel for plugin messages
 pub const PLUGIN_MESSAGE: &str = "erosion:msg";
 
+/// The largest packet we read, as large as NBT in the packets of the game. Java has no limit at all here:
+/// Erosion reads NBT with `NbtUtils.createNetworkReader`, whose `MAX_READ_SIZE` is off. Even a book in a
+/// lectern, which is what the block entities are for, is far below that.
+pub(super) const MAX_SIZE: usize = 2 * 1024 * 1024;
+
 pub type BlockPos = (i32, i32, i32);
 
 /// What we send to the server
@@ -104,8 +109,18 @@ impl BackendboundPacket {
 }
 
 impl GeyserboundPacket {
+    /// Whether a task can wait for this packet, or whether it decides who handles the next ones
+    pub(super) fn is_answer(mut buf: &[u8]) -> bool {
+        const BLOCK_ENTITY: u32 = 2;
+        const BLOCK_PLACE: u32 = 5;
+        const PISTON_EVENT: u32 = 7;
+        !matches!(buf.read_unsigned_var_int(), Ok(BLOCK_ENTITY | BLOCK_PLACE | PISTON_EVENT))
+    }
+
     pub fn decode(mut buf: Bytes) -> Result<Self> {
-        let packet = match buf.read_unsigned_var_int()? {
+        ensure!(buf.len() <= MAX_SIZE, "It has {} bytes, which are more than {MAX_SIZE}", buf.len());
+        let id = buf.read_unsigned_var_int()?;
+        let packet = match id {
             0 => Self::Handshake {
                 version: read_id(&mut buf)?,
                 transport: match buf.read_u8()? {
@@ -137,7 +152,7 @@ impl GeyserboundPacket {
             7 => Self::PistonEvent(PistonEvent::decode(&mut buf)?),
             id => bail!("ID {id} does not exist"),
         };
-        ensure!(buf.is_empty(), "There are {} bytes left after {packet:?}", buf.len());
+        ensure!(buf.is_empty(), "There are {} bytes left after the packet {id}", buf.len());
         Ok(packet)
     }
 }
@@ -403,5 +418,12 @@ mod tests {
         for bytes in broken {
             assert!(GeyserboundPacket::decode(Bytes::copy_from_slice(bytes)).is_err(), "{bytes:?}");
         }
+        // What is in a packet doesn't belong into an error, only which one it is
+        let mut long = GeyserboundPacket::BatchBlockId(vec![1; MAX_SIZE / 2]).encode().to_vec();
+        long.push(0);
+        let error = GeyserboundPacket::decode(long.into()).unwrap_err().to_string();
+        assert_eq!(error, "There are 1 bytes left after the packet 1");
+        let error = GeyserboundPacket::decode(vec![2; MAX_SIZE + 1].into()).unwrap_err().to_string();
+        assert!(error.starts_with("It has 2097153 bytes"), "{error}");
     }
 }

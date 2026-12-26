@@ -15,6 +15,9 @@ mod listener;
 mod error;
 mod ip_range_set;
 mod packet_codec;
+mod shared_blocks;
+mod deflate;
+mod inflate;
 mod encryption;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
@@ -25,5 +28,5 @@ pub use connection::Connection;
 pub use ip_range_set::IpRangeSet;
 pub use listener::{Listener, RakNetConfig};
 pub use error::ConnectionError;
-pub use packet_codec::{PacketCodec, CompressionAlgorithm};
+pub use packet_codec::{size_in_batch, CompressionAlgorithm, PacketCodec};
 pub use rak_rs::{CookieMode, DisconnectReason, ListenerConfig, Throttle};

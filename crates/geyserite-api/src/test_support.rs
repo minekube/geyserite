@@ -148,8 +148,8 @@ impl GeyserEntityDefinition for MockDefinition {
     fn identifier(&self) -> &Identifier {
         &self.0
     }
-    fn properties(&self) -> Vec<EntityPropertyDescriptor> {
-        Vec::new()
+    fn properties(&self) -> Arc<[EntityPropertyDescriptor]> {
+        Arc::new([])
     }
     fn vanilla(&self) -> bool {
         false

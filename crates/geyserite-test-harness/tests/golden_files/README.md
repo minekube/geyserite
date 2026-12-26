@@ -12,7 +12,3 @@ logs into this directory. A replacement belongs to M2 and must satisfy
 [`CAPTURE_ARTIFACT_POLICY.md`](../../../../CAPTURE_ARTIFACT_POLICY.md): trace-v2
 safety, a current pinned Java Geyser source, all four directions, complete
 provenance, and fail-closed manifest validation.
-
-M0 deliberately disables the legacy replay tests. Their source remains under
-`tests/quarantine/protocol-898/legacy-tests/` for migration only and is not
-compiled by Cargo.

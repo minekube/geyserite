@@ -402,28 +402,55 @@ impl GeyserSession {
     ///
     /// Ported from: `GeyserSession.sendDownstreamGamePacket`
     pub fn send_java(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
-        match self.java_state() {
+        self.in_java_state(|state| match state {
             Some(ProtocolState::Game) => self.send_java_in_any_state(packet_id, encode),
             Some(_) => {
                 tracing::debug!("Not sending game packet {packet_id:#x}: the server isn't ready for it");
             }
             None => {}
-        }
+        });
     }
 
     /// Sends a packet with the id it has in the state of the connection. Not every state has every packet.
     ///
     /// Ported from: `GeyserSession.sendDownstreamPacket`
     pub fn send_java_packet<P: MinecraftPacket + 'static>(&self, packet: &P) {
-        let Some(state) = self.java_state() else {
-            tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
-            return;
-        };
-        let registry = MINECRAFT_CODEC.get_registry(state);
-        match registry.and_then(|registry| registry.get_serverbound_id::<P>()) {
-            Some(id) => self.send_java_in_any_state(id, |buf| packet.serialize(buf)),
-            None => tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>()),
+        self.in_java_state(|state| {
+            let Some(state) = state else {
+                tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
+                return;
+            };
+            if let Some(packet) = self.write_java_packet(state, packet) {
+                self.send_raw_java(packet);
+            }
+        });
+    }
+
+    /// Runs something with the state of the connection to the Java server, which no other thread can change
+    /// meanwhile. There is none without a connection.
+    pub(crate) fn in_java_state<T>(&self, run: impl FnOnce(Option<ProtocolState>) -> T) -> T {
+        // Not locked meanwhile, as sending needs it too
+        let downstream = self.downstream().read().clone();
+        match downstream {
+            Some(downstream) => downstream.in_state(|state| run(Some(state))),
+            None => run(self.java_state()),
         }
+    }
+
+    /// Gives nothing if the state doesn't have the packet
+    pub(crate) fn write_java_packet<P: MinecraftPacket + 'static>(
+        &self,
+        state: ProtocolState,
+        packet: &P,
+    ) -> Option<RawPacket> {
+        let registry = MINECRAFT_CODEC.get_registry(state);
+        let Some(id) = registry.and_then(|registry| registry.get_serverbound_id::<P>()) else {
+            tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>());
+            return None;
+        };
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        Some(RawPacket::new(id, data.freeze()))
     }
 
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
@@ -752,7 +779,7 @@ impl RequestInfo for GeyserSession {
     fn identifier(&self, item: &GeyserItemStack) -> Option<String> {
         self.item_mappings()
             .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
@@ -760,19 +787,19 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
+        self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
-            GeyserItemStack::from_slot_display(&self.java_registries(), self.item_mappings(), display);
+            GeyserItemStack::from_slot_display(&self.java_registries(), display);
         self.initialize_bundle(&mut item);
         item
     }
 
     fn creative_item(&self, index: usize) -> Option<GeyserItemStack> {
-        let item = &self.item_mappings().creative_items().get(index)?.item;
-        let mut item = ItemTranslator::item_data_to_java(self, item);
+        let item = self.item_mappings().creative_item(index)?.item;
+        let mut item = ItemTranslator::item_data_to_java(self, &item);
         self.initialize_bundle(&mut item);
         Some(item)
     }
@@ -944,7 +971,7 @@ mod tests {
         let target = GlobalPos { dimension: "minecraft:overworld".to_string(), x, y: 64, z: 0 };
         let tracker = LodestoneTracker { target: Some(target), tracked: true };
         let mut data_components = DataComponents::new();
-        let tracker = DataComponentValue::LodestoneTracker(tracker);
+        let tracker = DataComponentValue::LodestoneTracker(Box::new(tracker));
         data_components.put(DataComponentType::LodestoneTracker, tracker);
         ItemStackJava { item_id: mapping.java_id, count: 1, data_components }
     }
@@ -1049,7 +1076,7 @@ mod tests {
         let put = |amount, model: f32| {
             let mut components = DataComponents::new();
             let data = CustomModelData { floats: vec![model], ..Default::default() };
-            let data = DataComponentValue::CustomModelData(data);
+            let data = DataComponentValue::CustomModelData(Box::new(data));
             components.put(DataComponentType::CustomModelData, data);
             let item = GeyserItemStack::with_data_components(stick, amount, components);
             session.set_player_inventory_item(36, item);

@@ -6,6 +6,7 @@
 use std::collections::{HashSet, VecDeque};
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
+use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
     ResourcePackChunkDataPacket, ResourcePackChunkRequestPacket, ResourcePackClientResponsePacket,
@@ -16,6 +17,7 @@ use geyserite_api::AuthType;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
+use crate::erosion::off_workers;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::geyser::Geyser;
 use crate::pack::{ResourcePackHolder, CHUNK_SIZE};
@@ -27,6 +29,13 @@ use crate::text::GeyserLocale;
 /// The game shows its own text for this
 const PACK_ERROR: &str = "disconnectionScreen.resourcePack";
 
+/// Far more than a version ever has. It is held until its chunk is sent.
+const MAX_VERSION_LENGTH: usize = 256;
+/// How many bytes may be unsent for another chunk to follow. So a second one waits while the first is sent, but no third.
+const MAX_UNSENT: usize = CHUNK_SIZE * 3 / 2;
+/// How often to look whether the client took what it got
+const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
+
 /// The packs a client downloads
 pub(super) struct PackTransfer {
     session: Arc<GeyserSession>,
@@ -35,7 +44,9 @@ pub(super) struct PackTransfer {
     waiting: VecDeque<String>,
     /// Each pack and each chunk is sent only once, or a client could ask for them forever
     requested: HashSet<String>,
-    sent_chunks: HashSet<(Uuid, i32)>,
+    requested_chunks: HashSet<(Uuid, i32)>,
+    /// The chunks that still have to be sent
+    chunks: VecDeque<ResourcePackChunkRequestPacket>,
     sent_stack: bool,
     /// The client told that it is done
     finished: bool,
@@ -65,7 +76,8 @@ impl PackTransfer {
             event,
             waiting: VecDeque::new(),
             requested: HashSet::new(),
-            sent_chunks: HashSet::new(),
+            requested_chunks: HashSet::new(),
+            chunks: VecDeque::new(),
             sent_stack: false,
             finished: false,
         }
@@ -81,7 +93,7 @@ impl PackTransfer {
             scripting_enabled: false,
             forcing_server_packs_enabled: false,
             behavior_pack_infos: Vec::new(),
-            resource_pack_infos: self.event.info_packet_entries(),
+            resource_pack_infos: off_workers(|| self.event.info_packet_entries()),
             world_template_id: Uuid::nil(),
             world_template_version: String::new(),
             vibrant_visuals_force_disabled: !self.session.allow_vibrant_visuals(),
@@ -169,34 +181,35 @@ impl PackTransfer {
             session.disconnect(PACK_ERROR);
             return;
         };
-        let size = holder.codec().size();
+        // Somebody else may just be calculating the hash
+        let (size, hash) = off_workers(|| (holder.codec().size(), holder.codec().sha256()));
         session.send_packet(&ResourcePackDataInfoPacket {
             pack_id: holder.uuid().to_string(),
             pack_version: Some(version.to_owned()),
             max_chunk_size: CHUNK_SIZE as u32,
             chunk_count: size.div_ceil(CHUNK_SIZE as u64) as u32,
             compressed_pack_size: size as i64,
-            hash: holder.codec().sha256(),
+            hash,
             premium: false,
             pack_type: ResourcePackType::Resources,
         });
     }
 
-    /// Ported from: `UpstreamPacketHandler.sendChunk`
     pub(super) fn handle_chunk_request(&mut self, request: ResourcePackChunkRequestPacket) {
         if self.session.is_closed() {
             return;
         }
-        match self.send_chunk(request) {
-            Ok(true) => self.send_next_pack(),
-            Ok(false) => {}
-            Err(reason) => self.session.disconnect(reason),
+        if let Err(reason) = self.request_chunk(request) {
+            self.session.disconnect(reason);
         }
     }
 
-    /// Returns whether it was the last chunk of the pack
-    fn send_chunk(&mut self, request: ResourcePackChunkRequestPacket) -> Result<bool, &'static str> {
+    /// Ported from: `UpstreamPacketHandler.sendChunk`
+    fn request_chunk(&mut self, request: ResourcePackChunkRequestPacket) -> Result<(), &'static str> {
         let session = &self.session;
+        if request.pack_version.as_ref().is_some_and(|version| version.len() > MAX_VERSION_LENGTH) {
+            return Err(PACK_ERROR);
+        }
         let Some(holder) = self.event.packs().get(&request.pack_id) else {
             debug!("{} requested a pack that wasn't offered", runtime_detail(&session.bedrock_username()));
             return Err(PACK_ERROR);
@@ -211,16 +224,47 @@ impl PackTransfer {
             return Err("Duplicate resource pack packet received!");
         }
 
-        let Ok(index) = u64::try_from(request.chunk_index) else { return Ok(false) };
-        let offset = index * CHUNK_SIZE as u64;
-        if offset >= holder.codec().size() || !self.sent_chunks.insert((request.pack_id, request.chunk_index)) {
-            return Ok(false);
+        let count = off_workers(|| holder.codec().size()).div_ceil(CHUNK_SIZE as u64);
+        let exists = u64::try_from(request.chunk_index).is_ok_and(|index| index < count);
+        if exists && self.requested_chunks.insert((request.pack_id, request.chunk_index)) {
+            self.chunks.push_back(request);
         }
-        let (chunk, last) = read_chunk(holder, offset).map_err(|error| {
+        Ok(())
+    }
+
+    /// Waits until the next chunk can be sent. Java sends them right away and stops reading what the client asks for
+    /// while it is busy with that. Here a client could have all packs in memory at once, so the next chunk is only
+    /// read when most of the last ones are on their way.
+    pub(super) async fn next_chunk_is_due(&self) {
+        if self.chunks.is_empty() {
+            return std::future::pending().await;
+        }
+        while self.session.upstream().read().unsent_bytes() > MAX_UNSENT {
+            tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
+        }
+    }
+
+    pub(super) fn send_next_chunk(&mut self) {
+        let Some(request) = self.chunks.pop_front() else { return };
+        if self.session.is_closed() {
+            return;
+        }
+        match self.send_chunk(request) {
+            Ok(true) => self.send_next_pack(),
+            Ok(false) => {}
+            Err(reason) => self.session.disconnect(reason),
+        }
+    }
+
+    /// Returns whether it was the last chunk of the pack
+    fn send_chunk(&self, request: ResourcePackChunkRequestPacket) -> Result<bool, &'static str> {
+        let holder = self.event.packs().get(&request.pack_id).ok_or(PACK_ERROR)?;
+        let offset = request.chunk_index as u64 * CHUNK_SIZE as u64;
+        let (chunk, last) = off_workers(|| read_chunk(holder, offset)).map_err(|error| {
             warn!("Failed to read a resource pack: {error}");
             PACK_ERROR
         })?;
-        session.send_packet_immediately(&ResourcePackChunkDataPacket {
+        self.session.send_packet_immediately(&ResourcePackChunkDataPacket {
             pack_id: request.pack_id,
             pack_version: request.pack_version,
             chunk_index: request.chunk_index,
@@ -284,30 +328,35 @@ mod tests {
     const FIRST: Uuid = Uuid::from_u128(1);
     const SECOND: Uuid = Uuid::from_u128(2);
 
-    /// A bit more than one chunk
-    struct TestCodec;
+    /// A bit more than this many chunks
+    struct TestCodec(usize);
 
     impl TestCodec {
-        fn bytes() -> Vec<u8> {
-            (0..CHUNK_SIZE + 5).map(|index| index as u8).collect()
+        fn bytes(&self) -> Vec<u8> {
+            (0..self.0 * CHUNK_SIZE + 5).map(|index| (index ^ (index >> 8)) as u8).collect()
         }
     }
 
     impl PackCodec for TestCodec {
         fn sha256(&self) -> Vec<u8> { vec![0; 32] }
-        fn size(&self) -> u64 { CHUNK_SIZE as u64 + 5 }
+        fn size(&self) -> u64 { (self.0 * CHUNK_SIZE) as u64 + 5 }
         fn serialize(&self) -> std::io::Result<Box<dyn ReadSeek>> {
-            Ok(Box::new(Cursor::new(Self::bytes())))
+            Ok(Box::new(Cursor::new(self.bytes())))
         }
     }
 
     async fn transfer() -> (Arc<GeyserSession>, PackTransfer) {
+        transfer_with_chunks(1).await
+    }
+
+    async fn transfer_with_chunks(chunks: usize) -> (Arc<GeyserSession>, PackTransfer) {
         let holder = |uuid: Uuid| {
             let manifest = format!(
                 r#"{{"format_version":2,"header":{{"name":"test","description":"test","uuid":"{uuid}","version":[1,0,0],"min_engine_version":[1,0,0]}},"modules":[]}}"#
             );
             let manifest = serde_json::from_str(&manifest).unwrap();
-            (uuid, ResourcePackHolder::of(GeyserResourcePack::new(Arc::new(TestCodec), manifest, String::new())))
+            let codec = Arc::new(TestCodec(chunks));
+            (uuid, ResourcePackHolder::of(GeyserResourcePack::new(codec, manifest, String::new())))
         };
         let packs = HashMap::from([holder(FIRST), holder(SECOND)]);
         let session = GeyserSession::shared_for_test().await;
@@ -321,6 +370,13 @@ mod tests {
 
     fn request_chunk(transfer: &mut PackTransfer, pack_id: Uuid, chunk_index: i32) {
         transfer.handle_chunk_request(ResourcePackChunkRequestPacket { pack_id, pack_version: None, chunk_index });
+    }
+
+    /// Sends chunks until the client has to take some first
+    async fn send_chunks(transfer: &mut PackTransfer) {
+        while tokio::time::timeout(Duration::from_millis(100), transfer.next_chunk_is_due()).await.is_ok() {
+            transfer.send_next_chunk();
+        }
     }
 
     fn offered(session: &GeyserSession) -> Vec<String> {
@@ -337,9 +393,10 @@ mod tests {
         let (session, mut transfer) = transfer().await;
         respond(&mut transfer, ResourcePackResponse::SendPacks, &[FIRST, SECOND]);
         assert_eq!(offered(&session), [FIRST.to_string()]);
-        let bytes = TestCodec::bytes();
+        let bytes = TestCodec(1).bytes();
         request_chunk(&mut transfer, FIRST, 0);
         request_chunk(&mut transfer, FIRST, 1);
+        send_chunks(&mut transfer).await;
         let size = CHUNK_SIZE as i64;
         assert_eq!(chunks(&session), [(0, 0, bytes[..CHUNK_SIZE].to_vec()), (1, size, bytes[CHUNK_SIZE..].to_vec())]);
         assert_eq!(offered(&session), [SECOND.to_string()]);
@@ -357,6 +414,7 @@ mod tests {
         for index in [0, 0, -1, 2, i32::MAX] {
             request_chunk(&mut transfer, FIRST, index);
         }
+        send_chunks(&mut transfer).await;
         assert_eq!(chunks(&session).len(), 1);
 
         // Not more packs than there are
@@ -367,6 +425,28 @@ mod tests {
         respond(&mut transfer, ResourcePackResponse::HaveAllPacks, &[]);
         assert_eq!(session.take_sent::<ResourcePackStackPacket>().len(), 1);
         assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_client_that_takes_nothing_gets_no_more_chunks() {
+        let (session, mut transfer) = transfer_with_chunks(50).await;
+        for index in 0..=50 {
+            request_chunk(&mut transfer, FIRST, index);
+        }
+        // Nobody answers this connection
+        send_chunks(&mut transfer).await;
+        let unsent = session.upstream().read().unsent_bytes();
+        assert!((CHUNK_SIZE..CHUNK_SIZE * 2 + 1024).contains(&unsent), "{unsent}");
+        assert_eq!(transfer.chunks.len() + chunks(&session).len(), 51);
+        assert!(!session.is_closed());
+    }
+
+    #[tokio::test]
+    async fn a_version_can_not_be_endless() {
+        let (session, mut transfer) = transfer().await;
+        let pack_version = Some("1".repeat(MAX_VERSION_LENGTH + 1));
+        transfer.handle_chunk_request(ResourcePackChunkRequestPacket { pack_id: FIRST, pack_version, chunk_index: 0 });
+        assert!(session.is_closed());
     }
 
     #[tokio::test]

@@ -35,7 +35,6 @@ use parking_lot::Mutex;
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
@@ -549,7 +548,7 @@ impl BlockBreakHandler {
         }
     }
 
-    /// Ported from: `BlockBreakHandler.handleStartBreak`.
+    /// Ported from: `BlockBreakHandler.handleStartBreak`. Java gets the tick as well and ignores it.
     fn handle_start_break(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, _tick: u64) {
         let item = session.player_inventory().read().item_in_hand().clone();
 
@@ -580,8 +579,7 @@ impl BlockBreakHandler {
             // break time ourselves.
             let custom_item_matches = ItemTranslator::has_custom_tool(session, &item);
             let is_non_vanilla_block = BlockState::from_java_id(state).is_non_vanilla();
-            let block_state_override =
-                CustomBlockRegistryPopulator::has_vanilla_state_override(state);
+            let block_state_override = session.shows_custom_block(state);
             let non_vanilla_custom_item = session.item_mappings().is_non_vanilla(item.java_id());
             let skull_block_override =
                 session.skull_cache().read().defined_block(position).is_some();
@@ -848,7 +846,7 @@ impl BlockBreakHandler {
             if let Some(java_identifier) = session
                 .item_mappings()
                 .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+                .map(|mapping| mapping.java_identifier.to_string())
             {
                 let component_cache = session.component_cache().read();
                 if let Some(DataComponentValue::Tool(tool)) =
@@ -958,7 +956,7 @@ impl BlockBreakHandler {
         let Some(java_identifier) = session
             .item_mappings()
             .get_mapping(stack.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
         else {
             return false;
         };
@@ -1174,5 +1172,20 @@ mod tests {
     fn test_bu_pos_conversion() {
         let converted = bu_pos((1, -2, 3));
         assert_eq!(converted, block_utils::BlockPos::new(1, -2, 3));
+    }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    fn blocks_can_be_broken_after_a_panic() {
+        let handler = BlockBreakHandler::new();
+        std::thread::scope(|scope| {
+            let panicked = scope.spawn(|| {
+                let _held = handler.current.lock();
+                panic!("on purpose");
+            });
+            panicked.join().unwrap_err();
+        });
+        handler.add_progress(0.5);
+        assert_eq!(handler.current_progress(), 0.5);
     }
 }

@@ -19,6 +19,7 @@ pub mod pending_auth;
 mod movement;
 mod session;
 pub mod session_disconnect_listener;
+mod slow_client;
 mod toast;
 mod world;
 

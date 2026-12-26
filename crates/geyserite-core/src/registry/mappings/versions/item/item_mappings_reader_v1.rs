@@ -38,7 +38,8 @@ fn read_entry(key: &str, entry: &Value) -> ReadResult<(Identifier, Arc<dyn Custo
     let entry = entry.as_object().ok_or("Invalid item mappings entry")?;
     let name = entry.get("name").filter(|name| is_primitive(name)).map(string).transpose()?;
     let name = name.filter(|name| !name.is_empty()).ok_or("An item entry has no name")?;
-    // Java stops the whole start on invalid values, which doesn't help anybody to find them
+    // Java doesn't catch it if a value has the wrong type, so one typo stops the whole start. Only
+    // this item is missing here, as with every other mistake, and the log names it and its file.
     read_item(&vanilla_item, name.clone(), entry)
         .map(|definition| (vanilla_item, definition))
         .map_err(|error| format!("Invalid item {name}: {error}"))

@@ -2,8 +2,6 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/type/LivingEntity.java
 
-use std::collections::HashMap;
-
 use bedrock_protocol_rs::packet::{
     AttributeData, MobArmorEquipmentPacket, MobEquipmentPacket, MoveEntityDeltaFlag,
     MoveEntityDeltaPacket, UpdateAttributesPacket,
@@ -31,11 +29,17 @@ const OFFHAND: i8 = 119;
 
 pub struct LivingEntity {
     parent: Root,
-    equipment: Field<HashMap<EquipmentSlot, GeyserItemStack>>,
-    health: Field<f32>,
-    max_health: Field<f32>,
-    is_frozen: Field<bool>,
-    lerp: Field<Lerp>,
+    /// Without the empty slots. Most entities have nothing.
+    equipment: Field<Box<[(EquipmentSlot, GeyserItemStack)]>>,
+    state: Field<State>,
+}
+
+#[derive(Clone)]
+struct State {
+    lerp: Lerp,
+    health: f32,
+    max_health: f32,
+    is_frozen: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -52,11 +56,13 @@ impl Default for LivingEntity {
         Self {
             parent: Root,
             equipment: Field::default(),
-            // What Java has before the server sends anything
-            health: Field::new(1.0),
-            max_health: Field::new(20.0),
-            is_frozen: Field::default(),
-            lerp: Field::default(),
+            state: Field::new(State {
+                lerp: Lerp::default(),
+                // What Java has before the server sends anything
+                health: 1.0,
+                max_health: 20.0,
+                is_frozen: false,
+            }),
         }
     }
 }
@@ -70,15 +76,31 @@ impl EntityClass for LivingEntity {
     }
 
     fn is_alive(&self, cx: Cx) -> bool {
-        cx.base().is_valid() && self.health.get() > 0.0
+        cx.base().is_valid() && self.state.with(|state| state.health) > 0.0
     }
 
     fn equipment(&self, _cx: Cx, slot: EquipmentSlot) -> GeyserItemStack {
-        self.equipment.with(|equipment| equipment.get(&slot).cloned()).unwrap_or(GeyserItemStack::EMPTY)
+        self.equipment.with(|equipment| {
+            let item = equipment.iter().find(|(other, _)| *other == slot);
+            item.map_or(GeyserItemStack::EMPTY, |(_, item)| item.clone())
+        })
     }
 
     fn set_equipment(&self, cx: Cx, slot: EquipmentSlot, item: GeyserItemStack) {
-        self.equipment.with(|equipment| equipment.insert(slot, item.clone()));
+        self.equipment.with(|equipment| {
+            let known = equipment.iter_mut().find(|(other, _)| *other == slot);
+            if let Some((_, known)) = known.filter(|_| !item.is_empty()) {
+                known.clone_from(&item);
+                return;
+            }
+            let mut items = std::mem::take(equipment).into_vec();
+            items.retain(|(other, _)| *other != slot);
+            if !item.is_empty() {
+                items.reserve_exact(1);
+                items.push((slot, item.clone()));
+            }
+            *equipment = items.into_boxed_slice();
+        });
         if slot == EquipmentSlot::Saddle {
             let saddled = cx.equippable(&item).is_some_and(|equippable| slot == equippable.slot.into());
             cx.class().update_saddled(cx, saddled);
@@ -100,20 +122,20 @@ impl EntityClass for LivingEntity {
 
     fn set_health(&self, cx: Cx, health: f32) {
         let health = health.max(0.0);
-        self.health.set(health);
-        // The server can send the new health before the new maximum
-        if health > self.max_health.get() {
-            self.max_health.set(health);
-        }
+        self.state.with(|state| {
+            state.health = health;
+            // The server can send the new health before the new maximum
+            state.max_health = state.max_health.max(health);
+        });
         cx.send_attributes(&[self.health_attribute()]);
     }
 
     fn health(&self, _cx: Cx) -> f32 {
-        self.health.get()
+        self.state.with(|state| state.health)
     }
 
     fn max_health(&self, _cx: Cx) -> f32 {
-        self.max_health.get()
+        self.state.with(|state| state.max_health)
     }
 
     fn set_living_entity_flags(&self, cx: Cx, flags: i8) {
@@ -141,7 +163,7 @@ impl EntityClass for LivingEntity {
     }
 
     fn is_shaking(&self, _cx: Cx) -> bool {
-        self.is_frozen.get()
+        self.state.with(|state| state.is_frozen)
     }
 
     fn set_dimensions_from_pose(&self, cx: Cx, pose: Pose) {
@@ -154,7 +176,7 @@ impl EntityClass for LivingEntity {
 
     fn set_freezing(&self, cx: Cx, ticks: i32) -> f32 {
         let frozen = self.parent.set_freezing(cx, ticks);
-        self.is_frozen.set(frozen >= 1.0);
+        self.state.with(|state| state.is_frozen = frozen >= 1.0);
         cx.update_shaking();
         frozen
     }
@@ -190,9 +212,9 @@ impl EntityClass for LivingEntity {
             return;
         }
         let previous = cx.rotation();
-        let lerp = self.lerp.get();
+        let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta));
+        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
@@ -227,11 +249,11 @@ impl EntityClass for LivingEntity {
     }
 
     fn tick(&self, cx: Cx) {
-        let lerp = self.lerp.get();
+        let lerp = self.state.with(|state| state.lerp);
         if lerp.steps <= 0 {
             return;
         }
-        self.lerp.set(Lerp { target: lerp.target, steps: lerp.steps - 1, ..Default::default() });
+        self.state.with(|state| state.lerp = Lerp { target: lerp.target, steps: lerp.steps - 1, ..Default::default() });
 
         let base = cx.base();
         let previous = base.position();
@@ -305,7 +327,7 @@ impl EntityClass for LivingEntity {
         match java_type {
             JavaAttributeType::MaxHealth => {
                 // Bedrock kills entities without any
-                self.max_health.set((value as f32).max(1.0));
+                self.state.with(|state| state.max_health = (value as f32).max(1.0));
                 bedrock.push(self.health_attribute());
             }
             JavaAttributeType::Scale => {
@@ -354,7 +376,7 @@ impl LivingEntity {
     }
 
     pub fn set_max_health(&self, max_health: f32) {
-        self.max_health.set(max_health);
+        self.state.with(|state| state.max_health = max_health);
     }
 
     pub fn has_body_armor(&self, cx: Cx) -> bool {
@@ -372,7 +394,7 @@ impl LivingEntity {
 
     /// Tells the client about a rotation that the server didn't send.
     pub fn show_rotation(&self, cx: Cx, dirty_pitch: bool, dirty_yaw: bool) {
-        let is_moving = self.lerp.with(|lerp| {
+        let is_moving = self.state.with(|State { lerp, .. }| {
             // The next step of the movement sends it otherwise
             (lerp.dirty_pitch, lerp.dirty_yaw) = (dirty_pitch, dirty_yaw);
             lerp.steps != 0
@@ -396,7 +418,7 @@ impl LivingEntity {
         cx.class().set_pitch(cx, rotation.pitch);
         cx.class().set_head_yaw(cx, rotation.head_yaw);
         cx.base().set_on_ground(on_ground);
-        self.lerp.set(lerp);
+        self.state.with(|state| state.lerp = lerp);
     }
 
     pub fn send_health(&self, cx: Cx) {
@@ -405,23 +427,27 @@ impl LivingEntity {
 
     /// Forgets what the entity wears, for players who go away and come back.
     pub fn reset(&self) {
-        self.equipment.with(|equipment| equipment.clear());
-        self.lerp.set(Lerp::default());
+        self.equipment.set(Box::default());
+        self.state.with(|state| state.lerp = Lerp::default());
     }
 
     pub fn switch_hands(&self) {
         use EquipmentSlot::{MainHand, OffHand};
         self.equipment.with(|equipment| {
-            let [main_hand, off_hand] = [MainHand, OffHand].map(|slot| equipment.remove(&slot));
-            equipment.extend(main_hand.map(|item| (OffHand, item)));
-            equipment.extend(off_hand.map(|item| (MainHand, item)));
+            for (slot, _) in equipment {
+                *slot = match slot {
+                    MainHand => OffHand,
+                    OffHand => MainHand,
+                    _ => *slot,
+                };
+            }
         });
     }
 
     pub fn health_attribute(&self) -> BedrockAttribute {
-        let max_health = self.max_health.get();
+        let (health, max_health) = self.state.with(|state| (state.health, state.max_health));
         // Rounded up, as Bedrock takes less than half a heart for dead
-        let health = self.health.get().ceil();
+        let health = health.ceil();
         BedrockAttribute::new("minecraft:health", 0.0, max_health, health, max_health)
     }
 }

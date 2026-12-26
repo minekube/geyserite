@@ -14,7 +14,6 @@ use bedrock_protocol_rs::packet::{
 
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::level::block::{BlockClass, BlockState};
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::util::block_entity_utils::update_block_entity;
 
@@ -81,7 +80,7 @@ pub fn clicked_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
 fn usable_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
     let position = session.last_interaction_block_position();
     let state = block_at(session, position);
-    (!CustomBlockRegistryPopulator::has_vanilla_state_override(state)).then_some((position, state))
+    (!session.shows_custom_block(state)).then_some((position, state))
 }
 
 fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) -> bool {
@@ -99,12 +98,9 @@ pub fn player_block_position(session: &GeyserSession) -> BlockPos {
 ///
 /// Ported from: `InventoryUtils.findAvailableWorldSpace`
 pub fn find_available_world_space(session: &GeyserSession) -> Option<BlockPos> {
-    let (min_y, max_y) = {
-        let chunks = session.chunk_cache().read();
-        (chunks.min_y(), chunks.min_y() + chunks.height_y())
-    };
+    let dimension = session.bedrock_dimension_type();
     let player = player_block_position(session);
-    choose_world_space(player, min_y, max_y, |position| {
+    choose_world_space(player, dimension.min_y, dimension.max_y(), |position| {
         // Block entities require more data to be restored, so avoid these positions
         !has_block_entity(block_at(session, position))
     })
@@ -295,6 +291,8 @@ pub(crate) fn log_fake_block_inventory(position: BlockPos, title_len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entity::Vec3f;
+    use crate::level::bedrock_dimension::{DEFAULT_NETHER_ID, OVERWORLD_ID};
 
     #[test]
     fn a_block_is_out_of_reach_after_two_steps() {
@@ -318,6 +316,26 @@ mod tests {
         assert_eq!(choose_world_space((0, 400, 0), -64, 320, everywhere), None);
         assert_eq!(choose_world_space((0, -70, 0), -64, 320, everywhere), None);
         assert_eq!(choose_world_space((0, 65, 0), -64, 320, |_| false), None);
+    }
+
+    /// The client only has the blocks of its own dimension, which can be higher or lower than the
+    /// one of Java
+    #[tokio::test]
+    async fn fake_blocks_are_in_the_dimension_of_the_client() {
+        let session = GeyserSession::for_test().await;
+        let space = |min_y, height, y| {
+            session.chunk_cache().write().set_min_y(min_y);
+            session.chunk_cache().write().set_height_y(height);
+            session.player_entity().set_position(&session, Vec3f::new(8.5, y, 8.5));
+            find_available_world_space(&session)
+        };
+
+        session.set_bedrock_dimension(DEFAULT_NETHER_ID);
+        assert_eq!(space(0, 256, 128.0), Some((8, 126, 8)), "on the roof of the Nether");
+        assert_eq!(space(0, 256, 140.0), None);
+
+        session.set_bedrock_dimension(OVERWORLD_ID);
+        assert_eq!(space(0, 128, 200.0), Some((8, 202, 8)), "above a low dimension of Java");
     }
 
     #[test]

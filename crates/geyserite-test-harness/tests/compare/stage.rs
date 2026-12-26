@@ -20,6 +20,8 @@ const TICKS: Duration = Duration::from_millis(250);
 const CHUNKS: Duration = Duration::from_millis(700);
 /// How long a proxy takes for what it does on its own later
 const LATE: Duration = Duration::from_millis(150);
+/// What dies takes a second to go
+pub const DYING: Duration = Duration::from_millis(1500);
 
 /// Everything one of the proxies has to play a scenario
 pub struct Stage<'a> {
@@ -65,6 +67,7 @@ impl<'a> Stage<'a> {
             transport: Transport::RakNet,
             version: self.version,
             keeps: Keeps::Everything,
+            keeps_blocks: true,
             downloads_packs: false,
         };
         Client::join(Player::new(name), &options).await
@@ -145,8 +148,13 @@ impl<'a> Stage<'a> {
 
     /// Lets somebody leave as they came, so that they join in the same way the next time.
     pub async fn leave(&self, client: Client) -> Result<()> {
+        self.reset(client.name()).await?;
+        self.log_out(client).await
+    }
+
+    /// Lets somebody leave where they are and with what they have.
+    pub async fn log_out(&self, client: Client) -> Result<()> {
         let name = client.name().to_owned();
-        self.reset(&name).await?;
         client.leave().await;
         self.recording().forget(&name);
         for _ in 0..100 {

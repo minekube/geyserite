@@ -2,6 +2,7 @@
 
 use bytes::Bytes;
 use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::ProtocolState;
 use tokio::net::TcpListener;
 
 use super::*;
@@ -22,7 +23,7 @@ async fn packets_pass_without_an_allocation_or_a_lock() {
     let all_hooks = || {
         assert!(is_same(&session.before_bedrock_send(data.clone()).unwrap().unwrap()));
         assert!(is_same(&session.bedrock_packet_received(1, data.clone()).unwrap().1));
-        assert!(is_same(&session.before_java_send(RawPacket::new(1, data.clone())).unwrap().unwrap().data));
+        assert!(is_same(&session.before_java_send(ProtocolState::Game, RawPacket::new(1, data.clone())).unwrap().unwrap().data));
         assert!(is_same(&session.java_packet_received(&downstream, RawPacket::new(1, data.clone())).unwrap().data));
     };
     drop(data.clone()); // The first clone of these bytes allocates

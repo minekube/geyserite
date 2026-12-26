@@ -180,7 +180,7 @@ fn send_door(session: &GeyserSession, state: BlockState, position: Position) {
 mod tests {
     use super::*;
     use crate::level::block::java_block::state;
-    use crate::session::cache::skull_cache::tests::session_with_defined_head;
+    use crate::session::cache::skull_cache::tests::{defined_head, session_with_defined_head};
     use crate::skin::web::testing::textures_property;
     use crate::translator::level::block::entity::translate_skull;
 
@@ -194,16 +194,17 @@ mod tests {
         ] } });
         let nbt: nbtx::Value = serde_json::from_value(nbt).unwrap();
         let nbtx::Value::Compound(nbt) = nbt else { panic!() };
-        assert_eq!(translate_skull(&session, &nbt, position, head("0")), Some(5000));
+        let defined = |rotation| defined_head(&session, "d4d4cafe", rotation);
+        assert_eq!(translate_skull(&session, &nbt, position, head("0")), Some(defined(0)));
 
         let sent = |java_id| {
             update_block_client_side(&session, java_id, position);
             session.take_sent::<UpdateBlockPacket>()[0].definition_runtime_id
         };
-        assert_eq!(sent(head("7").java_id()), 5007);
-        assert_eq!(sent(AIR), 0);
+        assert_eq!(sent(head("7").java_id()), defined(7));
+        assert_eq!(sent(AIR), session.bedrock_block_id(AIR));
         // This is another head now
-        assert_eq!(sent(head("7").java_id()), 0);
+        assert_eq!(sent(head("7").java_id()), session.bedrock_block_id(head("7").java_id()));
     }
 
     #[tokio::test]

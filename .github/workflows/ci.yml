@@ -1,0 +1,99 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  # Whatever branch it goes into
+  pull_request:
+  workflow_dispatch:
+
+# A newer push makes the older run pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
+
+jobs:
+  # In two halves side by side, as each of them takes minutes to compile. A new crate is in the second one.
+  test:
+    name: Tests (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
+          # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
+          - name: core
+            packages: -p geyserite-core
+          - name: other crates
+            packages: --workspace --exclude geyserite-core
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+
+      - name: Install lld
+        run: sudo apt-get update && sudo apt-get install -y lld
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+
+      - name: Run the tests
+        run: cargo test ${{ matrix.packages }} --locked --no-fail-fast
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+
+      - name: Install lld
+        run: sudo apt-get update && sudo apt-get install -y lld
+
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+        with:
+          components: clippy
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      # They have `test = false`, so `--all-targets` leaves them out
+      - name: Clippy for the tests that run by hand
+        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --locked -- -D warnings
+
+  port-analyzer:
+    name: Port Analyzer
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/port-analyzer
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check the types
+        run: bun run typecheck
+
+      - name: Run the tests
+        run: bun test

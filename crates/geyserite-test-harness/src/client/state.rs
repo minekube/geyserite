@@ -93,6 +93,7 @@ pub struct ClientState {
     /// Everything received. Empty if nobody wants to look at it.
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
     pub keeps: Keeps,
+    keeps_blocks: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
     pub ended: Option<String>,
@@ -101,8 +102,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps: Keeps) -> Self {
-        Self { version, keeps, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
+        Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {
@@ -284,6 +285,12 @@ impl ClientState {
             // Opens the screen of a merchant
             UpdateTradePacket => |p| self.open_container =
                 Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
+            // and that of an animal
+            UpdateEquipPacket => |p| if let Some(kind) = ContainerType::from_id(p.window_type as i8) {
+                self.open_container = Some(ContainerOpenPacket::for_entity(p.window_id as i8, kind, p.unique_entity_id));
+            } else {
+                self.problem(format!("UpdateEquip opens a window of the type {}", p.window_type));
+            };
             ContainerClosePacket => |_p| self.open_container = None;
             PlayerHotbarPacket => |p| self.hotbar_slot = p.selected_hotbar_slot as u8;
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {
@@ -382,10 +389,13 @@ impl ClientState {
             return;
         };
         match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
-            Ok(chunk) => {
+            Ok(mut chunk) => {
                 let at = (packet.chunk_x, packet.chunk_z);
                 // It has the block entities as they are now
                 self.block_entities.retain(|(x, _, z), _| (x >> 4, z >> 4) != at);
+                if !self.keeps_blocks {
+                    chunk.forget_blocks();
+                }
                 self.chunks.insert(at, chunk);
             }
             Err(error) => self.problem(format!("{place} is broken: {error:#}")),
@@ -395,6 +405,8 @@ impl ClientState {
     fn set_block(&mut self, (x, y, z): (i32, i32, i32), layer: usize, block: u32) {
         if layer > 1 {
             self.problem(format!("the block at {x} {y} {z} is in the layer {layer}"));
+        } else if !self.keeps_blocks {
+            // Nobody asks for it
         } else if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
             let name = |id| palette.name(id);
             if layer == 0 && chunk.block(x, y, z).is_none_or(|[old, _]| name(old) != name(block)) {

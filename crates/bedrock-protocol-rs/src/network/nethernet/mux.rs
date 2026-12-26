@@ -17,7 +17,7 @@ use rak_rs::proxy_protocol;
 use socket2::{Domain, Protocol, Socket, Type};
 use str0m::ice::StunMessage;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 use tokio::time::timeout;
 use tracing::{debug, trace};
 
@@ -68,7 +68,7 @@ pub(in crate::network) struct UdpMux {
 #[derive(Default)]
 struct Routes {
     /// By the ICE user name fragment this side chose.
-    peers: HashMap<Arc<str>, mpsc::Sender<Datagram>>,
+    peers: HashMap<Arc<str>, small_queue::Sender<Datagram>>,
     /// Where a connection's own traffic comes from. The latest to prove itself wins.
     authenticated: HashMap<SocketAddr, Arc<str>>,
     /// Where connections sent checks to, so that the responses find their way back.
@@ -110,6 +110,12 @@ impl UdpMux {
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Where this listens, for the operator.
+    pub fn bound_to(&self) -> SocketAddr {
+        let every = if self.ipv6 { Ipv6Addr::UNSPECIFIED.into() } else { Ipv4Addr::UNSPECIFIED.into() };
+        SocketAddr::new(self.bound.unwrap_or(every), self.port)
     }
 
     /// Whether only clients on this machine can reach the port.
@@ -294,9 +300,9 @@ impl UdpMux {
     }
 
     /// Registers a connection. Its datagrams arrive until the route is dropped.
-    pub fn register(self: &Arc<Self>, ufrag: &str) -> (Route, mpsc::Receiver<Datagram>) {
+    pub fn register(self: &Arc<Self>, ufrag: &str) -> (Route, small_queue::Receiver<Datagram>) {
         let ufrag: Arc<str> = ufrag.into();
-        let (sender, receiver) = mpsc::channel(DATAGRAM_QUEUE);
+        let (sender, receiver) = small_queue::bounded(DATAGRAM_QUEUE);
         self.routes().peers.insert(ufrag.clone(), sender);
         let route = Route {
             mux: self.clone(),
@@ -358,10 +364,9 @@ pub(in crate::network) struct Route {
 impl Route {
     /// Takes what else arrives from an address that passed the integrity check.
     pub fn authenticated(&mut self, source: SocketAddr, relay: Option<SocketAddr>) {
-        if let Some(known) = self.authenticated.get_mut(&source) {
-            *known = relay;
-        } else if self.authenticated.len() < MAX_ADDRESSES_PER_PEER {
+        if self.authenticated.len() < MAX_ADDRESSES_PER_PEER || self.authenticated.contains_key(&source) {
             self.authenticated.insert(source, relay);
+            // Also if it is known, as another connection can have proven it since then
             self.mux.routes().authenticated.insert(source, self.ufrag.clone());
         }
     }
@@ -471,6 +476,22 @@ mod tests {
         assert!(to_a.try_recv().is_err());
         let routes = mux.routes();
         assert_eq!((routes.peers.len(), routes.authenticated.len(), routes.checked.len()), (1, 0, 0));
+    }
+
+    #[tokio::test]
+    async fn an_address_belongs_to_who_proved_it_last() {
+        let mux = UdpMux::bind("127.0.0.1:0".parse().unwrap(), IpRangeSet::default()).unwrap();
+        let (mut a, mut to_a) = mux.register("aaaa");
+        let (mut b, mut to_b) = mux.register("bbbb");
+        let client: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        for _ in 0..2 {
+            a.authenticated(client, None);
+            mux.route(client, &[22]);
+            assert!(to_a.try_recv().is_ok() && to_b.try_recv().is_err());
+            b.authenticated(client, None);
+            mux.route(client, &[22]);
+            assert!(to_a.try_recv().is_err() && to_b.try_recv().is_ok());
+        }
     }
 
     #[tokio::test]

@@ -12,6 +12,7 @@ packet-capture = ["geyserite-debug"]
 # Debug/capture infrastructure (optional)
 geyserite-debug = { path = "../geyserite-debug", optional = true }
 geyserite-api.workspace = true
+geyserite-health.workspace = true
 
 # Async
 tokio.workspace = true
@@ -33,6 +34,7 @@ anyhow.workspace = true
 
 # Concurrency
 parking_lot.workspace = true
+small-queue = { path = "../small-queue" }
 dashmap.workspace = true
 
 # Collections
@@ -46,7 +48,6 @@ once_cell.workspace = true
 vek.workspace = true
 flate2.workspace = true
 rand.workspace = true
-bitflags = "2.4"
 base64 = "0.22"
 md-5.workspace = true
 sha2.workspace = true
@@ -75,17 +76,21 @@ geyserite-protocol-java.workspace = true
 # WebSocket for skin uploads
 tokio-tungstenite.workspace = true
 
-# Image processing for skins
-image = "0.25"
+# Image processing for skins, with the formats of Java's ImageIO
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff"] }
 # With certificates of its own as in Java, so that no OpenSSL is needed
 reqwest = { version = "0.12", default-features = false, features = ["charset", "http2", "json", "rustls-tls"] }
 chrono = "0.4.42"
 iana-time-zone = "0.1"
 url = "2"
+idna = "1.1"
 hickory-resolver = { version = "0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
 # What the system knows about the process
 libc = "0.2"
+
+# For the file with what nobody reads right now
+tempfile = "3.24"
 
 # HTTP utilities
 httpdate.workspace = true
@@ -102,11 +107,14 @@ pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
 rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"
 serial_test = "3.0"
-tempfile = "3.24"
 tikv-jemallocator = "0.8"
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true
 
 [[bench]]
 name = "session_load"
+harness = false
+
+[[bench]]
+name = "player_memory"
 harness = false

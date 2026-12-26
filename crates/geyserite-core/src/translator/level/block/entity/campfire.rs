@@ -22,7 +22,7 @@ impl BlockEntityTranslator for CampfireBlockEntityTranslator {
         for item in java.compounds("Items") {
             let mapping = session.item_mappings().get_by_identifier(item.string("id"));
             let (identifier, data) = mapping.map_or(("minecraft:air", 0), |mapping| {
-                (&mapping.bedrock_identifier, mapping.bedrock_data)
+                (mapping.bedrock_identifier, mapping.bedrock_data)
             });
             let slot = i32::from(item.byte("Slot")) + 1;
             let item = item_nbt(identifier, item.int("count"), data as i16);

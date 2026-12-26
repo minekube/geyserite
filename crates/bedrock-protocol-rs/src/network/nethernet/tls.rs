@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
 use pkcs8::EncryptedPrivateKeyInfoRef;
-use rustls::crypto::ring;
+use rustls::crypto::ring::{self, kx_group};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::ServerConfig;
@@ -52,7 +52,10 @@ impl Https {
         // Deprecated because it knows no post-quantum key exchange. The HTTP client depends on ring as
         // well, and with two providers in rustls every other user of it would have to choose one.
         #[allow(deprecated)]
-        let provider = ring::default_provider();
+        let mut provider = ring::default_provider();
+        // Without secp384r1: rustls prefers it whatever the order here is, but most clients begin with a
+        // key for X25519 only, and would need a second hello. TLS 1.3 requires secp256r1 of every client.
+        provider.kx_groups = vec![kx_group::X25519, kx_group::SECP256R1];
         ServerConfig::builder_with_provider(Arc::new(provider))
             .with_safe_default_protocol_versions()
             .and_then(|builder| builder.with_no_client_auth().with_single_cert(certificates, key))
@@ -108,6 +111,58 @@ pub(super) mod tests {
         (Https::new(vec![certificate.clone()], key).unwrap(), certificate)
     }
 
+    /// The same with an RSA key, which many certificate authorities still sign. Only for tests.
+    pub fn rsa_signed() -> (Https, CertificateDer<'static>) {
+        let certificate = CertificateDer::from_pem_slice(RSA_CERTIFICATE.as_bytes()).unwrap();
+        let key = private_key(RSA_KEY.as_bytes(), None).unwrap();
+        (Https::new(vec![certificate.clone()], key).unwrap(), certificate)
+    }
+
+    const RSA_CERTIFICATE: &str = include_str!("../../../tests/fixtures/https/rsa-cert.pem");
+    const RSA_KEY: &str = include_str!("../../../tests/fixtures/https/rsa-key.pem");
+    /// The same key as older tools write it: `BEGIN RSA PRIVATE KEY`
+    const OLD_RSA_KEY: &str = include_str!("../../../tests/fixtures/https/rsa-key-pkcs1.pem");
+
+    #[test]
+    fn reads_rsa_keys() {
+        let folder = tempfile::tempdir().unwrap();
+        let (chain, key) = (folder.path().join("chain.pem"), folder.path().join("key.pem"));
+        std::fs::write(&chain, RSA_CERTIFICATE).unwrap();
+        for pem in [RSA_KEY, OLD_RSA_KEY] {
+            std::fs::write(&key, pem).unwrap();
+            Https::from_pem(&chain, &key, None).unwrap();
+        }
+
+        let der = PrivatePkcs8KeyDer::from_pem_slice(RSA_KEY.as_bytes()).unwrap();
+        let der = der.secret_pkcs8_der();
+        let encrypted = pkcs8::PrivateKeyInfoRef::try_from(der).unwrap().encrypt("secret").unwrap();
+        std::fs::write(&key, encrypted.to_pem("ENCRYPTED PRIVATE KEY", LineEnding::LF).unwrap().as_bytes()).unwrap();
+        Https::from_pem(&chain, &key, Some("secret")).unwrap();
+
+        let certificate = CertificateDer::from_pem_slice(RSA_CERTIFICATE.as_bytes()).unwrap();
+        std::fs::write(&key, keystore(der, &certificate)).unwrap();
+        Https::from_keystore(&key, "secret").unwrap();
+    }
+
+    /// A PKCS12 file with the password `secret`
+    fn keystore(key: &[u8], certificate: &[u8]) -> Vec<u8> {
+        let mut store = KeyStore::new();
+        store.add_entry(
+            "server",
+            p12_keystore::KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(
+                vec![1],
+                PrivateKey::from_der(key).unwrap(),
+                [Certificate::from_der(certificate).unwrap()],
+            )),
+        );
+        store
+            .writer("secret")
+            .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
+            .mac_algorithm(MacAlgorithm::HmacSha256)
+            .write()
+            .unwrap()
+    }
+
     #[test]
     fn reads_pem_files_and_keystores() {
         let folder = tempfile::tempdir().unwrap();
@@ -127,25 +182,42 @@ pub(super) mod tests {
             assert!(refused.contains(reason), "{refused}");
         }
 
-        let certificate = Certificate::from_der(made.cert.der()).unwrap();
-        let mut store = KeyStore::new();
-        store.add_entry(
-            "server",
-            p12_keystore::KeyStoreEntry::PrivateKeyChain(PrivateKeyChain::new(
-                vec![1],
-                PrivateKey::from_der(&key).unwrap(),
-                [certificate],
-            )),
-        );
-        let written = store
-            .writer("secret")
-            .encryption_algorithm(EncryptionAlgorithm::PbeWithHmacSha256AndAes256)
-            .mac_algorithm(MacAlgorithm::HmacSha256)
-            .write()
-            .unwrap();
-        std::fs::write(path("store.p12"), written).unwrap();
+        std::fs::write(path("store.p12"), keystore(&key, made.cert.der())).unwrap();
         Https::from_keystore(&path("store.p12"), "secret").unwrap();
         assert!(Https::from_keystore(&path("store.p12"), "wrong").is_err());
+    }
+
+    /// Browsers, OpenSSL and most others offer several groups, but guess X25519.
+    #[test]
+    fn a_usual_client_needs_no_second_hello() {
+        use rustls::client::{ClientSessionMemoryCache, ClientSessionStore, Resumption};
+        use rustls::{ClientConfig, ClientConnection, HandshakeKind, NamedGroup, RootCertStore, ServerConnection};
+
+        let (https, certificate) = self_signed();
+        let mut roots = RootCertStore::empty();
+        roots.add(certificate).unwrap();
+        #[allow(deprecated)]
+        let provider = Arc::new(ring::default_provider());
+        let builder = ClientConfig::builder_with_provider(provider).with_safe_default_protocol_versions().unwrap();
+        let mut config = builder.with_root_certificates(roots).with_no_client_auth();
+        let known = ClientSessionMemoryCache::new(8);
+        known.set_kx_hint("localhost".try_into().unwrap(), NamedGroup::X25519);
+        config.resumption = Resumption::store(Arc::new(known));
+
+        let mut client = ClientConnection::new(Arc::new(config), "localhost".try_into().unwrap()).unwrap();
+        let mut server = ServerConnection::new(https.0).unwrap();
+        while client.is_handshaking() || server.is_handshaking() {
+            let mut sent = Vec::new();
+            client.write_tls(&mut sent).unwrap();
+            server.read_tls(&mut sent.as_slice()).unwrap();
+            server.process_new_packets().unwrap();
+            sent.clear();
+            server.write_tls(&mut sent).unwrap();
+            client.read_tls(&mut sent.as_slice()).unwrap();
+            client.process_new_packets().unwrap();
+        }
+        assert_eq!(server.handshake_kind(), Some(HandshakeKind::Full));
+        assert_eq!(server.negotiated_key_exchange_group().unwrap().name(), NamedGroup::X25519);
     }
 
     #[test]

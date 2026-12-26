@@ -3,10 +3,7 @@
 //! Ported from: org/geysermc/geyser/registry/type/
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/registry/type
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
-
-use geyserite_protocol_java::packets::clientbound::Direction;
+use std::collections::BTreeMap;
 
 /// The value of a property in Bedrock's block palette
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -21,46 +18,6 @@ pub enum BedrockBlockStateValue {
 pub struct BedrockBlockState {
     pub identifier: String,
     pub states: BTreeMap<String, BedrockBlockStateValue>,
-}
-
-/// Item mapping between Java and Bedrock
-///
-/// Ported from: org/geysermc/geyser/registry/type/ItemMapping.java
-#[derive(Debug, Clone)]
-pub struct ItemMapping {
-    /// Java item ID
-    pub java_id: i32,
-    /// Bedrock runtime ID
-    pub bedrock_runtime_id: i32,
-    /// Bedrock item ID (string)
-    pub bedrock_identifier: String,
-    /// The same, but not changed by a custom block that takes the place of the item's block
-    pub vanilla_bedrock_identifier: String,
-    /// Java item identifier
-    pub java_identifier: String,
-    /// Whether this is a block item
-    pub is_block: bool,
-    /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
-    ///
-    /// Sourced from `items.json`'s `is_entity_placer` flag and consumed while creating
-    /// palette-local custom-item v2 component NBT, matching Java's
-    /// `GeyserMappingItem.isEntityPlacer()` fallback.
-    pub is_entity_placer: bool,
-    /// The Bedrock block that belongs to this item, `None` if Bedrock wants none
-    ///
-    /// Ported from: `ItemMapping.getBedrockBlockDefinition()`
-    pub bedrock_block_runtime_id: Option<i32>,
-    /// Default block state ID for block items (Java block state)
-    pub default_block_state_id: i32,
-    /// Bedrock item data/damage value (pre-flattening aux value).
-    ///
-    /// Matches Java's `ItemMapping.getBedrockData()` - sourced from the `bedrock_data` field
-    /// in `items.json` (`JavaItemEntry::bedrock_data`). Used e.g. to distinguish which of
-    /// several legacy block-item variants a single Bedrock identifier represents. Almost
-    /// always `0` for modern (post-flattening) items.
-    pub bedrock_data: i32,
-    /// The key of the name, for items that Bedrock has no name for
-    pub translation_string: Option<String>,
 }
 
 /// A Bedrock event selected by `particles.json`.
@@ -86,103 +43,5 @@ impl ParticleEventType {
             }),
             Self::LevelEvent(level_event) => Some(level_event.id()),
         }
-    }
-}
-
-/// The properties of a Bedrock block state with their values, sorted by name
-pub type BedrockBlockStates = [(String, BedrockBlockStateValue)];
-
-/// A block state in the palette of a Bedrock version. All versions share what they have in common.
-///
-/// Ported from: org/geysermc/geyser/registry/type/GeyserBedrockBlock.java
-#[derive(Debug, Clone)]
-pub struct BedrockBlock {
-    pub runtime_id: i32,
-    pub identifier: Arc<str>,
-    pub states: Arc<BedrockBlockStates>,
-}
-
-impl BedrockBlock {
-    pub fn state(&self, name: &str) -> Option<&BedrockBlockStateValue> {
-        self.states.iter().find(|(it, _)| it == name).map(|(_, value)| value)
-    }
-
-    /// The properties as `name=value`, sorted by name and separated by a comma
-    pub fn properties(&self) -> String {
-        let properties = self.states.iter().map(|(name, value)| match value {
-            BedrockBlockStateValue::Byte(value) => format!("{name}={value}"),
-            BedrockBlockStateValue::Int(value) => format!("{name}={value}"),
-            BedrockBlockStateValue::String(value) => format!("{name}={value}"),
-        });
-        properties.collect::<Vec<_>>().join(",")
-    }
-}
-
-impl Default for BedrockBlock {
-    fn default() -> Self {
-        Self { runtime_id: 0, identifier: "minecraft:air".into(), states: Arc::new([]) }
-    }
-}
-
-/// How a Bedrock version shows the blocks of Java
-///
-/// Ported from: org/geysermc/geyser/registry/type/BlockMappings.java
-#[derive(Debug, Clone, Default)]
-pub struct BlockMappings {
-    /// The runtime ID of every Java block state
-    pub java_to_bedrock: Vec<i32>,
-    /// The runtime IDs that Bedrock itself has for the Java block states that custom blocks replace
-    pub replaced_vanilla_ids: HashMap<i32, i32>,
-    /// The whole Bedrock palette, the index is the runtime ID
-    pub bedrock_blocks: Vec<BedrockBlock>,
-    pub bedrock_air: BedrockBlock,
-    pub bedrock_water_id: i32,
-    /// What a block is while a piston moves it
-    pub bedrock_moving_block: BedrockBlock,
-    /// The runtime IDs of item frames without a map, by whether they glow and their direction
-    pub item_frames: HashMap<(bool, i32), u32>,
-    /// The blocks that the client gets from us at the start of the game, with their network NBT.
-    /// Those of Bedrock itself come first, then the custom ones.
-    pub custom_block_properties: Vec<(String, Vec<u8>)>,
-    /// The runtime IDs of the states of custom blocks, by identifier and properties
-    pub custom_states: HashMap<(String, String), i32>,
-}
-
-impl BlockMappings {
-    /// The runtime ID of a custom block. The properties are written as `name=value`, sorted by
-    /// name and separated by a comma.
-    ///
-    /// Ported from: `BlockMappings.customBlockStateDefinitions`
-    pub fn custom_state_id(&self, identifier: &str, properties: &str) -> Option<u32> {
-        let key = (identifier.to_string(), properties.to_string());
-        self.custom_states.get(&key).map(|id| *id as u32)
-    }
-
-    /// The runtime ID of a Java block state
-    pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
-        usize::try_from(java_id)
-            .ok()
-            .and_then(|java_id| self.java_to_bedrock.get(java_id).copied())
-            .unwrap_or(self.bedrock_air.runtime_id)
-    }
-
-    pub fn get_bedrock_block(&self, java_id: i32) -> &BedrockBlock {
-        self.bedrock_blocks
-            .get(self.get_bedrock_block_id(java_id) as usize)
-            .unwrap_or(&self.bedrock_air)
-    }
-
-    /// The runtime ID of a Java block state if no custom block replaced it
-    ///
-    /// Ported from: `BlockMappings.getVanillaBedrockBlock`
-    pub fn get_vanilla_bedrock_block_id(&self, java_id: i32) -> i32 {
-        self.replaced_vanilla_ids.get(&java_id).copied().unwrap_or_else(|| self.get_bedrock_block_id(java_id))
-    }
-
-    /// The empty item frame that looks into a direction, as Java numbers them
-    ///
-    /// Ported from: `BlockMappings.getItemFrame` and `ItemFrameEntity.buildBlockDefinition`
-    pub fn item_frame(&self, glow: bool, facing: Direction) -> Option<u32> {
-        self.item_frames.get(&(glow, facing as i32)).copied()
     }
 }

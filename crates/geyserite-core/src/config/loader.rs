@@ -3,13 +3,14 @@
 //! Ported from: org/geysermc/geyser/configuration/ConfigLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/configuration/ConfigLoader.java
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde_yaml::{Mapping, Value};
 use tracing::{error, info, warn};
 
 use super::document::Document;
-use super::{environment, migrations, GeyserConfig};
+use super::{environment, migrations, GeyserConfig, SECRETS};
 use crate::text::GeyserLocale;
 
 /// What Java writes for a new Standalone configuration.
@@ -34,8 +35,8 @@ const CHOICES: [&str; 4] = ["bedrock.transport", "bedrock.signaling.mode", "java
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    #[error("Could not read {}: {error}", file.display())]
+    Unreadable { file: PathBuf, error: std::io::Error },
     #[error(transparent)]
     Yaml(#[from] serde_yaml::Error),
     #[error("{0}")]
@@ -68,16 +69,11 @@ impl ConfigLoader {
     }
 
     pub fn load(&self) -> Result<GeyserConfig, ConfigError> {
-        self.load_and(true)
-    }
-
-    /// As [`Self::load`], but leaves the file as it is.
-    pub fn load_without_saving(&self) -> Result<GeyserConfig, ConfigError> {
-        self.load_and(false)
-    }
-
-    fn load_and(&self, saves: bool) -> Result<GeyserConfig, ConfigError> {
-        let text = if self.file.exists() { std::fs::read_to_string(&self.file)? } else { String::new() };
+        let text = match std::fs::read_to_string(&self.file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == ErrorKind::NotFound => String::new(),
+            Err(error) => return Err(ConfigError::Unreadable { file: self.file.clone(), error }),
+        };
         let mut document = Document::parse(&text)?;
         let originally_empty = document.root.is_null();
         let old_version = migrations::version(&document);
@@ -88,7 +84,7 @@ impl ConfigLoader {
         let mut config = read(&document.root, &defaults)?;
         // From the config rather than the old file, for the order of the options
         let mut current = Document::parse(DEFAULT_FILE)?.with_root(serde_yaml::to_value(&config)?);
-        if saves && old_version != migrations::version(&document) {
+        if old_version != migrations::version(&document) {
             // Second case: Version 4 is pre-configurate where there were commented out nodes. These
             // get treated as comments on lower nodes, which produces very undesirable results.
             if !originally_empty && old_version > 4 {
@@ -123,8 +119,9 @@ impl ConfigLoader {
                 continue;
             }
             config.set(&path, value.as_str());
-            // Logs get shared, so they don't have the address of the Java server
-            let shown = if option == "java.address" { "***" } else { value };
+            // Logs get shared, so they don't have the address of the Java server either
+            let is_hidden = option == "java.address" || SECRETS.contains(&option.as_str());
+            let shown = if is_hidden { "***" } else { value };
             info!(
                 "{}",
                 GeyserLocale::get_locale_string_log_args("geyser.bootstrap.args.set_config_option", &[option, shown])

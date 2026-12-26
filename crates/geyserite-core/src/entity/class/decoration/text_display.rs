@@ -3,7 +3,8 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/type/TextDisplayEntity.java
 
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::{DebugDrawerPacket, DebugShape, DebugShapeKind, DebugText};
 use bedrock_protocol_rs::types::{entity_data_id, Vector3f};
@@ -14,6 +15,7 @@ use super::super::{Cx, EntityClass, Field, Rotation};
 use super::display::{Billboard, DisplayBaseEntity, Transformation};
 use super::name_tag::NameTag;
 use crate::entity::Vec3f;
+use crate::translator::text_budget::TextBudget;
 use crate::translator::text::{color_to_rgb, convert_message, convert_no_color_message, parse_component, wrap_lines};
 use crate::util::extract_all_colors;
 use crate::util::nbt_map::Compound;
@@ -43,11 +45,36 @@ const DEFAULT_BACKGROUND: u32 = 0x4000_0000;
 const SEE_THROUGH: i8 = 0x02;
 const HAS_DEFAULT_BACKGROUND: i8 = 0x04;
 
+/// How long the text can be. Pictures are made of it: one with 128x128 pixels has about 300 KiB.
+const MAX_TEXT_SIZE: usize = 512 * 1024;
+/// How long the texts of all displays of a session can be together. Like the limit above, it's ours.
+const MAX_SESSION_SIZE: usize = 8 * 1024 * 1024;
+
+/// What the text of a display counts for the limit of its session
+struct TextSize {
+    size: usize,
+    session_size: Arc<AtomicUsize>,
+}
+
+impl TextSize {
+    fn new(size: usize, session_size: Arc<AtomicUsize>) -> Self {
+        session_size.fetch_add(size, Ordering::Relaxed);
+        Self { size, session_size }
+    }
+}
+
+impl Drop for TextSize {
+    fn drop(&mut self) {
+        self.session_size.fetch_sub(self.size, Ordering::Relaxed);
+    }
+}
+
 #[derive(Clone)]
 struct Text {
-    /// As it was before its lines were wrapped
-    unwrapped: String,
-    text: String,
+    /// What the server sent, until everything of the packet is known
+    component: Option<String>,
+    /// Its lines are only wrapped when it is sent
+    text: Box<str>,
     /// The color of the whole text, if it has only one
     color: Option<u32>,
     /// In pixels
@@ -61,8 +88,8 @@ struct Text {
 impl Default for Text {
     fn default() -> Self {
         Self {
-            unwrapped: String::new(),
-            text: String::new(),
+            component: None,
+            text: Box::default(),
             color: None,
             line_width: 200,
             background: DEFAULT_BACKGROUND,
@@ -77,6 +104,7 @@ impl Default for Text {
 pub struct TextDisplayEntity {
     parent: DisplayBaseEntity,
     text: Field<Text>,
+    text_size: Field<Option<TextSize>>,
     /// The custom name, which Java shows in addition to the text
     name_tag: NameTag,
     is_invisible: Field<bool>,
@@ -157,6 +185,7 @@ impl EntityClass for TextDisplayEntity {
     fn update_bedrock_metadata(&self, cx: Cx) {
         self.parent.update_bedrock_metadata(cx);
         self.name_tag.update(cx);
+        self.convert_text(cx);
         // The server mostly changes several things at once
         if self.parent.take_dirty() {
             self.send_text(cx);
@@ -169,50 +198,62 @@ impl TextDisplayEntity {
         self.parent.mark_dirty();
     }
 
-    fn change(&self, change: impl FnOnce(&mut Text)) {
-        self.text.with(change);
-        self.parent.mark_dirty();
+    /// Java also sends the text again if nothing is different, which looks the same.
+    fn change<T: PartialEq>(&self, field: impl FnOnce(&mut Text) -> &mut T, value: T) {
+        let has_changed = self.text.with(|text| {
+            let field = field(text);
+            let has_changed = *field != value;
+            *field = value;
+            has_changed
+        });
+        if has_changed {
+            self.parent.mark_dirty();
+        }
     }
 
-    pub fn set_text(&self, cx: Cx, component: String) {
+    pub fn set_text(&self, _cx: Cx, component: String) {
+        self.text.with(|it| it.component = Some(component));
+    }
+
+    fn convert_text(&self, cx: Cx) {
+        let Some(component) = self.text.with(|it| it.component.take()) else { return };
         let locale = cx.session.locale();
         let colors = extract_all_colors(&component);
         // Otherwise the parts without a color would get it too
         let has_one_color = colors.len() == 1 && is_fully_colored(&parse_component(&component), false);
-        let (text, color) = if colors.is_empty() || has_one_color {
-            let color = colors.into_iter().next().map(|color| color as u32);
-            (convert_no_color_message(&component, &locale), color)
-        } else {
-            (convert_message(&component, &locale), None)
-        };
-        self.change(|it| {
-            it.text = wrap_lines(&text, it.line_width);
-            it.unwrapped = text;
-            it.color = color;
+        // What was there before doesn't count anymore
+        self.text_size.with(Option::take);
+        let session_size = cx.session.text_display_size();
+        let room = MAX_SESSION_SIZE.saturating_sub(session_size.load(Ordering::Relaxed)).min(MAX_TEXT_SIZE);
+        let (text, color) = TextBudget::for_one(room).run(|| {
+            if colors.is_empty() || has_one_color {
+                let color = colors.into_iter().next().map(|color| color as u32);
+                (convert_no_color_message(&component, &locale), color)
+            } else {
+                (convert_message(&component, &locale), None)
+            }
         });
+        self.text_size.with(|it| *it = Some(TextSize::new(text.len(), session_size)));
+        self.change(|it| &mut it.text, text.into_boxed_str());
+        self.change(|it| &mut it.color, color);
     }
 
     pub fn set_line_width(&self, _cx: Cx, width: i32) {
-        self.change(|it| {
-            it.line_width = width;
-            it.text = wrap_lines(&it.unwrapped, width);
-        });
+        self.change(|it| &mut it.line_width, width);
     }
 
     pub fn set_background_color(&self, _cx: Cx, argb: i32) {
-        self.change(|it| it.background = argb as u32);
+        self.change(|it| &mut it.background, argb as u32);
     }
 
     pub fn set_text_opacity(&self, _cx: Cx, opacity: i8) {
-        self.change(|it| it.opacity = opacity);
+        self.change(|it| &mut it.opacity, opacity);
     }
 
     /// The first flag is the shadow, which Bedrock doesn't have.
     pub fn set_style_flags(&self, _cx: Cx, flags: i8) {
-        self.change(|it| {
-            it.is_see_through = flags & SEE_THROUGH != 0;
-            it.has_default_background = flags & HAS_DEFAULT_BACKGROUND != 0;
-        });
+        self.change(|it| &mut it.is_see_through, flags & SEE_THROUGH != 0);
+        self.change(|it| &mut it.has_default_background, flags & HAS_DEFAULT_BACKGROUND != 0);
     }
 
     fn turn(&self, cx: Cx, previous: Rotation, rotation: Rotation) {
@@ -226,11 +267,17 @@ impl TextDisplayEntity {
         if !self.is_spawned.get() || self.is_hidden.get() {
             return;
         }
+        self.convert_text(cx);
         self.parent.take_dirty();
         let geyser_id = cx.entity.geyser_id();
         let text = self.text.get();
+        let wrapped = wrap_lines(&text.text, text.line_width);
         let transformation = self.parent.transformation();
-        let mut placement = place(&transformation, cx.rotation(), text.text.split('\n').count());
+        let mut placement = place(&transformation, cx.rotation(), wrapped.split('\n').count());
+        // A server can send rotations that are none, such as only zeros
+        if !placement.is_finite() {
+            return;
+        }
         let mut attached_to = geyser_id;
         if let Some(vehicle) = cx.base().vehicle() {
             attached_to = vehicle;
@@ -244,7 +291,7 @@ impl TextDisplayEntity {
             let position = cx.entity.bedrock_position();
             format!("ID: {geyser_id}, Pos: {position:?}, Off: {:?}", placement.position)
         } else {
-            text.text
+            wrapped
         };
         cx.session.send_packet(&DebugDrawerPacket {
             shapes: vec![DebugShape {
@@ -319,6 +366,12 @@ struct Placement {
     /// In degrees
     rotation: Vec3<f32>,
     scale: f32,
+}
+
+impl Placement {
+    fn is_finite(&self) -> bool {
+        (self.position + self.rotation).sum().is_finite() && self.scale.is_finite()
+    }
 }
 
 /// Ported from: `TextDisplayEntity.applyTransformation`
@@ -433,6 +486,21 @@ mod tests {
             let upright = spawn(0.0, 0.0, setup).await;
             assert_eq!(upright.position, spawn(0.0, -90.0, setup).await.position);
         }
+    }
+
+    /// Nobody can turn by it, and a client must not get what isn't a number
+    #[tokio::test]
+    async fn a_rotation_of_zeros_is_not_sent() {
+        let session = GeyserSession::for_test().await;
+        let definition = ENTITY_DEFINITIONS.get(JavaEntityType::TextDisplay).unwrap();
+        let entity = NetworkEntity::new(&session, SpawnContext::new(definition, Vec3f::zero()));
+        let cx = Cx::new(&session, entity.as_ref());
+        cx.class().spawn(cx);
+        sent(&session);
+        let display = entity.class().find::<TextDisplayEntity>().unwrap();
+        display.parent.set_left_rotation(cx, vek::Quaternion::zero());
+        cx.update_bedrock_metadata();
+        assert!(session.take_sent::<DebugDrawerPacket>().is_empty());
     }
 
     #[tokio::test]
