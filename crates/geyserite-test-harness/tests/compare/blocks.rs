@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{ContainerSlotType, Vector3i};
+use bedrock_protocol_rs::types::Vector3i;
 use geyserite_test_harness::client::{own, Client};
 use tokio::time::sleep;
 

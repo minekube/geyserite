@@ -762,7 +762,7 @@ mod tests {
         };
 
         let geyser = with(&config);
-        assert_eq!(geyser.pending_microsoft_authentication().timeout(), std::time::Duration::from_secs(7));
+        assert_eq!(geyser.pending_microsoft_authentication().timeout(), Duration::from_secs(7));
         geyser.save_auth_chain("Alex", "login".to_owned());
         geyser.save_auth_chain("Steve", "not listed".to_owned());
         assert_eq!(geyser.auth_chain_for("Steve"), None);

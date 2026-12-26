@@ -117,6 +117,8 @@ impl Moment {
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
+/// What goes into every input
+type KeptChange = Box<dyn Fn(&mut PlayerAuthInputPacket) + Send>;
 
 struct Shared {
     connection: Connection,
@@ -125,8 +127,7 @@ struct Shared {
     changes: watch::Sender<u64>,
     /// What goes into the next inputs, one after the other
     inputs: Mutex<VecDeque<Change>>,
-    /// What goes into every input
-    kept_input: Mutex<Option<Box<dyn Fn(&mut PlayerAuthInputPacket) + Send>>>,
+    kept_input: Mutex<Option<KeptChange>>,
     destination: Mutex<Option<(f32, f32)>>,
     /// Answers to the proxy, and since when they are ready
     answers: Mutex<VecDeque<(Instant, NetworkStackLatencyPacket)>>,
