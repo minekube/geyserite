@@ -184,7 +184,7 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
 
     let pos = entity.position();
-    let eye_y = pos.y + eye_height(entity.as_ref());
+    let eye_y = pos.y + eye_height(Cx::new(session, entity.as_ref()));
 
     // First-person sits at the eye. Third-person offsets along the view vector (behind, or in
     // front looking back).
@@ -221,10 +221,10 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
 /// Extensions can change how high an entity is.
 ///
 /// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`.
-fn eye_height(entity: &dyn Entity) -> f32 {
-    let height = match entity.base().entity_data_override(entity_data_id::HEIGHT) {
+fn eye_height(cx: Cx) -> f32 {
+    let height = match cx.base().entity_data_override(entity_data_id::HEIGHT) {
         Ok(Some(EntityDataValue::Float(height))) => height,
-        _ => entity.base().bounding_box_height(),
+        _ => cx.class().bounding_box_height(cx),
     };
     height * EYE_HEIGHT_RATIO
 }

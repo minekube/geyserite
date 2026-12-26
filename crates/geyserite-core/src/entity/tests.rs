@@ -388,6 +388,26 @@ async fn an_egg_breaks_into_pieces_of_an_egg() {
     assert_eq!(pieces, [egg << 16; 6]);
 }
 
+/// Everything that needs the height of a zoglin asks the class, like Java's `getBoundingBoxHeight`
+#[tokio::test]
+async fn a_baby_zoglin_is_as_high_as_it_looks() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const VILLAGER_SWEAT: i8 = 42;
+    const IS_BABY: u8 = 16;
+    let session = session().await;
+    let zoglin = spawn(&session, 5, EntityType::Zoglin as i32);
+    let splash = || {
+        session.take_sent::<LevelEventPacket>();
+        JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: VILLAGER_SWEAT });
+        session.take_sent::<LevelEventPacket>()[0].position.y
+    };
+    let height = zoglin.definition().height;
+    assert_eq!(splash(), 64.0 + height);
+    set_data(&session, 5, IS_BABY, EntityMetadataValue::Boolean(true));
+    assert_eq!(splash(), 64.0 + height * 0.55);
+}
+
 /// A hook that let go doesn't pull again after the client used the rod.
 #[tokio::test]
 async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
