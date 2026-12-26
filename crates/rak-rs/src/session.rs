@@ -517,12 +517,11 @@ impl Session {
                 break;
             }
             // The peer would drop what is past these limits, so wait for acknowledgements
-            if frame.reliability.is_reliable() {
-                if self.reliable_window.len() >= RELIABLE_WINDOW_SIZE
-                    || frame.part.is_some_and(|part| must_wait(part.id, &self.splits_in_flight))
-                {
-                    break;
-                }
+            if frame.reliability.is_reliable()
+                && (self.reliable_window.len() >= RELIABLE_WINDOW_SIZE
+                    || frame.part.is_some_and(|part| must_wait(part.id, &self.splits_in_flight)))
+            {
+                break;
             }
             bandwidth -= size;
             let frame = entry.remove();
