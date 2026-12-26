@@ -56,7 +56,7 @@ pub fn bedrock_only_tag(
         BlockClass::FlowerPotBlock => {
             let mut tag = constant_tag("FlowerPot", position);
             tag.insert("isMovable".into(), Value::Byte(1));
-            if let Some(plant) = block.flower().filter(|flower| *flower != "air") {
+            if let Some(plant) = block.flower() {
                 // It has to be the last state, mangrove propagules break otherwise
                 let plant = JavaBlock::by_identifier(plant)?.states().last()?;
                 let plant = block_state_nbt(mappings.get_bedrock_block(plant.java_id()));
