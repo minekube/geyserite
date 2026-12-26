@@ -276,7 +276,7 @@ fn read_from_page_cache(file: &File, start: u64, bytes: &mut [u8]) -> Option<usi
     usize::try_from(count).ok().filter(|count| *count > 0)
 }
 
-/// Other systems can't tell
+/// Other systems can't tell. Java has no such question, all its texts are in memory.
 #[cfg(not(target_os = "linux"))]
 fn read_from_page_cache(_: &File, _: u64, _: &mut [u8]) -> Option<usize> {
     None

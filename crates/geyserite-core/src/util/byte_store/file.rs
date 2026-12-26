@@ -2,6 +2,8 @@
 //!
 //! A read costs a few microseconds as long as the system still has that part of the file in its own
 //! memory, which it takes away only when the container has nothing else left.
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};

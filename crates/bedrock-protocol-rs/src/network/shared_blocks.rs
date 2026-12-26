@@ -3,7 +3,7 @@
 //! The data of deflate consists of blocks. Those of such a packet end with a whole byte and refer to nothing before
 //! them, so they can be put into the data of any batch. No client can tell.
 //!
-//! No Java counterpart, it compresses a chunk again for everybody.
+//! No Java counterpart: Java compresses a chunk again for everybody.
 
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};

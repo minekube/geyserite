@@ -14,7 +14,7 @@ import { findStubFunctions, calculateStubStats } from "./src/scanner/stub-scanne
 import { findJavaFiles } from "./src/analyzer/java-files.js";
 import { findRustOnlyReason, checkForPortedHeader, findOrphanFiles, findTestFiles, RUST_FORKS } from "./src/analyzer/header-checker.js";
 import { countTestLines, readFunctionValues } from "./src/utils/rust-parser.js";
-import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
+import { EXCLUDED_IMPORT_PATTERNS, LIBRARIES_OF_OTHERS, LIBRARIES_WITHOUT_SUBMODULE, NOT_PORTED } from "./src/config.js";
 import type {
   ActionableComment, CommentEntry, JavaFileCoverage, MacroCall, MissingHeader, StubFunction, StubStats, TranslatorStatus,
 } from "./src/types.js";
@@ -1263,6 +1263,7 @@ async function main() {
 
   const sources = new Map<string, string>();
   for await (const filePath of walkDir(GEYSERITE_PATH)) {
+    if (LIBRARIES_OF_OTHERS.some((it) => filePath.startsWith(join(GEYSERITE_PATH, it, "/")))) continue;
     sources.set(filePath, await readFile(filePath, "utf-8"));
   }
   const testFiles = findTestFiles(sources);

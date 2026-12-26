@@ -1,8 +1,9 @@
-//! Makes the Java server wait for a slow client, as it does for a slow Java client. In Java everything the
-//! server sends then waits in memory.
+//! Makes the Java server wait for a slow client, as it does for a slow Java client
 //!
 //! Batches of chunks are answered once the client has most of them. A server may send without waiting for
 //! that, so nothing more is read from it either while far too much waits.
+//!
+//! No Java counterpart: in Java everything the server sends then waits in memory.
 
 use std::time::{Duration, Instant};
 

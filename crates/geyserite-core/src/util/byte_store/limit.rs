@@ -1,4 +1,6 @@
 //! How much memory the container may use
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::path::Path;
 
