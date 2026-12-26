@@ -374,7 +374,14 @@ mod tests {
 
     /// Sends chunks until the client has to take some first
     async fn send_chunks(transfer: &mut PackTransfer) {
-        while tokio::time::timeout(Duration::from_millis(100), transfer.next_chunk_is_due()).await.is_ok() {
+        loop {
+            // A chunk counts twice for a moment while the transport gets it
+            while transfer.session.upstream().read().queued() > 0 {
+                tokio::task::yield_now().await;
+            }
+            if tokio::time::timeout(Duration::from_millis(100), transfer.next_chunk_is_due()).await.is_err() {
+                break;
+            }
             transfer.send_next_chunk();
         }
     }
