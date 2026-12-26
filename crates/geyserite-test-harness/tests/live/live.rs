@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Result};
 use bedrock_protocol_rs::packet::ContainerType;
-use geyserite_test_harness::client::{own, Client, Keeps, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use geyserite_test_harness::client::{
+    own, Client, ClientState, Keeps, LostClient, Options, Player, Transport, Watch, INVENTORY, NEWEST, PATIENCE,
+};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -103,6 +105,9 @@ impl Live {
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
         self.teleport(&client, x, GROUND, z).await?;
+        // What they had before may leave a moment later, and would take new items with it
+        let has_nothing = |state: &ClientState| (0..36).all(|slot| state.slot(INVENTORY, slot).1 == 0);
+        client.until("they have nothing from before", has_nothing).await?;
         Ok(client)
     }
 

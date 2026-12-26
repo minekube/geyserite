@@ -260,8 +260,7 @@ fn describe_data(state: &ClientState, item: &ItemData) -> Result<String> {
         write!(text, " breaks {:?} on {:?}", item.can_break, item.can_place)?;
     }
     if !item.nbt_data.is_empty() {
-        let tag: HashMap<String, Value> = nbtx::from_le_bytes(&mut std::io::Cursor::new(&item.nbt_data))?;
-        write!(text, " {}", describe(&tag))?;
+        write!(text, " {}", describe(&tag_of(item)?))?;
     }
     Ok(text)
 }
@@ -270,12 +269,45 @@ fn describe_data(state: &ClientState, item: &ItemData) -> Result<String> {
 const NOT_IN_JAVA: [(&str, i32); 3] =
     [("minecraft:cocoa_beans", 0), ("minecraft:empty_map", 2), ("geysermc:furnace_minecart", 0)];
 
+/// Whether an item has all that the one in the menu has. Geyser adds more to some, such as an empty list of
+/// patterns or the id of a bundle.
+fn shows(state: &ClientState, seen: &ItemData, menu: &ItemData) -> Result<bool> {
+    let name = state.item_name(menu);
+    let loses_damage = match name {
+        // As in Java: it only gets the color, and there are no effects for the numbers of the stews
+        "minecraft:firework_star" | "minecraft:suspicious_stew" => true,
+        // Java has no potion of decay, and no arrow either
+        "minecraft:arrow" => menu.damage == 37,
+        "minecraft:potion" | "minecraft:splash_potion" | "minecraft:lingering_potion" => menu.damage == 36,
+        _ => false,
+    };
+    let damage = if loses_damage { 0 } else { menu.damage };
+    let (seen_tag, menu_tag) = (tag_of(seen)?, tag_of(menu)?);
+    let has = |(key, value): (&String, &Value)| match &**key {
+        // Only the banner of the pillagers has another type
+        "Type" if *value == Value::Int(0) => true,
+        // Bedrock has other shades of the colors than Java
+        "customColor" if name == "minecraft:firework_star" => seen_tag.contains_key(key),
+        _ => seen_tag.get(key) == Some(value),
+    };
+    Ok(state.item_name(seen) == name && seen.damage == damage && menu_tag.iter().all(has))
+}
+
+fn tag_of(item: &ItemData) -> Result<HashMap<String, Value>> {
+    if item.nbt_data.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(nbtx::from_le_bytes(&mut std::io::Cursor::new(&item.nbt_data))?)
+}
+
 /// One player takes everything out of the creative menu, another one gets a copy from the server.
-/// It has to look the same as in the menu.
+/// It has to show the same as in the menu.
 pub async fn creative_menu(live: &Live) -> Result<()> {
     const X: i32 = 3700;
     let mut java = BTreeMap::<(String, i32), Vec<String>>::new();
+    let mut damages = HashMap::new();
     for item in mappings::items()? {
+        damages.insert(item.id.clone(), item.damage);
         java.entry((item.bedrock, item.damage)).or_default().push(item.id);
     }
     let pairs: Vec<_> = PLAYERS.chunks(2).map(|pair| (pair[0], pair[1])).collect();
@@ -288,7 +320,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
         .collect();
     live.paper.add_functions(&copies).await?;
     let count = pairs.len();
-    let java = &java;
+    let (java, damages) = (&java, &damages);
     let wrong = try_join_all(pairs.iter().enumerate().map(|(index, (name, other))| async move {
         let steve = live.join_at(name, X + 4 * index as i32, 0).await?;
         let alex = live.join_at(other, X + 4 * index as i32 + 2, 0).await?;
@@ -306,6 +338,10 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
                     wrong.push(format!("{error:#}"));
                 }
             }
+            // They still have what was in the menu before
+            live.command(&format!("clear {other}")).await?;
+            let has_nothing = |state: &ClientState| (0..2 * HALF).all(|slot| state.slot(INVENTORY, slot).1 == 0);
+            alex.until("they have nothing", has_nothing).await?;
             let on_server = live.inventory_when(&steve, |has| has.len() == items.len()).await?;
             live.command(&format!("function live:copy_{}", name.to_lowercase())).await?;
             let is_there = |state: &ClientState| {
@@ -314,20 +350,26 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
             alex.until("they have a copy", is_there).await?;
             for (slot, item) in items.iter().enumerate() {
                 let state = alex.state();
-                let menu = describe_data(&state, &item.item)?;
-                let known = java.get(&(state.item_name(&item.item).to_owned(), item.item.damage));
-                let seen = describe_item(&state, slot)?;
                 let Some(server) = on_server.get(&slot) else {
-                    wrong.push(format!("the server does not have {menu}"));
+                    wrong.push(format!("the server does not have {}", describe_data(&state, &item.item)?));
                     continue;
                 };
+                let mut wanted = item.item.clone();
+                if wanted.damage == 0 {
+                    // The block tells what it is, so the menu goes without the damage that Geyser has for it
+                    let id = server.split_once("id: \"").and_then(|(_, rest)| rest.split_once('"'));
+                    wanted.damage = id.and_then(|(id, _)| damages.get(id).copied()).unwrap_or(0);
+                }
+                let menu = describe_data(&state, &wanted)?;
+                let known = java.get(&(state.item_name(&wanted).to_owned(), wanted.damage));
+                let seen = describe_item(&state, slot)?;
                 let is_known = known.is_none_or(|ids| ids.iter().any(|id| server.contains(&format!("id: \"{id}\""))));
-                if !is_known || seen != menu {
+                let copied = state.item(INVENTORY, slot).context("the slot is gone")?;
+                if !is_known || !shows(&state, copied, &wanted)? {
                     wrong.push(format!("{menu} is {server} on the server and {seen} for others"));
                 }
-                let (block, copied) =
-                    (item.item.block_runtime_id, state.item(INVENTORY, slot).map(|it| it.block_runtime_id));
-                if copied != Some(block) {
+                let (block, copied) = (item.item.block_runtime_id, copied.block_runtime_id);
+                if copied != block {
                     wrong.push(format!("{menu} shows the block {block}, but others see {copied:?}"));
                 }
             }
