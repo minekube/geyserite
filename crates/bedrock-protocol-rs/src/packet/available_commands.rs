@@ -649,10 +649,7 @@ fn write_command(
     // Write flags
     // v448+: u16
     // v291-v447: u8
-    let mut flag_bits: u16 = 0;
-    for flag in &command.flags {
-        flag_bits |= 1 << (*flag as u16);
-    }
+    let flag_bits = command.flags.iter().fold(0_u16, |bits, flag| bits | 1 << (*flag as u16));
     if version >= 448 {
         buf.put_u16_le(flag_bits);
     } else {

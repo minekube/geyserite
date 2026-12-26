@@ -445,6 +445,7 @@ impl Serialize for Value {
             Value::EmptyList(entries) => ser.serialize_newtype_struct(crate::ser::EMPTY_LIST, &(*entries as i8)),
             Value::Compound(map) => {
                 let mut map_ser = ser.serialize_map(Some(map.len()))?;
+                #[expect(clippy::iter_over_hash_type, reason = "`NbtMap` is for whoever needs an order")]
                 for (k, v) in map {
                     map_ser.serialize_entry(k, v)?;
                 }

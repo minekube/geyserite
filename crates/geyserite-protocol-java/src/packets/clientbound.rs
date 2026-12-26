@@ -283,6 +283,7 @@ pub struct ClientboundGameRuleValuesPacket {
 impl MinecraftPacket for ClientboundGameRuleValuesPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.values.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (key, value) in &self.values {
             key.write(buf);
             write_string(buf, value);
@@ -494,6 +495,7 @@ impl MinecraftPacket for ClientboundSetTimePacket {
     fn serialize(&self, buf: &mut BytesMut) {
         buf.put_i64(self.game_time);
         write_varint(buf, self.clock_updates.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (clock_id, state) in &self.clock_updates {
             write_varint(buf, *clock_id);
             write_varlong(buf, state.total_ticks);
@@ -2972,9 +2974,11 @@ pub struct ClientboundUpdateTagsPacket {
 impl MinecraftPacket for ClientboundUpdateTagsPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.tags.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (registry_key, registry_tags) in &self.tags {
             registry_key.write(buf);
             write_varint(buf, registry_tags.len() as i32);
+            #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
             for (tag_name, entries) in registry_tags {
                 tag_name.write(buf);
                 write_varint(buf, entries.len() as i32);
@@ -3453,6 +3457,7 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 
         // Heightmaps as VarInt length + (VarInt type + VarInt length + longs)*n
         write_varint(buf, self.heightmaps.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (heightmap_type, longs) in &self.heightmaps {
             write_varint(buf, heightmap_type.id());
             write_varint(buf, longs.len() as i32);
@@ -6985,6 +6990,7 @@ pub struct ClientboundAwardStatsPacket {
 impl MinecraftPacket for ClientboundAwardStatsPacket {
     fn serialize(&self, buf: &mut BytesMut) {
         write_varint(buf, self.statistics.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (stat, value) in &self.statistics {
             write_varint(buf, stat.category as i32);
             write_varint(buf, stat.stat_id);
@@ -8164,50 +8170,11 @@ mod update_advancements_tests {
     //! `MessageTranslator.convertMessage(advancement.getDisplayData().getTitle(), locale)`.
 
     use super::{ClientboundUpdateAdvancementsPacket, NbtValue};
+    use crate::data::write_nbt;
     use crate::packet::{write_string, write_varint};
     use crate::registry::MinecraftPacket;
     use bytes::{BufMut, Bytes, BytesMut};
     use std::collections::HashMap;
-
-    /// Writes an anonymous/network NBT tag (tag-type byte + payload, no name) in the
-    /// big-endian format `read_nbt`/`skip_nbt` expect - i.e. the same wire format Java uses
-    /// for 1.20.3+ NBT-encoded text components.
-    fn write_nbt(buf: &mut BytesMut, value: &NbtValue) {
-        match value {
-            NbtValue::String(s) => {
-                buf.put_u8(8); // TAG_String
-                buf.put_u16(s.len() as u16);
-                buf.extend_from_slice(s.as_bytes());
-            }
-            NbtValue::Compound(map) => {
-                buf.put_u8(10); // TAG_Compound
-                for (k, v) in map {
-                    write_nbt_named(buf, k, v);
-                }
-                buf.put_u8(0); // TAG_End
-            }
-            other => panic!("write_nbt test helper doesn't support {other:?}"),
-        }
-    }
-
-    fn write_nbt_named(buf: &mut BytesMut, name: &str, value: &NbtValue) {
-        buf.put_u8(value.discriminant());
-        buf.put_u16(name.len() as u16);
-        buf.extend_from_slice(name.as_bytes());
-        match value {
-            NbtValue::String(s) => {
-                buf.put_u16(s.len() as u16);
-                buf.extend_from_slice(s.as_bytes());
-            }
-            NbtValue::Compound(map) => {
-                for (k, v) in map {
-                    write_nbt_named(buf, k, v);
-                }
-                buf.put_u8(0); // TAG_End
-            }
-            other => panic!("write_nbt_named test helper doesn't support {other:?}"),
-        }
-    }
 
     fn text_component(text: &str) -> NbtValue {
         let mut map = HashMap::new();

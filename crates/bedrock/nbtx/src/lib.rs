@@ -1,5 +1,8 @@
 //! Implements NBT serialisation and deserialization for three different integer encodings.
 
+// Bytes follow the order of a loop
+#![warn(clippy::iter_over_hash_type)]
+
 pub use crate::de::{from_be_bytes, from_bytes, from_le_bytes, from_net_bytes, Deserializer};
 pub use crate::ser::{
     to_be_bytes, to_be_bytes_in, to_bytes, to_bytes_in, to_le_bytes, to_le_bytes_in, to_net_bytes,

@@ -58,7 +58,7 @@ The numbers are from December 2026, for the whole workspace and without tests, b
 | `disallowed_methods` for `thread::sleep` | 19 | 3 | Those three have a thread of their own, and tests may wait |
 | `disallowed_methods` for `clamp` | 32 | 31 | Only panics if a limit is no constant, which clippy can't tell apart. All limits are fixed now |
 | `string_slice` | 87 | 65 | All read: one could cut a character in half, the others follow a search |
-| `iter_over_hash_type` | 70 | 56 | All read: one was wrong, for the others the order doesn't matter |
+| `iter_over_hash_type` | 70 | 56 | On only where packets and NBT are written. For the others the order doesn't matter |
 | `option_if_let_else`, `map_unwrap_or`, `needless_for_each`, `single_match_else`, `if_not_else`, `or_fun_call`, `match_same_arms` | 317 | 266 | Taste |
 | `too_many_lines`, `struct_excessive_bools`, `similar_names`, `items_after_statements` | 132 | 88 | The Java originals are like that |
 | `needless_collect`, `collection_is_never_read`, `infinite_loop`, `maybe_infinite_iter`, `suspicious_operation_groupings` | 25 | 17 | All read: every one was right on purpose, mostly to let go of a lock first |

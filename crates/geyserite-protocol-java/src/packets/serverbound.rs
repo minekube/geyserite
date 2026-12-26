@@ -1546,6 +1546,7 @@ impl ServerboundSetGameRulePacket {
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entries.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (id, value) in &self.entries {
             write_varint(buf, *id);
             write_string(buf, value);
