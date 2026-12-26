@@ -4,6 +4,7 @@
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
 mod blocks;
+mod builder;
 mod catalog;
 mod entities;
 mod items;
@@ -61,6 +62,7 @@ async fn main() -> Result<ExitCode> {
         world::death,
         world::dimensions,
         world::long_teleports,
+        world::view_distance,
         blocks::every_block,
         blocks::every_block_alone,
         blocks::block_entities,
@@ -72,6 +74,9 @@ async fn main() -> Result<ExitCode> {
         texts::book,
         texts::long_pages,
         texts::sign,
+        texts::lectern,
+        builder::command_block,
+        builder::structure_block,
         entities::mob,
         entities::dropped_item,
         entities::item_frame,
@@ -94,6 +99,7 @@ async fn main() -> Result<ExitCode> {
         items::reload_recipes,
         items::crossbow,
         items::aim,
+        items::lodestone_compass,
         talk::chat,
         talk::commands,
         talk::dialogs,

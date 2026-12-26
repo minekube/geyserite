@@ -12,6 +12,7 @@ use tokio::time::{sleep, Instant};
 use crate::live::{Live, GROUND};
 use crate::mappings::{self, Block};
 use crate::nbt::describe;
+use Seen::{Different, InChunk, Same};
 
 type Position = (i32, i32, i32);
 
@@ -84,14 +85,14 @@ pub async fn every_block(live: &Live) -> Result<()> {
     let all: Vec<_> =
         blocks.iter().enumerate().map(|(index, block)| Expected { at: at(index), block, instead: None }).collect();
     sees(&steve, "in the chunk", &all).await?;
-    has_block_entities(&steve, "in the chunk", &all, From::Chunk)?;
+    has_block_entities(&steve, "in the chunk", &all, From::Chunk).await?;
 
     live.command(&run("next_crowd")).await?;
     let all: Vec<_> = (0..blocks.len())
         .map(|index| Expected { at: at(index), block: next(index), instead: Some(&blocks[index]) })
         .collect();
     sees(&steve, "after all of them changed", &all).await?;
-    has_block_entities(&steve, "after all of them changed", &all, From::Updates)?;
+    has_block_entities(&steve, "after all of them changed", &all, From::Updates).await?;
 
     live.command(&run("clear_crowd")).await?;
     let air: Vec<_> =
@@ -135,6 +136,8 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     }
     live.paper.add_functions(&functions).await?;
     let run = |function: &str| format!("execute positioned {corner_x} 0 {corner_z} run function live:{function}");
+    let area = format!("{} {} {} {}", X - 16 * VIEW_DISTANCE, -16 * VIEW_DISTANCE, X + 16 * VIEW_DISTANCE, 16 * VIEW_DISTANCE);
+    live.command(&format!("forceload add {area}")).await?;
     let steve = live.join_at("Steve", X, 8).await?;
     let everything = |state: &ClientState| chunks.iter().all(|(x, z)| state.chunks.contains_key(&((X >> 4) + x, *z)));
     steve.until("all chunks around them are there", everything).await?;
@@ -143,7 +146,7 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     for (round, expected) in expected.chunks(sections.len()).enumerate() {
         live.command(&run(&format!("alone_{round}"))).await?;
         sees(&steve, "that changed alone", expected).await?;
-        has_block_entities(&steve, "that changed alone", expected, From::Updates)?;
+        has_block_entities(&steve, "that changed alone", expected, From::Updates).await?;
     }
     steve.leave().await;
 
@@ -151,7 +154,8 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     alex.until("all chunks around them are there", everything).await?;
     let expected: Vec<_> = expected.into_iter().map(|it| Expected { instead: None, ..it }).collect();
     sees(&alex, "in chunks with a few of them", &expected).await?;
-    has_block_entities(&alex, "in chunks with a few of them", &expected, From::Chunk)?;
+    has_block_entities(&alex, "in chunks with a few of them", &expected, From::Chunk).await?;
+    live.command(&format!("forceload remove {area}")).await?;
     alex.leave().await;
     Ok(())
 }
@@ -164,16 +168,26 @@ async fn sees(client: &Client, when: &str, all: &[Expected<'_>]) -> Result<()> {
     let wanted = all
         .iter()
         .map(|it| {
-            // Bedrock does not need it, and it makes pistons flicker
-            let block = it.instead.filter(|_| it.block.id == "moving_piston").unwrap_or(it.block);
+            // Bedrock does not need a moving piston, and it makes others flicker. A structure block
+            // has the mode of its block entity, which the server keeps when only the state changes.
+            let is_kept = |instead: &&Block| match &*it.block.id {
+                "moving_piston" => true,
+                "structure_block" => instead.id == "structure_block",
+                _ => false,
+            };
+            let block = it.instead.filter(is_kept).unwrap_or(it.block);
             Ok([id(&block.bedrock)?, if block.has_water { water } else { air }])
         })
         .collect::<Result<Vec<_>>>()?;
+    // The server leaves out the highest sections of a chunk when they are empty
+    let layers = |state: &ClientState, (x, y, z): Position| {
+        state.chunks.get(&(x >> 4, z >> 4)).map(|chunk| chunk.block(x, y, z).unwrap_or([air, air]))
+    };
     let deadline = Instant::now() + PATIENCE;
     loop {
         let wrong: Vec<_> = {
             let state = client.state();
-            let seen = all.iter().map(|it| state.layers(it.at.0, it.at.1, it.at.2));
+            let seen = all.iter().map(|it| layers(&state, it.at));
             seen.zip(&wanted)
                 .enumerate()
                 .filter(|(_, (seen, wanted))| *seen != Some(**wanted))
@@ -193,7 +207,7 @@ async fn sees(client: &Client, when: &str, all: &[Expected<'_>]) -> Result<()> {
             let mut text = format!("{} of {} blocks {when} are wrong, such as", wrong.len(), all.len());
             for index in examples.values().take(20) {
                 let Expected { at: (x, y, z), block, .. } = all[*index];
-                let seen = state.layers(x, y, z).map_or("no chunk".to_owned(), describe);
+                let seen = layers(&state, (x, y, z)).map_or("no chunk".to_owned(), describe);
                 write!(text, "\n{block} at {x} {y} {z}: {seen} instead of {}", describe(wanted[*index]))?;
             }
             bail!(text);
@@ -208,13 +222,28 @@ enum From {
     Updates,
 }
 
-/// Compares what blocks have besides their state, as far as the state decides it.
-fn has_block_entities(client: &Client, when: &str, all: &[Expected<'_>], from: From) -> Result<()> {
-    let state = client.state();
+/// Waits until blocks have everything besides their state, as far as the state decides it.
+async fn has_block_entities(client: &Client, when: &str, all: &[Expected<'_>], from: From) -> Result<()> {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let mut wrong = wrong_block_entities(&client.state(), all, from);
+        if wrong.is_empty() {
+            return Ok(());
+        }
+        if Instant::now() > deadline {
+            let count = wrong.len();
+            wrong.truncate(20);
+            let examples = wrong.join("\n");
+            bail!("{count} of {} blocks {when} have the wrong block entity, such as\n{examples}", all.len());
+        }
+        sleep(Duration::from_millis(100)).await;
+    }
+}
+
+fn wrong_block_entities(state: &ClientState, all: &[Expected<'_>], from: From) -> Vec<String> {
     let mut in_chunks = HashMap::<Position, Vec<&NbtMap>>::new();
     if from == From::Chunk {
         for tag in state.chunks.values().flat_map(|chunk| &chunk.block_entities) {
-            // Vaults do not say where they are
             if let (Some(x), Some(y), Some(z)) = (tag.get_int("x"), tag.get_int("y"), tag.get_int("z")) {
                 in_chunks.entry((x, y, z)).or_default().push(tag);
             }
@@ -222,11 +251,16 @@ fn has_block_entities(client: &Client, when: &str, all: &[Expected<'_>], from: F
     }
     let mut wrong = Vec::new();
     for Expected { at, block, .. } in all {
-        let seen = match from {
-            From::Chunk => in_chunks.get(at).cloned().unwrap_or_default(),
-            From::Updates => state.block_entities.get(at).into_iter().collect(),
+        if block.entity.as_deref() == Some("Vault") && from == From::Chunk {
+            continue; // In a chunk, vaults say neither what nor where they are
+        }
+        let updated = state.block_entities.get(at).into_iter();
+        let seen: Vec<_> = match from {
+            // Paper leaves some out when a chunk has more than 750, and sends them after it
+            From::Chunk => in_chunks.get(at).into_iter().flatten().copied().chain(updated).collect(),
+            From::Updates => updated.collect(),
         };
-        let wanted = block_entities(block, from);
+        let wanted = tags_of(block, from);
         let is_right = seen.len() == wanted.len()
             && seen
                 .iter()
@@ -236,21 +270,13 @@ fn has_block_entities(client: &Client, when: &str, all: &[Expected<'_>], from: F
             wrong.push(format!("{block}: {seen:?} instead of {wanted:?}"));
         }
     }
-    let count = wrong.len();
-    wrong.truncate(20);
-    ensure!(
-        count == 0,
-        "{count} of {} blocks {when} have the wrong block entity, such as\n{}",
-        all.len(),
-        wrong.join("\n")
-    );
-    Ok(())
+    wrong
 }
 
 type Tag = Vec<(&'static str, Value)>;
 
 /// What the state of a block says about its block entities. Some only exist in Bedrock.
-fn block_entities(block: &Block, from: From) -> Vec<Tag> {
+fn tags_of(block: &Block, from: From) -> Vec<Tag> {
     let string = |text: &str| Value::String(text.to_owned());
     let is = |name: &str| block.property(name) == Some("true");
     let mut tags = Vec::new();
@@ -284,13 +310,15 @@ fn block_entities(block: &Block, from: From) -> Vec<Tag> {
     // The server only tells about these when they change, or the block itself is enough to know them
     let is_updated = match entity {
         "Chest" | "TrappedChest" => block.property("type") != Some("single"),
-        "ShulkerBox" | "Banner" | "Beacon" | "BrushableBlock" | "Campfire" | "CommandBlock" | "Conduit"
+        "ShulkerBox" | "Banner" | "Beacon" | "BrushableBlock" | "Campfire" | "Conduit"
         | "CopperGolemStatue" | "CreakingHeart" | "DecoratedPot" | "EndGateway" | "HangingSign" | "Jigsaw"
         | "MobSpawner" | "Shelf" | "Sign" | "Skull" | "StructureBlock" | "TestBlock" | "TestInstanceBlock"
-        | "TrialSpawner" | "PotentSulfur" => true,
+        | "TrialSpawner" => true,
         _ => false,
     };
-    // Vaults say neither what nor where they are
+    if entity == "Vault" && from == From::Updates {
+        tags.push(vec![("connected_particle_range", Value::Float(4.5))]);
+    }
     if entity == "Vault" || entity == "Piston" || from == From::Updates && !is_updated {
         return tags;
     }
@@ -353,101 +381,154 @@ fn color_of(id: &str) -> Option<usize> {
     })
 }
 
-/// Blocks as commands name them, with all their data
-const BLOCK_ENTITIES: &[(&str, &str)] = &[
+/// What the client gets of a block entity
+enum Seen {
+    Same(&'static str),
+    /// The server only tells about it with the chunk.
+    InChunk(&'static str),
+    Different { placed: &'static str, in_chunk: &'static str },
+}
+
+/// Blocks as commands name them, with what the client knows besides their state
+const BLOCK_ENTITIES: &[(&str, Seen)] = &[
     (
         r#"oak_sign{front_text:{messages:["Hello",{"text":"red","color":"red","bold":true},{"translate":"block.minecraft.stone"},""],color:"blue",has_glowing_text:1b},is_waxed:1b}"#,
-        "",
+        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},FrontText:{IgnoreLighting:1b,SignTextColor:-12827478,Text:"Hello\n§c§lred\nStone"},IsWaxed:1b,id:"Sign"}"#),
     ),
     (
         r#"oak_sign{front_text:{messages:["This line is much too long for a sign","","",""]},back_text:{messages:["","2","",""],color:"red"}}"#,
-        "",
+        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-5231066,Text:"\n2"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"This line is much t"},IsWaxed:0b,id:"Sign"}"#),
     ),
-    (r#"oak_wall_hanging_sign{back_text:{messages:["a","This is too long","c","d"]}}"#, ""),
-    (r#"chest[type=left,facing=north]"#, ""),
-    (r#"chest[type=right,facing=east]"#, ""),
-    (r#"trapped_chest{CustomName:"Trap"}"#, ""),
-    (r#"copper_chest[type=left,facing=west]"#, ""),
-    (r#"ender_chest"#, ""),
-    (r#"barrel"#, ""),
+    (
+        r#"oak_wall_hanging_sign{back_text:{messages:["a","This is too long","c","d"]}}"#,
+        Same(r#"{BackText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:"a\nThis is too l\nc\nd"},FrontText:{IgnoreLighting:0b,SignTextColor:-16777216,Text:""},IsWaxed:0b,id:"HangingSign"}"#),
+    ),
+    (r#"chest[type=left,facing=north]"#, Same(r#"{id:"Chest",pairx:3407,pairz:4}"#)),
+    (r#"chest[type=right,facing=east]"#, Same(r#"{id:"Chest",pairlead:1,pairx:3408,pairz:3}"#)),
+    (r#"trapped_chest{CustomName:"Trap"}"#, InChunk(r#"{id:"Chest"}"#)),
+    (r#"copper_chest[type=left,facing=west]"#, Same(r#"{id:"Chest",pairx:3412,pairz:3}"#)),
+    (r#"ender_chest"#, InChunk(r#"{id:"EnderChest"}"#)),
+    (r#"barrel"#, InChunk(r#"{id:"Barrel"}"#)),
     (
         r#"white_banner[rotation=3]{CustomName:"Flag",patterns:[{pattern:"minecraft:creeper",color:"red"},{pattern:"minecraft:bricks",color:"lime"}]}"#,
-        "",
+        Same(r#"{Base:15,CustomName:"Flag",Patterns:[{Color:1,Pattern:"cre"},{Color:10,Pattern:"bri"}],id:"Banner"}"#),
     ),
-    (r#"red_wall_banner"#, ""),
+    (r#"red_wall_banner"#, Same(r#"{Base:1,id:"Banner"}"#)),
     (
         r#"white_banner{patterns:[{pattern:"minecraft:rhombus",color:"cyan"},{pattern:"minecraft:stripe_bottom",color:"light_gray"},{pattern:"minecraft:stripe_center",color:"gray"},{pattern:"minecraft:border",color:"light_gray"},{pattern:"minecraft:stripe_middle",color:"black"},{pattern:"minecraft:half_horizontal",color:"light_gray"},{pattern:"minecraft:circle",color:"light_gray"},{pattern:"minecraft:border",color:"black"}]}"#,
-        "",
+        Same(r#"{Base:15,Type:1,id:"Banner"}"#),
     ),
-    (r#"skeleton_skull[rotation=5]"#, ""),
-    (r#"wither_skeleton_wall_skull"#, ""),
-    (r#"dragon_head[powered=true]"#, ""),
-    (r#"player_head{profile:{name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805],properties:[]}}"#, ""),
-    (r#"campfire{Items:[{Slot:0b,id:"minecraft:beef",count:1},{Slot:2b,id:"minecraft:cod",count:1}]}"#, ""),
-    (r#"soul_campfire[lit=false]"#, ""),
+    (r#"skeleton_skull[rotation=5]"#, Same(r#"{Rotation:112.5f,id:"Skull"}"#)),
+    (r#"wither_skeleton_wall_skull"#, Same(r#"{id:"Skull"}"#)),
+    (r#"dragon_head[powered=true]"#, Same(r#"{MouthMoving:1b,Rotation:0f,id:"Skull"}"#)),
+    (
+        r#"player_head{profile:{name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805],properties:[]}}"#,
+        Same(r#"{Rotation:0f,id:"Skull"}"#),
+    ),
+    (
+        r#"campfire{Items:[{Slot:0b,id:"minecraft:beef",count:1},{Slot:2b,id:"minecraft:cod",count:1}]}"#,
+        Same(r#"{Item1:{Count:1b,Damage:0s,Name:"minecraft:beef"},Item3:{Count:1b,Damage:0s,Name:"minecraft:cod"},id:"Campfire"}"#),
+    ),
+    (r#"soul_campfire[lit=false]"#, Same(r#"{id:"Campfire"}"#)),
     (
         r#"lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",pages:["one","two","three"]}}},Page:1}"#,
-        "",
+        Different { placed: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0}"#, in_chunk: r#"{book:{Count:1b,Damage:0s,Name:"minecraft:writable_book"},hasBook:1b,id:"Lectern",page:0,totalPages:0} and {id:"Lectern"}"# },
     ),
-    (r#"jukebox{RecordItem:{id:"minecraft:music_disc_cat",count:1}}"#, ""),
+    (r#"jukebox{RecordItem:{id:"minecraft:music_disc_cat",count:1}}"#, InChunk(r#"{id:"Jukebox"}"#)),
     (
         r#"decorated_pot{sherds:{back:{id:"minecraft:angler_pottery_sherd"},front:{id:"minecraft:heart_pottery_sherd"}}}"#,
-        "",
+        Same(r#"{id:"DecoratedPot",sherds:["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#),
     ),
-    (r#"chiseled_bookshelf[slot_0_occupied=true]{Items:[{Slot:0b,id:"minecraft:book",count:1}]}"#, ""),
-    (r#"suspicious_sand[dusted=2]{item:{id:"minecraft:diamond",count:1}}"#, ""),
-    (r#"suspicious_gravel"#, ""),
-    (r#"brewing_stand[has_bottle_0=true]{Items:[{Slot:0b,id:"minecraft:potion",count:1}],Fuel:5b}"#, ""),
-    (r#"spawner{SpawnData:{entity:{id:"minecraft:zombified_piglin"}},Delay:33s,SpawnRange:7s}"#, ""),
-    (r#"spawner"#, ""),
-    (r#"trial_spawner{spawn_data:{entity:{id:"minecraft:slime",Size:3}}}"#, ""),
-    (r#"trial_spawner"#, ""),
+    (
+        r#"chiseled_bookshelf[slot_0_occupied=true]{Items:[{Slot:0b,id:"minecraft:book",count:1}]}"#,
+        InChunk(r#"{id:"ChiseledBookshelf"}"#),
+    ),
+    (r#"suspicious_sand[dusted=2]{item:{id:"minecraft:diamond",count:1}}"#, Same(r#"{id:"BrushableBlock"}"#)),
+    (r#"suspicious_gravel"#, Same(r#"{id:"BrushableBlock"}"#)),
+    (
+        r#"brewing_stand[has_bottle_0=true]{Items:[{Slot:0b,id:"minecraft:potion",count:1}],Fuel:5b}"#,
+        InChunk(r#"{id:"BrewingStand"}"#),
+    ),
+    (
+        r#"spawner{SpawnData:{entity:{id:"minecraft:zombified_piglin"}},Delay:33s,SpawnRange:7s}"#,
+        Same(r#"{Delay:33s,DisplayEntityHeight:1.95f,DisplayEntityScale:1f,DisplayEntityWidth:0.6f,EntityIdentifier:"minecraft:zombified_piglin",MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:7s,id:"MobSpawner",isMovable:1b}"#),
+    ),
+    (
+        r#"spawner"#,
+        Same(r#"{Delay:20s,MaxNearbyEntities:6s,MaxSpawnDelay:800s,MinSpawnDelay:200s,RequiredPlayerRange:16s,SpawnCount:4s,SpawnRange:4s,id:"MobSpawner",isMovable:1b}"#),
+    ),
+    (
+        r#"trial_spawner{spawn_data:{entity:{id:"minecraft:slime",Size:3}}}"#,
+        Same(r#"{id:"TrialSpawner",spawn_data:{TypeId:"minecraft:slime",Weight:3}}"#),
+    ),
+    (r#"trial_spawner"#, Same(r#"{id:"TrialSpawner"}"#)),
     (
         r#"vault{shared_data:{display_item:{id:"minecraft:diamond_sword",count:1,components:{"minecraft:damage":5}},connected_particles_range:6.0d}}"#,
-        "",
+        Different { placed: r#"{connected_particle_range:6f,connected_players:[],display_item:{Count:1b,Damage:0s,Name:"minecraft:diamond_sword",tag:{Damage:0}}}"#, in_chunk: r#""# },
     ),
-    (r#"vault"#, ""),
-    (r#"beacon{primary_effect:"minecraft:speed",secondary_effect:"minecraft:regeneration"}"#, ""),
-    (r#"conduit"#, ""),
-    (r#"bell[attachment=ceiling]"#, ""),
-    (r#"flower_pot"#, ""),
-    (r#"potted_oak_sapling"#, ""),
-    (r#"red_bed[part=head]"#, ""),
-    (r#"white_shulker_box[facing=east]"#, ""),
-    (r#"shulker_box{CustomName:"Box",Items:[{Slot:0b,id:"minecraft:apple",count:1}]}"#, ""),
+    (
+        r#"vault"#,
+        Different { placed: r#"{connected_particle_range:4.5f,connected_players:[],display_item:{Count:0b,Damage:0s,Name:"minecraft:air"}}"#, in_chunk: r#""# },
+    ),
+    (
+        r#"beacon{primary_effect:"minecraft:speed",secondary_effect:"minecraft:regeneration"}"#,
+        Same(r#"{id:"Beacon",primary:0,secondary:0}"#),
+    ),
+    (r#"conduit"#, Same(r#"{id:"Conduit"}"#)),
+    (r#"bell[attachment=ceiling]"#, InChunk(r#"{id:"Bell"}"#)),
+    (r#"flower_pot"#, Same(r#"{id:"FlowerPot",isMovable:1b}"#)),
+    (
+        r#"potted_oak_sapling"#,
+        Same(r#"{PlantBlock:{name:"minecraft:oak_sapling",states:{age_bit:1b}},id:"FlowerPot",isMovable:1b}"#),
+    ),
+    (r#"red_bed[part=head]"#, Same(r#"{color:14b,id:"Bed"}"#)),
+    (r#"white_shulker_box[facing=east]"#, Same(r#"{facing:5b,id:"ShulkerBox"}"#)),
+    (
+        r#"shulker_box{CustomName:"Box",Items:[{Slot:0b,id:"minecraft:apple",count:1}]}"#,
+        Same(r#"{facing:1b,id:"ShulkerBox"}"#),
+    ),
     (
         r#"command_block[conditional=true]{Command:"say hi",auto:1b,CustomName:"Cmd",powered:0b,SuccessCount:2,TrackOutput:1b}"#,
-        "",
+        InChunk(r#"{id:"CommandBlock"}"#),
     ),
     (
         r#"structure_block[mode=save]{name:"minecraft:a",mode:"SAVE",posX:1,posY:2,posZ:3,sizeX:4,sizeY:5,sizeZ:6,rotation:"CLOCKWISE_90",mirror:"FRONT_BACK",integrity:0.5f,seed:9L}"#,
-        "",
+        Same(r#"{data:1,dataField:"",id:"StructureBlock",ignoreEntities:1b,integrity:0.5f,isPowered:0b,mirror:1b,rotation:1b,seed:9L,showBoundingBox:1b,structureName:"minecraft:a",xStructureOffset:-4,xStructureSize:4,yStructureOffset:2,yStructureSize:5,zStructureOffset:0,zStructureSize:6}"#),
     ),
     (
         r#"jigsaw{name:"minecraft:a",target:"minecraft:b",pool:"minecraft:c",final_state:"minecraft:stone",joint:"aligned"}"#,
-        "",
+        Same(r#"{final_state:"minecraft:stone",id:"JigsawBlock",joint:"aligned",name:"minecraft:a",target:"minecraft:b",target_pool:"minecraft:c"}"#),
     ),
-    (r#"comparator[mode=subtract]"#, ""),
-    (r#"daylight_detector[inverted=true]"#, ""),
-    (r#"furnace[lit=true]"#, ""),
-    (r#"hopper{CustomName:"Hop"}"#, ""),
-    (r#"end_gateway{Age:300L,exit_portal:[I;1,2,3]}"#, ""),
-    (r#"end_portal"#, ""),
-    (r#"calibrated_sculk_sensor"#, ""),
-    (r#"sculk_shrieker"#, ""),
-    (r#"creaking_heart"#, ""),
-    (r#"copper_golem_statue[copper_golem_pose=running]"#, ""),
-    (r#"oak_shelf{Items:[{Slot:1b,id:"minecraft:apple",count:3}]}"#, ""),
-    (r#"piston[extended=true,facing=up]"#, ""),
-    (r#"sticky_piston"#, ""),
-    (r#"bee_nest[honey_level=5]{flower_pos:[I;1,2,3]}"#, ""),
-    (r#"enchanting_table{CustomName:"Magic"}"#, ""),
-    (r#"crafter[crafting=true]"#, ""),
-    (r#"cauldron"#, ""),
-    (r#"water_cauldron[level=2]"#, ""),
-    (r#"potent_sulfur"#, ""),
-    (r#"test_block[mode=fail]{mode:"fail",message:"no"}"#, ""),
-    (r#"test_instance_block"#, ""),
+    (r#"comparator[mode=subtract]"#, InChunk(r#"{id:"Comparator"}"#)),
+    (r#"daylight_detector[inverted=true]"#, InChunk(r#"{id:"DaylightDetector"}"#)),
+    (r#"furnace[lit=true]"#, InChunk(r#"{id:"Furnace"}"#)),
+    (r#"hopper{CustomName:"Hop"}"#, InChunk(r#"{id:"Hopper"}"#)),
+    (r#"end_gateway{Age:300L,exit_portal:[I;1,2,3]}"#, Same(r#"{Age:300,ExitPortal:[0,0,0],id:"EndGateway"}"#)),
+    (r#"end_portal"#, InChunk(r#"{id:"EndPortal"}"#)),
+    (r#"calibrated_sculk_sensor"#, InChunk(r#"{id:"CalibratedSculkSensor"}"#)),
+    (r#"sculk_shrieker"#, InChunk(r#"{id:"SculkShrieker"}"#)),
+    (r#"creaking_heart"#, Same(r#"{id:"CreakingHeart"}"#)),
+    (r#"copper_golem_statue[copper_golem_pose=running]"#, Same(r#"{Pose:2,id:"CopperGolemStatue",isMovable:0b}"#)),
+    (
+        r#"oak_shelf{Items:[{Slot:1b,id:"minecraft:apple",count:3}]}"#,
+        Same(r#"{Items:[{Count:0b,Damage:0s,Name:""},{Count:3b,Damage:0s,Name:"minecraft:apple"},{Count:0b,Damage:0s,Name:""}],id:"Shelf"}"#),
+    ),
+    (
+        r#"piston[extended=true,facing=up]"#,
+        Same(r#"{LastProgress:1f,NewState:2b,Progress:1f,State:2b,Sticky:0b,id:"PistonArm",isMovable:0b}"#),
+    ),
+    (
+        r#"sticky_piston"#,
+        Same(r#"{LastProgress:0f,NewState:0b,Progress:0f,State:0b,Sticky:1b,id:"PistonArm",isMovable:0b}"#),
+    ),
+    (r#"bee_nest[honey_level=5]{flower_pos:[I;1,2,3]}"#, InChunk(r#"{id:"Beehive"}"#)),
+    (r#"enchanting_table{CustomName:"Magic"}"#, InChunk(r#"{id:"EnchantTable"}"#)),
+    (r#"crafter[crafting=true]"#, InChunk(r#"{id:"Crafter"}"#)),
+    (r#"cauldron"#, Same(r#"{Items:[],PotionId:-1s,PotionType:-1s,id:"Cauldron",isMovable:0b}"#)),
+    (r#"water_cauldron[level=2]"#, Same(r#"{Items:[],PotionId:-1s,PotionType:-1s,id:"Cauldron",isMovable:0b}"#)),
+    (r#"potent_sulfur"#, InChunk(r#"{id:"PotentSulfurBlock"}"#)),
+    (r#"test_block[mode=fail]{mode:"fail",message:"no"}"#, Same(r#"{id:"TestBlock"}"#)),
+    (r#"test_instance_block"#, Same(r#"{id:"TestInstanceBlock"}"#)),
 ];
 
 /// Everything blocks have besides their state. Steve sees how they are placed, and Alex gets them
@@ -457,6 +538,7 @@ pub async fn block_entities(live: &Live) -> Result<()> {
     let at = |index: usize| (X + index as i32 % 16 * 2, GROUND, 4 + index as i32 / 16 * 2);
     let steve = live.join_at("Steve", X, 0).await?;
     live.command("tick freeze").await?;
+    live.command(&format!("forceload add {X} 0 {} 40", X + 40)).await?;
     live.command(&format!("fill {X} {GROUND} 0 {} {GROUND} 40 minecraft:air strict", X + 40)).await?;
     for (index, (block, _)) in BLOCK_ENTITIES.iter().enumerate() {
         let (x, y, z) = at(index);
@@ -469,6 +551,9 @@ pub async fn block_entities(live: &Live) -> Result<()> {
     live.command(&format!("setblock {x} {y} {z} minecraft:stone strict")).await?;
     steve.until("everything is placed", |state| state.block(x, y, z) == Some("minecraft:stone")).await?;
     let alex = live.join_at("Alex", X, 0).await?;
+    let chunk_of = |(x, _, z): Position| (x >> 4, z >> 4);
+    let has_chunks = |state: &ClientState| (0..=done).all(|index| state.chunks.contains_key(&chunk_of(at(index))));
+    alex.until("the chunks are there", has_chunks).await?;
     let mut wrong = Vec::new();
     for (index, (block, wanted)) in BLOCK_ENTITIES.iter().enumerate() {
         let position = at(index);
@@ -476,7 +561,7 @@ pub async fn block_entities(live: &Live) -> Result<()> {
             steve.state().block_entities.get(&position).map_or("nothing".to_owned(), |tag| describe(tag.as_map()));
         let in_chunk: Vec<_> = {
             let state = alex.state();
-            let chunk = state.chunks.get(&(position.0 >> 4, position.2 >> 4)).context("no chunk")?;
+            let chunk = state.chunks.get(&chunk_of(position)).context("no chunk")?;
             let is_here = |tag: &&NbtMap| {
                 (tag.get_int("x"), tag.get_int("y"), tag.get_int("z"))
                     == (Some(position.0), Some(position.1), Some(position.2))
@@ -484,14 +569,20 @@ pub async fn block_entities(live: &Live) -> Result<()> {
             chunk.block_entities.iter().filter(is_here).map(|tag| describe(tag.as_map())).collect()
         };
         let in_chunk = in_chunk.join(" and ");
-        println!("{block}\n  U {placed}\n  C {in_chunk}");
-        if placed != *wanted || in_chunk != *wanted {
+        let wanted = match *wanted {
+            Same(tag) => (tag, tag),
+            InChunk(tag) => ("nothing", tag),
+            Different { placed, in_chunk } => (placed, in_chunk),
+        };
+        if (&*placed, &*in_chunk) != wanted {
             wrong.push(format!(
-                "{block} should have {wanted}, but it is placed with {placed}, and the chunk has {in_chunk}"
+                "{block} should be placed with {} and have {} in the chunk, but not {placed} and {in_chunk}",
+                wanted.0, wanted.1
             ));
         }
     }
     ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
+    live.command(&format!("forceload remove {X} 0 {} 40", X + 40)).await?;
     steve.leave().await;
     alex.leave().await;
     Ok(())

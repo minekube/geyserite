@@ -2,14 +2,16 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
+use std::time::Duration;
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::ItemData;
 use bedrock_protocol_rs::types::Vector3i;
 use futures::future::try_join_all;
 use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, CURSOR, INVENTORY, RESULT};
 use nbtx::Value;
+use tokio::time::{sleep, Instant};
 
 use crate::live::{Live, GROUND};
 use crate::mappings::{self, Item};
@@ -45,6 +47,7 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
         .collect();
     try_join_all(PLAYERS.iter().zip(shares).enumerate().map(|(index, (player, share))| async move {
         let client = live.join_at(player, x + 2 * index as i32, 0).await?;
+        client.open_inventory().await?;
         for (round, items) in share {
             live.command(&format!("execute as {player} run function live:{name}_{round}")).await?;
             has_items(&client, items).await?;
@@ -60,14 +63,8 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                     let moved = client.move_stack(own(slot as u8), own(((slot + HALF) % (2 * HALF)) as u8)).await;
                     moved.with_context(|| format!("{} can not be moved in {mode}", items[slot - from].id))?;
                 }
-                let after = live.inventory(&client).await?;
-                let mut wrong = Vec::new();
-                for (slot, item) in &before {
-                    let moved = after.get(&((slot + HALF) % (2 * HALF)));
-                    if moved != Some(item) {
-                        wrong.push(format!("{item} became {moved:?}"));
-                    }
-                }
+                let after = live.inventory_when(&client, |after| not_moved(&before, after).is_empty()).await?;
+                let wrong = not_moved(&before, &after);
                 ensure!(wrong.is_empty(), "moved in {mode}: {}", wrong.join("\n"));
                 stays(&client, since, mode, items)?;
             }
@@ -82,6 +79,12 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
     }))
     .await?;
     Ok(())
+}
+
+/// The items that are not the same in the other half of the inventory
+fn not_moved(before: &BTreeMap<usize, String>, after: &BTreeMap<usize, String>) -> Vec<String> {
+    let moved = before.iter().map(|(slot, item)| (item, after.get(&((slot + HALF) % (2 * HALF)))));
+    moved.filter(|(item, moved)| *moved != Some(*item)).map(|(item, moved)| format!("{item} became {moved:?}")).collect()
 }
 
 /// The server sends a slot again if it disagrees about what is in it.
@@ -117,56 +120,60 @@ pub async fn every_item(live: &Live) -> Result<()> {
 
 /// Items as commands name them, with what the client gets
 const COMPONENTS: &[(&str, &str)] = &[
-    (r#"stone[custom_name={"text":"Name","color":"gold"},lore=["one",{"text":"two","italic":false}]]"#, ""),
-    (r#"diamond_sword[damage=100,enchantments={"minecraft:sharpness":5,"minecraft:looting":3},unbreakable={}]"#, ""),
-    (r#"enchanted_book[stored_enchantments={"minecraft:mending":1}]"#, ""),
+    (r#"stone[custom_name={"text":"Name","color":"gold"},lore=["one",{"text":"two","italic":false}]]"#, r#"minecraft:stone {display:{Lore:["one","§r§5two"],Name:"§6Name"}}"#),
+    (r#"diamond_sword[damage=100,enchantments={"minecraft:sharpness":5,"minecraft:looting":3},unbreakable={}]"#, r#"minecraft:diamond_sword {Damage:100,Unbreakable:1b,display:{Lore:["§r§9Unbreakable"]},ench:[{id:9s,lvl:5s},{id:14s,lvl:3s}]}"#),
+    (r#"enchanted_book[stored_enchantments={"minecraft:mending":1}]"#, r#"minecraft:enchanted_book {ench:[{id:26s,lvl:1s}]}"#),
     (
         r#"stick[custom_data={plugin:{id:7L,list:[1b,2b],name:"x"}},item_model="minecraft:diamond",custom_model_data={floats:[1.5f],strings:["a"]}]"#,
-        "",
+        r#"minecraft:stick"#,
     ),
-    (r#"leather_chestplate[dyed_color=1193046]"#, ""),
-    (r#"diamond_chestplate[trim={material:"minecraft:gold",pattern:"minecraft:coast"}]"#, ""),
-    (r#"writable_book[writable_book_content={pages:["first","second"]}]"#, ""),
+    (r#"leather_chestplate[dyed_color=1193046]"#, r#"minecraft:leather_chestplate {Damage:0,customColor:1193046}"#),
+    (r#"diamond_chestplate[trim={material:"minecraft:gold",pattern:"minecraft:coast"}]"#, r#"minecraft:diamond_chestplate {Damage:0,Trim:{Material:"gold",Pattern:"coast"}}"#),
+    (r#"writable_book[writable_book_content={pages:["first","second"]}]"#, r#"minecraft:writable_book {pages:[{photoname:"",text:"§rfirst"},{photoname:"",text:"§rsecond"}]}"#),
     (
         r#"written_book[written_book_content={title:"Title",author:"Somebody",generation:1,pages:["one",{"text":"two","color":"red"}]}]"#,
-        "",
+        r#"minecraft:written_book {author:"Somebody",display:{Name:"§r§fTitle"},generation:1,pages:[{photoname:"",text:"§rone"},{photoname:"",text:"§r§ctwo"}],title:"Title"}"#,
     ),
     (
         r#"firework_rocket[fireworks={flight_duration:3b,explosions:[{shape:"star",colors:[I;11743532],fade_colors:[I;14602026],has_trail:1b,has_twinkle:1b}]}]"#,
-        "",
+        r#"minecraft:firework_rocket {Fireworks:{Explosions:[{FireworkColor:[1]b,FireworkFade:[11]b,FireworkFlicker:1b,FireworkTrail:1b,FireworkType:2b}],Flight:3b},display:{Lore:["{\"rawtext\":[{\"translate\":\"§r\"},{\"translate\":\"item.fireworks.flight\"},{\"translate\":\" 3\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.type.2\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.red\"},{\"translate\":\" \"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.fadeTo\"},{\"translate\":\" \"},{\"translate\":\"item.fireworksCharge.yellow\"},{\"translate\":\" \"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.trail\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.flicker\"}]}"]}}"#,
     ),
-    (r#"firework_star[firework_explosion={shape:"creeper",colors:[I;11743532,4312372]}]"#, ""),
-    (r#"bundle[bundle_contents=[{id:"minecraft:apple",count:3},{id:"minecraft:stick",count:2}]]"#, ""),
-    (r#"filled_map[map_id=3,map_color=255]"#, ""),
-    (r#"potion[potion_contents={potion:"minecraft:strong_healing"}]"#, ""),
+    (r#"firework_star[firework_explosion={shape:"creeper",colors:[I;11743532,4312372]}]"#, r#"minecraft:firework_star {FireworksItem:{FireworkColor:[1, 10]b,FireworkFade:[]b,FireworkFlicker:0b,FireworkTrail:0b,FireworkType:3b},customColor:8027952}"#),
+    (r#"bundle[bundle_contents=[{id:"minecraft:apple",count:3},{id:"minecraft:stick",count:2}]]"#, r#"minecraft:bundle {bundle_id:0}"#),
+    (r#"filled_map[map_id=3]"#, r#"minecraft:filled_map {map_display_players:1b,map_name_index:3,map_uuid:3L}"#),
+    (r#"potion[potion_contents={potion:"minecraft:strong_healing"}]"#, r#"minecraft:potion damage 22"#),
     (
         r#"splash_potion[potion_contents={custom_color:255,custom_effects:[{id:"minecraft:speed",duration:200,amplifier:1b}]}]"#,
-        "",
+        r#"minecraft:splash_potion {display:{Name:"§r§fSplash Uncraftable Potion\n§r§9Speed II (00:10)"}}"#,
     ),
-    (r#"tipped_arrow[potion_contents={potion:"minecraft:poison"}] 5"#, ""),
-    (r#"suspicious_stew[suspicious_stew_effects=[{id:"minecraft:blindness",duration:100}]]"#, ""),
-    (r#"white_banner[banner_patterns=[{pattern:"minecraft:creeper",color:"red"}]]"#, ""),
-    (r#"shield[base_color="blue",banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]"#, ""),
-    (r#"shulker_box[container=[{slot:2,item:{id:"minecraft:apple",count:3}}]]"#, ""),
-    (r#"chest[container_loot={loot_table:"minecraft:chests/simple_dungeon"}]"#, ""),
-    (r#"player_head[profile={name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805]}]"#, ""),
-    (r#"decorated_pot[pot_decorations={front:{id:"minecraft:heart_pottery_sherd"}}]"#, ""),
-    (r#"crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]"#, ""),
-    (r#"goat_horn[instrument="minecraft:sing_goat_horn"]"#, ""),
-    (r#"axolotl_bucket[axolotl/variant="gold",bucket_entity_data={Health:9.0f}]"#, ""),
-    (r#"compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:"minecraft:overworld"},tracked:0b}]"#, ""),
+    (r#"tipped_arrow[potion_contents={potion:"minecraft:poison"}] 5"#, r#"minecraft:arrow damage 26 x5 {display:{Name:"§r§fTipped Arrow"}}"#),
+    (r#"suspicious_stew[suspicious_stew_effects=[{id:"minecraft:blindness",duration:100}]]"#, r#"minecraft:suspicious_stew"#),
+    (r#"white_banner[banner_patterns=[{pattern:"minecraft:creeper",color:"red"}]]"#, r#"minecraft:banner damage 15 {Patterns:[{Color:1,Pattern:"cre"}]}"#),
+    (r#"shield[base_color="blue",banner_patterns=[{pattern:"minecraft:cross",color:"white"}]]"#, r#"minecraft:shield {Base:4,Damage:0,Patterns:[{Color:15,Pattern:"cr"}]}"#),
+    (r#"shulker_box[container=[{slot:2,item:{id:"minecraft:apple",count:3}}]]"#, r#"minecraft:undyed_shulker_box {Items:[{Count:3b,Damage:0s,Name:"minecraft:apple",Slot:2b,WasPickedUp:0b}]}"#),
+    (r#"chest[container_loot={loot_table:"minecraft:chests/simple_dungeon"}]"#, r#"minecraft:chest"#),
+    (r#"player_head[profile={name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805]}]"#, r#"minecraft:player_head {display:{Name:"§r§eNotch's Head"}}"#),
+    (r#"decorated_pot[pot_decorations={front:{id:"minecraft:heart_pottery_sherd"}}]"#, r#"minecraft:decorated_pot {sherds:["minecraft:brick","minecraft:brick","minecraft:brick","minecraft:heart_pottery_sherd"]}"#),
+    (r#"crossbow[charged_projectiles=[{id:"minecraft:arrow",count:1}]]"#, r#"minecraft:crossbow {Damage:0,chargedItem:{Count:1b,Damage:0s,Name:"minecraft:arrow"}}"#),
+    (r#"goat_horn[instrument="minecraft:sing_goat_horn"]"#, r#"minecraft:goat_horn damage 1"#),
+    (r#"axolotl_bucket[axolotl/variant="gold",bucket_entity_data={Health:9.0f}]"#, r#"minecraft:axolotl_bucket {AppendCustomName:1b,BodyID:"",ColorID:"",CustomName:"Axolotl"}"#),
+    (r#"compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:"minecraft:overworld"},tracked:0b}]"#, r#"minecraft:lodestone_compass {trackingHandle:1}"#),
     (
         r#"diamond_pickaxe[can_break={blocks:"minecraft:stone"},attribute_modifiers=[{type:"minecraft:luck",slot:"mainhand",id:"a:b",amount:2.0d,operation:"add_value"}]]"#,
-        "",
+        r#"minecraft:diamond_pickaxe breaks ["stone"] on [] {Damage:0,display:{Lore:["§r§7\n§7When in Main Hand:","§r§9+2 Luck"]}}"#,
     ),
-    (r#"stone[can_place_on={blocks:"minecraft:dirt"}]"#, ""),
-    (r#"iron_sword[tooltip_display={hide_tooltip:1b},rarity="epic",max_damage=500,repair_cost=3]"#, ""),
-    (r#"golden_apple[food={nutrition:3,saturation:1.0f},consumable={consume_seconds:3.0f},max_stack_size=16] 9"#, ""),
+    (r#"stone[can_place_on={blocks:"minecraft:dirt"}]"#, r#"minecraft:stone breaks [] on ["dirt"]"#),
+    (r#"iron_sword[tooltip_display={hide_tooltip:1b},rarity="epic",max_damage=500,repair_cost=3]"#, r#"minecraft:iron_sword {Damage:0,RepairCost:3,display:{Name:""}}"#),
+    (r#"golden_apple[food={nutrition:3,saturation:1.0f},consumable={consume_seconds:3.0f},max_stack_size=16] 9"#, r#"minecraft:golden_apple x9"#),
     (
         r#"beehive[bees=[{entity_data:{id:"minecraft:bee"},ticks_in_hive:5,min_ticks_in_hive:100}],block_state={honey_level:"3"}]"#,
-        "",
+        r#"minecraft:beehive"#,
     ),
-    (r#"cow_spawn_egg[entity_data={id:"minecraft:cow",Age:-100}]"#, ""),
+    (r#"cow_spawn_egg[entity_data={id:"minecraft:cow",Age:-100}]"#, r#"minecraft:cow_spawn_egg"#),
+    (r#"oak_sign[sign_text_front={messages:["Hello","","",""],color:"red"},waxed={}]"#, r#"minecraft:oak_sign"#),
+    (r#"ominous_bottle[ominous_bottle_amplifier=3]"#, r#"minecraft:ominous_bottle damage 3"#),
+    (r#"painting[painting/variant="minecraft:kebab"]"#, r#"minecraft:painting"#),
+    (r#"tropical_fish_bucket[tropical_fish/pattern="kob",tropical_fish/base_color="red"]"#, r#"minecraft:tropical_fish_bucket {AppendCustomName:1b,CustomName:"Tropical Fish",display:{Lore:["§r§7§oTomato Clownfish"]}}"#),
 ];
 
 /// Items with more than their type
@@ -180,14 +187,15 @@ pub async fn components(live: &Live) -> Result<()> {
         .collect();
     live.paper.add_functions(&functions).await?;
     let steve = live.join_at("Steve", 3650, 0).await?;
+    steve.open_inventory().await?;
     let mut wrong = Vec::new();
     for (round, items) in COMPONENTS.chunks(HALF).enumerate() {
         live.command(&format!("execute as Steve run function live:components_{round}")).await?;
         let last = items.len() - 1;
         steve.until("they have the items", |state| (0..=last).all(|slot| state.slot(INVENTORY, slot).1 > 0)).await?;
         for (slot, (item, wanted)) in items.iter().enumerate() {
-            let seen = describe_item(&steve.state(), slot)?;
-            println!("{item}\n   {seen}");
+            // The hash only keeps the client from stacking different items
+            let seen = without_hash(&describe_item(&steve.state(), slot)?);
             if seen != *wanted {
                 wrong.push(format!("{item} is {seen} instead of {wanted}"));
             }
@@ -205,13 +213,8 @@ pub async fn components(live: &Live) -> Result<()> {
                     wrong.push(format!("{} can not be moved in {mode}: {error:#}", items[slot - from].0));
                 }
             }
-            let after = live.inventory(&steve).await?;
-            for (slot, item) in &before {
-                let moved = after.get(&((slot + HALF) % (2 * HALF)));
-                if moved != Some(item) {
-                    wrong.push(format!("moved in {mode}, {item} became {moved:?}"));
-                }
-            }
+            let after = live.inventory_when(&steve, |after| not_moved(&before, after).is_empty()).await?;
+            wrong.extend(not_moved(&before, &after).iter().map(|it| format!("moved in {mode}: {it}")));
             for again in steve.packets::<InventorySlotPacket>(since).iter().filter(|it| it.container_id == INVENTORY) {
                 wrong.push(format!(
                     "the server corrects {} after a move in {mode}",
@@ -226,6 +229,13 @@ pub async fn components(live: &Live) -> Result<()> {
     ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
     steve.leave().await;
     Ok(())
+}
+
+fn without_hash(item: &str) -> String {
+    let Some((before, rest)) = item.split_once("GeyserHash:") else { return item.to_owned() };
+    let rest = rest.trim_start_matches(|it: char| it == '-' || it.is_ascii_digit());
+    let all = format!("{before}{}", rest.strip_prefix(',').unwrap_or(rest));
+    all.replace(",}", "}").trim_end_matches(" {}").to_owned()
 }
 
 pub fn describe_item(state: &ClientState, slot: usize) -> Result<String> {
@@ -276,6 +286,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
         let alex = live.join_at(other, X + 4 * index as i32 + 2, 0).await?;
         live.command(&format!("gamemode creative {name}")).await?;
         steve.until("they are in creative mode", |state| state.game_type == 1).await?;
+        steve.open_inventory().await?;
         let menu =
             steve.packets::<CreativeContentPacket>(Moment::START).pop().context("there is no creative menu")?.contents;
         ensure!(menu.len() > 1500, "only {} items are in the creative menu", menu.len());
@@ -284,7 +295,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
             for (slot, item) in items.iter().enumerate() {
                 take_from_menu(&steve, item, slot as u8).await?;
             }
-            let on_server = live.inventory(&steve).await?;
+            let on_server = live.inventory_when(&steve, |has| has.len() == items.len()).await?;
             live.command(&format!("function live:copy_{}", name.to_lowercase())).await?;
             let is_there = |state: &ClientState| {
                 (0..items.len()).all(|slot| state.slot(INVENTORY, slot).1 > 0 || !on_server.contains_key(&slot))
@@ -315,7 +326,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
                     steve.order(|it| it.destroy(1, own(slot))).await?;
                 }
             }
-            let left = live.inventory(&steve).await?;
+            let left = live.inventory_when(&steve, BTreeMap::is_empty).await?;
             ensure!(left.is_empty(), "the server still has {left:?}, which was deleted");
         }
         steve.leave().await;
@@ -351,6 +362,7 @@ pub async fn creative_actions(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", X, 0).await?;
     live.command("gamemode creative Steve").await?;
     steve.until("they are in creative mode", |state| state.game_type == 1).await?;
+    steve.open_inventory().await?;
     let menu =
         steve.packets::<CreativeContentPacket>(Moment::START).pop().context("there is no creative menu")?.contents;
     let find = |name: &str| {
@@ -432,7 +444,7 @@ pub async fn pick_block(live: &Live) -> Result<()> {
         (
             r#"oak_sign{front_text:{messages:["Hello","","",""]}}"#,
             "id:\"minecraft:oak_sign\"",
-            r#"components:{"minecraft:block_entity_data":{front_text:{messages:["Hello","","",""]}}}"#,
+            r#"components:{"minecraft:sign_text_front":{messages:["Hello","","",""]}}"#,
         ),
         (
             r#"player_head{profile:{name:"Notch",id:[I;110787060,1156138790,-1514210135,238594805]}}"#,
@@ -464,8 +476,8 @@ pub async fn pick_block(live: &Live) -> Result<()> {
             let item = if has_data { format!("{id},{data}") } else { (*id).to_owned() };
             live.has(&steve, slot, &item).await.with_context(|| format!("{block} was picked"))?;
             if !has_data {
-                // A head always has its owner
-                if !block.starts_with("player_head") {
+                // A head always has its owner, and a banner its patterns
+                if !block.starts_with("player_head") && !block.starts_with("white_banner") {
                     let components = format!("entity Steve Inventory[{{Slot:{slot}b}}].components");
                     live.has_no_data(&components).await.with_context(|| format!("{block} was picked without data"))?;
                 }
@@ -514,14 +526,33 @@ pub async fn pick_block(live: &Live) -> Result<()> {
 }
 
 impl Live {
-    /// Everything somebody has on the server, by the slot
+    /// What somebody has on the server, as soon as it is right. The console can be faster than what the
+    /// player did, so it is not always at once.
+    async fn inventory_when(
+        &self,
+        client: &Client,
+        is_right: impl Fn(&BTreeMap<usize, String>) -> bool,
+    ) -> Result<BTreeMap<usize, String>> {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let has = self.inventory(client).await?;
+            if is_right(&has) || Instant::now() > deadline {
+                return Ok(has);
+            }
+            sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// Everything somebody has on the server, by the slot. The chat tells them, because the console
+    /// only gets the first part of long data.
     pub async fn inventory(&self, client: &Client) -> Result<BTreeMap<usize, String>> {
-        let answer = self.paper.run(&format!("data get entity {} Inventory", client.name())).await?;
-        let Some((_, list)) = answer.split_once("has the following entity data: ") else {
-            bail!("the server does not say what {} has: {answer}", client.name());
-        };
+        let since = client.now();
+        let list = r#"{"nbt":"Inventory","entity":"@s","plain":true}"#;
+        self.command(&format!("execute as {0} run tellraw {0} {list}", client.name())).await?;
+        let is_list = |packet: &TextPacket| packet.message.starts_with("\u{a7}r[");
+        let list = client.packet(since, "the server tells them what they have", is_list).await?.message;
         let mut slots = BTreeMap::new();
-        for item in compounds(list) {
+        for item in compounds(&list) {
             let (_, rest) = item.split_once("Slot: ").with_context(|| format!("{item} is in no slot"))?;
             let (slot, _) = rest.split_once('b').context("the slot is no byte")?;
             slots.insert(slot.parse()?, item.replacen(&format!("Slot: {slot}b"), "", 1));

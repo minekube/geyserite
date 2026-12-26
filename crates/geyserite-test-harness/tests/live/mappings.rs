@@ -11,6 +11,18 @@ use valence_nbt::Value;
 /// These are always in water, so they have no property for it.
 const ALWAYS_IN_WATER: [&str; 5] = ["bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass"];
 
+/// Geyser defines these itself: Bedrock does not have them, or they break faster there, or it does
+/// not know all their states.
+const OWN_BLOCKS: [&str; 7] = [
+    "brown_mushroom_block",
+    "crying_obsidian",
+    "mushroom_stem",
+    "obsidian",
+    "red_mushroom_block",
+    "test_block",
+    "test_instance_block",
+];
+
 #[derive(Deserialize)]
 struct JavaBlock {
     id: String,
@@ -69,20 +81,31 @@ pub fn blocks() -> Result<Vec<Block>> {
                 rest /= values.len();
             }
             let mapping = bedrock.next().with_context(|| format!("{} has no mapping", block.id))?;
-            let name = match mapping.get("bedrock_identifier") {
-                Some(Value::String(name)) => name,
-                _ => &block.id,
-            };
-            let states = match mapping.get("state") {
-                Some(Value::Compound(states)) => describe_states(states),
-                _ => String::new(),
+            let bedrock = if OWN_BLOCKS.contains(&&*block.id) {
+                let value = |value: &str| match value {
+                    "true" => "1".to_owned(),
+                    "false" => "0".to_owned(),
+                    other => other.to_owned(),
+                };
+                let states: Vec<_> = properties.iter().map(|(name, it)| format!("{name}={}", value(it))).collect();
+                format!("geyser_custom:{}[{}]", block.id, states.join(","))
+            } else {
+                let name = match mapping.get("bedrock_identifier") {
+                    Some(Value::String(name)) => name,
+                    _ => &block.id,
+                };
+                let states = match mapping.get("state") {
+                    Some(Value::Compound(states)) => describe_states(states),
+                    _ => String::new(),
+                };
+                format!("minecraft:{name}[{states}]")
             };
             let is_waterlogged = properties.get("waterlogged").is_some_and(|it| it == "true");
             blocks.push(Block {
                 id: block.id.clone(),
                 class: block.class.clone(),
                 entity: block.entity.clone(),
-                bedrock: format!("minecraft:{name}[{states}]"),
+                bedrock,
                 has_water: is_waterlogged || ALWAYS_IN_WATER.contains(&&*block.id),
                 properties,
             });
@@ -91,6 +114,26 @@ pub fn blocks() -> Result<Vec<Block>> {
     anyhow::ensure!(bedrock.next().is_none(), "there are more mappings than blocks");
     Ok(blocks)
 }
+
+/// Java has an item for each of these, but Bedrock only has one with different data.
+const MAPS: [(&str, i32); 16] = [
+    ("abandoned_camp_map", 18),
+    ("buried_ancient_city_map", 23),
+    ("buried_mineshaft_map", 24),
+    ("buried_treasure_map", 5),
+    ("buried_trial_chambers_map", 14),
+    ("desert_pyramid_map", 25),
+    ("desert_village_map", 11),
+    ("jungle_pyramid_map", 12),
+    ("ocean_monument_map", 3),
+    ("plains_village_map", 9),
+    ("savanna_village_map", 10),
+    ("snowy_village_map", 7),
+    ("swamp_hut_map", 13),
+    ("taiga_village_map", 8),
+    ("warm_ocean_ruins_map", 26),
+    ("woodland_mansion_map", 4),
+];
 
 #[derive(Deserialize)]
 struct BedrockItem {
@@ -109,5 +152,10 @@ pub struct Item {
 pub fn items() -> Result<Vec<Item>> {
     let items: BTreeMap<String, BedrockItem> = serde_json::from_slice(&resource("mappings/items.json")?)?;
     let items = items.into_iter().filter(|(id, _)| id != "minecraft:air");
-    Ok(items.map(|(id, item)| Item { id, bedrock: item.bedrock_identifier, damage: item.bedrock_data }).collect())
+    let item = |(id, item): (String, BedrockItem)| {
+        let map = MAPS.iter().find(|(map, _)| id == format!("minecraft:{map}"));
+        let damage = map.map_or(item.bedrock_data, |(_, data)| *data);
+        Item { id, bedrock: item.bedrock_identifier, damage }
+    };
+    Ok(items.map(item).collect())
 }

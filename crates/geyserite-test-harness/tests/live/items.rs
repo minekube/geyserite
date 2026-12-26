@@ -1,11 +1,19 @@
 //! Items that players move around and use
 
+use std::collections::HashMap;
+use std::io::Cursor;
+
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{ContainerType, CraftingDataPacket, ItemStackRequestAction};
+use bedrock_protocol_rs::packet::{
+    BroadcastAction, ContainerType, CraftingDataPacket, ItemStackRequestAction, PositionTrackingDBClientRequestPacket,
+    PositionTrackingDBServerBroadcastPacket,
+};
 use bedrock_protocol_rs::types::ContainerSlotType as Type;
-use geyserite_test_harness::client::{chest, own, result, ClientState, Slot, ARMOR, CURSOR, RESULT};
+use geyserite_test_harness::client::{chest, own, result, ClientState, Slot, ARMOR, CURSOR, INVENTORY, RESULT};
+use nbtx::Value;
 
 use crate::live::{Live, GROUND};
+use crate::nbt::describe;
 
 pub async fn move_and_split(live: &Live) -> Result<()> {
     const X: i32 = 6000;
@@ -274,6 +282,62 @@ pub async fn aim(live: &Live) -> Result<()> {
     steve.until("the hand is empty", |state| state.has(own(1)).1 == 0).await?;
     ensure!(steve.state().has(own(0)).1 == 1, "the bucket is gone");
     live.command("kill @e[type=oak_boat]").await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// The client asks where a compass points to.
+pub async fn lodestone_compass(live: &Live) -> Result<()> {
+    const X: i32 = 4440;
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.command(&format!("setblock {X} {GROUND} 3 minecraft:lodestone")).await?;
+    steve.until("the lodestone is there", |state| state.block(X, GROUND, 3) == Some("minecraft:lodestone")).await?;
+    live.give(&steve, 0, "minecraft:compass").await?;
+    steve.hold(0).await?;
+    steve.click_block(X, GROUND, 3).await?;
+    live.has(&steve, 0, &format!("components:{{\"minecraft:lodestone_tracker\":{{target:{{pos:[I;{X},{GROUND},3]}}}}}}")).await?;
+    let handle_in = |state: &ClientState, slot: usize| {
+        let item = state.item(INVENTORY, slot).filter(|it| state.item_name(it) == "minecraft:lodestone_compass")?;
+        let tag: HashMap<String, Value> = nbtx::from_le_bytes(&mut Cursor::new(&item.nbt_data)).ok()?;
+        match tag.get("trackingHandle") {
+            Some(Value::Int(handle)) => Some(*handle),
+            _ => None,
+        }
+    };
+    let handle = |slot: usize| handle_in(&steve.state(), slot);
+    steve.until("they have the lodestone compass", |state| state.slot(INVENTORY, 0).0 == "minecraft:lodestone_compass").await?;
+    let answer = async |handle: i32| -> Result<PositionTrackingDBServerBroadcastPacket> {
+        let since = steve.now();
+        steve.send(&PositionTrackingDBClientRequestPacket::new(handle)).await?;
+        steve.packet(since, "they hear about the lodestone", |it: &PositionTrackingDBServerBroadcastPacket| it.tracking_id == handle).await
+    };
+    let position = async |handle: i32| -> Result<String> {
+        let answer = answer(handle).await?;
+        ensure!(answer.action == BroadcastAction::Update, "the lodestone {handle} is {:?}", answer.action);
+        let tag: HashMap<String, Value> = nbtx::from_net_bytes(&mut Cursor::new(&answer.tag))?;
+        Ok(describe(&tag))
+    };
+    let first = handle(0).context("the compass has no number")?;
+    for _ in 0..2 {
+        let seen = position(first).await?;
+        let wanted = format!("{{dim:0,id:\"0x{first:08X}\",pos:[{X},{GROUND},3],status:0b,version:1b}}");
+        ensure!(seen == wanted, "the lodestone is at {seen} instead of {wanted}");
+    }
+    // Another one, in another dimension
+    let nether = "minecraft:compass[lodestone_tracker={target:{pos:[I;1,2,3],dimension:\"minecraft:the_nether\"},tracked:0b}]";
+    live.give(&steve, 1, nether).await?;
+    let second = handle(1).context("the second compass has no number")?;
+    ensure!(second != first, "both compasses have the number {first}");
+    let seen = position(second).await?;
+    ensure!(seen.starts_with("{dim:1,") && seen.contains("pos:[1,2,3]"), "the lodestone in the Nether is at {seen}");
+
+    // Without its lodestone, a compass does not know where to point
+    live.command(&format!("setblock {X} {GROUND} 3 minecraft:air")).await?;
+    steve
+        .until("the compass lost its lodestone", |state| handle_in(state, 0) == Some(0))
+        .await?;
+    let lost = answer(0).await?;
+    ensure!(lost.action == BroadcastAction::NotFound, "a lodestone that is gone is {:?}", lost.action);
     steve.leave().await;
     Ok(())
 }
