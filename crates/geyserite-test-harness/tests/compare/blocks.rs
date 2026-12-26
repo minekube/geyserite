@@ -345,7 +345,7 @@ pub async fn beds(stage: &Stage<'_>) -> Result<()> {
     stage.end_step(&steve, "Alex goes to bed").await?;
     click(stage, &steve, "clicks the bed of Alex").await?;
     stage.step(&steve, "destroys the bed", &[format!("setblock {} minecraft:air destroy", at(0, 0, Z))]).await?;
-    stage.step(&steve, "Alex goes away", &["tp Alex 0 -60 0"]).await?;
+    stage.step(&steve, "Alex goes away", &["kill @e[type=minecraft:item]", "tp Alex 0 -60 0"]).await?;
     alex.leave().await;
     sleep(Duration::from_millis(500)).await;
     stage.end_step(&steve, "Alex is gone").await?;
