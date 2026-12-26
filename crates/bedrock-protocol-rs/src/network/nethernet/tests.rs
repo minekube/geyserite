@@ -54,6 +54,7 @@ pub(super) fn config() -> NetherNetConfig {
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
         throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         identity: OperatorIdentity::generate("Test"),
         trust: Arc::new(AnyToken),
         status: Box::new(|_| ServerStatus {
@@ -417,8 +418,10 @@ async fn a_declared_address_stands_only_when_told() {
 /// Ported from: `NetherNetServerOwnershipTest.refusedJoinCreatesNoPeerAndAnAcceptedOneIsReleasedOnClose`
 #[tokio::test]
 async fn an_address_has_only_so_many_connections() {
+    let (told, mut throttled) = mpsc::unbounded_channel();
     let mut server = NetherNetListener::bind(NetherNetConfig {
         forwarded_for_proxies: localhost().await,
+        on_join_throttled: Box::new(move |client| told.send(client.ip().to_string()).unwrap()),
         throttle: Some(Throttle { max_connections: 2, max_connects: 100, window: Duration::from_secs(60) }),
         ..config()
     })
@@ -435,10 +438,12 @@ async fn an_address_has_only_so_many_connections() {
         dialer.try_to_ask(&server, b"", &from("198.51.100.1"), "typ host").await.0.starts_with("HTTP/1.1 500 ")
     };
     assert!(refused().await);
+    assert_eq!(throttled.try_recv().unwrap(), "198.51.100.1");
     // Neither does that keep others out, nor those of whom the proxy says nothing
     for headers in [&from("198.51.100.2"), "", "", ""] {
         Dialer::new("127.0.0.1:0").await.ask(&server, b"", headers, "typ host").await;
     }
+    assert!(throttled.try_recv().is_err());
 
     drop(first.sender);
     assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());

@@ -62,6 +62,8 @@ pub struct NetherNetConfig {
     pub prefer_proxied_address: bool,
     /// Limits the connections of one address, if set. The proxies above are no such address.
     pub throttle: Option<Throttle>,
+    /// Told about each client that it refused.
+    pub on_join_throttled: Box<dyn Fn(SocketAddr) + Send + Sync>,
     pub identity: OperatorIdentity,
     /// Whose tokens may join.
     pub trust: Arc<dyn TokenTrust>,
@@ -215,6 +217,7 @@ impl NetherNetListener {
                 forwarded_for_proxies: config.forwarded_for_proxies,
                 proxy_protocol_proxies: config.proxy_protocol_proxies,
                 throttle: config.throttle,
+                on_join_throttled: config.on_join_throttled,
                 log_addresses: config.log_addresses,
             },
         ));

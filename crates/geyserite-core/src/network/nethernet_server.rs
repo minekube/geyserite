@@ -16,7 +16,8 @@ use std::future::Future;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context};
 use bedrock_protocol_rs::network::nethernet::{
@@ -48,6 +49,9 @@ const ADDITIONAL_HEADERS: &str = "GEYSER_ADDITIONAL_HEADERS";
 
 /// How much of a name an unverified client claims ends up in the log.
 const MAX_LOGGED_NAME: usize = 32;
+
+/// How often at most to warn that addresses reached their limit, as an attacker can reach it all the time.
+const THROTTLED_WARNING_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 /// How NetherNet runs.
 #[derive(Clone)]
@@ -223,6 +227,15 @@ async fn listen(
         // Java never sets it for NetherNet, so that one player can open any number of connections there. Players
         // of the external service aren't limited, as many can have the address of one TURN server
         throttle: raknet_server::throttle(config, property),
+        on_join_throttled: Box::new({
+            let (privacy_policy, refused) = (privacy_policy.clone(), RefusedJoins::default());
+            move |client| {
+                debug!("Refused a join from {}: throttled", privacy_policy.address(client));
+                if let Some(refused) = refused.count(Instant::now()) {
+                    warn!("{}", throttled_warning(refused, privacy_policy.address(client)));
+                }
+            }
+        }),
         identity,
         trust,
         status,
@@ -249,6 +262,35 @@ async fn listen(
     }
     let info = BuiltinInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
+}
+
+/// Joins that an address with too many was refused.
+#[derive(Default)]
+struct RefusedJoins(Mutex<(u64, Option<Instant>)>);
+
+impl RefusedJoins {
+    /// Counts one more. Returns how many there were since the last warning if it is time for the next one.
+    fn count(&self, now: Instant) -> Option<u64> {
+        let mut counted = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (refused, warned) = &mut *counted;
+        *refused += 1;
+        if warned.is_some_and(|warned| now.saturating_duration_since(warned) < THROTTLED_WARNING_INTERVAL) {
+            return None;
+        }
+        *warned = Some(now);
+        Some(std::mem::take(refused))
+    }
+}
+
+/// Without a limit in Java, nobody expects that players behind a proxy have to share one here.
+fn throttled_warning(refused: u64, client: impl std::fmt::Display) -> String {
+    format!(
+        "Refused {refused} joins over NetherNet, the last one from {client}, as their address has too many connections \
+         or joins too often. If a proxy in front of built-in signaling makes all players share its address, list it in \
+         \"signaling-trusted-proxies\" or \"haproxy-protocol-whitelisted-ips\". If many players really share one, the \
+         environment variable GEYSER_MAX_CONNECTIONS_PER_ADDRESS raises the limit, and \
+         GEYSER_RAK_RATE_LIMITING_DISABLED=true turns it off."
+    )
 }
 
 /// Another program can have the port, like a Java server that uses the same one.
@@ -562,6 +604,17 @@ mod tests {
         config.bedrock.signaling.builtin.https.private_key.clear();
         let refused = listen_in(folder.path(), &config).await.err().unwrap();
         assert!(format!("{refused:#}").contains("Cannot read the TLS keystore"), "{refused:#}");
+    }
+
+    #[test]
+    fn warns_now_and_then_about_refused_joins() {
+        let (refused, start) = (RefusedJoins::default(), Instant::now());
+        assert_eq!(refused.count(start), Some(1));
+        for _ in 0..3 {
+            assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL / 2), None);
+        }
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), Some(4));
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), None);
     }
 
     #[tokio::test]

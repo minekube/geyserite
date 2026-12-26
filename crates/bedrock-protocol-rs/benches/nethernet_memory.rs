@@ -315,6 +315,7 @@ fn config() -> NetherNetConfig {
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
         throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         log_addresses: Box::new(|| false),
         identity: OperatorIdentity::generate("Geyser-Bench"),
         trust: Arc::new(AnyToken),

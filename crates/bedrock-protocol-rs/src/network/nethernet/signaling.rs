@@ -66,6 +66,7 @@ pub(super) struct Settings {
     pub forwarded_for_proxies: IpRangeSet,
     pub proxy_protocol_proxies: IpRangeSet,
     pub throttle: Option<Throttle>,
+    pub on_join_throttled: Box<dyn Fn(SocketAddr) + Send + Sync>,
     pub log_addresses: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -353,7 +354,7 @@ impl Signaling {
             None
         } else {
             let Some(place) = self.joins.enter(client.address.ip()) else {
-                debug!("Refused a join of an address that has too many connections or joins too often");
+                (self.settings.on_join_throttled)(client.address);
                 return Err(StatusCode::INTERNAL_SERVER_ERROR);
             };
             Some(place)
@@ -871,6 +872,7 @@ mod tests {
             forwarded_for_proxies: IpRangeSet::default(),
             proxy_protocol_proxies: IpRangeSet::default(),
             throttle: None,
+            on_join_throttled: Box::new(|_| {}),
             log_addresses: Box::new(move || log_addresses),
         };
         Signaling::new(answerer, settings)
