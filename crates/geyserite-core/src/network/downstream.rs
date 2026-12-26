@@ -21,7 +21,7 @@ use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
-use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::{watch, Semaphore, SemaphorePermit};
@@ -296,11 +296,25 @@ impl CaughtUp {
 
 /// Waits for something to read, and only then makes room for it
 async fn receive(reader: &mut OwnedReadHalf, buffer: &mut BytesMut) -> io::Result<usize> {
-    if buffer.capacity() == 0 {
-        reader.readable().await?;
-        buffer.reserve(BUFFER);
-    }
-    reader.read_buf(buffer).await
+    let receive = async {
+        loop {
+            reader.readable().await?;
+            if buffer.capacity() == 0 {
+                buffer.reserve(BUFFER);
+            }
+            match reader.try_read_buf(buffer) {
+                // After a read that left no room tokio doesn't know yet that nothing more is there
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    if buffer.is_empty() {
+                        *buffer = BytesMut::new();
+                    }
+                }
+                read => return read,
+            }
+        }
+    };
+    // Like tokio's own reads, so that a server that sends a lot doesn't keep the thread from everybody else
+    tokio::task::coop::cooperative(receive).await
 }
 
 /// Reads the packets of the Java server
@@ -599,6 +613,7 @@ mod tests {
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundChatCommandPacket, ServerboundKeepAlivePacket, ServerboundSelectKnownPacksPacket,
     };
+    use tokio::io::AsyncReadExt;
     use tokio::net::TcpListener;
 
     fn address(address: &str) -> SocketAddr {
@@ -850,7 +865,8 @@ mod tests {
     async fn there_is_no_buffer_while_nothing_comes() {
         let (_session, mut reader, mut server) = connected().await;
         let mut codec = PacketCodec::new();
-        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
+        // The last read of a large packet fills the buffer to its end, that of a small one doesn't
+        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50, 1_000_000] {
             let sent = RawPacket::new(1, vec![7; size].into());
             let encoded = codec.encode(&sent).unwrap().repeat(2);
             // At the same time, as the system doesn't always have room for all of it
@@ -858,10 +874,10 @@ mod tests {
             let (written, received) = tokio::join!(server.write_all(&encoded), read);
             written.unwrap();
             assert_eq!(received, [sent.data.clone(), sent.data]);
+            // Reading on is what finds the buffer empty
+            assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
+            assert_eq!(reader.buffer.capacity(), 0, "after {size} bytes");
         }
-        // Reading on is what finds the buffer empty
-        assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
-        assert_eq!(reader.buffer.capacity(), 0);
     }
 
     #[tokio::test]
