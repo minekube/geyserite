@@ -29,9 +29,8 @@ use tokio::sync::{watch, Semaphore, SemaphorePermit};
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The buffer for what the server sends, and how much may be in it before a new one takes its place
+/// The buffer for what the server sends, unless a packet is larger
 const BUFFER: usize = 4096;
-const LARGE: usize = 16 * 1024;
 
 /// What waits at the server follows within a second, whatever the distance, and it is more than that
 const QUIET_TIME: Duration = Duration::from_secs(1);
@@ -295,13 +294,21 @@ impl CaughtUp {
     }
 }
 
+/// Waits for something to read, and only then makes room for it
+async fn receive(reader: &mut OwnedReadHalf, buffer: &mut BytesMut) -> io::Result<usize> {
+    if buffer.capacity() == 0 {
+        reader.readable().await?;
+        buffer.reserve(BUFFER);
+    }
+    reader.read_buf(buffer).await
+}
+
 /// Reads the packets of the Java server
 pub struct DownstreamReader {
     reader: OwnedReadHalf,
     codec: PacketCodec,
+    /// Without any room as long as nothing comes
     buffer: BytesMut,
-    /// Whether more was in the buffer than it should keep room for
-    is_large: bool,
     connected: watch::Receiver<bool>,
     /// Reading can be cancelled
     listens_since: Option<Instant>,
@@ -339,10 +346,9 @@ impl DownstreamReader {
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
-            if self.is_large && self.buffer.is_empty() {
-                // It would stay as big as the largest packet, like a chunk, until the player leaves
-                self.buffer = BytesMut::with_capacity(BUFFER);
-                self.is_large = false;
+            if self.buffer.is_empty() {
+                // Most players wait most of the time, and it could be as big as the largest packet, like a chunk
+                self.buffer = BytesMut::new();
             }
             // Without this it would double until the packet fits
             let size = frame_size(&self.buffer).map_err(|error| ReadError::Failed(error.to_string()))?;
@@ -352,7 +358,7 @@ impl DownstreamReader {
             let encrypted_from = self.buffer.len();
             let listens_since = *self.listens_since.get_or_insert_with(Instant::now);
             let read = tokio::select! {
-                read = tokio::time::timeout(TIMEOUT, self.reader.read_buf(&mut self.buffer)) => read,
+                read = tokio::time::timeout(TIMEOUT, receive(&mut self.reader, &mut self.buffer)) => read,
                 _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
             };
             self.listens_since = None;
@@ -362,7 +368,6 @@ impl DownstreamReader {
                 Ok(Ok(size)) => {
                     let now = Instant::now();
                     self.caught_up.received(size, now - listens_since, now);
-                    self.is_large |= self.buffer.len() > LARGE;
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
                 }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
@@ -438,8 +443,7 @@ impl DownstreamSession {
         let reader = DownstreamReader {
             reader,
             codec: reading_codec(std::env::var(VALIDATE_DECOMPRESSION).ok()),
-            buffer: BytesMut::with_capacity(BUFFER),
-            is_large: false,
+            buffer: BytesMut::new(),
             large_packet: None,
             broken: None,
             connected,
@@ -843,7 +847,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_large_packet_does_not_keep_its_buffer() {
+    async fn there_is_no_buffer_while_nothing_comes() {
         let (_session, mut reader, mut server) = connected().await;
         let mut codec = PacketCodec::new();
         for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
@@ -857,7 +861,7 @@ mod tests {
         }
         // Reading on is what finds the buffer empty
         assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
-        assert!(reader.buffer.capacity() <= BUFFER, "{}", reader.buffer.capacity());
+        assert_eq!(reader.buffer.capacity(), 0);
     }
 
     #[tokio::test]
