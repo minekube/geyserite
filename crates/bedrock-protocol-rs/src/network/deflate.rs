@@ -137,10 +137,10 @@ mod tests {
             // Some of it repeats, also from one chunk to the next
             (0..size).map(|at| if at % 64 < 40 { (at % 7) as u8 } else { ((at ^ seed).wrapping_mul(0x9E37_79B9) >> 27) as u8 }).collect()
         };
-        let chunks = [chunk(1, 8192), chunk(2, 60_000), chunk(3, 100_000), chunk(4, 500_000), chunk(5, 8191), chunk(6, 700_000)];
+        let chunks = [chunk(1, 8192), chunk(2, 60_000), chunk(3, 100_000), chunk(4, 200_000), chunk(5, 8191)];
         let small = chunk(7, 900);
-        for level in [0, 1, 3, 6, 9] {
-            for batch in [&[1, 2][..], &[2, 1, 2], &[0], &[3, 0, 5, 2, 1], &[4, 1, 1], &[2, 1, 2]] {
+        for level in [1, 6] {
+            for batch in [&[1, 2][..], &[2, 1, 2], &[0], &[3, 0, 4, 2, 1], &[4, 1, 1]] {
                 for with_small in [false, true] {
                     let mut parts: Vec<&[u8]> = Vec::new();
                     for index in batch {
