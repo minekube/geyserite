@@ -3581,7 +3581,29 @@ impl GeyserSession {
     /// Packets are queued to a channel and sent asynchronously by a dedicated
     /// background task, ensuring reliable delivery and proper ordering.
     pub fn send_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
-        self.send_packet_with(packet, UpstreamSession::send)
+        // Most packets come here, and nobody else wants to see them
+        if self.looks_at_packets() {
+            return self.send_packet_with(packet, UpstreamSession::send);
+        }
+        let packet_id = P::packet_id();
+        let upstream = self.upstream.read();
+        let version = upstream.codec_version();
+        let sent = with_written_packet(packet_id, |buf| packet.serialize(buf, version), |data| {
+            if data.len() <= LARGEST_BORROWED { upstream.send_borrowed(data) } else { upstream.send(bytes::Bytes::copy_from_slice(data)) }
+        });
+        if sent == Some(false) {
+            tracing::debug!("Not sending packet {packet_id}: the connection is closed");
+        }
+        sent == Some(true)
+    }
+
+    /// Whether what is sent to the client goes to somebody else as well
+    fn looks_at_packets(&self) -> bool {
+        #[cfg(feature = "packet-capture")]
+        if self.packet_recorder().is_some() {
+            return true;
+        }
+        cfg!(test) || self.network().has_packet_handlers()
     }
 
     fn send_packet_with<P: bedrock_protocol_rs::packet::VersionedPacket>(
@@ -3999,25 +4021,9 @@ impl GeyserSession {
         &self,
         packet: &P,
     ) {
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-
-        // Get protocol version from upstream
-        let protocol_version = self.upstream.read().codec_version();
-
-        // Serialize: VarInt packet ID + packet data (same as send_packet)
-        let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(P::packet_id());
-        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
-            tracing::error!(
-                "Failed to serialize queued packet {}: {}",
-                P::packet_id(),
-                e
-            );
-            return;
-        }
-
-        let data = buf.freeze();
+        let version = self.upstream.read().codec_version();
+        let data = with_written_packet(P::packet_id(), |buf| packet.serialize(buf, version), bytes::Bytes::copy_from_slice);
+        let Some(data) = data else { return };
         #[cfg(test)]
         self.sent_packets.lock().push(data.clone());
         self.queued_immediately_packets.write().push(data);
@@ -4665,9 +4671,53 @@ fn write_packet(
         tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
         return None;
     }
-    let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-    tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
+    log_written_packet(packet_id, buf.len());
     Some(buf.freeze())
+}
+
+/// A packet with more bytes gets memory of its own at once
+const LARGEST_BORROWED: usize = 1024;
+
+/// What a thread keeps for the next packet it writes
+const LARGEST_KEPT: usize = 16 * 1024;
+
+thread_local! {
+    static WRITTEN_PACKET: std::cell::RefCell<bytes::BytesMut> = std::cell::RefCell::default();
+}
+
+/// Writes a packet with its id into memory that only grows once, for somebody who doesn't need it for long
+fn with_written_packet<T>(
+    packet_id: u32,
+    body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
+    then: impl FnOnce(&[u8]) -> T,
+) -> Option<T> {
+    use bedrock_protocol_rs::types::VarIntWrite;
+
+    // Taken out, so that it doesn't matter if another packet is written meanwhile
+    let mut buf = WRITTEN_PACKET.take();
+    buf.clear();
+    buf.write_unsigned_var_int(packet_id);
+    let result = match body(&mut buf) {
+        Ok(()) => {
+            log_written_packet(packet_id, buf.len());
+            Some(then(&buf))
+        }
+        Err(error) => {
+            tracing::error!("Failed to serialize packet {packet_id}: {error}");
+            None
+        }
+    };
+    if buf.capacity() <= LARGEST_KEPT {
+        WRITTEN_PACKET.set(buf);
+    }
+    result
+}
+
+fn log_written_packet(packet_id: u32, size: usize) {
+    tracing::debug!(
+        "[P→C] ID={packet_id} (0x{packet_id:02X}) Name={} Size={size}",
+        bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown")
+    );
 }
 
 #[cfg(feature = "packet-capture")]

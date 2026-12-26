@@ -14,6 +14,7 @@ mod server;
 mod session;
 mod sliding_window;
 mod split_packet;
+mod ticks;
 
 pub use client::Client;
 pub use connection::{Connection, DisconnectReason, SendError};
