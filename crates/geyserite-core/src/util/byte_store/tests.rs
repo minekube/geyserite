@@ -7,6 +7,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
 use super::disk::Disk;
+use super::space::PAGE;
 use super::*;
 
 const BUDGET: usize = 64 * 1024;
@@ -16,6 +17,7 @@ const BUDGET: usize = 64 * 1024;
 struct TestDisk {
     data: Mutex<Vec<u8>>,
     writes: AtomicUsize,
+    written_bytes: AtomicUsize,
     reads: AtomicUsize,
     /// Reads wait until it isn't anymore
     is_stuck: AtomicBool,
@@ -48,10 +50,13 @@ impl Disk for Arc<TestDisk> {
 
     fn write(&self, bytes: &[u8], position: u64) -> io::Result<()> {
         self.writes.fetch_add(1, Ordering::Relaxed);
+        // The system would have to read the other part of the page first
+        assert_eq!((position % u64::from(PAGE), bytes.len() % PAGE as usize), (0, 0));
         fail_if(&self.fails_to_write)?;
         if self.is_full.load(Ordering::Relaxed) {
             return Err(io::ErrorKind::StorageFull.into());
         }
+        self.written_bytes.fetch_add(bytes.len(), Ordering::Relaxed);
         let position = position as usize;
         let mut data = self.data.lock();
         let end = data.len().max(position + bytes.len());
@@ -158,7 +163,11 @@ fn everything_is_written_only_once() {
         numbers.iter().for_each(|(number, _)| assert!(store.read(*number).is_some()));
     }
     store.sweep();
-    assert_eq!(disk.writes.load(Ordering::Relaxed), 200);
+    let all: usize = numbers.iter().map(|(_, seed)| bytes(*seed).len()).sum();
+    let written = disk.written_bytes.load(Ordering::Relaxed);
+    assert!((all..all + PAGE as usize * 6).contains(&written), "{written} for {all}");
+    // Many of them at once
+    assert!(disk.writes.load(Ordering::Relaxed) < 20);
 }
 
 #[test]
