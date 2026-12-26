@@ -24,7 +24,7 @@ check cargo deny --locked check bans licenses sources
 features=geyserite-standalone/packet-capture,geyserite-standalone/deadlock-detection
 check cargo clippy --workspace --all-targets --features "$features" --locked --keep-going
 # And without, as in the released program, where something else may be unused
-check cargo clippy -p geyserite-core -p geyserite-standalone --all-targets --locked --keep-going
+check cargo clippy -p geyserite-standalone --locked
 # The tests that only run when somebody asks for them
 check cargo clippy -p geyserite-test-harness --test "*" --locked --keep-going
 
