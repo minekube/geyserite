@@ -179,4 +179,9 @@ echo "safe probe log  : $RUN_DIR/probe.txt"
 echo "safe trace-v2   : $RUN_DIR/packets.jsonl"
 echo "local-only log  : $RUN_DIR/geyserite.log (not artifact-safe)"
 tail -3 "$RUN_DIR/probe.txt"
+if [[ $PROBE_STATUS -ne 0 && $XBOX -eq 0 ]]; then
+  # Nobody real is in it, and it is the only one that tells why
+  echo "==> the end of the proxy's log"
+  tail -n 30 "$RUN_DIR/geyserite.log"
+fi
 exit $PROBE_STATUS

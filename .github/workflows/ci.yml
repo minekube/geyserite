@@ -95,11 +95,7 @@ jobs:
           cache: core
 
       - name: Run the tests
-        env: # TEMPORARY
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
-        run: >-
-          cargo test -p geyserite-core -p geyserite-standalone -p geyserite-test-harness --locked --no-fail-fast
-          --lib --bins --tests -- -Zunstable-options --report-time
+        run: cargo test -p geyserite-core -p geyserite-standalone -p geyserite-test-harness --locked --no-fail-fast
 
   protocol:
     name: Tests (protocols)
@@ -117,11 +113,9 @@ jobs:
           cache: protocol
 
       - name: Run the tests
-        env: # TEMPORARY
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
         run: >-
           cargo test --workspace --exclude geyserite-core --exclude geyserite-standalone --exclude geyserite-test-harness
-          --locked --no-fail-fast --lib --bins --tests -- -Zunstable-options --report-time
+          --locked --no-fail-fast
 
   clippy:
     name: Clippy
@@ -139,7 +133,7 @@ jobs:
           cache: clippy
 
       - name: Run clippy
-        run: cargo clippy --workspace --all-targets --locked --keep-going || true # -- -D warnings TEMPORARY
+        run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
 
   e2e:
     name: End to end
