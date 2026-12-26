@@ -36,7 +36,7 @@ use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
 use crate::network::place::LONGEST_IN_WORK;
-use crate::network::unhandled_packets::{brief, java_packet_name};
+use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
