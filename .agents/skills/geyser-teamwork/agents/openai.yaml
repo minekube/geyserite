@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Teamwork"
+  short_description: "Split, review and merge the work of several agents"
+  default_prompt: "Split the work into areas with one owner each, keep frozen states, and have every branch reviewed by somebody else before it is merged."
