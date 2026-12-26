@@ -201,7 +201,7 @@ mod tests {
         let shown = |session: &GeyserSession| {
             let sent = session.take_sent::<bedrock_protocol_rs::packet::InventoryContentPacket>().pop().unwrap();
             let tag: std::collections::HashMap<String, nbtx::Value> =
-                nbtx::from_le_bytes(&mut std::io::Cursor::new(&sent.items[2].nbt_data)).unwrap();
+                nbtx::from_le_bytes(&mut std::io::Cursor::new(&sent.contents[2].nbt_data)).unwrap();
             format!("{:?}", tag["pages"])
         };
         let session = with_book(&["one".to_string()]).await;
