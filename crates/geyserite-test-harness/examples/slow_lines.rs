@@ -1,7 +1,8 @@
 //! Many clients with slow lines on a real server, who are all sent somewhere else at once.
 //!
 //! `cargo run --release -p geyserite-test-harness --example slow_lines -- <address of the proxy> <its process id>
-//! <RCON address of the server> <RCON password> [players] [bytes per second, 0 only visits all places]`
+//! <RCON address of the server> <RCON password> [players] [bytes per second, 0 only visits all places]
+//! [seconds between the teleports]`
 //!
 //! The server needs a command `slow one <round> <player>` and `slow all <round>` that teleports them. It prints a
 //! line every second: the memory of the proxy, what the kernel keeps for its connections, the chunks of the clients.
@@ -19,7 +20,6 @@ use tokio::time::{sleep, Instant};
 
 const FAST: usize = 10_000_000;
 const ROUNDS: usize = 3;
-const ROUND: Duration = Duration::from_secs(75);
 /// Paper sends 329 chunks with a view distance of 10
 const ALL_CHUNKS: usize = 320;
 
@@ -35,6 +35,8 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(2)?, argument(3)?).await?;
     let count: usize = arguments.get(4).map_or(Ok(20), |it| it.parse())?;
     let slow: usize = arguments.get(5).map_or(Ok(100_000), |it| it.parse())?;
+
+    let pause = Duration::from_secs(arguments.get(6).map_or(Ok(75), |it| it.parse())?);
 
     let speed = Arc::new(AtomicUsize::new(FAST));
     let mut clients = Vec::new();
@@ -79,7 +81,7 @@ async fn main() -> Result<()> {
     for round in 1..=ROUNDS {
         console.run(&format!("slow all {round}")).await?;
         let start = Instant::now();
-        while start.elapsed() < ROUND {
+        while start.elapsed() < pause {
             report(process, began, round, &clients).await?;
             sleep(Duration::from_secs(1)).await;
         }
