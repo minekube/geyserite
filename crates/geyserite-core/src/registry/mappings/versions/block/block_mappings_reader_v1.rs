@@ -86,7 +86,7 @@ impl BlockMappingsReaderV1 {
                 .build()
                 .map_err(InvalidCustomMappingsFileException::new)?;
             return Ok(CustomBlockMapping {
-                states: HashMap::from([(identifier.to_owned(), data.default_block_state().clone())]),
+                states: HashMap::from([(identifier.to_owned(), data.default_block_state())]),
                 data,
                 java_identifier: identifier.to_owned(),
                 override_item: !only_override_states,

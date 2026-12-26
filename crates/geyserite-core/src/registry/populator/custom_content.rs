@@ -197,7 +197,7 @@ fn add_blocks(
 ) -> CustomBlockItems {
     let block_mappings = BlockRegistries::blocks().get(protocol);
     let default_block = |block: &dyn CustomBlockData| {
-        let state = BlockRegistryPopulator::custom_state_properties_string(block.default_block_state());
+        let state = BlockRegistryPopulator::custom_state_properties_string(block.default_block_state().as_ref());
         block_mappings.as_ref()?.custom_state_id(block.identifier(), &state).map(|id| id as i32)
     };
     let mut block_items = CustomBlockItems::default();
