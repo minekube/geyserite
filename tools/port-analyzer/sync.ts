@@ -6,6 +6,7 @@
 import { join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
+import { readCoverage } from "./src/parity/coverage.js";
 import { compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { GONE, readLedger, writeLedger } from "./src/sync/ledger.js";
 import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
@@ -45,8 +46,8 @@ const range = Effect.gen(function* () {
 
 const plan = Effect.gen(function* () {
   const { from, to, pins } = yield* range;
-  const [rust, ledger, explained] = yield* Effect.all([readRustSources(options.rust), readLedger, readExplanations], { concurrency: 3 });
-  return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, pins }), rust, ledger };
+  const [rust, ledger, explained, coverage] = yield* Effect.all([readRustSources(options.rust), readLedger, readExplanations, readCoverage], { concurrency: 4 });
+  return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, coverage, pins }), rust, ledger };
 });
 
 const writePlan = Effect.gen(function* () {

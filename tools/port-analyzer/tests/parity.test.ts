@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { compareClass, indexRust, mapMembers } from "../src/parity/compare.js";
+import { Coverage } from "../src/parity/coverage.js";
 import { Explanations } from "../src/parity/explained.js";
 import { compareBedrockDispatch, compareJavaDispatch, compareJavaPackets } from "../src/parity/registrations.js";
 import { Unread } from "../src/parity/unread.js";
@@ -106,6 +107,13 @@ describe("findings that somebody has read", () => {
     const { fresh, gone } = unread.compare(findings);
     expect([fresh.map((it) => it.value), gone]).toEqual([["SetTitlePacket"], 1]);
   });
+});
+
+test("the strongest proof of a class counts", () => {
+  const coverage = new Coverage({ A: ["unit", "live, partly", "compared"], B: ["unit", "live, partly"], C: [] });
+  expect(["x/A.java", "x/B.java", "x/C.java", "x/D.java"].map((it) => coverage.proofOf(it))).toEqual(["compared", "live, partly", "only read", null]);
+  expect(coverage.unknown(["x/A.java", "x/C.java"])).toEqual(["B"]);
+  expect(() => new Coverage({ A: ["seen"] })).toThrow("unknown level");
 });
 
 describe("registered packets", () => {

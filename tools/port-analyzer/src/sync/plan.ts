@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { NOT_PORTED } from "../config.js";
 import { type ChangedFile, listChanges, listFiles, readBlobs } from "../git.js";
 import { compareClass, indexRust, mapMembers, type ParityFinding, type RustIndex } from "../parity/compare.js";
+import type { Coverage } from "../parity/coverage.js";
 import type { Explanations } from "../parity/explained.js";
 import { compareSources, type JavaChange } from "./members.js";
 import { GONE, type Ledger } from "./ledger.js";
@@ -43,6 +44,8 @@ export interface PlannedFile {
   missing: Pick<ParityFinding, "member" | "line" | "kind" | "value" | "owner" | "distance">[];
   /** The content to port */
   blob: string;
+  /** What has shown that the port of the class works, for classes of Geyser that somebody has looked at */
+  proof: string | null;
 }
 
 export interface PlannedBatch {
@@ -98,12 +101,12 @@ const readSources = Effect.fn("readSources")(function* (root: string, upstream: 
   return { upstream, changes, before: texts(old), after: texts(blobs), blobs, paths } satisfies Sources;
 });
 
-function planFile(sources: Sources, change: ChangedFile, rust: RustIndex, ledger: Ledger, explained: Explanations): PlannedFile {
+function planFile(sources: Sources, change: ChangedFile, rust: RustIndex, { ledger, explained, coverage }: Pick<PlanInput, "ledger" | "explained" | "coverage">): PlannedFile {
   const { upstream, before, after, blobs } = sources;
   const { path } = change;
   const ported = rust.ports.get(pathFromPackage(path)) ?? [];
   const blob = blobs.get(path) ?? GONE;
-  const file: PlannedFile = { upstream: upstream.name, ...change, state: "open", rust: ported, members: [], missing: [], blob };
+  const file: PlannedFile = { upstream: upstream.name, ...change, state: "open", rust: ported, members: [], missing: [], blob, proof: upstream === GEYSER ? coverage.proofOf(path) : null };
   const settle = (reason: string): PlannedFile => ({ ...file, state: "nothing", reason });
 
   const reason = outOfScope(upstream, path);
@@ -141,11 +144,13 @@ export interface PlanInput {
   rust: Map<string, string>;
   ledger: Ledger;
   explained: Explanations;
+  coverage: Coverage;
   /** Upstream -> commit that our submodule is at */
   pins: Map<string, string>;
 }
 
-export const makePlan = Effect.fn("makePlan")(function* ({ root, from, to, rust, ledger, explained, pins }: PlanInput) {
+export const makePlan = Effect.fn("makePlan")(function* (input: PlanInput) {
+  const { root, from, to, rust, pins } = input;
   const [before, after] = yield* Effect.all([findRevisions(root, from), findRevisions(root, to)], { concurrency: 2 });
   const revisions = DEPENDENCIES.map((it, i): PlannedRevision => ({
     name: it.name, path: it.path, pinned: pins.get(it.name) ?? null, before: before[i]!, after: after[i]!,
@@ -164,7 +169,7 @@ export const makePlan = Effect.fn("makePlan")(function* ({ root, from, to, rust,
   const leftOut: Plan["leftOut"] = {};
   const batches: PlannedBatch[] = [];
   for (const sources of all) {
-    const files = sources.changes.map((it) => planFile(sources, it, index, ledger, explained));
+    const files = sources.changes.map((it) => planFile(sources, it, index, input));
     const byPath = new Map(files.filter((it) => it.state !== "nothing").map((it) => [it.path, it]));
     for (const { reason, path } of files) if (reason) ((leftOut[sources.upstream.name] ??= {})[reason] ??= []).push(path);
     const java = new Map([...byPath.keys()].map((path) => [path, sources.after.get(path) ?? sources.before.get(path)!]));
@@ -210,13 +215,13 @@ export function formatPlan(plan: Plan): string {
     ]),
   ];
   plan.batches.forEach(({ name, files: own }, i) => {
-    lines.push(`## ${i + 1}. ${name}`, "", "| Java | Lines | Rust | Changed | Not mentioned in Rust |", "|---|---|---|---|---|");
+    lines.push(`## ${i + 1}. ${name}`, "", "| Java | Lines | Rust | Proven by | Changed | Not mentioned in Rust |", "|---|---|---|---|---|---|");
     for (const it of own) {
       const mark = it.state === "done" ? "done: " : it.status === "changed" ? "" : `**${it.status}** `;
       const members = it.members.map(({ name: member, change, line, rust }) => `${{ added: "+", removed: "-", changed: "" }[change]}${member}:${line}${rust[0] ? ` (${rust[0].split("/").at(-1)})` : ""}`);
       const missing = it.missing.map(({ value, owner, line }) => `${owner ? `${owner}.` : ""}${value.slice(0, 60)}:${line}`);
       const rust = it.rust.map((file) => file.replace(/^crates\//, ""));
-      lines.push(`| ${mark}${it.path.replace(/^.*src\/main\/java(?:-templates)?\/org\//, "")} | +${it.added} -${it.removed} | ${limited(rust, 3) || "**none**"} | ${cell(limited(members, 8))} | ${cell(limited(missing, 6))} |`);
+      lines.push(`| ${mark}${it.path.replace(/^.*src\/main\/java(?:-templates)?\/org\//, "")} | +${it.added} -${it.removed} | ${limited(rust, 3) || "**none**"} | ${it.proof ?? ""} | ${cell(limited(members, 8))} | ${cell(limited(missing, 6))} |`);
     }
     lines.push("");
   });

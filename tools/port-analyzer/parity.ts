@@ -6,6 +6,7 @@
 import { basename, join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
+import { NOTHING, readCoverage } from "./src/parity/coverage.js";
 import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { describe, readUnread, writeUnread } from "./src/parity/unread.js";
 import { findRevisions } from "./src/sync/upstreams.js";
@@ -31,14 +32,15 @@ const { values: options, positionals: classes } = parseArgs({
 
 const compare = Effect.gen(function* () {
   const commit = yield* findGeyserCommit(options.to);
-  const [java, rust, explanations, revisions, unread] = yield* Effect.all([
-    readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread,
-  ], { concurrency: 5 });
+  const [java, rust, explanations, revisions, unread, coverage] = yield* Effect.all([
+    readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread, readCoverage,
+  ], { concurrency: 6 });
   const report = compareMembers(java, rust, explanations);
   const registrations = yield* compareRegistrations(java, rust, revisions);
 
   if (classes.length > 0) {
     const isWanted = (path: string) => classes.includes(basename(path, ".java"));
+    for (const path of [...java.keys()].filter(isWanted)) yield* Console.log(`${path}: ${coverage.proofOf(path) ?? "nobody has looked how it is proven"}`);
     const findings = [...report.open, ...report.gaps].filter((it) => isWanted(it.javaPath));
     for (const it of findings) yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}: ${it.kind} ${it.owner ? `${it.owner}.` : ""}${it.value} is ${it.distance === "nowhere" ? "nowhere in Rust" : "only in Rust files of other classes"}`);
     if (options.map) for (const it of report.members.filter((member) => isWanted(member.javaPath))) {
@@ -66,10 +68,14 @@ ${registrations.length} differences of registered packets, ${report.gaps.length}
   const gaps = Map.groupBy(report.gaps, (it) => it.reason);
   for (const [reason, [first]] of gaps) yield* Console.log(`  ${first!.javaPath}:${first!.line} ${first!.member}: ${reason}`);
   for (const it of fresh.slice(0, 60)) yield* Console.log(`  ${it.javaPath}:${it.line} ${describe(it)}`);
+  const proofs = Map.groupBy(java.keys(), (path) => coverage.proofOf(path));
+  yield* Console.log(`Proven by unit tests only: ${proofs.get("unit")?.length ?? 0} classes, by nothing: ${(proofs.get(NOTHING) ?? []).map((it) => basename(it, ".java")).join(", ")}`);
+  const unknown = coverage.unknown(java.keys());
+  if (unknown.length > 0) yield* Console.log(`Java has no class ${unknown.join(", ")} of data/coverage.json any more`);
   if (gone > 0) yield* Console.log(`${gone} findings of data/unread.json are gone, --accept takes them out`);
   for (const it of explanations.unused()) yield* Console.log(`  explains nothing any more: ${[it.class].flat().join(", ")} ${it.member ?? ""} ${[it.value ?? ""].flat().join(", ")}`);
   yield* Console.log(`Written to ${relative(process.cwd(), file)}`);
-  return fresh.length + report.gaps.length === 0 && registrations.length === 0 && explanations.unused().length === 0;
+  return fresh.length + report.gaps.length === 0 && registrations.length === 0 && explanations.unused().length + unknown.length === 0;
 });
 
 if (options.help) console.log(USAGE);
