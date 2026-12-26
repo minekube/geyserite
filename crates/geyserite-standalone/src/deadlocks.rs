@@ -16,6 +16,8 @@ use parking_lot::deadlock::check_deadlock;
 
 const INTERVAL: Duration = Duration::from_secs(2);
 
+const OWN_CRATES: [&str; 3] = ["geyserite", "bedrock_protocol_rs", "rak_rs"];
+
 pub fn watch() -> std::io::Result<()> {
     let watching = || loop {
         thread::sleep(INTERVAL);
@@ -41,9 +43,14 @@ fn report() -> Option<String> {
         for thread in &threads {
             let _ = write!(report, "\n  {:?}", thread.thread_id());
             for symbol in thread.backtrace().frames().iter().flat_map(|frame| frame.symbols()) {
-                let (Some(file), Some(line)) = (symbol.filename().and_then(own_file), symbol.lineno()) else { continue };
                 let name = symbol.name().map(|name| format!("{name:#}")).unwrap_or_default();
-                let _ = write!(report, "\n    {file}:{line} {name}");
+                if let Some((file, line)) = symbol.filename().zip(symbol.lineno()) {
+                    let Some(file) = own_file(file) else { continue };
+                    let _ = write!(report, "\n    {file}:{line} {name}");
+                } else if OWN_CRATES.iter().any(|it| name.contains(it)) {
+                    // Built without debug information
+                    let _ = write!(report, "\n    {name}");
+                }
             }
         }
     }
@@ -85,6 +92,7 @@ mod tests {
         wait();
         let report = report().unwrap();
         assert!(report.starts_with("DEADLOCK of 1 threads"), "{report}");
-        assert!(report.contains("geyserite-standalone/src/deadlocks.rs:"), "{report}");
+        // The files are only known with debug information
+        assert!(report.contains("geyserite::deadlocks::tests::"), "{report}");
     }
 }
