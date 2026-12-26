@@ -19,7 +19,6 @@ pub mod input_cache;
 pub mod lodestone_cache;
 pub mod preferences;
 pub mod registry;
-pub mod shared_section;
 pub mod skull_cache;
 pub mod structure_block;
 pub mod tags;

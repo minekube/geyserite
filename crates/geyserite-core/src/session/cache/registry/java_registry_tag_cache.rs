@@ -4,13 +4,21 @@
 //! Ported from: org/geysermc/geyser/session/cache/registry/RegistryCache.java
 
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_protocol_java::data::ResourceKey;
 use geyserite_protocol_java::packets::clientbound::RegistryEntry;
 use parking_lot::RwLock;
 
+use super::received::{Fingerprint, Received};
 use super::tag_cache::{TagCache, Tags};
+use super::RegistryDefaults;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
+use crate::util::shared::Shared;
+
+/// All players of a server have the same registries and tags, and most servers have the same ones
+static REGISTRIES: LazyLock<Shared<Fingerprint, NetworkedRegistries>> = LazyLock::new(Shared::default);
+static TAGS: LazyLock<Shared<u64, TagCache>> = LazyLock::new(Shared::default);
 
 #[derive(Debug, Default)]
 pub struct JavaRegistryTagCache(RwLock<State>);
@@ -19,7 +27,7 @@ pub struct JavaRegistryTagCache(RwLock<State>);
 struct State {
     registries: JavaRegistryProvider,
     /// The registries that the server has sent since the configuration started
-    received: Vec<(String, Vec<RegistryEntry>)>,
+    received: Received,
 }
 
 impl JavaRegistryTagCache {
@@ -32,8 +40,9 @@ impl JavaRegistryTagCache {
     /// new ones.
     pub fn clear(&self) {
         let mut state = self.0.write();
-        state.registries = JavaRegistryProvider::new(NetworkedRegistries::default(), state.registries.tags().clone());
-        state.received.clear();
+        let nothing = JavaRegistryProvider::default();
+        state.registries = state.registries.with_networked(nothing.networked().clone());
+        state.received = Received::default();
     }
 
     /// Keeps entries until the server has sent all registries
@@ -41,14 +50,14 @@ impl JavaRegistryTagCache {
     /// Ported from: `RegistryCache.load`
     pub fn load_registry_data(&self, registry: String, entries: Vec<RegistryEntry>) {
         if JavaRegistries::NETWORKED.contains(&registry.as_str()) {
-            self.0.write().received.push((registry, entries));
+            self.0.write().received.add(registry, entries);
         } else {
             tracing::debug!("Ignoring registry of type {registry}");
         }
     }
 
     pub fn load_tags(&self, tags: HashMap<ResourceKey, Tags>) {
-        let tags = TagCache::new(tags);
+        let tags = TAGS.share(TagCache::new(tags));
         let mut state = self.0.write();
         state.registries = state.registries.with_tags(tags);
     }
@@ -61,24 +70,10 @@ impl JavaRegistryTagCache {
         if state.received.is_empty() {
             return;
         }
-        let mut received: Vec<(String, Vec<RegistryEntry>)> = Vec::new();
-        for (registry, entries) in std::mem::take(&mut state.received) {
-            // A registry may come in several parts
-            match received.iter_mut().find(|(other, _)| *other == registry) {
-                Some((_, all)) => all.extend(entries),
-                None => received.push((registry, entries)),
-            }
-        }
-
-        let mut networked = NetworkedRegistries::default();
-        for (registry, entries) in &received {
-            networked.register(registry, entries);
-        }
-        let registries = JavaRegistryProvider::new(networked, state.registries.tags().clone());
-        for (registry, entries) in &received {
-            NetworkedRegistries::bind(&registries, registry, entries);
-        }
-        state.registries = registries;
+        let received = std::mem::take(&mut state.received);
+        let fingerprint = received.fingerprint();
+        let networked = REGISTRIES.get(&fingerprint).unwrap_or_else(|| REGISTRIES.insert(fingerprint, read(&received)));
+        state.registries = state.registries.with_networked(networked);
     }
 
     /// Replaces the registries by those with these entries. An entry without data has the one of
@@ -94,12 +89,25 @@ impl JavaRegistryTagCache {
     }
 }
 
+fn read(received: &Received) -> Arc<NetworkedRegistries> {
+    let mut networked = NetworkedRegistries::default();
+    for (registry, entries) in received.registries() {
+        networked.register(registry, entries);
+    }
+    // An entry can't ask for a tag, it only keeps the name of one
+    let registries = JavaRegistryProvider::default().with_networked(Arc::new(networked));
+    let defaults = LazyLock::new(RegistryDefaults::read as fn() -> RegistryDefaults);
+    for (registry, entries) in received.registries() {
+        NetworkedRegistries::bind(&registries, registry, entries, &defaults);
+    }
+    registries.networked().clone()
+}
+
 #[cfg(test)]
 mod tests {
     use nbtx::Value;
 
     use super::*;
-    use crate::session::cache::registry::registry_defaults;
     use crate::session::cache::tags::{BannerPatternTag, BlockTag, DialogTag, EnchantmentTag, ItemTag, Tag};
     use crate::util::nbt_map::Compound;
 
@@ -209,8 +217,9 @@ mod tests {
     fn vanilla() -> (JavaRegistryProvider, Vec<(String, Vec<String>)>) {
         crate::registry::Registries::load();
         let cache = JavaRegistryTagCache::default();
+        let defaults = RegistryDefaults::read();
         for registry in JavaRegistries::NETWORKED {
-            let entries = registry_defaults::keys(registry).map(|key| entry(key, None)).collect();
+            let entries = defaults.keys(registry).map(|key| entry(key, None)).collect();
             cache.load_registry_data(registry.to_string(), entries);
         }
         cache.freeze();
@@ -269,6 +278,31 @@ mod tests {
 
         let bundle = registries.registry(JavaRegistries::ITEM).id("bundle").unwrap();
         assert!(registries.is(&ItemTag::BUNDLES, bundle));
+    }
+
+    #[test]
+    fn players_of_the_same_server_share_what_it_sent() {
+        let join = |song: &str, tag: Vec<i32>| {
+            let cache = JavaRegistryTagCache::default();
+            let song = compound(&[("sound_event", Value::String(song.to_string())), ("description", Value::String("A song".to_string()))]);
+            cache.set_for_test(&[(JavaRegistries::JUKEBOX_SONG.name, &[("own:shared", Some(song))])]);
+            cache.load_tags(HashMap::from([(ResourceKey::parse("item"), HashMap::from([(ResourceKey::parse("planks"), tag)]))]));
+            cache
+        };
+        let (one, same, other) = (join("own:one", vec![9, 8]), join("own:one", vec![8, 9]), join("own:other", vec![9]));
+        assert!(Arc::ptr_eq(one.get().networked(), same.get().networked()));
+        assert!(std::ptr::eq(one.get().raw_tag(&ItemTag::PLANKS), same.get().raw_tag(&ItemTag::PLANKS)));
+        let sound = |cache: &JavaRegistryTagCache| {
+            cache.get().registry(JavaRegistries::JUKEBOX_SONG).get(0).unwrap().sound_event.clone()
+        };
+        assert_eq!((sound(&one).as_deref(), sound(&other).as_deref()), (Some("own:one"), Some("own:other")));
+
+        // What one player gets later is not for the others
+        one.load_tags(HashMap::new());
+        one.clear();
+        assert_eq!(same.get().raw_tag(&ItemTag::PLANKS), [8, 9]);
+        assert_eq!(sound(&same).as_deref(), Some("own:one"));
+        assert_eq!(other.get().raw_tag(&ItemTag::PLANKS), [9]);
     }
 
     #[test]

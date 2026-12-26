@@ -30,7 +30,7 @@ use geyserite_api::{
 #[derive(Debug)]
 pub struct BedrockEntityDefinition {
     identifier: Identifier,
-    properties: RwLock<Vec<EntityPropertyDescriptor>>,
+    properties: RwLock<Arc<[EntityPropertyDescriptor]>>,
     registered: bool,
 }
 
@@ -38,7 +38,7 @@ impl BedrockEntityDefinition {
     pub fn new(identifier: Identifier, properties: Vec<EntityPropertyDescriptor>) -> Self {
         Self {
             identifier,
-            properties: RwLock::new(properties),
+            properties: RwLock::new(properties.into()),
             registered: true,
         }
     }
@@ -46,13 +46,14 @@ impl BedrockEntityDefinition {
     fn unregistered(identifier: Identifier) -> Self {
         Self {
             identifier,
-            properties: RwLock::new(Vec::new()),
+            properties: RwLock::new(Arc::new([])),
             registered: false,
         }
     }
 
     fn add_property(&self, property: EntityPropertyDescriptor) {
-        self.properties.write().push(property);
+        let mut properties = self.properties.write();
+        *properties = properties.iter().cloned().chain([property]).collect();
     }
 }
 
@@ -60,7 +61,7 @@ impl GeyserEntityDefinition for BedrockEntityDefinition {
     fn identifier(&self) -> &Identifier {
         &self.identifier
     }
-    fn properties(&self) -> Vec<EntityPropertyDescriptor> {
+    fn properties(&self) -> Arc<[EntityPropertyDescriptor]> {
         self.properties.read().clone()
     }
     fn vanilla(&self) -> bool {
@@ -404,7 +405,7 @@ impl EntityDefinitionRegistrar for BedrockEntityDefinitionRegistry {
 impl geyserite_api::EntityPropertyRegistrar for BedrockEntityDefinitionRegistry {
     fn properties(&self, entity_identifier: &Identifier) -> Vec<EntityPropertyDescriptor> {
         self.get(entity_identifier)
-            .map(|definition| definition.properties())
+            .map(|definition| definition.properties().to_vec())
             .unwrap_or_default()
     }
 
@@ -546,7 +547,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(registered, descriptor);
-        assert_eq!(definition.properties(), vec![descriptor]);
+        assert_eq!(*definition.properties(), [descriptor]);
 
         registry.freeze();
         assert!(geyserite_api::EntityPropertyRegistrar::register_property(

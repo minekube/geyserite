@@ -22,6 +22,7 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         session.custom_biome_cache().start_configuration(session.sent_spawn_packet());
         // The next server may not have Erosion
         session.erosion().reset();
+        session.forget_chunk_batches();
         session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
         if let Some(downstream) = session.downstream().read().as_ref() {
             downstream.set_state_sync(ProtocolState::Configuration);

@@ -54,7 +54,7 @@ use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::scoreboard::Scoreboard;
-use crate::text::GeyserLocale;
+use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
@@ -163,8 +163,13 @@ pub struct GeyserSession {
     username: RwLock<String>,
     /// Authentication chain data from login (identity, Xbox auth status)
     auth_chain_data: RwLock<Option<crate::auth::AuthChainData>>,
-    /// Client data from login (device info, skin data)
+    /// Client data from login (device info), without the skin
     client_data: RwLock<Option<crate::auth::ClientData>>,
+    /// The skin from the login, until the player is logged in on the Java server
+    login_skin: Mutex<Option<Box<crate::auth::SkinData>>>,
+    /// Keeps the texts of Minecraft in the language of the player
+    language: RwLock<Option<Arc<LanguageOfPlayer>>>,
+    pub(super) language_loading: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
     pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
 
@@ -395,7 +400,7 @@ pub struct GeyserSession {
     /// The written book the player used last. If the server opens it, Bedrock already did.
     ///
     /// Ported from: `GeyserSession.currentBook`
-    current_book: Mutex<Option<bedrock_protocol_rs::packet::ItemData>>,
+    current_book: Mutex<Option<Box<bedrock_protocol_rs::packet::ItemData>>>,
     /// Whether we're in the process of closing an inventory (waiting for client ack)
     /// Based on Java's `private boolean closingInventory;`
     closing_inventory: AtomicBool,
@@ -556,6 +561,7 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
+    pub(super) chunk_batches: parking_lot::Mutex<super::chunk_batches::ChunkBatches>,
 
     // ==================== Teleport Confirmation ====================
 
@@ -566,7 +572,24 @@ pub struct GeyserSession {
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
     pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
+    /// Makes something panic while the session ends
+    #[cfg(test)]
+    pub(crate) panics_at_the_end: AtomicBool,
+    /// The last field, so that the items of the player are gone when this is dropped
+    _forget_items: ForgetItems,
 }
+
+/// Forgets the components of items that no other player has when a session ends.
+struct ForgetItems;
+
+impl Drop for ForgetItems {
+    fn drop(&mut self) {
+        geyserite_protocol_java::data::forget_unused_components();
+    }
+}
+
+/// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
+const TICKS_UNTIL_CLEANUP: u64 = 100;
 
 impl GeyserSession {
     /// Create a new session for a connecting Bedrock client
@@ -589,6 +612,9 @@ impl GeyserSession {
             username: RwLock::new(String::new()),
             auth_chain_data: RwLock::new(None),
             client_data: RwLock::new(None),
+            login_skin: Mutex::default(),
+            language: RwLock::new(None),
+            language_loading: Default::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
             downstream: RwLock::new(None),
@@ -735,10 +761,14 @@ impl GeyserSession {
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
+            chunk_batches: Default::default(),
             #[cfg(feature = "packet-capture")]
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
+            _forget_items: ForgetItems,
+            #[cfg(test)]
+            panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]
             permissions_for_test: Default::default(),
         }
@@ -894,22 +924,41 @@ impl GeyserSession {
     }
 
     /// Set client data from login
-    pub fn set_client_data(&self, data: crate::auth::ClientData) {
+    pub fn set_client_data(&self, mut data: crate::auth::ClientData) {
+        // Hundreds of kilobytes, and the rest of the data is read often
+        *self.login_skin.lock() = Some(Box::new(std::mem::take(&mut data.skin)));
         self.input_cache().set_input_mode(InputMode::from_id(data.current_input_mode as i64).unwrap_or_default());
         *self.client_data.write() = Some(data);
 
         let locale = self.locale();
-        crate::text::GeyserLocale::load(&locale);
+        GeyserLocale::load(&locale);
+        let language = Arc::new(LanguageOfPlayer::new(&locale));
+        *self.language.write() = Some(language.clone());
         if let Some(geyser) = crate::geyser::Geyser::try_instance() {
-            tokio::spawn(async move {
-                if let Err(error) = crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await {
-                    tracing::warn!(%error, "Unable to load the translations for {locale}");
-                }
+            let loading = tokio::spawn(async move {
+                // The player may leave before it is loaded
+                let _language = language;
+                crate::util::asset_utils::download_and_load_locale(geyser.config_folder(), &locale).await;
             });
+            *self.language_loading.lock() = Some(loading);
         }
     }
 
-    /// Get client data
+    /// Waits until the texts of Minecraft are there in the language of the player, or can't be loaded
+    pub(super) async fn wait_for_language(&self) {
+        let loading = self.language_loading.lock().take();
+        if let Some(loading) = loading {
+            // A panic was reported already
+            let _ = loading.await;
+        }
+    }
+
+    /// The skin that the client brought. It is only there for the first who asks.
+    pub fn take_login_skin(&self) -> Option<Box<crate::auth::SkinData>> {
+        self.login_skin.lock().take()
+    }
+
+    /// Get client data, which has no skin
     pub fn client_data(&self) -> Option<crate::auth::ClientData> {
         self.client_data.read().clone()
     }
@@ -1812,7 +1861,7 @@ impl GeyserSession {
             .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
         if written {
             let book = self.item_data(held);
-            *self.current_book.lock() = Some(book);
+            *self.current_book.lock() = Some(Box::new(book));
         }
     }
 
@@ -1820,7 +1869,7 @@ impl GeyserSession {
     pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
         let book = self.item_data(book);
         let mut current = self.current_book.lock();
-        let opened = current.as_ref() == Some(&book);
+        let opened = current.as_deref() == Some(&book);
         if opened {
             *current = None;
         }
@@ -2201,39 +2250,26 @@ impl GeyserSession {
     /// Ported from: org/geysermc/geyser/session/GeyserSession.java (sendStartGameResponsePackets)
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
-        use crate::registry::populator::get_bedrock_item_definitions;
         use bedrock_protocol_rs::packet::{
             AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
-            CreativeContentPacket, ItemComponentPacket,
-            ItemDefinition, ItemVersion,
         };
 
         // Embedded registry data files from resources/bedrock/
         static ENTITY_IDENTIFIERS: &[u8] =
             include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
 
-        // ItemComponentPacket - all item definitions
-        // For v776+, item definitions must be sent via ItemComponentPacket
+        // All items of this session's version, as the runtime IDs move between Bedrock releases. With the
+        // items of another one, every ID that the server sends later would name a different item. Shields
+        // would even break the packets, as they are 8 bytes longer than any other item.
         // Ported from: GeyserSession.connect() - componentPacket.getItems().addAll(itemMappings.getItemDefinitions().values())
-        // Must be this session's negotiated palette: runtime IDs move between Bedrock releases,
-        // so announcing a different palette's table than the one behind `item_mappings()` makes
-        // every ID the server later sends name a different item on the client - including
-        // colliding with minecraft:shield, whose item format is 8 bytes longer than any other's.
-        let bedrock_items = get_bedrock_item_definitions(self.protocol_version());
-        let mut item_definitions: Vec<ItemDefinition> = bedrock_items
-            .iter()
-            .map(|state| ItemDefinition {
-                identifier: state.name.clone(),
-                runtime_id: state.id as i16,
-                component_based: state.component_based,
-                version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
-                component_data: state.components.clone(),
-            })
-            .collect();
-        item_definitions.extend(self.item_mappings().custom_item_definitions(self.protocol_version()));
-        let block_items = self.item_mappings().custom_block_items().items.values();
-        item_definitions.extend(block_items.map(|item| item.definition.clone()));
-        self.send_packet(&ItemComponentPacket { items: item_definitions });
+        let (protocol, codec) = {
+            let upstream = self.upstream.read();
+            (upstream.protocol_version(), upstream.codec_version())
+        };
+        let items = self.item_mappings().packets(protocol, codec);
+        if let Some(definitions) = items.definitions {
+            self.send_written_packet(definitions);
+        }
 
         // Send empty chunk at player's initial position (0, 69, 0) = chunk (0, 0)
         // This provides the client with chunk data during loading - required before PlayStatus PLAYER_SPAWN.
@@ -2257,20 +2293,10 @@ impl GeyserSession {
 
         self.define_camera_presets();
 
-        // CreativeContentPacket - creative inventory items
-        //
-        // Populated from `resources/bedrock/creative_items.*.json`, parsed at startup by
-        // `registry::populator::item::ItemMappingsBuilder::load_creative_items` into
-        // `session.item_mappings().creative_item_groups()` / `.creative_items()`.
-        //
-        // Java reference: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java
-        // (itemMappings.getCreativeItems() / getCreativeItemGroups()).
-        let mappings = self.item_mappings();
-        let creative_content = CreativeContentPacket::with_groups(
-            mappings.creative_item_groups().to_vec(),
-            mappings.creative_items().to_vec(),
-        );
-        self.send_packet(&creative_content);
+        // Ported from: GeyserSession.connect() - itemMappings.getCreativeItems() and getCreativeItemGroups()
+        if let Some(creative_content) = items.creative_content {
+            self.send_written_packet(creative_content);
+        }
     }
 
     /// Send Java client settings to the server
@@ -2794,10 +2820,15 @@ impl GeyserSession {
         let period = Duration::from_nanos((1_000_000_000.0 / self.tick_rate()).ceil() as u64);
         let ticking = tokio::spawn(async move {
             let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+            // As with `scheduleAtFixedRate`, the next one only waits for its turn once this one is
+            // over. Late ones are made up for, but not all at once.
+            let turn = Arc::new(tokio::sync::Semaphore::new(1));
             loop {
                 interval.tick().await;
+                let Ok(permit) = turn.clone().acquire_owned().await else { return };
                 let Some(session) = session.upgrade() else { return };
-                session.execute_in_event_loop(|session| {
+                session.execute_in_event_loop(move |session| {
+                    let _permit = permit;
                     if !session.is_closed() {
                         let start = std::time::Instant::now();
                         session.tick();
@@ -2829,7 +2860,11 @@ impl GeyserSession {
     }
 
     fn tick_game(&self) {
+        self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
+        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+            self.chunk_cache().read().forget_unread_sections();
+        }
         crate::translator::level::block::entity::piston::tick_pistons(self);
         self.world_border.tick();
         self.world_border.show(self);
@@ -3566,32 +3601,38 @@ impl GeyserSession {
         packet: &P,
         send: fn(&UpstreamSession, bytes::Bytes) -> bool,
     ) -> bool {
-        use bedrock_protocol_rs::types::VarIntWrite;
-        use bytes::BytesMut;
-
         let packet_id = P::packet_id();
-
-        // Get protocol version from upstream
-        let protocol_version = self.upstream.read().codec_version();
-
-        // Serialize: VarInt packet ID + packet data
-        let mut buf = BytesMut::new();
-        buf.write_unsigned_var_int(packet_id);
-        if let Err(e) = packet.serialize(&mut buf, protocol_version) {
-            tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
-            return false;
+        let version = self.upstream.read().codec_version();
+        let Some(data) = write_packet(packet_id, 0, |buf| packet.serialize(buf, version)) else { return false };
+        let sent = self.send_packet_bytes(data, send);
+        if !sent {
+            tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
-        let data_len = buf.len();
-        let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
-        tracing::debug!(
-            "[P→C] ID={} (0x{:02X}) Name={} Size={}",
-            packet_id,
-            packet_id,
-            packet_name,
-            data_len
-        );
+        sent
+    }
 
-        let sent = self.send_packet_bytes(buf.freeze(), send);
+    /// Queues a packet that needs a lot of memory, which is only written once it is its turn. `size`
+    /// is about how large it gets. It keeps its place among the others.
+    pub(crate) fn send_large_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(
+        &self,
+        size: usize,
+        body: impl Fn(&mut bytes::BytesMut, i32) -> bedrock_protocol_rs::types::ProtocolResult<()> + Send + 'static,
+    ) -> bool {
+        let packet_id = P::packet_id();
+        let version = self.upstream.read().codec_version();
+        let write = move || write_packet(packet_id, size, |buf| body(buf, version));
+
+        // Who looks at the packets has to see them at once
+        let is_watched = self.network().has_packet_handlers();
+        #[cfg(feature = "packet-capture")]
+        let is_watched = is_watched || self.packet_recorder().is_some();
+        if is_watched {
+            return write().is_some_and(|data| self.send_packet_bytes(data, UpstreamSession::send));
+        }
+        #[cfg(test)]
+        self.sent_packets.lock().extend(write());
+
+        let sent = self.upstream.read().send_large(write);
         if !sent {
             tracing::debug!("Not sending packet {packet_id}: the connection is closed");
         }
@@ -3916,6 +3957,9 @@ impl GeyserSession {
             Box::new(callback)
         };
         self.latency_ping_cache.write().push_back(ping);
+        if self.is_closed() {
+            return self.forget_handlers();
+        }
 
         // Send the latency packet to Bedrock client
         let latency_packet = NetworkStackLatencyPacket {
@@ -3931,6 +3975,12 @@ impl GeyserSession {
     /// Returns None if the cache is empty.
     pub fn poll_latency_ping(&self) -> Option<LatencyPing> {
         self.latency_ping_cache.write().pop_front()
+    }
+
+    pub(super) fn clear_latency_pings(&self) {
+        // They may do something when they are dropped, so not while this is locked
+        let pings = std::mem::take(&mut *self.latency_ping_cache.write());
+        drop(pings);
     }
 
     /// Check if the latency ping cache is empty
@@ -4035,7 +4085,7 @@ impl GeyserSession {
 
     /// Detach a native waypoint before its target entity is discarded.
     pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
-        self.waypoint_cache.write().remove_entity(self, entity);
+        self.waypoint_cache.write().remove_entity(self, entity.uuid());
     }
 
     // ==================== Firework Rocket Elytra Boosting ====================
@@ -4613,6 +4663,25 @@ fn session_state_label(spawned: bool, logged_in: bool, logging_in: bool) -> &'st
     }
 }
 
+/// Writes a packet with its id. Nothing if that fails, which is logged.
+fn write_packet(
+    packet_id: u32,
+    size: usize,
+    body: impl FnOnce(&mut bytes::BytesMut) -> bedrock_protocol_rs::types::ProtocolResult<()>,
+) -> Option<bytes::Bytes> {
+    use bedrock_protocol_rs::types::VarIntWrite;
+
+    let mut buf = bytes::BytesMut::with_capacity(size);
+    buf.write_unsigned_var_int(packet_id);
+    if let Err(e) = body(&mut buf) {
+        tracing::error!("Failed to serialize packet {}: {}", packet_id, e);
+        return None;
+    }
+    let packet_name = bedrock_protocol_rs::codec::packet_name(packet_id).unwrap_or("Unknown");
+    tracing::debug!("[P→C] ID={} (0x{:02X}) Name={} Size={}", packet_id, packet_id, packet_name, buf.len());
+    Some(buf.freeze())
+}
+
 #[cfg(feature = "packet-capture")]
 fn atomic_handshake_capture_metadata() -> (u32, &'static str) {
     use bedrock_protocol_rs::packet::VersionedPacket;
@@ -4765,6 +4834,55 @@ mod connect_tests {
             let start = session.take_sent::<StartGamePacket>().remove(0);
             let vanilla = start.block_properties.iter().filter(|block| block.name.starts_with("minecraft:"));
             assert_eq!(vanilla.count(), data_driven_blocks, "v{version}");
+        }
+    }
+
+    /// The packets with the items are only made for the first player of a version. They have to be the
+    /// same as if they were made for each of them.
+    #[tokio::test]
+    async fn players_of_a_version_share_the_packets_with_its_items() {
+        use bedrock_protocol_rs::packet::{CreativeContentPacket, ItemComponentPacket, VersionedPacket};
+        use bedrock_protocol_rs::types::VarIntWrite;
+
+        fn written<P: VersionedPacket>(packet: P, codec: i32) -> bytes::Bytes {
+            let mut bytes = bytes::BytesMut::new();
+            bytes.write_unsigned_var_int(P::packet_id());
+            packet.serialize(&mut bytes, codec).unwrap();
+            bytes.freeze()
+        }
+        async fn join(protocol: i32, game: &str) -> (GeyserSession, [bytes::Bytes; 2]) {
+            let session = GeyserSession::for_test().await;
+            session.upstream().write().set_protocol_version(protocol);
+            session.upstream().write().update_codec(game);
+            session.connect();
+            let sent = session.sent_packets.lock().clone();
+            let item_packets = [ItemComponentPacket::packet_id(), CreativeContentPacket::packet_id()].map(|id| {
+                let mut start = bytes::BytesMut::new();
+                start.write_unsigned_var_int(id);
+                let mut found = sent.iter().filter(|packet| packet.starts_with(&start));
+                let packet = found.next().unwrap().clone();
+                assert!(found.next().is_none());
+                packet
+            });
+            (session, item_packets)
+        }
+
+        crate::registry::Registries::load();
+        let versions = crate::network::SUPPORTED_PROTOCOLS.iter().map(|version| (version.protocol, ""));
+        for (protocol, game) in versions.chain([(2168, "1.26.40")]) {
+            let (session, first) = join(protocol, game).await;
+            let (_, second) = join(protocol, game).await;
+            let codec = session.upstream().read().codec_version();
+            let mappings = session.item_mappings();
+            let items = mappings.item_definitions(protocol).collect();
+            let (groups, contents) = (mappings.creative_item_groups().to_vec(), mappings.creative_items().to_vec());
+            let expected = [
+                written(ItemComponentPacket { items }, codec),
+                written(CreativeContentPacket::with_groups(groups, contents), codec),
+            ];
+            assert!(first == expected, "{protocol} {game}");
+            let places = |packets: &[bytes::Bytes; 2]| packets.each_ref().map(|packet| packet.as_ptr());
+            assert_eq!(places(&first), places(&second), "{protocol} {game}");
         }
     }
 

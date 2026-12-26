@@ -18,15 +18,79 @@ pub struct Team {
 }
 
 struct State {
-    /// Usernames of players, and uuids of other entities
-    entities: HashSet<String>,
+    entities: Names,
     /// The ones of those that are spawned
     managed_entities: Vec<Arc<dyn Entity>>,
     name_tag_visibility: NameTagVisibility,
     color: Option<TeamColor>,
-    prefix: String,
-    suffix: String,
+    prefix: Box<str>,
+    suffix: Box<str>,
     last_update: i64,
+}
+
+/// Usernames of players, and uuids of other entities. The texts belong to `Scoreboard::player_to_team` as
+/// well.
+enum Names {
+    /// This way a team with one player, of which there can be one for everybody, needs next to nothing
+    Few(Vec<Arc<str>>),
+    Many(Box<HashSet<Arc<str>>>),
+}
+
+/// With more names than this it is a set, as a server can have any number of them
+const FEW_NAMES: usize = 32;
+
+impl Default for Names {
+    fn default() -> Self {
+        Self::Few(Vec::new())
+    }
+}
+
+impl Names {
+    fn contains(&self, name: &str) -> bool {
+        match self {
+            Self::Few(names) => names.iter().any(|other| **other == *name),
+            Self::Many(names) => names.contains(name),
+        }
+    }
+
+    /// Returns the name if it is new
+    fn insert(&mut self, name: &str) -> Option<Arc<str>> {
+        if self.contains(name) {
+            return None;
+        }
+        let name = Arc::<str>::from(name);
+        match self {
+            Self::Few(names) if names.len() < FEW_NAMES => {
+                if names.is_empty() {
+                    names.reserve_exact(1);
+                }
+                names.push(name.clone());
+            }
+            Self::Few(names) => {
+                *self = Self::Many(Box::new(std::mem::take(names).into_iter().chain([name.clone()]).collect()));
+            }
+            Self::Many(names) => _ = names.insert(name.clone()),
+        }
+        Some(name)
+    }
+
+    /// Returns whether it was there
+    fn remove(&mut self, name: &str) -> bool {
+        match self {
+            Self::Few(names) => {
+                let position = names.iter().position(|other| **other == *name);
+                position.map(|position| names.swap_remove(position)).is_some()
+            }
+            Self::Many(names) => names.remove(name),
+        }
+    }
+
+    fn for_each(&self, action: impl FnMut(&Arc<str>)) {
+        match self {
+            Self::Few(names) => names.iter().for_each(action),
+            Self::Many(names) => names.iter().for_each(action),
+        }
+    }
 }
 
 impl Team {
@@ -43,12 +107,12 @@ impl Team {
         let locale = session.locale();
         let team = Arc::new(Self {
             state: RwLock::new(State {
-                entities: HashSet::new(),
+                entities: Names::default(),
                 managed_entities: Vec::new(),
                 name_tag_visibility: visibility.unwrap_or(NameTagVisibility::Always),
                 color,
-                prefix: convert_message_raw(prefix, &locale),
-                suffix: convert_message_raw(suffix, &locale),
+                prefix: convert_message_raw(prefix, &locale).into(),
+                suffix: convert_message_raw(suffix, &locale).into(),
                 last_update: LAST_UPDATE_DEFAULT,
             }),
         });
@@ -59,12 +123,10 @@ impl Team {
     pub fn add_entities(self: &Arc<Self>, scoreboard: &mut Scoreboard, session: &GeyserSession, names: &[String]) {
         let mut added = HashSet::new();
         for name in names {
-            if !self.state.write().entities.insert(name.clone()) {
-                continue;
-            }
+            let Some(shared) = self.state.write().entities.insert(name) else { continue };
             added.insert(name.clone());
             // Java moves a player that is already in another team
-            if let Some(old) = scoreboard.player_to_team.insert(name.clone(), self.clone()) {
+            if let Some(old) = scoreboard.player_to_team.insert(shared, self.clone()) {
                 let mut old = old.state.write();
                 old.entities.remove(name);
                 old.managed_entities.retain(|entity| entity.team_identifier().as_ref() != Some(name));
@@ -92,7 +154,7 @@ impl Team {
                 removed.insert(name.clone());
             }
             if scoreboard.team_for(name).is_some_and(|team| Arc::ptr_eq(team, self)) {
-                scoreboard.player_to_team.remove(name);
+                scoreboard.player_to_team.remove(name.as_str());
             }
         }
 
@@ -148,8 +210,8 @@ impl Team {
         color: Option<TeamColor>,
     ) {
         let (locale, viewer) = (session.locale(), session.username());
-        let prefix = convert_message_raw(prefix, &locale);
-        let suffix = convert_message_raw(suffix, &locale);
+        let prefix = convert_message_raw(prefix, &locale).into_boxed_str();
+        let suffix = convert_message_raw(suffix, &locale).into_boxed_str();
         let was_visible = self.is_visible_for(&viewer, scoreboard);
 
         let mut state = self.state.write();
@@ -176,11 +238,10 @@ impl Team {
         let (names, entities) = {
             let mut state = self.state.write();
             state.last_update = LAST_UPDATE_REMOVE;
-            (state.entities.clone(), state.managed_entities.clone())
+            // Nobody asks a removed team for its names
+            (std::mem::take(&mut state.entities), state.managed_entities.clone())
         };
-        for name in &names {
-            scoreboard.player_to_team.remove(name);
-        }
+        names.for_each(|name| _ = scoreboard.player_to_team.remove(name));
         if names.contains(&session.username()) {
             refresh_all_entities(scoreboard, session);
         } else {
@@ -236,5 +297,48 @@ fn refresh_all_entities(scoreboard: &Scoreboard, session: &GeyserSession) {
         let team = name.and_then(|name| scoreboard.team_for(&name));
         entity.update_nametag(team.map(Arc::as_ref), &context.as_context(scoreboard));
         send_dirty_entity_data(session, entity.as_ref());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    #[test]
+    fn names_are_the_same_as_in_a_set() {
+        let (mut names, mut expected) = (Names::default(), HashSet::new());
+        // Always the same, but not regular
+        let random = |index: u32| index.wrapping_mul(0x9E37_79B9) >> 16;
+        for index in 0..5000 {
+            let name = (random(index) % 100).to_string();
+            if random(index + 5000) % 3 == 0 {
+                assert_eq!(names.remove(&name), expected.remove(&name));
+            } else {
+                assert_eq!(names.insert(&name).is_some(), expected.insert(name.clone()));
+            }
+            assert_eq!(names.contains(&name), expected.contains(&name));
+        }
+        let mut all = HashSet::new();
+        names.for_each(|name| assert!(all.insert(name.to_string())));
+        assert_eq!(all, expected);
+    }
+
+    #[tokio::test]
+    async fn large_teams_do_not_hold_up_the_session() {
+        let session = GeyserSession::for_test().await;
+        // The order that was the slowest for a sorted list
+        let names: Vec<_> = (0..100_000).rev().map(|index| format!("{index:06}")).collect();
+        let started = Instant::now();
+        let mut scoreboard = session.scoreboard();
+        assert!(scoreboard.register_new_team(&session, "team", &names, "\"\"", "\"\"", None, None));
+        let team = scoreboard.team("team").unwrap();
+        assert!(names.iter().all(|name| team.has_entity(name)));
+        team.remove_entities(&mut scoreboard, &session, &names[..50_000]);
+        assert!(scoreboard.team_for(&names[0]).is_none() && scoreboard.team_for(&names[99_999]).is_some());
+        scoreboard.remove_team(&session, "team");
+        assert!(scoreboard.team_for(&names[99_999]).is_none());
+        assert!(started.elapsed() < Duration::from_secs(3), "{:?}", started.elapsed());
     }
 }

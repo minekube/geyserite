@@ -26,9 +26,15 @@ use crate::split_packet::SplitPacket;
 const MAX_RECEIVE_GAP: i64 = 32_768;
 /// Charged per queued ordered message on top of its payload.
 const ORDERING_ENTRY_OVERHEAD: usize = 2048;
-pub(crate) const MAX_QUEUED_BYTES: usize = 64 * 1024 * 1024;
+/// What may wait to be sent to a peer, and what may wait to be read. Java allows 64 MiB, which many slow peers
+/// at once could fill the memory with.
+pub(crate) const MAX_QUEUED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SPLIT_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
+/// Split messages there is room for while nothing is split.
+const IDLE_SPLITS: usize = 4;
+/// A join needs far more room for datagrams than the game after it.
+const IDLE_TRANSMITS: usize = 32;
 const PING_INTERVAL: i64 = 2000;
 
 /// How soon a message is sent among those waiting.
@@ -137,7 +143,11 @@ impl Session {
 
     /// The next datagram to send.
     pub fn poll_transmit(&mut self) -> Option<Bytes> {
-        self.transmits.pop_front()
+        let datagram = self.transmits.pop_front();
+        if datagram.is_none() && self.transmits.capacity() > IDLE_TRANSMITS * 2 {
+            self.transmits.shrink_to(IDLE_TRANSMITS);
+        }
+        datagram
     }
 
     /// The next message that arrived, in order. The session's own messages are handled already.
@@ -356,6 +366,9 @@ impl Session {
         if message.is_some() {
             release(&mut self.split_queued_bytes, split.size());
             self.splits.remove(&part.id);
+            if self.splits.is_empty() && self.splits.capacity() > IDLE_SPLITS * 2 {
+                self.splits.shrink_to(IDLE_SPLITS);
+            }
         }
         Ok(message)
     }

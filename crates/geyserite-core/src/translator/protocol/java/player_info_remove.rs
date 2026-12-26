@@ -29,7 +29,7 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
 
         for uuid in &packet.profile_ids {
             // As the player entity is no longer present, we can remove the entry
-            let player = session.entity_cache().write().remove_player_entity(uuid);
+            let player = session.entity_cache().write().remove_player(uuid);
             let Some(player) = player else {
                 continue;
             };
@@ -47,7 +47,7 @@ impl PacketTranslator<ClientboundPlayerInfoRemovePacket> for JavaPlayerInfoRemov
             // Don't despawn the entity - the Java server will also take care of that
             let tab_list_uuid = player.tab_list_uuid();
             tab_list_uuids.push(tab_list_uuid);
-            let username = player.username().unwrap_or_default();
+            let username = player.username().unwrap_or_default().to_string();
 
             tracing::debug!(
                 "Removed player {} from cache (UUID: {}, Tab UUID: {})",
@@ -73,7 +73,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::entity::PlayerEntity;
+    use crate::entity::{PlayerEntity, PlayerListing};
     use crate::skin::{manager, provider, Avatar};
 
     #[tokio::test]
@@ -97,14 +97,15 @@ mod tests {
     async fn a_late_skin_does_not_unlist_a_player_who_came_back() {
         let session = GeyserSession::shared_for_test().await;
         let uuid = Uuid::from_u128(82);
+        // Nobody has seen them yet, so they have no entity
         let join = |entity_id| {
-            let player = Arc::new(PlayerEntity::new(entity_id, uuid, Some("Alex".to_string()), None));
-            assert!(session.entity_cache().write().add_player_entity(player.clone()));
+            let player = Arc::new(PlayerListing::new(entity_id, uuid, Some("Alex".to_string()), None));
+            assert!(session.entity_cache().write().add_player(player.clone()));
             player.set_listed(true);
             player
         };
-        let show_skin = |player: &Arc<PlayerEntity>| {
-            manager::send_skin_packet(&session, &Avatar::player(player), &provider::determine_fallback_skin_data(uuid));
+        let show_skin = |player: &Arc<PlayerListing>| {
+            manager::send_skin_packet(&session, &Avatar::listed(player), &provider::determine_fallback_skin_data(uuid));
         };
 
         let old = join(82);
