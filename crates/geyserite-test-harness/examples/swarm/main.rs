@@ -59,19 +59,21 @@ async fn main() -> Result<()> {
     let mut clients: Vec<Client> = Vec::new();
     let mut joins = Vec::new();
     for index in 0..count {
-        let start = Instant::now();
         // On a busy machine one can fail, which says nothing about the others
         let mut tries = 1;
         let client = loop {
+            let start = Instant::now();
             match Client::join(Player::new(&format!("swarm{index}")), &options).await {
-                Ok(client) => break client,
+                Ok(client) => {
+                    joins.push(start.elapsed());
+                    break client;
+                }
                 Err(error) if tries < 5 => println!("swarm{index} tries again: {error:#}"),
                 Err(error) => return Err(error),
             }
             tries += 1;
             sleep(Duration::from_secs(2)).await;
         };
-        joins.push(start.elapsed());
         let (x, z) = place(index);
         console.run(&format!("gamemode creative swarm{index}")).await?;
         console.run(&format!("execute in {dimension} run tp swarm{index} {x} {HEIGHT} {z}")).await?;
