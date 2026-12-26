@@ -3,10 +3,6 @@ name: E2E Tests
 # A part of ci.yml. By hand it also runs the load test
 on:
   workflow_call:
-    inputs:
-      runner:
-        type: string
-        required: true
   workflow_dispatch:
     inputs:
       load:
@@ -24,11 +20,14 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
   # The runner does not have more
   GEYSERITE_LIVE_PAPER_CPUS: 2
+  # So the scenarios use the one that is started before them
+  GEYSERITE_LIVE_KEEP_PAPER: 1
+  GEYSERITE_BIN: ${{ github.workspace }}/target/debug/geyserite
 
 jobs:
   live:
     name: Bedrock clients on a real server
-    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
 
     steps:
@@ -38,15 +37,25 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/rust
         with:
-          cache: e2e
+          # Compiled with the same features as there
+          cache: core
+          save: "false"
 
-      # It builds and starts the proxy and the Paper server itself, and removes the server afterwards
+      # Both servers get ready meanwhile. Built apart, the proxy and the scenarios would compile most crates twice
+      - name: Build the proxy and the scenarios
+        run: |
+          docker compose -p geyserite-e2e-paper -f e2e/docker-compose.yml up -d --quiet-pull paper-live & paper=$!
+          docker compose -f e2e/docker-compose.yml build --quiet paper-floodgate & floodgate=$!
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --bin geyserite --test live
+          wait $paper
+          wait $floodgate
+
       - name: Run the scenarios
-        run: cargo test --locked -p geyserite-test-harness --test live
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test live
 
       - name: Run twenty players for three minutes
         if: inputs.load
-        run: cargo test --locked -p geyserite-test-harness --test live -- load
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test live -- load
 
       - name: Show the end of the proxy log on failure
         if: failure()
@@ -55,9 +64,6 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
-      # With the proxy that the scenarios built
       - name: Run the Floodgate test
         working-directory: e2e
-        env:
-          GEYSERITE_BIN: ${{ github.workspace }}/target/debug/geyserite
         run: bun test tests/floodgate.test.ts

@@ -95,7 +95,11 @@ jobs:
           cache: core
 
       - name: Run the tests
-        run: cargo test -p geyserite-core -p geyserite-standalone -p geyserite-test-harness --locked --no-fail-fast
+        env: # TEMPORARY
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
+        run: >-
+          cargo test -p geyserite-core -p geyserite-standalone -p geyserite-test-harness --locked --no-fail-fast
+          --lib --bins --tests -- -Zunstable-options --report-time
 
   protocol:
     name: Tests (protocols)
@@ -113,12 +117,11 @@ jobs:
           cache: protocol
 
       - name: Run the tests
-        env:
-          # Many of them only wait
-          RUST_TEST_THREADS: 4
+        env: # TEMPORARY
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
         run: >-
           cargo test --workspace --exclude geyserite-core --exclude geyserite-standalone --exclude geyserite-test-harness
-          --locked --no-fail-fast
+          --locked --no-fail-fast --lib --bins --tests -- -Zunstable-options --report-time
 
   clippy:
     name: Clippy
@@ -138,18 +141,11 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --locked --keep-going || true # -- -D warnings TEMPORARY
 
-  # TEMPORARY, on both kinds of runners
   e2e:
-    name: End to end (${{ matrix.runner }})
+    name: End to end
     needs: changes
     if: needs.changes.outputs.e2e == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e)
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
     uses: ./.github/workflows/e2e.yml
-    with:
-      runner: ${{ matrix.runner }}
 
   # All that can be wrong in the pull request of a release, which has nothing but new version numbers
   lock:

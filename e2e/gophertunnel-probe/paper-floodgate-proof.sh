@@ -134,6 +134,8 @@ rm -f "$KEY_FILE"
 touch "$continue_login"
 if ! wait "$PROBE_PID"; then
   PROBE_PID=""
+  # What the probe says about packets and its end, without the log of the proxy
+  cat "$RUN_DIR/probe.log" >&2
   fail "synthetic Floodgate probe failed"
 fi
 PROBE_PID=""
