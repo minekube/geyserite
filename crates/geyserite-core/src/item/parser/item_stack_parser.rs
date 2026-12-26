@@ -148,7 +148,7 @@ pub fn parse_resolvable_profile(profile: &Compound) -> ResolvableProfile {
         .collect();
     // Nobody asks Mojang for the skin of a profile with a name and an id. The Java Geyser also wants to do so if
     // there are no properties, but its profiles never tell that these are missing.
-    let dynamic = uuid.is_none() || name.is_none();
+    let dynamic = uuid.is_none() || name.as_deref().is_none_or(str::is_empty);
     ResolvableProfile { name, uuid, properties, dynamic, ..Default::default() }
 }
 
@@ -260,6 +260,7 @@ mod tests {
         // Paper leaves an empty list of properties out
         assert!(!is_dynamic(&[name.clone(), id.clone()]));
         assert!(is_dynamic(&[name]));
+        assert!(is_dynamic(&[("name", text("")), id.clone()]));
         assert!(is_dynamic(&[id]));
     }
 
