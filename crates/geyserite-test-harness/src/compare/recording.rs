@@ -17,6 +17,8 @@ pub struct Step {
     pub player: String,
     pub name: String,
     packets: Vec<(&'static str, Tree)>,
+    /// All packets of the types in [`Recording::shown`]
+    pub shown: Vec<(&'static str, Tree)>,
     /// What is known about all entities at the end
     entities: Tree,
     chunks: BTreeMap<(i32, i32), Vec<Chunk>>,
@@ -38,6 +40,8 @@ struct Chunk {
 #[derive(Default)]
 pub struct Recording {
     pub steps: Vec<Step>,
+    /// The types of packets that somebody wants to read, also if only their result is compared
+    pub shown: Vec<String>,
     answers: Vec<(String, String)>,
     players: HashMap<String, Player>,
     /// Most sections are the same, and all of them together are too much
@@ -75,6 +79,7 @@ impl Recording {
             player: client.name().to_owned(),
             name: name.to_owned(),
             packets: Vec::new(),
+            shown: Vec::new(),
             entities: Tree::default(),
             chunks: BTreeMap::new(),
             answers: Tree::List(self.answers.drain(..).map(|(command, answer)| Tree::Map(command, vec![("answer".to_owned(), Tree::leaf(answer))])).collect()),
@@ -91,6 +96,9 @@ impl Recording {
             let mut tree = Tree::of(packet);
             player.count(&mut tree);
             player.name_things(&mut tree, "");
+            if self.shown.iter().any(|shown| shown == name) {
+                step.shown.push((*name, tree.clone()));
+            }
             if player.states.take(name, &mut tree) {
                 tidy(name, &mut tree);
                 step.packets.push((*name, tree));
@@ -112,13 +120,6 @@ impl Recording {
     /// Forgets a player who leaves.
     pub fn forget(&mut self, player: &str) {
         self.players.remove(player);
-    }
-
-    /// All packets of a type, with the step they belong to
-    pub fn packets_of<'a>(&'a self, packet: &'a str) -> impl Iterator<Item = (&'a Step, &'a Tree)> {
-        self.steps.iter().flat_map(move |step| {
-            step.packets.iter().filter(move |(name, _)| *name == packet).map(move |(_, tree)| (step, tree))
-        })
     }
 }
 
@@ -357,8 +358,10 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "DebugDrawer" => {
             let mut shapes = list(tree, "shapes");
             for shape in &mut shapes {
-                if let Some(rotation) = shape.get_mut("rotation") {
-                    *rotation = rounded(rotation);
+                for field in ["rotation", "scale"] {
+                    if let Some(value) = shape.get_mut(field) {
+                        *value = rounded(value);
+                    }
                 }
             }
             ("shapes", shapes)

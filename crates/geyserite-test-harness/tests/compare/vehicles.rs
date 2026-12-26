@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use anyhow::{ensure, Result};
-use bedrock_protocol_rs::packet::AddEntityPacket;
+use bedrock_protocol_rs::packet::{AddEntityPacket, PlayerAuthInputData, PlayerAuthInputPacket};
 use geyserite_test_harness::client::{Client, EntityClick};
 use tokio::time::sleep;
 
 use crate::stage::{Stage, GROUND};
 
 /// Where nothing else stands
-const YARD: i32 = 5600;
+const YARD: i32 = 5608;
 const NO_ONE_LEFT: &str = "kill @e[type=!minecraft:player]";
 /// Whoever gets off stands somewhere else, and falls for a moment
 const FALL: Duration = Duration::from_millis(700);
@@ -61,7 +61,10 @@ pub async fn every_vehicle(stage: &Stage<'_>) -> Result<()> {
     ] {
         step(stage, &steve, &format!("a {kind}"), &[summon(kind, "mount", 0.5, data)]).await?;
         step(stage, &steve, &format!("gets on a {kind}"), &[mount("Steve", "mount")]).await?;
-        step(stage, &steve, &format!("is taken away on a {kind}"), &[format!("tp @e[tag=mount] {}.5 {GROUND} 4.5 90 0", YARD + 3)]).await?;
+        // If the proxy moves it, the last move from the old place may come after that
+        if !data.contains("saddle") && !data.contains("harness") && !kind.contains("boat") && !kind.contains("raft") || kind == "llama" {
+            step(stage, &steve, &format!("is taken away on a {kind}"), &[format!("tp @e[tag=mount] {}.5 {GROUND} 4.5 80 0", YARD + 3)]).await?;
+        }
         step(stage, &steve, &format!("gets off a {kind}"), &["ride Steve dismount".to_owned()]).await?;
         step(stage, &steve, &format!("gets on a {kind} again"), &[mount("Steve", "mount")]).await?;
         step(stage, &steve, &format!("loses a {kind}"), &all_off()).await?;
@@ -104,7 +107,8 @@ pub async fn changes(stage: &Stage<'_>) -> Result<()> {
 pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     let alex = stage.join_over(stage.elsewhere, "Alex").await?;
-    stage.command(&format!("tp Alex {}.5 {GROUND} 0.5 0 0", YARD + 2)).await?;
+    let alex_waits = format!("tp Alex {}.5 {GROUND} 0.5 0 0", YARD + 2);
+    stage.command(&alex_waits).await?;
     stage.settle(&alex).await?;
     stage.end_step(&steve, "Alex is there").await?;
     let harness = ",equipment:{body:{id:\"minecraft:white_harness\",count:1}}";
@@ -119,7 +123,7 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
                 step(stage, &steve, &format!("{rider} gets off the {kind}, {} first", riders[0]), &off).await?;
             }
         }
-        step(stage, &steve, &format!("no {kind} for two"), &all_off()).await?;
+        step(stage, &steve, &format!("no {kind} for two"), &[all_off(), vec![alex_waits.clone()]].concat()).await?;
     }
     let mob = |tag: &str, kind: &str, data: &str| summon(kind, tag, 3.0, data);
     for (name, commands) in [
@@ -150,11 +154,13 @@ pub async fn passengers(stage: &Stage<'_>) -> Result<()> {
     ] {
         step(stage, &steve, name, &commands).await?;
         if !["a big pig", "a baby pig", "a small rider", "a big rider"].contains(&name) {
-            let end = [vec!["ride Steve dismount".to_owned()], all_off()].concat();
+            let end = [vec!["ride Steve dismount".to_owned()], all_off(), vec![alex_waits.clone()]].concat();
             step(stage, &steve, &format!("after {name}"), &end).await?;
         }
     }
     stage.reset("Alex").await?;
+    // The second proxy finds everything as the first one did
+    stage.command(&alex_waits).await?;
     alex.leave().await;
     sleep(FALL).await;
     stage.end_step(&steve, "Alex left").await?;
@@ -185,5 +191,61 @@ pub async fn striders(stage: &Stage<'_>) -> Result<()> {
     step(stage, &steve, "Steve off lava", &[go("b", 2.5)]).await?;
     let end = [vec!["ride Steve dismount".to_owned()], all_off(), vec![pool("grass_block")]].concat();
     step(stage, &steve, "no striders", &end).await?;
+    stage.leave(steve).await
+}
+
+/// Rides ahead, backwards and to the side, inside of a fence. The client moves the boats and horses on
+/// its own and says where they are, for everything else it only says what it wants.
+pub async fn driving(stage: &Stage<'_>) -> Result<()> {
+    let steve = enter(stage).await?;
+    let fence = |block: &str| {
+        let fill = |x: i32, z: i32, to_x: i32, to_z: i32| {
+            format!("fill {} {GROUND} {z} {} {} {to_z} minecraft:{block}", YARD + x, YARD + to_x, GROUND + 5)
+        };
+        [fill(-5, -2, 5, -2), fill(-5, 10, 5, 10), fill(-5, -2, -5, 10), fill(5, -2, 5, 10)]
+    };
+    step(stage, &steve, "a fence", &fence("stone")).await?;
+    let tame = format!(",Tame:1b{SADDLE}");
+    let harness = ",equipment:{body:{id:\"minecraft:white_harness\",count:1}}";
+    for (kind, data, predicts) in [
+        ("oak_boat", "", true), ("oak_boat", "", false), ("horse", &tame, true), ("horse", &tame, false),
+        ("camel", SADDLE, false), ("llama", &tame, true), ("happy_ghast", harness, false), ("nautilus", &tame, false),
+    ] {
+        let kind_name = if predicts { format!("{kind} that the client moves") } else { kind.to_owned() };
+        let since = steve.now();
+        step(stage, &steve, &format!("a {kind_name}"), &[summon(kind, "mount", 0.5, data)]).await?;
+        let identifier = format!("minecraft:{}", kind.trim_start_matches("oak_"));
+        let added = steve.packet::<AddEntityPacket>(since, &format!("the {kind} is there"), |it| it.identifier == identifier).await?;
+        let (id, start) = (added.unique_entity_id, added.position);
+        let turned = if kind == "oak_boat" { 90.0 } else { 0.0 };
+        // A real client says it from the first to the last moment
+        let drive = move |input: &mut PlayerAuthInputPacket, motion, (x, z): (f32, f32)| {
+            input.motion = motion;
+            if predicts {
+                input.input_data.insert(PlayerAuthInputData::InClientPredictedInVehicle);
+                (input.predicted_vehicle, input.vehicle_rotation) = (id, (0.0, turned));
+                input.position = (start.0 + x, start.1, start.2 + z);
+            }
+        };
+        steve.keep_input(move |input| drive(input, (0.0, 0.0), (0.0, 0.0)));
+        step(stage, &steve, &format!("gets on a {kind_name}"), &[mount("Steve", "mount")]).await?;
+        let mut from = (0.0, 0.0);
+        for (name, motion, to) in [("ahead", (0.0, 1.0), (0.0, 5.0)), ("back", (0.0, -1.0), (0.0, 2.0)), ("to the side", (1.0, 0.0), (2.0, 2.0))] {
+            // Long enough for all of them to come to the fence
+            for tick in 1..=100u8 {
+                let part = f32::from(tick.min(40)) / 40.0;
+                let place = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+                steve.input(move |input| drive(input, motion, place));
+            }
+            steve.keep_input(move |input| drive(input, (0.0, 0.0), to));
+            from = to;
+            sleep(Duration::from_millis(5200)).await;
+            step(stage, &steve, &format!("{name} with a {kind_name}"), &[]).await?;
+        }
+        steve.stop_input();
+        step(stage, &steve, &format!("gets off a {kind_name}"), &["ride Steve dismount".to_owned()]).await?;
+        step(stage, &steve, &format!("no {kind_name}"), &all_off()).await?;
+    }
+    step(stage, &steve, "no fence", &fence("air")).await?;
     stage.leave(steve).await
 }

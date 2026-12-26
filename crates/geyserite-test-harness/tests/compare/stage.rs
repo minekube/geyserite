@@ -49,6 +49,11 @@ impl<'a> Stage<'a> {
         (self.recording.into_inner().unwrap_or_else(PoisonError::into_inner), joined)
     }
 
+    /// Keeps all packets of these types, to print them later.
+    pub fn show(&self, packets: &[&str]) {
+        self.recording().shown = packets.iter().map(|packet| (*packet).to_owned()).collect();
+    }
+
     fn recording(&self) -> MutexGuard<'_, Recording> {
         self.recording.lock().unwrap_or_else(PoisonError::into_inner)
     }

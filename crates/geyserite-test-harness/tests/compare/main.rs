@@ -101,6 +101,7 @@ async fn main() -> Result<ExitCode> {
         screens::sky,
         vehicles::every_vehicle,
         vehicles::changes,
+        vehicles::driving,
         vehicles::passengers,
         vehicles::striders,
         travel::portals after build_portals,
@@ -177,9 +178,9 @@ async fn main() -> Result<ExitCode> {
             if let Some(set) = scenario.set {
                 set(&Stage::new(&paper, version, [rust.address, java.address], java.address)).await.with_context(|| scenario.name)?;
             }
-            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address)).await;
+            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address), &shown).await;
             let log_start = rust.log_length();
-            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address)).await;
+            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address), &shown).await;
             let log = rust.log_since(log_start);
             // What our codec makes of a packet is no difference if both proxies send the packet
             let of_both: Vec<_> = java_problems.iter().filter(|it| rust_problems.contains(it)).cloned().collect();
@@ -193,9 +194,9 @@ async fn main() -> Result<ExitCode> {
             let ignored = paper.ignored_data(begun.elapsed().as_secs() + 1).await?;
             problems.extend(ignored.into_iter().map(|problem| format!("Paper: {problem}")));
             problems.extend(log.iter().filter(|line| line.contains(" ERROR] ")).map(|line| format!("proxy: {line}")));
-            for packet in &shown {
-                for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
-                    for (step, tree) in recording.packets_of(packet) {
+            for (proxy, recording) in [("java", &of_java), ("rust", &of_rust)] {
+                for step in &recording.steps {
+                    for (_, tree) in &step.shown {
                         println!("{proxy} {}, {}: {tree}", step.player, step.name);
                     }
                 }
@@ -233,7 +234,8 @@ fn newest_version() -> Result<Version> {
 }
 
 /// Lets the players do everything through one of the proxies. What they got until a mistake is compared as well.
-async fn play(scenario: &Scenario, stage: Stage<'_>) -> (Recording, Vec<String>) {
+async fn play(scenario: &Scenario, stage: Stage<'_>, shown: &[&str]) -> (Recording, Vec<String>) {
+    stage.show(shown);
     let mut problems = Vec::new();
     match tokio::time::timeout(LONGEST, (scenario.play)(&stage)).await {
         Ok(Ok(())) => {}

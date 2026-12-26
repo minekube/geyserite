@@ -108,6 +108,8 @@ struct Shared {
     changes: watch::Sender<u64>,
     /// What goes into the next inputs, one after the other
     inputs: Mutex<std::collections::VecDeque<Change>>,
+    /// What goes into every input
+    kept_input: Mutex<Option<Box<dyn Fn(&mut PlayerAuthInputPacket) + Send>>>,
     destination: Mutex<Option<(f32, f32)>>,
     /// Where to go after that, again and again
     route: Mutex<std::collections::VecDeque<(f32, f32)>>,
@@ -164,6 +166,7 @@ impl Client {
             state: Mutex::new(state),
             changes: watch::Sender::new(0),
             inputs: Mutex::default(),
+            kept_input: Mutex::default(),
             destination: Mutex::default(),
             route: Mutex::default(),
         });
@@ -253,6 +256,15 @@ impl Client {
     /// Changes the input of the next tick. Several changes go into one tick each.
     pub fn input(&self, change: impl FnOnce(&mut PlayerAuthInputPacket) + Send + 'static) {
         self.shared.inputs.lock().push_back(Box::new(change));
+    }
+
+    /// Changes the input of every tick until something else does, but before those of [`Self::input`].
+    pub fn keep_input(&self, change: impl Fn(&mut PlayerAuthInputPacket) + Send + 'static) {
+        *self.shared.kept_input.lock() = Some(Box::new(change));
+    }
+
+    pub fn stop_input(&self) {
+        *self.shared.kept_input.lock() = None;
     }
 
     /// Lets the player walk straight ahead and returns when they are there.
@@ -449,6 +461,9 @@ impl Shared {
         input.position = (state.position.x, state.position.y, state.position.z);
         input.rotation = (0.0, state.yaw, state.yaw);
         input.interact_rotation = (0.0, state.yaw);
+        if let Some(change) = &*self.kept_input.lock() {
+            change(&mut input);
+        }
         if let Some(change) = self.inputs.lock().pop_front() {
             change(&mut input);
         }
