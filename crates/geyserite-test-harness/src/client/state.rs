@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{EntityDataMap, EntityDataValue, ItemData, Vector3f};
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, ItemData, Vector3f};
 use bedrock_protocol_rs::BedrockPacket;
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
@@ -43,8 +43,44 @@ pub struct SeenEntity {
     pub yaw: f32,
     pub metadata: EntityDataMap,
     pub hand: ItemData,
-    /// From the helmet to the boots
+    pub offhand: ItemData,
+    /// From the helmet to the boots, and then what animals wear on the body
     pub armor: Vec<ItemData>,
+    /// With their maximum
+    pub attributes: BTreeMap<String, (f32, f32)>,
+    /// The properties the server defined for this type, by name
+    pub properties: BTreeMap<String, String>,
+}
+
+/// A property of a type of entity
+struct Property {
+    name: String,
+    kind: i32,
+    /// The names of the values, if it has some
+    values: Vec<String>,
+}
+
+impl Property {
+    const FLOAT: i32 = 1;
+    const BOOLEAN: i32 = 2;
+
+    fn read(nbt: &nbtx::Value) -> Option<Self> {
+        let nbtx::Value::Compound(nbt) = nbt else { return None };
+        let nbt = nbtx::NbtMap::from_map(nbt.clone());
+        let values = nbt.get_list("enum").into_iter().flatten().filter_map(|it| match it {
+            nbtx::Value::String(name) => Some(name.clone()),
+            _ => None,
+        });
+        Some(Self { name: nbt.get_string("name")?.clone(), kind: nbt.get_int("type")?, values: values.collect() })
+    }
+
+    fn show(&self, value: i32) -> String {
+        match usize::try_from(value).ok().and_then(|value| self.values.get(value)) {
+            Some(name) => name.clone(),
+            None if self.kind == Self::BOOLEAN => (value != 0).to_string(),
+            None => value.to_string(),
+        }
+    }
 }
 
 /// Which packets a client remembers
@@ -73,6 +109,12 @@ pub struct ClientState {
     pub body: Option<Body>,
     /// The unique id of what the player rides
     pub vehicle: Option<i64>,
+    /// How often the server has put the player somewhere
+    pub teleports: u64,
+    /// How many inputs the client has made
+    pub ticks: u64,
+    /// When it made the last one
+    pub last_tick: Option<std::time::Instant>,
     pub game_type: i32,
     pub screen: Screen,
     pub attributes: HashMap<String, f32>,
@@ -91,6 +133,10 @@ pub struct ClientState {
     gone: HashMap<u64, (String, Instant)>,
     /// Entities that moved but have not appeared so far, with the packet that said so
     early: HashMap<u64, String>,
+    /// Who rides on what, by their unique ids
+    pub vehicles: HashMap<i64, i64>,
+    /// The properties of every type of entity in the order the server gave them
+    properties: HashMap<String, Vec<Property>>,
     pub metadata: EntityDataMap,
     pub players: HashMap<Uuid, PlayerListEntry>,
     pub chunks: HashMap<(i32, i32), Chunk>,
@@ -111,6 +157,19 @@ pub struct ClientState {
 impl ClientState {
     pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
         Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
+    }
+
+    /// The client removes its own hook as soon as it uses the rod again.
+    pub(super) fn take_back_hook(&mut self) {
+        let is_own = |entity: &SeenEntity| {
+            entity.identifier == "minecraft:fishing_hook"
+                && entity.metadata.entries.get(&entity_data_id::OWNER_EID) == Some(&EntityDataValue::Long(self.unique_id))
+        };
+        let hooks: Vec<u64> = self.entities.iter().filter(|(_, it)| is_own(it)).map(|(id, _)| *id).collect();
+        for id in hooks {
+            self.entities.remove(&id);
+            self.gone.insert(id, ("hook of their own".to_owned(), Instant::now()));
+        }
     }
 
     fn problem(&mut self, problem: String) {
@@ -197,6 +256,10 @@ impl ClientState {
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
+                /// Only the first arm for a packet would run, so a second one does not compile.
+                #[allow(dead_code)]
+                trait HasOneArm {}
+                $(impl HasOneArm for $type {})*
                 $(if let Some($packet) = any.downcast_ref::<$type>() {
                     $body;
                     return;
@@ -217,6 +280,18 @@ impl ClientState {
             };
             ItemComponentPacket => |p| {
                 self.item_names = p.items.iter().map(|it| (i32::from(it.runtime_id), it.identifier.clone())).collect();
+            };
+            SyncEntityPropertyPacket => |p| match read_nbt(&p.data) {
+                Ok(nbt) => {
+                    let properties = nbt.get_list("properties").into_iter().flatten().map(Property::read).collect();
+                    match (nbt.get_string("type"), properties) {
+                        (Some(entity), Some(properties)) => {
+                            self.properties.insert(entity.clone(), properties);
+                        }
+                        _ => self.problem(format!("SyncEntityProperty is incomplete: {nbt:?}")),
+                    }
+                }
+                Err(error) => self.problem(format!("SyncEntityProperty is broken NBT: {error:#}")),
             };
             PlayStatusPacket => |p| if p.status == PlayStatus::PlayerSpawn {
                 self.changes_dimension = false;
@@ -252,8 +327,10 @@ impl ClientState {
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        // Vaults do not say what they are
-                        if nbt.get("id").is_some() && said != (Some(at.x), Some(at.y), Some(at.z)) {
+                        // Vaults do not say what they are, and nobody says where a crafter is, neither
+                        // Mojang's server nor Geyser
+                        let says_it = nbt.get("id").is_some() && nbt.get("disabled_slots").is_none();
+                        if says_it && said != (Some(at.x), Some(at.y), Some(at.z)) {
                             self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
@@ -269,6 +346,7 @@ impl ClientState {
                     body.velocity = Vector3f::default();
                     body.pitch = p.rotation.x;
                 }
+                self.teleports += 1;
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);
                 entity.yaw = p.rotation.y;
@@ -281,8 +359,15 @@ impl ClientState {
             };
             UpdateAttributesPacket => |p| if p.runtime_entity_id == self.runtime_id {
                 self.attributes.extend(p.attributes.iter().map(|it| (it.name.clone(), it.value)));
-            } else {
-                self.entity(name, p.runtime_entity_id);
+            } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
+                entity.attributes.extend(p.attributes.iter().map(|it| (it.name.clone(), (it.value, it.maximum))));
+            };
+            SetEntityLinkPacket => |p| {
+                let link = &p.entity_link;
+                self.link(link);
+                if link.to == self.unique_id {
+                    self.vehicle = (link.link_type != EntityLinkType::Remove).then_some(link.from);
+                }
             };
             SetEntityDataPacket => |p| {
                 let known = if p.runtime_entity_id == self.runtime_id {
@@ -293,6 +378,7 @@ impl ClientState {
                 if let Some(metadata) = known {
                     merge(metadata, &p.metadata);
                 }
+                self.set_properties(p.runtime_entity_id, &p.properties);
             };
             InventoryContentPacket => |p| { self.containers.insert(p.container_id, p.contents.clone()); };
             InventorySlotPacket => |p| {
@@ -322,6 +408,7 @@ impl ClientState {
                 Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
             // and that of an animal
             UpdateEquipPacket => |p| if let Some(kind) = ContainerType::from_id(p.window_type as i8) {
+                self.window_data.clear();
                 self.open_container = Some(ContainerOpenPacket::for_entity(p.window_id as i8, kind, p.unique_entity_id));
             } else {
                 self.problem(format!("UpdateEquip opens a window of the type {}", p.window_type));
@@ -331,13 +418,15 @@ impl ClientState {
             MobEquipmentPacket => |p| if p.runtime_entity_id == self.runtime_id {
                 self.hotbar_slot = p.hotbar_slot;
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
-                if p.container_id == 0 {
-                    entity.hand = p.item.clone();
+                match u32::try_from(p.container_id) {
+                    Ok(INVENTORY) => entity.hand = p.item.clone(),
+                    Ok(OFFHAND) => entity.offhand = p.item.clone(),
+                    _ => {}
                 }
             };
             MobArmorEquipmentPacket => |p| if p.runtime_entity_id != self.runtime_id {
                 if let Some(entity) = self.entity(name, p.runtime_entity_id) {
-                    entity.armor = [&p.helmet, &p.chestplate, &p.leggings, &p.boots].map(ItemData::clone).into();
+                    entity.armor = [&p.helmet, &p.chestplate, &p.leggings, &p.boots, &p.body].map(ItemData::clone).into();
                 }
             };
             PlayerListPacket => |p| match &p.action {
@@ -353,35 +442,41 @@ impl ClientState {
             AddPlayerPacket => |p| {
                 let feet = Vector3f::new(p.position.0, p.position.1, p.position.2);
                 self.add_entity(name, p.runtime_entity_id, SeenEntity {
-                    unique_id: p.abilities.unique_entity_id,
-                    identifier: "minecraft:player".to_owned(),
                     player: Some((p.uuid, p.username.clone())),
-                    position: feet,
                     yaw: p.rotation.1,
                     metadata: p.metadata.clone(),
                     hand: p.hand.clone(),
-                    armor: Vec::new(),
+                    ..plain(p.abilities.unique_entity_id, "minecraft:player", feet)
                 });
             };
-            AddEntityPacket => |p| self.add_entity(name, p.runtime_entity_id, SeenEntity {
-                metadata: p.metadata.clone(),
-                yaw: p.rotation.1,
-                ..plain(p.unique_entity_id, &p.identifier, Vector3f::new(p.position.0, p.position.1, p.position.2))
-            });
+            AddEntityPacket => |p| {
+                self.add_entity(name, p.runtime_entity_id, SeenEntity {
+                    metadata: p.metadata.clone(),
+                    yaw: p.rotation.1,
+                    attributes: p.attributes.iter().map(|it| (it.name.clone(), (it.value, it.maximum))).collect(),
+                    ..plain(p.unique_entity_id, &p.identifier, Vector3f::new(p.position.0, p.position.1, p.position.2))
+                });
+                self.set_properties(p.runtime_entity_id, &p.properties);
+                p.entity_links.iter().for_each(|link| self.link(link));
+            };
             AddItemEntityPacket => |p| self.add_entity(name, p.runtime_entity_id, SeenEntity {
+                metadata: p.metadata.clone(),
                 hand: p.item_in_hand.clone(),
                 ..plain(p.unique_entity_id, "minecraft:item", Vector3f::new(p.position.0, p.position.1, p.position.2))
             });
             AddPaintingPacket => |p| {
                 self.add_entity(name, p.runtime_entity_id, plain(p.unique_entity_id, "minecraft:painting", p.position));
             };
-            RemoveEntityPacket => |p| self.entities.retain(|id, entity| {
-                let stays = entity.unique_id != p.unique_entity_id;
-                if !stays {
-                    self.gone.insert(*id, (entity.identifier.clone(), Instant::now()));
-                }
-                stays
-            });
+            RemoveEntityPacket => |p| {
+                self.get_off(|_, vehicle| vehicle == p.unique_entity_id);
+                self.entities.retain(|id, entity| {
+                    let stays = entity.unique_id != p.unique_entity_id;
+                    if !stays {
+                        self.gone.insert(*id, (entity.identifier.clone(), Instant::now()));
+                    }
+                    stays
+                });
+            };
             MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id && !self.is_item_frame(p.position) {
                 if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                     entity.position = p.position;
@@ -410,12 +505,6 @@ impl ClientState {
                 self.check_entity(name, p.runtime_entity_id);
             } else if let Some(body) = &mut self.body {
                 body.velocity = p.motion;
-            };
-            SetEntityLinkPacket => |p| {
-                let link = &p.entity_link;
-                if link.to == self.unique_id {
-                    self.vehicle = (link.link_type != EntityLinkType::Remove).then_some(link.from);
-                }
             };
             EntityEventPacket => |p| self.check_entity(name, p.runtime_entity_id);
             MobEffectPacket => |p| self.check_entity(name, p.runtime_entity_id);
@@ -472,6 +561,56 @@ impl ClientState {
         }
         self.early.remove(&runtime_id);
         self.entities.insert(runtime_id, entity);
+    }
+
+    /// The name of a property with a whole number, and of its value
+    pub fn show_property(&self, entity: &str, index: u32, value: i32) -> String {
+        match self.properties.get(entity).and_then(|known| known.get(index as usize)) {
+            Some(property) => format!("{}={}", property.name, property.show(value)),
+            None => format!("{index}={value}"),
+        }
+    }
+
+    fn set_properties(&mut self, runtime_id: u64, changed: &EntityProperties) {
+        let Some(entity) = self.entities.get_mut(&runtime_id) else { return };
+        let known = self.properties.get(&entity.identifier).map_or(&[][..], Vec::as_slice);
+        let ints = changed.int_properties.iter().map(|it| (it.index, it.value, it.value.to_string()));
+        let floats = changed.float_properties.iter().map(|it| (it.index, 0, it.value.to_string()));
+        let mut unknown = Vec::new();
+        for (index, int, shown) in ints.chain(floats) {
+            match known.get(index as usize) {
+                Some(property) if property.kind == Property::FLOAT => entity.properties.insert(property.name.clone(), shown),
+                Some(property) => entity.properties.insert(property.name.clone(), property.show(int)),
+                None => {
+                    unknown.push(format!("{} has no property with the number {index}", entity.identifier));
+                    None
+                }
+            };
+        }
+        unknown.into_iter().for_each(|problem| self.problem(problem));
+    }
+
+    fn link(&mut self, link: &EntityLinkData) {
+        let rides = link.link_type != EntityLinkType::Remove;
+        // The proxy repeats the links of all passengers when one of them changes, as Java does. Nobody gets off then.
+        self.get_off(|rider, vehicle| rider == link.to && !(rides && vehicle == link.from));
+        if rides {
+            self.vehicles.insert(link.to, link.from);
+        }
+    }
+
+    /// Riders are drawn on their vehicle, so they are where it was when they get off. The server does not have
+    /// to tell that.
+    fn get_off(&mut self, gets_off: impl Fn(i64, i64) -> bool) {
+        let entities = &mut self.entities;
+        self.vehicles.retain(|rider, vehicle| {
+            let stays = !gets_off(*rider, *vehicle);
+            let place = entities.values().find(|it| it.unique_id == *vehicle).map(|it| it.position);
+            if let (false, Some(place)) = (stays, place) {
+                entities.values_mut().filter(|it| it.unique_id == *rider).for_each(|it| it.position = place);
+            }
+            stays
+        });
     }
 
     /// The entity a packet is about. That it exists finds packets with an id that means something else.
@@ -574,7 +713,10 @@ fn plain(unique_id: i64, identifier: &str, position: Vector3f) -> SeenEntity {
         yaw: 0.0,
         metadata: EntityDataMap::default(),
         hand: ItemData::AIR,
+        offhand: ItemData::AIR,
         armor: Vec::new(),
+        attributes: BTreeMap::new(),
+        properties: BTreeMap::new(),
     }
 }
 

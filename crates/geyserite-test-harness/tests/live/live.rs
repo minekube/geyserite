@@ -30,6 +30,7 @@ impl Live {
             "gamerule minecraft:advance_time false",
             "gamerule minecraft:advance_weather false",
             "gamerule minecraft:random_tick_speed 0",
+            "gamerule minecraft:natural_health_regeneration false",
             "time set noon",
         ] {
             live.command(command).await?;
@@ -60,8 +61,7 @@ impl Live {
         for watch in joined {
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
-        let log = self.proxy.log_since(log_start);
-        problems.extend(log.into_iter().filter(|line| is_error(line)).map(|line| format!("proxy: {line}")));
+        problems.extend(errors(&self.proxy, log_start).into_iter().map(|line| format!("proxy: {line}")));
         if !matches!(self.proxy.is_running(), Ok(true)) {
             problems.push("the proxy does not run anymore".to_owned());
         }
@@ -80,6 +80,7 @@ impl Live {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         }
     }
 
@@ -104,6 +105,14 @@ impl Live {
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
+        for attribute in ["max_health", "attack_damage", "attack_speed", "knockback_resistance"] {
+            self.command(&format!("attribute {name} minecraft:{attribute} base reset")).await?;
+        }
+        let health = format!("data get entity {name} Health");
+        if !self.command(&health).await?.ends_with(": 20.0f") {
+            self.command(&format!("effect give {name} minecraft:instant_health 1 10 true")).await?;
+            self.server_says(&health, ": 20.0f").await?;
+        }
         // The server remembers which slot they had
         if client.state().hotbar_slot != 0 {
             client.hold(0).await?;
@@ -134,7 +143,8 @@ impl Live {
         self.command(&format!("tp {} {x} {y} {z}", client.name())).await?;
         let own_id = client.state().runtime_id;
         client.packet::<MovePlayerPacket>(since, "they are teleported", |it| it.runtime_entity_id == own_id).await?;
-        Ok(())
+        // The server ignores what they click before it knows that they are there
+        client.answered(since).await
     }
 
     /// Where somebody is for the server
@@ -145,6 +155,10 @@ impl Live {
     /// Gives somebody an item into an empty slot. The hotbar comes first.
     pub async fn give(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
         let name = if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
+        // What was there before is gone first. Who still sees it would take it for the new item, and the proxy ignores
+        // clicks with something else in the hand than it knows, as Java does.
+        self.command(&format!("item replace entity {} {name} with minecraft:air", client.name())).await?;
+        client.until("the place is empty", |state| state.has(own(slot)).1 == 0).await?;
         self.command(&format!("item replace entity {} {name} with {item}", client.name())).await?;
         client.until(&format!("they have {item}"), |state| state.has(own(slot)).1 > 0).await
     }
@@ -211,6 +225,7 @@ impl Live {
             "No entity was found",
             "No player was found",
             "is not loaded",
+            "An unexpected error",
         ] {
             ensure!(!answer.contains(failure), "the server does not run \"{command}\": {answer}");
         }
@@ -248,6 +263,8 @@ pub fn position_in(answer: &str) -> Result<[f64; 3]> {
     <[f64; 3]>::try_from(numbers).map_err(|_| anyhow!("the server says {answer}"))
 }
 
-fn is_error(line: &str) -> bool {
-    line.contains(" ERROR] ") || line.contains("panicked at")
+/// The errors in the log of a proxy after the first lines
+pub fn errors(proxy: &Geyserite, line: usize) -> Vec<String> {
+    let is_error = |line: &String| line.contains(" ERROR] ") || line.contains("panicked at");
+    proxy.log_since(line).into_iter().filter(is_error).collect()
 }

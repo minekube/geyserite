@@ -19,6 +19,7 @@ use nbtx::Value;
 use serde_json::{json, Value as Json};
 use serial_test::serial;
 
+use crate::privacy::tests::logged;
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::protocol::bedrock::modal_form_response::BedrockModalFormResponseTranslator;
@@ -600,4 +601,13 @@ async fn commands_open_the_dialogs_of_the_pause_menu_and_the_quick_actions() {
         player.session.open_pause_screen_additions();
         assert_eq!(player.form()["title"], if options.is_empty() { "server_links" } else { options });
     }
+}
+
+#[tokio::test]
+async fn a_server_cannot_make_up_a_line_of_the_log() {
+    let session = GeyserSession::for_test().await;
+    let kind = format!("a\n[INFO] b{}", "c".repeat(5000));
+    let dialog = DialogHolder::Custom(nbt(&json!({ "type": kind })));
+    let log = logged(|| session.dialog_manager().open_holder(&session, &dialog));
+    assert!(log.contains("a\\n[INFO] bcc") && log.lines().count() == 1 && log.len() < 1500, "{log}");
 }

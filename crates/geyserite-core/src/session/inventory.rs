@@ -41,6 +41,7 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::session::cache::tags::ItemTag;
+use crate::text::brief;
 use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
@@ -469,7 +470,9 @@ impl GeyserSession {
 
     /// The state of the connection to the Java server, `None` without one
     pub fn java_state(&self) -> Option<ProtocolState> {
-        let state = self.downstream.read().as_ref().map(|downstream| downstream.state_sync());
+        // Not locked meanwhile, as whoever holds the state may need it to send
+        let downstream = self.downstream.read().clone();
+        let state = downstream.map(|downstream| downstream.state_sync());
         // Tests have no connection, but are in the game
         if cfg!(test) { state.or(Some(ProtocolState::Game)) } else { state }
     }
@@ -688,7 +691,8 @@ impl GeyserSession {
                 }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
-                        tracing::debug!("Rejected inventory request: {:?}", request.actions);
+                        let actions = format_args!("{:?}", request.actions);
+                        tracing::debug!("Rejected inventory request: {}", brief(actions));
                     }
                     // Sync our copy of the inventory with Bedrock's to prevent desyncs
                     refresh = true;
@@ -847,13 +851,17 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::ItemStackRequestSlotData;
+    use bedrock_protocol_rs::packet::{CraftResultItem, ItemStackRequestSlotData};
     use geyserite_protocol_java::data::component::{CustomModelData, GlobalPos, LodestoneTracker};
     use geyserite_protocol_java::data::DataComponents;
 
     use super::*;
+    use crate::entity::Vec3f;
     use crate::registry::populator::custom_content::mappings_with;
     use crate::translator::inventory::init_registry;
+    use crate::translator::protocol::java::inventory::open_screen::{
+        ClientboundOpenScreenPacket, JavaOpenScreenTranslator,
+    };
     use crate::translator::protocol::java::inventory::{
         ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator,
     };
@@ -913,6 +921,69 @@ mod tests {
         assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Cursor, 0))), Ok(1));
         assert_eq!(session.player_inventory().read().get_item(38).java_id(), 2);
         assert_eq!(session.player_inventory().read().cursor().amount(), 5);
+    }
+
+    /// Only a client that was changed names them. Java fails when it looks for the item.
+    #[tokio::test]
+    async fn a_slot_before_the_first_of_a_container_is_refused() {
+        use ContainerSlotType::{BrewingResult, CraftingInput, CreatedOutput, Inventory};
+        let session = session_with(&[]).await;
+        let translators = init_registry();
+        type Plan = for<'a> fn(&'a WindowView<'a>, &[ItemStackRequestAction]) -> PlanResult<'a>;
+        let planned = |container, plan: Plan, actions: &[ItemStackRequestAction]| {
+            let translator = translators.get(container).unwrap();
+            let items = vec![GeyserItemStack::new(STONE, 2); translator.window_size() as usize];
+            let view = WindowView::new(&session, &*translator, items, GeyserItemStack::EMPTY);
+            plan(&view, actions).map(|_| ())
+        };
+        let own = || slot(Inventory, 9);
+        // 31 would be the slot of the result
+        for (container, kind, first, refused) in [
+            (ContainerType::Crafting, CraftingInput, 32, 30),
+            (ContainerType::BrewingStand, BrewingResult, 1, 0),
+        ] {
+            for (number, expected) in [(first, Ok(())), (refused, Err(Rejected::Invalid))] {
+                let there = || slot(kind, number);
+                let place = ItemStackRequestAction::Place { count: 2, source: own(), destination: there() };
+                let take = ItemStackRequestAction::Take { count: 2, source: there(), destination: own() };
+                for action in [place, take] {
+                    assert_eq!(planned(container, plan_request, &[action.clone()]), expected, "{action:?}");
+                }
+            }
+        }
+
+        // The ingredients and the result of a recipe
+        let result = CraftResultItem { item: ItemData { count: 1, ..ItemData::AIR }, identifier: None };
+        for (ingredient, destination, expected) in [
+            (32, own(), Ok(())),
+            (30, own(), Err(Rejected::Invalid)),
+            (32, slot(CraftingInput, 30), Err(Rejected::Invalid)),
+        ] {
+            let actions = [
+                ItemStackRequestAction::CraftRecipe { recipe_network_id: 1, number_of_requested_crafts: 1 },
+                ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![result.clone()], times_crafted: 1 },
+                ItemStackRequestAction::Consume { count: 1, source: slot(CraftingInput, ingredient) },
+                ItemStackRequestAction::Take { count: 1, source: slot(CreatedOutput, 50), destination },
+            ];
+            assert_eq!(planned(ContainerType::Crafting, plan_crafting, &actions), expected, "{actions:?}");
+        }
+
+        // The last action counts for a bundle, and the first one stays within it
+        let translator = translators.get(ContainerType::Crafting).unwrap();
+        for (number, expected) in [(32, Ok(())), (30, Err(Rejected::Invalid))] {
+            let mut item = GeyserItemStack::new(STONE, 1);
+            item.set_net_id(7);
+            let mut contents = BundleData::with_contents(vec![item]);
+            contents.set_bundle_id(5);
+            let mut bundle = GeyserItemStack::new(2, 1);
+            bundle.set_bundle_data(Some(contents));
+            let items = vec![GeyserItemStack::EMPTY; translator.window_size() as usize];
+            let view = WindowView::new(&session, &*translator, items, bundle);
+            let inside = || ItemStackRequestSlotData::with_container_name(bundle_container(5), 0, 7);
+            let actions = [inside(), slot(CraftingInput, number)]
+                .map(|destination| ItemStackRequestAction::Take { count: 1, source: inside(), destination });
+            assert_eq!(plan_request(&view, &actions).map(|_| ()), expected, "{number}");
+        }
     }
 
     #[tokio::test]
@@ -1013,19 +1084,26 @@ mod tests {
     #[tokio::test]
     async fn lodestones_last_as_long_as_their_compasses() {
         crate::registry::Registries::load();
-        let session = GeyserSession::for_test().await;
-        let open_chest = |id| {
-            let kind = ContainerType::Generic9x3;
-            let translator = init_registry().get(kind).unwrap();
-            let chest = translator.create_inventory(&session, String::new(), id, Some(kind));
-            let chest = Arc::new(InventoryHolder::new(chest, translator));
-            session.set_current_inventory(Some(InventoryHolderRef::Container(chest)));
+        let mut session = GeyserSession::for_test().await;
+        session.set_inventory_translators(init_registry());
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
+        session.set_upstream_initialized(true);
+        // The window needs a place for its chest
+        session.chunk_cache().write().add_empty_chunk(0, 0);
+        session.player_entity().set_position(&session, Vec3f::new(8.5, 64.0, 8.5));
+        let open_chest = |container_id| {
+            let title = r#""Menu""#.to_string();
+            // Three rows
+            let packet = ClientboundOpenScreenPacket { container_id, container_type: 2, title };
+            JavaOpenScreenTranslator.translate(&session, packet);
+            session.current_inventory().unwrap().bedrock_id()
         };
         let tracking_id = |x| {
             session.lodestone_cache().write().store(x, 64, 0, "minecraft:overworld")
         };
 
-        open_chest(1);
+        let window = open_chest(1);
         session.set_player_inventory_item(36, session.item_from_java(&compass(&session, 9)));
         let mut items: Vec<_> = (0..5).map(|x| compass(&session, x)).collect();
         items.resize_with(27 + 27, ItemStackJava::empty);
@@ -1034,8 +1112,9 @@ mod tests {
         assert_eq!(lodestones(&session), 6);
         let id = tracking_id(3);
 
-        // The next page of a menu, which has one of them in another slot
-        open_chest(2);
+        // The next page of a menu, which has one of them in another slot, is the same window
+        assert_eq!(open_chest(2), window);
+        assert_eq!(session.current_inventory().unwrap().java_id(), 2);
         let page = vec![ItemStackJava::empty(), compass(&session, 3)];
         set_content(&session, 2, page);
         assert_eq!((lodestones(&session), tracking_id(3)), (2, id));

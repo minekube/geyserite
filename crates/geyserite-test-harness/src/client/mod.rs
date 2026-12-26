@@ -97,6 +97,9 @@ pub struct Options {
     pub keeps_blocks: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
+    /// Whether the client answers the proxy in the same moment. Only to measure how long the proxy takes, no real
+    /// client does that.
+    pub answers_at_once: bool,
 }
 
 /// A point in the history of a client
@@ -105,6 +108,11 @@ pub struct Moment(usize);
 
 impl Moment {
     pub const START: Self = Self(0);
+
+    /// Everything that came after it
+    pub fn packets(self, state: &ClientState) -> &[(&'static str, Arc<dyn BedrockPacket>)] {
+        state.history.get(self.0..).unwrap_or_default()
+    }
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
@@ -179,7 +187,7 @@ impl Client {
             holds_answers_back: AtomicBool::new(false),
             route: Mutex::default(),
         });
-        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
+        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs), answers_at_once: options.answers_at_once };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
         Ok(Self { player, shared, tasks })
     }
@@ -315,6 +323,17 @@ impl Client {
         Ok(answers.len())
     }
 
+    /// Waits until the proxy got the answer to what it asked after a moment, unless the client holds it back.
+    pub async fn answered(&self, since: Moment) -> Result<()> {
+        if self.shared.holds_answers_back.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.packet::<NetworkStackLatencyPacket>(since, "the proxy asks for an answer", |it| it.needs_response).await?;
+        // The packet is seen before its answer is put into the queue, and leaves the queue before it is sent
+        tokio::time::sleep(PING + 2 * TICK).await;
+        self.until("they answered", |_| self.shared.answers.lock().is_empty()).await
+    }
+
     /// Lets the player walk from one of these places to the next until the end, without waiting for it.
     pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
         let mut route = self.shared.route.lock();
@@ -333,6 +352,11 @@ impl Client {
 
     /// Leaves the game, as with the button in the menu.
     pub async fn leave(self) {
+        self.end().await;
+    }
+
+    /// The same for somebody who shares the client
+    pub async fn end(&self) {
         self.shared.connection.close().await;
     }
 }
@@ -472,6 +496,8 @@ impl Shared {
                     continue;
                 }
                 tick += 1;
+                state.ticks = tick;
+                state.last_tick = Some(std::time::Instant::now());
                 self.next_input(&mut state, tick)
             };
             if self.connection.send(&input).await.is_err() {
@@ -565,6 +591,7 @@ struct Session {
     shared: Arc<Shared>,
     player: Player,
     packs: Packs,
+    answers_at_once: bool,
 }
 
 impl Session {
@@ -648,7 +675,11 @@ impl Session {
         } else if let Some(packet) = as_packet::<NetworkStackLatencyPacket>(packet) {
             if packet.needs_response {
                 let answer = NetworkStackLatencyPacket { timestamp: packet.timestamp, needs_response: false };
-                self.shared.answers.lock().push_back((Instant::now(), answer));
+                if self.answers_at_once {
+                    connection.send(&answer).await?;
+                } else {
+                    self.shared.answers.lock().push_back((Instant::now(), answer));
+                }
             }
         }
         Ok(())

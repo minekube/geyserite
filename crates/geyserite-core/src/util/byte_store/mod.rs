@@ -15,6 +15,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -28,7 +29,7 @@ use crate::erosion::off_workers;
 use file::ByteFile;
 use table::{Found, Table};
 
-/// Turns the file off if it is `false`
+/// Turns the file off if it is `false`, or is how large it may get, such as `1g`
 const SWITCH: &str = "GEYSER_MEMORY_FILE";
 /// The part of the container's memory that stored bytes may use before they move to the file
 const MEMORY_SHARE: u64 = 16;
@@ -40,17 +41,18 @@ const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 /// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
 /// the system can move memory to the disk by itself then.
 pub fn start_file(config_folder: &Path) {
-    if std::env::var(SWITCH).is_ok_and(|value| value.eq_ignore_ascii_case("false")) {
+    let setting = std::env::var(SWITCH).ok();
+    if setting.as_ref().is_some_and(|value| value.eq_ignore_ascii_case("false")) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
     let Some(limit) = crate::memory::limit() else { return };
+    let maximum = maximum_length(setting.as_deref(), limit);
     let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
         Ok(opened) => opened,
         Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
     };
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
-    let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
     let (file, woken) = ByteFile::new(budget, Box::new(file));
     if STORE.use_file(file, maximum) {
         let sweeping = std::thread::Builder::new()
@@ -73,15 +75,40 @@ pub fn start_file(config_folder: &Path) {
     }
 }
 
+/// No more than 4 GiB, as the places in the file have 32 bits
+fn maximum_length(setting: Option<&str>, limit: u64) -> u32 {
+    let set = setting.filter(|value| !value.eq_ignore_ascii_case("true"));
+    let bytes = set.and_then(|value| {
+        let bytes = crate::memory::parse_bytes(value);
+        if bytes.is_none() {
+            warn!("{SWITCH} is ignored: it is no size such as 512m or 1g, and not false");
+        }
+        bytes
+    });
+    u32::try_from(bytes.unwrap_or(limit.saturating_mul(FILE_SHARE))).unwrap_or(u32::MAX)
+}
+
 /// Whether what is stored leaves the memory when that is short
 pub fn frees_memory() -> bool {
     STORE.frees_memory()
 }
 
-/// How many bytes are in memory, and how long the file is
-pub fn statistics() -> (usize, u32) {
-    let table = STORE.table.lock();
-    (table.loaded_bytes(), table.file_length())
+/// Bytes without what the store itself needs for them
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sizes {
+    pub in_memory: usize,
+    /// Those that are only in the file
+    pub in_file: usize,
+}
+
+/// With the holes in it
+pub fn file_length() -> u32 {
+    STORE.table.lock().file_length()
+}
+
+/// How large the bytes with these numbers are, and all the others
+pub fn sizes(numbers: &HashSet<u32>) -> [Sizes; 2] {
+    STORE.table.lock().sizes(numbers)
 }
 
 static STORE: LazyLock<ByteStore> = LazyLock::new(ByteStore::default);
@@ -138,7 +165,7 @@ impl StoredBytes {
         assert!(!self.is_in_memory());
     }
 
-    /// As if the disk had broken
+    /// As if the disk had broken, so that they can't be read
     pub(crate) fn lose(&self) {
         self.move_to_file();
         STORE.table.lock().lose(self.0);

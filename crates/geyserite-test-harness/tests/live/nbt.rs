@@ -22,6 +22,7 @@ fn describe_value(value: &Value) -> String {
         Value::IntArray(value) => format!("{value:?}i"),
         Value::LongArray(value) => format!("{value:?}L"),
         Value::List(values) => format!("[{}]", values.iter().map(describe_value).collect::<Vec<_>>().join(",")),
+        Value::EmptyList(_) => "[]".to_owned(),
         Value::Compound(value) => describe(value),
     }
 }

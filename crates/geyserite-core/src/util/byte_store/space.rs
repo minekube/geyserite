@@ -26,6 +26,8 @@ pub(super) struct Space {
     end: u32,
     file_length: u32,
     maximum: u32,
+    /// How long the file may get with what is free on the disk
+    allowed: u32,
 }
 
 /// The length of the whole pages in this part of the file
@@ -37,7 +39,13 @@ impl Space {
     pub fn new(maximum: u32) -> Self {
         // The end of the last page is a number as well
         let maximum = maximum / PAGE * PAGE;
-        Self { lengths: BTreeMap::new(), by_pages: BTreeSet::new(), free: 0, end: 0, file_length: 0, maximum }
+        let allowed = maximum;
+        Self { lengths: BTreeMap::new(), by_pages: BTreeSet::new(), free: 0, end: 0, file_length: 0, maximum, allowed }
+    }
+
+    /// Tells how long the file may get. What is behind that stays.
+    pub fn allow(&mut self, length: u64) {
+        self.allowed = u32::try_from(length).unwrap_or(u32::MAX).min(self.maximum) / PAGE * PAGE;
     }
 
     /// Takes a part for as many of these lengths as fit there, one after the other. It starts with a
@@ -46,7 +54,7 @@ impl Space {
     pub fn take(&mut self, lengths: impl Iterator<Item = u32> + Clone) -> Option<(u32, usize)> {
         let longest = self.by_pages.last().map(|&(room, start)| (start.next_multiple_of(PAGE), room));
         let end = self.end.next_multiple_of(PAGE);
-        let at_end = (end, self.maximum.saturating_sub(end));
+        let at_end = (end, self.allowed.saturating_sub(end));
         let is_worth_filling = longest.is_some_and(|(_, room)| room >= WORTH_FILLING) || self.free > self.end / 2;
         let parts = if is_worth_filling { [longest, Some(at_end)] } else { [Some(at_end), longest] };
         parts.into_iter().flatten().find_map(|(start, room)| {

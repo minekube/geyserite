@@ -3,16 +3,22 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod adventures;
 mod blocks;
 mod builder;
 mod catalog;
+mod configuration;
+mod containers;
 mod digging;
 mod entities;
+mod events;
 mod fighting;
+mod forms;
 mod items;
 mod join;
 mod live;
 mod load;
+mod looks;
 mod mappings;
 mod movement;
 mod nbt;
@@ -54,6 +60,9 @@ async fn main() -> Result<ExitCode> {
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
+        configuration::resource_packs,
+        configuration::code_of_conduct,
+        configuration::dialog,
         versions::play_with_each,
         versions::too_old_or_too_new,
         players::keep_what_is_theirs,
@@ -85,6 +94,7 @@ async fn main() -> Result<ExitCode> {
         entities::mob,
         entities::dropped_item,
         entities::item_frame,
+        entities::first_painting,
         entities::armor_stand,
         entities::horse,
         entities::villager,
@@ -134,10 +144,33 @@ async fn main() -> Result<ExitCode> {
         items::crossbow,
         items::aim,
         items::lodestone_compass,
+        adventures::end_portal,
+        adventures::fishing,
+        adventures::dragon,
+        adventures::spectator,
+        adventures::interaction,
+        looks::every_entity,
+        events::every_event,
+        items::chest_above_the_nether,
+        items::eat_and_drink,
+        items::craft_without_a_table,
+        items::read_a_book,
+        containers::double_chest,
+        containers::six_rows_without_a_block,
+        containers::storage_blocks,
+        containers::crafter,
+        containers::donkey,
+        containers::llama,
+        containers::furnaces,
         talk::chat,
         talk::commands,
         talk::dialogs,
         talk::transfer,
+        forms::statistics,
+        forms::advancements,
+        forms::settings,
+        forms::gamerules,
+        forms::floodgate,
         load::twenty_at_once,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
@@ -171,7 +204,14 @@ async fn main() -> Result<ExitCode> {
         let mut failed = Vec::new();
         for (name, scenario) in chosen {
             let begun = Instant::now();
-            let longest = if is_long(name) { LONGEST + load::duration()? } else { LONGEST };
+            let longest = match name.split("::").next() {
+                Some("load") => LONGEST + load::duration()?,
+                // They look at a thousand entities
+                Some("looks" | "events") => LONGEST * 10,
+                // The dragon takes its time to fly and to die
+                Some("adventures") => LONGEST * 3,
+                _ => LONGEST,
+            };
             let problems = live.check(*scenario, longest).await;
             let seconds = begun.elapsed().as_secs_f32();
             if problems.is_empty() {

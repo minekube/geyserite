@@ -356,13 +356,17 @@ fn life_of_a_mob(entity_id: i32) -> [(&'static str, Vec<RawPacket>); 6] {
 /// What is only there for a moment decides how much the allocator keeps around the rest.
 #[tokio::test]
 async fn a_mob_that_comes_and_goes_allocates_little() {
+    // Other tests listen to spawned mobs, for which the list of the handlers is copied each time
+    if !is_alone("memory_tests::a_mob_that_comes_and_goes_allocates_little") {
+        return;
+    }
     let session = session().await;
     session.player_entity().base().set_valid(true);
     let java = JavaPacketHandler::new(session.clone());
     let mut steps = std::collections::BTreeMap::<_, usize>::new();
     for entity_id in 1..=200 {
         for (step, packets) in life_of_a_mob(entity_id) {
-            let count = allocations(|| packets.iter().for_each(|packet| java.handle_packet(packet)));
+            let count = allocations(|| packets.into_iter().for_each(|packet| java.handle_packet(packet)));
             // The first ones load what stays
             if entity_id > 100 {
                 *steps.entry(step).or_default() += count;
@@ -373,14 +377,16 @@ async fn a_mob_that_comes_and_goes_allocates_little() {
     println!("allocations of a mob: {:?}", steps.iter().map(|(step, count)| (step, count / 100)).collect::<Vec<_>>());
     // About 25 of them are the copies of the packets that only tests keep
     let all = steps.values().sum::<usize>() / 100;
-    assert!(all <= 85, "{all} allocations for a mob");
+    assert!(all <= 78, "{all} allocations for a mob");
 }
 
 /// What of an entity isn't data that others can have as well
 #[tokio::test]
 async fn the_object_of_an_entity_and_its_place_are_small() {
     let network = size_of::<NetworkEntity>() + 16;
-    let class = kept(|| std::mem::forget((ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap().class)()));
+    // The first one who asks loads all definitions, which must not count
+    let zombie = ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap();
+    let class = kept(|| std::mem::forget((zombie.class)()));
     println!("a zombie: {network} bytes and {class} for its class");
     // The next smaller size of the allocator is 224, which needs the shared entity data
     assert!(network <= 256 && class <= 64, "{network} and {class}");

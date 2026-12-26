@@ -220,6 +220,28 @@ async fn steps_down_to_an_mtu_that_gets_through() {
 }
 
 #[tokio::test]
+async fn connects_although_the_session_begins_before_the_last_reply() {
+    let mut listener = listen(ListenerConfig::default()).await;
+    let mut replies = 0;
+    let path = relay(listener.address(), move |datagram, from_server| {
+        replies += u32::from(from_server);
+        match replies {
+            // Packets of a session, and an empty datagram, instead of the first replies
+            1 if from_server => vec![vec![0x84, 0, 0, 0, 0x40, 0, 0x90, 0, 0, 0, 9]],
+            2 if from_server => vec![Vec::new()],
+            3 | 4 if from_server => vec![vec![0xc0, 0, 1, 1, 0, 0, 0], datagram.to_vec()],
+            _ => vec![datagram.to_vec()],
+        }
+    })
+    .await;
+    let client = Client { time_between_attempts: Duration::from_millis(50), ..Default::default() };
+    let client = timeout(SOON, client.connect(path)).await.unwrap().unwrap();
+    let server = timeout(SOON, listener.accept()).await.unwrap().unwrap();
+    server.send(message(5_000), Reliability::ReliableOrdered).unwrap();
+    assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(5_000));
+}
+
+#[tokio::test]
 async fn a_lossy_network_loses_nothing() {
     let mut listener = listen(ListenerConfig::default()).await;
     let lossy = Arc::new(AtomicBool::new(false));

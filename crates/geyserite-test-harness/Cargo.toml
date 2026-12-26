@@ -47,6 +47,8 @@ futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
+# Clients that only have a connection
+rak-rs = { path = "../rak-rs" }
 
 # Needs Docker, so only who asks for it gets it
 [[test]]
@@ -71,6 +73,12 @@ test = false
 name = "compare"
 path = "tests/compare/main.rs"
 harness = false
+test = false
+
+# Takes minutes, and only measures
+[[test]]
+name = "slow_lines"
+path = "tests/slow_lines/main.rs"
 test = false
 
 # The memory of the proxy with up to 100 players, measured from outside. Takes minutes

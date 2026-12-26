@@ -73,7 +73,8 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
     variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
 }
 
-/// A new file is what Java writes, byte for byte, and is left alone afterwards.
+/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes, with comments
+/// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {
     let files = Files::new();

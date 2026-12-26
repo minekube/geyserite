@@ -23,14 +23,44 @@ pub enum JavaPacketError {
     NotFullyRead { packet: &'static str, unread: usize },
 }
 
+/// The bytes of a packet, in case it has to be read once more
+///
+/// To clone `Bytes` that nobody else has allocates, and with 100 players among many mobs 300,000 packets
+/// come every second. Nearly all of them only have a few bytes, so those are copied to the stack instead.
+pub enum Start {
+    Small { bytes: [u8; Self::SMALL], length: u8 },
+    Shared(Bytes),
+}
+
+impl Start {
+    /// With this, both take 64 bytes together with their kind
+    const SMALL: usize = 62;
+
+    pub fn of(data: &Bytes) -> Self {
+        if data.len() > Self::SMALL {
+            return Self::Shared(data.clone());
+        }
+        let mut bytes = [0; Self::SMALL];
+        bytes[..data.len()].copy_from_slice(data);
+        Self::Small { bytes, length: data.len() as u8 }
+    }
+
+    pub fn bytes(&self) -> Bytes {
+        match self {
+            Self::Small { bytes, length } => Bytes::copy_from_slice(&bytes[..usize::from(*length)]),
+            Self::Shared(data) => data.clone(),
+        }
+    }
+}
+
 /// Reads a packet that has nothing after it. If it needs much memory and another player has the place for that, this
 /// unwinds, and the packet has another turn later.
 pub fn read<P: MinecraftPacket>(data: &mut Bytes) -> Result<P, JavaPacketError> {
-    let start = data.clone();
+    let start = Start::of(data);
     let packet = memory::limited_to(MUCH_MEMORY, || P::deserialize(data));
     settle_place(packet.is_none());
     let packet = packet.unwrap_or_else(|| {
-        *data = start;
+        *data = start.bytes();
         memory::limited(|| P::deserialize(data))
     })?;
     if data.is_empty() {
@@ -46,6 +76,16 @@ mod tests {
     use geyserite_protocol_java::packets::clientbound::ClientboundPingPacket;
 
     use super::*;
+
+    #[test]
+    fn a_packet_is_the_same_when_it_is_read_again() {
+        for length in [0, 1, 61, 62, 63, 5000] {
+            let data = Bytes::from((0..length).map(|index| index as u8).collect::<Vec<_>>());
+            let allocated = crate::test_allocator::allocations(|| _ = Start::of(&data));
+            assert_eq!(allocated, usize::from(length > 62), "{length}");
+            assert_eq!(Start::of(&data).bytes(), data);
+        }
+    }
 
     #[test]
     fn a_packet_ends_where_we_think_it_does() {

@@ -16,8 +16,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use futures::future::join_all;
 use p384::ecdsa::SigningKey;
 use p384::elliptic_curve::Generate;
+use rak_rs::Throttle;
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::config::Fingerprint;
 use str0m::ice::IceCreds;
@@ -53,6 +55,8 @@ pub(super) fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         identity: OperatorIdentity::generate("Test"),
         trust: Arc::new(AnyToken),
         status: Box::new(|_| ServerStatus {
@@ -228,13 +232,24 @@ impl Player {
 impl Dialer {
     /// The answer to its offer.
     async fn ask(&mut self, server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> String {
+        let (status, answer) = self.try_to_ask(server, proxied, headers, kind).await;
+        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
+        answer
+    }
+
+    /// The headers and the body of the response to its offer.
+    async fn try_to_ask(
+        &mut self,
+        server: &NetherNetListener,
+        proxied: &[u8],
+        headers: &str,
+        kind: &str,
+    ) -> (String, String) {
         let candidate = self.candidate(kind);
         let offer = offer(&mut self.rtc, &candidate);
         let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
         signaling.write_all(proxied).await.unwrap();
-        let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
-        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
-        answer
+        exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await
     }
 }
 
@@ -249,6 +264,7 @@ async fn play(
     let address = socket.local_addr().unwrap();
     let mut buffer = [0; 2048];
     let mut open = false;
+    let mut leaves = false;
     while rtc.is_alive() {
         let wake = match rtc.poll_output().unwrap() {
             Output::Timeout(wake) => wake,
@@ -276,9 +292,12 @@ async fn play(
                 let received = Receive::new(Protocol::Udp, source, address, &contents).unwrap();
                 rtc.handle_input(Input::Receive(Instant::now(), received)).unwrap();
             }
-            message = to_send.recv(), if open && !to_send.is_closed() => match message {
+            message = to_send.recv(), if open && !leaves => match message {
                 Some(message) => assert!(rtc.channel(reliable).unwrap().write(true, &message).unwrap()),
-                None => rtc.close().unwrap(),
+                None => {
+                    leaves = true;
+                    rtc.close().unwrap();
+                }
             },
             () = tokio::time::sleep_until(wake.into()) => rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
         }
@@ -400,6 +419,47 @@ async fn a_declared_address_stands_only_when_told() {
             assert_eq!((reported.address, reported.source), (player.address, AddressSource::Ice));
         }
     }
+}
+
+/// Ported from: `NetherNetServerOwnershipTest.refusedJoinCreatesNoPeerAndAnAcceptedOneIsReleasedOnClose`
+#[tokio::test]
+async fn an_address_has_only_so_many_connections() {
+    let (told, mut throttled) = mpsc::unbounded_channel();
+    let mut server = NetherNetListener::bind(NetherNetConfig {
+        forwarded_for_proxies: localhost().await,
+        on_join_throttled: Box::new(move |client| told.send(client.ip().to_string()).unwrap()),
+        throttle: Some(Throttle { max_connections: 2, max_connects: 100, window: Duration::from_secs(60) }),
+        ..config()
+    })
+    .await
+    .unwrap();
+    let from = |address: &str| format!("X-Forwarded-For: {address}\r\n");
+    let first = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let connection = accept(&mut server).await;
+    let _second = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let _stays = accept(&mut server).await;
+
+    let refused = async || {
+        let mut dialer = Dialer::new("127.0.0.1:0").await;
+        dialer.try_to_ask(&server, b"", &from("198.51.100.1"), "typ host").await.0.starts_with("HTTP/1.1 500 ")
+    };
+    assert!(refused().await);
+    assert_eq!(throttled.try_recv().unwrap(), "198.51.100.1");
+    // Neither does that keep others out, nor those of whom the proxy says nothing
+    for headers in [&from("198.51.100.2"), "", "", ""] {
+        Dialer::new("127.0.0.1:0").await.ask(&server, b"", headers, "typ host").await;
+    }
+    assert!(throttled.try_recv().is_err());
+
+    drop(first.sender);
+    assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
+    let started = Instant::now();
+    while refused().await {
+        assert!(started.elapsed() < SOON, "the place stays taken");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The offer that got in counts until its handshake is over
+    assert!(refused().await);
 }
 
 #[tokio::test]
@@ -696,6 +756,31 @@ async fn everything_sent_before_closing_arrives_in_order() {
     }
 }
 
+/// The limit for these is the one of RakNet, too
+#[tokio::test]
+async fn a_message_that_is_not_complete_counts() {
+    const SEGMENT: usize = 10_000;
+    /// What other tests may have at the same time
+    const OTHERS: usize = 100_000;
+    async fn send_all_but_the_last(player: &Player) {
+        for following in (1..40).rev() {
+            player.sender.send([vec![following], vec![7; SEGMENT]].concat()).unwrap();
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        eventually("it counts", || rak_rs::unfinished_bytes() >= 39 * SEGMENT).await;
+    }
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let player = Player::join(&server, b"", "", "typ host").await;
+    let connection = accept(&mut server).await;
+    send_all_but_the_last(&player).await;
+    player.sender.send([vec![0], vec![7; SEGMENT]].concat()).unwrap();
+    eventually("it is complete", || rak_rs::unfinished_bytes() < OTHERS && connection.unread_bytes() > 40 * SEGMENT).await;
+    // It also ends with the connection
+    send_all_but_the_last(&player).await;
+    drop(player.sender);
+    eventually("nothing is left", || rak_rs::unfinished_bytes() < OTHERS).await;
+}
+
 #[tokio::test]
 async fn what_waits_for_a_slow_client_is_limited() {
     let mut server = NetherNetListener::bind(config()).await.unwrap();
@@ -737,6 +822,28 @@ async fn what_is_on_its_way_does_not_wait_anymore() {
         connection.send_raw(vec![7; 20_000].into()).await.unwrap();
     }
     assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_sent_after_a_quiet_moment_is_not_lost_at_once() {
+    const MESSAGES: u64 = 8;
+    let players = (0..4).map(|_| async {
+        let mut server = NetherNetListener::bind(config()).await.unwrap();
+        let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(50)).await;
+        // As often as the statistics are updated
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = connection.nethernet_stats().unwrap().bytes_sent;
+        for _ in 0..MESSAGES {
+            connection.send_raw(vec![7; 1000].into()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(850)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        connection.nethernet_stats().unwrap().bytes_sent - before
+    });
+    let sent: u64 = join_all(players).await.into_iter().sum();
+    // A few can really be late on a busy machine
+    let once = 4 * MESSAGES * 1000;
+    assert!(sent >= once && sent < once * 3 / 2, "{sent} bytes for {once}");
 }
 
 /// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`

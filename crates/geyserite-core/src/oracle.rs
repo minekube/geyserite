@@ -4,7 +4,7 @@
 //! what Java says. Without `ORACLE_ANSWERS`, which names a directory with new answers, the stored ones are read.
 //! `ORACLE_REPORT` names a directory that gets a file with everything that differs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
@@ -20,7 +20,6 @@ use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::clientbound::{ClientboundEntityEventPacket, ClientboundLevelEventPacket, ClientboundSetEntityDataPacket, ClientboundSystemChatPacket, ContainerType};
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::state::ProtocolState;
-use nbtx::Value;
 
 use crate::inventory::GeyserItemStack;
 use crate::level::block::block_state_values::is_waterlogged;
@@ -34,6 +33,8 @@ use crate::session::GeyserSession;
 use crate::translator::inventory::init_registry;
 use crate::translator::item::ItemTranslator;
 use crate::translator::text;
+
+mod canonical;
 
 fn read(topic: &str) -> String {
     if let Some(directory) = std::env::var_os("ORACLE_ANSWERS") {
@@ -53,13 +54,80 @@ fn hex(text: &str) -> Bytes {
     (0..text.len()).step_by(2).map(|at| u8::from_str_radix(&text[at..at + 2], 16).unwrap()).collect()
 }
 
-/// A difference that somebody looked at: the start of its group, and why it is there
+/// A difference that somebody looked at, in the topics with packets
 struct Known {
     group: String,
+    /// What differs: `Packet` if one is only on one side, `Packet.field`, or `server` for the packets to the Java
+    /// server. Everything else has to be equal.
+    what: Vec<String>,
+    /// How many of the stored answers differ, and the checksum of ours
+    stored: String,
     reason: String,
+    count: usize,
+    checksum: flate2::Crc,
 }
 
-/// Reads `tests/oracle/known.tsv`, where each line has a topic, the start of a group, the Java class, and the reason
+impl Known {
+    fn found(&self) -> String {
+        format!("{} {:08x}", self.count, self.checksum.sum())
+    }
+
+    /// Whether the packets are equal without what may differ
+    fn explains(&self, java: &Answer, rust: &Answer) -> bool {
+        let is_known = |what: &str| self.what.iter().any(|known| known == what);
+        let (java_packets, rust_packets) = (java.without(&self.what), rust.without(&self.what));
+        java_packets == rust_packets && (java.to_server == rust.to_server || is_known("server"))
+    }
+}
+
+/// What one side sends because of a packet, as text
+struct Answer {
+    to_client: Vec<String>,
+    to_server: Vec<String>,
+}
+
+impl Answer {
+    fn without(&self, what: &[String]) -> Vec<String> {
+        let mut packets = self.to_client.clone();
+        packets.retain(|packet| !what.iter().any(|known| packet.split(' ').next() == Some(known)));
+        for packet in &mut packets {
+            for (name, field) in what.iter().filter_map(|known| known.split_once('.')) {
+                if packet.starts_with(name) {
+                    remove_field(packet, &format!(" {field}: "));
+                }
+            }
+        }
+        packets
+    }
+}
+
+impl std::fmt::Display for Answer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        self.to_client.iter().chain(&self.to_server).try_for_each(|packet| write!(formatter, "\n      {packet}"))
+    }
+}
+
+/// Removes the values of a field from the debug text of a packet.
+fn remove_field(packet: &mut String, field: &str) {
+    let mut from = 0;
+    while let Some(at) = packet[from..].find(field) {
+        from += at + field.len();
+        let mut depth = 0;
+        let end = packet[from..].find(|character| {
+            match character {
+                '{' | '[' | '(' => depth += 1,
+                '}' | ']' | ')' => depth -= 1,
+                _ => {}
+            }
+            depth < 0 || depth == 0 && character == ','
+        });
+        let end = end.map_or(packet.len(), |end| from + end);
+        packet.replace_range(from..end, "");
+    }
+}
+
+/// Reads `tests/oracle/known.tsv`, where each line has a topic, a group, the Java class, what may differ, how many of the
+/// stored answers do with the checksum of ours, and the reason
 fn known(topic: &str) -> Vec<Known> {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/known.tsv");
     std::fs::read_to_string(file)
@@ -68,7 +136,14 @@ fn known(topic: &str) -> Vec<Known> {
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split('\t').collect::<Vec<_>>())
         .filter(|fields| fields[0] == topic)
-        .map(|fields| Known { group: fields[1].to_string(), reason: fields[3].to_string() })
+        .map(|fields| Known {
+            group: fields[1].to_string(),
+            what: fields[3].split(',').map(str::to_string).collect(),
+            stored: fields[4].to_string(),
+            reason: fields[5].to_string(),
+            count: 0,
+            checksum: flate2::Crc::new(),
+        })
         .collect()
 }
 
@@ -76,13 +151,15 @@ fn known(topic: &str) -> Vec<Known> {
 struct Report {
     topic: &'static str,
     compared: usize,
-    groups: BTreeMap<String, (usize, String)>,
+    /// Java throws an exception for these, or Geyser makes up another answer each time
+    skipped: usize,
+    differences: BTreeMap<String, (usize, String)>,
     known: Vec<Known>,
 }
 
 impl Report {
     fn new(topic: &'static str) -> Self {
-        Self { topic, compared: 0, groups: BTreeMap::new(), known: known(topic) }
+        Self { topic, compared: 0, skipped: 0, differences: BTreeMap::new(), known: known(topic) }
     }
 
     fn compare(&mut self, group: impl Into<String>, question: &str, java: &str, rust: &str) {
@@ -93,33 +170,47 @@ impl Report {
     }
 
     fn differs(&mut self, group: String, example: String) {
-        let (count, shortest) = self.groups.entry(group).or_insert_with(|| (0, example.clone()));
+        let (count, shortest) = self.differences.entry(group).or_insert_with(|| (0, example.clone()));
         *count += 1;
         if example.len() < shortest.len() {
             *shortest = example;
         }
     }
 
-    #[track_caller]
-    fn finish(self) {
-        let known = |group: &str| self.known.iter().find(|it| group.starts_with(&it.group));
-        let (mut differences, mut known_ones) = (Vec::new(), Vec::new());
-        for (group, (count, example)) in &self.groups {
-            match known(group) {
-                Some(Known { reason, .. }) => known_ones.push(format!("known: {group} x{count}: {reason}\n    {example}\n")),
-                None => differences.push(format!("{group} x{count}: {example}\n")),
+    /// Compares what the two sides send, which differs in some way
+    fn compare_answers(&mut self, group: String, java: &Answer, rust: &Answer, example: String) {
+        match self.known.iter_mut().find(|it| it.group == group && it.explains(java, rust)) {
+            Some(known) => {
+                known.count += 1;
+                known.checksum.update(rust.to_string().as_bytes());
             }
+            None => self.differs(group, example),
+        }
+    }
+
+    #[track_caller]
+    fn finish(mut self) {
+        for it in std::mem::take(&mut self.known) {
+            // New answers have other numbers
+            if std::env::var_os("ORACLE_ANSWERS").is_none() && it.found() != it.stored {
+                let Known { group, what, stored, .. } = &it;
+                self.differs(format!("known.tsv: {group} {}", what.join(",")), format!("it has {stored}, but this is {}", it.found()));
+            }
+            self.known.push(it);
         }
         let summary = format!(
-            "{}: {} compared, {} kinds of differences, {} known ones\n",
-            self.topic, self.compared, differences.len(), known_ones.len()
+            "{}: {} compared, {} without one answer of Java, {} kinds of differences, {} known ones\n",
+            self.topic, self.compared, self.skipped, self.differences.len(), self.known.iter().map(|it| it.count).sum::<usize>()
         );
+        let differences: String =
+            self.differences.iter().map(|(group, (count, example))| format!("{group} x{count}: {example}\n")).collect();
         if let Some(directory) = std::env::var_os("ORACLE_REPORT") {
-            let report = summary.clone() + &differences.concat() + &known_ones.concat();
+            let known = self.known.iter().map(|it| format!("known: {} x{}: {}\n", it.group, it.count, it.reason));
+            let report = summary.clone() + &differences + &known.collect::<String>();
             std::fs::write(PathBuf::from(directory).join(self.topic).with_extension("txt"), report).unwrap();
         }
         assert!(self.compared > 0, "{} has no questions", self.topic);
-        assert!(differences.is_empty(), "{summary}{}", differences.concat());
+        assert!(self.differences.is_empty(), "{summary}{differences}");
     }
 }
 
@@ -131,35 +222,6 @@ fn answer(question: impl FnOnce() -> String) -> String {
 fn quote(text: &str) -> String {
     let escaped = text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\t', "\\t");
     format!("\"{}\"", escaped.replace('\r', "\\r"))
-}
-
-/// A tag as `Oracle.nbt` writes it
-fn nbt(tag: &Value) -> String {
-    fn list<T: ToString>(kind: &str, numbers: &[T]) -> String {
-        format!("{kind}[{}]", numbers.iter().map(T::to_string).collect::<Vec<_>>().join(","))
-    }
-    match tag {
-        Value::Byte(number) => format!("{number}b"),
-        Value::Short(number) => format!("{number}s"),
-        Value::Int(number) => format!("{number}i"),
-        Value::Long(number) => format!("{number}l"),
-        Value::Float(number) => format!("{:x}f", number.to_bits()),
-        Value::Double(number) => format!("{:x}d", number.to_bits()),
-        Value::String(text) => quote(text),
-        Value::ByteArray(numbers) => list("B", &numbers.iter().map(|it| *it as i8).collect::<Vec<_>>()),
-        Value::IntArray(numbers) => list("I", numbers),
-        Value::LongArray(numbers) => list("L", numbers),
-        Value::List(tags) => format!("[{}]", tags.iter().map(nbt).collect::<Vec<_>>().join(",")),
-        Value::Compound(tags) => {
-            let sorted: BTreeMap<_, _> = tags.iter().collect();
-            let tags: Vec<_> = sorted.iter().map(|(key, tag)| match key.as_str() {
-                // The same item has another hash after each start of Java
-                "GeyserHash" => "\"GeyserHash\":hash".to_string(),
-                key => format!("{}:{}", quote(key), nbt(tag)),
-            }).collect();
-            format!("{{{}}}", tags.join(","))
-        }
-    }
 }
 
 /// A session that is in the game, with the registries as Java has them
@@ -189,6 +251,7 @@ async fn texts() {
     for line in read("texts").lines() {
         let [question, input, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
         if java.starts_with("throws") {
+            report.skipped += 1;
             continue;
         }
         let input = hex(input);
@@ -219,9 +282,52 @@ async fn texts() {
             }
         };
         let group = question.split('-').next().unwrap();
-        report.compare(if group == "no" { question } else { group }, &shown, java, &rust);
+        if group == "wrap" {
+            report.compare(group, &shown, &formatted(java), &formatted(&rust));
+        } else {
+            report.compare(if group == "no" { question } else { group }, &shown, java, &rust);
+        }
     }
     report.finish();
+}
+
+/// A text with the active formats before each part of it. Java writes some formats twice after a line break, and also
+/// codes that no client has, such as `§ä`.
+fn formatted(text: &str) -> String {
+    let (mut formats, mut before) = (String::new(), String::new());
+    let mut result = String::new();
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        if character == '§' {
+            let Some(format) = characters.next().map(|it| it.to_ascii_lowercase()) else {
+                result.push(character);
+                break;
+            };
+            if format == 'r' || format.is_ascii_hexdigit() {
+                formats.clear();
+            }
+            if format != 'r' && format.is_ascii() {
+                formats.retain(|it| it != format);
+                formats.push(format);
+            }
+            continue;
+        }
+        if formats != before {
+            result.push_str(&format!("<{formats}>"));
+            before.clone_from(&formats);
+        }
+        result.push(character);
+        if character == '\\' {
+            let escaped = characters.next();
+            result.extend(escaped);
+            // Bedrock only keeps colors in the next line, so the others have to be there again
+            if escaped == Some('n') {
+                formats.retain(|it| it.is_ascii_hexdigit());
+                before.clone_from(&formats);
+            }
+        }
+    }
+    result
 }
 
 #[tokio::test]
@@ -235,6 +341,7 @@ async fn items() {
             current = Some((version, session(version.parse().unwrap()).await));
         }
         if java.starts_with("throws") {
+            report.skipped += 1;
             continue;
         }
         let session = &current.as_ref().unwrap().1;
@@ -253,7 +360,7 @@ async fn items() {
             let data = translated.to_item_data();
             let tag = match data.nbt_data.as_slice() {
                 [] => "-".to_string(),
-                mut bytes => nbt(&nbtx::from_le_bytes(&mut bytes).unwrap()),
+                bytes => canonical::nbt(bytes).unwrap(),
             };
             let blocks = |names: &[String]| format!("[{}]", names.join(","));
             // The numbers of Geyser's own items change with each start of Java
@@ -270,16 +377,6 @@ async fn items() {
     report.finish();
 }
 
-/// Java writes the entries of these in the order of a hash map
-const UNORDERED: [&str; 22] = [
-    "AvailableEntityIdentifiersPacket", "CreativeContentPacket",
-    "StructureTemplateDataResponsePacket",
-    "ItemComponentPacket", "JigsawStructureDataPacket", "SetHudPacket", "StartGamePacket", "SyncEntityPropertyPacket", "VoxelShapesPacket",
-    "ItemStackResponsePacket", "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
-    "InventoryContentPacket", "InventorySlotPacket", "MobEquipmentPacket", "MobArmorEquipmentPacket", "UpdateAttributesPacket",
-    "UpdateEquipPacket",
-];
-
 /// The bytes without the hash of an item, which is another one after each start of Java
 fn without_hash(packet: &[u8]) -> Vec<u8> {
     const NAME: &[u8] = b"GeyserHash";
@@ -292,25 +389,37 @@ fn without_hash(packet: &[u8]) -> Vec<u8> {
     bytes
 }
 
-/// Where the block entities of a chunk begin. They are at its end, and only the order in them is left to a hash map.
-fn block_entities(chunk: &[u8]) -> usize {
-    // A compound without a name, and the type and name of its first entry
-    let starts = |rest: &[u8]| match rest {
-        [10, 0, 3, 1, b'x' | b'y' | b'z', ..] => true,
-        [10, 0, 1..=10, length @ 2..=30, name @ ..] => name.iter().take(*length as usize).all(u8::is_ascii_alphabetic),
-        _ => false,
-    };
-    (0..chunk.len()).find(|&at| starts(&chunk[at..])).unwrap_or(chunk.len())
-}
-
 fn sorted(bytes: &[u8]) -> Vec<u8> {
     let mut bytes = bytes.to_vec();
     bytes.sort_unstable();
     bytes
 }
 
-/// Java has dots instead of numbers that are random
-fn same(name: &str, java: &str, rust: &[u8]) -> bool {
+/// A packet as text, without the order that a hash map has in Java
+fn show(version: i32, id: i32, bytes: &Bytes) -> String {
+    let mut rest = bytes.clone();
+    match bedrock_protocol_rs::codec::codec(version).unwrap().try_decode(&mut rest, id as u32) {
+        Ok(packet) if rest.is_empty() => canonical::canonical(&format!("{packet:?}")),
+        Ok(packet) => format!("{} and {rest:02x?} after it", canonical::canonical(&format!("{packet:?}"))),
+        Err(error) => format!("{} {bytes:02x?} {error}", packet_name(id as u32).unwrap_or("?")),
+    }
+}
+
+/// The bytes of Java, which has dots instead of the digits that are random
+fn without_dots(java: &str) -> Bytes {
+    hex(&java.replace('?', "").replace('.', "0"))
+}
+
+/// Both without the random digits
+fn without_random(java: &str, rust: &Bytes) -> (Bytes, Bytes) {
+    let mut rust = without_hash(rust);
+    for (rust, _) in rust.iter_mut().zip(java.as_bytes().chunks(2)).filter(|(_, java)| java.contains(&b'.')) {
+        *rust = 0;
+    }
+    (without_dots(java), rust.into())
+}
+
+fn same(version: i32, id: i32, name: &str, java: &str, rust: &Bytes) -> bool {
     if java == "?" {
         return true;
     }
@@ -319,28 +428,23 @@ fn same(name: &str, java: &str, rust: &[u8]) -> bool {
     if name == "SpawnParticleEffectPacket" && java.contains(&to_hex(GLOW)) {
         return rust.windows(GLOW.len()).any(|bytes| bytes == GLOW);
     }
-    let rust = without_hash(rust);
-    if java.contains('.') {
-        let known = java.as_bytes().chunks(2).zip(&rust).filter(|(java, _)| !java.contains(&b'.'));
-        let (java_known, rust_known): (Vec<_>, Vec<_>) = known.map(|(java, rust)| (java.to_vec(), to_hex(&[*rust]).into_bytes())).unzip();
-        let (mut java_sorted, mut rust_sorted) = (java_known.clone(), rust_known.clone());
-        java_sorted.sort();
-        rust_sorted.sort();
-        return java.len() == rust.len() * 2
-            && (java_known == rust_known || UNORDERED.contains(&name) && java_sorted == rust_sorted);
+    let (java, rust) = without_random(java, rust);
+    // Another order has the same bytes
+    if java == rust || sorted(&java) != sorted(&rust) {
+        return java == rust;
     }
-    let java = hex(java);
     if name == "LevelChunkPacket" {
-        let ((java, java_end), (rust, rust_end)) = (java.split_at(block_entities(&java)), rust.split_at(block_entities(&rust)));
-        return java == rust && sorted(java_end) == sorted(rust_end);
+        let (java, rust) = (canonical::chunk(&java), canonical::chunk(&rust));
+        return java == rust && java.1.is_some();
     }
-    *java == *rust || UNORDERED.contains(&name) && sorted(&java) == sorted(&rust)
+    show(version, id, &java) == show(version, id, &rust)
 }
 
 /// Gives a session the packets of the Java server and of the client, and compares what it sends because of each.
 ///
 /// `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java
-/// server. The order between the last two isn't compared, as they have nothing to do with each other.
+/// server. The order between the last two isn't compared, as they have nothing to do with each other. The time stands
+/// still, as two clicks are one if they are close together.
 async fn scenes(topic: &'static str) {
     let mut report = Report::new(topic);
     let answers = read(topic);
@@ -371,7 +475,7 @@ async fn scenes(topic: &'static str) {
         let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
         let result = answer(|| {
             if way == ">" {
-                JavaPacketHandler::new(session.clone()).handle_packet(&packet);
+                JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
             }
             match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {
@@ -394,51 +498,57 @@ async fn scenes(topic: &'static str) {
         let rust_to_server = std::mem::take(&mut *session.sent_java_packets.lock());
         before += 1;
         if fails {
+            report.skipped += 1;
             continue;
         }
         report.compared += 1;
+        let show = |id: i32, bytes: &Bytes| show(version, id, bytes);
         // One for each entity, in the order of a hash map
         const SYNC_ENTITY_PROPERTY: i32 = 165;
-        java.sort_by_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| sorted(&hex(bytes))));
-        rust.sort_by_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| sorted(bytes)));
-        // Java sends some block entities twice, for example that of a flower pot
+        java.sort_by_cached_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, &without_dots(bytes))));
+        rust.sort_by_cached_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| show(*id, bytes)));
+        // Java sends some block entities twice, for example that of a flower pot. Only the last one counts.
         const BLOCK_ENTITY_DATA: i32 = 56;
-        let is_first = |seen: &mut Vec<Vec<u8>>, bytes: &[u8]| {
-            let bytes = sorted(bytes);
-            let is_first = !seen.contains(&bytes);
-            seen.push(bytes);
-            is_first
-        };
+        let is_last = |seen: &mut BTreeSet<String>, id: i32, bytes: &Bytes| id != BLOCK_ENTITY_DATA || seen.insert(show(id, bytes));
         java.reverse();
         rust.reverse();
-        let mut seen = Vec::new();
-        java.retain(|(id, _, bytes)| *id != BLOCK_ENTITY_DATA || is_first(&mut seen, bytes.as_bytes()));
-        let mut seen = Vec::new();
-        rust.retain(|(id, bytes)| *id != BLOCK_ENTITY_DATA || is_first(&mut seen, bytes));
+        let mut seen = BTreeSet::new();
+        java.retain(|(id, _, bytes)| is_last(&mut seen, *id, &without_dots(bytes)));
+        let mut seen = BTreeSet::new();
+        rust.retain(|(id, bytes)| is_last(&mut seen, *id, bytes));
         java.reverse();
         rust.reverse();
-        let equal = |java: &[(i32, &str, &str)], rust: &[(i32, Bytes)]| {
-            java.len() == rust.len()
-                && java.iter().zip(rust).all(|((id, name, java), (other, rust))| id == other && same(name, java, rust))
-        };
-        if result.is_empty() && equal(&java, &rust) && equal(&java_to_server, &rust_to_server) {
+        let is_equal = result.is_empty()
+            && java.len() == rust.len()
+            && java.iter().zip(&rust).all(|((id, name, java), (other, rust))| id == other && same(version, *id, name, java, rust))
+            && java_to_server.len() == rust_to_server.len()
+            && java_to_server.iter().zip(&rust_to_server).all(|((id, _, java), (other, rust))| {
+                let (java, rust) = without_random(java, rust);
+                id == other && java == rust
+            });
+        if is_equal {
             continue;
         }
-        let codec = bedrock_protocol_rs::codec::codec(version).unwrap();
-        let show = |id: i32, bytes: &Bytes| match codec.try_decode(&mut bytes.clone(), id as u32) {
-            Ok(packet) => format!("\n      {packet:?}"),
-            Err(error) => format!("\n      {} {bytes:02x?} {error}", packet_name(id as u32).unwrap_or("?")),
+        let java = Answer {
+            to_client: java.iter().map(|(id, _, bytes)| show(*id, &without_dots(bytes))).collect(),
+            to_server: java_to_server.iter().map(|(id, _, bytes)| format!("{id} {bytes}")).collect(),
         };
-        let mut java_shown: String = java.iter().map(|(id, _, bytes)| show(*id, &hex(&bytes.replace('?', "").replace('.', "0")))).collect();
-        java_shown.extend(java_to_server.iter().map(|(_, name, bytes)| format!("\n      {name} {bytes}")));
-        let mut rust_shown: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
-        rust_shown.extend(rust_to_server.iter().map(|(id, bytes)| format!("\n      {id} {}", to_hex(bytes))));
+        let rust = Answer {
+            to_client: rust.iter().map(|(id, bytes)| show(*id, bytes)).collect(),
+            to_server: rust_to_server.iter().map(|(id, bytes)| format!("{id} {}", to_hex(bytes))).collect(),
+        };
+        let what = describe(way, &packet);
         let kind = match topic {
-            "entities" | "effects" => format!("{scene} {}", describe(way, &packet)),
+            "entities" | "effects" => format!("{scene} {what}"),
             "world" | "client" => format!("{scene} {name}"),
             _ => scene.to_string(),
         };
-        report.differs(kind, format!("{version} after {} packets {name} {bytes} {}\n    Java {java_shown}\n    Rust {rust_shown}{result}", before - 1, describe(way, &packet)));
+        let example = format!("{version} after {} packets {name} {bytes} {what}\n    Java {java}\n    Rust {rust}{result}", before - 1);
+        if result.is_empty() {
+            report.compare_answers(kind, &java, &rust, example);
+        } else {
+            report.differs(kind, example);
+        }
     }
     report.finish();
 }
@@ -463,27 +573,27 @@ fn describe(way: &str, packet: &RawPacket) -> String {
     String::new()
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn entities() {
     scenes("entities").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn packets() {
     scenes("packets").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn client() {
     scenes("client").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn world() {
     scenes("world").await;
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn effects() {
     scenes("effects").await;
 }
@@ -533,6 +643,7 @@ async fn slots() {
     for line in read("slots").lines() {
         let [side, window, container, slot, java] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
         if java.starts_with("throws") {
+            report.skipped += 1;
             continue;
         }
         let kind = ContainerType::VALUES.iter().find(|it| {
@@ -558,4 +669,65 @@ async fn slots() {
         report.compare(format!("{side} {window} {container}"), &format!("slot {slot}"), &plain(java), &rust);
     }
     report.finish();
+}
+
+/// A known difference hides nothing but itself.
+#[test]
+fn everything_but_the_known_part_has_to_be_equal() {
+    let answer = |packets: &[&str]| Answer {
+        to_client: packets.iter().map(|packet| packet.to_string()).collect(),
+        to_server: Vec::new(),
+    };
+    let known = |what: &str| Known {
+        group: String::new(),
+        what: what.split(',').map(str::to_string).collect(),
+        stored: String::new(),
+        reason: String::new(),
+        count: 0,
+        checksum: flate2::Crc::new(),
+    };
+    let java = answer(&["Add { id: 1, item: { nbt: [1, 2], net_id: 0 }, name: \"a\" }", "Move { id: 1 }"]);
+    let other_nbt = answer(&["Add { id: 1, item: { nbt: [], net_id: 0 }, name: \"a\" }", "Move { id: 1 }"]);
+    let other_id = answer(&["Add { id: 1, item: { nbt: [], net_id: 1 }, name: \"a\" }", "Move { id: 1 }"]);
+    assert!(known("Add.nbt").explains(&java, &other_nbt));
+    assert!(!known("Add.nbt").explains(&java, &other_id));
+    assert!(known("Add.item").explains(&java, &other_id));
+    assert!(!known("Move.nbt").explains(&java, &other_nbt));
+    assert!(known("Move").explains(&java, &answer(&[java.to_client[0].as_str()])));
+    assert!(!known("").explains(&java, &answer(&[])));
+
+    let mut known = known("Add.nbt");
+    known.stored = known.found();
+    let report = |known| Report { topic: "test", compared: 1, skipped: 0, differences: BTreeMap::new(), known: vec![known] };
+    report(known).finish();
+    // It is not enough that something differs in a place that is known
+    let mut other = report(Known { group: "a".to_string(), ..self::known("packets").remove(0) });
+    other.known[0].what = vec!["Add.nbt".to_string()];
+    other.compare_answers("a".to_string(), &java, &other_nbt, String::new());
+    assert!(other.differences.is_empty());
+    assert_eq!(1, other.known[0].count);
+    let before = other.known[0].found();
+    other.compare_answers("a".to_string(), &java, &answer(&["Add { id: 1, item: { nbt: [3], net_id: 0 }, name: \"a\" }", "Move { id: 1 }"]), String::new());
+    assert_ne!(before, other.known[0].found());
+    other.compare_answers("ab".to_string(), &java, &other_nbt, String::new());
+    assert_eq!(1, other.differences.len());
+}
+
+/// The stored answers are those of the Java build that `tools/java-oracle` names.
+#[test]
+fn the_answers_are_from_the_same_geyser() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let geyser = std::fs::read_to_string(root.join("../../tools/java-oracle/geyser.json")).unwrap();
+    let geyser: serde_json::Value = serde_json::from_str(&geyser).unwrap();
+    let commit = std::fs::read_to_string(root.join("tests/oracle/geyser-commit")).unwrap();
+    assert_eq!(geyser["commit"], commit.trim());
+}
+
+#[test]
+fn a_difference_in_the_formats_of_a_text_is_seen() {
+    // Again after the line break, twice, and with a code that nobody has
+    assert_eq!(formatted("§la b\\n§lc"), formatted("§la b\\n§l§l§äc"));
+    assert_ne!(formatted("§la b\\n§lc"), formatted("§la b\\nc"));
+    assert_ne!(formatted("§ca"), formatted("§da"));
+    assert_eq!(formatted("§l§ca"), formatted("§ca"));
 }

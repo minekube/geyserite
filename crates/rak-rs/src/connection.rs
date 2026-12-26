@@ -7,6 +7,7 @@
 //! Ported from: org/cloudburstmc/netty/handler/codec/raknet/common/RakUnhandledMessagesQueue.java
 //! Link: https://github.com/CloudburstMC/Network/tree/develop/transport-raknet/src/main/java/org/cloudburstmc/netty
 
+use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::pin;
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -107,6 +108,8 @@ struct Unsent {
     /// Of messages the session did not take yet
     handed_over: AtomicUsize,
     in_session: AtomicUsize,
+    /// These don't wait anymore, but still need their memory
+    unacknowledged: AtomicUsize,
 }
 
 /// Dropping it disconnects.
@@ -161,6 +164,11 @@ impl Connection {
     pub fn unsent_bytes(&self) -> usize {
         // In the order they move, so that none are missed
         self.unsent.handed_over.load(Ordering::Acquire) + self.unsent.in_session.load(Ordering::Acquire)
+    }
+
+    /// How many bytes are on their way, and are kept in case they get lost.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.unsent.unacknowledged.load(Ordering::Relaxed)
     }
 
     /// The next message, or `None` once the connection is closed and everything was read.
@@ -354,7 +362,14 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
 }
 
 impl Runner {
-    pub async fn run(mut self) {
+    /// Not an `async fn`, as that has room for what it is called with and for the variable that goes to. There would
+    /// be two sessions for as long as the connection stays.
+    #[allow(clippy::manual_async_fn)]
+    pub fn run(mut self) -> impl Future<Output = ()> + Send {
+        async move { self.run_until_closed().await }
+    }
+
+    async fn run_until_closed(&mut self) {
         if let Phase::ClientHandshake { guid, .. } = self.phase {
             let now = now();
             let mut request = BytesMut::with_capacity(18);
@@ -407,6 +422,7 @@ impl Runner {
                 },
             }
             self.transmit().await;
+            self.unsent.unacknowledged.store(self.session.unacknowledged_bytes(), Ordering::Relaxed);
             let next = instant(ticks.next());
             if tick.deadline() != next {
                 tick.as_mut().reset(next);
@@ -611,6 +627,15 @@ fn local_addresses(remote: IpAddr) -> [SocketAddr; INTERNAL_ADDRESSES] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_task_of_a_connection_has_its_session_once() {
+        let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+        let (_connection, runner) = client(socket, "127.0.0.1:9".parse().unwrap(), 1400, Phase::Active);
+        let task = std::mem::size_of_val(&runner.run());
+        let runner = std::mem::size_of::<Runner>();
+        assert!(task < 2 * runner, "{task} bytes for a runner of {runner}");
+    }
 
     #[tokio::test]
     async fn only_so_many_bytes_wait_to_be_read() {

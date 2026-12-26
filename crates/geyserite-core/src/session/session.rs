@@ -58,6 +58,7 @@ use crate::registry::{ItemMappings, ItemRegistries};
 use crate::scoreboard::Scoreboard;
 use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
+use super::waiting_budget::Share;
 use crate::util::byte_store::StoredBytes;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 
@@ -127,8 +128,8 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
-/// The client wants this before the start of the game. Java's jigsaws aren't sent, so all
-/// the lists are empty.
+/// Clients since 26.50 need this before the start of the game. Java's jigsaws aren't sent, so all the
+/// lists are empty.
 fn no_jigsaw_structures() -> Vec<u8> {
     use valence_nbt::{Compound, List, Value};
 
@@ -554,7 +555,7 @@ pub struct GeyserSession {
     last_interaction_player_position: RwLock<(f32, f32, f32)>,
     /// Time of the last interaction (used to fix right-click spam bug)
     /// Based on Java's `private long lastInteractionTime;`
-    last_interaction_time: AtomicU64,
+    last_interaction_time: Mutex<Option<tokio::time::Instant>>,
     /// Whether the player intended to place a bucket
     /// Based on Java's `private boolean placedBucket;`
     placed_bucket: AtomicBool,
@@ -602,6 +603,7 @@ impl GeyserSession {
         let gameplay = crate::geyser::Geyser::try_instance()
             .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
+        let share = Arc::new(Share::of_all());
         Self {
             session_id: SESSION_ID_COUNTER.fetch_add(1, Ordering::Relaxed),
             self_ref: RwLock::new(None),
@@ -615,7 +617,7 @@ impl GeyserSession {
             language: RwLock::new(None),
             language_loading: Default::default(),
             pending_floodgate_skin: parking_lot::Mutex::new(None),
-            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version)),
+            upstream: RwLock::new(UpstreamSession::new(connection, protocol_version, share.clone())),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
                 crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
@@ -723,7 +725,7 @@ impl GeyserSession {
             world: RwLock::default(),
             item_mappings: Default::default(),
             erosion: Erosion::default(),
-            event_loop: Default::default(),
+            event_loop: super::event_loop::EventLoop::new(share),
             movement: MovementState::default(),
             sneaking: AtomicBool::new(false),
             sprinting: AtomicBool::new(false),
@@ -741,7 +743,7 @@ impl GeyserSession {
             last_interaction_block_position: RwLock::new((0, 0, 0)),
             last_interaction_block_face: AtomicI32::new(-1),
             last_interaction_player_position: RwLock::new((0.0, 0.0, 0.0)),
-            last_interaction_time: AtomicU64::new(0),
+            last_interaction_time: Mutex::new(None),
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
@@ -760,6 +762,15 @@ impl GeyserSession {
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
         Self::on_connection_for_test(Connection::for_test().await)
+    }
+
+    /// A session of a client with this version, which packets are written and read for
+    #[cfg(test)]
+    pub(crate) async fn for_test_with(protocol: i32, game_version: &str) -> Self {
+        let session = Self::for_test().await;
+        session.upstream().write().set_protocol_version(protocol);
+        session.upstream().write().update_codec(game_version);
+        session
     }
 
     /// A session of a client that really is connected
@@ -1761,13 +1772,13 @@ impl GeyserSession {
     }
 
     /// Get the time of the last interaction
-    pub fn last_interaction_time(&self) -> u64 {
-        self.last_interaction_time.load(Ordering::Acquire)
+    pub fn last_interaction_time(&self) -> Option<tokio::time::Instant> {
+        *self.last_interaction_time.lock()
     }
 
     /// Set the time of the last interaction
-    pub fn set_last_interaction_time(&self, time: u64) {
-        self.last_interaction_time.store(time, Ordering::Release);
+    pub fn set_last_interaction_time(&self, time: Option<tokio::time::Instant>) {
+        *self.last_interaction_time.lock() = time;
     }
 
     /// Check if the player intended to place a bucket
@@ -2515,6 +2526,11 @@ impl GeyserSession {
     }
 
     #[cfg(test)]
+    pub(crate) fn set_inventory_translators(&mut self, translators: InventoryTranslatorRegistry) {
+        self.inventory_translator_registry = Arc::new(translators);
+    }
+
+    #[cfg(test)]
     pub(crate) fn set_item_mappings(&mut self, mappings: ItemMappings) {
         self.item_mappings[ItemRegistries::version(self.protocol_version())] = Arc::new(mappings).into();
     }
@@ -2657,32 +2673,6 @@ impl GeyserSession {
         self.player_entity.update_bedrock_metadata(self);
     }
 
-    /// Send player entity data to the Bedrock client
-    ///
-    /// Ported from: Entity.updateBedrockMetadata() called in JavaPlayerPositionTranslator.java line 83
-    ///
-    /// Unlike `update_player_metadata()` which only sends dirty data, this method
-    /// always sends the full entity data. Required during initial spawn to tell
-    /// the Bedrock client about the player entity's flags/metadata so it can
-    /// properly initialize the player and exit the loading screen.
-    pub fn send_player_entity_data(&self) {
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        let player = self.player_entity();
-        let geyser_id = player.geyser_id();
-
-        // Build full entity data (not just dirty data)
-        let metadata = player.base().build_entity_data();
-
-        let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
-
-        self.send_packet(&packet);
-        tracing::debug!(
-            "Sent SetEntityDataPacket for player entity (geyser_id={})",
-            geyser_id
-        );
-    }
-
     /// Get the upstream (Bedrock client) session
     ///
     /// Based on Java's `getUpstream()` method
@@ -2764,7 +2754,7 @@ impl GeyserSession {
                         session.tick();
                         crate::statistics::record_tick(start.elapsed());
                         crate::memory::check();
-                        super::waiting_budget::check();
+                        session.count_what_waits();
                     }
                 });
             }
@@ -4099,49 +4089,6 @@ impl GeyserSession {
 
     // ==================== Resource Pack Response ====================
 
-    /// Send a resource pack response to the Java server
-    ///
-    /// Used to respond to Java resource pack push requests.
-    /// Since Bedrock uses a different pack system, we fake responses to avoid timeouts.
-    ///
-    /// Based on Java's ServerboundResourcePackPacket.
-    pub fn send_resource_pack_response(
-        &self,
-        pack_id: uuid::Uuid,
-        status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::{
-            ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
-        };
-
-        use crate::translator::protocol::java::resource_pack_push::ResourcePackStatus;
-
-        // Convert our status enum to protocol status
-        let proto_status = match status {
-            ResourcePackStatus::SuccessfullyDownloaded => {
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-            ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
-            ResourcePackStatus::FailedDownload => {
-                ResourcePackResponseStatus::FailedDownload
-            }
-            ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
-            ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
-            ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
-            ResourcePackStatus::FailedReload => {
-                ResourcePackResponseStatus::FailedReload
-            }
-            ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
-            ResourcePackStatus::SuccessfullyLoaded => {
-                // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-        };
-
-        let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_packet(&packet);
-    }
-
     /// Send a command block update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandBlockPacket.
@@ -4702,22 +4649,26 @@ mod connect_tests {
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
-        let chunk = |size: usize| LevelChunkPacket { data: vec![7; size].into(), ..Default::default() };
+        // Another place for each, or only the last one would be sent
+        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size].into(), ..Default::default() };
         // Around the size from which one gets memory of its own, and more than a thread keeps
         let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
         assert!(session.send_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_packet(chunk)));
         let expected = session.sent_packets.lock().clone();
+        assert_eq!(expected.len(), 8);
+        let receive = async || {
+            let mut received = Vec::new();
+            while received.len() < expected.len() {
+                let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+                received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
+            }
+            received
+        };
+        assert!(receive().await == expected);
         assert!(session.send_unseen_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_unseen_packet(chunk)));
-
-        let mut received = Vec::new();
-        while received.len() < 2 * expected.len() {
-            let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
-            received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
-        }
-        assert_eq!(expected.len(), 8);
-        assert!(received == [expected.clone(), expected].concat());
+        assert!(receive().await == expected);
     }
 
     #[tokio::test]

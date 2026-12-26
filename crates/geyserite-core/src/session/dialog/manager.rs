@@ -9,6 +9,7 @@ use geyserite_protocol_java::packets::clientbound::DialogHolder as Holder;
 use parking_lot::Mutex;
 
 use crate::session::GeyserSession;
+use crate::text::brief;
 
 use super::dialog::Dialog;
 use super::holder::DialogHolder;
@@ -42,7 +43,7 @@ impl DialogManager {
     fn open_read(&self, session: &GeyserSession, dialog: Result<Arc<Dialog>, String>) {
         match dialog {
             Ok(dialog) => self.open_dialog(session, dialog),
-            Err(error) => tracing::error!("Unable to open a dialog of the server: {error}"),
+            Err(error) => tracing::error!("Unable to open a dialog of the server: {}", brief(error)),
         }
     }
 

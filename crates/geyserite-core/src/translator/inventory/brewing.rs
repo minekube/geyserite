@@ -38,6 +38,7 @@ pub fn translator() -> BlockTranslator {
     ]);
     BlockTranslator {
         closes_with_packet: true,
+        numbered_slots: &[BrewingFuel],
         update_property,
         ..BlockTranslator::new(block, Updater::Container, slots)
     }

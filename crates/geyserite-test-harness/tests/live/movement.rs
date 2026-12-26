@@ -171,8 +171,6 @@ pub async fn bed(live: &Live) -> Result<()> {
         steve.press(Keys::NONE, 10).await?;
         is_where_the_server_thinks(live, &steve).await?;
         live.teleport(&steve, X, GROUND, 0).await?;
-        // The server ignores clicks until they confirmed the teleport
-        steve.press(Keys::NONE, 5).await?;
     }
     live.command("time set noon").await?;
     walk(&steve, 180.0, 10).await?;
@@ -260,7 +258,6 @@ pub async fn special_blocks(live: &Live) -> Result<()> {
     const X: i32 = 4500;
     const HIGH: i32 = 12;
     let steve = arrive(live, X).await?;
-    live.command("gamerule minecraft:natural_health_regeneration false").await?;
     // Which part of the damage of 9 is left
     for (i, block, damage) in [
         (0, "minecraft:stone", 9.0),
@@ -297,7 +294,6 @@ pub async fn special_blocks(live: &Live) -> Result<()> {
         stayed(&steve, since).with_context(|| format!("on {block}"))?;
         is_where_the_server_thinks(live, &steve).await.with_context(|| format!("on {block}"))?;
     }
-    live.command("gamerule minecraft:natural_health_regeneration true").await?;
     steve.leave().await;
     Ok(())
 }
@@ -490,7 +486,7 @@ pub async fn turned_by_the_server(live: &Live) -> Result<()> {
         ("execute as Steve at @s run tp @s ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 0.0),
     ] {
         steve.look(10.0, 0.0);
-        steve.press(Keys::NONE, 5).await?;
+        looks_for_the_server(live, &steve, 10.0, 0.0).await?;
         live.command(&command).await?;
         steve
             .until(&format!("\"{command}\" turns them to {yaw} {pitch}"), |state| {
@@ -499,21 +495,31 @@ pub async fn turned_by_the_server(live: &Live) -> Result<()> {
             })
             .await?;
         steve.press(Keys::NONE, 10).await?;
-        let mut seen = Vec::new();
-        while !seen.last().is_some_and(|[x, y]: &[f32; 2]| angle(x - yaw) < 1.0 && (y - pitch).abs() < 1.0) {
-            if seen.is_empty() && command.contains(" facing entity ") {
-                // The server turns them back when the proxy confirms the teleport, and Geyser only
-                // tells it where they look when they turn again
-                steve.look(yaw + 0.5, 0.0);
-            }
-            ensure!(seen.len() < 20, "after \"{command}\" the server has {seen:?} instead of {yaw} {pitch}");
-            seen.push(rotation(live).await?);
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        }
+        looks_for_the_server(live, &steve, yaw, pitch).await.with_context(|| format!("after \"{command}\""))?;
         is_where_the_server_thinks(live, &steve).await?;
     }
     steve.leave().await;
     Ok(())
+}
+
+/// Waits until the server knows where Steve looks.
+///
+/// Paper ignores one movement after a teleport if a command turned the player, and Geyser only tells
+/// it a direction once. So Steve turns a little if it does not know, as every player does all the time.
+async fn looks_for_the_server(live: &Live, steve: &Client, yaw: f32, pitch: f32) -> Result<()> {
+    let mut seen = Vec::new();
+    for turn in [0.0, 0.5].into_iter().cycle().take(20) {
+        let at = rotation(live).await?;
+        if angle(at[0] - yaw) < 1.0 && (at[1] - pitch).abs() < 1.0 {
+            return Ok(());
+        }
+        seen.push(at);
+        if seen.len() > 3 {
+            steve.look(yaw + turn, pitch);
+        }
+        steve.press(Keys::NONE, 2).await?;
+    }
+    bail!("the server has {seen:?} instead of {yaw} {pitch}")
 }
 
 /// Where Steve looks for the server
@@ -574,6 +580,9 @@ pub async fn pistons(live: &Live) -> Result<()> {
         .await?;
     steve.press(Keys::SNEAK, 60).await?;
     lands(&steve).await?;
+    let since = steve.now();
+    steve.press(Keys::NONE, 20).await?;
+    stayed(&steve, since).context("on the slime block")?;
     is_where_the_server_thinks(live, &steve).await.context("on the slime block")?;
     steve.leave().await;
     Ok(())

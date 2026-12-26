@@ -23,12 +23,16 @@ impl PacketTranslator<ClientboundStartConfigurationPacket> for JavaStartConfigur
         // The next server may not have Erosion
         session.erosion().reset();
         session.forget_chunk_batches();
-        session.in_java_state(|_| {
-            session.send_java_packet(&ServerboundConfigurationAcknowledgedPacket::new());
-            if let Some(downstream) = session.downstream().read().as_ref() {
-                downstream.set_state_sync(ProtocolState::Configuration);
+        // Not locked meanwhile, as sending needs it too
+        let downstream = session.downstream().read().clone();
+        if let Some(downstream) = downstream {
+            let answer = ServerboundConfigurationAcknowledgedPacket::new();
+            if let Err(error) = session.end_java_state(&downstream, &answer, ProtocolState::Configuration) {
+                // The connection is gone
+                tracing::debug!("Not going back to the configuration: {error}");
+                return;
             }
-        });
+        }
 
         // Reset code of conduct being accepted
         session.set_accepted_code_of_conduct(false);

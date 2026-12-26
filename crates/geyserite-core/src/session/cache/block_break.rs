@@ -35,6 +35,7 @@ use parking_lot::Mutex;
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
+use crate::privacy::runtime_detail;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
@@ -489,7 +490,7 @@ impl BlockBreakHandler {
                         if !valid {
                             tracing::warn!(
                                 "Player {} tried to break block at {:?} ({:?}), without starting to destroy it!",
-                                session.bedrock_username(),
+                                runtime_detail(&session.bedrock_username()),
                                 position,
                                 self.current_block_pos()
                             );
@@ -531,7 +532,7 @@ impl BlockBreakHandler {
                     tracing::warn!(
                         "Unknown block break action ({:?}) received! (origin: {})",
                         other,
-                        session.bedrock_username()
+                        runtime_detail(&session.bedrock_username())
                     );
                     session.disconnect("Invalid block breaking action received!");
                 }

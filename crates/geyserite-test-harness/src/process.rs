@@ -77,7 +77,7 @@ impl Paper {
             Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", server.service]).await?;
+        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", "--build", server.service]).await?;
         Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? })
     }
 
@@ -147,6 +147,12 @@ impl Paper {
         docker.stdin.take().context("no input")?.write_all(content.as_bytes()).await?;
         ensure!(docker.wait().await?.success(), "{file} can not be written in {container}");
         Ok(())
+    }
+
+    /// Copies the key with which Floodgate on the server knows its proxy.
+    pub async fn copy_floodgate_key(&self, to: &Path) -> Result<()> {
+        let from = format!("{}:/data/plugins/floodgate/key.pem", self.container()?);
+        docker(&["cp", &from, &to.to_string_lossy()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -273,7 +279,7 @@ pub enum Program<'a> {
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
-    binary: PathBuf,
+    pub binary: PathBuf,
     config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
@@ -457,15 +463,17 @@ advanced:
         self.container.as_ref().map_or(Ok(false), |container| Ok(inspect(container, "{{.State.OOMKilled}}")? == "true"))
     }
 
-    /// Files and sockets that are open, where the system tells it
+    /// Files and sockets that are open
     pub fn open_files(&self) -> Result<usize> {
         let process = self.process.id().to_string();
-        if cfg!(target_os = "macos") {
-            let output = std::process::Command::new("lsof").args(["-a", "-d", "0-999999", "-F", "f", "-p", &process]).output()?;
-            // One line for the process, and one for each file
-            return Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count());
+        if cfg!(target_os = "linux") {
+            return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
         }
-        Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count())
+        // A line that starts with an f for each of them, without the program and its libraries
+        let output = std::process::Command::new("lsof").args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"]).output()?;
+        let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
+        ensure!(files > 0, "lsof does not know the proxy");
+        Ok(files)
     }
 
     /// The memory in use, in MiB

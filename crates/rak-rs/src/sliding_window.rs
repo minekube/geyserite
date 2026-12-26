@@ -39,6 +39,10 @@ impl SlidingWindow {
         self.unacknowledged_bytes
     }
 
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.unacknowledged_bytes.try_into().unwrap_or(0)
+    }
+
     pub fn transmission_bandwidth(&self) -> i64 {
         (self.cwnd as i64 - self.unacknowledged_bytes).max(0)
     }

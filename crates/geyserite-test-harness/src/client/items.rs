@@ -1,11 +1,15 @@
 //! What a player does with the items in a window. The client changes its slots right away and asks
 //! the server, which answers with the amounts and the new net ids.
 
+use std::time::Duration;
+
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{ContainerSlotType, ItemData};
 
-use super::{Client, ClientState, ARMOR, INVENTORY, OFFHAND, UI};
+use tokio::time::{sleep, Instant};
+
+use super::{Client, ClientState, ARMOR, INVENTORY, OFFHAND, PATIENCE, UI};
 
 /// A slot as requests name it
 pub type Slot = (ContainerSlotType, u8);
@@ -206,6 +210,7 @@ impl Client {
     /// Does something with items that the server has to allow. It also has to end up with the same
     /// amounts as the client.
     pub async fn order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
+        self.see_all_items().await?;
         let (request, expected) = self.build(build);
         let response = self.answer_to(&request).await?;
         ensure!(
@@ -215,7 +220,17 @@ impl Client {
             response.result,
             request.actions
         );
-        for container in &response.containers {
+        // Outside of a crafting grid only the server knows what is used up and what comes out, so
+        // the proxy still answers with what was there before. The scenario checks what it gets.
+        let used: Vec<_> = {
+            let state = self.state();
+            let slots = request.actions.iter().filter_map(|action| match action {
+                ItemStackRequestAction::Consume { source, .. } => Some(state.place_of((source.container, source.slot))),
+                _ => None,
+            });
+            slots.collect()
+        };
+        for container in response.containers.iter().filter(|_| used.is_empty()) {
             for answer in &container.items {
                 let slot = (container.container.container, answer.slot);
                 let place = self.state().place_of(slot);
@@ -229,11 +244,31 @@ impl Client {
                 );
             }
         }
+        for (place, count) in expected.into_iter().filter(|(place, _)| used.contains(place)) {
+            let what = format!("{count} are left in {place:?} of what they used up");
+            self.until(&what, |state| state.slot(place.0, place.1).1 == count).await?;
+        }
         Ok(())
+    }
+
+    /// Waits until the server has nothing more to say about items. It repeats all of them after a
+    /// window opened and after a result changed, and whoever clicks before that sees older ones.
+    async fn see_all_items(&self) -> Result<()> {
+        const QUIET: Duration = Duration::from_millis(200);
+        let deadline = Instant::now() + PATIENCE;
+        loop {
+            let since = self.now();
+            sleep(QUIET).await;
+            if self.packets::<InventoryContentPacket>(since).is_empty() && self.packets::<InventorySlotPacket>(since).is_empty() {
+                return Ok(());
+            }
+            ensure!(Instant::now() < deadline, "the server does not stop to tell {} about items", self.name());
+        }
     }
 
     /// Does something with items that the server must not allow.
     pub async fn refused_order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
+        self.see_all_items().await?;
         let (request, _) = self.build(build);
         let response = self.answer_to(&request).await?;
         ensure!(response.result != ItemStackResponseStatus::Ok, "the server lets {} do {:?}", self.name(), request.actions);
@@ -282,12 +317,5 @@ impl Client {
     pub async fn move_some(&self, count: u8, from: Slot, to: Slot) -> Result<()> {
         self.order(|it| it.move_items(count, from, CURSOR)).await?;
         self.order(|it| it.move_items(count, CURSOR, to)).await
-    }
-
-    /// Types a name in an anvil, and returns what the server makes of it.
-    pub async fn type_name(&self, name: &str) -> Result<String> {
-        let since = self.now();
-        self.send(&FilterTextPacket { text: name.to_owned(), from_server: false }).await?;
-        Ok(self.packet::<FilterTextPacket>(since, "the server knows the new name", |it| it.from_server).await?.text)
     }
 }

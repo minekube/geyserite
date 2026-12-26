@@ -20,12 +20,14 @@ use geyserite_protocol_java::packets::clientbound::ClientboundTrackedWaypointPac
 use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypointData;
 use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
 use geyserite_protocol_java::state::ProtocolState;
-use geyserite_protocol_java::MINECRAFT_CODEC;
+use geyserite_protocol_java::{JavaProtocolError, MINECRAFT_CODEC};
 
+use super::downstream::DownstreamSession;
 use super::java_packet::read;
 use super::unhandled_packets::{log_failure, log_unhandled_java};
 
 use crate::session::cache::WaypointOperation;
+use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
@@ -296,12 +298,23 @@ fn add<P: 'static>(handlers: &mut Vec<Option<Handler>>, handler: Handler) {
 pub struct JavaPacketHandler {
     /// The session this handler is for
     session: Arc<GeyserSession>,
+    /// The connection from which the packets come, if there is one
+    downstream: Option<DownstreamSession>,
 }
 
 impl JavaPacketHandler {
     /// Create a new Java packet handler for a session
     pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { session }
+        let downstream = session.downstream().read().clone();
+        Self { session, downstream }
+    }
+
+    /// Ends the connection because of a packet that nobody can read
+    pub(crate) fn fail(&self, error: &JavaProtocolError) {
+        self.session.erosion().reset();
+        if let Some(downstream) = &self.downstream {
+            leave(&self.session, downstream, &generic_reason(error), Some(DisconnectCause::Other(error.to_string())));
+        }
     }
 
     pub fn session(&self) -> &GeyserSession {
@@ -310,9 +323,9 @@ impl JavaPacketHandler {
 
     /// Handle a received raw packet from the Java server
     ///
-    pub fn handle_packet(&self, packet: &RawPacket) {
-        let id = packet.id;
-        let mut data = packet.data.clone();
+    pub fn handle_packet(&self, packet: RawPacket) {
+        // Taken and not borrowed: the first copy of `Bytes` allocates
+        let RawPacket { id, mut data, .. } = packet;
 
         tracing::trace!("[JAVA RECV] PacketID={id} (0x{id:02X}) DataLen={}", data.len());
 
@@ -1251,9 +1264,24 @@ mod dispatch_tests {
         let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
         let id = registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>().unwrap();
         assert_ne!(session.last_chunk_position(), Some((3, 5)));
-        JavaPacketHandler::new(session.clone()).handle_packet(&RawPacket::new(id, Bytes::from_static(&[3, 5])));
+        JavaPacketHandler::new(session.clone()).handle_packet(RawPacket::new(id, Bytes::from_static(&[3, 5])));
         assert_eq!(session.last_chunk_position(), Some((3, 5)));
 
         assert_eq!(HANDLERS.iter().flatten().count(), 116);
+    }
+
+    #[tokio::test]
+    async fn handing_over_a_packet_does_not_allocate() {
+        let handler = JavaPacketHandler::new(Arc::new(GeyserSession::for_test().await));
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+        let id = registry.get_clientbound_id::<ClientboundSetChunkCacheCenterPacket>().unwrap();
+        let handle = |data: Bytes| {
+            let packet = RawPacket::new(id, data);
+            crate::test_allocator::allocations(|| handler.handle_packet(packet))
+        };
+        handle(Bytes::from_static(&[3, 5]));
+        // To share bytes that are in the program itself costs nothing, unlike those of the server
+        let expected = handle(Bytes::from_static(&[3, 5]));
+        assert_eq!(handle(vec![3, 5].into()), expected);
     }
 }

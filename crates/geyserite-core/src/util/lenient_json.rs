@@ -3,6 +3,8 @@
 //!
 //! It is always lenient there: comments, texts without quotes or with single ones, `;` instead of `,`,
 //! `=` instead of `:` and commas too many in a list are fine. Only behind the end it is strict.
+//!
+//! No Java counterpart: Geyser gets this from the library Gson.
 
 use serde_json::{Map, Number, Value};
 

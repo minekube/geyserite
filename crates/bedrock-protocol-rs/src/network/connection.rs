@@ -466,6 +466,22 @@ impl Connection {
         }
     }
 
+    /// How many bytes the transport keeps because the peer didn't confirm them yet
+    pub fn unacknowledged_bytes(&self) -> usize {
+        match &self.transport {
+            Transport::RakNet(connection) => connection.unacknowledged_bytes(),
+            Transport::NetherNet(channel) => channel.unacknowledged_bytes(),
+        }
+    }
+
+    /// How many bytes of the peer nobody has read yet
+    pub fn unread_bytes(&self) -> usize {
+        match &self.transport {
+            Transport::RakNet(connection) => connection.unread_bytes(),
+            Transport::NetherNet(channel) => channel.unread_bytes(),
+        }
+    }
+
     /// How many bytes the packets of one batch may have with their lengths, before compression. A batch is one message
     /// of the transport, and compression and encryption can make it a little larger. A single packet may still be
     /// larger, as it has to go somewhere.

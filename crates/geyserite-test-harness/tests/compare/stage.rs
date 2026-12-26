@@ -69,6 +69,7 @@ impl<'a> Stage<'a> {
             keeps: Keeps::Everything,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         };
         let client = Client::join(Player::new(name), &options).await?;
         // If the scenario before ended while they were dead, they still are
@@ -139,7 +140,7 @@ impl<'a> Stage<'a> {
         sleep(TICKS).await;
         let since = client.now();
         self.paper.run(&format!("tellraw {} \"{MARK}\"", client.name())).await?;
-        client.packet::<TextPacket>(since, "the server says that the step is over", |it| is_mark(it)).await?;
+        client.packet::<TextPacket>(since, "the server says that the step is over", is_mark).await?;
         sleep(LATE).await;
         Ok(())
     }

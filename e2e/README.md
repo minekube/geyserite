@@ -18,9 +18,13 @@ It needs Docker and nothing else. It builds the proxy, starts it on free ports, 
 Paper server as the container `geyserite-e2e-paper` (`paper-live` in `docker-compose.yml`), which it
 removes at the end. The logins are not checked, so nobody needs a Microsoft account.
 
+The server has Floodgate and a small plugin of our own (`e2e/live`), for what no command can do. The
+console tells it with `/e2e` what to show to a player, and `/e2e answers` says what came back.
+
 | Scenarios | What they prove |
 |-----------|-----------------|
 | `join::` | Joining over both transports, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `configuration::` | What comes before the game: resource packs of the Java server, its code of conduct, a dialog |
 | `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports, another view distance while playing |
@@ -35,7 +39,11 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast, nautilus and camel, dashes, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
 | `workstations::` | Anvil, smithing table, brewing stand, beacon, stonecutter, cartography table, loom, enchanting table, grindstone, trades: what the client may take, what the server has afterwards |
 | `items::` | Moving, splitting and dropping stacks, armor and offhand, crafting while the recipes are loaded again, crossbows, buckets and boats that go where the player clicks, where a lodestone compass points to |
+| `looks::` | Every type of entity in all its variants, almost a thousand, has the identifier, size, metadata, properties and equipment that the original Geyser sends, and disappears when it is removed |
+| `events::` | The same for what happens to them: hurt, death, love, taming, totems, equipment, effects, riding, and what mobs do on their own |
+| `adventures::` | Going home from the End through its portal, fishing for a villager and a fish, a dragon that flies, is hit on its parts and dies, looking through the eyes of a cow, invisible interaction entities |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
+| `forms::` | Statistics, advancements, settings and game rules on every page, forms and packets of a plugin through Floodgate |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
 In every scenario each packet of the proxy has to be known, to decode completely, and to be written
@@ -49,9 +57,22 @@ the server.
 | `GEYSERITE_LIVE_KEEP_PAPER` | Lets the Paper server run at the end and uses it again, which saves its start |
 | `GEYSERITE_LIVE_PAPER_NAME` | The name of the container of the Paper server, `geyserite-e2e-paper`. Two checkouts that test at the same time need different names and different values for both ports |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
+| `GEYSERITE_LIVE_PAPER_CPUS` | How many processors the Paper server may use, 4 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
+| `GEYSERITE_LIVE_RECORD` | Writes what `looks::` and `events::` see into their files instead of comparing it |
+| `GEYSERITE_LIVE_SCENE` | Only the scenes of `events::` with this in what they summon, such as `warden` |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
-| `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log` |
+| `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log`, that of the second one of `forms::` in `second-proxy.log` |
+
+What `looks::` and `events::` expect is in `looks.txt` and `events.txt` next to them. It comes from the
+original Geyser, never from ours. To add an entity, write the line that summons it, and record it with
+the [build of Geyser](https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone)
+that belongs to the ported commit:
+
+```bash
+GEYSER_JAR=<Geyser-Standalone.jar> GEYSERITE_BIN=e2e/network/java-geyser.sh GEYSERITE_LIVE_RECORD=1 \
+  cargo test -p geyserite-test-harness --test live -- looks events
+```
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 

@@ -10,7 +10,7 @@ use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue}
 pub use geyserite_protocol_java::packets::ClientboundMerchantOffersPacket;
 use geyserite_protocol_java::packets::clientbound::TradeItemCost;
 use geyserite_protocol_java::packets::{ItemStackJava, VillagerTradeOffer};
-use nbtx::Value;
+use nbtx::{FieldType, Value};
 
 use crate::inventory::{ContainerType, GeyserItemStack, InventoryHolder};
 use crate::session::GeyserSession;
@@ -101,7 +101,7 @@ pub fn open_merchant(
     let tiers = [("0", 0), ("1", 10), ("2", 70), ("3", 150), ("4", 250)]
         .map(|(tier, experience)| compound([(tier, Value::Int(experience))]));
     let offers = compound([
-        ("Recipes", Value::List(recipes)),
+        ("Recipes", Value::list(FieldType::Compound, recipes)),
         ("TierExpRequirements", Value::List(tiers.to_vec())),
     ]);
     let offers = match nbtx::to_net_bytes(&offers) {

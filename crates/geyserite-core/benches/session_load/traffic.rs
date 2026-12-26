@@ -1,5 +1,8 @@
 //! What a Java server sends
 
+#[path = "real.rs"]
+pub mod real;
+
 use std::sync::OnceLock;
 
 use bytes::{BufMut, BytesMut};
@@ -159,8 +162,13 @@ pub fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f
 }
 
 pub fn moves(tick: i32, mobs: i32) -> Vec<RawPacket> {
+    moves_every(tick, mobs, 1)
+}
+
+/// Each mob moves in one of so many ticks, the others in the ones between
+pub fn moves_every(tick: i32, mobs: i32, ticks: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
-    for entity_id in entities(mobs) {
+    for entity_id in entities(mobs).filter(|entity_id| (tick + entity_id) % ticks == 0) {
         let angle = f64::from(tick + entity_id) / 10.0;
         packets.push(packet(ClientboundMoveEntityPosRotPacket {
             entity_id,
@@ -231,7 +239,12 @@ pub fn scores(tick: i32) -> Vec<RawPacket> {
         .collect()
 }
 
+/// The one of a real world if there is one, and this terrain otherwise
 pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
+    packet(real::chunk(x, z).unwrap_or_else(|| made_up(x, z, terrain)))
+}
+
+fn made_up(x: i32, z: i32, terrain: Terrain) -> ClientboundLevelChunkWithLightPacket {
     let mut data = BytesMut::new();
     for section in 0..SECTIONS {
         let palette_size = match terrain {
@@ -241,14 +254,14 @@ pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
         };
         write_section(&mut data, x * 31 + z * 17 + section, palette_size, terrain);
     }
-    packet(ClientboundLevelChunkWithLightPacket {
+    ClientboundLevelChunkWithLightPacket {
         x,
         z,
         chunk_data: data.to_vec(),
         heightmaps: Default::default(),
         block_entities: Vec::new(),
         light_data: Default::default(),
-    })
+    }
 }
 
 fn natural_states() -> &'static [i32] {
