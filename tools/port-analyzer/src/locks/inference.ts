@@ -215,7 +215,10 @@ export class Scope {
       return;
     }
     if (node.type === "let_condition") {
-      this.bind(pattern, this.typeOf(value), { from: node.endIndex, to: blockAround(node).endIndex });
+      const around = blockAround(node);
+      // Not in the `else` of an `if let`
+      const { endIndex } = around.childForFieldName("consequence") ?? around;
+      this.bind(pattern, this.typeOf(value), { from: node.endIndex, to: endIndex });
     }
     if (node.type === "for_expression") {
       const type = withoutGuards(this.program, this.typeOf(value));

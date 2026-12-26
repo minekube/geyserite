@@ -112,6 +112,7 @@ describe("the type of a variable", () => {
       "let one = self.one.write(); it.value(); { let it = 5; }",
       "let one = self.one.write(); it.value(); let it = it.value();",
       "let one = self.one.write(); if let Some(it) = unknown() {} it.value();",
+      "if let Some(it) = unknown() {} else { let one = self.one.write(); it.value(); }",
       "let one = self.one.write(); match unknown() { Some(it) => {} _ => { it.value(); } }",
       "let one = self.one.write(); for it in unknown() {} it.value();",
     ]) {
