@@ -243,7 +243,8 @@ pub async fn aim(live: &Live) -> Result<()> {
     const NORTH: i32 = 2;
     let steve = live.join_at("Steve", X, 0).await?;
     live.command(&format!("fill {} {GROUND} -4 {} {} 4 minecraft:air", X - 4, X + 4, GROUND + 3)).await?;
-    live.command(&format!("kill @e[type=oak_boat,x={X},y={GROUND},z=0,distance=..10]")).await?;
+    // Of an earlier run, if there is one
+    live.paper.run(&format!("kill @e[type=oak_boat,x={X},y={GROUND},z=0,distance=..10]")).await?;
     live.command(&format!("setblock {X} {} 3 minecraft:stone", GROUND + 1)).await?;
     live.give(&steve, 0, "minecraft:water_bucket").await?;
     live.give(&steve, 1, "minecraft:oak_boat").await?;
@@ -364,8 +365,11 @@ pub async fn eat_and_drink(live: &Live) -> Result<()> {
     steve.until("they stop", |state| !is_eating(state)).await?;
     sleep(Duration::from_millis(1500)).await;
     live.has(&steve, 0, "id:\"minecraft:bread\",count:1").await?;
-    let state = (steve.state().has(own(0)).1, hunger(&steve.state()));
-    ensure!(state == (1, before), "they ate all the same: {state:?}");
+    let left = {
+        let state = steve.state();
+        (state.has(own(0)).1, hunger(&state))
+    };
+    ensure!(left == (1, before), "they ate all the same: {left:?}");
 
     live.command("effect give Steve minecraft:glowing 60").await?;
     for (slot, item, full, empty) in [

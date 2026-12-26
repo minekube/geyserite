@@ -21,27 +21,22 @@ pub async fn anvil(live: &Live) -> Result<()> {
     live.open(&steve, X, "anvil", ContainerType::Anvil).await?;
 
     steve.move_stack(own(0), ANVIL).await?;
-    let name = steve.type_name("Excalibur").await?;
-    ensure!(name == "Excalibur", "the server makes {name} of Excalibur");
+    // Clients since 1.20.80 only tell the name when they take the item
     take_renamed(&steve, "minecraft:diamond_sword", "Excalibur").await?;
     live.has(&steve, 0, "id:\"minecraft:diamond_sword\",components:{\"minecraft:custom_name\":\"Excalibur\"}").await?;
     steve.until("they paid a level", |state| levels(state) == 9.0).await?;
 
-    // The same name again is no reason to pay
+    // An item that already has a name keeps it
     live.open_again_with_all_items(&steve, X, ContainerType::Anvil).await?;
     ensure!(shown_name(&steve, own(0)).contains("Excalibur"), "the client sees the name {:?}", shown_name(&steve, own(0)));
     steve.move_stack(own(0), ANVIL).await?;
-    let shown = shown_name(&steve, ANVIL);
-    let name = steve.type_name("Excalibur").await?;
-    ensure!(name == shown, "the unchanged name {shown:?} becomes {name:?}");
     steve.close_container().await?;
     live.has(&steve, 0, "components:{\"minecraft:custom_name\":\"Excalibur\"}").await?;
-    ensure!(levels(&steve.state()) == 9.0, "the unchanged name costs something");
+    ensure!(levels(&steve.state()) == 9.0, "a name that stays costs something");
 
     // No name at all gives the sword its own one back
     live.open_again_with_all_items(&steve, X, ContainerType::Anvil).await?;
     steve.move_stack(own(0), ANVIL).await?;
-    steve.type_name("").await?;
     take_renamed(&steve, "minecraft:diamond_sword", "").await?;
     live.has(&steve, 0, "id:\"minecraft:diamond_sword\"").await?;
     live.has_no_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:custom_name\"").await?;
@@ -64,10 +59,6 @@ pub async fn anvil_with_a_book(live: &Live) -> Result<()> {
     steve.move_stack(own(0), ANVIL).await?;
     let shown = shown_name(&steve, ANVIL);
     ensure!(shown.contains("Diary"), "the client sees the name {shown:?}");
-    let name = steve.type_name(&shown).await?;
-    ensure!(name == shown, "the unchanged title {shown:?} becomes {name:?}");
-    let name = steve.type_name("Diary 2").await?;
-    ensure!(name == "Diary 2", "the server makes {name:?} of Diary 2");
     take_renamed(&steve, "minecraft:written_book", "Diary 2").await?;
     live.has(&steve, 0, "id:\"minecraft:written_book\",components:{\"minecraft:custom_name\":\"Diary 2\"}").await?;
     live.has_data("entity Steve Inventory[{Slot:0b}].components.\"minecraft:written_book_content\"{author:\"Alex\"}").await?;
