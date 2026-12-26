@@ -125,6 +125,9 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
+    env:
+      # Every warning is an error, but only at the end, so that all of them are listed
+      CARGO_BUILD_WARNINGS: deny
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,16 +137,13 @@ jobs:
         with:
           cache: clippy
 
-      # Every warning is an error, but only at the end, so that all of them are listed
       - name: Run clippy
-        env:
-          CARGO_BUILD_WARNINGS: deny
         run: cargo clippy --workspace --all-targets --locked --keep-going
 
       # They have `test = false`, so `--all-targets` leaves them out
       - name: Run clippy for the tests with servers
         if: ${{ !cancelled() }}
-        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --test network --locked --keep-going -- -D warnings
+        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --test network --locked --keep-going
 
   e2e:
     name: End to end
