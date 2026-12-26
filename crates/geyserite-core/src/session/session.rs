@@ -3505,6 +3505,11 @@ impl GeyserSession {
         if self.looks_at_packets() {
             return self.send_packet_with(packet, UpstreamSession::send);
         }
+        self.send_unseen_packet(packet)
+    }
+
+    /// Sends a packet that only the client gets
+    fn send_unseen_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(&self, packet: &P) -> bool {
         let packet_id = P::packet_id();
         let upstream = self.upstream.read();
         let version = upstream.codec_version();
@@ -4657,6 +4662,34 @@ mod connect_tests {
     };
 
     use super::*;
+
+    /// Nobody but the client sees most packets, which are then written in another way
+    #[tokio::test]
+    async fn the_client_gets_the_same_packet_if_nobody_else_sees_it() {
+        use bedrock_protocol_rs::network::PacketCodec;
+        use bedrock_protocol_rs::packet::{LevelChunkPacket, SetTimePacket};
+
+        let mut listener = crate::session::listener_for_test().await;
+        let client = rak_rs::Client::default();
+        let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
+        let chunk = |size: usize| LevelChunkPacket { data: vec![7; size].into(), ..Default::default() };
+        // Around the size from which one gets memory of its own, and more than a thread keeps
+        let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
+        assert!(session.send_packet(&SetTimePacket { time: 5 }));
+        chunks.iter().for_each(|chunk| assert!(session.send_packet(chunk)));
+        let expected = session.sent_packets.lock().clone();
+        assert!(session.send_unseen_packet(&SetTimePacket { time: 5 }));
+        chunks.iter().for_each(|chunk| assert!(session.send_unseen_packet(chunk)));
+
+        let mut received = Vec::new();
+        while received.len() < 2 * expected.len() {
+            let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+            received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
+        }
+        assert_eq!(expected.len(), 8);
+        assert!(received == [expected.clone(), expected].concat());
+    }
 
     #[tokio::test]
     async fn every_session_tells_the_abilities_of_its_own_player() {
