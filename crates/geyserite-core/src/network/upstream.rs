@@ -269,6 +269,11 @@ impl UpstreamSession {
         self.outbox.bytes_in_memory() + self.connection.unsent_bytes()
     }
 
+    /// Those of them that wait compressed in the memory, as there is no file for them or it is full
+    pub fn stored_bytes_in_memory(&self) -> usize {
+        self.outbox.stored_in_memory()
+    }
+
     /// Why the connection ended, unless this side closed it
     pub fn disconnect_reason(&self) -> Option<DisconnectReason> {
         let is_too_slow = self.is_too_slow.load(Ordering::Acquire);

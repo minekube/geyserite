@@ -374,6 +374,13 @@ impl Outbox {
         self.bytes().saturating_sub(in_file)
     }
 
+    /// The stored ones that need memory. Only these get more and more while more is read from the server: the transport
+    /// and the last batch have limits of their own.
+    pub fn stored_in_memory(&self) -> usize {
+        let stored = self.stored.load(Ordering::Relaxed);
+        if stored > 0 && byte_store::frees_memory() { 0 } else { stored }
+    }
+
     /// The client gets more now, so the processor has to do something with what waited for that
     pub fn client_has_room(&self) {
         if self.waits_for_client.swap(0, Ordering::Relaxed) > 0 {
