@@ -228,6 +228,60 @@ fn resends_what_was_reported_missing_under_a_new_index() {
     assert_ne!(resent[0], &first);
 }
 
+/// Sends one message and never hears of it until a time. Returns the indices it went out with.
+fn sent_until(session: &mut Session, end: i64) -> Vec<u32> {
+    session.send(0, vec![0xfe; 100].into(), Reliability::Reliable, Priority::Normal).unwrap();
+    let mut indices = Vec::new();
+    for now in (0..=end).step_by(10) {
+        session.last_received = now;
+        session.tick(now);
+        for datagram in std::iter::from_fn(|| session.poll_transmit()) {
+            if let Received::Datagram { index, frames } = Received::decode(datagram).unwrap() {
+                indices.extend(frames.iter().any(|frame| frame.reliability.is_reliable()).then_some(index));
+            }
+        }
+    }
+    indices
+}
+
+fn acknowledge(session: &mut Session, now: i64, index: u32) {
+    let mut ranges = VecDeque::from([Range { start: index, end: index }]);
+    session.receive(now, encode_ranges(false, &mut ranges, 1000)).unwrap();
+    session.tick(now);
+}
+
+#[test]
+fn an_acknowledgement_counts_for_every_index_a_datagram_had() {
+    for acknowledged in [[0, 1], [1, 0], [2, 1], [1, 1]] {
+        let mut session = session();
+        let indices = sent_until(&mut session, 4500);
+        assert_eq!(indices.len(), 3);
+        assert_eq!(session.resent.len(), 2);
+        // After it was sent for the third time
+        acknowledge(&mut session, 4500, indices[acknowledged[0]]);
+        assert!(session.sent.is_empty() && session.resent.is_empty() && session.reliable_window.is_empty());
+        assert_eq!(session.window.retransmission_bandwidth(), 0);
+        // The way there and back began when that index was sent, 2 seconds after the one before
+        let round_trip = 4500 - 2000 * acknowledged[0] as i64;
+        assert_eq!(session.window.round_trip(), Some(round_trip as f64));
+        // The others arrive as well, and count for nothing
+        acknowledge(&mut session, 4510, indices[acknowledged[1]]);
+        assert_eq!(session.window.retransmission_bandwidth(), 0);
+        assert_eq!(session.window.round_trip(), Some(round_trip as f64));
+    }
+}
+
+#[test]
+fn only_the_first_and_the_last_indices_of_a_datagram_are_known() {
+    for (index, is_known) in [(0, true), (3, true), (4, false), (7, false), (8, true), (12, true)] {
+        let mut session = session();
+        let indices = sent_until(&mut session, 25_000);
+        assert_eq!((indices.len(), session.resent.len()), (13, MAX_EARLIER_INDICES));
+        acknowledge(&mut session, 25_000, indices[index]);
+        assert_eq!((session.sent.is_empty(), session.resent.is_empty()), (is_known, is_known), "{index}");
+    }
+}
+
 #[test]
 fn ignores_acknowledgements_of_what_was_never_sent() {
     let mut session = session();

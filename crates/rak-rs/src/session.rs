@@ -9,6 +9,7 @@
 use std::collections::hash_map::{Entry, HashMap};
 use std::collections::{BTreeMap, VecDeque};
 use std::net::IpAddr;
+use std::ops::RangeInclusive;
 
 use bytes::{BufMut, Bytes, BytesMut};
 
@@ -45,6 +46,11 @@ const MAX_ORDERING_QUEUED_BYTES: usize = 8 * 1024 * 1024;
 const IDLE_SPLITS: usize = 4;
 /// A join needs far more room for datagrams than the game after it.
 const IDLE_TRANSMITS: usize = 32;
+/// How many earlier indices of a datagram are known, half of them the first ones and half the last ones. However long
+/// the way takes suddenly, the first acknowledgement that arrives is for one of the first.
+const MAX_EARLIER_INDICES: usize = 8;
+/// What one of them needs, in both lists
+const EARLIER_INDEX_SIZE: usize = 32;
 const PING_INTERVAL: i64 = 2000;
 /// How often to look at the limit of all sessions together if this one has something that counts for it.
 const UNFINISHED_INTERVAL: i64 = 100;
@@ -82,6 +88,8 @@ pub struct Session {
     last_minimum_weight: i64,
     /// Datagrams with reliable frames until they are acknowledged.
     sent: BTreeMap<u32, Datagram>,
+    /// The index in `sent` for each earlier index of a datagram that was sent again.
+    resent: BTreeMap<u32, u32>,
     /// Sent reliable frames from `reliable_window_start` on, true until acknowledged.
     reliable_window: VecDeque<bool>,
     reliable_window_start: u32,
@@ -143,6 +151,7 @@ impl Session {
             next_weights: initial_weights(),
             last_minimum_weight: 0,
             sent: BTreeMap::new(),
+            resent: BTreeMap::new(),
             reliable_window: VecDeque::new(),
             reliable_window_start: 0,
             splits_in_flight: HashMap::new(),
@@ -222,7 +231,7 @@ impl Session {
 
     /// What the datagrams need that are kept until the peer has them.
     pub fn unacknowledged_bytes(&self) -> usize {
-        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD
+        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD + self.resent.len() * EARLIER_INDEX_SIZE
     }
 
     /// Bytes that wait to be sent for the first time.
@@ -512,7 +521,7 @@ impl Session {
 
     fn flush(&mut self, now: i64) {
         for range in std::mem::take(&mut self.incoming_acks) {
-            while let Some(datagram) = self.take_sent(range) {
+            while let Some(datagram) = self.take_acknowledged(range) {
                 self.window.on_ack(now, &datagram, self.next_datagram);
                 self.acknowledge(&datagram);
             }
@@ -527,7 +536,7 @@ impl Session {
             }
         }
         for datagram in lost {
-            self.send_datagram(now, datagram, false);
+            self.send_again(now, datagram);
         }
         while !self.outgoing_acks.is_empty() {
             let acks = encode_ranges(false, &mut self.outgoing_acks, self.mtu - DATAGRAM_HEADER_SIZE);
@@ -541,14 +550,34 @@ impl Session {
         self.send_queued(now);
     }
 
-    /// The next unacknowledged datagram in the range, unless it names some that were never sent.
-    fn take_sent(&mut self, range: Range) -> Option<Datagram> {
+    /// The indices of a range, unless it names some that were never sent.
+    fn sent_indices(&self, range: Range) -> Option<RangeInclusive<u32>> {
         let [start, end] = [range.start, range.end].map(|index| nearest(index, self.next_datagram));
-        if start > end || end >= self.next_datagram {
-            return None;
-        }
-        let index = *self.sent.range(start..=end).next()?.0;
+        (start <= end && end < self.next_datagram).then_some(start..=end)
+    }
+
+    /// The next unacknowledged datagram in the range.
+    fn take_sent(&mut self, range: Range) -> Option<Datagram> {
+        let index = *self.sent.range(self.sent_indices(range)?).next()?.0;
         self.sent.remove(&index)
+    }
+
+    /// The next datagram the peer has, with the index and time of the one that arrived.
+    ///
+    /// Java forgets an index once the datagram was sent again. When the way takes longer than Java waits, every
+    /// acknowledgement is for such an index. Then nothing counts as arrived, the round trip is never measured again, so
+    /// Java never waits for longer, and nothing new is sent for good.
+    fn take_acknowledged(&mut self, range: Range) -> Option<Datagram> {
+        let mut datagram = self.take_sent(range).or_else(|| {
+            let (&earlier, index) = self.resent.range(self.sent_indices(range)?).next()?;
+            let mut datagram = self.sent.remove(index)?;
+            (datagram.index, datagram.send_time) = *datagram.earlier.iter().find(|(index, _)| *index == earlier)?;
+            Some(datagram)
+        })?;
+        for (index, _) in datagram.earlier.drain(..) {
+            self.resent.remove(&index);
+        }
+        Some(datagram)
     }
 
     fn acknowledge(&mut self, datagram: &Datagram) {
@@ -590,7 +619,7 @@ impl Session {
         }
         for index in stale {
             let datagram = self.sent.remove(&index).expect("found above");
-            self.send_datagram(now, datagram, false);
+            self.send_again(now, datagram);
         }
         self.window.on_resend(self.next_datagram);
     }
@@ -633,6 +662,16 @@ impl Session {
             }
         }
         datagram.try_add(frame, self.mtu).expect("frames are split to fit into one datagram");
+    }
+
+    /// Sends a datagram with a new index, but the peer can still acknowledge the ones it had.
+    fn send_again(&mut self, now: i64, mut datagram: Datagram) {
+        if datagram.earlier.len() == MAX_EARLIER_INDICES {
+            self.resent.remove(&datagram.earlier.remove(MAX_EARLIER_INDICES / 2).0);
+        }
+        datagram.earlier.push((datagram.index, datagram.send_time));
+        self.resent.extend(datagram.earlier.iter().map(|&(index, _)| (index, self.next_datagram)));
+        self.send_datagram(now, datagram, false);
     }
 
     fn send_datagram(&mut self, now: i64, mut datagram: Datagram, first_time: bool) {
