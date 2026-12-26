@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
-use crate::nesting;
+use crate::{memory, nesting};
 use crate::packet::{write_string, write_varint};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
@@ -240,8 +240,12 @@ mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
-        json.shrink_to_fit();
+        let json = memory::temporary(|| -> Result<String> {
+            let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
+            json.shrink_to_fit();
+            Ok(json)
+        })?;
+        memory::spend(json.len())?;
         Ok(json)
     }
 
@@ -303,7 +307,7 @@ fn read_list<T>(
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
     }
-    let mut list = Vec::new();
+    let mut list = memory::list(size)?;
     for _ in 0..size {
         list.push(read(buf)?);
     }
@@ -353,6 +357,7 @@ impl<T: Wire> Wire for Option<T> {
 
 impl<T: Wire> Wire for Box<T> {
     fn read(buf: &mut Bytes) -> Result<Self> {
+        memory::spend(size_of::<T>())?;
         T::read(buf).map(Box::new)
     }
 
@@ -847,8 +852,10 @@ impl Wire for DataComponents {
 
 fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()> {
     let component = DataComponentType::read(buf)?;
-    components.put(component, read_value(buf, component)?);
-    Ok(())
+    let value = read_value(buf, component)?;
+    let size = components.list_size();
+    components.put(component, value);
+    Ok(memory::spend(components.list_size() - size)?)
 }
 
 /// Reads a value. Items in each other need the stack of this again and again, so everything that has
@@ -1079,7 +1086,9 @@ fn read_patch(buf: &mut Bytes, untrusted: bool) -> Result<DataComponents> {
         components.put(component, read_value(&mut value, component)?);
     }
     for _ in 0..removals {
+        let size = components.list_size();
         components.mark_removed(DataComponentType::read(buf)?);
+        memory::spend(components.list_size() - size)?;
     }
     components.shrink_to_fit();
     Ok(components)

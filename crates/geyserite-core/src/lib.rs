@@ -44,6 +44,8 @@ pub mod statistics;
 pub mod tables;
 #[cfg(test)]
 mod test_allocator;
+#[cfg(all(test, unix))]
+mod test_time;
 pub mod text;
 pub mod translator;
 pub mod util;
