@@ -97,6 +97,7 @@ impl Recording {
             }
         }
         keep_last_weather(&mut step.packets);
+        keep_first_cooldown(&mut step.packets);
         player.changes.fold(&mut step.packets);
         step.entities = player.states.tree();
         player.until = state.history.len();
@@ -167,6 +168,19 @@ fn keep_last_weather(packets: &mut Vec<(&'static str, Tree)>) {
     *packets = kept;
 }
 
+/// The bar that shows how long an attack has to wait is a text for each tick.
+fn keep_first_cooldown(packets: &mut Vec<(&'static str, Tree)>) {
+    const COOLDOWN: &str = "\"geyseropt:cooldown:";
+    let mut is_first = true;
+    packets.retain_mut(|(name, tree)| match tree.get_mut("message") {
+        Some(Tree::Leaf(text)) if *name == "Text" && text.starts_with(COOLDOWN) => {
+            *text = COOLDOWN.to_owned();
+            std::mem::take(&mut is_first)
+        }
+        _ => true,
+    });
+}
+
 impl Player {
     /// Takes note of the things a packet introduces.
     fn meet(&mut self, packet: &dyn BedrockPacket, state: &ClientState) {
@@ -228,7 +242,9 @@ impl Player {
                 } else if field.ends_with("block_runtime_id") || matches!(field, "definition_runtime_id" | "changed_block") {
                     value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
                 } else {
-                    None
+                    // Those who can open a vault
+                    let long = (field == "connected_players").then(|| value.strip_suffix(" long")).flatten();
+                    long.and_then(|id| self.entities.get(id).cloned())
                 };
                 if let Some(name) = name {
                     *value = name;

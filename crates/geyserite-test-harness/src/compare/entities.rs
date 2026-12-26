@@ -45,7 +45,9 @@ impl Entities {
         let mut nobody = Fields::new();
         // The server throws them in a random direction
         let is_item = id.starts_with("<item ");
-        let fields = if is_known { self.0.entry(id).or_default() } else { &mut nobody };
+        // Whatever is said about somebody who is gone means nothing to a client
+        let is_there = is_known && (packet.starts_with("Add") || is_own || self.0.contains_key(&id));
+        let fields = if is_there { self.0.entry(id).or_default() } else { &mut nobody };
         let is_more = match packet {
             "AddEntity" | "AddPlayer" | "AddItemEntity" | "AddPainting" => {
                 fields.clear();

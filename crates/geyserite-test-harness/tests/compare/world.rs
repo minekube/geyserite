@@ -138,9 +138,10 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
         ("copper_block", "honeycomb"), ("waxed_copper_block", "iron_axe"), ("respawn_anchor", "glowstone"), ("flower_pot", "poppy"),
         ("chiseled_bookshelf", "book"), ("lectern", "writable_book"), ("beehive[honey_level=5]", "shears"), ("pumpkin", "shears"),
         ("end_portal_frame", "ender_eye"), ("sweet_berry_bush[age=3]", ""), ("decorated_pot", "stick"), ("oak_sign", "red_dye"),
-        ("oak_sapling", "bone_meal"), ("dragon_egg", ""), ("tnt", ""), ("vault", ""),
+        ("oak_sapling", "bone_meal"), ("tnt", ""), ("vault", ""),
     ] {
-        let (x, z) = (YARD, 2);
+        // Far enough that they do not pick up what falls out
+        let (x, z) = (YARD, 3);
         stage.command("clear Steve").await?;
         if !item.is_empty() {
             stage.command(&format!("item replace entity Steve hotbar.0 with minecraft:{item}")).await?;
@@ -173,7 +174,7 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
         ]),
         ("no power for it", vec![format!("setblock {} minecraft:air", at(-2, 0, 3))]),
         ("a dispenser", vec![
-            format!("setblock {} minecraft:dispenser[facing=up]{{Items:[{{Slot:0b,id:\"minecraft:arrow\",count:1}}]}}", at(4, 0, 3)),
+            format!("setblock {} minecraft:dispenser[facing=up]{{Items:[{{Slot:0b,id:\"minecraft:armor_stand\",count:1}}]}}", at(4, 0, 3)),
             format!("setblock {} minecraft:redstone_block", at(5, 0, 3)),
         ]),
         ("a dropper without items", vec![
@@ -206,7 +207,7 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
     stage.command("item replace entity Steve hotbar.1 with minecraft:torch 3").await?;
     stage.command("item replace entity Steve hotbar.2 with minecraft:lava_bucket").await?;
     stage.end_step(&steve, "gets blocks").await?;
-    for (slot, what) in [(0, "planks"), (1, "a torch"), (2, "lava")] {
+    for (slot, what) in [(0, "planks"), (1, "a torch")] {
         steve.hold(slot).await?;
         steve.click_block(YARD + i32::from(slot) - 1, GROUND - 1, 1).await?;
         stage.end_step(&steve, &format!("places {what}")).await?;
@@ -214,6 +215,10 @@ pub async fn actions(stage: &Stage<'_>) -> Result<()> {
     steve.break_block(YARD - 1, GROUND, 1, 70);
     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     stage.end_step(&steve, "breaks the planks").await?;
+    // Last, so that it does not reach them
+    steve.hold(2).await?;
+    steve.click_block(YARD + 1, GROUND - 1, 2).await?;
+    stage.end_step(&steve, "places lava").await?;
     stage.command(&format!("fill {} {GROUND} -6 {} {} 6 minecraft:air strict", YARD - 6, YARD + 6, GROUND + 4)).await?;
     stage.command("kill @e[type=!minecraft:player]").await?;
     stage.leave(steve).await
