@@ -36,6 +36,11 @@ pub fn codecs() -> impl Iterator<Item = &'static BedrockCodec> {
     CODECS.iter().map(|(version, ..)| codec(*version).expect("it is in the list"))
 }
 
+/// Whether there is a codec for a protocol version
+pub fn has_codec(protocol_version: i32) -> bool {
+    CODECS.iter().any(|(version, ..)| *version == protocol_version)
+}
+
 /// The codec of a protocol version
 pub fn codec(protocol_version: i32) -> Option<&'static BedrockCodec> {
     let (version, minecraft, codec) = CODECS.iter().find(|(version, ..)| *version == protocol_version)?;
@@ -54,6 +59,7 @@ mod tests {
         assert!(codecs.is_sorted());
         assert!(std::ptr::eq(codec(2259).unwrap(), codec(2259).unwrap()));
         assert!(codec(2258).is_none());
+        assert_eq!([924, 2258, 2259].map(has_codec), [true, false, true]);
     }
 
     #[test]
