@@ -103,7 +103,7 @@ impl InventoryState {
 
     fn take_click(&self) -> bool {
         let take = |left: i32| (left > 0).then(|| left - 1);
-        self.clicks_left.fetch_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
+        self.clicks_left.try_update(Ordering::AcqRel, Ordering::Acquire, take).is_ok()
     }
 }
 

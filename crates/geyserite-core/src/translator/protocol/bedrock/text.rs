@@ -30,9 +30,9 @@ impl PacketTranslator<TextPacket> for BedrockTextTranslator {
             return;
         }
 
-        if message.starts_with('/') {
-            // Commands start with a slash - strip it and send as command
-            session.send_command(&message[1..]);
+        // Commands start with a slash - strip it and send as command
+        if let Some(command) = message.strip_prefix('/') {
+            session.send_command(command);
             return;
         }
 

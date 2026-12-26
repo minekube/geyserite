@@ -15,6 +15,7 @@ pub mod click;
 pub mod enchantment;
 pub mod holder;
 pub mod instrument;
+#[allow(clippy::module_inception, reason = "the class of Java has the same name as its package")]
 pub mod inventory;
 pub mod item_stack;
 pub mod player_inventory;

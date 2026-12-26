@@ -411,10 +411,7 @@ mod tests {
         }
 
         fn sync_data(&self) -> io::Result<()> {
-            Err(io::Error::new(
-                io::ErrorKind::Other,
-                "forced sync failure",
-            ))
+            Err(io::Error::other("forced sync failure"))
         }
     }
 

@@ -218,6 +218,30 @@ pub enum PacketData {
     Filtered,
 }
 
+impl PacketData {
+    /// Build the only packet-data representation accepted by the production writer.
+    pub fn redacted(byte_length: usize) -> Self {
+        Self::Redacted {
+            kind: RedactionKind::PayloadRemoved,
+            byte_length,
+        }
+    }
+
+    /// Create summary data from key-value pairs
+    pub fn summary<I, K, V>(iter: I) -> Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<String>,
+        V: Into<serde_json::Value>,
+    {
+        let map: HashMap<String, serde_json::Value> = iter
+            .into_iter()
+            .map(|(k, v)| (k.into(), v.into()))
+            .collect();
+        PacketData::Summary(map)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -257,29 +281,5 @@ mod tests {
             assert!(serde_json::to_string(&data).is_err());
         }
         assert!(serde_json::to_string(&PacketData::redacted(10)).is_ok());
-    }
-}
-
-impl PacketData {
-    /// Build the only packet-data representation accepted by the production writer.
-    pub fn redacted(byte_length: usize) -> Self {
-        Self::Redacted {
-            kind: RedactionKind::PayloadRemoved,
-            byte_length,
-        }
-    }
-
-    /// Create summary data from key-value pairs
-    pub fn summary<I, K, V>(iter: I) -> Self
-    where
-        I: IntoIterator<Item = (K, V)>,
-        K: Into<String>,
-        V: Into<serde_json::Value>,
-    {
-        let map: HashMap<String, serde_json::Value> = iter
-            .into_iter()
-            .map(|(k, v)| (k.into(), v.into()))
-            .collect();
-        PacketData::Summary(map)
     }
 }

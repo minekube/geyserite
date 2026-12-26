@@ -968,11 +968,9 @@ impl BlockBreakHandler {
         };
 
         let mut cache = self.block_predicate_cache.lock();
-        if cache.last_block_state == Some(state)
-            && cache.last_result.is_some()
-            && cache.last_item_stack.as_ref() == Some(stack)
-        {
-            return cache.last_result.expect("checked above");
+        let is_same = cache.last_block_state == Some(state) && cache.last_item_stack.as_ref() == Some(stack);
+        if let Some(result) = cache.last_result.filter(|_| is_same) {
+            return result;
         }
 
         cache.last_block_state = Some(state);

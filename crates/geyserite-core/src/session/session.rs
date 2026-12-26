@@ -2552,7 +2552,7 @@ impl GeyserSession {
     pub fn block_mappings(&self) -> Option<Arc<crate::registry::BlockMappings>> {
         use crate::registry::BlockRegistries;
         BlockRegistries::get_mappings(self.protocol_version())
-            .or_else(|| BlockRegistries::get_default_mappings())
+            .or_else(BlockRegistries::get_default_mappings)
     }
 
     /// The runtime ID this client uses for a Java block state.
@@ -3369,6 +3369,7 @@ impl GeyserSession {
     /// Use an item on a block (place block, interact with block)
     ///
     /// Based on Java's sending of ServerboundUseItemOnPacket.
+    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn use_item_on(
         &self,
         hand: geyserite_protocol_java::packets::serverbound::Hand,
@@ -3644,7 +3645,7 @@ impl GeyserSession {
         use bytes::BytesMut;
         let mut buf = BytesMut::new();
         buf.write_unsigned_var_int(bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id());
-        packet.serialize(&mut buf, self.upstream.read().protocol_version() as i32)?;
+        packet.serialize(&mut buf, self.upstream.read().protocol_version())?;
         let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key).await };
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
@@ -4092,6 +4093,7 @@ impl GeyserSession {
     /// Send a command block update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandBlockPacket.
+    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_command_block(
         &self,
         x: i32,
@@ -4166,6 +4168,7 @@ impl GeyserSession {
     ///
     /// Used when a Bedrock client configures a jigsaw block.
     /// Based on Java's ServerboundSetJigsawBlockPacket.
+    #[allow(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_jigsaw_block(
         &self,
         x: i32,

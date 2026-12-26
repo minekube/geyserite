@@ -292,15 +292,15 @@ pub async fn while_riding(stage: &Stage) -> Result<()> {
         steve.until("they see the horse", |state| state.entities_of("minecraft:horse").next().is_some()).await?;
         let horse = steve.state().entities.iter().find(|(_, it)| it.identifier == "minecraft:horse").map(|(id, _)| *id);
         steve.click_entity(horse.context("the horse ran away")?, EntityClick::Interact).await?;
-        steve.until("they sit on the horse", |state| state.screen.vehicle.is_some()).await?;
+        steve.until("they sit on the horse", |state| state.vehicle.is_some()).await?;
         stage.switch(&steve, on.other()).await?;
-        ensure!(steve.state().screen.vehicle.is_none(), "they still sit on the horse of the server {}", on.name());
+        ensure!(steve.state().vehicle.is_none(), "they still sit on the horse of the server {}", on.name());
         plays(stage, on.other(), &steve, 0).await?;
         // The server keeps the horse with whoever sat on it
         stage.switch(&steve, on).await?;
-        steve.until("they sit on the horse again", |state| state.screen.vehicle.is_some()).await?;
+        steve.until("they sit on the horse again", |state| state.vehicle.is_some()).await?;
         stage.command(on, &format!("ride {name} dismount")).await?;
-        steve.until("they stand next to the horse", |state| state.screen.vehicle.is_none()).await?;
+        steve.until("they stand next to the horse", |state| state.vehicle.is_none()).await?;
         stage.command(on, "kill @e[type=minecraft:horse]").await?;
         plays(stage, on, &steve, 0).await?;
         stage.switch(&steve, on.other()).await?;

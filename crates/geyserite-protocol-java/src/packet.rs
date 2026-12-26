@@ -74,29 +74,6 @@ impl RawPacket {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{OutboundDiagnosticKind, RawPacket};
-    use bytes::Bytes;
-
-    #[test]
-    fn a_waiting_packet_takes_little_more_than_its_data() {
-        assert!(size_of::<RawPacket>() <= size_of::<Bytes>() + 16);
-    }
-
-    #[test]
-    fn diagnostic_tag_is_explicit_and_defaults_to_none() {
-        let untagged = RawPacket::new(7, Bytes::new());
-        assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
-
-        let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
-        assert_eq!(
-            tagged.diagnostic_kind(),
-            OutboundDiagnosticKind::JavaChatCommand
-        );
-    }
-}
-
 /// Calculate the size of a VarInt when encoded
 pub fn varint_size(value: i32) -> usize {
     let value = value as u32;
@@ -395,5 +372,28 @@ pub fn write_varlong(buf: &mut impl BufMut, value: i64) {
         }
         buf.put_u8((value & 0x7F | 0x80) as u8);
         value >>= 7;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OutboundDiagnosticKind, RawPacket};
+    use bytes::Bytes;
+
+    #[test]
+    fn a_waiting_packet_takes_little_more_than_its_data() {
+        assert!(size_of::<RawPacket>() <= size_of::<Bytes>() + 16);
+    }
+
+    #[test]
+    fn diagnostic_tag_is_explicit_and_defaults_to_none() {
+        let untagged = RawPacket::new(7, Bytes::new());
+        assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
+
+        let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
+        assert_eq!(
+            tagged.diagnostic_kind(),
+            OutboundDiagnosticKind::JavaChatCommand
+        );
     }
 }

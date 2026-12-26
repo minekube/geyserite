@@ -10,7 +10,7 @@ x-paper: &paper
     - "api.geysermc.org:127.0.0.1"
     - "sessionserver.mojang.com:127.0.0.1"
   mem_limit: 1700m
-  cpus: 3
+  cpus: "${GEYSERITE_NETWORK_PAPER_CPUS:-3}"
 
 x-environment: &environment
   EULA: "TRUE"

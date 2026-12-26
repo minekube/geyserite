@@ -111,6 +111,7 @@ login, is not part of this.
 |----------|-------------|
 | `GEYSERITE_NETWORK_FRONT` | `velocity` or `gate` |
 | `GEYSERITE_NETWORK_GATE_IMAGE` | The image of Gate |
+| `GEYSERITE_NETWORK_PAPER_CPUS` | How many processors each Paper server may use, 3 |
 | `GEYSER_JAR` | With `GEYSERITE_BIN=e2e/network/java-geyser.sh`, the jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
 | `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
 
@@ -167,6 +168,13 @@ Clients vanish in every phase of the login, send packets in the wrong phase, flo
 open thousands of connections. Servers hang, close, kick and send garbage in every state. Somebody
 else plays all the time and must not notice, and memory and open files must not grow.
 
+After each test, and after each scenario of `--test live`, everybody leaves, and the proxy must know of nobody
+within ten seconds. The tests ask it with `geyser list` on its console. Their proxy is also built with the
+feature `deadlock-detection`: if threads wait for each other for ever, it ends and says where each of them is.
+A release can't have that feature, so `--release` tests without it. A program of your own in `GEYSERITE_BIN` is tested as it is: build
+it with `--features deadlock-detection`, as the workflows do.
+`bun run locks` in `tools/port-analyzer` finds most of these mistakes without running anything.
+
 | Variable | Description |
 |----------|-------------|
 | `GEYSERITE_HOSTILE_SECONDS` | How long players come and go, 60 |
@@ -193,5 +201,8 @@ bun run docker:down
 
 ## On GitHub
 
-`.github/workflows/e2e.yml` runs the scenarios and the Floodgate proof for every pull request and every
-push to main. The unit tests are in `ci.yml`.
+`.github/workflows/e2e.yml` runs the scenarios on one server and behind Velocity, and the Floodgate proof, with the proxy that they
+build. It is a part of `ci.yml`, for every pull request and every push to main that changes more than documentation.
+Started by hand it also runs `load`.
+
+`.github/workflows/hostile.yml` runs the clients and servers that misbehave. It only starts by hand.

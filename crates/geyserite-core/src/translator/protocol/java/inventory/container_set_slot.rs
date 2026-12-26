@@ -114,7 +114,7 @@ pub(crate) fn update_crafting_grid(
             session.recipe_cache(),
             &session.java_registries(),
             Some(&item),
-            &inventory_getter,
+            inventory_getter,
             grid_dimensions,
             first_row,
             height,

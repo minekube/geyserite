@@ -525,8 +525,9 @@ mod tests {
         }
     }
 
+    type Responses = HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>>;
     struct MockFetcher {
-        responses: Mutex<HashMap<String, VecDeque<Result<Vec<u8>, TokenValidationError>>>>,
+        responses: Mutex<Responses>,
         calls: Mutex<usize>,
     }
     #[async_trait]

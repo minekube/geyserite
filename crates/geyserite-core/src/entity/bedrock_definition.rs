@@ -12,6 +12,7 @@
 //! - org/geysermc/geyser/entity/properties/type/IntProperty.java
 //! - org/geysermc/geyser/entity/properties/type/PropertyType.java
 //! - org/geysermc/geyser/entity/properties/type/StringEnumProperty.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity
 
 use std::{

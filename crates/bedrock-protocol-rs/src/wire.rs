@@ -111,7 +111,7 @@ macro_rules! wire_id {
     ($($name:ident: $repr:ty),*) => {$(
         impl $crate::wire::WireInt for $name {
             fn to_wire(self) -> i64 { self as i64 }
-            fn from_wire(value: i64) -> $crate::types::ProtocolResult<Self> { Ok(Self::try_from(value as $repr)?) }
+            fn from_wire(value: i64) -> $crate::types::ProtocolResult<Self> { Self::try_from(value as $repr) }
         }
     )*};
 }

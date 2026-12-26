@@ -7,6 +7,7 @@
 //! - org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java (annotation-scanning
 //!   registration - ported here as the manual [`registrations`] list, since Rust has no runtime
 //!   reflection to scan for `@SoundTranslator`-annotated classes)
+//!
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/sound/BlockSoundInteractionTranslator.java
 //!
 //! Dispatches to the [`SoundInteractionTranslator`] implementation registered for a right-clicked

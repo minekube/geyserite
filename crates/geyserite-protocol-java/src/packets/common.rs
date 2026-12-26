@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/mcprotocollib/protocol/data/game/entity/object/Direction.java
 //! - org/geysermc/mcprotocollib/protocol/data/game/entity/player/GameMode.java
+//!
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/data/game/entity/object/Direction.java
 
 /// Block/entity facing direction

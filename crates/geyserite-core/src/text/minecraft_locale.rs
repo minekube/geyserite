@@ -539,7 +539,7 @@ mod tests {
         let missing = std::env::temp_dir().join("geyserite_test_nonexistent_deprecated.json");
         let _ = fs::remove_file(&missing);
 
-        assert_eq!(MinecraftLocale::load_deprecations_from_path(&missing).unwrap(), false);
+        assert!(!MinecraftLocale::load_deprecations_from_path(&missing).unwrap());
     }
 
     #[test]

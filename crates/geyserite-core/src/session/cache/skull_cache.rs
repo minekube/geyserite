@@ -194,8 +194,8 @@ impl SkullCache {
         for position in out_of_range {
             self.free_entity(session, position);
         }
-        for position in self.in_range[..visible].to_vec() {
-            self.assign_entity(session, position);
+        for index in 0..visible {
+            self.assign_entity(session, self.in_range[index]);
         }
     }
 

@@ -9,7 +9,7 @@
 //! - v800: Binary format with BiomeDefinitions structure, indexed strings
 //! - v827: Changes definition ID encoding (writes -1 for null directly, not via writeOptional)
 //! - v844: BiomeDefinitionData removes spore/ash density fields, adds foliageSnow;
-//!         BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface flag
+//!   BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface flag
 //! - v859: Adds BiomeReplacementData to BiomeDefinitionChunkGenData
 //! - v924: Adds the optional village type
 //! - v975: Splits surface and subsurface builder data
@@ -37,7 +37,7 @@ use crate::types::{ProtocolError, VarIntRead, VarIntWrite};
 /// - v800: Binary format with BiomeDefinitions structure, indexed strings
 /// - v827: Changes definition ID encoding (writes -1 for null directly)
 /// - v844: BiomeDefinitionData removes spore/ash density, adds foliageSnow;
-///         BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface
+///   BiomeClimateData reduced from 8 to 4 floats; adds hasDefaultOverworldSurface
 /// - v859: Adds BiomeReplacementData to BiomeDefinitionChunkGenData
 ///
 /// Ported from: org/cloudburstmc/protocol/bedrock/packet/BiomeDefinitionListPacket.java

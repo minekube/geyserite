@@ -122,7 +122,9 @@ fn store(maximum_length: u32) -> (ByteStore, Arc<TestDisk>) {
 /// As long as a chunk, and each of them different
 fn bytes(seed: u64) -> Vec<u8> {
     let mut random = StdRng::seed_from_u64(seed);
-    (0..random.gen_range(1500..3900)).map(|_| random.gen()).collect()
+    let mut bytes = vec![0u8; random.gen_range(1500..3900)];
+    random.fill(&mut bytes[..]);
+    bytes
 }
 
 fn add(store: &ByteStore, seeds: std::ops::Range<u64>) -> Vec<(u32, u64)> {

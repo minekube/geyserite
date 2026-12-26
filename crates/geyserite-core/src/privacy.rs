@@ -628,8 +628,7 @@ pub(crate) mod tests {
                 let mut quoted = false;
                 let mut escaped = false;
                 let mut end = bytes.len();
-                for index in open..bytes.len() {
-                    let byte = bytes[index];
+                for (index, &byte) in bytes.iter().enumerate().skip(open) {
                     if quoted {
                         if escaped {
                             escaped = false;

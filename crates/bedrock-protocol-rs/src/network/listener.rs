@@ -131,7 +131,7 @@ mod tests {
         let packet = Bytes::from_static(b"\x04");
 
         client.send_raw(packet.clone()).await.unwrap();
-        assert_eq!(server.recv_raw().await.unwrap(), [packet.clone()]);
+        assert_eq!(server.recv_raw().await.unwrap(), std::slice::from_ref(&packet));
         assert!(!server.has_received_encrypted());
 
         server.enable_encryption([7; 32]).await.unwrap();

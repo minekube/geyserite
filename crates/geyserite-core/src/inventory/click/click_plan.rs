@@ -428,7 +428,8 @@ impl<'a> ClickPlan<'a> {
             return;
         }
         let ranges = if slot >= self.inventory.container_size() {
-            vec![0..self.inventory.container_size()]
+            let container = 0..self.inventory.container_size();
+            vec![container]
         } else {
             let hotbar = self.inventory.offset_for_hotbar(0);
             vec![hotbar - 27..hotbar, hotbar..hotbar + 9]

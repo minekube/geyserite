@@ -101,7 +101,7 @@ impl FieldInput {
         let since = attribute::<syn::LitInt>(&self.attrs, "since")?;
         let until = attribute::<syn::LitInt>(&self.attrs, "until")?;
         Ok(match (since, until) {
-            (Some(since), Some(until)) => Some(quote!(wire_version >= #since && wire_version < #until)),
+            (Some(since), Some(until)) => Some(quote!((#since..#until).contains(&wire_version))),
             (Some(since), None) => Some(quote!(wire_version >= #since)),
             (None, Some(until)) => Some(quote!(wire_version < #until)),
             (None, None) => None,

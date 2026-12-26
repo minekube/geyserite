@@ -729,7 +729,7 @@ mod tests {
             EntityDataValue::Byte(42),
             EntityDataValue::Short(1234),
             EntityDataValue::Int(-5678),
-            EntityDataValue::Float(2.75),
+            EntityDataValue::Float(3.25),
             EntityDataValue::String("test".to_string()),
             EntityDataValue::Vector3i(1, 2, 3),
             EntityDataValue::Long(123456789),

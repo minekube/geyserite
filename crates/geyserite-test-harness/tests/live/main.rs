@@ -1,7 +1,8 @@
 //! Bedrock clients play on a real Paper server through the proxy. `e2e/README.md` says how to run it.
 //!
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
-//! log has to stay free of errors, and nobody may stay on the server afterwards.
+//! log has to stay free of errors, and nobody may stay on the server or in the proxy afterwards. The proxy
+//! ends itself if its threads wait for each other for ever.
 
 mod adventures;
 mod blocks;
@@ -36,7 +37,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::{proxy_binary, Geyserite, Paper, PaperServer};
+use geyserite_test_harness::{proxy_binary_with_deadlock_detection, Geyserite, Paper, PaperServer};
 
 use live::Live;
 
@@ -192,7 +193,7 @@ async fn main() -> Result<ExitCode> {
     if let Ok(filter) = std::env::var("GEYSERITE_LIVE_CLIENT_LOG") {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
-    let binary = proxy_binary()?;
+    let binary = proxy_binary_with_deadlock_detection()?;
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
@@ -221,11 +222,17 @@ async fn main() -> Result<ExitCode> {
                 problems.iter().for_each(|problem| println!("          {}", problem.replace('\n', "\n          ")));
                 failed.push(*name);
             }
+            if !live.proxy.is_running()? {
+                println!("The proxy ended, so nobody can play the others");
+                break;
+            }
         }
         let log = directory.join("proxy.log");
         live.proxy.save_log(&log)?;
         println!("The log of the proxy is in {}", log.display());
-        live.stop().await.context("the proxy does not stop")?;
+        if live.proxy.is_running()? {
+            live.stop().await.context("the proxy does not stop")?;
+        }
         Ok::<_, anyhow::Error>(failed)
     };
     let result = tokio::select! {

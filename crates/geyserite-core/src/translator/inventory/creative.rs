@@ -27,7 +27,7 @@ pub struct CreativePlan {
 
 pub enum CreativeRequest<'a> {
     Direct(CreativePlan),
-    Bundle(RequestPlan<'a>),
+    Bundle(Box<RequestPlan<'a>>),
 }
 
 /// The place of an item: a slot, or the cursor
@@ -80,7 +80,7 @@ pub fn plan_creative_request<'a>(
             | ItemStackRequestAction::Place { count, source, destination } => {
                 ensure_usable(&[source, destination])?;
                 if let Some(bundle) = handle_bundle(window, actions) {
-                    return bundle.map(CreativeRequest::Bundle);
+                    return bundle.map(|plan| CreativeRequest::Bundle(Box::new(plan)));
                 }
                 let (from, to) = (place(window, source), place(window, destination));
                 let count = i32::from(*count);

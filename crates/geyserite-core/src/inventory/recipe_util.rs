@@ -580,7 +580,7 @@ mod tests {
         let stick = SlotDisplay::Item(id("minecraft:stick"));
         let nothing = SlotDisplay::Composite(Vec::new());
         let budget = &mut RecipeBudget::default();
-        assert_eq!(combinations(&session, &stick, &[stick.clone()], budget).unwrap().0.len(), 1);
+        assert_eq!(combinations(&session, &stick, std::slice::from_ref(&stick), budget).unwrap().0.len(), 1);
         assert!(combinations(&session, &stick, &[stick.clone(), nothing.clone()], budget).is_none());
         // More than 500 combinations are not expanded
         let many: Vec<_> = session.item_mappings().iter().take(600).map(|it| SlotDisplay::Item(it.java_id)).collect();
