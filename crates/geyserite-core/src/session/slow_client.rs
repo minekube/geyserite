@@ -602,9 +602,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let unsent = session.upstream().read().unsent_bytes();
-        // On a busy machine the first answer may be due, which brings batches of a single chunk
-        let late = if start.elapsed() < FIRST_ANSWER { 0 } else { 10 };
-        assert!((9..=9 + late).contains(&server.sent) && server.quota.unanswered <= 1 + late, "{}", server.sent);
+        // On a busy machine the first answer may be due. That brings single chunks until too much waits, and then ten
+        // that nobody answers.
+        let (late, open) = if start.elapsed() < FIRST_ANSWER { (0, 0) } else { (19, 10) };
+        assert!((9..=9 + late).contains(&server.sent) && server.quota.unanswered <= 1 + open, "{}", server.sent);
         assert!((HARDLY_ANYTHING..(10 + late) * CHUNK).contains(&unsent), "{unsent}");
         // Another server starts anew
         session.forget_chunk_batches();
