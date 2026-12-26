@@ -27,12 +27,13 @@ done
 
 temporary=$(mktemp -d)
 trap 'rm -r "$temporary"' EXIT
-nm -S -t d --defined-only "$1" >"$temporary/all"
+nm -S -t d --defined-only "$1" >"$temporary/all" || fail "nm can't read $1"
 awk '$3 ~ /^[tTwW]$/ && $2 > 0 { print $1 "\t" $2 "\t" $4 }' "$temporary/all" | sort -n >"$temporary/symbols"
 [ -s "$temporary/symbols" ] || fail "$1 has no names of functions, take its .debug file"
 # As in ordering-cc.sh
-cut -f3 "$temporary/symbols" | sed -E 's/\.llvm\.[0-9]+$//' | c++filt |
-    sed -E 's/::h[0-9a-f]{16}$//; s/\[[0-9a-f]{1,16}\]//g' >"$temporary/names"
+cut -f3 "$temporary/symbols" | sed -E 's/\.llvm\.[0-9]+$//' >"$temporary/mangled"
+c++filt <"$temporary/mangled" >"$temporary/readable" || fail "c++filt failed"
+sed -E 's/::h[0-9a-f]{16}$//; s/\[[0-9a-f]{1,16}\]//g' "$temporary/readable" >"$temporary/names"
 
 # C and assembler are left out, as many functions of assembler are one piece for the linker
 paste "$temporary/symbols" "$temporary/names" | awk -F'\t' -v list="$here/functions.txt" '

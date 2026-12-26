@@ -60,6 +60,7 @@ jobs:
           merge-multiple: true
 
       - name: Build the image
+        id: image
         if: steps.look.outputs.run
         run: |
           if [[ -d dist ]]; then
@@ -68,9 +69,6 @@ jobs:
             docker buildx build . --build-context build=context --load --tag geyserite:memory
           else
             docker build . --tag geyserite:memory
-            # Tells before the next release whether the functions are in order
-            docker build . --target symbols --output symbols
-            tools/function-order/check.sh symbols/geyserite.debug
           fi
 
       - name: Set up Rust
@@ -95,3 +93,11 @@ jobs:
               --memory 64m --players 10,50,100 --worlds 20 --walk yes --transport "$transport"
           done | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # So that it is known before the next release, which has its own check. Nothing to do with the test, so also if
+      # that failed
+      - name: Look whether the functions are in order
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && !inputs.built }}
+        run: |
+          docker build . --target symbols --output symbols
+          tools/function-order/check.sh symbols/geyserite.debug
