@@ -16,7 +16,8 @@ use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context};
 use bedrock_protocol_rs::network::nethernet::{
@@ -28,7 +29,7 @@ use tracing::{debug, error, info, warn};
 
 use super::external_signaling::ExternalSignaling;
 use super::server::own_port;
-use super::{bedrock_ping_handler, secret_value, trusted_proxies};
+use super::{bedrock_ping_handler, raknet_server, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
@@ -50,6 +51,9 @@ const ADDITIONAL_HEADERS: &str = "GEYSER_ADDITIONAL_HEADERS";
 
 /// How much of a name an unverified client claims ends up in the log.
 const MAX_LOGGED_NAME: usize = 32;
+
+/// How often at most to warn that addresses reached their limit, as an attacker can reach it all the time.
+const THROTTLED_WARNING_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 /// How NetherNet runs.
 #[derive(Clone)]
@@ -234,6 +238,18 @@ async fn listen(
         proxy_protocol_proxies: trusted_proxies::parse(&advanced.haproxy_protocol_whitelisted_ips).await,
         media_relays: trusted_proxies::parse(&advanced.webrtc_proxy_protocol_relays).await,
         prefer_proxied_address: advanced.prefer_signaling_proxy_address,
+        // Java never sets it for NetherNet, so that one player can open any number of connections there. Players
+        // of the external service aren't limited, as many can have the address of one TURN server
+        throttle: raknet_server::throttle(config, property),
+        on_join_throttled: Box::new({
+            let (privacy_policy, refused) = (privacy_policy.clone(), RefusedJoins::default());
+            move |client| {
+                debug!("Refused a join from {}: throttled", privacy_policy.address(client));
+                if let Some(refused) = refused.count(Instant::now()) {
+                    warn!("{}", throttled_warning(refused, privacy_policy.address(client)));
+                }
+            }
+        }),
         identity,
         trust,
         status,
@@ -260,6 +276,35 @@ async fn listen(
     }
     let info = BuiltinInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
+}
+
+/// Joins that an address with too many was refused.
+#[derive(Default)]
+struct RefusedJoins(Mutex<(u64, Option<Instant>)>);
+
+impl RefusedJoins {
+    /// Counts one more. Returns how many there were since the last warning if it is time for the next one.
+    fn count(&self, now: Instant) -> Option<u64> {
+        let mut counted = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (refused, warned) = &mut *counted;
+        *refused += 1;
+        if warned.is_some_and(|warned| now.saturating_duration_since(warned) < THROTTLED_WARNING_INTERVAL) {
+            return None;
+        }
+        *warned = Some(now);
+        Some(std::mem::take(refused))
+    }
+}
+
+/// Without a limit in Java, nobody expects that players behind a proxy have to share one here.
+fn throttled_warning(refused: u64, client: impl std::fmt::Display) -> String {
+    format!(
+        "Refused {refused} joins over NetherNet, the last one from {client}, as their address has too many connections \
+         or joins too often. If a proxy in front of built-in signaling makes all players share its address, list it in \
+         \"signaling-trusted-proxies\" or \"haproxy-protocol-whitelisted-ips\". If many players really share one, the \
+         environment variable GEYSER_MAX_CONNECTIONS_PER_ADDRESS raises the limit, and \
+         GEYSER_RAK_RATE_LIMITING_DISABLED=true turns it off."
+    )
 }
 
 /// Another program can have the port, like a Java server that uses the same one.
@@ -423,6 +468,9 @@ impl TokenTrust for MinecraftAuth {
 
 #[cfg(test)]
 mod tests {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+
     use super::*;
 
     fn config(yaml: &str) -> GeyserConfig {
@@ -589,6 +637,48 @@ mod tests {
                 _ => None,
             };
             assert_eq!(signaling_address(bedrock, property), expected.parse().unwrap(), "{address:?} {port:?}");
+        }
+    }
+
+    #[test]
+    fn warns_now_and_then_about_refused_joins() {
+        let (refused, start) = (RefusedJoins::default(), Instant::now());
+        assert_eq!(refused.count(start), Some(1));
+        for _ in 0..3 {
+            assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL / 2), None);
+        }
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), Some(4));
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), None);
+    }
+
+    #[tokio::test]
+    async fn an_address_can_only_join_as_often_as_over_raknet() {
+        use bedrock_protocol_rs::network::Connection;
+        use p384::elliptic_curve::Generate;
+        use p384::pkcs8::EncodePublicKey;
+
+        for shared in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut config = config("bedrock: { signaling: { stun-discovery: false } }");
+            config.advanced.bedrock.validate_bedrock_login = false;
+            config.advanced.bedrock.use_waterdogpe_forwarding = shared;
+            let (listener, _) = listen_in(folder.path(), &config).await.unwrap();
+            let mut joined = Vec::new();
+            for _ in 0..4 {
+                let key = p384::ecdsa::SigningKey::generate();
+                let public_key = key.verifying_key().to_public_key_der().unwrap();
+                let claims = serde_json::json!({
+                    "xname": "Alex",
+                    "xid": "2535400000000001",
+                    "cpk": STANDARD.encode(public_key.as_bytes()),
+                    "exp": u32::MAX,
+                });
+                let claims = claims.as_object().unwrap();
+                joined.push(Connection::connect_nethernet(listener.signaling_address(), &key, claims).await);
+            }
+            let refused = joined.pop().unwrap();
+            assert!(joined.iter().all(Result::is_ok));
+            assert_eq!(refused.is_ok(), shared, "{:?}", refused.err());
         }
     }
 

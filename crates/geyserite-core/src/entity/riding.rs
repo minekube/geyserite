@@ -300,7 +300,7 @@ mod tests {
             vehicles.check(&*creeper, &*mount, ALONE, seat);
         }
         let player = vehicles.session.player_entity();
-        vehicles.check(&*creeper, &*player, ALONE, (0.0, 1.8 - PLAYER_OFFSET, 0.0));
+        vehicles.check(&*creeper, player, ALONE, (0.0, 1.8 - PLAYER_OFFSET, 0.0));
         for (mount, height) in [(T::Hoglin, 0.5), (T::Zoglin, 0.57)] {
             vehicles.check(&*creeper, &*vehicles.baby(mount), ALONE, (0.0, height, 0.0));
         }
@@ -336,7 +336,7 @@ mod tests {
         for (passenger, height) in [(T::Piglin, -0.05), (T::Zombie, 0.0)] {
             check(&*vehicles.baby(passenger), height);
         }
-        check(&*vehicles.session.player_entity(), PLAYER_OFFSET - 0.35);
+        check(vehicles.session.player_entity(), PLAYER_OFFSET - 0.35);
     }
 
     /// They are as high as the vehicle is on Java, whatever its seat

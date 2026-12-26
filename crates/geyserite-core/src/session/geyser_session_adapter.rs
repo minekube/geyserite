@@ -4,7 +4,6 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/ClientListener.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
 
-use std::future::Future;
 use std::io;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -22,6 +21,7 @@ use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
 
 use super::event_loop::{self, AnswersFrom};
 use super::GeyserSession;
@@ -34,7 +34,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
-use crate::network::unhandled_packets::{brief, java_packet_name};
+use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
@@ -55,20 +55,24 @@ pub enum DisconnectCause {
 
 /// Connects the session to its server and stays until one of them leaves
 pub async fn run(session: Arc<GeyserSession>) {
-    watch(session.clone(), run_connection(session)).await;
+    let connection = tokio::spawn(run_connection(session.clone()));
+    watch(session, connection).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
 /// server, with nobody to answer it.
-async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()> + Send + 'static) {
-    if tokio::spawn(connection).await.is_err_and(|error| error.is_panic()) {
+///
+/// It gets the task and not what runs in it, or it would keep room for that as well as long as the player stays.
+async fn watch(session: Arc<GeyserSession>, connection: JoinHandle<()>) {
+    if connection.await.is_err_and(|error| error.is_panic()) {
         session.disconnect_with(&generic_reason(&"An internal error occurred"));
     }
 }
 
 async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
-    let (downstream, reader) = match connect(&session, &server).await {
+    // In a box, as the task would keep the room for connecting as long as the player stays
+    let (downstream, mut reader) = match Box::pin(connect(&session, &server)).await {
         Ok(connection) => connection,
         Err(error) => {
             record(Lifecycle::TcpConnectFailed);
@@ -116,7 +120,7 @@ async fn run_connection(session: Arc<GeyserSession>) {
         () = session.wait_for_language() => {}
         () = downstream.closed() => {}
     }
-    receive(&session, &downstream, reader, profile.name.clone()).await;
+    receive(&session, &downstream, &mut reader, profile.name.clone()).await;
     record(Lifecycle::DownstreamClosed);
 }
 
@@ -247,7 +251,7 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
     let args = [
         runtime_detail(&session.bedrock_username()).to_string(),
         runtime_detail(&server.address).to_string(),
-        runtime_detail(&brief(&message)).to_string(),
+        runtime_detail(&message).to_string(),
     ];
     tracing::info!(
         "{}",
@@ -291,10 +295,13 @@ const PLACES: usize = 16;
 const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
+///
+/// The reader is only borrowed. A task has room for what it was called with and for what it is moved to, and this
+/// one stays as long as the player.
 async fn receive(
     session: &Arc<GeyserSession>,
     downstream: &DownstreamSession,
-    mut reader: DownstreamReader,
+    reader: &mut DownstreamReader,
     name: String,
 ) {
     let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
@@ -347,7 +354,8 @@ async fn receive(
             ProtocolState::Login => {
                 // Mojang can be asked who the player is
                 reader.let_others_go_on();
-                login.handle_packet(packet, &mut reader).await;
+                // In a box, as only a few packets need the room for it
+                Box::pin(login.handle_packet(packet, reader)).await;
             }
             state @ ProtocolState::Configuration => {
                 if runs_on_network_thread(state, &packet) {
@@ -369,7 +377,7 @@ async fn receive(
                 reader.caught_up().paused(waits_since.elapsed());
                 // An extension wants to see each packet before the next one
                 let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
-                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, &mut reader) };
+                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, reader) };
                 match last {
                     Some(packet) => handle_game_packet(session, &game, packet).await,
                     None => session.wait_for_room().await,
@@ -427,7 +435,9 @@ fn translate_together(
     reader: &mut DownstreamReader,
 ) -> Option<RawPacket> {
     let mut size = packet.data.len();
-    let mut packets = vec![packet];
+    // In a busy world that is 200 packets for each tick, and a list that grows to that is copied again and again
+    let mut packets = Vec::with_capacity(1 + reader.count_waiting(MAX_TOGETHER - 1, MAX_BYTES_TOGETHER));
+    packets.push(packet);
     let mut other = None;
     while packets.len() < MAX_TOGETHER && size < MAX_BYTES_TOGETHER && other.is_none() {
         let Some(packet) = reader.read_waiting() else { break };
@@ -442,7 +452,7 @@ fn translate_together(
 /// handled at once: it has to go on while the session waits for an answer of Erosion.
 pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaPacketHandler>, packet: RawPacket) {
     if runs_on_network_thread(ProtocolState::Game, &packet) {
-        event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(&packet));
+        event_loop::translate(session, packet_name(ProtocolState::Game, packet.id), || game.handle_packet(packet));
         // Some packets of Erosion wait for their turn
         return session.wait_for_room().await;
     }
@@ -1121,9 +1131,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_task_of_a_connection_has_its_reader_once() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        let (connection, reader) = (std::mem::size_of_val(&run_connection(session)), std::mem::size_of::<DownstreamReader>());
+        assert!(connection < 2 * reader + 512, "{connection} bytes with a reader of {reader}");
+    }
+
+    #[tokio::test]
+    async fn waiting_for_the_connection_needs_no_room_for_it() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        let (waiting, connection) = (std::mem::size_of_val(&run(session.clone())), std::mem::size_of_val(&run_connection(session)));
+        assert!(waiting <= 64, "{waiting} of {connection} bytes");
+    }
+
+    #[tokio::test]
     async fn a_failure_inside_ends_both_connections() {
         let (session, listener) = player(AuthType::Offline).await;
-        let watching = watch(session.clone(), {
+        let watching = watch(session.clone(), tokio::spawn({
             let session = session.clone();
             async move {
                 let server = session.remote_server();
@@ -1131,7 +1155,7 @@ mod tests {
                 session.set_downstream(downstream);
                 panic!("a mistake");
             }
-        });
+        }));
         let (accepted, ()) = tokio::join!(listener.accept(), watching);
         let (mut stream, _) = accepted.unwrap();
         assert!(session.is_closed());

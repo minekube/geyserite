@@ -15,6 +15,9 @@
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
+//! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
+//! to four times as much memory as those, as they can't be packed.
+//!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
 //!
@@ -50,6 +53,7 @@ mod traffic;
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -91,6 +95,8 @@ const TICK: Duration = Duration::from_millis(50);
 const CHUNKS_BETWEEN_WORLDS: i32 = 100;
 /// How far everybody walks before they turn around, in chunks
 const WALKS: i32 = 40;
+/// How long it takes to walk through a chunk
+const CHUNK_WALK: Duration = Duration::from_secs(4);
 /// The players that the player list has besides those of the benchmark
 const CROWD: u128 = 90;
 /// Nothing that was needed to join counts as what a player needs
@@ -110,6 +116,10 @@ struct Settings {
     /// Before the first player and after the last one
     rest: Duration,
     walks: bool,
+    /// All start in the same moment, and so all always need new chunks in the same moment
+    in_step: bool,
+    /// A folder with the region files of a real world
+    chunks: Option<PathBuf>,
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
@@ -122,7 +132,7 @@ struct Settings {
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks", "--distance"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance"];
         ensure!(
             args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -151,9 +161,11 @@ impl Settings {
             rest: Duration::from_secs(number("--rest", 5)?.into()),
             walks: match value("--walk").as_deref() {
                 None | Some("no") => false,
-                Some("yes") => true,
-                Some(_) => bail!("--walk takes yes or no"),
+                Some("yes" | "together") => true,
+                Some(_) => bail!("--walk takes yes, no or together"),
             },
+            in_step: value("--walk").as_deref() == Some("together"),
+            chunks: value("--chunks").map(PathBuf::from),
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
@@ -170,6 +182,9 @@ impl Settings {
 #[tokio::main]
 async fn main() -> Result<()> {
     let settings = Settings::from_args()?;
+    if let Some(folder) = &settings.chunks {
+        println!("{} real chunks", traffic::real::load(folder)?);
+    }
     let trips = Trips::default();
     let traffic = Arc::new(Traffic::new(&settings));
     let (moves, moved) = watch::channel(0);
@@ -279,6 +294,9 @@ async fn measure(
             for client in clients.iter().skip(walking) {
                 let at = { let at = client.state().position; (at.x, at.z) };
                 client.patrol([(at.0 + (WALKS * 16) as f32, at.1), at]);
+                if !settings.in_step {
+                    sleep(CHUNK_WALK / (count - walking) as u32).await;
+                }
             }
             walking = clients.len();
         }

@@ -15,7 +15,7 @@ use std::net::{SocketAddr, UdpSocket};
 use chrono::{Local, SecondsFormat};
 use geyserite_api::PlatformType;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
+use sha2::Sha256;
 
 use crate::config::{GeyserConfig, SECRETS};
 use crate::constants::NAME;
@@ -26,6 +26,7 @@ use crate::registry::BlockRegistries;
 use crate::registry::Registries;
 use crate::text::asterisk::{censor_endpoint, censor_ip};
 use crate::text::GeyserLocale;
+use crate::util::file_utils::hash_of_file;
 use crate::util::{build_data, system, try_get_processor_name, WebUtils};
 
 const HIDDEN: &str = "***";
@@ -218,9 +219,8 @@ async fn upload_log(geyser: &Geyser) -> Option<String> {
 
 /// SHA-256 of the running program.
 fn own_hash() -> io::Result<String> {
-    let mut hash = Sha256::new();
-    io::copy(&mut fs::File::open(std::env::current_exe()?)?, &mut hash)?;
-    Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+    let hash = hash_of_file::<Sha256>(std::env::current_exe()?)?;
+    Ok(hash.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// The address this machine has on the way to the internet. Nothing is sent for it.

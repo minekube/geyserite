@@ -23,8 +23,8 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine;
 use p384::ecdsa::signature::{Signer, Verifier};
 use p384::ecdsa::{Signature, SigningKey, VerifyingKey};
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::{DecodePrivateKey, DecodePublicKey};
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -55,7 +55,7 @@ impl IdentityPublicKey {
     fn of(key: &VerifyingKey) -> Self {
         let mut spki = [0; 120];
         spki[..23].copy_from_slice(&SPKI_PREFIX);
-        spki[23..].copy_from_slice(key.to_encoded_point(false).as_bytes());
+        spki[23..].copy_from_slice(key.to_sec1_point(false).as_bytes());
         Self(spki)
     }
 
@@ -82,7 +82,7 @@ pub struct OperatorIdentity {
 impl OperatorIdentity {
     /// A new identity that is not stored.
     pub fn generate(domain: &str) -> Self {
-        Self::of(SigningKey::random(&mut OsRng), domain)
+        Self::of(SigningKey::generate(), domain)
     }
 
     fn of(key: SigningKey, domain: &str) -> Self {
@@ -192,7 +192,7 @@ fn write_key(key: &SigningKey) -> String {
     der.extend_from_slice(&key.to_bytes());
     der.extend_from_slice(&[0xA0, 0x07, 0x06, 0x05, 0x2B, 0x81, 0x04, 0x00, 0x22]);
     der.extend_from_slice(&[0xA1, 0x64, 0x03, 0x62, 0x00]);
-    der.extend_from_slice(key.verifying_key().to_encoded_point(false).as_bytes());
+    der.extend_from_slice(key.verifying_key().to_sec1_point(false).as_bytes());
 
     let mut pem = "-----BEGIN EC PRIVATE KEY-----\n".to_owned();
     for line in STANDARD.encode(der).as_bytes().chunks(64) {
@@ -216,7 +216,7 @@ fn create_key(path: &Path) -> io::Result<()> {
 
     let mut file = options.open(&temporary)?;
     let published = file
-        .write_all(write_key(&SigningKey::random(&mut OsRng)).as_bytes())
+        .write_all(write_key(&SigningKey::generate()).as_bytes())
         .and_then(|()| file.sync_all())
         // A link never replaces a key another process created in the meantime
         .and_then(|()| match std::fs::hard_link(&temporary, path) {
@@ -496,13 +496,13 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn accepts_only_an_offer_its_own_key_signed() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let offer = player_offer(SDP, &key, claims_of(&key));
         let player = validate_offer(&offer, &AnyToken).await.unwrap();
         assert_eq!(player.name.as_deref(), Some("Player"));
         assert_eq!(player.public_key, IdentityPublicKey::of(key.verifying_key()));
 
-        let stranger = SigningKey::random(&mut OsRng);
+        let stranger = SigningKey::generate();
         for (refused, reason) in [
             (SDP.to_owned(), "carries no identity"),
             (offer.replace("AA:BB", "AA:BC"), "does not match the offer"),

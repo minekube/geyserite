@@ -15,8 +15,8 @@ use super::encoder::{hash_list, hash_map, int_array, key, unit, HashCode, Minecr
 use super::map_hasher::MapHasher;
 use super::registry_hasher::*;
 use crate::inventory::item_stack::GeyserItemStack;
-use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
+use crate::text::brief;
 
 /// Components that only exist while an item is sent, never when it's saved or hashed
 const NOT_HASHED: [Type; 3] = [Type::CreativeSlotLock, Type::MapPostProcessing, Type::AdditionalTradeCost];

@@ -371,7 +371,7 @@ async fn scenes(topic: &'static str) {
         let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
         let result = answer(|| {
             if way == ">" {
-                JavaPacketHandler::new(session.clone()).handle_packet(&packet);
+                JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
             }
             match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {

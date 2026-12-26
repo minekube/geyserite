@@ -41,6 +41,7 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::session::cache::tags::ItemTag;
+use crate::text::brief;
 use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
@@ -469,7 +470,9 @@ impl GeyserSession {
 
     /// The state of the connection to the Java server, `None` without one
     pub fn java_state(&self) -> Option<ProtocolState> {
-        let state = self.downstream.read().as_ref().map(|downstream| downstream.state_sync());
+        // Not locked meanwhile, as whoever holds the state may need it to send
+        let downstream = self.downstream.read().clone();
+        let state = downstream.map(|downstream| downstream.state_sync());
         // Tests have no connection, but are in the game
         if cfg!(test) { state.or(Some(ProtocolState::Game)) } else { state }
     }
@@ -688,7 +691,8 @@ impl GeyserSession {
                 }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
-                        tracing::debug!("Rejected inventory request: {:?}", request.actions);
+                        let actions = format_args!("{:?}", request.actions);
+                        tracing::debug!("Rejected inventory request: {}", brief(actions));
                     }
                     // Sync our copy of the inventory with Bedrock's to prevent desyncs
                     refresh = true;
@@ -852,8 +856,12 @@ mod tests {
     use geyserite_protocol_java::data::DataComponents;
 
     use super::*;
+    use crate::entity::Vec3f;
     use crate::registry::populator::custom_content::mappings_with;
     use crate::translator::inventory::init_registry;
+    use crate::translator::protocol::java::inventory::open_screen::{
+        ClientboundOpenScreenPacket, JavaOpenScreenTranslator,
+    };
     use crate::translator::protocol::java::inventory::{
         ClientboundContainerSetContentPacket, JavaContainerSetContentTranslator,
     };
@@ -1013,19 +1021,26 @@ mod tests {
     #[tokio::test]
     async fn lodestones_last_as_long_as_their_compasses() {
         crate::registry::Registries::load();
-        let session = GeyserSession::for_test().await;
-        let open_chest = |id| {
-            let kind = ContainerType::Generic9x3;
-            let translator = init_registry().get(kind).unwrap();
-            let chest = translator.create_inventory(&session, String::new(), id, Some(kind));
-            let chest = Arc::new(InventoryHolder::new(chest, translator));
-            session.set_current_inventory(Some(InventoryHolderRef::Container(chest)));
+        let mut session = GeyserSession::for_test().await;
+        session.set_inventory_translators(init_registry());
+        let session = Arc::new(session);
+        session.set_self_ref(&session);
+        session.set_upstream_initialized(true);
+        // The window needs a place for its chest
+        session.chunk_cache().write().add_empty_chunk(0, 0);
+        session.player_entity().set_position(&session, Vec3f::new(8.5, 64.0, 8.5));
+        let open_chest = |container_id| {
+            let title = r#""Menu""#.to_string();
+            // Three rows
+            let packet = ClientboundOpenScreenPacket { container_id, container_type: 2, title };
+            JavaOpenScreenTranslator.translate(&session, packet);
+            session.current_inventory().unwrap().bedrock_id()
         };
         let tracking_id = |x| {
             session.lodestone_cache().write().store(x, 64, 0, "minecraft:overworld")
         };
 
-        open_chest(1);
+        let window = open_chest(1);
         session.set_player_inventory_item(36, session.item_from_java(&compass(&session, 9)));
         let mut items: Vec<_> = (0..5).map(|x| compass(&session, x)).collect();
         items.resize_with(27 + 27, ItemStackJava::empty);
@@ -1034,8 +1049,9 @@ mod tests {
         assert_eq!(lodestones(&session), 6);
         let id = tracking_id(3);
 
-        // The next page of a menu, which has one of them in another slot
-        open_chest(2);
+        // The next page of a menu, which has one of them in another slot, is the same window
+        assert_eq!(open_chest(2), window);
+        assert_eq!(session.current_inventory().unwrap().java_id(), 2);
         let page = vec![ItemStackJava::empty(), compass(&session, 3)];
         set_content(&session, 2, page);
         assert_eq!((lodestones(&session), tracking_id(3)), (2, id));

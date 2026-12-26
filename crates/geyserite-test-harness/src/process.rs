@@ -49,6 +49,7 @@ impl PaperServer {
         console: ("GEYSERITE_COMPARE_RCON_PORT", 25583),
     };
 
+    /// With another name and other ports, several checkouts can test at the same time.
     fn container(&self) -> String {
         let (variable, default) = self.container;
         std::env::var(variable).unwrap_or_else(|_| default.to_owned())
@@ -80,7 +81,7 @@ impl Paper {
             Self::remove(server).await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", server.service]).await?;
+        docker(&["compose", "-p", &server.container(), "-f", &compose.to_string_lossy(), "up", "-d", "--build", server.service]).await?;
         Ok(Self { container: Some(server.container()), ..Self::wait_for(port, console).await? })
     }
 
@@ -114,6 +115,50 @@ impl Paper {
         docker(&["rm", "-f", &server.container()]).await
     }
 
+    fn container(&self) -> Result<&str> {
+        self.container.as_deref().context("nobody knows the container of the server")
+    }
+
+    /// Adds functions to the server, which run thousands of commands in one tick.
+    pub async fn add_functions(&self, functions: &[(String, String)]) -> Result<()> {
+        const DATAPACK: &str = "/data/world/datapacks/live";
+        const ABOUT: &str = r#"{"pack":{"description":"Functions of the tests","min_format":94,"max_format":1000}}"#;
+        // Tells when the server has read them
+        let ready = format!("ready_{}", uuid::Uuid::new_v4().simple());
+        self.write(&format!("{DATAPACK}/pack.mcmeta"), ABOUT).await?;
+        for (name, commands) in
+            functions.iter().map(|(name, commands)| (name, commands.as_str())).chain([(&ready, "return 1")])
+        {
+            self.write(&format!("{DATAPACK}/data/live/function/{name}.mcfunction"), commands).await?;
+        }
+        self.run("minecraft:reload").await?;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !self.run(&format!("function live:{ready}")).await?.contains("returned 1") {
+            ensure!(Instant::now() < deadline, "the server does not load the functions");
+            sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    async fn write(&self, file: &str, content: &str) -> Result<()> {
+        let container = self.container()?;
+        let script = r#"mkdir -p "$(dirname "$1")" && cat > "$1""#;
+        let mut docker = Command::new("docker")
+            .args(["exec", "-i", "-u", "1000", container, "sh", "-c", script, "sh", file])
+            .stdin(Stdio::piped())
+            .spawn()
+            .context("docker can not be started")?;
+        docker.stdin.take().context("no input")?.write_all(content.as_bytes()).await?;
+        ensure!(docker.wait().await?.success(), "{file} can not be written in {container}");
+        Ok(())
+    }
+
+    /// Copies the key with which Floodgate on the server knows its proxy.
+    pub async fn copy_floodgate_key(&self, to: &Path) -> Result<()> {
+        let from = format!("{}:/data/plugins/floodgate/key.pem", self.container()?);
+        docker(&["cp", &from, &to.to_string_lossy()]).await
+    }
+
     /// Runs a command in the console and returns what it says.
     pub async fn run(&self, command: &str) -> Result<String> {
         const COMMAND: i32 = 2;
@@ -129,7 +174,7 @@ impl Paper {
     /// Data of commands that the server didn't understand and left out in the last seconds, although it says
     /// that the command worked
     pub async fn ignored_data(&self, seconds: u64) -> Result<Vec<String>> {
-        let container = self.container.as_deref().context("nobody knows the container of the server")?;
+        let container = self.container()?;
         let since = format!("{seconds}s");
         let output = Command::new("docker").args(["logs", "--since", &since, container]).output().await?;
         let log = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
@@ -152,6 +197,9 @@ impl Paper {
     }
 }
 
+/// The server splits longer ones, by their characters
+const LONGEST_ANSWER: usize = 4096;
+
 /// Sends a packet of the RCON protocol and reads the answer.
 async fn exchange(console: &mut TcpStream, kind: i32, body: &str) -> Result<(i32, String)> {
     let mut packet = Vec::new();
@@ -161,12 +209,33 @@ async fn exchange(console: &mut TcpStream, kind: i32, body: &str) -> Result<(i32
     packet.extend(body.as_bytes());
     packet.extend([0, 0]);
     console.write_all(&packet).await?;
+    let (id, mut answer) = read_answer(console).await?;
+    if answer.len() < LONGEST_ANSWER {
+        return Ok((id, String::from_utf8_lossy(&answer).into_owned()));
+    }
+    // There may be more of it. The server answers in order, so what comes next says when it is over.
+    const END: i32 = 2;
+    let mut end = Vec::new();
+    for number in [10, END, 0] {
+        end.extend(number.to_le_bytes());
+    }
+    end.extend([0, 0]);
+    console.write_all(&end).await?;
+    loop {
+        match read_answer(console).await? {
+            (END, _) => return Ok((id, String::from_utf8_lossy(&answer).into_owned())),
+            (_, more) => answer.extend(more),
+        }
+    }
+}
+
+async fn read_answer(console: &mut TcpStream) -> Result<(i32, Vec<u8>)> {
     let length = usize::try_from(console.read_i32_le().await?)?;
-    ensure!((10..=8192).contains(&length), "the console sends an answer of {length} bytes");
+    ensure!((10..=4 * LONGEST_ANSWER).contains(&length), "the console sends an answer of {length} bytes");
     let mut answer = vec![0; length];
     console.read_exact(&mut answer).await?;
     let id = i32::from_le_bytes([answer[0], answer[1], answer[2], answer[3]]);
-    Ok((id, String::from_utf8_lossy(&answer[8..length - 2]).into_owned()))
+    Ok((id, answer[8..length - 2].to_vec()))
 }
 
 async fn docker(arguments: &[&str]) -> Result<()> {
@@ -224,7 +293,7 @@ pub enum Program<'a> {
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
-    binary: PathBuf,
+    pub binary: PathBuf,
     config: PathBuf,
     process: Child,
     console: ChildStdin,
@@ -542,7 +611,8 @@ impl JavaBuild {
 
     fn is(&self, jar: &Path) -> bool {
         use sha2::{Digest, Sha256};
-        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == self.sha256)
+        let hash = |jar| Sha256::digest(jar).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        std::fs::read(jar).is_ok_and(|jar| hash(jar) == self.sha256)
     }
 }
 

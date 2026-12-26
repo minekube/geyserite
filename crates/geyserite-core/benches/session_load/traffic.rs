@@ -1,5 +1,8 @@
 //! What a Java server sends
 
+#[path = "real.rs"]
+pub mod real;
+
 use std::sync::OnceLock;
 
 use bytes::{BufMut, BytesMut};
@@ -231,7 +234,19 @@ pub fn scores(tick: i32) -> Vec<RawPacket> {
         .collect()
 }
 
+/// The one of a real world if there is one, and this terrain otherwise
 pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
+    packet(ClientboundLevelChunkWithLightPacket {
+        x,
+        z,
+        chunk_data: real::data(x, z).unwrap_or_else(|| made_up(x, z, terrain)),
+        heightmaps: Default::default(),
+        block_entities: Vec::new(),
+        light_data: Default::default(),
+    })
+}
+
+fn made_up(x: i32, z: i32, terrain: Terrain) -> Vec<u8> {
     let mut data = BytesMut::new();
     for section in 0..SECTIONS {
         let palette_size = match terrain {
@@ -241,14 +256,7 @@ pub fn chunk(x: i32, z: i32, terrain: Terrain) -> RawPacket {
         };
         write_section(&mut data, x * 31 + z * 17 + section, palette_size, terrain);
     }
-    packet(ClientboundLevelChunkWithLightPacket {
-        x,
-        z,
-        chunk_data: data.to_vec(),
-        heightmaps: Default::default(),
-        block_entities: Vec::new(),
-        light_data: Default::default(),
-    })
+    data.to_vec()
 }
 
 fn natural_states() -> &'static [i32] {

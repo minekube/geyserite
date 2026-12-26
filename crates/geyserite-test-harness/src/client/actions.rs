@@ -2,9 +2,9 @@
 
 use std::time::Duration;
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{ContainerSlotType, ItemData, Vector3f, Vector3i};
+use bedrock_protocol_rs::types::{Vector3f, Vector3i};
 
 use super::{Client, INVENTORY};
 use crate::process::is_original;
@@ -30,17 +30,22 @@ impl Client {
 
     /// Clicks on the top of a block with what is in the hand, which places it or opens the block.
     pub async fn click_block(&self, x: i32, y: i32, z: i32) -> Result<()> {
+        self.click_block_at((x, y, z), TOP, (0.5, 1.0, 0.5)).await
+    }
+
+    /// Clicks on a point of a block, which is relative to its lowest corner.
+    pub async fn click_block_at(&self, (x, y, z): (i32, i32, i32), face: i32, at: (f32, f32, f32)) -> Result<()> {
         let click = {
             let state = self.state();
             InventoryTransactionPacket {
                 action_type: 0,
                 trigger_type: TriggerType::PlayerInput,
                 block_position: Vector3i::new(x, y, z),
-                block_face: TOP,
+                block_face: face,
                 hotbar_slot: state.hotbar_slot.into(),
                 item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
                 player_position: state.position,
-                click_position: Vector3f::new(0.5, 1.0, 0.5),
+                click_position: Vector3f::new(at.0, at.1, at.2),
                 block_runtime_id: state.block_id(x, y, z).context("the block is not loaded")?,
                 client_interact_prediction: PredictedResult::Success,
                 ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
@@ -54,16 +59,18 @@ impl Client {
     /// Uses what is in the hand without looking at something, as for a bow or a potion.
     pub async fn use_item(&self) -> Result<()> {
         const NO_FACE: i32 = 255;
+        self.state().take_back_hook();
         self.act_with_item(InventoryTransactionPacket {
             action_type: 1,
             trigger_type: TriggerType::PlayerInput,
             block_face: NO_FACE,
+            client_interact_prediction: PredictedResult::Success,
             ..InventoryTransactionPacket::new(InventoryTransactionType::ItemUse)
         })
         .await
     }
 
-    /// Lets the button go again.
+    /// Lets go of what they eat, draw or charge.
     pub async fn release_item(&self) -> Result<()> {
         self.act_with_item(InventoryTransactionPacket::new(InventoryTransactionType::ItemRelease)).await
     }
@@ -132,39 +139,6 @@ impl Client {
             act(&[BlockContinueDestroy]);
         }
         act(&[BlockContinueDestroy, BlockPredictDestroy]);
-    }
-
-    /// Takes a stack from a slot to the cursor and puts it into another one.
-    pub async fn move_stack(&self, from: (ContainerSlotType, u8), to: (ContainerSlotType, u8), stack: &ItemData) -> Result<()> {
-        let count = u8::try_from(stack.count)?;
-        let cursor = |id| ItemStackRequestSlotData::new(ContainerSlotType::Cursor, 0, id);
-        let source = ItemStackRequestSlotData::new(from.0, from.1, stack.net_id);
-        let taken = self.request(ItemStackRequestAction::Take { count, source, destination: cursor(0) }).await?;
-        let held = taken
-            .containers
-            .iter()
-            .find(|it| it.container.container == ContainerSlotType::Cursor)
-            .and_then(|it| it.items.first())
-            .context("the server does not say what is on the cursor")?;
-        let destination = ItemStackRequestSlotData::new(to.0, to.1, 0);
-        self.request(ItemStackRequestAction::Place { count, source: cursor(held.stack_network_id), destination }).await?;
-        Ok(())
-    }
-
-    async fn request(&self, action: ItemStackRequestAction) -> Result<ItemStackResponse> {
-        let request_id = {
-            let mut state = self.state();
-            // The client only uses negative odd numbers
-            state.last_request -= 2;
-            state.last_request
-        };
-        let since = self.now();
-        self.send(&ItemStackRequestPacket::with_requests(vec![ItemStackRequest::new(request_id, vec![action])])).await?;
-        let answer = |it: &ItemStackResponsePacket| it.entries.iter().find(|entry| entry.request_id == request_id).cloned();
-        let packet = self.packet(since, "the server answers when they move an item", |it| answer(it).is_some()).await?;
-        let response = answer(&packet).context("no answer")?;
-        ensure!(response.result == ItemStackResponseStatus::Ok, "the server does not let {} move an item: {:?}", self.name(), response.result);
-        Ok(response)
     }
 
     /// Closes the chest or whatever is open.

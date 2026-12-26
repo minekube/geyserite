@@ -25,6 +25,7 @@ use tokio::time::Instant as Time;
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
 use crate::network::java_handler::JavaPacketHandler;
+use crate::network::java_packet::Start;
 use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
@@ -296,7 +297,7 @@ impl GeyserSession {
                 let size = packets.iter().map(|packet| packet.data.len()).sum();
                 self.queue(tasks, size, Work::Packets(handler.clone(), packets));
             }
-            None => packets.iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+            None => packets.into_iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
         }
     }
 
@@ -415,9 +416,12 @@ async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receive
                         let_others_run(&mut turn_started).await;
                     }
                     let mut place = Place::Open(&session.event_loop.all().place);
-                    while take_turn(&session, place, |session| translate_java(session, &handler, &packet)) {
+                    let (id, start) = (packet.id, Start::of(&packet.data));
+                    let mut packet = packet;
+                    while take_turn(&session, place, |session| translate_java(session, &handler, packet)) {
                         let Some(free) = wait_for_place(&session).await else { break };
                         place = free;
+                        packet = RawPacket::new(id, start.bytes());
                         turn_started = Instant::now();
                     }
                 }
@@ -462,8 +466,9 @@ fn take_turn(session: &GeyserSession, place: Place, task: impl FnOnce(&GeyserSes
     is_refused
 }
 
-fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: &RawPacket) {
-    let name = || java_packet_name(ProtocolState::Game, packet.id).unwrap_or("of an unknown type");
+fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: RawPacket) {
+    let id = packet.id;
+    let name = move || java_packet_name(ProtocolState::Game, id).unwrap_or("of an unknown type");
     translate_named(session, name, || handler.handle_packet(packet));
 }
 
@@ -514,7 +519,7 @@ fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), runtime_detail(panic_message(&*panic)));
 }
 
 /// The text of a panic, for the log

@@ -24,8 +24,8 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tracing::{debug, trace};
 
 use self::cookie::{CookieMode, Cookies};
-pub use self::limits::Throttle;
-use self::limits::{RateLimiter, Throttled};
+use self::limits::RateLimiter;
+pub use self::limits::{Throttle, Throttled};
 use crate::connection::{self, now, Accepted, Connection, DATAGRAM_QUEUE};
 use crate::protocol::{
     id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT,

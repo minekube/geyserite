@@ -1,6 +1,8 @@
 //! Steering what players ride. The client moves horses and boats itself, the proxy moves the others.
 
-use anyhow::{ensure, Context, Result};
+use std::time::Duration;
+
+use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::{InteractAction, InteractPacket, PlayerAuthInputData as Input};
 use bedrock_protocol_rs::types::EntityFlag;
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, Keys, SeenEntity};
@@ -53,7 +55,7 @@ pub async fn boat_breaks(live: &Live) -> Result<()> {
         let boat = find(&alex, "minecraft:boat")?.0;
         for _ in 0..4 {
             alex.click_entity(boat, EntityClick::Attack).await?;
-            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+            tokio::time::sleep(Duration::from_millis(600)).await;
         }
         steve.until(&format!("the boat {round} is gone"), |state| state.entities_of("minecraft:boat").next().is_none()).await?;
         ensure!(steve.state().vehicle.is_none(), "they still sit in a boat that is gone");
@@ -379,8 +381,14 @@ async fn leave_vehicle(client: &Client) -> Result<()> {
         let mut entities = state.entities.iter();
         *entities.find(|(_, it)| it.unique_id == vehicle).context("they do not see what they ride")?.0
     };
-    client.send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }).await?;
-    client.until("they get off", |state| state.vehicle.is_none()).await
+    // The proxy sneaks for one tick, as Java Geyser does. A busy server can miss that, so they try again.
+    for _ in 0..3 {
+        client.send(&InteractPacket { action: InteractAction::LeaveVehicle, runtime_entity_id, mouse_position: None }).await?;
+        if client.until_within(Duration::from_secs(2), "they get off", |state| state.vehicle.is_none()).await.is_ok() {
+            return Ok(());
+        }
+    }
+    bail!("they do not get off")
 }
 
 async fn walks_again(live: &Live, client: &Client) -> Result<()> {

@@ -38,7 +38,7 @@ impl Server {
         let mut rest = data.clone();
         let read = P::deserialize(&mut rest);
         assert!(read.is_err() || rest.is_empty(), "{} bytes too many", rest.len());
-        JavaPacketHandler::new(self.session.clone()).handle_packet(&RawPacket::new(id, data));
+        JavaPacketHandler::new(self.session.clone()).handle_packet(RawPacket::new(id, data));
         assert!(!self.session.is_closed(), "the packet is lost, but nobody has to leave");
         read.is_ok()
     }

@@ -21,6 +21,7 @@ use crate::inventory::{
 use crate::registry::java::JavaRegistries;
 use crate::session::cache::tags::BannerPatternTag;
 use crate::session::GeyserSession;
+use crate::text::brief;
 
 pub fn translator() -> BlockTranslator {
     let block = BlockInventoryHolder::new(
@@ -71,7 +72,7 @@ fn press_button(
         return Err(Rejected::Invalid);
     };
     let Some(requested) = BannerPattern::from_bedrock_identifier(pattern_id) else {
-        tracing::warn!("Unknown Bedrock pattern id: {pattern_id}");
+        tracing::warn!("Unknown Bedrock pattern id: {}", brief(pattern_id));
         return Err(Rejected::Invalid);
     };
     let button = java_pattern_id(session, requested).and_then(|id| {
@@ -135,6 +136,28 @@ fn with_pattern(banner: &GeyserItemStack, pattern: i32, color: i32) -> GeyserIte
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inventory::Inventory;
+    use crate::privacy::tests::logged;
+    use crate::translator::protocol::bedrock::item_stack_request::BedrockItemStackRequestTranslator;
+    use crate::translator::PacketTranslator;
+    use bedrock_protocol_rs::packet::ItemStackRequestPacket;
+
+    #[tokio::test]
+    async fn a_client_cannot_write_the_log() {
+        let session = GeyserSession::shared_for_test().await;
+        let holder = InventoryHolder::new(Inventory::new(1, 4, None), Arc::new(translator()));
+        session.set_current_inventory(Some(InventoryHolderRef::Container(Arc::new(holder))));
+        let request = |request_id| {
+            let pattern_id = format!("a\n[INFO] b{}", "c".repeat(30_000));
+            let results = ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![], times_crafted: 1 };
+            let pattern = ItemStackRequestAction::CraftLoom { pattern_id, times_crafted: 1 };
+            ItemStackRequest::new(request_id, vec![pattern, results])
+        };
+        let packet = ItemStackRequestPacket { requests: (0..2).map(request).collect() };
+        let log = logged(|| BedrockItemStackRequestTranslator.translate(&session, packet));
+        assert_eq!(log.lines().filter(|line| line.contains("Unknown Bedrock pattern id: a\\n[INFO] b")).count(), 2);
+        assert!(!log.contains("\n[INFO]") && log.len() < 5000, "{} bytes", log.len());
+    }
 
     #[test]
     fn a_new_layer_comes_after_the_others() {

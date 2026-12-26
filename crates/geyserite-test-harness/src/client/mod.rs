@@ -4,6 +4,7 @@
 mod actions;
 mod body;
 mod chunk;
+mod items;
 mod login;
 mod screen;
 mod state;
@@ -27,10 +28,11 @@ use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
 pub use actions::EntityClick;
 pub use body::{Body, Keys, Shape};
-pub use chunk::{read_nbt, Contents, Palette};
+pub use chunk::{describe_states, read_list, read_nbt, Contents, Palette};
+pub use items::{chest, own, result, Order, Slot, CURSOR, RESULT};
 pub use login::{Player, Skin, SKIN_SIZE};
 pub use screen::Screen;
-pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY};
+pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY, OFFHAND, UI};
 
 /// A version of the game
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +105,11 @@ pub struct Moment(usize);
 
 impl Moment {
     pub const START: Self = Self(0);
+
+    /// Everything that came after it
+    pub fn packets(self, state: &ClientState) -> &[(&'static str, Arc<dyn BedrockPacket>)] {
+        state.history.get(self.0..).unwrap_or_default()
+    }
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
@@ -313,6 +320,17 @@ impl Client {
         Ok(answers.len())
     }
 
+    /// Waits until the proxy got the answer to what it asked after a moment, unless the client holds it back.
+    pub async fn answered(&self, since: Moment) -> Result<()> {
+        if self.shared.holds_answers_back.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.packet::<NetworkStackLatencyPacket>(since, "the proxy asks for an answer", |it| it.needs_response).await?;
+        // The packet is seen before its answer is put into the queue, and leaves the queue before it is sent
+        tokio::time::sleep(PING + 2 * TICK).await;
+        self.until("they answered", |_| self.shared.answers.lock().is_empty()).await
+    }
+
     /// Lets the player walk from one of these places to the next until the end, without waiting for it.
     pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
         let mut route = self.shared.route.lock();
@@ -331,6 +349,11 @@ impl Client {
 
     /// Leaves the game, as with the button in the menu.
     pub async fn leave(self) {
+        self.end().await;
+    }
+
+    /// The same for somebody who shares the client
+    pub async fn end(&self) {
         self.shared.connection.close().await;
     }
 }
@@ -470,6 +493,8 @@ impl Shared {
                     continue;
                 }
                 tick += 1;
+                state.ticks = tick;
+                state.last_tick = Some(std::time::Instant::now());
                 self.next_input(&mut state, tick)
             };
             if self.connection.send(&input).await.is_err() {
