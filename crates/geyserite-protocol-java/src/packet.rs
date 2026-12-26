@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::crypt::ConnectionSettings;
 use crate::error::{JavaProtocolError, Result};
+use crate::memory;
 use crate::state::ProtocolState;
 
 /// Trait for Java protocol packets
@@ -292,12 +293,11 @@ pub(crate) fn read_list_max<B: Buf, T>(
     max: usize,
     mut read: impl FnMut(&mut B) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let length = read_length(buf)?;
+    let length = read_count(buf)?;
     if length > max {
         return Err(decoding(format!("List of {length}, but the limit is {max}")));
     }
-    // A wrong length can't reserve much memory
-    let mut list = Vec::with_capacity(length.min(buf.remaining()).min(1024));
+    let mut list = memory::list(length)?;
     for _ in 0..length {
         list.push(read(buf)?);
     }
