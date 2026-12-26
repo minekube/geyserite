@@ -1,9 +1,14 @@
 //! Items that players move around and use
 
+use std::time::Duration;
+
 use anyhow::{ensure, Context, Result};
-use bedrock_protocol_rs::packet::{ContainerOpenPacket, ContainerType, CraftingDataPacket, ItemStackRequestAction};
-use bedrock_protocol_rs::types::ContainerSlotType as Type;
+use bedrock_protocol_rs::packet::{
+    ContainerOpenPacket, ContainerType, CraftingDataPacket, EntityEventPacket, EntityEventType, ItemStackRequestAction,
+};
+use bedrock_protocol_rs::types::{ContainerSlotType as Type, EntityFlag};
 use geyserite_test_harness::client::{chest, own, result, ClientState, EntityClick, Slot, ARMOR, CURSOR, RESULT};
+use tokio::time::sleep;
 
 use crate::live::{Live, GROUND};
 
@@ -316,6 +321,166 @@ pub async fn chest_above_the_nether(live: &Live) -> Result<()> {
 
     live.command(&format!("{run} kill @e[type=chest_minecart,tag=live]")).await?;
     live.command(&format!("{run} forceload remove {X} 0")).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+pub async fn eat_and_drink(live: &Live) -> Result<()> {
+    const X: i32 = 6600;
+    let steve = live.join_at("Steve", X, 0).await?;
+    let hunger = |state: &ClientState| state.attributes.get("minecraft:player.hunger").copied().unwrap_or_default();
+    live.command("effect give Steve minecraft:hunger 30 255").await?;
+    steve.until("they are hungry", |state| hunger(state) <= 8.0).await?;
+    live.command("effect clear Steve").await?;
+    live.give(&steve, 0, "minecraft:bread 3").await?;
+    steve.hold(0).await?;
+    let id = steve.state().runtime_id;
+    let is_eating = |state: &ClientState| state.metadata.has_flag(EntityFlag::UsingItem);
+
+    // Twice, as the client can't eat again if it does not know that it is done
+    for left in [2, 1] {
+        let before = hunger(&steve.state());
+        let since = steve.now();
+        steve.use_item().await?;
+        steve.until("they eat", is_eating).await?;
+        live.has(&steve, 0, &format!("id:\"minecraft:bread\",count:{left}")).await?;
+        steve
+            .packet::<EntityEventPacket>(since, "they are done with eating", |it| {
+                it.runtime_entity_id == id && it.event_type == EntityEventType::UseItem
+            })
+            .await?;
+        steve
+            .until("there is less bread and less hunger", |state| {
+                state.has(own(0)).1 == left && !is_eating(state) && hunger(state) == before + 5.0
+            })
+            .await?;
+    }
+    // Letting go too early
+    let before = hunger(&steve.state());
+    steve.use_item().await?;
+    steve.until("they eat", is_eating).await?;
+    sleep(Duration::from_millis(500)).await;
+    steve.release_item().await?;
+    steve.until("they stop", |state| !is_eating(state)).await?;
+    sleep(Duration::from_millis(1500)).await;
+    live.has(&steve, 0, "id:\"minecraft:bread\",count:1").await?;
+    let state = (steve.state().has(own(0)).1, hunger(&steve.state()));
+    ensure!(state == (1, before), "they ate all the same: {state:?}");
+
+    live.command("effect give Steve minecraft:glowing 60").await?;
+    for (slot, item, full, empty) in [
+        (1, "minecraft:honey_bottle", "minecraft:honey_bottle", "minecraft:glass_bottle"),
+        (2, "minecraft:potion[minecraft:potion_contents=\"minecraft:swiftness\"]", "minecraft:potion", "minecraft:glass_bottle"),
+        (3, "minecraft:rabbit_stew", "minecraft:rabbit_stew", "minecraft:bowl"),
+        (4, "minecraft:milk_bucket", "minecraft:milk_bucket", "minecraft:bucket"),
+    ] {
+        live.give(&steve, slot, item).await?;
+        steve.until("they have it", |state| state.has(own(slot)) == (full, 1)).await?;
+        if slot == 4 {
+            live.has_data("entity Steve active_effects[{id:\"minecraft:speed\"}]").await?;
+        }
+        steve.hold(slot).await?;
+        steve.use_item().await?;
+        live.has(&steve, slot, &format!("id:\"{empty}\",count:1")).await?;
+        steve
+            .until(&format!("they have {empty} instead of {full}"), |state| {
+                state.has(own(slot)) == (empty, 1) && !is_eating(state)
+            })
+            .await?;
+    }
+    live.has_no_data("entity Steve active_effects[0]").await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// The own inventory has a small grid.
+pub async fn craft_without_a_table(live: &Live) -> Result<()> {
+    const X: i32 = 6700;
+    let grid = |slot: u8| (Type::CraftingInput, 28 + slot);
+    let steve = live.join_at("Steve", X, 0).await?;
+    live.give(&steve, 0, "minecraft:oak_log 9").await?;
+    let recipe = |item: &str| {
+        let state = steve.state();
+        let makes = |output| state.item_name(output) == item;
+        let found = state.recipes.iter().find(|it| it.tag == "crafting_table" && it.outputs.first().is_some_and(makes));
+        found.map(|it| it.net_id).with_context(|| format!("no recipe for {item}"))
+    };
+    let craft = |recipe_network_id, number_of_requested_crafts| ItemStackRequestAction::CraftRecipe {
+        recipe_network_id,
+        number_of_requested_crafts,
+    };
+    let planks = recipe("minecraft:oak_planks")?;
+    let table = recipe("minecraft:crafting_table")?;
+
+    steve.open_inventory().await?;
+    steve.move_some(1, own(0), grid(3)).await?;
+    steve
+        .order(|it| {
+            it.craft(craft(planks, 1), result("minecraft:oak_planks", 4), 1, &[(grid(3), 1)]);
+            it.move_items(4, RESULT, CURSOR);
+        })
+        .await?;
+    // One in each slot
+    steve.order(|it| (0..4).for_each(|slot| it.move_items(1, CURSOR, grid(slot)))).await?;
+    steve
+        .order(|it| {
+            let used: Vec<_> = (0..4).map(|slot| (grid(slot), 1)).collect();
+            it.craft(craft(table, 1), result("minecraft:crafting_table", 1), 1, &used);
+            it.move_items(1, RESULT, own(5));
+        })
+        .await?;
+    live.has(&steve, 5, "id:\"minecraft:crafting_table\",count:1").await?;
+
+    // The whole stack with a shift click
+    steve.move_stack(own(0), grid(0)).await?;
+    steve
+        .order(|it| {
+            it.craft(craft(planks, 8), result("minecraft:oak_planks", 4), 8, &[(grid(0), 8)]);
+            it.move_items(32, RESULT, own(35));
+        })
+        .await?;
+    live.has(&steve, 35, "id:\"minecraft:oak_planks\",count:32").await?;
+    live.has_nothing(&steve, 0).await?;
+    // Four stacks make eight tables
+    for slot in 0..4 {
+        steve.move_some(8, own(35), grid(slot)).await?;
+    }
+    steve
+        .order(|it| {
+            let used: Vec<_> = (0..4).map(|slot| (grid(slot), 6)).collect();
+            it.craft(craft(table, 6), result("minecraft:crafting_table", 1), 6, &used);
+            it.move_items(6, RESULT, own(5));
+        })
+        .await?;
+    live.has(&steve, 5, "id:\"minecraft:crafting_table\",count:7").await?;
+    // What is left in the grid comes back
+    steve.close_container().await?;
+    live.server_says("clear Steve minecraft:oak_planks 0", "Found 8 matching").await?;
+    steve
+        .until("they have the rest of the planks", |state| {
+            let all = (0..36).map(|slot| state.has(own(slot))).filter(|(name, _)| *name == "minecraft:oak_planks");
+            all.map(|(_, count)| count).sum::<u16>() == 8
+        })
+        .await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// The client opens a written book on its own. The server also tells it to, which must not open it
+/// once more.
+pub async fn read_a_book(live: &Live) -> Result<()> {
+    const X: i32 = 6800;
+    let steve = live.join_at("Steve", X, 0).await?;
+    let content = "{title:\"Diary\",author:\"Alex\",generation:1,pages:[\"Hello\",\"World\"]}";
+    live.give(&steve, 0, &format!("minecraft:written_book[minecraft:written_book_content={content}]")).await?;
+    steve.hold(0).await?;
+    let since = steve.now();
+    for _ in 0..5 {
+        steve.use_item().await?;
+        sleep(Duration::from_millis(400)).await;
+    }
+    let opened = steve.packets::<ContainerOpenPacket>(since);
+    ensure!(opened.is_empty(), "the book is open twice: {opened:?}");
     steve.leave().await;
     Ok(())
 }

@@ -71,6 +71,21 @@ impl Client {
         self.send(&click).await
     }
 
+    /// Lets go of what they eat, draw or charge.
+    pub async fn release_item(&self) -> Result<()> {
+        let release = {
+            let state = self.state();
+            InventoryTransactionPacket {
+                action_type: 0,
+                hotbar_slot: state.hotbar_slot.into(),
+                item_in_hand: state.item(INVENTORY, state.hotbar_slot.into()).cloned().unwrap_or_default(),
+                head_position: state.position,
+                ..InventoryTransactionPacket::new(InventoryTransactionType::ItemRelease)
+            }
+        };
+        self.send(&release).await
+    }
+
     /// Clicks on an entity with what is in the hand.
     pub async fn click_entity(&self, runtime_id: u64, action: EntityClick) -> Result<()> {
         let click = {

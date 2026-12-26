@@ -203,7 +203,9 @@ impl ClientState {
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        if said != (Some(at.x), Some(at.y), Some(at.z)) {
+                        // Nobody says it for a crafter, neither Mojang's server nor Geyser
+                        let is_crafter = nbt.get("disabled_slots").is_some();
+                        if said != (Some(at.x), Some(at.y), Some(at.z)) && !is_crafter {
                             self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
@@ -261,6 +263,11 @@ impl ClientState {
             ContainerOpenPacket => |p| {
                 self.window_data.clear();
                 self.open_container = Some(p.clone());
+            };
+            UpdateEquipPacket => |p| {
+                self.window_data.clear();
+                self.open_container =
+                    Some(ContainerOpenPacket { id: p.window_id as i8, container_type: ContainerType::Horse, ..Default::default() });
             };
             ContainerSetDataPacket => |p| { self.window_data.insert(p.property, p.value); };
             UpdateTradePacket => |p| {
