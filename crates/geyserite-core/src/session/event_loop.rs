@@ -136,13 +136,13 @@ impl Work {
 static PLACE_OF_ALL: Semaphore = Semaphore::const_new(1);
 
 /// Counts as waiting until it is dropped, which also happens if the task fails or never runs
-struct WaitingBytes {
+pub(crate) struct WaitingBytes {
     share: Arc<Share>,
     size: usize,
 }
 
 impl WaitingBytes {
-    fn new(event_loop: &EventLoop, size: usize) -> Self {
+    pub(crate) fn new(event_loop: &EventLoop, size: usize) -> Self {
         let share = event_loop.share().clone();
         share.add(Waits::Reading, size);
         Self { share, size }

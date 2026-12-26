@@ -27,7 +27,7 @@ use super::protocol::DEFAULT_BEDROCK_PROTOCOL;
 use crate::geyser::Geyser;
 use crate::privacy::PrivacyPolicy;
 use crate::session::cache::WaypointCache;
-use crate::session::event_loop::panic_message;
+use crate::session::event_loop::{panic_message, WaitingBytes};
 use crate::session::GeyserSession;
 use crate::text::GeyserLocale;
 
@@ -127,10 +127,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 receiving.set(connection.recv_batch());
                 if session.is_closed() {
                     // The client has to leave, but may still send something until it does
-                    let mut leaving = pin!(connection.discard());
-                    while tokio::time::timeout(CLOSED_CHECK_INTERVAL, leaving.as_mut()).await.is_err() {
-                        session.count_what_waits();
-                    }
+                    while_counting(session, connection.discard()).await;
                     break;
                 }
                 received.map(Received::Batch)
@@ -142,9 +139,15 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
             () = closed(session, &connection) => break,
         };
+        // Until its packets are handled, which need at least as much
+        let _counted = match &received {
+            Ok(Received::Batch(batch)) => Some(WaitingBytes::new(session.event_loop(), batch.len())),
+            _ => None,
+        };
         let place = match &received {
             Ok(Received::Batch(batch)) if batch.len() > LARGE_BATCH => {
-                timeout(LONGEST_WAIT, LARGE_IN_WORK.acquire()).await.ok().and_then(Result::ok)
+                let place = while_counting(session, timeout(LONGEST_WAIT, LARGE_IN_WORK.acquire())).await;
+                place.ok().and_then(Result::ok)
             }
             _ => None,
         };
@@ -161,7 +164,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
             Ok::<_, ConnectionError>(())
         });
-        match handled.await {
+        match while_counting(session, handled).await {
             Ok(()) => {}
             Err(_) if connection.is_closed_async().await => break,
             // One report per connection is enough
@@ -179,10 +182,19 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 async fn closed(session: &GeyserSession, connection: &Connection) {
     while !connection.is_closed_async().await {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
-        if session.is_closed() {
-            // It doesn't tick anymore, but what the client still gets needs less and less
-            session.count_what_waits();
+        // It doesn't tick before the login and after its end, but what waits changes
+        session.count_what_waits();
+    }
+}
+
+/// Does something that can take longer. Without the ticks nobody else would tell the budget what waits meanwhile.
+async fn while_counting<T>(session: &GeyserSession, future: impl Future<Output = T>) -> T {
+    let mut future = pin!(future);
+    loop {
+        if let Ok(done) = timeout(CLOSED_CHECK_INTERVAL, future.as_mut()).await {
+            return done;
         }
+        session.count_what_waits();
     }
 }
 
@@ -298,6 +310,37 @@ mod tests {
         let connection = session.upstream().read().connection();
         let _ = tokio::time::timeout(CLOSED_CHECK_INTERVAL * 3 / 2, closed(&session, &connection)).await;
         assert_eq!(share.bytes(Place::ToServer), 0);
+    }
+
+    #[tokio::test]
+    async fn what_waits_counts_before_the_login() {
+        const BATCH: usize = 50_000;
+        let mut listener = crate::session::listener_for_test().await;
+        let client = rak_rs::Client::default();
+        let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
+        let client = client.unwrap();
+        let session = Arc::new(GeyserSession::on_connection_for_test(connection.unwrap()));
+        session.set_self_ref(&session);
+        let share = session.event_loop().share().clone();
+        // The first one waits for a place, and nobody reads the second one meanwhile
+        let places = LARGE_IN_WORK.acquire_many(PLACES as u32).await.unwrap();
+        let handling = tokio::spawn({
+            let session = session.clone();
+            async move { handle_client(&session, &Arc::new(PrivacyPolicy::new(false))).await }
+        });
+        for _ in 0..2 {
+            client.send([vec![0xfe], vec![7; BATCH]].concat().into(), rak_rs::Reliability::ReliableOrdered).unwrap();
+        }
+        let start = std::time::Instant::now();
+        while share.bytes(Place::Reading) < BATCH || share.bytes(Place::ToServer) < BATCH {
+            assert!(start.elapsed() < LONGEST_WAIT - Duration::from_secs(1), "it does not count");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        drop(places);
+        client.close().await;
+        handling.await.unwrap();
+        assert!(session.is_closed());
+        assert_eq!(share.bytes(Place::Reading), 0);
     }
 
     /// The handler of a client that logged in
