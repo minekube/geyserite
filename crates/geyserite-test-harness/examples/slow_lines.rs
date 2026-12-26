@@ -20,8 +20,8 @@ use tokio::time::{sleep, Instant};
 const FAST: usize = 10_000_000;
 const ROUNDS: usize = 3;
 const ROUND: Duration = Duration::from_secs(75);
-/// (2 * 10 + 1)², the least a player sees with a view distance of 10
-const ALL_CHUNKS: usize = 400;
+/// Paper sends 329 chunks with a view distance of 10
+const ALL_CHUNKS: usize = 320;
 
 /// Datagrams that got through all lines, and that did not
 static LINES: [AtomicUsize; 2] = [AtomicUsize::new(0), AtomicUsize::new(0)];
