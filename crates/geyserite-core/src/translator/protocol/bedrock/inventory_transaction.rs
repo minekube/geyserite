@@ -630,6 +630,11 @@ fn is_within_interaction_range(
     let max_y = block_position.1 as f32 + 1.0;
     let max_z = block_position.2 as f32 + 1.0;
 
+    // Nothing is in reach of NaN. `Math.max` keeps it in Java, `f32::max` would take the other number.
+    if player_position.x.is_nan() || player_position.y.is_nan() || player_position.z.is_nan() {
+        return false;
+    }
+
     // AABB#distanceToSqr
     let diff_x = (min_x - player_position.x).max(player_position.x - max_x).max(0.0);
     let diff_y = (min_y - player_position.y).max(player_position.y - max_y).max(0.0);
@@ -726,6 +731,14 @@ mod tests {
         // Vanilla default block interaction range is 4.5.
         let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
         assert!(is_within_interaction_range(player, (1, 0, 0), 4.5));
+    }
+
+    #[test]
+    fn nothing_is_in_reach_of_nan() {
+        for (x, y, z) in [(f32::NAN, 1.62, 0.0), (0.0, f32::NAN, 0.0), (0.0, 1.62, f32::NAN)] {
+            let player = crate::entity::Vec3f::new(x, y, z);
+            assert!(!is_within_interaction_range(player, (0, 0, 0), 4.5), "{player:?}");
+        }
     }
 
     #[test]

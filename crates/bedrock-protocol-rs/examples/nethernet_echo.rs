@@ -17,7 +17,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address = std::env::args().nth(1).unwrap_or("0.0.0.0:19140".to_owned()).parse()?;
     let mut listener = NetherNetListener::bind(NetherNetConfig {
         signaling_address: address,
-        webrtc_port: address.port(),
+        webrtc_address: address,
         advertised_addresses: std::env::args().skip(2).collect(),
         stun_servers: StunServers::default(),
         https: None,
@@ -26,6 +26,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         log_addresses: Box::new(|| true),
         identity: OperatorIdentity::generate("Geyser-Echo"),
         trust: Arc::new(AnyToken),

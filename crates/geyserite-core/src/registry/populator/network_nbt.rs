@@ -14,14 +14,20 @@ use super::read_resource;
 
 /// Reads a compressed file, given by its path in the repository
 pub fn read_gzip_nbt(path: &str) -> Result<Compound, String> {
+    let bytes = unzip(path)?;
+    valence_nbt::from_binary::<String>(&mut bytes.as_slice())
+        .map(|(compound, _name)| compound)
+        .map_err(|error| format!("Bad NBT in {path}: {error}"))
+}
+
+/// What is in a compressed file
+pub fn unzip(path: &str) -> Result<Vec<u8>, String> {
     let compressed = read_resource(path)?;
     let mut bytes = Vec::new();
     GzDecoder::new(compressed.as_slice())
         .read_to_end(&mut bytes)
         .map_err(|error| format!("Bad compression of {path}: {error}"))?;
-    valence_nbt::from_binary::<String>(&mut bytes.as_slice())
-        .map(|(compound, _name)| compound)
-        .map_err(|error| format!("Bad NBT in {path}: {error}"))
+    Ok(bytes)
 }
 
 pub fn to_network_nbt(compound: &Compound) -> Vec<u8> {

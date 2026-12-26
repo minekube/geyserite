@@ -263,7 +263,8 @@ pub fn custom_skull(components: &DataComponents) -> Option<Arc<CustomSkull>> {
 ///
 /// Ported from: `LodestoneCache.cacheInventoryItem`
 pub fn track_lodestone(session: &GeyserSession, item: &GeyserItemStack) {
-    let tracker = item.component_patch().and_then(lodestone_tracker);
+    let patch = item.component_patch();
+    let tracker = patch.as_ref().and_then(lodestone_tracker);
     if let Some(GlobalPos { dimension, x, y, z }) = tracker.and_then(|it| it.target.as_ref()) {
         session.cache_lodestone_inventory_item(item.net_id(), *x, *y, *z, dimension);
     }
@@ -289,7 +290,8 @@ fn stack(template: &ItemStackTemplate) -> GeyserItemStack {
 /// Ported from: `BedrockItemBuilder.createItemNbt(ItemData)`
 pub(crate) fn translated_item_nbt(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
     let item = ItemTranslator::translate_to_bedrock(session, item);
-    let mut nbt = item_nbt(&item.identifier, i32::from(item.count), item.damage);
+    let identifier = if item.identifier.is_empty() { "minecraft:air" } else { item.identifier.as_str() };
+    let mut nbt = item_nbt(identifier, i32::from(item.count), item.damage);
     if let Some(Ok(user_data)) = item.nbt.map(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice())) {
         nbt.insert("tag".into(), user_data);
     }

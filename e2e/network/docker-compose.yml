@@ -1,0 +1,116 @@
+# A network of servers for the scenarios in crates/geyserite-test-harness/tests/network: Velocity and
+# Gate in front of the same two Paper servers. The runner there starts and removes all of it, and
+# makes the Floodgate key new every time.
+name: geyserite-proxy
+
+x-paper: &paper
+  image: itzg/minecraft-server:java25
+  # The players come through the network only, so nobody else may ask about them
+  extra_hosts: &nobody_outside
+    - "api.geysermc.org:127.0.0.1"
+    - "sessionserver.mojang.com:127.0.0.1"
+  mem_limit: 1700m
+  cpus: "${GEYSERITE_NETWORK_PAPER_CPUS:-3}"
+
+x-environment: &environment
+  EULA: "TRUE"
+  TYPE: PAPER
+  # Follows geyserite_protocol_java::MINECRAFT_VERSION
+  VERSION: "26.4.1"
+  PAPER_BUILD: "90"
+  MEMORY: 1000M
+  ONLINE_MODE: "FALSE"
+  ENFORCE_SECURE_PROFILE: "FALSE"
+  ENABLE_RCON: "TRUE"
+  RCON_PASSWORD: geyserite-e2e
+  BROADCAST_RCON_TO_OPS: "FALSE"
+  LEVEL_TYPE: minecraft:flat
+  SEED: "1"
+  DIFFICULTY: easy
+  MAX_PLAYERS: 100
+  SPAWN_PROTECTION: 0
+  GENERATE_STRUCTURES: "FALSE"
+  ALLOW_FLIGHT: "TRUE"
+  COPY_CONFIG_DEST: /data
+
+services:
+  one:
+    <<: *paper
+    container_name: geyserite-proxy-one
+    environment:
+      <<: *environment
+      MODE: survival
+      VIEW_DISTANCE: 4
+      SIMULATION_DISTANCE: 4
+      RESOURCE_PACK: http://127.0.0.1:9/one.zip
+      RESOURCE_PACK_SHA1: "1111111111111111111111111111111111111111"
+    ports:
+      - "127.0.0.1:${GEYSERITE_NETWORK_RCON_ONE:-25651}:25575"
+    volumes:
+      - one-data:/data
+      - ./paper:/config:ro
+    tmpfs:
+      - /data/world:uid=1000,gid=1000
+
+  # Everything that can be different is different here
+  two:
+    <<: *paper
+    container_name: geyserite-proxy-two
+    environment:
+      <<: *environment
+      MODE: creative
+      VIEW_DISTANCE: 8
+      SIMULATION_DISTANCE: 5
+      GENERATOR_SETTINGS: >-
+        {"layers":[{"block":"minecraft:bedrock","height":1},{"block":"minecraft:red_sandstone","height":3}],"biome":"geyserite:orange"}
+      DATAPACKS: /datapacks/network
+      RESOURCE_PACK: http://127.0.0.1:9/two.zip
+      RESOURCE_PACK_SHA1: "2222222222222222222222222222222222222222"
+      RESOURCE_PACK_ENFORCE: "TRUE"
+    ports:
+      - "127.0.0.1:${GEYSERITE_NETWORK_RCON_TWO:-25652}:25575"
+    volumes:
+      - two-data:/data
+      - ./paper:/config:ro
+      - ./two/datapacks:/datapacks:ro
+    tmpfs:
+      - /data/world:uid=1000,gid=1000
+
+  velocity:
+    image: itzg/mc-proxy:java25
+    container_name: geyserite-proxy-velocity
+    extra_hosts: *nobody_outside
+    environment:
+      TYPE: VELOCITY
+      VELOCITY_VERSION: "4.4.1"
+      VELOCITY_BUILD_ID: "1"
+      MEMORY: 256M
+      ENABLE_RCON: "FALSE"
+      PLUGINS: https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/velocity
+    ports:
+      - "127.0.0.1:${GEYSERITE_NETWORK_VELOCITY:-25653}:25565"
+    volumes:
+      - ./velocity:/config:ro
+      - ${GEYSERITE_NETWORK_KEY:-/dev/null}:/server/plugins/floodgate/key.pem
+    mem_limit: 700m
+    cpus: 2
+
+  gate:
+    image: ${GEYSERITE_NETWORK_GATE_IMAGE:-ghcr.io/minekube/gate:v0.84.17}
+    container_name: geyserite-proxy-gate
+    extra_hosts: *nobody_outside
+    command: ["--config", "/gate.yml"]
+    ports:
+      # For Java players
+      - "127.0.0.1:${GEYSERITE_NETWORK_GATE:-25654}:25565"
+      # For Geyserite with Floodgate
+      - "127.0.0.1:${GEYSERITE_NETWORK_GATE_BEDROCK:-25655}:25567"
+    volumes:
+      - ./gate.yml:/gate.yml:ro
+      - ${GEYSERITE_NETWORK_KEY:-/dev/null}:/key.pem:ro
+    mem_limit: 300m
+    cpus: 2
+
+volumes:
+  one-data:
+  two-data:

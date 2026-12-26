@@ -27,6 +27,7 @@ use serde_json::json;
 
 use super::*;
 use crate::entity::class::{Cx, PlayerClass};
+use crate::inventory::GeyserItemStack;
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -424,6 +425,26 @@ async fn an_egg_breaks_into_pieces_of_an_egg() {
     assert_eq!(pieces, [egg << 16; 6]);
 }
 
+/// Everything that needs the height of a zoglin asks the class, like Java's `getBoundingBoxHeight`
+#[tokio::test]
+async fn a_baby_zoglin_is_as_high_as_it_looks() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const VILLAGER_SWEAT: i8 = 42;
+    const IS_BABY: u8 = 16;
+    let session = session().await;
+    let zoglin = spawn(&session, 5, EntityType::Zoglin as i32);
+    let splash = || {
+        session.take_sent::<LevelEventPacket>();
+        JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: VILLAGER_SWEAT });
+        session.take_sent::<LevelEventPacket>()[0].position.y
+    };
+    let height = zoglin.definition().height;
+    assert_eq!(splash(), 64.0 + height);
+    set_data(&session, 5, IS_BABY, EntityMetadataValue::Boolean(true));
+    assert_eq!(splash(), 64.0 + height * 0.55);
+}
+
 /// A hook that let go doesn't pull again after the client used the rod.
 #[tokio::test]
 async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
@@ -522,6 +543,46 @@ async fn text_comes_and_goes_with_its_entity() {
 
     session.remove_entity(&text);
     assert_eq!(shown(), [false]);
+}
+
+/// Only the items in an inventory have one, the client refers to them with it
+#[tokio::test]
+async fn what_a_mob_holds_has_no_net_id() {
+    let session = session().await;
+    spawn(&session, 5, EntityType::Zombie as i32);
+    let sword = item(&session, "minecraft:iron_sword");
+    let stack = GeyserItemStack::from(&sword);
+    wear(&session, 5, EquipmentSlotJava::MainHand, sword);
+    let held = session.take_sent::<MobEquipmentPacket>().pop().unwrap().item;
+    assert!(!held.is_air());
+    assert_eq!((held.using_net_id, held.net_id), (false, 0));
+    let in_inventory = session.item_data(&stack);
+    assert_eq!((in_inventory.using_net_id, in_inventory.net_id), (true, stack.net_id()));
+}
+
+#[tokio::test]
+async fn an_entity_without_a_name_has_no_name_data() {
+    let session = session().await;
+    let pig = spawn(&session, 5, EntityType::Pig as i32);
+    let name = || pig.base().build_entity_data().entries.get(&entity_data_id::NAME).cloned();
+    assert_eq!(name(), None);
+    // As for players, whose name is known without it
+    pig.base().set_nametag("Pig".to_string());
+    assert_eq!(name(), None);
+    pig.set_custom_name(Some("Porky".to_string()), &OwnedNametagContext::for_session(&session).as_context(&session.scoreboard()));
+    assert_eq!(name(), Some(EntityDataValue::String("Porky".to_string())));
+}
+
+#[tokio::test]
+async fn the_heart_of_a_warden_gets_faster_with_its_anger() {
+    const ANGER: u8 = 16;
+    let session = session().await;
+    let warden = spawn(&session, 5, EntityType::Warden as i32);
+    let interval =
+        || warden.base().build_entity_data().entries.get(&entity_data_id::HEARTBEAT_INTERVAL_TICKS).cloned();
+    assert_eq!(interval(), Some(EntityDataValue::Int(0)));
+    set_data(&session, 5, ANGER, EntityMetadataValue::Int(80));
+    assert_eq!(interval(), Some(EntityDataValue::Int(10)));
 }
 
 fn shown_text(session: &GeyserSession) -> usize {
@@ -725,7 +786,10 @@ async fn the_inventory_of_a_mount_has_room_for_its_chest() {
         let tag = compound(nbtx::from_net_bytes(&mut sent.tag.as_slice()).unwrap());
         let Value::List(slots) = &tag["slots"] else { panic!("{tag:?}") };
         let slots: Vec<_> = slots.iter().map(|slot| compound(slot.clone())["slotNumber"].clone()).collect();
-        (sent.size, slots)
+        // Java never tells the client how many slots there are
+        assert_eq!(sent.size, 0);
+        let size = session.open_inventory().unwrap().inventory().size() as i32;
+        (size, slots)
     };
     let (saddle, armor) = (Value::Int(0), Value::Int(1));
     assert_eq!(open(5, EntityType::Horse), (2, vec![saddle.clone(), armor]));
@@ -866,6 +930,26 @@ async fn an_enderman_holds_its_block() {
         let packets = session.take_sent::<MobEquipmentPacket>();
         assert_eq!(packets.len(), 1);
         assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
+        assert!(!packets[0].item.using_net_id, "only items in an inventory have one");
+    }
+}
+
+#[tokio::test]
+async fn piglins_and_pillagers_aim_with_every_crossbow() {
+    let session = session().await;
+    for (id, kind) in [(5, EntityType::Piglin), (6, EntityType::Pillager)] {
+        let mob = spawn(&session, id, kind as i32);
+        for (weapon, is_loaded) in [("crossbow", true), ("golden_sword", false)] {
+            wear(&session, id, EquipmentSlotJava::MainHand, item(&session, &format!("minecraft:{weapon}")));
+            if kind == EntityType::Pillager && !is_loaded {
+                // Java only looks at crossbows, so it stays as it was
+                continue;
+            }
+            let flags = [EntityFlag::Charged, EntityFlag::UsingItem].map(|flag| mob.base().get_flag(flag));
+            assert_eq!(flags, [is_loaded; 2], "{kind:?} with {weapon}");
+            let amount = mob.base().get_entity_data(entity_data_id::CHARGE_AMOUNT);
+            assert_eq!(amount, Some(EntityDataValue::Byte(if is_loaded { i8::MAX } else { 0 })));
+        }
     }
 }
 

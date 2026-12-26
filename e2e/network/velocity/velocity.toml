@@ -1,0 +1,24 @@
+config-version = "2.9"
+bind = "0.0.0.0:25565"
+online-mode = false
+force-key-authentication = false
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+kick-existing-players = false
+
+[servers]
+one = "one:25565"
+two = "two:25565"
+# Nobody is there
+nowhere = "one:1"
+try = ["one", "two"]
+
+[forced-hosts]
+
+[advanced]
+# Every connection has to start with the address of the player
+haproxy-protocol = true
+login-ratelimit = 0
+command-rate-limit = 0
+accepts-transfers = true
+failover-on-unexpected-server-disconnect = true

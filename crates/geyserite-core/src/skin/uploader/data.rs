@@ -27,7 +27,7 @@ impl SkinUploadData {
             None if login.chain.is_empty() => return None,
             None => Identity::Chain(login.chain),
         };
-        Some(Self { identity, client_data: login.client_data_jwt })
+        Some(Self { identity, client_data: session.client_data_jwt()? })
     }
 
     /// The request for the skin conversion api, which only knows tokens.

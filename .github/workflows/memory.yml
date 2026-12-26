@@ -37,15 +37,12 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      # The test comes with agent/memory-process. Until that is merged there is nothing to run
       - name: Look whether there is something to do
         id: look
         env:
           NIGHTLY: ${{ github.event_name == 'schedule' }}
         run: |
-          if [[ ! -d crates/geyserite-test-harness/tests/memory ]]; then
-            echo "::notice::Skipped, the memory test is not merged yet"
-          elif [[ "$NIGHTLY" == true && -z "$(git log -1 --since='25 hours ago' --format=%h)" ]]; then
+          if [[ "$NIGHTLY" == true && -z "$(git log -1 --since='25 hours ago' --format=%h)" ]]; then
             echo "::notice::Skipped, nothing has changed since yesterday"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"

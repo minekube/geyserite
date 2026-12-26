@@ -81,6 +81,8 @@ pub(super) mod part {
         pub const GROUP_ICONS: usize = 15;
         /// The blocks of the icons, like [`CREATIVE_BLOCKS`]
         pub const GROUP_BLOCKS: usize = 16;
+        /// The NBT of the icons, like [`CREATIVE_NBT`]. A rocket doesn't have the lore here that it has there.
+        pub const GROUP_NBT: usize = 17;
     }
 }
 
@@ -372,9 +374,11 @@ impl ItemMappings {
     pub fn creative_item_groups(&self) -> impl Iterator<Item = CreativeItemGroup> + '_ {
         let icons = self.version.column::<2>(part::version::GROUP_ICONS);
         let blocks = self.version.column::<2>(part::version::GROUP_BLOCKS);
+        let nbt = self.version.column::<1>(part::version::GROUP_NBT);
         let groups = self.vanilla_groups().enumerate().map(move |(group, (category, name))| {
             let icon = icons.at(group).checked_sub(1).map_or_else(ItemData::air, |index| ItemData {
                 block_runtime_id: self.block(blocks.at(group)).unwrap_or(0),
+                nbt_data: TABLE.parts(part::CREATIVE_NBT).at(nbt.at(group)).to_vec(),
                 ..self.vanilla_creative_item(index).item
             });
             CreativeItemGroup::new(category, name, icon)

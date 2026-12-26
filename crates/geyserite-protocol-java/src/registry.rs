@@ -26,17 +26,6 @@ pub trait MinecraftPacket: Send + Sync + Any + 'static {
     fn deserialize(buf: &mut Bytes) -> Result<Self>
     where
         Self: Sized;
-
-    /// Whether this packet should run on the game thread (for async handling)
-    ///
-    /// Matches Java: `Packet.shouldRunOnGameThread()` in MCProtocolLib defaults to `false`
-    /// (see `network/packet/Packet.java`). Geyserite is a protocol translator, not a full
-    /// Minecraft server - it has no "game thread" vs "Netty thread" split, and no packet
-    /// implementation overrides this method, so the value is currently inert. Kept matching
-    /// Java's default for correctness if a caller is added later.
-    fn should_run_on_game_thread(&self) -> bool {
-        false
-    }
 }
 
 /// Type-erased packet for storage in registry

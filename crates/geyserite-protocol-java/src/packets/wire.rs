@@ -47,6 +47,11 @@ macro_rules! wire {
     )*};
 }
 
+/// The byte of an angle in degrees. An angle over half a turn is negative, like after `(byte)` in Java.
+pub(crate) fn angle_to_byte(degrees: f32) -> i8 {
+    (degrees * 256.0 / 360.0) as i32 as i8
+}
+
 wire! {
     VarInt: i32, read_varint, |buf, value: &i32| write_varint(buf, *value);
     Int: i32, |buf: &mut Bytes| Ok(buf.try_get_i32()?), |buf: &mut BytesMut, value: &i32| buf.put_i32(*value);
@@ -54,7 +59,7 @@ wire! {
     Float: f32, |buf: &mut Bytes| Ok(buf.try_get_f32()?), |buf: &mut BytesMut, value: &f32| buf.put_f32(*value);
     Double: f64, |buf: &mut Bytes| Ok(buf.try_get_f64()?), |buf: &mut BytesMut, value: &f64| buf.put_f64(*value);
     /// Degrees, a full turn is 256
-    Angle: f32, |buf: &mut Bytes| Ok(f32::from(buf.try_get_i8()?) * 360.0 / 256.0), |buf: &mut BytesMut, value: &f32| buf.put_i8((value * 256.0 / 360.0) as i8);
+    Angle: f32, |buf: &mut Bytes| Ok(f32::from(buf.try_get_i8()?) * 360.0 / 256.0), |buf: &mut BytesMut, value: &f32| buf.put_i8(angle_to_byte(*value));
     LpVec3: (f64, f64, f64), read_lp_vec3, |buf, value: &(f64, f64, f64)| write_lp_vec3(buf, value.0, value.1, value.2);
     Bool: bool, read_bool, |buf, value: &bool| write_bool(buf, *value);
     Id: uuid::Uuid, read_uuid, |buf, value: &uuid::Uuid| write_uuid(buf, *value);
@@ -237,3 +242,14 @@ macro_rules! ordinal {
 }
 
 pub(crate) use {fields, ordinal, packet};
+
+#[cfg(test)]
+mod tests {
+    use super::angle_to_byte;
+
+    #[test]
+    fn angles_over_half_a_turn_are_negative_bytes() {
+        let bytes = [0.0, 90.0, 180.0, 200.0, 359.9, 360.0, -90.0, -200.0].map(angle_to_byte);
+        assert_eq!(bytes, [0, 64, -128, -114, -1, 0, -64, 114]);
+    }
+}

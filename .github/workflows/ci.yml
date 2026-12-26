@@ -137,6 +137,11 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
 
+      # They have `test = false`, so `--all-targets` leaves them out
+      - name: Run clippy for the tests with servers
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --test network --locked --keep-going -- -D warnings
+
   e2e:
     name: End to end
     needs: changes

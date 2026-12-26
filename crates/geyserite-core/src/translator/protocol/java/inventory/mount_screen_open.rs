@@ -54,7 +54,8 @@ impl PacketTranslator<ClientboundMountScreenOpenPacket> for JavaMountScreenOpenT
         session.send_packet(&UpdateEquipPacket {
             window_id: packet.container_id as u8,
             window_type: ContainerType::Horse.id() as u8,
-            size,
+            // Not needed, and not sent by Java either
+            size: 0,
             unique_entity_id: entity.geyser_id() as i64,
             tag,
         });

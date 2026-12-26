@@ -44,7 +44,9 @@ impl EntityClass for DefaultBlockMinecartEntity {
 
     fn set_custom_block_offset(&self, cx: Cx, offset: i32) {
         self.custom_block_offset.set(offset);
-        self.show_block(cx);
+        if self.custom_block.get() != 0 {
+            cx.put_int(entity_data_id::DISPLAY_OFFSET, offset);
+        }
     }
 }
 

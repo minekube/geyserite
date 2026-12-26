@@ -13,10 +13,11 @@
 //! `GEYSER_STUN_SERVERS` for `geyserStunServers`.
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context};
 use bedrock_protocol_rs::network::nethernet::{
@@ -28,7 +29,7 @@ use tracing::{debug, error, info, warn};
 
 use super::external_signaling::ExternalSignaling;
 use super::server::own_port;
-use super::{bedrock_ping_handler, secret_value, trusted_proxies};
+use super::{bedrock_ping_handler, raknet_server, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
@@ -38,7 +39,9 @@ use crate::privacy::PrivacyPolicy;
 /// Two operators, as either may be blocked where a server runs.
 const DEFAULT_STUN_SERVERS: [&str; 2] = ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"];
 /// The TCP port of signaling, for hosts that route it on its own instead of on the Bedrock port.
-pub(super) const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
+const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
+/// The IP address signaling listens on, for hosts where TCP does not arrive at the address UDP has to use.
+const SIGNALING_ADDRESS: &str = "GEYSER_SIGNALING_ADDRESS";
 /// Comma separated addresses to use instead of "advertise-addresses".
 const ADVERTISE_ADDRESSES: &str = "GEYSER_ADVERTISE_ADDRESSES";
 /// Comma separated STUN servers to use instead of the default ones. Empty asks none.
@@ -48,6 +51,9 @@ const ADDITIONAL_HEADERS: &str = "GEYSER_ADDITIONAL_HEADERS";
 
 /// How much of a name an unverified client claims ends up in the log.
 const MAX_LOGGED_NAME: usize = 32;
+
+/// How often at most to warn that addresses reached their limit, as an attacker can reach it all the time.
+const THROTTLED_WARNING_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 /// How NetherNet runs.
 #[derive(Clone)]
@@ -153,6 +159,18 @@ fn plan_with(
     Ok(Plan { webrtc: SocketAddr::new(address.ip(), webrtc_port), advertised_addresses, builtin, external })
 }
 
+/// Where built-in signaling listens: at the Bedrock address, unless `property` has another one.
+pub(super) fn signaling_address(bedrock: SocketAddr, property: impl Fn(&str) -> Option<String>) -> SocketAddr {
+    let mut address = own_port(bedrock, SIGNALING_PORT, &property);
+    if let Some(value) = property(SIGNALING_ADDRESS).filter(|value| !value.trim().is_empty()) {
+        match value.trim().parse::<IpAddr>() {
+            Ok(ip) => address.set_ip(ip),
+            Err(_) => error!("The address for signaling is no IP address: {value}. Using the Bedrock address."),
+        }
+    }
+    address
+}
+
 /// Takes the port of NetherNet connections, for when built-in signaling has not.
 pub(super) async fn bind_webrtc(config: &GeyserConfig, plan: &Plan) -> anyhow::Result<Arc<WebRtcPort>> {
     let relays = trusted_proxies::parse(&config.advanced.bedrock.webrtc_proxy_protocol_relays).await;
@@ -209,8 +227,8 @@ async fn listen(
 
     let stun = !stun_servers.is_empty();
     let listener = NetherNetListener::bind(NetherNetConfig {
-        signaling_address: own_port(address, SIGNALING_PORT, property),
-        webrtc_port: plan.webrtc.port(),
+        signaling_address: signaling_address(address, property),
+        webrtc_address: plan.webrtc,
         advertised_addresses: plan.advertised_addresses.clone(),
         stun_servers,
         https,
@@ -220,6 +238,18 @@ async fn listen(
         proxy_protocol_proxies: trusted_proxies::parse(&advanced.haproxy_protocol_whitelisted_ips).await,
         media_relays: trusted_proxies::parse(&advanced.webrtc_proxy_protocol_relays).await,
         prefer_proxied_address: advanced.prefer_signaling_proxy_address,
+        // Java never sets it for NetherNet, so that one player can open any number of connections there. Players
+        // of the external service aren't limited, as many can have the address of one TURN server
+        throttle: raknet_server::throttle(config, property),
+        on_join_throttled: Box::new({
+            let (privacy_policy, refused) = (privacy_policy.clone(), RefusedJoins::default());
+            move |client| {
+                debug!("Refused a join from {}: throttled", privacy_policy.address(client));
+                if let Some(refused) = refused.count(Instant::now()) {
+                    warn!("{}", throttled_warning(refused, privacy_policy.address(client)));
+                }
+            }
+        }),
         identity,
         trust,
         status,
@@ -246,6 +276,35 @@ async fn listen(
     }
     let info = BuiltinInfo { advertised: listener.advertised().to_vec(), stun, discovered: listener.discovered() };
     Ok((listener, info))
+}
+
+/// Joins that an address with too many was refused.
+#[derive(Default)]
+struct RefusedJoins(Mutex<(u64, Option<Instant>)>);
+
+impl RefusedJoins {
+    /// Counts one more. Returns how many there were since the last warning if it is time for the next one.
+    fn count(&self, now: Instant) -> Option<u64> {
+        let mut counted = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (refused, warned) = &mut *counted;
+        *refused += 1;
+        if warned.is_some_and(|warned| now.saturating_duration_since(warned) < THROTTLED_WARNING_INTERVAL) {
+            return None;
+        }
+        *warned = Some(now);
+        Some(std::mem::take(refused))
+    }
+}
+
+/// Without a limit in Java, nobody expects that players behind a proxy have to share one here.
+fn throttled_warning(refused: u64, client: impl std::fmt::Display) -> String {
+    format!(
+        "Refused {refused} joins over NetherNet, the last one from {client}, as their address has too many connections \
+         or joins too often. If a proxy in front of built-in signaling makes all players share its address, list it in \
+         \"signaling-trusted-proxies\" or \"haproxy-protocol-whitelisted-ips\". If many players really share one, the \
+         environment variable GEYSER_MAX_CONNECTIONS_PER_ADDRESS raises the limit, and \
+         GEYSER_RAK_RATE_LIMITING_DISABLED=true turns it off."
+    )
 }
 
 /// Another program can have the port, like a Java server that uses the same one.
@@ -409,6 +468,9 @@ impl TokenTrust for MinecraftAuth {
 
 #[cfg(test)]
 mod tests {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+
     use super::*;
 
     fn config(yaml: &str) -> GeyserConfig {
@@ -556,6 +618,68 @@ mod tests {
         config.bedrock.signaling.builtin.https.private_key.clear();
         let refused = listen_in(folder.path(), &config).await.err().unwrap();
         assert!(format!("{refused:#}").contains("Cannot read the TLS keystore"), "{refused:#}");
+    }
+
+    #[test]
+    fn signaling_can_have_an_address_and_a_port_of_its_own() {
+        let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
+        for (address, port, expected) in [
+            (None, None, "192.0.2.1:19132"),
+            (Some(" "), Some("19140"), "192.0.2.1:19140"),
+            (Some("0.0.0.0"), None, "0.0.0.0:19132"),
+            (Some("::"), Some("19140"), "[::]:19140"),
+            (Some(""), None, "192.0.2.1:19132"),
+            (Some("udp.example"), None, "192.0.2.1:19132"),
+        ] {
+            let property = |name: &str| match name {
+                SIGNALING_ADDRESS => address.map(str::to_owned),
+                SIGNALING_PORT => port.map(str::to_owned),
+                _ => None,
+            };
+            assert_eq!(signaling_address(bedrock, property), expected.parse().unwrap(), "{address:?} {port:?}");
+        }
+    }
+
+    #[test]
+    fn warns_now_and_then_about_refused_joins() {
+        let (refused, start) = (RefusedJoins::default(), Instant::now());
+        assert_eq!(refused.count(start), Some(1));
+        for _ in 0..3 {
+            assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL / 2), None);
+        }
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), Some(4));
+        assert_eq!(refused.count(start + THROTTLED_WARNING_INTERVAL), None);
+    }
+
+    #[tokio::test]
+    async fn an_address_can_only_join_as_often_as_over_raknet() {
+        use bedrock_protocol_rs::network::Connection;
+        use p384::elliptic_curve::Generate;
+        use p384::pkcs8::EncodePublicKey;
+
+        for shared in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut config = config("bedrock: { signaling: { stun-discovery: false } }");
+            config.advanced.bedrock.validate_bedrock_login = false;
+            config.advanced.bedrock.use_waterdogpe_forwarding = shared;
+            let (listener, _) = listen_in(folder.path(), &config).await.unwrap();
+            let mut joined = Vec::new();
+            for _ in 0..4 {
+                let key = p384::ecdsa::SigningKey::generate();
+                let public_key = key.verifying_key().to_public_key_der().unwrap();
+                let claims = serde_json::json!({
+                    "xname": "Alex",
+                    "xid": "2535400000000001",
+                    "cpk": STANDARD.encode(public_key.as_bytes()),
+                    "exp": u32::MAX,
+                });
+                let claims = claims.as_object().unwrap();
+                joined.push(Connection::connect_nethernet(listener.signaling_address(), &key, claims).await);
+            }
+            let refused = joined.pop().unwrap();
+            assert!(joined.iter().all(Result::is_ok));
+            assert_eq!(refused.is_ok(), shared, "{:?}", refused.err());
+        }
     }
 
     #[test]

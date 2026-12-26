@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::session::GeyserSession;
 use crate::skin::manager::SharedSkin;
 
+/// More entries than this go into several packets
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
 
 /// Java puts [`MAX_PLAYER_LIST_PACKET_ENTRIES`] into a packet here as well, but every entry brings a
@@ -181,4 +182,93 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     }
 
     String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::{AuthChainData, AuthPayloadKind, IdentityData};
+    use crate::skin::provider::determine_fallback_skin_data;
+
+    fn skin(session: &GeyserSession) -> SharedSkin {
+        SharedSkin::new(session, determine_fallback_skin_data(Uuid::nil()))
+    }
+
+    fn entry(session: &GeyserSession, uuid: Uuid) -> SharedEntry {
+        build_entry_manually(session, uuid, "Alex", 7, skin(session))
+    }
+
+    fn sent(session: &GeyserSession) -> Vec<PlayerListAction> {
+        session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect()
+    }
+
+    #[tokio::test]
+    async fn a_long_list_goes_out_in_parts() {
+        let session = GeyserSession::for_test().await;
+        for (count, sizes) in
+            [(1, &[1][..]), (1000, &[1000]), (1001, &[1000, 1]), (2500, &[1000, 1000, 500])]
+        {
+            let uuids: Vec<_> = (0..count).map(Uuid::from_u128).collect();
+            batch_send_player_list_remove(&session, uuids.clone());
+            let parts: Vec<_> = sent(&session)
+                .into_iter()
+                .map(|action| match action {
+                    PlayerListAction::Remove(part) => part,
+                    PlayerListAction::Add(_) => panic!("nobody is added"),
+                })
+                .collect();
+            assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), sizes);
+            assert_eq!(parts.concat(), uuids);
+        }
+    }
+
+    #[tokio::test]
+    async fn bedrock_players_have_their_xuid() {
+        let session = GeyserSession::for_test().await;
+        // The UUIDs of Floodgate have the XUID in the lower half
+        let xuid = 2_535_412_345_678_901_u64;
+        let bedrock = entry(&session, Uuid::from_u128(xuid.into()));
+        assert_eq!(bedrock.xuid, xuid.to_string());
+        let java = Uuid::parse_str("853c80ef-3c37-49fd-aa49-938b674adae6").unwrap();
+        assert_eq!(entry(&session, java).xuid, "");
+        assert_eq!((entry(&session, java).uuid, entry(&session, java).entity_id), (java, 7));
+    }
+
+    /// Bedrock knows itself only by the UUID it logged in with
+    #[tokio::test]
+    async fn the_own_player_has_the_uuid_of_the_client() {
+        let session = GeyserSession::for_test().await;
+        let (java, bedrock) = (Uuid::from_u128(4 << 76 | 1), Uuid::from_u128(4 << 76 | 2));
+        session.set_auth_chain_data(AuthChainData {
+            payload_kind: AuthPayloadKind::CertificateChain,
+            identity: IdentityData {
+                xuid: "2535".to_string(),
+                uuid: bedrock,
+                ..Default::default()
+            },
+            xbox_authed: true,
+            chain: vec![],
+            token: None,
+            client_data_jwt: String::new(),
+        });
+        session.set_uuid(java);
+        let own = entry(&session, java);
+        assert_eq!((own.uuid, own.xuid.as_str()), (bedrock, "2535"));
+    }
+
+    /// Only the skin of a head or mannequin should arrive, not a player in the list
+    #[tokio::test]
+    async fn a_skin_without_a_player_leaves_the_list_again() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(5);
+        let head = for_skull_player_entity(uuid, "", 7, skin(&session));
+        for persistent in [true, false] {
+            send_skin_using_player_list(&session, head.clone(), uuid, persistent);
+            let mut sent = sent(&session).into_iter();
+            let Some(PlayerListAction::Add(added)) = sent.next() else { panic!("not added") };
+            assert_eq!(added.iter().map(|entry| entry.uuid).collect::<Vec<_>>(), [uuid]);
+            let removed = (!persistent).then(|| PlayerListAction::Remove(vec![uuid]));
+            assert_eq!(sent.collect::<Vec<_>>(), Vec::from_iter(removed));
+        }
+    }
 }

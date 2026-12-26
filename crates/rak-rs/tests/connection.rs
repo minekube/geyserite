@@ -68,7 +68,8 @@ async fn a_peer_that_sends_more_than_is_read_has_to_wait() {
     server.send(message(100_000), Reliability::ReliableOrdered).unwrap();
     assert_eq!(timeout(SOON, client.recv()).await.unwrap().unwrap(), message(100_000));
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(server.unread_bytes() < LIMIT + 1_000_000, "{}", server.unread_bytes());
+    // What waited behind a lost part comes at once, so it can be more than the limit, but not everything
+    assert!(server.unread_bytes() < LIMIT + 2_000_000, "{}", server.unread_bytes());
     // Nothing is lost once somebody reads
     for _ in 0..MESSAGES {
         assert_eq!(timeout(a_while, server.recv()).await.unwrap().unwrap(), message(100_000));

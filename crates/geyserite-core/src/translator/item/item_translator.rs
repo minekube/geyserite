@@ -54,14 +54,15 @@ impl ItemTranslator {
 
     fn translate(session: &GeyserSession, item: &GeyserItemStack) -> BedrockItemData {
         if item.is_empty() {
-            return BedrockItemData::AIR;
+            return BedrockItemData::air();
         }
 
+        let item = &*item.loaded();
         // Look up the item mapping
         let mapping = session.item_mappings().get_mapping(item.java_id());
         if mapping.is_none() {
             tracing::debug!("No item mapping for java_id={}", item.java_id());
-            return BedrockItemData::AIR;
+            return BedrockItemData::air();
         }
         let mapping = mapping.unwrap();
 
@@ -72,7 +73,6 @@ impl ItemTranslator {
             // maximum network count, even when the Java item declares a larger max stack size.
             count: item.amount().min(crate::item::BEDROCK_MAX_STACK_SIZE) as u16,
             damage: mapping.bedrock_data as i16,
-            net_id: item.net_id(),
             nbt: None,
             block_runtime_id: 0,
             can_place: Vec::new(),
@@ -108,7 +108,7 @@ impl ItemTranslator {
             &mapping,
             &gathered,
             tooltip.as_ref(),
-            item.component_patch(),
+            item.component_patch().as_ref(),
             &mut result,
         );
 
@@ -138,8 +138,9 @@ impl ItemTranslator {
     pub fn bedrock_definition(session: &GeyserSession, item: &GeyserItemStack) -> i32 {
         let mappings = session.item_mappings();
         let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
-            return BedrockItemData::AIR.runtime_id;
+            return BedrockItemData::air().runtime_id;
         };
+        let item = &*item.loaded();
         let components =
             item.gather_components(mapping.java_identifier, &session.component_cache().read());
         if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, &mapping) {
@@ -187,6 +188,7 @@ impl ItemTranslator {
             Some(mapping) if mappings.get_bedrock_definition(&data.identifier).is_some() => {
                 mapping.bedrock_identifier.to_string()
             }
+            _ if data.identifier.is_empty() => "minecraft:air".to_string(),
             _ => data.identifier,
         };
         let mut tag = Compound::from([
@@ -208,7 +210,7 @@ impl ItemTranslator {
         let mut tag = Self::item_tag(session, item);
         let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        let label = java_custom_name(item.component_patch());
+        let label = java_custom_name(item.component_patch().as_ref());
         // Without the lore, which can't be seen in there
         let display = item_tag.remove("display");
         if let Some(label) = label {
@@ -235,8 +237,6 @@ pub struct BedrockItemData {
     pub count: u16,
     /// Item damage/meta value
     pub damage: i16,
-    /// Network ID for item stack tracking
-    pub net_id: i32,
     /// NBT data (serialized)
     pub nbt: Option<Vec<u8>>,
     /// Block runtime ID for block items
@@ -262,19 +262,9 @@ pub struct BedrockItemData {
 }
 
 impl BedrockItemData {
-    /// Empty/air item
-    pub const AIR: BedrockItemData = BedrockItemData {
-        runtime_id: 0,
-        count: 0,
-        damage: 0,
-        net_id: 0,
-        nbt: None,
-        block_runtime_id: 0,
-        can_place: Vec::new(),
-        can_break: Vec::new(),
-        has_blocking_ticks: false,
-        identifier: String::new(),
-    };
+    pub fn air() -> Self {
+        Self { identifier: "minecraft:air".to_string(), ..Self::default() }
+    }
 
     /// Check if this is an empty item
     pub fn is_empty(&self) -> bool {
@@ -296,7 +286,8 @@ impl BedrockItemData {
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
     pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
-        if self.is_empty() {
+        // Versions without the block brittle ice get frosted ice, which is no item in Java and so air here
+        if self.is_empty() || self.identifier == "minecraft:air" {
             return bedrock_protocol_rs::packet::ItemData::air();
         }
 
@@ -305,8 +296,6 @@ impl BedrockItemData {
             self.count,
             self.damage as i32,
         );
-        item.net_id = self.net_id;
-        item.using_net_id = self.net_id != 0;
         item.block_runtime_id = self.block_runtime_id;
         if let Some(ref nbt) = self.nbt {
             item.nbt_data = nbt.clone();
@@ -728,7 +717,7 @@ impl Serialize for Ordered<'_> {
 ///
 /// See <https://github.com/GeyserMC/Geyser/issues/6098>
 const MAXIMUM_BEDROCK_PAGE_COUNT: usize = 50;
-pub const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
+const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
 /// The title and the author count as well. This is far more than any edition can write.
 const MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH: usize = 256;
 
@@ -744,6 +733,20 @@ fn bounded_text(text: &str, maximum: usize) -> String {
     text.chars().take_while(fits).collect()
 }
 
+/// What the client gets of a converted page, and whether that is all of it.
+///
+/// Unlike in Java, a page that is too long goes without the reset code at its start. Otherwise the
+/// client would not know the end of a page it filled itself, and drop it with the next edit.
+pub fn bounded_page(text: &str) -> (String, bool) {
+    if text.encode_utf16().count() <= MAXIMUM_BEDROCK_PAGE_LENGTH {
+        return (text.to_string(), true);
+    }
+    let text = text.strip_prefix("\u{a7}r").unwrap_or(text);
+    let bounded = bounded_text(text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+    let is_whole = bounded.len() == text.len();
+    (bounded, is_whole)
+}
+
 /// Ported from: `WritableBookItem.translateComponentsToBedrock`, `WrittenBookItem.translateComponentsToBedrock`
 fn apply_book_components_to_bedrock_nbt(
     java_identifier: &str,
@@ -753,7 +756,7 @@ fn apply_book_components_to_bedrock_nbt(
 ) {
     let string = |text: &str| nbtx::Value::String(text.to_string());
     let page = |text: String| {
-        let text = bounded_text(&text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+        let (text, _) = bounded_page(&text);
         nbtx::Value::Compound(HashMap::from([
             ("photoname".to_string(), string("")),
             ("text".to_string(), nbtx::Value::String(text)),
@@ -938,7 +941,19 @@ mod tests {
 
     #[test]
     fn test_air_item() {
-        assert!(BedrockItemData::AIR.is_empty());
+        assert!(BedrockItemData::air().is_empty());
+    }
+
+    /// Air has an ID of its own, but in packets it is always 0. Cloudburst looks at the name, too.
+    #[tokio::test]
+    async fn an_item_that_becomes_air_is_sent_as_air() {
+        let session = GeyserSession::for_test().await;
+        session.upstream().write().set_protocol_version(2225);
+        let ice = session.item_mappings().get_by_identifier("minecraft:brittle_ice").unwrap().java_id;
+        let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::new(ice, 1));
+        assert_ne!(item.runtime_id, 0);
+        let sent = item.to_item_data();
+        assert_eq!((sent.runtime_id, sent.count, sent.nbt_data.len()), (0, 0, 0));
     }
 
     #[test]

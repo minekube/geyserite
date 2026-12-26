@@ -1,5 +1,7 @@
 //! A queue with many senders and one receiver, like the one of tokio, but with room only for what
 //! waits. tokio's has room for at least 32, and keeps up to four times that after more came at once.
+//!
+//! No Java counterpart: it takes the place of a Rust library.
 
 use std::collections::VecDeque;
 use std::future::poll_fn;

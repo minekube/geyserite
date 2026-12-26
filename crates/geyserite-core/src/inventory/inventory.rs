@@ -445,6 +445,11 @@ impl Inventory {
         self.items[slot] = item;
     }
 
+    /// Large components of items that didn't change since the last call move to the store
+    pub fn store_old_components(&mut self) {
+        self.items.iter_mut().for_each(GeyserItemStack::store_old_components);
+    }
+
     /// Get all items
     pub fn items(&self) -> &[GeyserItemStack] {
         &self.items

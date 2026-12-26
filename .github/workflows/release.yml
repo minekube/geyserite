@@ -89,6 +89,10 @@ jobs:
           echo "$version, $COMMIT"
           [[ -z "$TAG" || "$version" == "geyserite ${TAG#v}" ]]
           grep -aqF "$COMMIT" "$program"
+          # Programs that start Geyser as a native image look for these, also in the file itself
+          "$program" -Xmx512m --help | grep -F 'Usage: [java -jar] Geyser.jar [opts]'
+          grep -aqE 'git\.commit\.id=[0-9a-f]{40}' "$program"
+          grep -aqE 'git\.build\.version=[0-9]' "$program"
           # Small images do not have these libraries
           if [[ "$RUNNER_OS" == Linux ]] && readelf -d "$program" | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)'; then
             exit 1

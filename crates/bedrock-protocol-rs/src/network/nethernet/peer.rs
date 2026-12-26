@@ -160,8 +160,9 @@ enum Command {
 struct Shared {
     closed: AtomicBool,
     reason: OnceLock<DisconnectReason>,
-    /// Bytes handed over to the task, and bytes the transport still holds.
+    /// Bytes handed over to the task, bytes that wait there, and bytes on their way to the client.
     handed_over: AtomicUsize,
+    waiting: AtomicUsize,
     in_transport: AtomicUsize,
     /// Bytes received that nobody has read yet.
     unread: AtomicUsize,
@@ -171,6 +172,12 @@ struct Shared {
 }
 
 impl Shared {
+    /// Bytes the client has not confirmed.
+    fn held(&self) -> usize {
+        // In the order they move, so that none are missed
+        [&self.handed_over, &self.waiting, &self.in_transport].iter().map(|bytes| bytes.load(Ordering::Acquire)).sum()
+    }
+
     fn end(&self, reason: DisconnectReason) {
         let _ = self.reason.set(reason);
         self.closed.store(true, Ordering::Release);
@@ -234,16 +241,17 @@ impl NetherNetChannel {
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
-            queued_to_send: shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire),
+            queued_to_send: shared.held(),
             unread: shared.unread.load(Ordering::Acquire),
             bytes_sent: measured.bytes_sent,
             bytes_received: measured.bytes_received,
         }
     }
 
-    /// How many bytes wait to be sent.
+    /// How many bytes wait to be sent for the first time, without those on their way to the client.
     pub fn unsent_bytes(&self) -> usize {
-        self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
+        // In the order they move, so that none are missed
+        self.shared.handed_over.load(Ordering::Acquire) + self.shared.waiting.load(Ordering::Acquire)
     }
 
     /// The largest message that can be sent, in bytes.
@@ -288,7 +296,7 @@ impl NetherNetChannel {
             )));
         }
         let shared = &self.shared;
-        let queued = shared.handed_over.load(Ordering::Acquire) + shared.in_transport.load(Ordering::Acquire);
+        let queued = shared.held();
         if queued + message.len() > MAX_QUEUED_BYTES {
             shared.end(DisconnectReason::QueueTooLong);
             let _ = self.commands.send(Command::Close);
@@ -510,7 +518,8 @@ impl Peer {
                 continue;
             }
             let held = self.held();
-            self.shared.in_transport.store(held, Ordering::Release);
+            self.shared.in_transport.store(held - self.waiting.bytes, Ordering::Release);
+            self.shared.waiting.store(self.waiting.bytes, Ordering::Release);
             if let Some(deadline) = closing {
                 if held == 0 || Instant::now() >= deadline {
                     return Ok(());
@@ -541,6 +550,7 @@ impl Peer {
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
                     Some(Command::Send(message)) => {
+                        self.shared.waiting.fetch_add(message.len(), Ordering::AcqRel);
                         self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
                         self.waiting.push(message);
                     }

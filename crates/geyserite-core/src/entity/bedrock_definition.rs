@@ -38,12 +38,6 @@ fn vanilla_identifiers() -> Cow<'static, [u8]> {
     resources::read("bedrock/entity_identifiers.dat").expect("the entity identifiers are part of the program")
 }
 
-/// The properties of the entities of the game: how many have some, then for each of them the size and the
-/// network NBT. The numbers are little endian `u16`.
-fn vanilla_property_data() -> Cow<'static, [u8]> {
-    resources::read("bedrock/entity_properties.dat").expect("the entity properties are part of the program")
-}
-
 /// A built-in Bedrock entity definition and its registered property identities.
 #[derive(Debug)]
 pub struct BedrockEntityDefinition {
@@ -236,18 +230,16 @@ impl BedrockEntityDefinitionRegistry {
         Err(DefinitionRegistrationError::UnknownDefinition(entity_identifier.clone()))
     }
 
-    /// Tells a client the properties that entities can have, first of those of the game
+    /// Tells a client the properties that entities can have, each entity once
     ///
     /// Ported from: `GeyserSession.syncEntityProperties`
     pub fn property_packets(&self, codec: i32) -> Arc<[Bytes]> {
         self.written(&self.property_packets, codec, || {
-            let custom = self.entity_property_data().unwrap_or_else(|error| {
-                tracing::error!(%error, "Failed to serialize custom entity properties");
+            let all = self.entity_property_data().unwrap_or_else(|error| {
+                tracing::error!(%error, "Failed to serialize the entity properties");
                 Vec::new()
             });
-            let data = vanilla_property_data();
-            let all = vanilla_properties(&data).map(<[u8]>::to_vec).chain(custom);
-            all.filter_map(|data| write_packet(&SyncEntityPropertyPacket::with_data(data), codec)).collect()
+            all.into_iter().filter_map(|data| write_packet(&SyncEntityPropertyPacket::with_data(data), codec)).collect()
         })
     }
 
@@ -319,17 +311,6 @@ impl BedrockEntityDefinitionRegistry {
     pub fn player_property_data(&self) -> Option<Result<Vec<u8>, String>> {
         properties_nbt(self.get(&Identifier::minecraft("player").ok()?)?.as_ref())
     }
-}
-
-/// The network NBT for each entity of the game that has properties
-fn vanilla_properties(data: &[u8]) -> impl Iterator<Item = &[u8]> {
-    let number = |bytes: &[u8]| usize::from(u16::from_le_bytes([bytes[0], bytes[1]]));
-    let mut rest = &data[2..];
-    (0..number(data)).map(move |_| {
-        let (data, after) = rest[2..].split_at(number(rest));
-        rest = after;
-        data
-    })
 }
 
 /// What the Bedrock client accepts as a property
@@ -673,15 +654,7 @@ mod tests {
         // The fields can be in any order
         let nbt = |mut data: &[u8]| nbtx::from_net_bytes::<nbtx::Value, _>(&mut data).unwrap();
         let registry = BedrockEntityDefinitionRegistry::new();
-        let property_data = vanilla_property_data();
-        let vanilla: Vec<_> = vanilla_properties(&property_data).collect();
-        assert_eq!(vanilla.len(), 10);
-        assert_eq!(2 + vanilla.iter().map(|data| data.len() + 2).sum::<usize>(), property_data.len());
-        let before = registry.property_packets(2259);
-        for (packet, data) in before.iter().zip(vanilla) {
-            // The id of 165 takes two bytes
-            assert_eq!((&packet[..2], &packet[2..]), (&[165, 1][..], data));
-        }
+        assert!(registry.property_packets(2259).is_empty());
         assert_eq!(registry.identifier_packet(2259).unwrap()[..], [&[119], &vanilla_identifiers()[..]].concat());
 
         let identifier = Identifier::parse("test:entity").unwrap();
@@ -697,8 +670,9 @@ mod tests {
         registry.freeze();
         for _ in 0..2 {
             let packets = registry.property_packets(2259);
-            assert_eq!(packets[..10], before[..]);
-            assert_eq!(nbt(&packets[10][2..]), nbt(&registry.entity_property_data().unwrap()[0]));
+            // The id of 165 takes two bytes
+            assert_eq!((packets.len(), &packets[0][..2]), (1, &[165, 1][..]));
+            assert_eq!(nbt(&packets[0][2..]), nbt(&registry.entity_property_data().unwrap()[0]));
             assert!(Arc::ptr_eq(&packets, &registry.property_packets(2259)));
             let identifiers = registry.identifier_packet(2259).unwrap();
             assert_eq!(nbt(&identifiers[1..]), nbt(&registry.entity_identifier_data(&vanilla_identifiers()).unwrap()));

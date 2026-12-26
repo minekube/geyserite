@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::mappings_reader::{Consumer, Context};
 use super::util::node_reader::{self, MappingResult, Node};
 use super::MappingsType;
+use crate::util::lenient_json;
 use crate::GeyserImpl;
 
 /// What a file says about all of its mappings
@@ -116,11 +117,10 @@ fn collect_json_files(directory: &Path, files: &mut Vec<PathBuf>) -> io::Result<
 }
 
 fn mappings_root(file: &Path) -> Result<Map<String, Value>, String> {
-    let content = fs::read_to_string(file).map_err(|error| error.to_string())?;
-    match serde_json::from_str(&without_comments(&content)) {
-        Ok(Value::Object(root)) => Ok(root),
-        Ok(_) => Err("it is not a JSON object!".to_string()),
-        Err(error) => Err(error.to_string()),
+    let content = fs::read(file).map_err(|error| error.to_string())?;
+    match lenient_json::parse(&String::from_utf8_lossy(&content))? {
+        Value::Object(root) => Ok(root),
+        _ => Err("it is not a JSON object!".to_string()),
     }
 }
 
@@ -136,47 +136,6 @@ fn format_version(version: &Value) -> Option<i32> {
         Value::String(version) => version.parse().ok(),
         _ => None,
     }
-}
-
-/// Java's JSON reader is lenient, so mappings files can have comments. The line breaks are kept,
-/// which makes the lines in error messages the ones of the file.
-fn without_comments(json: &str) -> String {
-    let mut json = json.strip_prefix('\u{feff}').unwrap_or(json);
-    let mut output = String::with_capacity(json.len());
-    while let Some(next) = json.chars().next() {
-        let is_block = json.starts_with("/*");
-        let length = if next == '"' {
-            string_length(json)
-        } else if is_block {
-            json[2..].find("*/").map_or(json.len(), |end| end + 4)
-        } else if next == '#' || json.starts_with("//") {
-            json.find('\n').unwrap_or(json.len())
-        } else {
-            next.len_utf8()
-        };
-        let (part, rest) = json.split_at(length);
-        if is_block {
-            output.extend(part.chars().filter(|char| *char == '\n'));
-        } else if next == '"' || length == next.len_utf8() && next != '#' {
-            output.push_str(part);
-        }
-        json = rest;
-    }
-    output
-}
-
-/// How long the string at the start is, with its quotes
-fn string_length(json: &str) -> usize {
-    let mut is_escaped = false;
-    for (index, char) in json.char_indices().skip(1) {
-        match char {
-            _ if is_escaped => is_escaped = false,
-            '\\' => is_escaped = true,
-            '"' => return index + 1,
-            _ => {}
-        }
-    }
-    json.len()
 }
 
 #[cfg(test)]
@@ -211,6 +170,17 @@ mod tests {
             for (key, value) in context.sorted_mappings() {
                 let value = (value.as_str().unwrap().to_string(), context.pack_uuid);
                 context.accept(key.clone(), value).unwrap();
+            }
+        }
+    }
+
+    /// Keeps the mappings as they are
+    struct ValueReader;
+
+    impl MappingsReader<String, Value> for ValueReader {
+        fn read(&self, context: &mut Context<'_, String, Value>) {
+            for (key, value) in context.sorted_mappings() {
+                context.accept(key.clone(), value.clone()).unwrap();
             }
         }
     }
@@ -273,12 +243,26 @@ mod tests {
         }
     }
 
+    /// Server owners write these by hand
     #[test]
-    fn comments_are_ignored() {
-        let json = "\u{feff}// first\n{ # second\n \"a//b\": \"#1 \\\" /* no */\", /* more\n lines */ \"ä\": 1 } //";
-        let value: Value = serde_json::from_str(&without_comments(json)).unwrap();
-        assert_eq!(value, serde_json::json!({ "a//b": "#1 \" /* no */", "ä": 1 }));
-        assert_eq!(without_comments(json).lines().count(), 4);
+    fn files_are_read_as_leniently_as_in_java() {
+        let items = |list: &str| {
+            let content = format!(r#"{{"format_version": 1, "items": {{"minecraft:stick": {list}}}}}"#);
+            let mapping_type = MappingsType::new("items", [(1, Box::new(ValueReader) as _)]);
+            load(&mapping_type, &[("a.json", &content)]).pop().map(|(_, value)| value)
+        };
+        let both = serde_json::json!([{ "name": "a" }, { "name": "b" }, null]);
+        assert_eq!(items(r#"[{"name": "a"}, {"name": "b"},]"#), Some(both.clone()));
+        assert_eq!(items("[{'name': 'a'}; {name: b}; /* no more */]"), Some(both));
+        assert_eq!(items(r#"[{"name": "a",}]"#), None);
+    }
+
+    #[test]
+    fn a_file_does_not_have_to_be_utf_8() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("windows.json");
+        fs::write(&file, b"{\"a\": \"caf\xe9\"}").unwrap();
+        assert_eq!(mappings_root(&file).unwrap()["a"], "caf\u{fffd}");
     }
 
     #[test]

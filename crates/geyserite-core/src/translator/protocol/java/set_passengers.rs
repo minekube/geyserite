@@ -74,7 +74,11 @@ impl PacketTranslator<ClientboundSetPassengersPacket> for JavaSetPassengersTrans
                 EntityRef::SessionPlayer(player)
             } else {
                 let cached = session.entity_cache().read().get_entity_by_geyser_id(id);
-                let Some(cached) = cached else { continue };
+                let Some(cached) = cached else {
+                    // Java's vehicles still know who is gone, and tell the client
+                    send_entity_link(session, vehicle_id, id, EntityLinkType::Remove);
+                    continue;
+                };
                 EntityRef::Cached(cached)
             };
             send_entity_link(session, vehicle_id, id, EntityLinkType::Remove);
@@ -340,6 +344,22 @@ mod tests {
         assert!(seat(player).0 > 0.0);
         let packet = riding(&session, boat.as_ref(), &[]);
         assert!(tick(&session, packet).iter().any(|(id, _)| *id == MOVE_VEHICLE));
+    }
+
+    #[tokio::test]
+    async fn a_passenger_who_is_gone_gets_off_as_well() {
+        let (session, boat) = session_with(EntityType::OakBoat).await;
+        let pig = spawn(&session, 100, EntityType::Pig, (8.5, 64.0, 8.5)).geyser_id();
+        set_passengers(&session, &[100]);
+        session.entity_cache().read().remove_entity_by_java_id(100);
+        session.take_sent::<SetEntityLinkPacket>();
+
+        set_passengers(&session, &[]);
+        let link = session.take_sent::<SetEntityLinkPacket>().pop().unwrap().entity_link;
+        assert_eq!((link.from as u64, link.to as u64, link.link_type), (boat.geyser_id(), pig, EntityLinkType::Remove));
+        assert!(boat.base().passengers().is_empty());
+        set_passengers(&session, &[]);
+        assert!(session.take_sent::<SetEntityLinkPacket>().is_empty());
     }
 
     #[tokio::test]
