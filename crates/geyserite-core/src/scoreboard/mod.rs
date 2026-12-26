@@ -1,6 +1,7 @@
 //! Scoreboards, teams and the names above entities that depend on them.
 
 pub mod display;
+mod name;
 mod objective;
 mod score_reference;
 #[allow(clippy::module_inception)]
@@ -9,6 +10,7 @@ mod scoreboard_updater;
 mod team;
 mod update_type;
 
+pub use name::Name;
 pub use objective::Objective;
 pub use score_reference::ScoreReference;
 pub use scoreboard::Scoreboard;
