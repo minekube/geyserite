@@ -3,6 +3,10 @@ name: E2E Tests
 # A part of ci.yml. By hand it also runs the load test
 on:
   workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       load:
@@ -22,7 +26,7 @@ env:
 jobs:
   live:
     name: Bedrock clients on a real server
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 45
 
     steps:
@@ -32,8 +36,7 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/rust
         with:
-          cache: dev
-          save: false
+          cache: e2e
 
       # It builds and starts the proxy and the Paper server itself, and removes the server afterwards
       - name: Run the scenarios

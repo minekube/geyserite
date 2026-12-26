@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::Arc;
+use std::thread;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::nethernet::{
@@ -30,17 +31,22 @@ const BATCH_SIZE: usize = 14_500;
 
 struct ServerHeap;
 
-static USED: AtomicIsize = AtomicIsize::new(0);
-static MOST: AtomicIsize = AtomicIsize::new(0);
+struct Heap {
+    used: AtomicIsize,
+    most: AtomicIsize,
+}
+
+/// Of each transport, as both are measured at the same time
+static HEAPS: [Heap; 2] = [const { Heap { used: AtomicIsize::new(0), most: AtomicIsize::new(0) } }; 2];
 
 thread_local! {
-    static COUNTS: Cell<bool> = const { Cell::new(false) };
+    static COUNTS_IN: Cell<Option<&'static Heap>> = const { Cell::new(None) };
 }
 
 fn count(change: isize) {
-    if COUNTS.try_with(Cell::get).unwrap_or(false) {
-        let used = USED.fetch_add(change, Ordering::Relaxed) + change;
-        MOST.fetch_max(used, Ordering::Relaxed);
+    if let Some(heap) = COUNTS_IN.try_with(Cell::get).ok().flatten() {
+        let used = heap.used.fetch_add(change, Ordering::Relaxed) + change;
+        heap.most.fetch_max(used, Ordering::Relaxed);
     }
 }
 
@@ -57,7 +63,7 @@ unsafe impl GlobalAlloc for ServerHeap {
 }
 
 #[global_allocator]
-static HEAP: ServerHeap = ServerHeap;
+static ALLOCATOR: ServerHeap = ServerHeap;
 
 fn status() -> ServerStatus {
     ServerStatus {
@@ -124,10 +130,11 @@ async fn connect(nethernet: bool, server: SocketAddr, index: usize) -> Connectio
 /// Kilobytes of one connection: connected, at most while everything is sent, long after that, and
 /// once it is closed
 fn measure(nethernet: bool, count: usize) -> [isize; 4] {
+    let heap = &HEAPS[usize::from(nethernet)];
     let server: Runtime = Builder::new_multi_thread()
         .worker_threads(1)
         .enable_all()
-        .on_thread_start(|| COUNTS.set(true))
+        .on_thread_start(|| COUNTS_IN.set(Some(heap)))
         .build()
         .unwrap();
     let (address, mut addresses) = mpsc::channel(1);
@@ -140,7 +147,7 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
         let first = connect(nethernet, address, count).await;
         let first_there = connected.recv().await.unwrap();
         sleep(Duration::from_secs(3)).await;
-        let before = USED.load(Ordering::Relaxed);
+        let before = heap.used.load(Ordering::Relaxed);
         let each = |used: isize| (used - before) / count as isize / 1000;
 
         let (mut here, mut there) = (Vec::new(), Vec::new());
@@ -149,9 +156,9 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
             there.push(connected.recv().await.unwrap());
         }
         sleep(Duration::from_secs(3)).await;
-        let idle = each(USED.load(Ordering::Relaxed));
+        let idle = each(heap.used.load(Ordering::Relaxed));
 
-        MOST.store(0, Ordering::Relaxed);
+        heap.most.store(0, Ordering::Relaxed);
         for connection in &there {
             let connection = connection.clone();
             server.spawn(async move {
@@ -167,9 +174,9 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
             }
         }))
         .await;
-        let most = each(MOST.load(Ordering::Relaxed));
+        let most = each(heap.most.load(Ordering::Relaxed));
         sleep(Duration::from_secs(3)).await;
-        let after = each(USED.load(Ordering::Relaxed));
+        let after = each(heap.used.load(Ordering::Relaxed));
         join_all(here.iter().map(Connection::close)).await;
         // The other side has to let go of it as well, as a session does
         for connection in &there {
@@ -177,7 +184,7 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
         }
         drop(there);
         sleep(Duration::from_secs(8)).await;
-        let closed = each(USED.load(Ordering::Relaxed));
+        let closed = each(heap.used.load(Ordering::Relaxed));
         drop((first, first_there));
         [idle, most, after, closed]
     })
@@ -185,8 +192,12 @@ fn measure(nethernet: bool, count: usize) -> [isize; 4] {
 
 #[test]
 fn a_connection_gives_back_what_a_join_needs() {
-    for (name, nethernet) in [("NetherNet", true), ("RakNet", false)] {
-        let [idle, most, after, closed] = measure(nethernet, CLIENTS);
+    let measured = thread::scope(|scope| {
+        [("NetherNet", true), ("RakNet", false)]
+            .map(|(name, nethernet)| (name, scope.spawn(move || measure(nethernet, CLIENTS))))
+            .map(|(name, measuring)| (name, measuring.join().unwrap()))
+    });
+    for (name, [idle, most, after, closed]) in measured {
         println!("{name}: {idle} KB idle, {most} at most in a join, {after} after it, {closed} once it is closed");
         assert!(closed <= 2, "{closed} KB of a connection stay");
     }

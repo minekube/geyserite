@@ -1,3 +1,0 @@
-# How CI compiles tests, on top of Cargo.toml
-[profile.dev.package."*"]
-opt-level = 3

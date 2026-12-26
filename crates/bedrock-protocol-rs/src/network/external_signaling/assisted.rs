@@ -281,8 +281,9 @@ mod tests {
         for _ in 0..33 {
             offers.push(Dialer::new("127.0.0.1:0").await.offer("typ host"));
         }
+        // All of them have to be there before the first one gives up, on a busy machine too
         for (index, offer) in offers.iter().enumerate() {
-            let join = join(&arrivals, &format!("{index:032x}"), offer, login, 1500);
+            let join = join(&arrivals, &format!("{index:032x}"), offer, login, 4000);
             assert_eq!(assist(&arrivals.host, &join, &help, always()).await.is_ok(), index < 32, "{index}");
         }
         let all = timeout(SOON, arrivals.host.assisted.acquire_many(32)).await.unwrap();

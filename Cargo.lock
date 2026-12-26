@@ -1592,6 +1592,7 @@ name = "geyserite-protocol-java"
 version = "0.1.0"
 dependencies = [
  "aes",
+ "bedrock-protocol-rs",
  "bytes",
  "cfb8",
  "flate2",

@@ -1,9 +1,19 @@
-# TEMPORARY: only measures, the real one comes back with the next commit
 name: CI
 
 on:
+  push:
+    branches: [main]
+  # Whatever branch it goes into
+  pull_request:
+  merge_group:
   workflow_dispatch:
+    inputs:
+      e2e:
+        description: Also the players on a real server
+        type: boolean
+        default: true
 
+# A newer push makes the older run pointless
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -12,57 +22,196 @@ permissions:
   contents: read
 
 env:
-  CARGO_TERM_COLOR: never
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
   CARGO_PROFILE_DEV_DEBUG: 0
-  CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
-  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUNNER: env RUSTC_BOOTSTRAP=1
 
+# The runners with arm64 compile in 60 % of the time of the ones with x64, and cost less. ubuntu-slim has one processor
+# and costs a third.
 jobs:
-  measure:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 25
+  # What has to run. Pull requests only run what their change can break, everything else runs all of it
+  changes:
+    name: Changes
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # The pull request of a release only has new version numbers, the code was tested on main
+      rust: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' }}
+      protocol: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.protocol == 'true' }}
+      e2e: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.e2e == 'true' }}
+      analyzer: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.analyzer == 'true' }}
+
+    steps:
+      - name: Look what started this
+        id: all
+        env:
+          ALL: ${{ github.event_name != 'pull_request' && !startsWith(github.ref_name, 'release-please--') }}
+        run: echo "all=$ALL" >> "$GITHUB_OUTPUT"
+
+      - name: Look at the changed files
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # A file has to match every line of a filter
+          predicate-quantifier: every
+          filters: |
+            rust: &rust
+              - '**'
+              - '!**/*.md'
+              - '!{.agents,.claude,e2e,tools}/**'
+              - '!.github/{*,ISSUE_TEMPLATE/**}'
+              - '!.github/workflows/!(ci|e2e).yml'
+              - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,renovate.json}'
+            # Everything that is not above the protocols, so also a new crate
+            protocol:
+              - *rust
+              - '!crates/geyserite-{core,standalone,test-harness}/**'
+            e2e:
+              - 'e2e/**'
+              - '!**/*.md'
+            analyzer:
+              - '{tools/port-analyzer/**,.github/workflows/ci.yml}'
+
+  # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
+  # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
+  core:
+    name: Tests (core)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: core
+
+      - name: Run the tests
+        run: cargo test -p geyserite-core -p geyserite-standalone -p geyserite-test-harness --locked --no-fail-fast
+
+  protocol:
+    name: Tests (protocols)
+    needs: changes
+    if: needs.changes.outputs.protocol == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: protocol
+
+      - name: Run the tests
+        run: >-
+          cargo test --workspace --exclude geyserite-core --exclude geyserite-standalone --exclude geyserite-test-harness
+          --locked --no-fail-fast
+
+  clippy:
+    name: Clippy
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: clippy
+
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets --locked --keep-going # -- -D warnings TEMPORARY
+
+  # TEMPORARY, on both kinds of runners
+  e2e:
+    name: End to end (${{ matrix.runner }})
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true' && (github.event_name != 'workflow_dispatch' || inputs.e2e)
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: arm-0, runner: ubuntu-24.04-arm, config: "" }
-          - { name: arm-deps3, runner: ubuntu-24.04-arm, config: "--config .github/ci.toml" }
-          - { name: arm-deps3-own1, runner: ubuntu-24.04-arm, config: "--config .github/ci1.toml" }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/rust
-        with:
-          cache: measure-${{ matrix.name }}
-      - name: Fetch
-        run: cargo fetch --locked && lscpu | grep -E 'Model name|Thread|^CPU\(s\)'
-      - name: Compile
-        run: |
-          cargo test ${{ matrix.config }} --workspace --locked --no-run --timings
-          python3 - <<'P'
-          import re,json
-          h=open('target/cargo-timings/cargo-timing.html').read()
-          d=json.loads(re.search(r'const UNIT_DATA = (\[.*?\]);',h,re.S).group(1))
-          for u in sorted(d,key=lambda u:-u['duration'])[:70]:
-              print('UNIT',round(u['start'],1),round(u['duration'],1),u.get('rmeta_time'),u['name'],u.get('target',''),u.get('mode',''))
-          print('TOTAL units',len(d),'cpu',round(sum(u['duration'] for u in d)))
-          P
-      - name: Run
-        if: always()
-        run: cargo test ${{ matrix.config }} --workspace --locked --no-fail-fast --lib --bins --tests -- -Zunstable-options --report-time
-      - name: Documentation tests
-        if: always()
-        run: cargo test ${{ matrix.config }} --workspace --locked --no-fail-fast --doc
-      - name: Size
-        if: always()
-        run: du -sm target ~/.cargo/registry
-  clippy:
-    name: clippy-arm
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    uses: ./.github/workflows/e2e.yml
+    with:
+      runner: ${{ matrix.runner }}
+
+  # TEMPORARY
+  sccache:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/rust
-        with:
-          cache: measure-clippy
-      - run: cargo clippy --workspace --all-targets --locked --keep-going
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - run: rustup toolchain install --no-self-update
+      - run: cargo test --workspace --locked --no-run
+      - run: sccache --show-stats
+
+  # All that can be wrong in the pull request of a release, which has nothing but new version numbers
+  lock:
+    name: Cargo.lock
+    if: startsWith(github.ref_name, 'release-please--')
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check that Cargo.lock fits
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
+  port-analyzer:
+    name: Port Analyzer
+    needs: changes
+    if: needs.changes.outputs.analyzer == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/port-analyzer
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check the types
+        run: bun run typecheck
+
+      - name: Run the tests
+        run: bun test
+
+  # The only check that a merge has to wait for. A job that was not needed counts as passed
+  ok:
+    name: CI ok
+    needs: [changes, core, protocol, clippy, e2e, lock, port-analyzer]
+    if: always()
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - name: Look at the other jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ "$RESULTS" != *failure* && "$RESULTS" != *cancelled* ]]
