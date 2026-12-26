@@ -53,13 +53,16 @@ impl Live {
         if let Err(error) = self.nobody_is_online().await {
             problems.push(format!("{error:#}"));
         }
+        if let Err(error) = self.proxy.only_has(0).await {
+            problems.push(format!("{error:#}"));
+        }
         for watch in joined {
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
         let log = self.proxy.log_since(log_start);
         problems.extend(log.into_iter().filter(|line| is_error(line)).map(|line| format!("proxy: {line}")));
-        if !matches!(self.proxy.is_running(), Ok(true)) {
-            problems.push("the proxy does not run anymore".to_owned());
+        if let Err(error) = self.proxy.ensure_running() {
+            problems.push(format!("{error:#}"));
         }
         problems
     }

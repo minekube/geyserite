@@ -6,6 +6,8 @@ mod allocator;
 mod arguments;
 mod bootstrap;
 mod console;
+#[cfg(feature = "deadlock-detection")]
+mod deadlocks;
 mod geyser_standalone_logger;
 mod log_file;
 mod oom_score;
@@ -69,6 +71,13 @@ fn main() -> ExitCode {
 
     if !arguments.ignored.is_empty() {
         info!("Ignored options for the JVM: {}", arguments.ignored.join(" "));
+    }
+
+    #[cfg(feature = "deadlock-detection")]
+    if let Err(error) = deadlocks::watch() {
+        error!("Could not start: {error}");
+        logger.finish();
+        return ExitCode::FAILURE;
     }
 
     let terminal = TerminalState::save();

@@ -1,5 +1,7 @@
 //! What happens to the proxy and to the others when clients and servers misbehave. Needs no Docker:
 //! `cargo test -p geyserite-test-harness --test hostile`
+//!
+//! The proxy ends itself if its threads wait for each other for ever, and has to forget everybody who left.
 
 mod server;
 
@@ -12,7 +14,7 @@ use bedrock_protocol_rs::packet::*;
 use bytes::{Bytes, BytesMut};
 use futures::future::join_all;
 use geyserite_test_harness::client::{Client, Keeps, LostClient, Options, Player, Transport, NEWEST};
-use geyserite_test_harness::{proxy_binary, Geyserite};
+use geyserite_test_harness::{proxy_binary_with_deadlock_detection, Geyserite};
 
 use rand::Rng;
 use tokio::time::{sleep, timeout, Instant};
@@ -28,6 +30,10 @@ struct Hostile {
 impl Drop for Hostile {
     fn drop(&mut self) {
         let _ = self.proxy.save_log(&self.log);
+        // The test may only know that somebody couldn't join
+        if let Some(deadlocks) = self.proxy.deadlocks() {
+            eprintln!("{deadlocks}");
+        }
     }
 }
 
@@ -40,7 +46,8 @@ impl Hostile {
         let server = Server::start().await?;
         let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hostile-{name}"));
         let variables = [("GEYSER_MEMORY_LIMIT", memory_limit), ("GEYSER_OOM_SCORE_ADJ", "1000")];
-        let proxy = Geyserite::start_with(&proxy_binary()?, &directory, server.address.port(), &variables).await?;
+        let binary = proxy_binary_with_deadlock_detection()?;
+        let proxy = Geyserite::start_with(&binary, &directory, server.address.port(), &variables).await?;
         Ok(Self { server, proxy, log: directory.join("proxy.log") })
     }
 
@@ -72,7 +79,7 @@ impl Hostile {
 
     /// Nothing of those who left may stay, and whoever is still here must not have noticed them.
     async fn check(&mut self, online: usize, other: &Client) -> Result<()> {
-        ensure!(self.proxy.is_running()?, "the proxy does not run anymore");
+        self.proxy.ensure_running()?;
         let deadline = Instant::now() + Duration::from_secs(20);
         while self.server.online() != online {
             ensure!(Instant::now() < deadline, "{} players are still online", self.server.online());
@@ -83,7 +90,15 @@ impl Hostile {
         other.walk_to(x, 8.5).await?;
         let panics: Vec<_> = self.proxy.log_since(0).into_iter().filter(|line| line.contains("panicked at")).collect();
         ensure!(panics.is_empty(), "{}", panics.join("\n"));
-        Ok(())
+        self.proxy.only_has(online).await
+    }
+
+    /// The same for the end of a test, where the other player leaves too.
+    async fn check_and_leave(&mut self, other: Client) -> Result<()> {
+        self.check(1, &other).await?;
+        other.leave().await;
+        self.proxy.only_has(0).await?;
+        self.proxy.ensure_running()
     }
 
     /// A connection of somebody who is not logged in yet
@@ -137,7 +152,7 @@ async fn servers_that_misbehave() -> Result<()> {
     sleep(Duration::from_secs(10)).await;
     let left = hostile.proxy.open_files()?;
     ensure!(left <= files, "{left} files are open and before it were {files}");
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 /// What a client sends until it is gone
@@ -190,7 +205,7 @@ async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     hostile.check(1, &other).await?;
     let left = hostile.proxy.open_files()?;
     ensure!(left <= files, "{left} files are open and before it were {files}");
-    Ok(())
+    hostile.check_and_leave(other).await
 }
 
 fn nonsense(id: u32, length: usize) -> Bytes {
@@ -232,7 +247,7 @@ async fn packets_in_the_wrong_phase() -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     }
     println!("{} lines in the log for 620 clients", hostile.proxy.log_length() - lines);
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -271,14 +286,14 @@ async fn clients_that_flood() -> Result<()> {
     let logged = hostile.proxy.log_length() - lines;
     ensure!(logged < 100, "{logged} lines in the log");
     ensure!(most < memory + 300.0, "the proxy took {most:.0} MiB");
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
     let mut hostile = Hostile::start_with("enough-memory", "4g").await?;
     let other = hostile.join("Alex").await?;
-    hostile.check(1, &other).await?;
+    hostile.check_and_leave(other).await?;
     ensure!(hostile.proxy.log_since(0).iter().any(|line| line.contains("The memory limit is 4096 MiB")));
 
     // Less than it needs without any player
@@ -288,7 +303,7 @@ async fn everybody_can_join_if_the_memory_is_almost_full() -> Result<()> {
     sleep(Duration::from_secs(12)).await;
     full.check(1, &other).await?;
     full.join("Steve").await?.leave().await;
-    full.check(1, &other).await?;
+    full.check_and_leave(other).await?;
     let log = full.proxy.log_since(0).join("\n");
     ensure!(log.matches("What is free is given back").count() == 1, "{log}");
     Ok(())
@@ -316,7 +331,7 @@ async fn thousands_of_connections() -> Result<()> {
     // Outside of Linux the proxy may give free memory back later, but uses it again for the next ones
     let (second, last) = if cfg!(target_os = "linux") { (memory[4], memory[8]) } else { (memory[3], memory[7]) };
     ensure!(last < second * 1.1, "the memory grows: {memory:.0?}");
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 /// How long players come and go, which `GEYSERITE_HOSTILE_SECONDS` changes
@@ -339,9 +354,15 @@ async fn players_come_and_go() -> Result<()> {
                 let options = Options { transport, ..hostile.options() };
                 // Always somebody else, as whoever is kept forever shows then
                 let player = Player::new(&format!("Bot{index}x{rounds}"));
-                let client = Client::join(player, &options).await?;
-                client.walk_to(12.5, 12.5).await?;
-                client.leave().await;
+                if rounds % 3 == 2 {
+                    // Leaves somewhere in the middle of the join, or right after it
+                    let patience = Duration::from_millis(rand::rng().random_range(0..1000));
+                    let _ = timeout(patience, Client::join(player, &options)).await;
+                } else {
+                    let client = Client::join(player, &options).await?;
+                    client.walk_to(12.5, 12.5).await?;
+                    client.leave().await;
+                }
                 rounds += 1;
             }
             anyhow::Ok(rounds)
@@ -365,7 +386,7 @@ async fn players_come_and_go() -> Result<()> {
     if now > before * 1.1 {
         bail!("the proxy needs {before:.0} MiB in the middle and {now:.0} MiB at the end");
     }
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -403,7 +424,7 @@ async fn offers_without_a_connection() -> Result<()> {
     ensure!(memory[6] < memory[2] * 1.1, "the memory grows: {memory:.0?}");
     let left = hostile.proxy.open_files()?;
     ensure!(left <= files, "{left} files are open and before it were {files}");
-    hostile.check(1, &other).await
+    hostile.check_and_leave(other).await
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -420,6 +441,7 @@ async fn one_player_and_the_health_check() -> Result<()> {
     client.leave().await;
     sleep(Duration::from_secs(2)).await;
     ensure!(hostile.server.online() == 0, "still {}", hostile.server.online());
+    hostile.proxy.only_has(0).await?;
     println!("{:.0} MiB at most, {:.0} MiB at the end", hostile.proxy.peak_memory()?, hostile.proxy.memory().await?);
     hostile.proxy.stop().await?;
     ensure!(!hostile.proxy.is_healthy().await?, "healthy without a proxy");
