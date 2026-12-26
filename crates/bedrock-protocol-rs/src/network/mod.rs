@@ -19,6 +19,7 @@ mod shared_blocks;
 mod deflate;
 mod inflate;
 mod encryption;
+mod traffic;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod testing;
 pub mod external_signaling;
@@ -29,4 +30,7 @@ pub use ip_range_set::IpRangeSet;
 pub use listener::{Listener, RakNetConfig};
 pub use error::ConnectionError;
 pub use packet_codec::{size_in_batch, CompressionAlgorithm, PacketCodec};
-pub use rak_rs::{set_max_unfinished_bytes, CookieMode, DisconnectReason, ListenerConfig, Throttle};
+pub use rak_rs::{
+    set_max_unfinished_bytes, CookieMode, DisconnectReason, ListenerConfig, Statistics as RakNetStats, Throttle,
+};
+pub use traffic::{Flow, Moved, Traffic};

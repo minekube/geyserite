@@ -358,7 +358,10 @@ impl JavaPacketHandler {
 
     fn handle_login(&self, data: &mut Bytes) {
         match read::<ClientboundLoginPacket>(data) {
-            Ok(pkt) => JavaLoginTranslator.translate(&self.session, pkt),
+            Ok(pkt) => {
+                self.session.telemetry().joined_server();
+                JavaLoginTranslator.translate(&self.session, pkt);
+            }
             Err(e) => log_failure(&self.session, "Login", &e),
         }
     }

@@ -326,10 +326,15 @@ advanced:
         Self::run(program, directory, &config, variables).await
     }
 
-    /// Starts it with a config that says everything but its own ports.
-    pub async fn start_with_config(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+    /// Starts it with a config that says everything but its own ports, and with these environment variables.
+    pub async fn start_with_config(
+        binary: &Path,
+        directory: &Path,
+        config: &str,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
         let program = Program::Binary(binary);
-        Self::run(program, directory, config, own_limit(&program)).await
+        Self::run(program, directory, config, &[own_limit(&program), variables].concat()).await
     }
 
     async fn run(

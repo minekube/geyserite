@@ -102,6 +102,7 @@ backtrace = "0.3"
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 errno = "0.3"
 findshlibs = "0.10"
+geyserite-test-harness = { path = "../geyserite-test-harness" }
 pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
 rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"

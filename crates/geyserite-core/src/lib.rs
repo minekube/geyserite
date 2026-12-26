@@ -45,6 +45,7 @@ pub mod session;
 pub mod skin;
 pub mod statistics;
 pub mod tables;
+pub(crate) mod telemetry;
 #[cfg(test)]
 mod test_allocator;
 #[cfg(all(test, unix))]

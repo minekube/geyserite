@@ -10,7 +10,7 @@
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::pin;
-use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
@@ -24,6 +24,7 @@ use crate::protocol::{
     id, offline, write_address, Malformed, ReadExt, Reliability, FLAG_ACK, FLAG_NACK, FLAG_VALID, SESSION_TIMEOUT,
 };
 use crate::session::{max_message_size, Priority, Session, MAX_QUEUED_BYTES};
+use crate::statistics::{Measured, Statistics};
 use crate::ticks::Ticks;
 
 /// Datagrams that wait for the session before more are dropped, as a full socket would.
@@ -121,7 +122,7 @@ pub struct Connection {
     /// Bytes of them.
     unread: Arc<AtomicUsize>,
     closed: watch::Receiver<Option<DisconnectReason>>,
-    ping: Arc<AtomicI64>,
+    measured: Arc<Measured>,
 }
 
 impl Connection {
@@ -211,7 +212,12 @@ impl Connection {
 
     /// Round trip time, zero while unknown.
     pub fn ping(&self) -> Duration {
-        Duration::from_millis(self.ping.load(Ordering::Relaxed).max(0) as u64)
+        Duration::from_millis(self.measured.ping().max(0) as u64)
+    }
+
+    /// What went over the network so far.
+    pub fn statistics(&self) -> Statistics {
+        self.measured.read()
     }
 }
 
@@ -247,7 +253,7 @@ pub(crate) struct Runner {
     unread: Arc<AtomicUsize>,
     /// Since when nothing is taken, because too much is unread
     refuses_since: Option<i64>,
-    ping: Arc<AtomicI64>,
+    measured: Arc<Measured>,
 }
 
 /// Where the datagrams of the peer come from.
@@ -295,7 +301,7 @@ fn parts(remote: SocketAddr, proxy: Option<SocketAddr>, mtu: u16) -> Parts {
         messages: Mutex::new(message_receiver),
         unread: Arc::default(),
         closed: closed_receiver,
-        ping: Arc::default(),
+        measured: Arc::default(),
     };
     Parts { connection, commands, messages, closed }
 }
@@ -328,7 +334,7 @@ pub(crate) fn server(accepted: Accepted) -> Runner {
         messages,
         unread: connection.unread.clone(),
         refuses_since: None,
-        ping: connection.ping.clone(),
+        measured: connection.measured.clone(),
         end: End { reason: None, closed, on_end: Some(on_end) },
         phase: Phase::ServerHandshake { guid, since: now, early: Vec::new(), accept: Some((connection, accept)) },
     }
@@ -348,7 +354,7 @@ pub(crate) fn client(socket: Arc<UdpSocket>, remote: SocketAddr, mtu: u16, phase
         messages,
         unread: connection.unread.clone(),
         refuses_since: None,
-        ping: connection.ping.clone(),
+        measured: connection.measured.clone(),
         end: End { reason: None, closed, on_end: None },
     };
     (connection, runner)
@@ -379,7 +385,7 @@ impl Runner {
         while self.session.closed().is_none() {
             tokio::select! {
                 datagram = self.datagrams.next(&self.socket, self.peer) => match datagram {
-                    Some(datagram) if self.has_room(now()) || is_acknowledgement(&datagram) => {
+                    Some(datagram) if self.arrived(&datagram) => {
                         ticks.wake(now());
                         if let Err(error) = self.session.receive(now(), datagram) {
                             debug!("Closing a RakNet connection that sent something broken: {error}");
@@ -394,7 +400,7 @@ impl Runner {
                     self.check_handshake(now);
                     self.session.tick(now);
                     self.unsent.in_session.store(self.session.queued_bytes(), Ordering::Release);
-                    self.ping.store(self.session.ping(), Ordering::Relaxed);
+                    self.measured.set_ping(self.session.ping());
                     ticks.ticked(now, self.due());
                 }
                 command = self.commands.recv() => match command {
@@ -426,11 +432,19 @@ impl Runner {
 
     async fn transmit(&mut self) {
         while let Some(datagram) = self.session.poll_transmit() {
+            self.measured.sent(datagram.len());
             // Like any other loss, the session makes up for it
             if let Err(error) = self.socket.send_to(&datagram, self.peer).await {
                 trace!("Could not send a RakNet datagram: {error}");
             }
         }
+        self.measured.set_losses(self.session.resent(), self.session.missing());
+    }
+
+    /// Counts a datagram of the peer. Returns whether it can be taken.
+    fn arrived(&mut self, datagram: &Bytes) -> bool {
+        self.measured.received(datagram.len());
+        self.has_room(now()) || is_acknowledgement(datagram)
     }
 
     /// Whether what the peer sends now can be taken. Ends the session if that isn't so for too long.

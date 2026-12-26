@@ -31,6 +31,10 @@ sha2 = { workspace = true }
 
 flate2 = { workspace = true }
 
+# Reads what a collector gets
+opentelemetry-proto = { version = "0.33", default-features = false, features = ["gen-tonic-messages", "metrics", "trace", "logs"] }
+prost = "0.14"
+
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 

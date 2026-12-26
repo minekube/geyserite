@@ -14,6 +14,7 @@ use geyserite_api::{Event, EventBus, EventRegistrar, EventSubscriber, FireResult
 use parking_lot::RwLock;
 
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 
 /// The event bus of Geyser, which subscribes for one owner. Clones share their handlers.
 #[derive(Clone)]
@@ -37,6 +38,7 @@ impl GeyserEventBus {
     /// Fires an event the player can't go on without. If a handler fails, they have to leave.
     pub fn fire_event_else_kick<E: Event>(&self, event: &mut E, session: &GeyserSession) {
         if !self.fire(event).success() {
+            session.telemetry().ends_because(EndReason::Extension);
             session.disconnect("Internal server error occurred! Please contact a server administrator.");
         }
     }

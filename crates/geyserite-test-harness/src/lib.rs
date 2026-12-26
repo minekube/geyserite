@@ -2,6 +2,7 @@
 //! proves and how to run it.
 
 pub mod client;
+pub mod collector;
 pub mod compare;
 pub mod process;
 

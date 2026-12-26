@@ -30,7 +30,7 @@ fn round_trip(stats: &NetherNetStats) -> String {
     stats.round_trip.map_or_else(|| "not measured yet".to_owned(), |time| format!("{} ms", time.as_millis()))
 }
 
-fn bytes(bytes: u64) -> String {
+pub(crate) fn bytes(bytes: u64) -> String {
     const KIB: f64 = 1024.0;
     match bytes {
         0..1024 => format!("{bytes} B"),

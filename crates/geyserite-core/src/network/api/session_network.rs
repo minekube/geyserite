@@ -39,6 +39,7 @@ use crate::privacy::runtime_detail;
 use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+use crate::telemetry::EndReason;
 
 thread_local! {
     /// What the handler that runs in this thread sent so far, and the id of its session
@@ -283,6 +284,7 @@ impl GeyserSession {
         if let Some(packet) = not_queued {
             self.send_packet_bytes(packet, UpstreamSession::send);
         } else if self.upstream().read().has_too_much_before_game() {
+            self.telemetry().ends_because(EndReason::ServerError);
             self.disconnect("The server sent too much before the game started.");
             while self.upstream().write().next_post_start_game_packet().is_some() {}
         }
@@ -313,6 +315,7 @@ impl GeyserSession {
             Ok(_) => Some((packet.id as u32, packet.data)),
             Err(error) => {
                 log_failure(&error);
+                self.telemetry().ends_because(EndReason::Extension);
                 self.disconnect("An internal error occurred!");
                 None
             }

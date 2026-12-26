@@ -52,6 +52,7 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
         match translate_chunk(session, &mappings, packet) {
             Ok(chunk) => {
                 session.send_packet(&chunk);
+                session.telemetry().sent_chunk(session);
             }
             Err(error) => {
                 tracing::error!("Error while encoding the chunk {x} {z}: {error}");
@@ -109,6 +110,7 @@ fn translate_chunk(
         ChunkKey::new(mappings.clone(), &numbers, &biome_translator.bedrock_ids(), &packet.chunk_data)
     });
     if let Some(chunk) = key.as_ref().and_then(|key| TRANSLATED.lock().get(key)) {
+        session.telemetry().knew_chunk();
         return Ok(with_known_blocks(session, mappings, &packet, y_offset, chunk));
     }
 

@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::task::ready;
 use std::time::{Duration, Instant};
 
+use bedrock_protocol_rs::network::Traffic;
 use bytes::{BufMut, BytesMut};
 use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec};
 use geyserite_protocol_java::crypt::ConnectionSettings;
@@ -152,6 +153,8 @@ const WRITTEN_TOGETHER: usize = 64 * 1024;
 struct Queued {
     packets: AtomicUsize,
     bytes: AtomicUsize,
+    /// What went over the connection so far
+    traffic: Traffic,
 }
 
 /// What the writing task does, in the order it was asked to
@@ -207,6 +210,7 @@ async fn write_packets(
             let start = encoded.len();
             match codec.encode_to(&packet, &mut encoded) {
                 Ok(()) => {
+                    queued.traffic.sent.add(encoded.len() - start, framed_size(&packet), 1);
                     log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len() - start);
                     after_write.extend(lifecycle_event_after_write(packet.diagnostic_kind(), true));
                 }
@@ -224,6 +228,13 @@ async fn write_packets(
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
+}
+
+/// How many bytes a packet has with its length if it isn't compressed, for the statistics
+fn framed_size(packet: &RawPacket) -> usize {
+    let var_int_size = |value: usize| (usize::BITS - (value | 1).leading_zeros()).div_ceil(7) as usize;
+    let size = var_int_size(packet.id as usize) + packet.data.len();
+    var_int_size(size) + size
 }
 
 /// What a packet needs while it waits. Tiny ones would cost nothing without the constant.
@@ -344,6 +355,7 @@ pub struct DownstreamReader {
     large_packet: Option<SemaphorePermit<'static>>,
     /// What is wrong with a packet that came after those that were read
     broken: Option<ReadError>,
+    queued: Arc<Queued>,
 }
 
 impl DownstreamReader {
@@ -371,7 +383,7 @@ impl DownstreamReader {
                 };
             }
             match self.codec.decode(&mut self.buffer) {
-                Ok(Some(packet)) => return Ok(packet),
+                Ok(Some(packet)) => return Ok(self.count(packet)),
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
@@ -395,6 +407,7 @@ impl DownstreamReader {
                 Err(_) => return Err(ReadError::TimedOut),
                 Ok(Ok(0)) => return Err(ReadError::EndOfStream),
                 Ok(Ok(size)) => {
+                    self.queued.traffic.received.add(size, 0, 0);
                     let now = Instant::now();
                     self.caught_up.received(size, now - listens_since, now);
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
@@ -416,10 +429,17 @@ impl DownstreamReader {
         if self.large_packet.is_some() || size > LARGE_PACKET || self.broken.is_some() || !*self.connected.borrow() {
             return None;
         }
-        self.codec.decode(&mut self.buffer).unwrap_or_else(|error| {
+        let packet = self.codec.decode(&mut self.buffer).unwrap_or_else(|error| {
             self.broken = Some(ReadError::Failed(error.to_string()));
             None
-        })
+        });
+        packet.map(|packet| self.count(packet))
+    }
+
+    /// Only for the statistics
+    fn count(&self, packet: RawPacket) -> RawPacket {
+        self.queued.traffic.received.add(0, framed_size(&packet), 1);
+        packet
     }
 
     /// Expects the settings in everything that comes after the packet read last
@@ -480,6 +500,7 @@ impl DownstreamSession {
             buffer: BytesMut::new(),
             large_packet: None,
             broken: None,
+            queued: session.queued.clone(),
             connected,
             listens_since: None,
             caught_up: CaughtUp::new(Instant::now()),
@@ -525,6 +546,16 @@ impl DownstreamSession {
         self.queued.packets.fetch_add(1, Ordering::Relaxed);
         self.queued.bytes.fetch_add(queued_size(packet), Ordering::Relaxed);
         self.outgoing.send(Outgoing::Packet(packet.clone())).map_err(|_| JavaProtocolError::ConnectionClosed)
+    }
+
+    /// What went over the connection so far
+    pub fn traffic(&self) -> &Traffic {
+        &self.queued.traffic
+    }
+
+    /// Whether everything was written that ever will be, as the connection is closed
+    pub fn is_written(&self) -> bool {
+        self.outgoing.is_closed()
     }
 
     /// How many packets wait to be sent

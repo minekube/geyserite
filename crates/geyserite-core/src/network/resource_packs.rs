@@ -24,6 +24,7 @@ use crate::pack::{ResourcePackHolder, CHUNK_SIZE};
 use crate::privacy::runtime_detail;
 use crate::registry::loader::ResourcePackLoader;
 use crate::session::GeyserSession;
+use crate::telemetry::{EndReason, LoginStep};
 use crate::text::GeyserLocale;
 
 /// The game shows its own text for this
@@ -100,17 +101,23 @@ impl PackTransfer {
         });
     }
 
+    fn leave(&self, reason: &str) {
+        self.session.telemetry().ends_because(EndReason::ResourcePacks);
+        self.session.disconnect(reason);
+    }
+
     pub(super) fn handle_response(&mut self, packet: ResourcePackClientResponsePacket) {
         if self.session.is_closed() {
             return;
         }
         if self.finished {
-            self.session.disconnect("Illegal duplicate resource pack response packet received!");
+            self.leave("Illegal duplicate resource pack response packet received!");
             return;
         }
         match packet.response {
             ResourcePackResponse::Completed => {
                 self.finished = true;
+                self.session.telemetry().reached(LoginStep::ResourcePacks);
                 join(&self.session);
                 info!(
                     "{}",
@@ -126,7 +133,7 @@ impl PackTransfer {
             }
             ResourcePackResponse::SendPacks => self.request_packs(packet.pack_ids),
             ResourcePackResponse::HaveAllPacks => self.send_stack(),
-            ResourcePackResponse::Refused | ResourcePackResponse::None => self.session.disconnect(PACK_ERROR),
+            ResourcePackResponse::Refused | ResourcePackResponse::None => self.leave(PACK_ERROR),
         }
     }
 
@@ -178,7 +185,7 @@ impl PackTransfer {
         let holder = parts.next().and_then(|id| Uuid::parse_str(id).ok()).and_then(|id| self.event.packs().get(&id));
         let (Some(holder), Some(version)) = (holder, parts.next()) else {
             debug!("{} requested a pack that wasn't offered", runtime_detail(&session.bedrock_username()));
-            session.disconnect(PACK_ERROR);
+            self.leave(PACK_ERROR);
             return;
         };
         // Somebody else may just be calculating the hash
@@ -200,7 +207,7 @@ impl PackTransfer {
             return;
         }
         if let Err(reason) = self.request_chunk(request) {
-            self.session.disconnect(reason);
+            self.leave(reason);
         }
     }
 
@@ -252,7 +259,7 @@ impl PackTransfer {
         match self.send_chunk(request) {
             Ok(true) => self.send_next_pack(),
             Ok(false) => {}
-            Err(reason) => self.session.disconnect(reason),
+            Err(reason) => self.leave(reason),
         }
     }
 

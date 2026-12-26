@@ -73,7 +73,8 @@ fn environment(variables: &[(&str, &str)]) -> Vec<(String, String)> {
     variables.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
 }
 
-/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes, with comments
+/// A new file is `default.yml`, byte for byte, and is left alone afterwards. That is what Java writes with the section
+/// for telemetry, and with comments
 /// of our own where this server differs.
 #[test]
 fn creates_the_file_of_java() {

@@ -469,6 +469,35 @@ fn a_datagram_is_resent_once_however_often_it_is_reported_lost() {
 }
 
 #[test]
+fn counts_what_got_lost_on_both_ways() {
+    let mut pair = Pair::new();
+    pair.run(1000, |_, _| true);
+    assert_eq!((pair.server.resent(), pair.client.missing()), (0, 0));
+    pair.send(vec![0xfe; 1200]);
+    // Only the first datagram with the message gets lost. The next ones tell the client about it.
+    let mut lost = 0;
+    pair.run(4000, |from_server, datagram| {
+        let is_lost = from_server && lost == 0 && datagram.len() > 1200;
+        lost += u64::from(is_lost);
+        !is_lost
+    });
+    assert_eq!((lost, pair.received.len()), (1, 1));
+    assert_eq!((pair.server.resent(), pair.client.missing()), (1, 1));
+}
+
+#[test]
+fn a_late_datagram_is_not_missing_and_a_huge_gap_is_not_believed() {
+    let mut session = session();
+    for (index, missing) in [(0, 0), (3, 2), (1, 1), (2, 0), (0x10_0000, MOST_MISSING)] {
+        session.receive(0, datagram(index, vec![frame(index, vec![0xfe])])).unwrap();
+        assert_eq!(session.missing(), missing, "after {index}");
+        if session.closed().is_some() {
+            break;
+        }
+    }
+}
+
+#[test]
 fn parts_without_content_count_too() {
     let mut session = session();
     let mut index = 0;

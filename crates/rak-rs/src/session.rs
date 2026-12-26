@@ -37,6 +37,8 @@ const IDLE_SPLITS: usize = 4;
 /// A join needs far more room for datagrams than the game after it.
 const IDLE_TRANSMITS: usize = 32;
 const PING_INTERVAL: i64 = 2000;
+/// Only for the statistics: how many datagrams a peer can skip with one that count as missing.
+const MOST_MISSING: u64 = 1024;
 /// How often to look at the limit of all sessions together if this one has something that counts for it.
 const UNFINISHED_INTERVAL: i64 = 100;
 
@@ -103,6 +105,9 @@ pub struct Session {
     last_tick: i64,
     last_ping_sent: Option<i64>,
     ping: i64,
+    /// Datagrams that were sent again, and those of the peer that didn't arrive
+    resent: u64,
+    missing: u64,
 }
 
 impl Session {
@@ -146,6 +151,8 @@ impl Session {
             last_tick: now,
             last_ping_sent: None,
             ping: 0,
+            resent: 0,
+            missing: 0,
         }
     }
 
@@ -171,6 +178,16 @@ impl Session {
     /// Round trip time in milliseconds, 0 while unknown.
     pub fn ping(&self) -> i64 {
         self.ping
+    }
+
+    /// Datagrams that were sent again so far.
+    pub fn resent(&self) -> u64 {
+        self.resent
+    }
+
+    /// Datagrams of the peer that never arrived, or not yet.
+    pub fn missing(&self) -> u64 {
+        self.missing
     }
 
     /// Queues a message, or sends it right away with [`Priority::Immediate`].
@@ -316,8 +333,13 @@ impl Session {
         if index >= self.expected_datagram {
             if index > self.expected_datagram {
                 self.outgoing_nacks.push_back(Range { start: self.expected_datagram, end: index - 1 });
+                // A peer can skip as many as it likes
+                self.missing += u64::from(index - self.expected_datagram).min(MOST_MISSING);
             }
             self.expected_datagram = index + 1;
+        } else {
+            // It was only late
+            self.missing = self.missing.saturating_sub(1);
         }
         self.outgoing_acks.push_back(Range { start: index, end: index });
 
@@ -594,6 +616,7 @@ impl Session {
     fn send_datagram(&mut self, now: i64, mut datagram: Datagram, first_time: bool) {
         datagram.index = self.next_datagram;
         self.next_datagram += 1;
+        self.resent += u64::from(!first_time);
         // Also on resends, as an acknowledgement of the new index can only answer this transmission
         datagram.send_time = now;
         self.transmits.push_back(datagram.encode());

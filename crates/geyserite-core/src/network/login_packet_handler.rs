@@ -25,6 +25,7 @@ use crate::geyser::Geyser;
 use crate::privacy::{runtime_address, runtime_detail};
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+use crate::telemetry::{EndReason, LoginStep};
 use crate::text::GeyserLocale;
 use crate::util::version_check_utils::VersionCheckUtils;
 
@@ -75,6 +76,7 @@ impl LoginPacketHandler {
             && (self.stage != Stage::Handshake || session.upstream().read().connection().has_received_encrypted());
         if !expected {
             debug!("Disconnecting on packet {id} in the login stage {:?}", self.stage);
+            session.telemetry().ends_because(EndReason::ClientError);
             session.disconnect("Invalid packet received!");
             return Ok(None);
         }
@@ -121,6 +123,7 @@ impl LoginPacketHandler {
         // Also for a client that isn't supported, or it doesn't understand why it has to leave
         self.session.upstream().write().set_protocol_version(version);
         if !is_supported(version) {
+            self.session.telemetry().ends_because(EndReason::UnsupportedVersion);
             self.session.disconnect(&outdated_message(version));
             return Ok(());
         }
@@ -147,6 +150,7 @@ impl LoginPacketHandler {
         let session = self.session.clone();
         if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
             // Don't allow new players in if we're no longer operating
+            session.telemetry().ends_because(EndReason::Shutdown);
             session.disconnect(&GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.message"));
             return None;
         }
@@ -159,15 +163,18 @@ impl LoginPacketHandler {
             Ok(handler) => handler,
             Err(LoginError::InvalidAccount(error)) => {
                 info!("Refused a login from {}: {}", runtime_address(session.address()), runtime_detail(&error));
+                session.telemetry().ends_because(EndReason::InvalidAccount);
                 session.disconnect(&GeyserLocale::get_locale_string_log("geyser.network.remote.invalid_xbox_account"));
                 None
             }
             Err(LoginError::Broken(error)) => {
                 warn!("Unable to complete login: {}", runtime_detail(&error));
+                session.telemetry().ends_because(EndReason::InternalError);
                 session.disconnect("disconnectionScreen.internalError.cantConnect");
                 None
             }
             Err(LoginError::NothingForwarded) => {
+                session.telemetry().ends_because(EndReason::AuthenticationFailed);
                 session.disconnect("Did not receive IP and xuid forwarded from the proxy!");
                 None
             }
@@ -208,6 +215,7 @@ impl LoginPacketHandler {
             let sessions = geyser.session_manager();
             let xuid = session.xuid().unwrap_or_default();
             if sessions.is_xuid_already_pending(&xuid) || sessions.session_by_xuid(&xuid).is_some() {
+                session.telemetry().ends_because(EndReason::AlreadyLoggedIn);
                 session.disconnect(&GeyserLocale::get_locale_string_log_args(
                     "geyser.auth.already_loggedin",
                     &[&session.bedrock_username()],
@@ -224,6 +232,7 @@ impl LoginPacketHandler {
         }
 
         session.send_packet(&PlayStatusPacket { status: PlayStatus::LoginSuccess });
+        session.telemetry().reached(LoginStep::BedrockHandshake);
         Some(PacketHandler::new(session.clone()))
     }
 }

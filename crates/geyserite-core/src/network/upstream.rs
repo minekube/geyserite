@@ -97,7 +97,7 @@ async fn send_packets(
         open = !batch.is_last;
         // A large packet may have failed
         if !batch.parts.is_empty() {
-            if let Err(error) = connection.send_framed_batch(std::mem::take(&mut batch.parts)).await {
+            if let Err(error) = connection.send_framed_batch(std::mem::take(&mut batch.parts), batch.taken).await {
                 tracing::debug!("Failed to send {} packets to the Bedrock client: {error:?}", batch.taken);
                 open = false;
             }
