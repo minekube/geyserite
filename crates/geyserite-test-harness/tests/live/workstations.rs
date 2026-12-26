@@ -134,6 +134,8 @@ pub async fn smithing(live: &Live) -> Result<()> {
     steve.close_container().await?;
     live.has_data("entity Steve Inventory[{id:\"minecraft:coast_armor_trim_smithing_template\",count:1}]").await?;
     live.has_data("entity Steve Inventory[{id:\"minecraft:emerald\",count:4}]").await?;
+    // The template comes back into the hand. A click with something else than the proxy knows there is ignored.
+    steve.until("they have the template again", |state| state.has(own(0)).1 > 0).await?;
     live.open_again_with_all_items(&steve, X, ContainerType::SmithingTable).await?;
     ensure!(steve.state().has(own(20)) == ("minecraft:netherite_sword", 1), "the client has {:?}", steve.state().has(own(20)));
     let chestplate = steve.state().item_in(own(21));
