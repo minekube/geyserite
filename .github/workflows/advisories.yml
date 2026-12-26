@@ -1,7 +1,12 @@
 name: Advisories
 
-# New advisories appear without any change here, so this looks for them once a week
+# New advisories appear without any change here, so this looks for them once a week. A new package can bring an old one
 on:
+  pull_request:
+    paths:
+      - Cargo.lock
+      - deny.toml
+      - .github/workflows/advisories.yml
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:

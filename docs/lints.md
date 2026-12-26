@@ -4,12 +4,14 @@
 
 | Check | Looks for |
 | --- | --- |
-| `cargo fmt --check` | One layout for all files, see `rustfmt.toml` |
 | `cargo shear` | Dependencies that nothing uses, and files that no `mod` names |
 | `cargo deny` | Licenses, sources, versions in several copies and packages we don't want, see `deny.toml` |
 | `cargo clippy` | The lints in `Cargo.toml` and `clippy.toml`, and the defaults of rustc, clippy and Cargo |
 
-`.github/workflows/advisories.yml` looks for new advisories once a week, as they appear without any change here.
+`.github/workflows/advisories.yml` looks for advisories once a week, as they appear without any change here, and in pull
+requests that change `Cargo.lock`.
+
+No lint sees a lock that is held in the arguments of a call. `bun run locks` in `tools/port-analyzer` does.
 
 An exception stands where it is needed, as `#[expect(some_lint, reason = "...")]`. It is an error too once it isn't
 needed any more. `crates/sctp-proto` and `crates/str0m-rust-crypto` belong to others and stay as they are.
@@ -53,6 +55,7 @@ The numbers are from December 2026, for the whole workspace and without tests, b
 | `tail_expr_drop_order`, `if_let_rescope`, `keyword_idents_2024` | 153 | 97 | Only matter for the change to edition 2024 |
 | `significant_drop_tightening` | 122 | 90 | Wants `drop` calls in places where the lock is needed until the end |
 | `disallowed_types` for the locks of `std` | 100 | 61 | They are only a danger with `unwrap`, which `unwrap_used` finds |
+| `disallowed_methods` for `thread::sleep` | 19 | 3 | Those three have a thread of their own, and tests may wait |
 | `disallowed_methods` for `clamp` | 32 | 31 | Only panics if a limit is no constant, which clippy can't tell apart. All limits are fixed now |
 | `string_slice` | 87 | 65 | All read: one could cut a character in half, the others follow a search |
 | `iter_over_hash_type` | 70 | 56 | All read: one was wrong, for the others the order doesn't matter |

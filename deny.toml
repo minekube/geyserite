@@ -1,5 +1,5 @@
 # What packages from others have to fulfil. tools/check.sh compares Cargo.lock with this, and
-# .github/workflows/advisories.yml looks for new advisories once a week.
+# .github/workflows/advisories.yml looks for advisories, once a week and in pull requests that change packages.
 
 [graph]
 # The systems that a release has a program for

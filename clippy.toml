@@ -8,6 +8,10 @@ await-holding-invalid-types = [
     { path = "dashmap::mapref::one::Ref", reason = "it locks a part of the map" },
     { path = "dashmap::mapref::one::RefMut", reason = "it locks a part of the map" },
     { path = "dashmap::mapref::entry::Entry", reason = "it locks a part of the map" },
+    { path = "dashmap::mapref::multiple::RefMulti", reason = "it locks a part of the map" },
+    { path = "dashmap::mapref::multiple::RefMutMulti", reason = "it locks a part of the map" },
+    { path = "dashmap::iter::Iter", reason = "it locks a part of the map" },
+    { path = "dashmap::iter::IterMut", reason = "it locks a part of the map" },
 ]
 
 disallowed-methods = [
