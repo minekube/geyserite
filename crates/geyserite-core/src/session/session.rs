@@ -4919,21 +4919,19 @@ mod entity_identifiers_tests {
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;
 
-    static ENTITY_IDENTIFIERS: &[u8] =
-        include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
-
     #[test]
     fn test_entity_identifiers_serialization() {
+        let identifiers = crate::resources::read("bedrock/entity_identifiers.dat").unwrap();
         println!(
-            "ENTITY_IDENTIFIERS length: {} bytes",
-            ENTITY_IDENTIFIERS.len()
+            "entity_identifiers.dat has {} bytes",
+            identifiers.len()
         );
         assert!(
-            !ENTITY_IDENTIFIERS.is_empty(),
-            "ENTITY_IDENTIFIERS should not be empty"
+            !identifiers.is_empty(),
+            "entity_identifiers.dat should not be empty"
         );
 
-        let packet = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
+        let packet = AvailableEntityIdentifiersPacket::with_data(identifiers.to_vec());
         println!(
             "Packet identifiers length: {} bytes",
             packet.identifiers.len()

@@ -3171,7 +3171,7 @@ impl MinecraftPacket for ServerboundCookieResponsePacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = read_string(buf)?;
+        let key = crate::data::ResourceKey::read(buf)?.to_string();
         let payload = read_nullable(buf, read_byte_array)?;
         Ok(Self { key, payload })
     }
