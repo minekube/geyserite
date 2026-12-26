@@ -153,6 +153,8 @@ mod tests {
         is_open: bool,
         most_unsent: usize,
         to_send: Vec<Vec<u8>>,
+        sent: usize,
+        lost: usize,
     }
 
     impl Side {
@@ -161,7 +163,7 @@ mod tests {
             let (mut rtc, unsent) = build(config, now);
             let address = SocketAddr::from(([127, 0, 0, 1], port));
             rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-            Self { rtc, unsent, address, received: 0, is_open: false, most_unsent: 0, to_send: Vec::new() }
+            Self { rtc, unsent, address, received: 0, is_open: false, most_unsent: 0, to_send: Vec::new(), sent: 0, lost: 0 }
         }
 
         fn meet(&mut self, other: &mut Self, opens: bool) {
@@ -198,7 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn much_data_arrives_although_few_packets_wait() {
+    fn much_data_arrives_although_few_packets_wait_and_some_are_lost() {
         let mut now = Instant::now();
         let (mut client, mut server) = (Side::new(1000, now), Side::new(2000, now));
         client.meet(&mut server, true);
@@ -222,6 +224,7 @@ mod tests {
         assert_eq!((to_write, server.received), (0, 2_000_000));
         // It was reached, so there was more to send than that
         assert_eq!(client.most_unsent, MOST_UNSENT);
+        assert!(client.lost > 0);
         for side in [&mut client, &mut server] {
             side.poll();
             assert_eq!(side.unsent.0.load(Ordering::Relaxed), 0, "every packet was counted once");
@@ -232,6 +235,12 @@ mod tests {
         from.rtc.handle_input(Input::Timeout(now)).unwrap();
         from.poll();
         for packet in std::mem::take(&mut from.to_send) {
+            from.sent += 1;
+            // Later than that, as the window of SCTP stays small otherwise
+            if from.most_unsent == MOST_UNSENT && from.sent % 20 == 0 {
+                from.lost += 1;
+                continue;
+            }
             let received = Receive::new(Protocol::Udp, from.address, to.address, &packet).unwrap();
             to.rtc.handle_input(Input::Receive(now, received)).unwrap();
             // Between two packets, as the task of a connection does
