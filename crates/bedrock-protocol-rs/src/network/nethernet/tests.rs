@@ -31,7 +31,6 @@ use tokio::time::timeout;
 use super::identity::tests::{claims_of, player_offer};
 use super::names::LongNames;
 use super::sdp::{endpoint_of, Offer};
-use super::transport::Link;
 use super::{
     AddressSource, AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity, ResponseHeaders, ServerStatus,
     StunServers, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL,
@@ -192,7 +191,7 @@ impl Dialer {
 
         let (messages, received) = mpsc::unbounded_channel();
         let (sender, to_send) = mpsc::unbounded_channel();
-        tokio::spawn(play(Link { rtc, names }, socket, reliable, messages, to_send));
+        tokio::spawn(play(rtc, names, socket, reliable, messages, to_send));
         Player { address, answer: answer.to_owned(), received, sender }
     }
 }
@@ -240,7 +239,8 @@ impl Dialer {
 }
 
 async fn play(
-    Link { mut rtc, names }: Link,
+    mut rtc: Rtc,
+    names: Option<LongNames>,
     socket: UdpSocket,
     reliable: ChannelId,
     messages: mpsc::UnboundedSender<Vec<u8>>,
@@ -330,6 +330,32 @@ async fn a_client_joins_talks_and_leaves() {
     drop(player.sender);
     assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::ClosedByRemotePeer));
+}
+
+#[tokio::test]
+async fn a_client_that_sends_more_than_is_read_has_to_wait() {
+    const MESSAGES: usize = 1000;
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let key = SigningKey::generate();
+    let client = super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap()).await.unwrap();
+    let connection = accept(&mut server).await;
+    let send = || async {
+        for _ in 0..MESSAGES {
+            client.send_raw(vec![7; 9000].into()).await.unwrap();
+        }
+    };
+    send().await;
+    let unread = || connection.nethernet_stats().unwrap().unread;
+    eventually("the queue is full", || unread() > super::MAX_UNREAD_BYTES).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(unread() < super::MAX_UNREAD_BYTES + 200_000, "{}", unread());
+    // Nothing is lost once somebody reads
+    for _ in 0..MESSAGES {
+        assert_eq!(timeout(SOON, connection.recv_raw()).await.unwrap().unwrap()[0].len(), 9000);
+    }
+    send().await;
+    eventually("the connection is given up", || connection.disconnect_reason().is_some()).await;
+    assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
 }
 
 /// A client who is this far away, in one direction.
@@ -678,11 +704,11 @@ async fn what_waits_for_a_slow_client_is_limited() {
     let mut sent = 0;
     while connection.send_raw(batch.clone()).await.is_ok() {
         sent += 1;
-        assert!(sent < 200, "it takes any number of batches");
+        assert!(sent < 50, "it takes any number of batches");
         // So that they get from the first queue into the one of the peer
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
-    assert!(sent >= 62, "{sent}");
+    assert!((14..=20).contains(&sent), "{sent}");
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
 }
 

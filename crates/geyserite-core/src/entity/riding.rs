@@ -202,6 +202,8 @@ pub fn update_own_seat(session: &GeyserSession, passenger: &dyn Entity) {
 mod tests {
     use std::sync::Arc;
 
+    use geyserite_protocol_java::packets::clientbound::EntityMetadataValue;
+
     use super::*;
     use crate::entity::Pose;
     use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};
@@ -221,9 +223,13 @@ mod tests {
             spawn(&self.session, id, entity_type, (8.5, 64.0, 8.5))
         }
 
+        /// As the server makes one
         fn baby(&self, entity_type: T) -> Arc<dyn Entity> {
             let entity = self.spawn(entity_type);
-            entity.base().set_flag(EntityFlag::Baby, true);
+            let id = if entity_type == T::Piglin { 17 } else { 16 };
+            let cx = Cx::new(&self.session, &*entity);
+            cx.definition().translate_metadata(cx, id, &EntityMetadataValue::Boolean(true));
+            assert!(cx.flag(EntityFlag::Baby));
             entity
         }
 
@@ -245,8 +251,8 @@ mod tests {
             assert!(
                 is_near(seat_x, x) && is_near(seat_y, y) && is_near(seat_z, z),
                 "{:?} on {:?}: {:?} instead of {:?}",
-                passenger.java_type(),
-                mount.java_type(),
+                passenger.java_entity_type(),
+                mount.java_entity_type(),
                 (seat_x, seat_y, seat_z),
                 (x, y, z),
             );
@@ -294,8 +300,8 @@ mod tests {
             vehicles.check(&*creeper, &*mount, ALONE, seat);
         }
         let player = vehicles.session.player_entity();
-        vehicles.check(&*creeper, &*player, ALONE, (0.0, 1.8 - PLAYER_OFFSET, 0.0));
-        for (mount, height) in [(T::Hoglin, 1.2), (T::Zoglin, 0.57)] {
+        vehicles.check(&*creeper, player, ALONE, (0.0, 1.8 - PLAYER_OFFSET, 0.0));
+        for (mount, height) in [(T::Hoglin, 0.5), (T::Zoglin, 0.57)] {
             vehicles.check(&*creeper, &*vehicles.baby(mount), ALONE, (0.0, height, 0.0));
         }
     }
@@ -330,7 +336,7 @@ mod tests {
         for (passenger, height) in [(T::Piglin, -0.05), (T::Zombie, 0.0)] {
             check(&*vehicles.baby(passenger), height);
         }
-        check(&*vehicles.session.player_entity(), PLAYER_OFFSET - 0.35);
+        check(vehicles.session.player_entity(), PLAYER_OFFSET - 0.35);
     }
 
     /// They are as high as the vehicle is on Java, whatever its seat

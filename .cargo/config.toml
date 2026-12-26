@@ -1,0 +1,8 @@
+# The size of the pages of jemalloc on ARM Linux, as a power of two: 4 KiB, as x86 has. It doesn't look there, and
+# takes 64 KiB. Each of those keeps all of its memory as long as something is left in it.
+#
+# A kernel with larger pages needs its own build, with 14 for 16 KiB or 16 for 64 KiB in the same variable. With less,
+# the program ends with "Unsupported system page size".
+[env]
+AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE = "12"
+AARCH64_UNKNOWN_LINUX_MUSL_JEMALLOC_SYS_WITH_LG_PAGE = "12"

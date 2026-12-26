@@ -14,7 +14,7 @@ pub mod url;
 
 pub use geyser_resource_pack::{GeyserResourcePack, GeyserResourcePackBuilder, CHUNK_SIZE};
 pub use geyser_resource_pack_manifest::GeyserResourcePackManifest;
-pub use option::{GeyserPriorityOption, GeyserSubpackOption, GeyserUrlFallbackOption, OptionHolder};
+pub use option::OptionHolder;
 pub use path::GeyserPathPackCodec;
 pub use resource_pack_holder::ResourcePackHolder;
 pub use url::GeyserUrlPackCodec;

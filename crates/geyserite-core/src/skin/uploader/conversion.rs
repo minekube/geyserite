@@ -6,7 +6,7 @@
 //! Ported from: org/geysermc/geyser/skin/uploader/SkinConversionUploader.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
@@ -27,6 +27,8 @@ const SUBMISSIONS: usize = 4;
 const MAX_RETRIES: u32 = 4;
 /// Longer than this no skin is kept to try it again, and no pause of the api is respected.
 const MAX_RETRY_AFTER: u64 = 10 * 60;
+/// How often a waiting skin checks that its player is still there
+const PLAYER_CHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(super) struct SkinConversionUploader {
     url: String,
@@ -105,32 +107,37 @@ impl SkinConversionUploader {
             tracing::debug!("The skin conversion api only takes skins of players with a token");
             return;
         };
-        let (uploader, session) = (self.clone(), session.clone());
+        let (uploader, session) = (self.clone(), Arc::downgrade(session));
         let mut closed = self.closed.subscribe();
         tokio::spawn(async move {
             tokio::select! {
                 () = is_closed(&mut closed) => {}
+                () = has_left(&session) => {}
                 () = uploader.submit(&session, json) => {}
             }
         });
     }
 
-    /// Submits the skin until the API answers.
-    async fn submit(&self, session: &Arc<GeyserSession>, json: String) {
+    /// Submits the skin until the API answers. Only holds the player during an attempt, as the API can ask
+    /// us to wait for minutes.
+    async fn submit(&self, player: &Weak<GeyserSession>, json: String) {
         let mut retries = 0;
         loop {
             let next = {
                 let _submission = self.submissions.acquire().await;
-                self.send(session, &json, backoff(retries)).await
+                let Some(session) = player.upgrade() else { return };
+                self.send(&session, &json, backoff(retries)).await
             };
             let delay = match next {
                 Next::Done => return,
                 Next::Wait(delay) => delay,
                 Next::Retry(_) if retries == MAX_RETRIES => {
-                    tracing::debug!(
-                        "Giving up on uploading the skin of {}",
-                        runtime_detail(&session.bedrock_username())
-                    );
+                    if let Some(session) = player.upgrade() {
+                        tracing::debug!(
+                            "Giving up on uploading the skin of {}",
+                            runtime_detail(&session.bedrock_username())
+                        );
+                    }
                     return;
                 }
                 Next::Retry(delay) => {
@@ -269,6 +276,13 @@ fn backoff(retries: u32) -> Duration {
     Duration::from_secs(2 << retries)
 }
 
+/// Waits until the player has left, so that their skin isn't kept for an API that is slow or lets us wait
+async fn has_left(player: &Weak<GeyserSession>) {
+    while player.upgrade().is_some_and(|session| !session.is_closed()) {
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL).await;
+    }
+}
+
 /// Waits until the uploader is closed.
 pub(super) async fn is_closed(closed: &mut watch::Receiver<bool>) {
     // Without the uploader it's as good as closed
@@ -385,6 +399,42 @@ mod tests {
         }
         assert_eq!(next_skins(&first).await, ["java"]);
         assert_eq!(next_skins(&second).await, ["java"]);
+    }
+
+    #[tokio::test]
+    async fn who_leaves_during_a_pause_is_not_kept() {
+        let api = MockApi::start().await;
+        let (uploader, session) = upload(&api.url("http"), "ws://127.0.0.1:1").await;
+        api.answer("503 Service Unavailable\r\nRetry-After: 600", &Value::Null).await;
+        while Arc::strong_count(&session) > 1 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert!(uploader.state.lock().paused_until > Instant::now());
+        let left = Arc::downgrade(&session);
+        drop(session);
+        assert!(left.upgrade().is_none());
+
+        // The task has the skin, and the uploader too
+        assert_eq!(Arc::strong_count(&uploader), 2);
+        tokio::time::pause();
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL + Duration::from_secs(1)).await;
+        assert_eq!(Arc::strong_count(&uploader), 1);
+    }
+
+    #[tokio::test]
+    async fn who_leaves_while_others_submit_is_not_kept() {
+        let api = MockApi::start().await;
+        let uploader = SkinConversionUploader::new(api.url("http"), "ws://127.0.0.1:1".to_string());
+        let _others = uploader.submissions.acquire_many(SUBMISSIONS as u32).await.unwrap();
+        let session = player(Some("t"), &[]).await;
+        uploader.upload_skin(&session, &SkinUploadData::from(&session).unwrap());
+        tokio::time::pause();
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL * 2).await;
+        assert_eq!(Arc::strong_count(&uploader), 2, "the player is still there");
+
+        drop(session);
+        tokio::time::sleep(PLAYER_CHECK_INTERVAL + Duration::from_secs(1)).await;
+        assert_eq!(Arc::strong_count(&uploader), 1);
     }
 
     #[tokio::test]

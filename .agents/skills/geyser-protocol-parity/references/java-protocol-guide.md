@@ -6,7 +6,7 @@ Rust port of MCProtocolLib - Java Edition protocol implementation.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                    ProtocolCodec (v774)                      │
+│                        ProtocolCodec                         │
 │  ┌─────────────┐ ┌─────────────┐ ┌─────────────────────────┐│
 │  │  Handshake  │ │    Login    │ │          Game           ││
 │  │  Registry   │ │   Registry  │ │        Registry         ││
@@ -39,20 +39,23 @@ src/
 ├── packet.rs               # RawPacket, VarInt utilities
 ├── registry.rs             # MinecraftPacket trait, PacketRegistry
 ├── protocol_codec.rs       # ProtocolCodec with state-based registries
-├── minecraft_codec.rs      # MINECRAFT_CODEC for v774 (1.21.11)
+├── minecraft_codec.rs      # MINECRAFT_CODEC with the version and all packets in order
 ├── codec.rs                # Low-level framing, compression, encryption
+├── crypt.rs                # Keys of an encrypted connection
 ├── state.rs                # ProtocolState enum
+├── client_login.rs         # What the client answers during the login
+├── nesting.rs              # Limit for nested data
 ├── error.rs                # Error types
+├── java_vectors.rs         # Tests with bytes that MCProtocolLib wrote
 ├── packets/
-│   ├── mod.rs
-│   ├── clientbound.rs      # Server→Client packets
-│   └── serverbound.rs      # Client→Server packets
-└── data/
-    ├── mod.rs
-    ├── chunk.rs            # Chunk data types
-    ├── component.rs        # Text components
-    ├── effect.rs           # Status effects
-    └── resource.rs         # Resource locations
+│   ├── handshake.rs, status.rs, login.rs   # Packets before the game
+│   ├── plain.rs            # Packets that are just a row of fields (`packet!` macro)
+│   ├── wire.rs             # How those fields look in bytes
+│   ├── clientbound.rs      # Other packets from server to client
+│   ├── serverbound.rs      # Other packets from client to server
+│   ├── common.rs           # Types that both directions use
+│   └── debug.rs            # Packets for debug renderers
+└── data/                   # Chunks, item components, texts, particles, recipes and more
 ```
 
 ## Adding a New Packet
@@ -60,11 +63,12 @@ src/
 ### Step 1: Find the MCProtocolLib packet
 
 ```bash
+# upstream/GeyserMC/MCProtocolLib is the submodule, at the revision that Geyser declares
 # Find packet definition
-find ../mcprotocollib-eval -name "Clientbound*Packet.java" | head -20
+find upstream/GeyserMC/MCProtocolLib -name "Clientbound*Packet.java" | head -20
 
 # Check packet registration order in MinecraftCodec.java
-grep -n "registerClientboundPacket" ../mcprotocollib-eval/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
+grep -n "registerClientboundPacket" upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftCodec.java
 ```
 
 ### Step 2: Create packet struct in packets/clientbound.rs
@@ -96,14 +100,14 @@ impl MinecraftPacket for ClientboundExamplePacket {
 
 ### Step 3: Register in minecraft_codec.rs
 
-Find the correct position by counting from ID 0:
+Put it where `MinecraftCodec.java` has it. Every packet is registered, so none is left out before it:
 
 ```rust
 fn game_state_registry() -> PacketRegistry {
     MinecraftPacketRegistryBuilder::new()
-        .skip_clientbound(1)  // ID 0: Delimiter (skip)
+        .register_clientbound::<ClientboundDelimiterPacket>()     // ID 0
         .register_clientbound::<ClientboundAddEntityPacket>()     // ID 1
-        .register_clientbound::<ClientboundAnimatePacket>()       // ID 2
+        .register_clientbound::<ClientboundAddEntityMotionPacket>() // ID 2
         // ... find correct position
         .register_clientbound::<ClientboundExamplePacket>()       // ID N
         // ...
@@ -128,13 +132,11 @@ Packet IDs are **NOT** stored in packet structs. They're determined by registrat
 .registerClientboundPacket(ClientboundAddEntityPacket.class, ...)   // ID 1
 ```
 
-**Our approach (better for partial implementation):**
+**Our approach is the same:**
 ```rust
 MinecraftPacketRegistryBuilder::new()
-    .skip_clientbound(1)  // Skip ID 0
+    .register_clientbound::<ClientboundDelimiterPacket>()  // ID 0
     .register_clientbound::<ClientboundAddEntityPacket>()  // ID 1
-    .skip_clientbound(5)  // Skip IDs 2-6
-    .register_clientbound::<SomeOtherPacket>()  // ID 7
 ```
 
 ## Protocol States
@@ -165,30 +167,17 @@ Each state has its own `PacketRegistry` with different packets.
 
 Where Data Length = 0 means uncompressed, > 0 means original size before compression.
 
-## Current Status
+## Version
 
-### Implemented
-- **Protocol version:** 774 (Minecraft 1.21.11)
-- **Clientbound packets:** ~69 of ~140
-- **Core systems:** Registry, codec, framing, compression stubs
-
-### Testing Requirements
-- **Java server:** Must run Minecraft 1.21.11 (Paper/Spigot) to match protocol 774
-- The protocol version must match what Java Geyser supports - do NOT downgrade for compatibility with older servers
-
-### TODO
-- [ ] Serverbound packets
-- [ ] Handshake/Login/Config states
-- [ ] Encryption (AES/CFB8)
-- [ ] Full compression support
-- [ ] Chunk data parsing
-- [ ] Entity metadata
+`PROTOCOL_VERSION` and `MINECRAFT_VERSION` in `minecraft_codec.rs` name the version. It must be the
+one of the MCProtocolLib revision that Geyser declares, and a Java server for tests needs the same
+one. Do not downgrade it for older servers.
 
 ## Reference
 
 **MCProtocolLib sources:**
 ```
-../mcprotocollib-eval/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/
+upstream/GeyserMC/MCProtocolLib/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/
 ├── codec/MinecraftCodec.java      # Packet registration
 ├── codec/MinecraftPacket.java     # Packet interface
 ├── packet/ingame/clientbound/     # Clientbound packets

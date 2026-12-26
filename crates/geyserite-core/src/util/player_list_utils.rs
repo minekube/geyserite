@@ -3,21 +3,71 @@
 //! Ported from: org/geysermc/geyser/util/PlayerListUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/PlayerListUtils.java
 
-use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListEntry, PlayerListPacket, PlayerListSkin};
+use bedrock_protocol_rs::packet::{
+    write_added_entries, PlayerListAction, PlayerListEntry, PlayerListPacket, BUILD_PLATFORM_UNKNOWN,
+};
 use std::sync::LazyLock;
 use uuid::Uuid;
 
 use crate::session::GeyserSession;
+use crate::skin::manager::SharedSkin;
 
 /// More entries than this go into several packets
 const MAX_PLAYER_LIST_PACKET_ENTRIES: usize = 1000;
 
-/// Adds players to the list of the client, in several packets if there are many.
+/// Java puts [`MAX_PLAYER_LIST_PACKET_ENTRIES`] into a packet here as well, but every entry brings a
+/// skin of up to 40 KB, and a whole packet has to be in memory to be sent. The client can't tell the
+/// difference: each entry only adds its own player, the entries keep their order and the packets
+/// their place among the others, and the client gets more than one packet for long lists anyway.
+const MAX_ADDED_ENTRIES: usize = 16;
+
+/// An entry that adds a player. Unlike [`PlayerListEntry`] it has no picture of its own, so it is
+/// cheap to keep until the client gets it.
+#[derive(Clone)]
+pub struct SharedEntry {
+    uuid: Uuid,
+    entity_id: i64,
+    name: String,
+    xuid: String,
+    skin: SharedSkin,
+}
+
+impl SharedEntry {
+    fn build(&self) -> PlayerListEntry {
+        PlayerListEntry {
+            uuid: self.uuid,
+            entity_id: self.entity_id,
+            name: self.name.clone(),
+            xuid: self.xuid.clone(),
+            platform_chat_id: String::new(),
+            build_platform: BUILD_PLATFORM_UNKNOWN,
+            skin: self.skin.serialized(),
+            teacher: false,
+            host: false,
+            sub_client: false,
+            color: LIGHT_GRAY_ARGB,
+            trusted_skin: true,
+        }
+    }
+
+    /// About how many bytes it has on the wire, rather too many
+    fn size(&self) -> usize {
+        self.skin.size() + self.name.len() + self.xuid.len() + 64
+    }
+}
+
+/// Adds the players to the list, with [`MAX_ADDED_ENTRIES`] in a packet. Each packet is written when
+/// it is its turn to be sent.
 ///
 /// Ported from: `PlayerListUtils.batchSendPlayerList`
-pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<PlayerListEntry>) {
-    for part in entries.chunks(MAX_PLAYER_LIST_PACKET_ENTRIES) {
-        session.send_packet(&PlayerListPacket { action: PlayerListAction::Add(part.to_vec()) });
+pub fn batch_send_player_list_add(session: &GeyserSession, entries: Vec<SharedEntry>) {
+    let mut entries = entries.into_iter().peekable();
+    while entries.peek().is_some() {
+        let entries: Vec<_> = entries.by_ref().take(MAX_ADDED_ENTRIES).collect();
+        let size = entries.iter().map(SharedEntry::size).sum();
+        session.send_large_packet::<PlayerListPacket>(size, move |buf, version| {
+            write_added_entries(entries.iter().map(SharedEntry::build), buf, version)
+        });
     }
 }
 
@@ -30,8 +80,9 @@ pub fn batch_send_player_list_remove(session: &GeyserSession, uuids: Vec<Uuid>) 
     }
 }
 
-/// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value
-pub(crate) const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
+/// `java.awt.Color.LIGHT_GRAY` as an opaque ARGB value. The client gets the color of a player with
+/// their waypoint, so all entries have this one, like in Java.
+const LIGHT_GRAY_ARGB: u32 = 0xFFC0_C0C0;
 
 /// Build a player list entry for a skull player entity
 ///
@@ -40,36 +91,25 @@ pub fn for_skull_player_entity(
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
-    skin: PlayerListSkin,
-) -> PlayerListEntry {
-    PlayerListEntry {
+    skin: SharedSkin,
+) -> SharedEntry {
+    SharedEntry {
         uuid,
         entity_id: geyser_id as i64,
         name: username.to_string(),
         xuid: String::new(),
-        platform_chat_id: String::new(),
-        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
         skin,
-        teacher: false,
-        host: false,
-        sub_client: false,
-        color: LIGHT_GRAY_ARGB,
-        trusted_skin: true,
     }
 }
 
 /// Build a player list entry manually with full control over all fields
-///
-/// `color` is an opaque ARGB value. Java always has `Color.LIGHT_GRAY` here, because it's only used
-/// by clients that upstream has dropped and we have not, see `skin::manager`.
 pub fn build_entry_manually(
     session: &GeyserSession,
     uuid: Uuid,
     username: &str,
     geyser_id: u64,
-    skin: PlayerListSkin,
-    color: u32,
-) -> PlayerListEntry {
+    skin: SharedSkin,
+) -> SharedEntry {
     // This attempts to find the XUID of the player so profile images show up for Xbox accounts
     let xuid = get_player_xuid(session, uuid);
 
@@ -81,20 +121,7 @@ pub fn build_entry_manually(
         uuid
     };
 
-    PlayerListEntry {
-        uuid: entry_uuid,
-        entity_id: geyser_id as i64,
-        name: username.to_string(),
-        xuid,
-        platform_chat_id: String::new(),
-        build_platform: bedrock_protocol_rs::packet::BUILD_PLATFORM_UNKNOWN,
-        skin,
-        teacher: false,
-        host: false,
-        sub_client: false,
-        color,
-        trusted_skin: true,
-    }
+    SharedEntry { uuid: entry_uuid, entity_id: geyser_id as i64, name: username.to_string(), xuid, skin }
 }
 
 /// Send skin using player list add/remove sequence
@@ -109,14 +136,11 @@ pub fn build_entry_manually(
 /// * `persistent` - If true, don't remove from player list (entity stays listed)
 pub fn send_skin_using_player_list(
     session: &GeyserSession,
-    entry: PlayerListEntry,
+    entry: SharedEntry,
     entity_uuid: Uuid,
     persistent: bool,
 ) {
-    let add_packet = PlayerListPacket {
-        action: PlayerListAction::Add(vec![entry]),
-    };
-    session.send_packet(&add_packet);
+    batch_send_player_list_add(session, vec![entry]);
 
     if !persistent {
         let remove_packet = PlayerListPacket {
@@ -164,9 +188,14 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
 mod tests {
     use super::*;
     use crate::auth::{AuthChainData, AuthPayloadKind, IdentityData};
+    use crate::skin::provider::determine_fallback_skin_data;
 
-    fn entry(session: &GeyserSession, uuid: Uuid) -> PlayerListEntry {
-        build_entry_manually(session, uuid, "Alex", 7, PlayerListSkin::default(), LIGHT_GRAY_ARGB)
+    fn skin(session: &GeyserSession) -> SharedSkin {
+        SharedSkin::new(session, determine_fallback_skin_data(Uuid::nil()))
+    }
+
+    fn entry(session: &GeyserSession, uuid: Uuid) -> SharedEntry {
+        build_entry_manually(session, uuid, "Alex", 7, skin(session))
     }
 
     fn sent(session: &GeyserSession) -> Vec<PlayerListAction> {
@@ -232,11 +261,14 @@ mod tests {
     async fn a_skin_without_a_player_leaves_the_list_again() {
         let session = GeyserSession::for_test().await;
         let uuid = Uuid::from_u128(5);
-        let head = for_skull_player_entity(uuid, "", 7, PlayerListSkin::default());
-        let added = PlayerListAction::Add(vec![head.clone()]);
-        send_skin_using_player_list(&session, head.clone(), uuid, true);
-        assert_eq!(sent(&session), [added.clone()]);
-        send_skin_using_player_list(&session, head, uuid, false);
-        assert_eq!(sent(&session), [added, PlayerListAction::Remove(vec![uuid])]);
+        let head = for_skull_player_entity(uuid, "", 7, skin(&session));
+        for persistent in [true, false] {
+            send_skin_using_player_list(&session, head.clone(), uuid, persistent);
+            let mut sent = sent(&session).into_iter();
+            let Some(PlayerListAction::Add(added)) = sent.next() else { panic!("not added") };
+            assert_eq!(added.iter().map(|entry| entry.uuid).collect::<Vec<_>>(), [uuid]);
+            let removed = (!persistent).then(|| PlayerListAction::Remove(vec![uuid]));
+            assert_eq!(sent.collect::<Vec<_>>(), Vec::from_iter(removed));
+        }
     }
 }

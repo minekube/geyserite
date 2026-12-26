@@ -235,7 +235,7 @@ impl EntityClass for PlayerClass {
         if let Some(player) = cx.entity.as_player() {
             // They are only in a limited list because they were sent together with their skin
             if should_limit_player_list_entries(cx.session) {
-                batch_send_player_list_remove(cx.session, vec![player.tab_list_uuid()]);
+                batch_send_player_list_remove(cx.session, vec![player.listing().tab_list_uuid()]);
             }
             player.reset();
         }

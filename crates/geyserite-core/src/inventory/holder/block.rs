@@ -14,7 +14,6 @@ use bedrock_protocol_rs::packet::{
 
 use crate::inventory::{Inventory, InventoryHolder};
 use crate::level::block::{BlockClass, BlockState};
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::util::block_entity_utils::update_block_entity;
 
@@ -81,7 +80,7 @@ pub fn clicked_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
 fn usable_block(session: &GeyserSession) -> Option<(BlockPos, i32)> {
     let position = session.last_interaction_block_position();
     let state = block_at(session, position);
-    (!CustomBlockRegistryPopulator::has_vanilla_state_override(state)).then_some((position, state))
+    (!session.shows_custom_block(state)).then_some((position, state))
 }
 
 fn is_within_interaction_range(current: (f32, f32, f32), last: (f32, f32, f32)) -> bool {

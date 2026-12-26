@@ -7,7 +7,7 @@ use serde_json::{Map, Value as Json};
 
 use crate::registry::java::reader::Context;
 use crate::util::nbt_map::NbtMapExt;
-use geyserite_protocol_java::data::NbtComponentSerializer;
+use geyserite_protocol_java::data::{component_from_json, NbtComponentSerializer};
 
 /// What is inserted into the translation
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +62,7 @@ impl ChatDecoration {
     pub fn decorate(&self, message: &str, sender: &str, target: Option<&str>) -> String {
         use Parameter::{Content, Sender, Target};
         let json = |component: &str| {
-            serde_json::from_str(component).unwrap_or_else(|_| component.to_string().into())
+            component_from_json(component).unwrap_or_else(|| component.to_string().into())
         };
         let arguments: Vec<Json> =
             [(Target, target.unwrap_or(r#""""#)), (Sender, sender), (Content, message)]

@@ -15,7 +15,7 @@ use bytes::Bytes;
 use tracing::warn;
 
 use super::java_packet::read;
-use super::unhandled_packets::log_unhandled_java;
+use super::unhandled_packets::{log_failure, log_unhandled_java};
 
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::clientbound::*;
@@ -39,6 +39,7 @@ use crate::translator::protocol::java::{
     JavaResourcePackPushTranslator,
     JavaUpdateTagsTranslator,
     JavaClearDialogTranslator,
+    JavaCommandsTranslator,
     JavaRegistryDataTranslator,
 };
 
@@ -97,6 +98,8 @@ impl JavaConfigHandler {
             self.handle_update_tags(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundClearDialogPacket>() {
             self.handle_clear_dialog(&mut data);
+        } else if Some(id) == registry.get_clientbound_id::<ClientboundCommandsPacket>() {
+            self.handle_commands(&mut data);
         } else if Some(id) == registry.get_clientbound_id::<ClientboundPingPacket>() {
             self.handle_ping(&mut data);
         } else {
@@ -117,7 +120,7 @@ impl JavaConfigHandler {
                 let translator_pkt = crate::translator::protocol::java::finish_configuration::ClientboundFinishConfigurationPacket;
                 JavaFinishConfigurationTranslator.translate(&self.session, translator_pkt);
             }
-            Err(e) => warn!("Failed to decode FinishConfiguration packet: {}", e),
+            Err(e) => log_failure(&self.session, "FinishConfiguration", &e),
         }
     }
 
@@ -132,7 +135,7 @@ impl JavaConfigHandler {
                     crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent::KnownPacksResponseQueued,
                 );
             }
-            Err(e) => warn!("Failed to decode SelectKnownPacks packet: {}", e),
+            Err(e) => log_failure(&self.session, "SelectKnownPacks", &e),
         }
     }
 
@@ -146,49 +149,49 @@ impl JavaConfigHandler {
                 };
                 JavaRegistryDataTranslator.translate(&self.session, translator_pkt);
             }
-            Err(e) => warn!("Failed to decode RegistryData packet: {}", e),
+            Err(e) => log_failure(&self.session, "RegistryData", &e),
         }
     }
 
     fn handle_update_enabled_features(&self, data: &mut Bytes) {
         match read::<ClientboundUpdateEnabledFeaturesPacket>(data) {
             Ok(pkt) => JavaUpdateEnabledFeaturesTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode UpdateEnabledFeatures packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateEnabledFeatures", &e),
         }
     }
 
     fn handle_server_links(&self, data: &mut Bytes) {
         match read::<ClientboundServerLinksPacket>(data) {
             Ok(pkt) => JavaServerLinksTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ServerLinks packet: {}", e),
+            Err(e) => log_failure(&self.session, "ServerLinks", &e),
         }
     }
 
     fn handle_code_of_conduct(&self, data: &mut Bytes) {
         match read::<ClientboundCodeOfConductPacket>(data) {
             Ok(pkt) => JavaCodeOfConductTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode CodeOfConduct packet: {}", e),
+            Err(e) => log_failure(&self.session, "CodeOfConduct", &e),
         }
     }
 
     fn handle_cookie_request(&self, data: &mut Bytes) {
         match read::<ClientboundCookieRequestPacket>(data) {
             Ok(pkt) => JavaCookieRequestTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode CookieRequest packet: {}", e),
+            Err(e) => log_failure(&self.session, "CookieRequest", &e),
         }
     }
 
     fn handle_store_cookie(&self, data: &mut Bytes) {
         match read::<ClientboundStoreCookiePacket>(data) {
             Ok(pkt) => JavaStoreCookieTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode StoreCookie packet: {}", e),
+            Err(e) => log_failure(&self.session, "StoreCookie", &e),
         }
     }
 
     fn handle_show_dialog_configuration(&self, data: &mut Bytes) {
         match read::<ClientboundShowDialogConfigurationPacket>(data) {
             Ok(pkt) => JavaShowDialogueConfigurationTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ShowDialogConfiguration packet: {}", e),
+            Err(e) => log_failure(&self.session, "ShowDialogConfiguration", &e),
         }
     }
 
@@ -198,7 +201,7 @@ impl JavaConfigHandler {
                 // Reuse Game state translator - same packet format
                 JavaKeepAliveTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode KeepAlive packet: {}", e),
+            Err(e) => log_failure(&self.session, "KeepAlive", &e),
         }
     }
 
@@ -207,7 +210,7 @@ impl JavaConfigHandler {
             Ok(pkt) => {
                 JavaDisconnectTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode Disconnect packet: {}", e),
+            Err(e) => log_failure(&self.session, "Disconnect", &e),
         }
     }
 
@@ -216,7 +219,7 @@ impl JavaConfigHandler {
             Ok(pkt) => {
                 JavaTransferPacketTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode Transfer packet: {}", e),
+            Err(e) => log_failure(&self.session, "Transfer", &e),
         }
     }
 
@@ -225,7 +228,7 @@ impl JavaConfigHandler {
             Ok(pkt) => {
                 JavaCustomPayloadTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode CustomPayload packet: {}", e),
+            Err(e) => log_failure(&self.session, "CustomPayload", &e),
         }
     }
 
@@ -235,7 +238,7 @@ impl JavaConfigHandler {
                 // Translator re-exports the protocol packet directly
                 JavaResourcePackPushTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode ResourcePackPush packet: {}", e),
+            Err(e) => log_failure(&self.session, "ResourcePackPush", &e),
         }
     }
 
@@ -244,14 +247,21 @@ impl JavaConfigHandler {
             Ok(pkt) => {
                 JavaUpdateTagsTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode UpdateTags packet: {}", e),
+            Err(e) => log_failure(&self.session, "UpdateTags", &e),
         }
     }
 
     fn handle_clear_dialog(&self, data: &mut Bytes) {
         match read::<ClientboundClearDialogPacket>(data) {
             Ok(pkt) => JavaClearDialogTranslator.translate(&self.session, pkt),
-            Err(e) => warn!("Failed to decode ClearDialog packet: {}", e),
+            Err(e) => log_failure(&self.session, "ClearDialog", &e),
+        }
+    }
+
+    fn handle_commands(&self, data: &mut Bytes) {
+        match read::<ClientboundCommandsPacket>(data) {
+            Ok(pkt) => JavaCommandsTranslator.translate(&self.session, pkt),
+            Err(e) => warn!("Failed to decode Commands packet: {}", e),
         }
     }
 
@@ -262,7 +272,32 @@ impl JavaConfigHandler {
                 use crate::translator::protocol::java::JavaPingTranslator;
                 JavaPingTranslator.translate(&self.session, pkt);
             }
-            Err(e) => warn!("Failed to decode Ping packet: {}", e),
+            Err(e) => log_failure(&self.session, "Ping", &e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bedrock_protocol_rs::packet::AvailableCommandsPacket;
+    use bedrock_protocol_rs::types::VarIntRead;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_commands_of_the_configuration_reach_the_client() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        // A root with the command "server"
+        let data = b"\x02\x00\x01\x01\x05\x00\x06server\x00";
+        let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Configuration).unwrap();
+        let id = registry.get_clientbound_id::<ClientboundCommandsPacket>().unwrap();
+        assert_eq!(id, 0x15);
+        JavaConfigHandler::new(session.clone()).handle_packet(id, Bytes::from_static(data));
+
+        let sent = session.sent_packets.lock();
+        let [packet] = &sent[..] else { panic!("{} packets", sent.len()) };
+        assert_eq!(packet.clone().read_unsigned_var_int().unwrap(), AvailableCommandsPacket::PACKET_ID);
+        assert!(packet.windows(6).any(|part| part == b"server"));
+        assert!(session.is_known_command("server"));
     }
 }

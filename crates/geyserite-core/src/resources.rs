@@ -47,13 +47,18 @@ mod tests {
     #[test]
     fn has_what_is_in_the_folder() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources");
-        for name in [
+        let names = [
             "GeyserIntegratedPack.mcpack",
-            "bedrock/item_components.26_40.nbt",
             "bedrock/skin/geometry.humanoid.customskull.json",
             "languages/texts/en_US.properties",
-            "mappings/block_states.json",
-        ] {
+            "mappings/biomes.json",
+        ];
+        let is_compressed = |name| {
+            let (_, is_compressed, _) = RESOURCES.iter().find(|(it, ..)| *it == name).expect("it is in the binary");
+            *is_compressed
+        };
+        assert!(!is_compressed(names[0]) && names[1..].iter().all(|name| is_compressed(name)));
+        for name in names {
             let on_disk = std::fs::read(root.join(name)).unwrap();
             assert!(read(name).unwrap() == on_disk, "{name} differs");
         }

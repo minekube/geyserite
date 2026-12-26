@@ -78,5 +78,11 @@ impl From<crate::nesting::TooDeep> for JavaProtocolError {
     }
 }
 
+impl From<crate::memory::TooLarge> for JavaProtocolError {
+    fn from(error: crate::memory::TooLarge) -> Self {
+        Self::Decoding(error.to_string())
+    }
+}
+
 /// Result type for Java protocol operations
 pub type Result<T> = std::result::Result<T, JavaProtocolError>;

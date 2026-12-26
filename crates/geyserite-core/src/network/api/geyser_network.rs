@@ -115,6 +115,17 @@ impl GeyserNetwork {
         self.registrations.read().channels.iter().map(|registered| registered.channel.clone()).collect()
     }
 
+    /// Forgets all handlers. One that runs at the moment comes to its end.
+    pub(crate) fn clear(&self) {
+        self.has_packet_handlers.store(false, Ordering::Release);
+        // They may do something when they are dropped, so not while this is locked
+        let registrations = std::mem::take(&mut *self.registrations.write());
+        drop(registrations);
+        self.outgoing.lock().clear();
+        self.from_client.packets.lock().clear();
+        self.from_server.packets.lock().clear();
+    }
+
     /// Keeps everybody else from the registrations
     #[cfg(test)]
     pub(super) fn lock_for_test(&self) -> impl Sized + '_ {

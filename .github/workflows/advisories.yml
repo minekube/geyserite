@@ -31,5 +31,10 @@ jobs:
       #
       # Ignored: quick-xml (2026-0194 and -0195) is only there for the flame graphs of pprof, which
       # write XML and never read any.
+      #
+      # Listed as unmaintained, and known to be so. No advisory names a bug in them:
+      # - chrono: for the times in logs, dumps, the Microsoft login and signaling.
+      # - unsafe-libyaml: through serde_yaml, which only reads files of the owner of the server.
+      # - paste: a macro of nbtx that only runs while compiling.
       - name: Compare Cargo.lock with the RustSec database
         run: cargo audit --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195

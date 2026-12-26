@@ -65,7 +65,11 @@ impl SplitPacket {
     }
 
     pub fn expired(&self, now: i64) -> bool {
-        now - self.created >= EXPIRES_AFTER
+        now >= self.expires()
+    }
+
+    pub fn expires(&self) -> i64 {
+        self.created + EXPIRES_AFTER
     }
 }
 

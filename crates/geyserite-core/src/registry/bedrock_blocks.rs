@@ -10,7 +10,9 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::iter;
+use std::sync::Arc;
 
+use bytes::Bytes;
 use geyserite_protocol_java::packets::clientbound::Direction;
 
 use super::types::{BedrockBlockState, BedrockBlockStateValue};
@@ -211,6 +213,9 @@ struct Place {
     vanilla_before: i32,
 }
 
+/// The identifier of a custom block and what the client needs to know about it as network NBT
+pub type CustomBlockDefinition = (Box<str>, Bytes);
+
 /// How a Bedrock version shows the blocks of Java
 #[derive(Debug, Clone)]
 pub struct BlockMappings {
@@ -224,8 +229,7 @@ pub struct BlockMappings {
     /// Where the custom ones are in the palette
     places: Vec<Place>,
     data_driven_blocks: Parts,
-    /// The identifiers and network NBT of the custom blocks
-    custom_blocks: Vec<(String, Vec<u8>)>,
+    custom_blocks: Arc<[CustomBlockDefinition]>,
     pub bedrock_air: BedrockBlock,
     pub bedrock_water_id: i32,
     /// What a block is while a piston moves it
@@ -234,12 +238,12 @@ pub struct BlockMappings {
 
 impl BlockMappings {
     /// `palette` is its name in `PALETTES`. The overrides say which custom state is shown for a Java
-    /// block state, and `custom_blocks` has the identifiers and the network NBT of the custom blocks.
+    /// block state.
     pub fn new(
         palette: &str,
         custom: &'static CustomBlockStates,
         overrides: impl IntoIterator<Item = (i32, usize)>,
-        custom_blocks: Vec<(String, Vec<u8>)>,
+        custom_blocks: Arc<[CustomBlockDefinition]>,
     ) -> Result<Self, String> {
         let version = TABLE.parts(part::VERSIONS).iter().position(|name| name == palette.as_bytes());
         let version = version.ok_or("tables/blocks.bin doesn't have this version")?;
@@ -331,18 +335,31 @@ impl BlockMappings {
 
     /// The blocks that the client gets from us at the start of the game, with their network NBT.
     /// Those of Bedrock itself come first, then the custom ones.
-    pub fn block_properties(&self) -> impl Iterator<Item = (&str, &[u8])> {
+    pub fn block_properties(&self) -> impl Iterator<Item = (&str, Bytes)> {
         let own = self.data_driven_blocks;
-        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), own.at(2 * block + 1)));
-        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, &**nbt)))
+        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), Bytes::from_static(own.at(2 * block + 1))));
+        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, nbt.clone())))
+    }
+
+    pub fn custom_block_count(&self) -> usize {
+        self.custom_blocks.len()
+    }
+
+    /// If a custom block is shown for this block state of vanilla
+    ///
+    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaId) != null`
+    pub fn is_replaced(&self, java_id: i32) -> bool {
+        self.vanilla_id(java_id).is_some() && self.override_of(java_id).is_some()
+    }
+
+    fn override_of(&self, java_id: i32) -> Option<i32> {
+        let index = self.overrides.binary_search_by_key(&java_id, |(java_id, _)| *java_id).ok()?;
+        Some(self.overrides[index].1)
     }
 
     /// The runtime ID of a Java block state
     pub fn get_bedrock_block_id(&self, java_id: i32) -> i32 {
-        if let Ok(index) = self.overrides.binary_search_by_key(&java_id, |(java_id, _)| *java_id) {
-            return self.overrides[index].1;
-        }
-        self.vanilla_id(java_id).unwrap_or(self.bedrock_air.runtime_id)
+        self.override_of(java_id).or_else(|| self.vanilla_id(java_id)).unwrap_or(self.bedrock_air.runtime_id)
     }
 
     pub fn get_bedrock_block(&self, java_id: i32) -> BedrockBlock {
@@ -402,7 +419,7 @@ impl Default for BlockMappings {
             custom: CustomBlockStates::new([]).unwrap(),
             places: Vec::new(),
             data_driven_blocks: Parts::new(&[0; 4]),
-            custom_blocks: Vec::new(),
+            custom_blocks: Arc::default(),
             bedrock_air: BedrockBlock::default(),
             bedrock_water_id: 0,
             bedrock_moving_block: BedrockBlock::default(),

@@ -13,8 +13,9 @@ finished.
   and ViaProxy remain excluded.
 - The completed session was pushed to `main` through commit
   [`e47b43825`](https://github.com/minekube/geyserite/commit/e47b43825).
-- The upstream Geyser submodule is currently pinned at
-  `ee8e3d5c059b372ae662cbb38e0bc1c951ad2391`.
+- The upstream Geyser submodule is pinned at
+  `506f8b179dea920dc7209f99c92d3f1f0262991c`. The Rust code is ahead of it: Geyser
+  26.4 (`c1372cf`) is being ported, and the pins move once that is complete.
 - Much of the session initially targeted Geyser `fac896ef3`. Analyzer output now
   reflects the newer checked-out upstream, so its `readyToPort` list must not be
   treated as a clean list of omissions from the earlier target without checking
