@@ -6,7 +6,6 @@
 
 use std::io;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::codec::ReceivedPacket;
