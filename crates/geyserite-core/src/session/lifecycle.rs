@@ -196,7 +196,7 @@ impl GeyserSession {
         *self.remote_server.write() = event.remote_server().clone();
 
         self.start_ticking();
-        tokio::spawn(geyser_session_adapter::run(session, event.transferring()));
+        tokio::spawn(geyser_session_adapter::run(session));
     }
 
     /// Ends the session with a text that is shown to the player

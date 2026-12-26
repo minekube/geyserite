@@ -12,7 +12,8 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
 use crate::data::{
-    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, Sound, SwingAnimation,
+    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, ResourceKey, Sound,
+    SwingAnimation,
 };
 use crate::data::level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
 use crate::error::{JavaProtocolError, Result};
@@ -7622,7 +7623,7 @@ impl MinecraftPacket for ClientboundCookieRequestPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = read_string(buf)?;
+        let key = ResourceKey::read(buf)?.to_string();
         Ok(Self { key })
     }
 }
@@ -7797,7 +7798,7 @@ impl MinecraftPacket for ClientboundStoreCookiePacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = read_string(buf)?;
+        let key = ResourceKey::read(buf)?.to_string();
         let len = read_count(buf)?;
         if buf.remaining() < len {
             return Err(crate::error::JavaProtocolError::Decoding(
