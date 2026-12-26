@@ -216,7 +216,9 @@ async fn an_inventory_is_small() {
 /// The table of shared components only knows them weakly. That must not keep what is in them.
 #[test]
 fn items_that_nobody_has_leave_nothing_behind() {
-    let drop_items = || (0..1000).for_each(|number| drop(received_item(10_000 + number)));
+    let next = std::cell::Cell::new(10_000);
+    // Other ones each time, as a table that keeps them only grows with those that it doesn't know
+    let drop_items = || (0..1000).for_each(|_| drop(received_item(next.replace(next.get() + 1))));
     let bytes = usually_kept(drop_items, || {});
     assert_at_most("1000 different items that are gone", bytes, 10_000);
 }
