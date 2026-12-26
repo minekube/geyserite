@@ -712,7 +712,6 @@
   "setRiderSeatPosition: method setRiderSeatPosition",
   "spawnEntity: method spawnEntity",
   "teleport: method teleport",
-  "updateBedrockEntityProperties: method updateBedrockEntityProperties",
   "updateHeadLookRotation: method updateHeadLookRotation",
   "updateInteractiveTag: constant EntityDataTypes.INTERACT_TEXT",
   "updateInteractiveTag: constant EntityUtils.HANDS",
@@ -920,7 +919,6 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HappyGhastEntity.java": [
   "canSimulateMovement: method canSimulateMovement",
   "getFirstPassenger: method getFirstPassenger",
-  "getRiddenInput: constant TrigMath.DEG_TO_RAD",
   "getRiddenInput: method getRiddenInput",
   "updateAttribute: constant Builtin.CAMERA_DISTANCE",
   "updateAttribute: method updateAttribute"
@@ -928,9 +926,6 @@
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/HoglinEntity.java": [
   "HoglinEntity: constant EntityFlag.SHAKING",
   "HoglinEntity: method HoglinEntity"
- ],
- "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/PandaEntity.java": [
-  "setEatingCounter: call session.getItemMappings"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/RabbitEntity.java": [
   "standardDisplayName: method standardDisplayName"
@@ -1021,7 +1016,6 @@
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/animal/nautilus/AbstractNautilusEntity.java": [
   "canSimulateMovement: method canSimulateMovement",
-  "getRiddenInput: constant TrigMath.DEG_TO_RAD",
   "getRiddenInput: method getRiddenInput",
   "getVehicleSpeed: method getVehicleSpeed",
   "setBody: constant DataComponentTypes.REPAIRABLE",
@@ -1081,8 +1075,7 @@
   "getSegment: method getSegment",
   "isHovering: method isHovering",
   "playGrowlSound: method playGrowlSound",
-  "spawnEntity: method spawnEntity",
-  "updateBoundingBoxes: method updateBoundingBoxes"
+  "spawnEntity: method spawnEntity"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/type/living/monster/EnderDragonPartEntity.java": [
   "dragonPartSpawnContext: method dragonPartSpawnContext"
@@ -1199,7 +1192,6 @@
   "controlBoat: call setSteeringRight",
   "controlBoat: call vehicle.getSession",
   "controlBoat: call vehicle.setHeadYaw",
-  "controlBoat: number 0.017453292",
   "floatBoat: call BlockUtils.getCollision",
   "floatBoat: call CollisionManager.collidableBlocksIterator",
   "floatBoat: call box.translate",
@@ -1210,8 +1202,7 @@
   "isUnderwater: constant Fluid.WATER",
   "sendServerboundMoveVehiclePacket: method sendServerboundMoveVehiclePacket",
   "sendServerboundMoveVehiclePacket: packet ServerboundMoveVehiclePacket",
-  "tickVehicle: call vehicle.bedrockRotation",
-  "tickVehicle: call vehicle.shouldSimulateMovement"
+  "tickVehicle: call vehicle.bedrockRotation"
  ],
  "core/src/main/java/org/geysermc/geyser/entity/vehicle/CamelVehicleComponent.java": [
   "getEyeHeight: constant EntityFlag.STANDING",
@@ -1245,7 +1236,6 @@
   "onMount: constant EntityDataTypes.SEAT_THIRD_PERSON_CAMERA_RADIUS",
   "onMount: method onMount",
   "tickVehicle: call ctx.loadSurroundingBlocks",
-  "tickVehicle: call vehicle.shouldSimulateMovement",
   "tickVehicle: constant EMPTY",
   "updateRotation: method updateRotation"
  ],
@@ -1308,8 +1298,6 @@
   "travel: call vehicle.bedrockRotation",
   "travel: number 0.98",
   "updateFluidMovement: number 0.001",
-  "updateRotation: call rot.getX",
-  "updateRotation: call rot.getY",
   "updateRotation: call vehicle.setHeadYaw"
  ],
  "core/src/main/java/org/geysermc/geyser/erosion/AbstractGeyserboundPacketHandler.java": [
@@ -3405,7 +3393,6 @@
   "isSneaking: call session.getPlayerEntity"
  ],
  "core/src/main/java/org/geysermc/geyser/session/cache/PistonCache.java": [
-  "displacePlayer: call clientVehicle.shouldSimulateMovement",
   "displacePlayer: call correctMovement",
   "displacePlayer: call correctPlayerMovement",
   "displacePlayer: call delta.getX",
@@ -4266,8 +4253,7 @@
   "translate: packet ServerboundPlayerCommandPacket"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockPlayerActionTranslator.java": [
-  "translate: call session.getEntityCache",
-  "translate: packet UpdateAttributesPacket"
+  "translate: call session.getEntityCache"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/bedrock/entity/player/BedrockSetPlayerGameTypeTranslator.java": [
   "translate: number 5"
@@ -4301,7 +4287,6 @@
   "CommandBuilderContext.getEntityTypes: method getEntityTypes",
   "CommandBuilderContext.getItemNames: method getItemNames",
   "CommandBuilderContext.getTeams: method getTeams",
-  "getParams: call commandNode.getChildIndices",
   "handleResource: method handleResource",
   "handleResource: text minecraft:worldgen/biome",
   "translate: constant PlatformType.STANDALONE",
@@ -4574,7 +4559,6 @@
   "convertMessage: call endsWith",
   "convertMessage: constant BASE",
   "convertMessage: constant ChatColor.ESCAPE",
-  "convertNoColorMessage: constant LEGACY_COLOR",
   "convertNoColorMessage: text §r§",
   "convertToPlainTextLenient: call deserialize",
   "endsWith: method endsWith",
@@ -4747,9 +4731,7 @@
   "restrain: method restrain",
   "unwrapDegrees: method unwrapDegrees",
   "unwrapDegreesToInt: method unwrapDegreesToInt",
-  "wrapDegreesToInt: method wrapDegreesToInt",
-  "xYRot: call TrigMath.cos",
-  "xYRot: call TrigMath.sin"
+  "wrapDegreesToInt: method wrapDegreesToInt"
  ],
  "core/src/main/java/org/geysermc/geyser/util/MinecraftKey.java": [
   "identifierToKey: method identifierToKey",
