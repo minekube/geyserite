@@ -173,7 +173,8 @@ else plays all the time and must not notice, and memory and open files must not 
 After each test, and after each scenario of `--test live`, everybody leaves, and the proxy must know of nobody
 within ten seconds. The tests ask it with `geyser list` on its console. Their proxy is also built with the
 feature `deadlock-detection`: if threads wait for each other for ever, it ends and says where each of them is.
-A release can't have that feature, so `--release` and `GEYSERITE_BIN` test without it.
+A release can't have that feature, so `--release` tests without it. A program of your own in `GEYSERITE_BIN` is tested as it is: build
+it with `--features deadlock-detection`, as the workflows do.
 `bun run locks` in `tools/port-analyzer` finds most of these mistakes without running anything.
 
 | Variable | Description |
