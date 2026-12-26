@@ -212,7 +212,7 @@ pub struct GeyserSession {
     flying: AtomicBool,
     /// Whether in creative mode (instant break)
     instabuild: AtomicBool,
-    /// Flying speed (default 0.05)
+    /// Flying speed, 0 until the server tells it
     fly_speed: RwLock<f32>,
     /// Walking speed (default 0.1)
     walk_speed: RwLock<f32>,
@@ -634,8 +634,8 @@ impl GeyserSession {
             can_fly: AtomicBool::new(false),
             flying: AtomicBool::new(false),
             instabuild: AtomicBool::new(false),
-            fly_speed: RwLock::new(0.05),
-            walk_speed: RwLock::new(0.1),
+            fly_speed: RwLock::default(),
+            walk_speed: RwLock::default(),
             game_mode: AtomicU32::new(0), // Survival
             op_permission_level: AtomicI32::new(0),
             sent_spawn_packet: AtomicBool::new(false),
