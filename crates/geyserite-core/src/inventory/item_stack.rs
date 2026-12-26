@@ -15,7 +15,7 @@ use crate::inventory::recipe::SlotDisplay;
 use crate::network::unhandled_packets::brief;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::{
-    default_components, default_components_for_item, resolvable_components,
+    default_component, default_component_for_item, default_components_for_item, resolvable_components,
 };
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::ComponentCache;
@@ -197,7 +197,7 @@ impl GeyserItemStack {
                 return Some(value);
             }
         }
-        default_components(self.java_id)?.get(component)
+        default_component(self.java_id, component)
     }
 
     fn int_component(&self, component: DataComponentType) -> Option<i32> {
@@ -214,9 +214,7 @@ impl GeyserItemStack {
         java_identifier: &str,
         component_cache: &ComponentCache,
     ) -> DataComponents {
-        let mut gathered = default_components_for_item(java_identifier)
-            .cloned()
-            .unwrap_or_default();
+        let mut gathered = default_components_for_item(java_identifier).unwrap_or_default();
         if let Some(resolved) = component_cache.get_resolved_components(java_identifier) {
             resolved.apply_patch_to(&mut gathered);
         }
@@ -242,7 +240,7 @@ impl GeyserItemStack {
                 return Some(value);
             }
         }
-        default_components_for_item(java_identifier)?.get(component_type)
+        default_component_for_item(java_identifier, component_type)
     }
 
     /// The patch wins over the default components, also if it removes one. The default ones that
@@ -266,7 +264,11 @@ impl GeyserItemStack {
         let resolved = component_cache
             .get_resolved_components(java_identifier)
             .filter(|_| has_resolvable_component(self.java_id, component_type));
-        resolved.or_else(|| default_components_for_item(java_identifier))?.get(component_type).cloned()
+        match resolved {
+            Some(resolved) => resolved.get(component_type),
+            None => default_component_for_item(java_identifier, component_type),
+        }
+        .cloned()
     }
 
     /// Java `GeyserItemStack.hasComponent` over the gathered component map.

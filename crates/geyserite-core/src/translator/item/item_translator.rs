@@ -669,7 +669,7 @@ fn insert_item_state(
     // otherwise Bedrock can't stack these when crafting items since it's predicted recipe output
     // does not contain the GeyserHash.
     let is_default = match default_components_for_item(java_identifier) {
-        Some(defaults) => defaults == components,
+        Some(defaults) => defaults == *components,
         None => components.is_empty(),
     };
     if !is_default {
@@ -1515,7 +1515,7 @@ mod tests {
 
     fn state_of(java_identifier: &str, patch: DataComponents) -> HashMap<String, nbtx::Value> {
         let mut components =
-            default_components_for_item(java_identifier).cloned().unwrap_or_default();
+            default_components_for_item(java_identifier).unwrap_or_default();
         patch.apply_patch_to(&mut components);
         let mut tag = HashMap::new();
         insert_item_state(java_identifier, &components, &mut tag);
