@@ -55,8 +55,11 @@ TESTING_PACKET_CAPTURE.md
 upstream/java-instrumentation/build/
 upstream/java-instrumentation/.gradle/
 
-# E2E golden captures (generated during testing)
-e2e/golden/
+# Recorded packets, which have logins in them
+*.jsonl
+*.jsonl.gz
+*.pcap
+*.pcapng
 
 # External upstream references (not submodules)
 upstream/PrismarineJS/

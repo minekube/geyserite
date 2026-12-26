@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/api/util/Holders.java
 //! - org/geysermc/geyser/impl/HoldersImpl.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/api/src/main/java/org/geysermc/geyser/api/util/Holders.java
 
 use std::fmt;

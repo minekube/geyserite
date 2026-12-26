@@ -131,7 +131,7 @@ pub struct CameraTargetInstruction {
 pub struct CameraFovInstruction {
     pub fov: f32,
     pub ease_time: f32,
-    #[wire(super::camera_instruction::Ease)]
+    #[wire(Ease)]
     pub ease_type: CameraEase,
     pub clear: bool,
 }

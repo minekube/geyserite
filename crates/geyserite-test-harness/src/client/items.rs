@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{ContainerSlotType, ItemData};
+use bedrock_protocol_rs::types::ContainerSlotType;
 
 use tokio::time::{sleep, Instant};
 
@@ -13,6 +13,8 @@ use super::{Client, ClientState, ARMOR, INVENTORY, OFFHAND, PATIENCE, UI};
 
 /// A slot as requests name it
 pub type Slot = (ContainerSlotType, u8);
+/// The window and the index in it
+type Place = (u32, usize);
 
 pub const CURSOR: Slot = (ContainerSlotType::Cursor, 0);
 /// Where the result of a recipe is until it is taken
@@ -142,7 +144,7 @@ pub fn result(identifier: &str, count: u16) -> CraftResultItem {
 
 impl ClientState {
     /// The container and the place in it that a slot of a request stands for
-    fn place_of(&self, (container, slot): Slot) -> (u32, usize) {
+    fn place_of(&self, (container, slot): Slot) -> Place {
         use ContainerSlotType as Type;
         let id = match container {
             Type::HotbarAndInventory | Type::Hotbar | Type::Inventory => INVENTORY,
@@ -211,6 +213,12 @@ impl Client {
     /// amounts as the client.
     pub async fn order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         self.see_all_items().await?;
+        self.order_at_once(build).await
+    }
+
+    /// Like `order`, but without the wait. That is for many clicks in a row where no window opened and
+    /// no result changes, because the waits take minutes together.
+    pub async fn order_at_once(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         let (request, expected) = self.build(build);
         let response = self.answer_to(&request).await?;
         ensure!(
@@ -275,7 +283,7 @@ impl Client {
         Ok(())
     }
 
-    fn build(&self, build: impl FnOnce(&mut Order)) -> (ItemStackRequest, Vec<((u32, usize), u16)>) {
+    fn build(&self, build: impl FnOnce(&mut Order)) -> (ItemStackRequest, Vec<(Place, u16)>) {
         let mut state = self.state();
         // The client only uses negative odd numbers
         state.last_request -= 2;

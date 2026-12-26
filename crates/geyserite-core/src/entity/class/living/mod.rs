@@ -9,7 +9,6 @@ pub mod copper_golem;
 mod dolphin;
 mod fish;
 mod iron_golem;
-#[allow(clippy::module_inception)]
 mod living;
 mod merchant;
 mod mob;

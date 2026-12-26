@@ -4,7 +4,6 @@ pub mod display;
 mod name;
 mod objective;
 mod score_reference;
-#[allow(clippy::module_inception)]
 mod scoreboard;
 mod scoreboard_updater;
 mod team;

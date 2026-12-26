@@ -14,13 +14,19 @@
 //!
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
+//! `--stall 2` is how many seconds it gets no processor once everybody plays, instead of 1.
 //! `--holders 40` adds connections with messages that never get complete, once everybody has joined.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
-//! to four times as much memory as those, as they can't be packed, and they come without light.
+//! to four times as much memory as those, as they can't be packed, and only those of a real server come with light.
 //!
 //! `--walk yes` lets the players start one after the other, `--walk together` all in the same moment. Results from before
 //! `together` existed compare with it, even if they say `yes`.
+//!
+//! `--waits yes` prints `loaded` once everything is ready and lets the players join after a line on the standard input, so
+//! that somebody else can start the proxy then. With `--answers at-once` the clients don't wait 50 to 100 ms with an answer
+//! to the proxy, as a real one does, and `trip` is only the time of the proxy. `--moves-every 3` moves each mob in every
+//! third tick, as a real server does at most, and not in each.
 //!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
@@ -38,21 +44,23 @@
 //! is a keep-alive packet that goes from the server to the proxy and is answered by it, once it did everything
 //! that came before.
 
+#![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
+
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod login;
 mod distance;
 mod holders;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;
 #[path = "../hostile/server.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod server;
 #[path = "../../../geyserite-core/benches/session_load/traffic.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod traffic;
 
 use std::collections::HashMap;
@@ -132,19 +140,26 @@ struct Settings {
     peaks: Option<Duration>,
     /// How long a round trip to the clients takes then
     distance: Duration,
+    /// How long the proxy gets no processor then
+    stall: Duration,
     /// How many connections keep a message that never gets complete then
     holders: usize,
+    /// Whether to wait for a line before the first player
+    waits: bool,
+    answers_at_once: bool,
+    /// In how many ticks each mob moves once
+    moves_every: i32,
 }
 
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--holders"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--chunks", "--peaks", "--distance", "--stall", "--holders", "--waits", "--answers", "--moves-every"];
         ensure!(
             args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
-        let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());
+        let value = |name: &str| args.as_chunks::<2>().0.iter().find(|pair| pair[0] == name).map(|pair| pair[1].clone());
         let number = |name: &str, default: u32| {
             value(name).map_or(Ok(default), |value| value.parse().with_context(|| format!("{name} takes a number")))
         };
@@ -176,10 +191,15 @@ impl Settings {
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             distance: Duration::from_millis(number("--distance", 0)?.into()),
+            stall: Duration::from_secs(number("--stall", 1)?.into()),
             holders: number("--holders", 0)? as usize,
+            waits: value("--waits").as_deref() == Some("yes"),
+            answers_at_once: value("--answers").as_deref() == Some("at-once"),
+            moves_every: number("--moves-every", 1)? as i32,
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
         ensure!(settings.mobs > 0, "--mobs takes at least 1");
+        ensure!(settings.moves_every > 0, "--moves-every takes at least 1");
         let is_near = settings.distance.is_zero();
         ensure!(is_near || settings.peaks.is_some() && settings.transport == Transport::RakNet, "--distance needs --peaks and RakNet");
         ensure!(settings.players.is_sorted(), "--players takes the smallest number first");
@@ -209,6 +229,10 @@ async fn main() -> Result<()> {
 
     if let Some(proxy) = &settings.proxy {
         let address = lookup_host(proxy).await?.find(SocketAddr::is_ipv4).context("--proxy has no IPv4 address")?;
+        if settings.waits {
+            println!("loaded");
+            tokio::task::spawn_blocking(|| std::io::stdin().read_line(&mut String::new())).await??;
+        }
         let mut joined = 0;
         let survived = measure(&settings, &server, None, address, &trips, &mut joined).await;
         if survived.is_err() {
@@ -276,6 +300,7 @@ async fn measure(
         keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
+        answers_at_once: settings.answers_at_once,
     };
     let mut clients = Vec::new();
     let mut joins = Vec::new();
@@ -315,7 +340,7 @@ async fn measure(
         sleep(settings.playing).await;
         let after = numbers()?;
         let cpu = before.zip(after.as_ref()).map_or("-".to_owned(), |(before, after)| {
-            let share = (after.cpu - before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
+            let share = after.cpu.saturating_sub(before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
             format!("{:.2}%", share * 100.0)
         });
         let trips = at(&std::mem::take(&mut *trips.lock().unwrap()), [0.5, 0.99, 1.0]);
@@ -329,6 +354,7 @@ async fn measure(
         ensure!(!settings.walks || seen > CHUNKS, "somebody does not get on, or got no new chunks");
         let gone = clients.iter().filter(|client| client.has_ended()).count();
         ensure!(gone == 0 && server.online() == count, "{gone} of {count} players were sent away");
+        println!("all {count} are still there");
     }
     for client in clients {
         client.leave().await;
@@ -356,10 +382,11 @@ type Trips = Arc<Mutex<Vec<Duration>>>;
 /// processor than the proxy.
 struct Traffic {
     mobs: i32,
+    moves_every: i32,
     /// Whether everybody walks
     walks: bool,
     /// A batch of chunks each, as a vanilla server sends them, and the rest last
-    worlds: Mutex<HashMap<Place, Arc<Vec<Bytes>>>>,
+    worlds: Mutex<HashMap<Place, Arc<[Bytes]>>>,
     /// The chunks with the same x that somebody saw last, for each world
     columns: Mutex<HashMap<(Place, i32), Bytes>>,
     ticks: Mutex<HashMap<(Place, i32), Bytes>>,
@@ -372,6 +399,7 @@ impl Traffic {
     fn new(settings: &Settings) -> Self {
         Self {
             mobs: settings.mobs,
+            moves_every: settings.moves_every,
             walks: settings.walks,
             worlds: Mutex::default(),
             columns: Mutex::default(),
@@ -379,7 +407,7 @@ impl Traffic {
         }
     }
 
-    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<Vec<Bytes>>> {
+    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<[Bytes]>> {
         let mut worlds = self.worlds.lock().unwrap();
         if let Some(world) = worlds.get(&place) {
             return Ok(world.clone());
@@ -401,7 +429,7 @@ impl Traffic {
             encode(&[&[start], chunks, &[end]].concat())?;
         }
         encode(others)?;
-        Ok(worlds.entry(place).or_insert(Arc::new(parts)).clone())
+        Ok(worlds.entry(place).or_insert_with(|| parts.into()).clone())
     }
 
     fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {
@@ -411,7 +439,7 @@ impl Traffic {
                 return traffic::tick(place, tick, self.mobs);
             }
             // The blocks that change are where the player is by then
-            let mut packets = traffic::moves(tick, self.mobs);
+            let mut packets = traffic::moves_every(tick, self.mobs, self.moves_every);
             packets.extend(traffic::metadata(tick, self.mobs / 6));
             if tick % 5 == 0 {
                 packets.extend(traffic::scores(tick));
@@ -455,11 +483,11 @@ fn encoded<K: Eq + Hash>(
 fn skin(player: usize) -> Skin {
     let skin = login::client_data(player).skin;
     Skin {
-        pixels: skin.skin_data.to_vec(),
+        pixels: skin.skin_data.clone(),
         size: skin.skin_image_width as usize,
-        geometry: skin.geometry_data.to_string(),
+        geometry: skin.geometry_data.clone(),
         is_persona: skin.persona_skin,
-        animations: skin.animations.iter().map(|animation| animation.image_data.to_vec()).collect(),
+        animations: skin.animations.iter().map(|animation| animation.image_data.clone()).collect(),
     }
 }
 

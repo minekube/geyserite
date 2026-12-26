@@ -141,6 +141,6 @@ mod tests {
     #[test]
     fn test_display() {
         let key = MinecraftKey::new("test", "path");
-        assert_eq!(format!("{}", key), "test:path");
+        assert_eq!(format!("{key}"), "test:path");
     }
 }

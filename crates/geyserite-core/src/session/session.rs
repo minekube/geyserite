@@ -51,6 +51,7 @@ use crate::geyser::Geyser;
 use crate::inventory::{InventoryHolderRef, PlayerInventory, RecipeCache};
 use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
+use crate::network::outbox::LargePacket;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
 use crate::registry::populator::PALETTES;
@@ -87,7 +88,7 @@ pub enum EntityRef<'a> {
     /// Reference to the session player entity (the local player)
     SessionPlayer(&'a SessionPlayerEntity),
     /// Reference to a cached entity (other players, mobs, etc.)
-    Cached(std::sync::Arc<dyn crate::entity::Entity>),
+    Cached(Arc<dyn Entity>),
 }
 
 impl<'a> EntityRef<'a> {
@@ -175,9 +176,9 @@ pub struct GeyserSession {
     client_data_jwt: Mutex<Option<StoredBytes>>,
     /// Keeps the texts of Minecraft in the language of the player
     language: RwLock<Option<Arc<LanguageOfPlayer>>>,
-    pub(super) language_loading: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pub(super) language_loading: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Waits for the player to spawn, see [`Self::send_floodgate_skin`]
-    pending_floodgate_skin: parking_lot::Mutex<Option<crate::skin::ConvertedSkin>>,
+    pending_floodgate_skin: Mutex<Option<crate::skin::ConvertedSkin>>,
 
     /// The upstream connection to the Bedrock client
     /// Based on Java's `private final UpstreamSession upstream;`
@@ -343,7 +344,7 @@ pub struct GeyserSession {
 
     /// What `has_permission` allows without the commands, which tests don't load
     #[cfg(test)]
-    pub(crate) permissions_for_test: Mutex<std::collections::HashSet<&'static str>>,
+    pub(crate) permissions_for_test: Mutex<HashSet<&'static str>>,
     /// Everything that was sent to the Bedrock client
     #[cfg(test)]
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
@@ -569,7 +570,7 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
-    pub(super) chunk_batches: parking_lot::Mutex<super::slow_client::ChunkBatches>,
+    pub(super) chunk_batches: Mutex<super::slow_client::ChunkBatches>,
 
     // ==================== Teleport Confirmation ====================
 
@@ -579,7 +580,7 @@ pub struct GeyserSession {
     packet_recorder: RwLock<Option<Arc<geyserite_debug::PacketRecorder>>>,
     /// What was sent to the Java server, as tests have no connection to one
     #[cfg(test)]
-    pub(crate) sent_java_packets: parking_lot::Mutex<Vec<(i32, bytes::Bytes)>>,
+    pub(crate) sent_java_packets: Mutex<Vec<(i32, bytes::Bytes)>>,
     /// Makes something panic while the session ends
     #[cfg(test)]
     pub(crate) panics_at_the_end: AtomicBool,
@@ -600,7 +601,7 @@ impl GeyserSession {
         protocol_version: i32,
         inventory_translator_registry: Arc<InventoryTranslatorRegistry>,
     ) -> Self {
-        let gameplay = crate::geyser::Geyser::try_instance()
+        let gameplay = Geyser::try_instance()
             .map(|geyser| geyser.config().gameplay.clone())
             .unwrap_or_default();
         let share = Arc::new(Share::of_all());
@@ -616,11 +617,11 @@ impl GeyserSession {
             client_data_jwt: Mutex::default(),
             language: RwLock::new(None),
             language_loading: Default::default(),
-            pending_floodgate_skin: parking_lot::Mutex::new(None),
+            pending_floodgate_skin: Mutex::new(None),
             upstream: RwLock::new(UpstreamSession::new(connection, protocol_version, share.clone())),
             downstream: RwLock::new(None),
             remote_server: RwLock::new(
-                crate::geyser::Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
+                Geyser::try_instance().map(|geyser| geyser.config().remote.clone()).unwrap_or_default(),
             ),
             java_profile: RwLock::default(),
             tick_task: Mutex::default(),
@@ -777,7 +778,7 @@ impl GeyserSession {
     #[cfg(test)]
     pub(crate) fn on_connection_for_test(connection: Connection) -> Self {
         crate::registry::Registries::load();
-        crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
+        Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
             connection,
             crate::network::DEFAULT_BEDROCK_PROTOCOL,
@@ -849,7 +850,7 @@ impl GeyserSession {
         self.self_ref
             .read()
             .as_ref()
-            .and_then(|weak| weak.upgrade())
+            .and_then(Weak::upgrade)
     }
 
     pub(crate) fn weak(&self) -> Weak<GeyserSession> {
@@ -936,7 +937,7 @@ impl GeyserSession {
         GeyserLocale::load(&locale);
         let language = Arc::new(LanguageOfPlayer::new(&locale));
         *self.language.write() = Some(language.clone());
-        if let Some(geyser) = crate::geyser::Geyser::try_instance() {
+        if let Some(geyser) = Geyser::try_instance() {
             let loading = tokio::spawn(async move {
                 // The player may leave before it is loaded
                 let _language = language;
@@ -1020,7 +1021,8 @@ impl GeyserSession {
 
     /// Sends the skin that waited for the player to spawn.
     pub fn send_pending_floodgate_skin(&self) {
-        if let Some(skin) = self.pending_floodgate_skin.lock().take() {
+        let skin = self.pending_floodgate_skin.lock().take();
+        if let Some(skin) = skin {
             self.send_skin_message(&skin);
         }
     }
@@ -1612,7 +1614,8 @@ impl GeyserSession {
     /// Ported from Java's BedrockInteractTranslator LEAVE_VEHICLE handling.
     pub fn schedule_dismount_check(&self, vehicle_geyser_id: u64) {
         // Cancel any previous scheduled check
-        if let Some(abort_handle) = self.mount_vehicle_abort.write().take() {
+        let check = self.mount_vehicle_abort.write().take();
+        if let Some(abort_handle) = check {
             abort_handle.abort();
         }
 
@@ -1673,7 +1676,8 @@ impl GeyserSession {
     ///
     /// Called when the player successfully dismounts or changes vehicles.
     pub fn cancel_dismount_check(&self) {
-        if let Some(abort_handle) = self.mount_vehicle_abort.write().take() {
+        let check = self.mount_vehicle_abort.write().take();
+        if let Some(abort_handle) = check {
             abort_handle.abort();
             self.set_should_send_sneak(false);
         }
@@ -2552,7 +2556,7 @@ impl GeyserSession {
     pub fn block_mappings(&self) -> Option<Arc<crate::registry::BlockMappings>> {
         use crate::registry::BlockRegistries;
         BlockRegistries::get_mappings(self.protocol_version())
-            .or_else(|| BlockRegistries::get_default_mappings())
+            .or_else(BlockRegistries::get_default_mappings)
     }
 
     /// The runtime ID this client uses for a Java block state.
@@ -2626,8 +2630,10 @@ impl GeyserSession {
     /// Ported from: the `BedrockInventoryTransactionTranslator#translate` `ITEM_USE` gate that
     /// calls `FishingHookEntity#markRetrievedByClient` (GeyserMC/Geyser@506f8b179, #6665).
     pub fn mark_fishing_hooks_retrieved_by_client(&self) {
-        for java_entity_id in self.local_fishing_hook_ids.read().iter().copied() {
-            if let Some(entity) = self.entity_cache().read().get_entity_by_java_id(java_entity_id) {
+        let hooks: Vec<_> = self.local_fishing_hook_ids.read().iter().copied().collect();
+        for java_entity_id in hooks {
+            let entity = self.entity_cache().read().get_entity_by_java_id(java_entity_id);
+            if let Some(entity) = entity {
                 if let Some(hook) = entity.class().find::<crate::entity::class::projectile::FishingHookEntity>() {
                     hook.mark_retrieved_by_client();
                 }
@@ -2671,32 +2677,6 @@ impl GeyserSession {
     /// Called after modifying player entity data like INTERACT_TEXT.
     pub fn update_player_metadata(&self) {
         self.player_entity.update_bedrock_metadata(self);
-    }
-
-    /// Send player entity data to the Bedrock client
-    ///
-    /// Ported from: Entity.updateBedrockMetadata() called in JavaPlayerPositionTranslator.java line 83
-    ///
-    /// Unlike `update_player_metadata()` which only sends dirty data, this method
-    /// always sends the full entity data. Required during initial spawn to tell
-    /// the Bedrock client about the player entity's flags/metadata so it can
-    /// properly initialize the player and exit the loading screen.
-    pub fn send_player_entity_data(&self) {
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        let player = self.player_entity();
-        let geyser_id = player.geyser_id();
-
-        // Build full entity data (not just dirty data)
-        let metadata = player.base().build_entity_data();
-
-        let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
-
-        self.send_packet(&packet);
-        tracing::debug!(
-            "Sent SetEntityDataPacket for player entity (geyser_id={})",
-            geyser_id
-        );
     }
 
     /// Get the upstream (Bedrock client) session
@@ -2789,7 +2769,8 @@ impl GeyserSession {
     }
 
     pub(super) fn stop_ticking(&self) {
-        if let Some(task) = self.tick_task.lock().take() {
+        let task = self.tick_task.lock().take();
+        if let Some(task) = task {
             task.abort();
         }
     }
@@ -2810,10 +2791,10 @@ impl GeyserSession {
     fn tick_game(&self) {
         self.answer_chunk_batch();
         self.inventory_state.refill_clicks();
-        if self.ticks() % TICKS_UNTIL_CLEANUP == 0 {
+        if self.ticks().is_multiple_of(TICKS_UNTIL_CLEANUP) {
             self.chunk_cache().read().forget_unread_sections();
         }
-        if self.ticks() % TICKS_UNTIL_ITEMS_ARE_STORED == 0 {
+        if self.ticks().is_multiple_of(TICKS_UNTIL_ITEMS_ARE_STORED) {
             self.store_old_items();
         }
         crate::translator::level::block::entity::piston::tick_pistons(self);
@@ -3112,7 +3093,7 @@ impl GeyserSession {
         let bedrock_dim = crate::util::dimension::java_to_bedrock(&pos.dimension);
 
         // Build the NBT tag with position data
-        let tag = nbtx::Value::Compound(std::collections::HashMap::from([
+        let tag = nbtx::Value::Compound(HashMap::from([
             ("dim".to_string(), nbtx::Value::Int(bedrock_dim)),
             ("id".to_string(), nbtx::Value::String(format!("0x{tracking_id:08X}"))),
             ("version".to_string(), nbtx::Value::Byte(1)),
@@ -3334,7 +3315,7 @@ impl GeyserSession {
     pub fn send_entity_interact(
         &self,
         entity_id: i32,
-        hand: geyserite_protocol_java::packets::serverbound::Hand,
+        hand: Hand,
     ) {
         self.send_entity_interact_at(entity_id, hand, (0.0, 0.0, 0.0));
     }
@@ -3346,7 +3327,7 @@ impl GeyserSession {
     pub fn send_entity_interact_at(
         &self,
         entity_id: i32,
-        hand: geyserite_protocol_java::packets::serverbound::Hand,
+        hand: Hand,
         (x, y, z): (f64, f64, f64),
     ) {
         self.send_java(ServerboundInteractPacket::PACKET_ID, |buf| {
@@ -3359,7 +3340,7 @@ impl GeyserSession {
         &self,
         entity_id: i32,
         location: (f64, f64, f64),
-        hands: Vec<geyserite_protocol_java::packets::serverbound::Hand>,
+        hands: Vec<Hand>,
     ) {
         for hand in hands {
             self.send_entity_interact_at(entity_id, hand, location);
@@ -3395,9 +3376,10 @@ impl GeyserSession {
     /// Use an item on a block (place block, interact with block)
     ///
     /// Based on Java's sending of ServerboundUseItemOnPacket.
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn use_item_on(
         &self,
-        hand: geyserite_protocol_java::packets::serverbound::Hand,
+        hand: Hand,
         x: i32,
         y: i32,
         z: i32,
@@ -3593,24 +3575,32 @@ impl GeyserSession {
 
     /// Queues a packet that needs a lot of memory, which is only written once it is its turn. `size`
     /// is about how large it gets. It keeps its place among the others.
+    ///
+    /// `body` also tells where the parts are that other players get as well, see [`LargePacket::shared`].
     pub(crate) fn send_large_packet<P: bedrock_protocol_rs::packet::VersionedPacket>(
         &self,
         size: usize,
-        body: impl Fn(&mut bytes::BytesMut, i32) -> bedrock_protocol_rs::types::ProtocolResult<()> + Send + 'static,
+        body: impl Fn(&mut bytes::BytesMut, i32, &mut Vec<std::ops::Range<usize>>) -> bedrock_protocol_rs::types::ProtocolResult<()>
+            + Send
+            + 'static,
     ) -> bool {
         let packet_id = P::packet_id();
         let version = self.upstream.read().codec_version();
-        let write = move || write_packet(packet_id, size, |buf| body(buf, version));
+        let write = move || {
+            let mut shared = Vec::new();
+            let data = write_packet(packet_id, size, |buf| body(buf, version, &mut shared))?;
+            Some(LargePacket { data, shared })
+        };
 
         // Who looks at the packets has to see them at once
         let is_watched = self.network().has_packet_handlers();
         #[cfg(feature = "packet-capture")]
         let is_watched = is_watched || self.packet_recorder().is_some();
         if is_watched {
-            return write().is_some_and(|data| self.send_packet_bytes(data, UpstreamSession::send));
+            return write().is_some_and(|packet| self.send_packet_bytes(packet.data, UpstreamSession::send));
         }
         #[cfg(test)]
-        self.sent_packets.lock().extend(write());
+        self.sent_packets.lock().extend(write().map(|packet| packet.data));
 
         let sent = self.upstream.read().send_large(write);
         if !sent {
@@ -3645,17 +3635,14 @@ impl GeyserSession {
         if let Some(packet) = self.before_bedrock_send(packet.freeze())? {
             connection.send_raw(packet).await?;
         }
-        connection.enable_compression(settings.compression_threshold as usize, level).await;
+        connection.enable_compression(settings.compression_threshold as usize, level);
         Ok(())
     }
 
     /// Enable Bedrock AES-CTR batch encryption after the plaintext handshake packet.
-    pub async fn enable_upstream_encryption(&self, key: [u8; 32]) -> anyhow::Result<()> {
-        let conn = {
-            let upstream = self.upstream.read();
-            upstream.connection()
-        };
-        conn.enable_encryption(key).await?;
+    pub fn enable_upstream_encryption(&self, key: [u8; 32]) -> anyhow::Result<()> {
+        let connection = self.upstream.read().connection();
+        connection.enable_encryption(key)?;
         Ok(())
     }
 
@@ -3670,8 +3657,8 @@ impl GeyserSession {
         use bytes::BytesMut;
         let mut buf = BytesMut::new();
         buf.write_unsigned_var_int(bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id());
-        packet.serialize(&mut buf, self.upstream.read().protocol_version() as i32)?;
-        let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key).await };
+        packet.serialize(&mut buf, self.upstream.read().protocol_version())?;
+        let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key) };
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
             let (packet_id, packet_name) = atomic_handshake_capture_metadata();
@@ -3710,7 +3697,7 @@ impl GeyserSession {
         // If StartGame has already been sent, just send immediately
         if self
             .sent_spawn_packet
-            .load(std::sync::atomic::Ordering::SeqCst)
+            .load(Ordering::SeqCst)
         {
             self.send_packet(packet);
         } else {
@@ -3792,7 +3779,7 @@ impl GeyserSession {
             .container_output_generation
             .fetch_add(1, Ordering::AcqRel)
             + 1;
-        self.schedule_in_event_loop(std::time::Duration::from_millis(150), move |session| {
+        self.schedule_in_event_loop(Duration::from_millis(150), move |session| {
             if session.container_output_generation.load(Ordering::Acquire) == generation {
                 task(session);
             }
@@ -4043,12 +4030,12 @@ impl GeyserSession {
     }
 
     /// Attach an already-tracked native waypoint to a newly spawned entity.
-    pub fn waypoint_add_entity(&self, entity: &dyn crate::entity::Entity) {
+    pub fn waypoint_add_entity(&self, entity: &dyn Entity) {
         self.waypoint_cache.write().add_entity(self, entity);
     }
 
     /// Detach a native waypoint before its target entity is discarded.
-    pub fn waypoint_remove_entity(&self, entity: &dyn crate::entity::Entity) {
+    pub fn waypoint_remove_entity(&self, entity: &dyn Entity) {
         self.waypoint_cache.write().remove_entity(self, entity.uuid());
     }
 
@@ -4118,6 +4105,7 @@ impl GeyserSession {
     /// Send a command block update to the Java server
     ///
     /// Based on Java's ServerboundSetCommandBlockPacket.
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_command_block(
         &self,
         x: i32,
@@ -4192,6 +4180,7 @@ impl GeyserSession {
     ///
     /// Used when a Bedrock client configures a jigsaw block.
     /// Based on Java's ServerboundSetJigsawBlockPacket.
+    #[expect(clippy::too_many_arguments, reason = "the fields of the packet")]
     pub fn send_set_jigsaw_block(
         &self,
         x: i32,
@@ -4304,7 +4293,7 @@ impl GeyserSession {
         F: FnOnce(Arc<GeyserSession>) + Send + 'static,
     {
         let tick_duration = self.milliseconds_per_tick();
-        let delay = std::time::Duration::from_millis((tick_duration * ticks as f32) as u64);
+        let delay = Duration::from_millis((tick_duration * ticks as f32) as u64);
         self.schedule_in_event_loop(delay, task);
     }
 
@@ -4329,8 +4318,8 @@ impl GeyserSession {
     ///
     /// Based on Java's GeyserConfig.getGameplay().getCommandSuggestions().
     pub fn command_suggestions_enabled(&self) -> bool {
-        crate::geyser::Geyser::try_instance()
-            .map_or_else(Default::default, crate::geyser::Geyser::config)
+        Geyser::try_instance()
+            .map_or_else(Default::default, Geyser::config)
             .gameplay
             .command_suggestions
     }
@@ -4521,7 +4510,7 @@ impl GeyserSession {
 
     /// Get the packet recorder if enabled
     #[cfg(feature = "packet-capture")]
-    pub fn packet_recorder(&self) -> Option<std::sync::Arc<geyserite_debug::PacketRecorder>> {
+    pub fn packet_recorder(&self) -> Option<Arc<geyserite_debug::PacketRecorder>> {
         self.packet_recorder.read().clone()
     }
 }
@@ -4671,12 +4660,12 @@ mod connect_tests {
         use bedrock_protocol_rs::network::PacketCodec;
         use bedrock_protocol_rs::packet::{LevelChunkPacket, SetTimePacket};
 
-        let mut listener = crate::session::listener_for_test().await;
+        let mut listener = listener_for_test().await;
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
         // Another place for each, or only the last one would be sent
-        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size].into(), ..Default::default() };
+        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size], ..Default::default() };
         // Around the size from which one gets memory of its own, and more than a thread keeps
         let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
         assert!(session.send_packet(&SetTimePacket { time: 5 }));
@@ -4787,7 +4776,7 @@ mod connect_tests {
 
     #[tokio::test]
     async fn the_game_starts_with_what_the_version_needs() {
-        crate::Geyser::init(crate::config::GeyserConfig::default(), None);
+        Geyser::init(crate::config::GeyserConfig::default(), None);
         crate::registry::Registries::load();
         for (version, data_driven_blocks) in [(2168, 0), (2169, 0), (2193, 98), (2225, 98), (2259, 125)] {
             let session = GeyserSession::for_test().await;

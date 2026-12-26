@@ -59,7 +59,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::text::GeyserLocale;
 
     #[test]
     fn an_outdated_server_is_explained() {

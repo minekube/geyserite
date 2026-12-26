@@ -18,7 +18,7 @@ pub fn from_bytes<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, serde_json::Er
     let s = std::str::from_utf8(bytes)
         .map_err(|e| serde_json::Error::io(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("Invalid UTF-8: {}", e)
+            format!("Invalid UTF-8: {e}")
         )))?;
     serde_json::from_str(s)
 }
@@ -48,7 +48,7 @@ pub fn parse_json(s: &str) -> Result<Value, serde_json::Error> {
     } else {
         Err(serde_json::Error::io(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            format!("Invalid JSON: not an object: {}", s)
+            format!("Invalid JSON: not an object: {s}")
         )))
     }
 }

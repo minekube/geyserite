@@ -56,7 +56,7 @@ impl DialogInput {
         // Only these have the option to hide it
         let hidden = matches!(kind.as_str(), "minecraft:text" | "minecraft:single_option")
             && !map.bool_or("label_visible", true);
-        let label = Some(label).filter(|_| !hidden);
+        let label = (!hidden).then_some(label);
 
         let (kind, default) = match kind.as_str() {
             "minecraft:boolean" => (

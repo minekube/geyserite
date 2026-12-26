@@ -47,7 +47,7 @@ pub struct ActiveHandler {
 
 enum Transport {
     PluginMessages,
-    #[cfg_attr(not(any(target_os = "linux", all(test, unix))), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "linux", all(test, unix))), expect(dead_code, reason = "only Linux has it"))]
     UnixSocket(Mutex<Option<UnboundedSender<Bytes>>>),
 }
 

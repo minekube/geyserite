@@ -271,6 +271,7 @@ fn bound_to(header: &str, audience: &str, remote_ufrag: &str) -> String {
 
 /// What a provider does with the same key.
 #[cfg(any(test, feature = "test-utils"))]
+#[expect(clippy::unwrap_used, reason = "only for tests")]
 pub(super) mod issuing {
     use super::*;
 

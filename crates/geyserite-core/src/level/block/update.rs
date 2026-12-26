@@ -60,7 +60,7 @@ pub(crate) fn is_special(state: BlockState) -> bool {
 }
 
 fn block_class(state: BlockState) -> BlockClass {
-    state.block().map_or(BlockClass::Block, |block| block.class())
+    state.block().map_or(BlockClass::Block, super::java_block::JavaBlock::class)
 }
 
 /// Ported from: `Block.updateBlock` and its overrides
@@ -77,7 +77,7 @@ pub(crate) fn send_block(session: &GeyserSession, state: BlockState, position: P
 fn send_any_block(session: &GeyserSession, state: BlockState, position: Position) {
     let Some(mappings) = session.block_mappings() else { return };
     let block = state.block();
-    if !block.is_some_and(|block| block.is_skull()) {
+    if !block.is_some_and(super::java_block::JavaBlock::is_skull) {
         // Skull is gone
         session.skull_cache().write().remove_skull(session, position);
     }
@@ -100,7 +100,7 @@ fn send_any_block(session: &GeyserSession, state: BlockState, position: Position
     let is_double_chest = || state.value("type").is_some_and(|half| half != "single");
     let tag = match class {
         BlockClass::ChestBlock if is_double_chest() => {
-            let block_entity_type = block.and_then(|block| block.block_entity_type());
+            let block_entity_type = block.and_then(super::java_block::JavaBlock::block_entity_type);
             block_entity_type.and_then(|it| block_entity_tag(session, it, position, None, state))
         }
         BlockClass::ShulkerBoxBlock => {
@@ -121,7 +121,7 @@ fn send_block_packets(
     position: Position,
 ) {
     let (x, y, z) = position;
-    let is_player_head = state.block().is_some_and(|block| block.is_player_head());
+    let is_player_head = state.block().is_some_and(super::java_block::JavaBlock::is_player_head);
     // Its block entity isn't sent again if a head only turns
     let defined_head = is_player_head
         .then(|| session.skull_cache().write().update_skull(session, position, state))

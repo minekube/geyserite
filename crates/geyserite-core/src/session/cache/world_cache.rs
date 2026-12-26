@@ -179,11 +179,9 @@ impl WorldCache {
         else {
             return false;
         };
-        let cooldown_group = match item.get_component(
-            identifier,
-            &session.component_cache().read(),
-            DataComponentType::UseCooldown,
-        ) {
+        let cooldown =
+            item.get_component(identifier, &session.component_cache().read(), DataComponentType::UseCooldown);
+        let cooldown_group = match cooldown {
             Some(DataComponentValue::UseCooldown(cooldown)) => {
                 cooldown
                     .cooldown_group

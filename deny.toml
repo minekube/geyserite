@@ -1,0 +1,83 @@
+# What packages from others have to fulfil. tools/check.sh compares Cargo.lock with this, and
+# .github/workflows/advisories.yml looks for advisories, once a week and in pull requests that change packages.
+
+[graph]
+# The systems that a release has a program for
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"]
+all-features = true
+
+[advisories]
+yanked = "deny"
+# Vulnerabilities always fail. Of unmaintained and unsound packages only those that we ask for ourselves
+unmaintained = "workspace"
+unsound = "all"
+unused-ignored-advisory = "deny"
+ignore = [
+    # Neither of the two names a bug
+    { id = "RUSTSEC-2024-0436", reason = "paste is finished rather than broken, and only runs while nbtx compiles" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono writes and reads the times of logs, dumps, the Microsoft login and signaling" },
+]
+
+[licenses]
+# All of them let the program be passed on without its source code
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+unused-allowed-license = "deny"
+
+[bans]
+wildcards = "deny"
+# Our own crates have no versions among each other
+allow-wildcard-paths = true
+multiple-versions = "deny"
+# The older versions that packages still ask for. Who adds one says for whom. One that is gone is only a warning
+skip = [
+    { crate = "base64@0.22", reason = "ours, jsonwebtoken and reqwest. Only pem 4 has the newer one" },
+    { crate = "bitflags@1", reason = "nix 0.26 of pprof" },
+    { crate = "block-buffer@0.10", reason = "digest 0.10" },
+    { crate = "cpufeatures@0.2", reason = "sha1 0.10 and sha2 0.10" },
+    { crate = "crypto-common@0.1", reason = "digest 0.10" },
+    { crate = "digest@0.10", reason = "md-5, sha1 0.10 of tungstenite and sha2 0.10 of pprof" },
+    { crate = "getrandom@0.2", reason = "ring and rand 0.8" },
+    { crate = "getrandom@0.3", reason = "rand 0.9, tempfile and uuid" },
+    { crate = "hashbrown@0.14", reason = "dashmap" },
+    { crate = "miniz_oxide@0.8", reason = "png" },
+    { crate = "nix@0.26", reason = "pprof" },
+    { crate = "nom@7", reason = "x509-parser" },
+    { crate = "pem@3", reason = "jsonwebtoken" },
+    { crate = "rand@0.8", reason = "ours and tungstenite" },
+    { crate = "rand@0.9", reason = "sctp-proto" },
+    { crate = "rand_chacha@0.3", reason = "rand 0.8" },
+    { crate = "rand_core@0.6", reason = "rand 0.8" },
+    { crate = "rand_core@0.9", reason = "rand 0.9" },
+    { crate = "sha1@0.10", reason = "tungstenite" },
+    { crate = "sha2@0.10", reason = "pprof" },
+    { crate = "syn@2", reason = "most of the derive macros" },
+    { crate = "thiserror@1", reason = "tungstenite, and simple_asn1 of jsonwebtoken" },
+    { crate = "thiserror-impl@1", reason = "thiserror 1" },
+    { crate = "webpki-roots@0.26", reason = "tokio-tungstenite" },
+    { crate = "zune-core@0.4", reason = "zune-jpeg 0.4" },
+    { crate = "zune-jpeg@0.4", reason = "tiff" },
+]
+deny = [
+    # Needs C libraries of the system, which the small container does not have. rustls takes its place
+    { crate = "openssl-sys", reason = "rustls is used instead" },
+]
+
+[bans.workspace-dependencies]
+# A package that several crates use has its version in one place
+duplicates = "deny"
+unused = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

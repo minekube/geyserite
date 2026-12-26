@@ -377,7 +377,7 @@ pub(super) fn inferred_peer_candidates(offer: &str, signaled_from: IpAddr) -> Ve
     let mut ports: Vec<&str> = Vec::new();
     for candidate in candidates(offer) {
         match candidate.kind() {
-            None => continue,
+            None => {}
             // The peer can already be reached without guessing
             Some(kind) if kind != "host" => return Vec::new(),
             Some(_) => {

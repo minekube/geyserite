@@ -2,7 +2,9 @@
   "name": "port-analyzer",
   "version": "2.0.0",
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "latest",
+    "tree-sitter-rust": "0.24.0",
+    "web-tree-sitter": "0.25.10"
   },
   "peerDependencies": {
     "typescript": "^5"
@@ -21,6 +23,7 @@
     "sync:check": "bun run sync.ts check",
     "sync:pin": "bun run sync.ts pin",
     "sync:resources": "bun run sync.ts resources",
+    "locks": "bun run check-locks.ts",
     "test": "bun test",
     "test:watch": "bun test --watch",
     "typecheck": "bun run tsc --noEmit"

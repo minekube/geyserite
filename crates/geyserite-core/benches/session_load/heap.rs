@@ -12,7 +12,7 @@ use std::time::Duration;
 static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 /// The same options as in the standalone version, but without its profiles
-#[export_name = "_rjem_malloc_conf"]
+#[unsafe(export_name = "_rjem_malloc_conf")]
 pub static OPTIONS: &[u8] = b"dirty_decay_ms:1000,muzzy_decay_ms:0\0";
 
 /// Threads count apart from each other. Otherwise they would wait for the memory of the numbers, and
@@ -67,7 +67,8 @@ unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         counters().live_allocations.fetch_add(1, Ordering::Relaxed);
         count(0, layout.size());
-        let pointer = ALLOCATOR.alloc(layout);
+        // SAFETY: the caller promised what the real allocator wants
+        let pointer = unsafe { ALLOCATOR.alloc(layout) };
         remember_owner(pointer, layout.size());
         pointer
     }
@@ -75,7 +76,8 @@ unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         counters().live_allocations.fetch_add(1, Ordering::Relaxed);
         count(0, layout.size());
-        let pointer = ALLOCATOR.alloc_zeroed(layout);
+        // SAFETY: the caller promised what the real allocator wants
+        let pointer = unsafe { ALLOCATOR.alloc_zeroed(layout) };
         remember_owner(pointer, layout.size());
         pointer
     }
@@ -84,13 +86,15 @@ unsafe impl GlobalAlloc for CountingAllocator {
         counters().live_allocations.fetch_sub(1, Ordering::Relaxed);
         counters().live.fetch_sub(layout.size() as isize, Ordering::Relaxed);
         forget_owner(pointer);
-        ALLOCATOR.dealloc(pointer, layout);
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { ALLOCATOR.dealloc(pointer, layout) };
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         count(layout.size(), new_size);
         forget_owner(pointer);
-        let pointer = ALLOCATOR.realloc(pointer, layout, new_size);
+        // SAFETY: the caller promised what the real allocator wants
+        let pointer = unsafe { ALLOCATOR.realloc(pointer, layout, new_size) };
         remember_owner(pointer, new_size);
         pointer
     }
@@ -100,7 +104,7 @@ fn count(old_size: usize, new_size: usize) {
     let counters = counters();
     counters.live.fetch_add(new_size as isize - old_size as isize, Ordering::Relaxed);
     let index = counters.allocations.fetch_add(1, Ordering::Relaxed);
-    if index % SAMPLE == 0 && WATCHED.load(Ordering::Relaxed) {
+    if index.is_multiple_of(SAMPLE) && WATCHED.load(Ordering::Relaxed) {
         remember_stack();
     }
 }

@@ -329,7 +329,7 @@
    "minecraft:surface_material_adjustments",
    "minecraft:surface_parameters"
   ],
-  "reason": "Java removes them from the biomes, stripped_biome_definitions.json doesn't have them",
+  "reason": "Java loads biome_definitions.dat and changes it, but nobody reads the result. What a client gets is from stripped_biome_definitions.json, for us as well",
   "java": "32ba557b8344097c"
  },
  {
@@ -1617,7 +1617,7 @@
   "member": "BIOMES_NBT",
   "kind": "text",
   "value": "bedrock/biome_definitions.dat",
-  "reason": "Rust reads a table that is made from this file at build time",
+  "reason": "Java loads biome_definitions.dat and changes it, but nobody reads the result. What a client gets is from stripped_biome_definitions.json, for us as well",
   "java": "520c69040f625090"
  },
  {
@@ -2114,26 +2114,10 @@
  },
  {
   "class": "GeyserSession",
-  "member": "GeyserSession",
-  "kind": "call",
-  "value": "position",
-  "reason": "the box starts at zero in collision_manager.rs, and move_player_bounding_box moves it with the first position of the server",
-  "java": "c2109abc62895675"
- },
- {
-  "class": "GeyserSession",
   "member": "connect",
   "kind": "packet",
   "value": "ItemComponentPacket",
   "reason": "send_init_packets sends the one that bedrock_items.rs has written once for all players of the version",
-  "java": "a7ca19744787d60a"
- },
- {
-  "class": "GeyserSession",
-  "member": "connect",
-  "kind": "call",
-  "value": "position",
-  "reason": "the player is at zero until the server says where, so send_init_packets sends the empty chunk 0, 0",
   "java": "a7ca19744787d60a"
  },
  {
@@ -2274,5 +2258,123 @@
   "value": "downloadFile",
   "reason": "WebUtils::download_bytes, and the caller writes the file",
   "java": "be92436f34b2135b"
+ },
+ {
+  "class": "Entity",
+  "member": "moveRelativeRaw",
+  "kind": "call",
+  "value": "bedrockPosition",
+  "reason": "crates/geyserite-core/src/entity/class/entity.rs, move_relative_raw takes it from bedrock_position_from, with the position that move_by returns",
+  "java": "aab0d1e199128d3c"
+ },
+ {
+  "class": [
+   "HappyGhastEntity",
+   "AbstractNautilusEntity"
+  ],
+  "member": "getRiddenInput",
+  "kind": "constant",
+  "value": "DEG_TO_RAD",
+  "reason": "flying_input in crates/geyserite-core/src/entity/vehicle/vehicle_component.rs, to_radians of an f64 multiplies with the same number",
+  "java": "f6f5ac0526845337"
+ },
+ {
+  "class": "VehicleComponent",
+  "member": "getInputVector",
+  "kind": "constant",
+  "value": "DEG_TO_RAD",
+  "reason": "input_vector in crates/geyserite-core/src/entity/vehicle/vehicle_component.rs, to_radians of an f64 multiplies with the same number",
+  "java": "c4f56bf7b802ebe9"
+ },
+ {
+  "class": "AbstractHorseEntity",
+  "member": "spawnEntity",
+  "kind": "method",
+  "value": "spawnEntity",
+  "reason": "spawn in crates/geyserite-core/src/entity/class/living/animal/horse/abstract_horse.rs, with the jump strength",
+  "java": "b42fd41ad23e4f39"
+ },
+ {
+  "class": "WolfEntity",
+  "member": "setTameableFlags",
+  "kind": "packet",
+  "value": "UpdateAttributesPacket",
+  "reason": "crates/geyserite-core/src/entity/class/living/animal/tameable/wolf.rs calls send_health of LivingEntity, which sends it",
+  "java": "95c58bbf32073b5d"
+ },
+ {
+  "class": "AnvilContainer",
+  "member": "isNameUnchanged",
+  "kind": "call",
+  "value": "getMapping",
+  "reason": "AnvilInput::of in crates/geyserite-core/src/translator/inventory/anvil.rs looks it up and keeps the hover name",
+  "java": "b7d8e814e7793c8a"
+ },
+ {
+  "class": "Item",
+  "member": "toBedrockDefinition",
+  "kind": "call",
+  "value": "getMapping",
+  "reason": "crates/geyserite-core/src/translator/item/item_translator.rs looks it up, and bedrock_identifier in item_details.rs is for the items that change it",
+  "java": "41ca12e3080747af"
+ },
+ {
+  "class": "FlowerPotBlock",
+  "member": "createTag",
+  "kind": "method",
+  "value": "createTag",
+  "reason": "bedrock_only_tag in crates/geyserite-core/src/translator/level/block/entity/bedrock_only.rs, in the arm of flower pots",
+  "java": "f4d1b75d46a611f7"
+ },
+ {
+  "class": "FormCache",
+  "member": "sendForm",
+  "value": [
+   "UpdateAttributesPacket",
+   "geyserId"
+  ],
+  "reason": "schedule_url_image_fix in crates/geyserite-core/src/session/session.rs sends it for the player",
+  "java": "57b3946da0e6dd0d"
+ },
+ {
+  "class": "BundleInventoryTranslator",
+  "member": "handleBundle",
+  "kind": "call",
+  "value": "bedrockSlotToJava",
+  "reason": "existing_java_slot in crates/geyserite-core/src/translator/inventory/request.rs, which refuses a slot that doesn't exist",
+  "java": "b3ba69519514d61a"
+ },
+ {
+  "class": "BedrockInventoryTransactionTranslator",
+  "member": "translate",
+  "kind": "call",
+  "value": "getMapping",
+  "reason": "mapping_of in crates/geyserite-core/src/registry/bedrock_items.rs, called by use_item in inventory_transaction.rs",
+  "java": "4ef5bd505632525b"
+ },
+ {
+  "class": "JavaMerchantOffersTranslator",
+  "member": "getItemTag",
+  "kind": "call",
+  "value": "getMapping",
+  "reason": "ItemTranslator::item_tag in crates/geyserite-core/src/translator/item/item_translator.rs, which item frames use as well",
+  "java": "15a4f95411a4e5fd"
+ },
+ {
+  "class": "WebUtils",
+  "kind": "text",
+  "value": [
+   "User-Agent",
+   "Geyser-"
+  ],
+  "reason": "get_user_agent names this port, Geyserite and the version of the crate, and both clients of web_utils.rs send it with every request",
+  "java": "935e0aa5989874a8"
+ },
+ {
+  "class": "WebUtils",
+  "kind": "constant",
+  "value": "VERSION",
+  "reason": "get_user_agent names this port, Geyserite and the version of the crate, and both clients of web_utils.rs send it with every request",
+  "java": "935e0aa5989874a8"
  }
 ]

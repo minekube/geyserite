@@ -17,7 +17,7 @@ use bytes::Bytes;
 use tokio::time::Instant;
 
 use super::game_outcome_reporter::PlayerOutcome;
-use super::outbox::{Outbox, Packet};
+use super::outbox::{LargePacket, Outbox, Packet, LEAST_STORED_AT_END};
 use super::protocol::is_supported;
 use crate::session::waiting_budget::Share;
 
@@ -55,8 +55,8 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
     }
 }
 
-/// With many players a share would get smaller than a chunk
-const LEAST_SHARE: usize = 64 * 1024;
+/// Who has less doesn't wait for the processor. Everybody else only waits until what they have is compressed.
+const LEAST_SHARE: usize = LEAST_STORED_AT_END;
 
 /// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
 const MAX_WAITING: usize = 16 * 1024 * 1024;
@@ -93,7 +93,6 @@ async fn wait_for_room(
         }
         tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
     }
-    outbox.client_has_room();
     Ok(())
 }
 
@@ -134,7 +133,7 @@ async fn send_packets(
 
     // The client closes the connection when it read why
     let left = async {
-        while !connection.is_closed_async().await {
+        while !connection.is_exhausted() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };
@@ -250,26 +249,28 @@ impl UpstreamSession {
 
     /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
     /// has more of it than their share. Nobody waits for others who are slow, and nobody longer than this: what
-    /// waits at the server can be a packet that it wants an answer to. Returns whether it had to wait.
-    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = bool> + Send + 'static {
+    /// waits at the server can be a packet that it wants an answer to.
+    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = ()> + Send + 'static {
         /// A chunk is compressed in a few milliseconds
         const CHECK_INTERVAL: Duration = Duration::from_millis(2);
 
         let outbox = self.outbox.clone();
         let (closed, end) = (self.closed.clone(), Instant::now() + longest);
         async move {
-            let mut waited = false;
             while outbox.share().has_too_much(LEAST_SHARE) && !closed.load(Ordering::Acquire) && Instant::now() < end {
-                waited = true;
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
-            waited
         }
     }
 
     /// Those of them that need memory
     pub fn unsent_bytes_in_memory(&self) -> usize {
         self.outbox.bytes_in_memory() + self.connection.unsent_bytes()
+    }
+
+    /// Those of them that wait compressed in the memory, as there is no file for them or it is full
+    pub fn stored_bytes_in_memory(&self) -> usize {
+        self.outbox.stored_in_memory()
     }
 
     /// Why the connection ended, unless this side closed it
@@ -284,7 +285,7 @@ impl UpstreamSession {
     }
 
     /// Queues a packet that needs a lot of memory. It is written when it is its turn.
-    pub fn send_large(&self, write: impl FnOnce() -> Option<Bytes> + Send + 'static) -> bool {
+    pub fn send_large(&self, write: impl FnOnce() -> Option<LargePacket> + Send + 'static) -> bool {
         self.queue(|outbox| outbox.push_large(Box::new(write)))
     }
 
@@ -429,7 +430,7 @@ mod tests {
     async fn a_client_gets_large_packets_in_order() {
         let (_listener, client, upstream) = connected(1400).await;
         for number in 0..6 {
-            assert!(upstream.send_large(move || Some(noise(number * 2))));
+            assert!(upstream.send_large(move || Some(noise(number * 2).into())));
             assert!(upstream.send_large(|| None));
             assert!(upstream.send(Bytes::copy_from_slice(&[number * 2 + 1])));
         }
@@ -570,7 +571,7 @@ mod tests {
             let mut ping = Duration::from_millis(away);
             for _ in 0..60 {
                 let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
-                ping = Duration::from_millis(away) + Duration::from_secs_f64(waits as f64 / f64::from(speed));
+                ping = Duration::from_millis(away) + Duration::try_from_secs_f64(waits as f64 / f64::from(speed)).unwrap();
             }
             assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
             // Before anything is known, and when a client comes closer

@@ -134,7 +134,7 @@ fn round_trip(stream: &TcpStream) -> Duration {
 
     // SAFETY: it only has numbers
     let mut info: libc::tcp_info = unsafe { std::mem::zeroed() };
-    let mut size = std::mem::size_of_val(&info) as libc::socklen_t;
+    let mut size = size_of_val(&info) as libc::socklen_t;
     // SAFETY: the socket is open, and the kernel writes at most `size` bytes
     let result = unsafe {
         libc::getsockopt(stream.as_raw_fd(), libc::IPPROTO_TCP, libc::TCP_INFO, (&raw mut info).cast(), &mut size)

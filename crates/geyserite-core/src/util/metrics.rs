@@ -9,12 +9,14 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
 use flate2::write::GzEncoder;
 use flate2::Compression;
 use geyserite_api::{PlatformType, SignalingMode};
+use rand::Rng;
 use serde_json::{json, Value};
 use tokio::task::JoinHandle;
 
@@ -26,8 +28,8 @@ use crate::text::GeyserLocale;
 
 const REPORT_URL: &str = "https://bStats.org/api/v2/data/server-implementation";
 const METRICS_VERSION: &str = "3.1.0";
-const MINUTE: f64 = 60.0;
-const PERIOD: Duration = Duration::from_secs(30 * 60);
+const MINUTE: Duration = Duration::from_secs(60);
+const PERIOD: Duration = MINUTE.saturating_mul(30);
 
 /// Sends statistics until it is dropped.
 pub struct Metrics(JoinHandle<()>);
@@ -47,15 +49,20 @@ impl Metrics {
         }
         Some(Self(tokio::spawn(async move {
             // Not everyone at once after a common restart time
-            tokio::time::sleep(Duration::from_secs_f64(MINUTE * (3.0 + rand::random::<f64>() * 3.0))).await;
+            wait(MINUTE * 3..MINUTE * 6).await;
             send(geyser, &config).await;
-            tokio::time::sleep(Duration::from_secs_f64(MINUTE * rand::random::<f64>() * 30.0)).await;
+            wait(Duration::ZERO..PERIOD).await;
             loop {
                 send(geyser, &config).await;
                 tokio::time::sleep(PERIOD).await;
             }
         })))
     }
+}
+
+async fn wait(between: Range<Duration>) {
+    let time = rand::thread_rng().gen_range(between);
+    tokio::time::sleep(time).await;
 }
 
 impl Drop for Metrics {

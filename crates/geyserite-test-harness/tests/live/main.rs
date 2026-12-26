@@ -1,7 +1,10 @@
 //! Bedrock clients play on a real Paper server through the proxy. `e2e/README.md` says how to run it.
 //!
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
-//! log has to stay free of errors, and nobody may stay on the server afterwards.
+//! log has to stay free of errors, and nobody may stay on the server or in the proxy afterwards. The proxy
+//! ends itself if its threads wait for each other for ever.
+
+#![expect(clippy::large_futures, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
 
 mod adventures;
 mod blocks;
@@ -36,7 +39,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{bail, ensure, Context, Result};
 use futures::future::LocalBoxFuture;
-use geyserite_test_harness::{proxy_binary, Geyserite, Paper, PaperServer};
+use geyserite_test_harness::{proxy_binary_with_deadlock_detection, Geyserite, Paper, PaperServer};
 
 use live::Live;
 
@@ -54,7 +57,7 @@ const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
-    let mut scenarios = Vec::from(scenarios![
+    let scenarios = scenarios![
         join::raknet,
         join::nethernet,
         join::with_resource_packs,
@@ -94,6 +97,7 @@ async fn main() -> Result<ExitCode> {
         entities::mob,
         entities::dropped_item,
         entities::item_frame,
+        entities::first_painting,
         entities::armor_stand,
         entities::horse,
         entities::villager,
@@ -148,6 +152,8 @@ async fn main() -> Result<ExitCode> {
         adventures::dragon,
         adventures::spectator,
         adventures::interaction,
+        looks::every_entity,
+        events::every_event,
         items::chest_above_the_nether,
         items::eat_and_drink,
         items::craft_without_a_table,
@@ -169,11 +175,7 @@ async fn main() -> Result<ExitCode> {
         forms::gamerules,
         forms::floodgate,
         load::twenty_at_once,
-    ]);
-    // What they expect is not recorded yet, so they would only find mistakes that are none
-    if std::env::var_os("GEYSERITE_LIVE_RECORD").is_some() {
-        scenarios.extend(scenarios![looks::every_entity, events::every_event]);
-    }
+    ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
         bail!("unknown option {option}\n{USAGE}");
@@ -193,7 +195,7 @@ async fn main() -> Result<ExitCode> {
     if let Ok(filter) = std::env::var("GEYSERITE_LIVE_CLIENT_LOG") {
         tracing_subscriber::fmt().with_env_filter(filter).init();
     }
-    let binary = proxy_binary()?;
+    let binary = proxy_binary_with_deadlock_detection()?;
     let directory = Path::new(env!("CARGO_TARGET_TMPDIR"));
     let keeps_paper = std::env::var_os("GEYSERITE_LIVE_KEEP_PAPER").is_some();
     let started = Instant::now();
@@ -222,11 +224,17 @@ async fn main() -> Result<ExitCode> {
                 problems.iter().for_each(|problem| println!("          {}", problem.replace('\n', "\n          ")));
                 failed.push(*name);
             }
+            if !live.proxy.is_running()? {
+                println!("The proxy ended, so nobody can play the others");
+                break;
+            }
         }
         let log = directory.join("proxy.log");
         live.proxy.save_log(&log)?;
         println!("The log of the proxy is in {}", log.display());
-        live.stop().await.context("the proxy does not stop")?;
+        if live.proxy.is_running()? {
+            live.stop().await.context("the proxy does not stop")?;
+        }
         Ok::<_, anyhow::Error>(failed)
     };
     let result = tokio::select! {

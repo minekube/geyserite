@@ -6,10 +6,9 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::ItemData;
 use bedrock_protocol_rs::types::Vector3i;
 use futures::future::try_join_all;
-use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, CURSOR, INVENTORY, RESULT};
+use geyserite_test_harness::client::{own, result, Client, ClientState, Moment, Slot, CURSOR, INVENTORY, RESULT};
 use nbtx::Value;
 use tokio::time::{sleep, Instant};
 
@@ -63,7 +62,7 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                 ensure!(before.len() == items.len(), "the server has {before:?}");
                 let since = client.now();
                 for slot in from..from + items.len() {
-                    let moved = client.move_stack(own(slot as u8), own(((slot + HALF) % (2 * HALF)) as u8)).await;
+                    let moved = move_at_once(&client, own(slot as u8), own(((slot + HALF) % (2 * HALF)) as u8)).await;
                     moved.with_context(|| format!("{} can not be moved in {mode}", items[slot - from].id))?;
                 }
                 let after = live.inventory_when(&client, |after| not_moved(&before, after).is_empty()).await?;
@@ -84,6 +83,13 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
     }))
     .await?;
     Ok(())
+}
+
+/// Moves a stack with the cursor.
+async fn move_at_once(client: &Client, from: Slot, to: Slot) -> Result<()> {
+    let count = u8::try_from(client.state().has(from).1)?;
+    client.order_at_once(|it| it.move_items(count, from, CURSOR)).await?;
+    client.order_at_once(|it| it.move_items(count, CURSOR, to)).await
 }
 
 /// The items that are not the same in the other half of the inventory
@@ -195,13 +201,15 @@ pub async fn components(live: &Live) -> Result<()> {
     steve.open_inventory().await?;
     let mut wrong = Vec::new();
     for (round, items) in COMPONENTS.chunks(HALF).enumerate() {
+        let bundle_id = format!("bundle_id:{}", next_bundle_id(&steve)?);
         live.command(&format!("execute as Steve run function live:components_{round}")).await?;
         let last = items.len() - 1;
         steve.until("they have the items", |state| (0..=last).all(|slot| state.slot(INVENTORY, slot).1 > 0)).await?;
         for (slot, (item, wanted)) in items.iter().enumerate() {
             // The hash only keeps the client from stacking different items
             let seen = without_hash(&describe_item(&steve.state(), slot)?);
-            if seen != *wanted {
+            let wanted = wanted.replace("bundle_id:0", &bundle_id);
+            if seen != wanted {
                 wrong.push(format!("{item} is {seen} instead of {wanted}"));
             }
         }
@@ -232,6 +240,20 @@ pub async fn components(live: &Live) -> Result<()> {
     ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
     steve.leave().await;
     Ok(())
+}
+
+/// Bundles are counted from the join on, and Steve may still have some of another scene at that time.
+/// A bundle keeps its number, so a new one comes right after those the client has seen.
+fn next_bundle_id(client: &Client) -> Result<i32> {
+    let contents = client.packets::<InventoryContentPacket>(Moment::START).into_iter().flat_map(|it| it.contents);
+    let slots = client.packets::<InventorySlotPacket>(Moment::START).into_iter().map(|it| it.item);
+    let mut next = 0;
+    for item in contents.chain(slots) {
+        if let Some(Value::Int(id)) = tag_of(&item)?.get("bundle_id") {
+            next = next.max(id + 1);
+        }
+    }
+    Ok(next)
 }
 
 fn without_hash(item: &str) -> String {
@@ -428,7 +450,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
             // Delete it all again
             for slot in 0..items.len() as u8 {
                 if steve.state().has(own(slot)).1 > 0 {
-                    steve.order(|it| it.destroy(1, own(slot))).await?;
+                    steve.order_at_once(|it| it.destroy(1, own(slot))).await?;
                 }
             }
             let left = live.inventory_when(&steve, BTreeMap::is_empty).await?;
@@ -458,7 +480,7 @@ async fn take_from_menu(client: &Client, item: &CreativeItemData, slot: u8) -> R
         client.refused_order(build).await?;
         return client.until("they get the bundle", |state| state.slot(INVENTORY, slot.into()).0 == name).await;
     }
-    client.order(build).await.with_context(|| format!("{name} can not be taken from the menu"))
+    client.order_at_once(build).await.with_context(|| format!("{name} can not be taken from the menu"))
 }
 
 /// Dropping and deleting, from the menu, the inventory and the cursor

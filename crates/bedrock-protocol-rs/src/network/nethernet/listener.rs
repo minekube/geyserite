@@ -121,7 +121,7 @@ impl WebRtcPort {
         let mut broken = self.broken.clone();
         async move {
             if broken.wait_for(|broken| *broken).await.is_err() {
-                pending().await
+                pending::<()>().await;
             }
         }
     }

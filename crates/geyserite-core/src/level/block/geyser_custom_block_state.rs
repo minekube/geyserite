@@ -73,7 +73,7 @@ impl GeyserCustomBlockStateBuilder {
         // Validate all properties are set
         for property_name in self.block_data.properties().keys() {
             if !self.properties.contains_key(property_name) {
-                return Err(format!("Missing property: {}", property_name));
+                return Err(format!("Missing property: {property_name}"));
             }
         }
 
@@ -83,12 +83,11 @@ impl GeyserCustomBlockStateBuilder {
                 .block_data
                 .properties()
                 .get(property_name)
-                .ok_or_else(|| format!("Unknown property: {}", property_name))?;
+                .ok_or_else(|| format!("Unknown property: {property_name}"))?;
 
             if !property.values().contains(property_value) {
                 return Err(format!(
-                    "Invalid value: {:?} for property: {}",
-                    property_value, property_name
+                    "Invalid value: {property_value:?} for property: {property_name}"
                 ));
             }
         }

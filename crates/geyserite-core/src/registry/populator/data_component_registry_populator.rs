@@ -279,7 +279,7 @@ mod tests {
 
         let ender_pearl = default_components_for_item("minecraft:ender_pearl")
             .expect("there are ender_pearl defaults");
-        let Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(cooldown)) =
+        let Some(DataComponentValue::UseCooldown(cooldown)) =
             ender_pearl.get(DataComponentType::UseCooldown)
         else {
             panic!("ender pearls have a cooldown")

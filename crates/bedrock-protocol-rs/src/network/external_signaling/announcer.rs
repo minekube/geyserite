@@ -297,7 +297,7 @@ mod tests {
 
     #[tokio::test]
     async fn listed_endpoints_are_announced_the_most_promising_first() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let own = arrivals.host.mux.hosts()[0].to_string();
         let (announcer, told) = Announcer::new(arrivals.host.clone(), Vec::new(), LOCAL).unwrap();
         assert!(told[0].starts_with("Only private/shared or local addresses are advertised."), "{told:?}");
@@ -325,7 +325,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_public_address_that_was_found_is_announced_until_checks_fail() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         TestKey::installed(&arrivals.host);
         let announcer = announcer(&arrivals, &[], Finding { stun: true, ..Finding::default() });
         let before = announcer.snapshot().unwrap();
@@ -374,7 +374,7 @@ mod tests {
 
     #[tokio::test]
     async fn hosts_that_help_players_ask_when_they_join() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         TestKey::installed(&arrivals.host);
         let announcer = announcer(&arrivals, &[], Finding { assisted: true, ..Finding::default() });
         let server = stun_server("93.184.216.34:40404".parse().unwrap()).await;

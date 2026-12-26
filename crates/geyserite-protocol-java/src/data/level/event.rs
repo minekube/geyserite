@@ -6,7 +6,7 @@
 macro_rules! level_event_types {
     ($($name:ident = $id:literal,)*) => {
         /// The level events that a Java server sends, with the names and ids of Java
-        #[allow(non_camel_case_types, clippy::upper_case_acronyms)]
+        #[allow(non_camel_case_types, clippy::upper_case_acronyms, reason = "the names are those of Java")]
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
         #[repr(i32)]
         pub enum LevelEventType {

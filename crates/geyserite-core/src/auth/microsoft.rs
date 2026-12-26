@@ -402,7 +402,7 @@ struct XblUserInfo {
 struct XstsErrorResponse {
     #[serde(rename = "XErr")]
     x_err: u64,
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "whoever debugs it sees it")]
     message: String,
 }
 
@@ -510,15 +510,13 @@ impl MicrosoftAuthClient {
 
     fn device_code_url(&self) -> String {
         format!(
-            "https://login.microsoftonline.com/{}/oauth2/v2.0/devicecode",
-            MS_TENANT
+            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/devicecode"
         )
     }
 
     fn token_url(&self) -> String {
         format!(
-            "https://login.microsoftonline.com/{}/oauth2/v2.0/token",
-            MS_TENANT
+            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/token"
         )
     }
 
@@ -969,63 +967,51 @@ impl JavaAuthManager {
         // Ensure MSA token is fresh
         self.refresh_msa_token().await?;
 
-        if self.xbl_user_token.is_none() || self.xbl_user_token.as_ref().unwrap().is_expired() {
+        if self.xbl_user_token.as_ref().is_none_or(Expirable::is_expired) {
             self.xbl_user_token = Some(self.client.authenticate_xbl_user(&self.msa_token).await?);
             // Clear dependent tokens
             self.xsts_token = None;
             self.minecraft_token = None;
         }
-        Ok(self.xbl_user_token.as_ref().unwrap())
+        Ok(self.xbl_user_token.as_ref().expect("it is there now"))
     }
 
     /// Refresh XSTS token if expired
     pub async fn refresh_xsts_token(&mut self) -> Result<&XblXstsToken, MicrosoftAuthError> {
-        // Ensure XBL user token is fresh
         self.refresh_xbl_user_token().await?;
 
-        if self.xsts_token.is_none() || self.xsts_token.as_ref().unwrap().is_expired() {
-            self.xsts_token = Some(
-                self.client
-                    .authorize_xsts(self.xbl_user_token.as_ref().unwrap(), None)
-                    .await?,
-            );
+        if self.xsts_token.as_ref().is_none_or(Expirable::is_expired) {
+            let user_token = self.xbl_user_token.as_ref().expect("it was refreshed first");
+            self.xsts_token = Some(self.client.authorize_xsts(user_token, None).await?);
             // Clear dependent token
             self.minecraft_token = None;
         }
-        Ok(self.xsts_token.as_ref().unwrap())
+        Ok(self.xsts_token.as_ref().expect("it is there now"))
     }
 
     /// Refresh Minecraft token if expired
     pub async fn refresh_minecraft_token(&mut self) -> Result<&MinecraftToken, MicrosoftAuthError> {
-        // Ensure XSTS token is fresh
         self.refresh_xsts_token().await?;
 
-        if self.minecraft_token.is_none() || self.minecraft_token.as_ref().unwrap().is_expired() {
-            self.minecraft_token = Some(
-                self.client
-                    .minecraft_launcher_login(self.xsts_token.as_ref().unwrap())
-                    .await?,
-            );
+        if self.minecraft_token.as_ref().is_none_or(Expirable::is_expired) {
+            let xsts_token = self.xsts_token.as_ref().expect("it was refreshed first");
+            self.minecraft_token = Some(self.client.minecraft_launcher_login(xsts_token).await?);
         }
-        Ok(self.minecraft_token.as_ref().unwrap())
+        Ok(self.minecraft_token.as_ref().expect("it is there now"))
     }
 
     /// Refresh Minecraft profile
     pub async fn refresh_minecraft_profile(
         &mut self,
     ) -> Result<&MinecraftProfile, MicrosoftAuthError> {
-        // Ensure Minecraft token is fresh
         self.refresh_minecraft_token().await?;
 
         // Profile doesn't expire, but we need the token to be fresh
         if self.minecraft_profile.is_none() {
-            self.minecraft_profile = Some(
-                self.client
-                    .get_minecraft_profile(self.minecraft_token.as_ref().unwrap())
-                    .await?,
-            );
+            let token = self.minecraft_token.as_ref().expect("it was refreshed first");
+            self.minecraft_profile = Some(self.client.get_minecraft_profile(token).await?);
         }
-        Ok(self.minecraft_profile.as_ref().unwrap())
+        Ok(self.minecraft_profile.as_ref().expect("it is there now"))
     }
 
     /// Get up-to-date Minecraft token (refreshing if needed)
@@ -1087,7 +1073,7 @@ where
 
         match client.poll_for_token(&device_code.device_code).await {
             Ok(token) => break token,
-            Err(MicrosoftAuthError::AuthorizationPending) => continue,
+            Err(MicrosoftAuthError::AuthorizationPending) => {}
             Err(e) => return Err(e),
         }
     };

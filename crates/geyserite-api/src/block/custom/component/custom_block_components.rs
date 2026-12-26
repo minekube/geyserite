@@ -195,14 +195,12 @@ impl CustomBlockComponentsBuilder {
             // Since 1.21.130, max y of collisions is 24
             if min_x < 0.0 || min_y < 0.0 || min_z < 0.0 || max_x > 16.0 || max_y > 24.0 || max_z > 16.0 {
                 return Err(format!(
-                    "Collision box bounds must be within (0, 0, 0) and (16, 24, 16). Received: ({}, {}, {}) to ({}, {}, {})",
-                    min_x, min_y, min_z, max_x, max_y, max_z
+                    "Collision box bounds must be within (0, 0, 0) and (16, 24, 16). Received: ({min_x}, {min_y}, {min_z}) to ({max_x}, {max_y}, {max_z})"
                 ));
             }
         } else if min_x < 0.0 || min_y < 0.0 || min_z < 0.0 || max_x > 16.0 || max_y > 16.0 || max_z > 16.0 {
             return Err(format!(
-                "Box bounds must be within (0, 0, 0) and (16, 16, 16). Received: ({}, {}, {}) to ({}, {}, {})",
-                min_x, min_y, min_z, max_x, max_y, max_z
+                "Box bounds must be within (0, 0, 0) and (16, 16, 16). Received: ({min_x}, {min_y}, {min_z}) to ({max_x}, {max_y}, {max_z})"
             ));
         }
         Ok(())

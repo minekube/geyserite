@@ -204,6 +204,7 @@ impl Player {
         let batch_received = registry.get_serverbound_id::<ServerboundChunkBatchReceivedPacket>();
         let (keep_alive_ticks, patience) = kind.keep_alive();
         let (mut reader, mut writer) = self.stream.split();
+        #[expect(clippy::disallowed_methods, reason = "as Netty, which has no limit either")]
         let (queue, mut waiting) = mpsc::unbounded_channel::<Vec<u8>>();
         let writing = async {
             while let Some(bytes) = waiting.recv().await {

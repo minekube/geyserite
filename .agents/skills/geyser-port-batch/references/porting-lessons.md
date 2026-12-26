@@ -39,7 +39,7 @@ Each rule has the reason and one case that really happened in this repository.
 
 ## A class is ported when players get there
 
-- **Connect it.** `/geyser ping` always said 0: `set_ping` was ported, and nobody called it. Look for the callers in Java
+- **Connect it.** `/geyser ping` always said 0: the function that sets it was ported, and nobody called it. Look for the callers in Java
   and check each of them in Rust.
 - **Every state of the connection counts.** Java finds a translator by the packet alone, so it also runs before the game starts.
   Here each state has its own handler, and the commands of a server were ignored in the configuration.

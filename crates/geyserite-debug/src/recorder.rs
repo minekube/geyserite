@@ -82,7 +82,7 @@ impl PacketRecorder {
         // session identifier into a filesystem artifact.
         let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
         let file_sequence = TRACE_FILE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let filename = format!("trace_{}_{}.jsonl", timestamp, file_sequence);
+        let filename = format!("trace_{timestamp}_{file_sequence}.jsonl");
         let file_path = config.output_dir.join(filename);
 
         // Create writer
@@ -277,8 +277,7 @@ impl Drop for PacketRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{CaptureMode, OutputFormat};
-    use crate::timeline::ClientInfo;
+    use crate::config::OutputFormat;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     #[tokio::test]

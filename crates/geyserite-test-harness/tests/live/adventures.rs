@@ -1,5 +1,6 @@
 //! What only few players come across, but where they are stuck if it does not work
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
@@ -127,6 +128,7 @@ fn has_splash(state: &ClientState, since: Moment) -> bool {
 pub async fn dragon(live: &Live) -> Result<()> {
     const DRAGON: &str = "minecraft:ender_dragon";
     const SELECTOR: &str = "@e[type=minecraft:ender_dragon,limit=1]";
+    const HOVERS: &str = "0.5 130 30.5";
     // Nothing a dragon could break
     const PLATFORM: &str = "minecraft:bedrock";
     let end = "execute in minecraft:the_end run";
@@ -141,7 +143,7 @@ pub async fn dragon(live: &Live) -> Result<()> {
     live.command(&format!("{end} tp Steve 0.5 130 0.5")).await?;
     steve.until("they are in the End", |state| state.dimension == END && !state.changes_dimension).await?;
     // They heal it
-    live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await.ok();
+    let _ = live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await;
     // The server has one of its own the first time
     live.command(&format!(
         "{end} execute unless entity {SELECTOR} run summon minecraft:ender_dragon 0 110 0 {{DragonPhase:0}}"
@@ -151,23 +153,38 @@ pub async fn dragon(live: &Live) -> Result<()> {
 
     let since = steve.now();
     let started = Instant::now();
-    let (mut way, mut last) = (0.0, None::<Vector3f>);
+    // Where it was in the last second, as the client is behind the server
+    let mut trail = VecDeque::<Vector3f>::new();
+    let (mut way, mut seen) = (0.0, 0);
     while started.elapsed() < Duration::from_secs(20) {
         let answer = live.command(&format!("data get entity {SELECTOR} Pos")).await?;
         let there = read_position(&answer)?;
-        let here = steve.state().entities_of(DRAGON).next().map(|it| it.position).context("the dragon is gone")?;
-        let off = far(here, there);
-        ensure!(off < 10.0, "the dragon is at {there:?}, but they see it at {here:?}");
-        way += last.map_or(0.0, |last| far(last, there));
-        last = Some(there);
+        way += trail.back().map_or(0.0, |last| far(*last, there));
+        trail.push_back(there);
+        if trail.len() > 5 {
+            trail.pop_front();
+        }
+        // It also flies further away than players see
+        let shown = steve.state().entities_of(DRAGON).next().map(|it| it.position);
+        if let Some(here) = shown {
+            let off = trail.iter().map(|there| far(here, *there)).fold(f32::MAX, f32::min);
+            ensure!(off < 10.0, "the dragon is at {there:?}, but they see it at {here:?}");
+            seen += 1;
+        }
         sleep(Duration::from_millis(200)).await;
     }
     ensure!(way > 50.0, "the dragon only flew {way} blocks");
+    ensure!(seen > 20, "they only saw the dragon {seen} times");
     let flaps = steve.packets::<PlaySoundPacket>(since).iter().filter(|it| it.sound == "mob.enderdragon.flap").count();
     ensure!(flaps > 3, "its wings are heard {flaps} times in 20 s");
 
-    // Now it stays where it is
+    // Now it stays near Steve
+    live.command(&format!("{end} tp {SELECTOR} {HOVERS}")).await?;
     live.command(&format!("data merge entity {SELECTOR} {{DragonPhase:10,Health:200f}}")).await?;
+    steve.until("the dragon is in front of them", |state| {
+        state.entities_of(DRAGON).any(|it| far(it.position, Vector3f::new(0.5, 130.0, 30.5)) < 5.0)
+    })
+    .await?;
     let mut health = 200.0;
     // The head has a width of 1, and only the wings one of 4
     for (part, width, damage) in [("head", 1.0, 20.0), ("wing", 4.0, 6.0)] {
@@ -194,7 +211,9 @@ pub async fn dragon(live: &Live) -> Result<()> {
 
     live.command(&format!("{end} tp Steve 0.5 130 0.5")).await?;
     let since = steve.now();
-    // It dies on the spot while it hovers
+    // It dies on the spot while it hovers. At the portal it would die in the moment in which it starts to,
+    // and then not even the original Geyser tells the client.
+    live.command(&format!("{end} tp {SELECTOR} {HOVERS}")).await?;
     live.command(&format!("data merge entity {SELECTOR} {{DragonPhase:0}}")).await?;
     live.command(&format!("damage {SELECTOR} 1000 minecraft:player_attack by Steve")).await?;
     steve
@@ -210,9 +229,6 @@ pub async fn dragon(live: &Live) -> Result<()> {
             state.entities_of(DRAGON).next().is_none() && state.entities_of("minecraft:armor_stand").next().is_none()
         })
         .await?;
-    for attribute in ["attack_damage", "attack_speed", "knockback_resistance"] {
-        live.command(&format!("attribute Steve minecraft:{attribute} base reset")).await?;
-    }
     live.command(&format!("{end} setblock 0 129 0 minecraft:air")).await?;
     live.command(&format!("{end} forceload remove -64 -64 63 63")).await?;
     live.command(&format!("execute in minecraft:overworld run tp Steve 3200.5 {GROUND} 0.5")).await?;
@@ -267,7 +283,7 @@ pub async fn spectator(live: &Live) -> Result<()> {
         sleep(Duration::from_millis(500)).await;
         let views = steve.packets::<CameraInstructionPacket>(since);
         ensure!(views.is_empty(), "the camera still changes after {how}: {views:?}");
-        live.command("kill @e[type=minecraft:cow]").await.ok();
+        let _ = live.command("kill @e[type=minecraft:cow]").await;
         steve.until("no cow is left", |state| state.entities_of("minecraft:cow").next().is_none()).await?;
     }
     live.command("gamemode survival Steve").await?;

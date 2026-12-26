@@ -163,7 +163,7 @@ impl UdpMux {
                 Ok(interfaces) => interfaces
                     .iter()
                     .filter(|interface| interface.is_oper_up())
-                    .map(|interface| interface.ip())
+                    .map(if_addrs::Interface::ip)
                     .filter(|address| self.gathers(address))
                     .collect(),
                 Err(error) => {
@@ -331,7 +331,7 @@ impl UdpMux {
     }
 
     fn routes(&self) -> MutexGuard<'_, Routes> {
-        self.routes.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.routes.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

@@ -2,9 +2,14 @@
 //!
 //! `GEYSERITE_FUZZ_ROUNDS` says how many inputs each packet gets, `GEYSERITE_FUZZ_SEED` which ones.
 
+#![expect(clippy::print_stderr, clippy::unwrap_used, reason = "it is a test")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::LazyLock;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::codecs;
@@ -30,6 +35,7 @@ fn count(change: isize) {
     MOST.set(MOST.get().max(USED.get()));
 }
 
+// SAFETY: everything is done by the allocator of the system
 unsafe impl GlobalAlloc for Measuring {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         // Ends only this test, before it takes all the memory of the machine
@@ -37,12 +43,14 @@ unsafe impl GlobalAlloc for Measuring {
             return std::ptr::null_mut();
         }
         count(layout.size() as isize);
-        System.alloc(layout)
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: Layout) {
         count(-(layout.size() as isize));
-        System.dealloc(memory, layout)
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.dealloc(memory, layout) };
     }
 }
 
@@ -73,9 +81,16 @@ fn byte(random: &mut StdRng) -> u8 {
     }
 }
 
-fn bytes(random: &mut StdRng, most: usize) -> Vec<u8> {
+/// Many of them, as making each one when it is needed takes longer than everything that is tested
+static BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    let mut random = StdRng::seed_from_u64(setting("GEYSERITE_FUZZ_SEED", 1));
+    (0..256 * 1024).map(|_| byte(&mut random)).collect()
+});
+
+fn bytes(random: &mut StdRng, most: usize) -> &'static [u8] {
     let length = random.gen_range(0..=most);
-    (0..length).map(|_| byte(random)).collect()
+    let start = random.gen_range(0..=BYTES.len() - length);
+    &BYTES[start..start + length]
 }
 
 /// Reads many inputs. Those that were read the furthest are the start of the next ones.
@@ -93,7 +108,7 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
             }
         }
         let more = if random.gen_ratio(1, 8) { MAX_INPUT } else { 64 };
-        input.extend(bytes(&mut random, more));
+        input.extend_from_slice(bytes(&mut random, more));
         input.truncate(MAX_INPUT);
 
         let mut rest = Bytes::from(input.clone());
@@ -126,10 +141,24 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
     problems
 }
 
+/// Finds the problems of each item, with all the processors there are
+fn in_threads<T: Sync>(items: &[T], problems_of: impl Fn(&T) -> Vec<String> + Sync) -> Vec<String> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let items = std::iter::from_fn(|| items.get(next.fetch_add(1, Ordering::Relaxed)));
+        items.flat_map(&problems_of).collect::<Vec<_>>()
+    };
+    thread::scope(|scope| {
+        let threads = thread::available_parallelism().map_or(1, usize::from);
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        threads.into_iter().flat_map(|thread| thread.join().unwrap()).collect()
+    })
+}
+
 #[test]
 fn packets_of_bedrock_clients() {
-    let mut problems = Vec::new();
-    for codec in codecs() {
+    let problems = in_threads(&codecs().collect::<Vec<_>>(), |codec| {
+        let mut problems = Vec::new();
         for definition in codec.definitions() {
             problems.extend(fuzz(&format!("{} {}", codec.protocol_version, definition.name), |input| {
                 if let Ok(packet) = codec.try_decode(input, definition.id) {
@@ -138,7 +167,8 @@ fn packets_of_bedrock_clients() {
                 }
             }));
         }
-    }
+        problems
+    });
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 

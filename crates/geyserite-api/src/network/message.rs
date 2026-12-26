@@ -122,9 +122,9 @@ impl MessagePriority {
     pub fn of(value: i32) -> Self {
         match value {
             75.. => Self::First,
-            25.. => Self::Early,
+            25..75 => Self::Early,
             ..=-75 => Self::Last,
-            ..=-25 => Self::Late,
+            -74..=-25 => Self::Late,
             _ => Self::Normal,
         }
     }

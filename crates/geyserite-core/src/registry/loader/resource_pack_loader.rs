@@ -8,12 +8,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use geyserite_api::pack::option::PriorityOption;
 use geyserite_api::EventBus;
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use uuid::Uuid;
 use zip::ZipArchive;
@@ -34,7 +33,7 @@ use crate::util::WebUtils;
 
 /// The URLs that a client was unable to download a pack from, and when. A client that can't
 /// asks us for every piece of the pack, but one look at the URL is enough.
-static FAILED_PACKS: Lazy<Mutex<HashMap<String, Instant>>> = Lazy::new(Mutex::default);
+static FAILED_PACKS: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 
 const FAILED_PACK_EXPIRATION: Duration = Duration::from_secs(15 * 60);
 
@@ -87,7 +86,7 @@ impl ResourcePackLoader {
         geyser.event_bus().fire(&mut packs);
 
         // Otherwise a typo in a UUID would only be seen in the game
-        let expected: HashSet<_> = custom_biomes.filter_map(|biome| biome.pack_uuid()).collect();
+        let expected: HashSet<_> = custom_biomes.filter_map(geyserite_api::CustomBiomeDefinition::pack_uuid).collect();
         for uuid in expected.iter().filter(|uuid| !packs.packs().contains_key(uuid)) {
             tracing::warn!("Custom biomes expect the resource pack {uuid}, but there is no pack with that UUID");
         }

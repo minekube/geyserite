@@ -252,7 +252,7 @@ fn add_smithing_transform_recipes(
 
         let mut recipe = BedrockRecipeData {
             recipe_type: CraftingDataType::SmithingTransform,
-            recipe_id: format!("{}_smithing", identifier),
+            recipe_id: format!("{identifier}_smithing"),
             tag: "smithing_table".to_string(),
             net_id: *net_id as u32,
             inputs: vec![template.clone(), base, addition],
@@ -510,7 +510,7 @@ mod tests {
         let input = set("minecraft:brewing_input", &["minecraft:potion", "minecraft:glass_bottle"]);
         let reagent = set("minecraft:brewing_reagent", &["minecraft:sugar", "minecraft:nether_wart"]);
 
-        assert!(potion_mixes(&mappings, &[input.clone()]).is_empty());
+        assert!(potion_mixes(&mappings, std::slice::from_ref(&input)).is_empty());
         let mixes = potion_mixes(&mappings, &[input, reagent]);
         let ids: Vec<_> = mixes.iter().map(|it| (it.input_id, it.reagent_id, it.output_id)).collect();
         let id = |name| item(name).bedrock_runtime_id;

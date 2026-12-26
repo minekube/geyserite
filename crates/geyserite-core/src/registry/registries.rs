@@ -8,12 +8,12 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Once, OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, Once, OnceLock};
 
 use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use indexmap::IndexMap;
-use once_cell::sync::Lazy;
+use parking_lot::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 use uuid::Uuid;
 
 use super::populator::DataComponentRegistryPopulator;
@@ -42,31 +42,31 @@ impl ResourcePackRegistry {
     }
 
     pub fn insert(&self, uuid: Uuid, holder: ResourcePackHolder) {
-        self.packs.write().unwrap().insert(uuid, holder);
+        self.packs.write().insert(uuid, holder);
     }
 
     /// Atomically replaces the global pack set after a load/reload.
     pub fn replace(&self, packs: HashMap<Uuid, ResourcePackHolder>) {
-        *self.packs.write().unwrap() = packs;
+        *self.packs.write() = packs;
         self.loaded.store(true, Ordering::Release);
     }
 
     /// Clears all packs and marks the registry unloaded.
     pub fn clear(&self) {
-        self.packs.write().unwrap().clear();
+        self.packs.write().clear();
         self.loaded.store(false, Ordering::Release);
     }
 
     pub fn remove(&self, uuid: &Uuid) {
-        self.packs.write().unwrap().remove(uuid);
+        self.packs.write().remove(uuid);
     }
 
-    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
-        self.packs.read().unwrap()
+    pub fn get(&self) -> RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.read()
     }
 
-    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
-        self.packs.write().unwrap()
+    pub fn get_mut(&self) -> RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.write()
     }
 
     pub fn loaded(&self) -> bool {
@@ -74,12 +74,12 @@ impl ResourcePackRegistry {
     }
 }
 
-static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> =
-    Lazy::new(|| ResourcePackRegistry::new());
+static RESOURCE_PACK_REGISTRY: LazyLock<ResourcePackRegistry> =
+    LazyLock::new(ResourcePackRegistry::new);
 
 /// Standalone custom waypoint styles loaded from `custom_mappings`.
-static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
-    Lazy::new(|| RwLock::new(HashMap::new()));
+static WAYPOINT_STYLE_MAPPINGS: LazyLock<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
+    LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// What extensions registered at the start, by the Java biome
 static CUSTOM_BIOMES: OnceLock<IndexMap<Identifier, CustomBiomeDefinition>> = OnceLock::new();
@@ -147,11 +147,11 @@ impl Registries {
     /// Reads the waypoint styles, which a reload does again.
     pub fn load_waypoint_styles() {
         let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
-        *WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned") = waypoint_styles;
+        *WAYPOINT_STYLE_MAPPINGS.write() = waypoint_styles;
     }
 
     pub fn clear_waypoint_styles() {
-        WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
+        WAYPOINT_STYLE_MAPPINGS.write().clear();
     }
 
     // Re-export commonly used registry access methods for convenience
@@ -181,10 +181,7 @@ impl Registries {
 
     /// Custom waypoint styles from standalone mapping files.
     pub fn waypoint_styles() -> HashMap<Identifier, Arc<dyn CustomWaypointStyle>> {
-        WAYPOINT_STYLE_MAPPINGS
-            .read()
-            .expect("waypoint style registry lock poisoned")
-            .clone()
+        WAYPOINT_STYLE_MAPPINGS.read().clone()
     }
 
     /// Get a singleton instance for non-static method calls

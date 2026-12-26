@@ -3,30 +3,34 @@ name = "geyserite-test-harness"
 version.workspace = true
 edition.workspace = true
 description = "Players, servers and processes for the end-to-end tests of Geyserite"
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 # Async runtime
-tokio = { workspace = true, features = ["full", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 # Serialization
-serde = { workspace = true }
-serde_json = { workspace = true }
-base64 = "0.22"
+serde_json.workspace = true
+base64.workspace = true
 
 # Error handling
 anyhow = { workspace = true }
 
 # Utilities
-bytes = { workspace = true }
+bytes.workspace = true
 parking_lot = { workspace = true }
 
-uuid = { workspace = true }
-nbtx = { workspace = true }
+uuid.workspace = true
+nbtx.workspace = true
 valence_nbt = { workspace = true }
 
 # Login of the clients
 p384.workspace = true
-rand = { workspace = true }
 sha2 = { workspace = true }
 
 flate2 = { workspace = true }
@@ -35,20 +39,22 @@ bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2"
+libc.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+rand.workspace = true
+serde.workspace = true
+tempfile.workspace = true
 # Of the benchmark, whose packets the memory test sends
-image = { version = "0.25", default-features = false, features = ["png"] }
-libc = "0.2"
+image.workspace = true
+libc.workspace = true
 md-5 = { workspace = true }
 futures = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }
 geyserite-core = { workspace = true }
 # Clients that only have a connection
-rak-rs = { path = "../rak-rs" }
+rak-rs.workspace = true
 
 # Needs Docker, so only who asks for it gets it
 [[test]]

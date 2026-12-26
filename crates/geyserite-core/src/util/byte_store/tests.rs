@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
@@ -122,7 +122,9 @@ fn store(maximum_length: u32) -> (ByteStore, Arc<TestDisk>) {
 /// As long as a chunk, and each of them different
 fn bytes(seed: u64) -> Vec<u8> {
     let mut random = StdRng::seed_from_u64(seed);
-    (0..random.gen_range(1500..3900)).map(|_| random.gen()).collect()
+    let mut bytes = vec![0u8; random.gen_range(1500..3900)];
+    random.fill(&mut bytes[..]);
+    bytes
 }
 
 fn add(store: &ByteStore, seeds: std::ops::Range<u64>) -> Vec<(u32, u64)> {
@@ -394,7 +396,7 @@ async fn nobody_else_waits_for_a_slow_disk() {
         std::thread::sleep(Duration::from_millis(1));
     }
     let went_on = others.is_finished();
-    let is_somebody_done = readers.iter().any(|reader| reader.is_finished());
+    let is_somebody_done = readers.iter().any(tokio::task::JoinHandle::is_finished);
     // Before anything can fail, as the runtime waits for all threads at its end
     disk.is_stuck.store(false, Ordering::Release);
     assert!(went_on, "somebody waits for the disk of another player");
@@ -521,6 +523,24 @@ fn cold_reads() {
 #[test]
 fn the_file_can_get_a_size() {
     const LIMIT: u64 = 64 << 20;
-    let maximum = |setting| super::maximum_length(setting, LIMIT);
+    let maximum = |setting| maximum_length(setting, LIMIT);
     assert_eq!([None, Some("true"), Some("nonsense"), Some("1g"), Some("9g")].map(maximum), [256 << 20, 256 << 20, 256 << 20, 1 << 30, u32::MAX]);
+}
+
+#[test]
+fn sizes_tell_whose_bytes_are_where() {
+    let (store, _) = store(u32::MAX);
+    let numbers: Vec<_> = add(&store, 0..6).into_iter().map(|(number, _)| number).collect();
+    let length = |seed: u64| bytes(seed).len();
+    // Two have the first one, but it is only there once
+    assert_eq!(store.add(&bytes(0)), numbers[0]);
+    let file = store.file.get().unwrap();
+    [1, 2, 4].iter().for_each(|index: &usize| file.move_one(&store.table, numbers[*index]));
+    store.table.lock().lose(numbers[2]);
+    store.remove_owner(numbers[5]);
+
+    let chunks = [0, 1, 2].map(|index| numbers[index]).into();
+    let [of_chunks, others] = store.table.lock().sizes(&chunks);
+    assert_eq!(of_chunks, Sizes { in_memory: length(0), in_file: length(1) });
+    assert_eq!(others, Sizes { in_memory: length(3), in_file: length(4) });
 }

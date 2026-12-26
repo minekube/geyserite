@@ -559,7 +559,7 @@ pub mod entity_data_id {
 /// Ported from: org/cloudburstmc/protocol/bedrock/transformer/FlagTransformer.java
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 // Without the gaps that numbers of 16 bytes leave around them in every entity
-#[repr(packed(8))]
+#[repr(Rust, packed(8))]
 pub struct EntityFlags {
     known: u128,
     on: u128,
@@ -729,7 +729,7 @@ mod tests {
             EntityDataValue::Byte(42),
             EntityDataValue::Short(1234),
             EntityDataValue::Int(-5678),
-            EntityDataValue::Float(3.14),
+            EntityDataValue::Float(2.75),
             EntityDataValue::String("test".to_string()),
             EntityDataValue::Vector3i(1, 2, 3),
             EntityDataValue::Long(123456789),

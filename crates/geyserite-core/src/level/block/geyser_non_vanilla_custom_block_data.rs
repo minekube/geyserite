@@ -31,7 +31,7 @@ mod tests {
         let ore = GeyserCustomBlockData::non_vanilla_builder("mymod").name("ore".to_string());
         let ore = ore.boolean_property("lit".to_string()).build().unwrap();
         assert_eq!(ore.identifier(), "mymod:ore");
-        assert_eq!(ore.as_non_vanilla().map(|block| block.namespace()), Some("mymod"));
+        assert_eq!(ore.as_non_vanilla().map(NonVanillaCustomBlockData::namespace), Some("mymod"));
         // States know the block with its namespace
         let state = ore.block_state_builder().boolean_property("lit".to_string(), true);
         assert_eq!(state.build().unwrap().block().identifier(), "mymod:ore");

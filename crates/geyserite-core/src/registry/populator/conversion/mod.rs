@@ -241,7 +241,7 @@ mod tests {
         };
         let repeater = state("powered_repeater", &[("locked", Byte(1)), ("repeater_delay", Int(2))]);
         assert_eq!(
-            remap(2225, repeater.clone()),
+            remap(2225, repeater),
             state("powered_repeater", &[("repeater_delay", Int(2))])
         );
         let icicle = state("icicle", &[("attached_bit", Byte(1)), ("hanging", Byte(1))]);

@@ -61,12 +61,14 @@ const fn optional(name: &'static str) -> Arguments {
     Arguments::One(Argument { name, required: false, kind: ArgumentKind::Word })
 }
 
+type Spawned = HashMap<Uuid, Vec<(&'static str, Uuid)>>;
+
 #[derive(Clone)]
 pub struct TestExtension {
     description: ExtensionDescription,
     /// The cows and mannequins that were spawned for each player, as the API only finds entities by
     /// their id
-    spawned: Arc<Mutex<HashMap<Uuid, Vec<(&'static str, Uuid)>>>>,
+    spawned: Arc<Mutex<Spawned>>,
     skins: Arc<AtomicUsize>,
 }
 

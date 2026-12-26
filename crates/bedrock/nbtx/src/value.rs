@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::hash::{Hash, Hasher};
 
 use serde::de::{EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
@@ -405,52 +404,6 @@ impl PartialEq<&[i64]> for &mut Value {
     }
 }
 
-impl Hash for Value {
-    fn hash<H>(&self, state: &mut H)
-    where
-        H: Hasher,
-    {
-        match self {
-            Value::Byte(v) => state.write_i8(*v),
-            Value::Short(v) => state.write_i16(*v),
-            Value::Int(v) => state.write_i32(*v),
-            Value::Long(v) => state.write_i64(*v),
-            Value::String(v) => state.write(v.as_bytes()),
-            Value::Float(v) => {
-                // f32 does not implement Hash, so simply hash the byte representation
-                // IEEE floats have + 0 and - 0, which are the same value but have different byte representations
-                let bytes = if *v == (-0_f32) {
-                    0_f32.to_le_bytes()
-                } else {
-                    v.to_le_bytes()
-                };
-                state.write(&bytes);
-            }
-            Value::Double(v) => {
-                // f64 does not implement Hash, so simply hash the byte representation
-                // IEEE floats have + 0 and - 0, which are the same value but have different byte representations
-                let bytes = if *v == (-0_f64) {
-                    0_f64.to_le_bytes()
-                } else {
-                    v.to_le_bytes()
-                };
-                state.write(&bytes);
-            }
-            Value::Compound(map) => {
-                for (k, v) in map {
-                    state.write(k.as_bytes());
-                    v.hash(state);
-                }
-            }
-            Value::List(v) => Self::hash_slice(v, state),
-            Value::EmptyList(_) => Self::hash_slice(&[], state),
-            Value::ByteArray(v) => u8::hash_slice(v, state),
-            Value::IntArray(v) => i32::hash_slice(v, state),
-            Value::LongArray(v) => i64::hash_slice(v, state),
-        }
-    }
-}
-
 impl<'de> Deserialize<'de> for Value {
     #[inline]
     fn deserialize<D>(deserializer: D) -> Result<Value, D::Error>
@@ -492,6 +445,7 @@ impl Serialize for Value {
             Value::EmptyList(entries) => ser.serialize_newtype_struct(crate::ser::EMPTY_LIST, &(*entries as i8)),
             Value::Compound(map) => {
                 let mut map_ser = ser.serialize_map(Some(map.len()))?;
+                #[expect(clippy::iter_over_hash_type, reason = "`NbtMap` is for whoever needs an order")]
                 for (k, v) in map {
                     map_ser.serialize_entry(k, v)?;
                 }

@@ -10,7 +10,7 @@
 //! - v448: Added chaining flag to overloads, flags as u16
 //! - v594: Added param options, subcommand values array (indexed format)
 //! - v898: Permission as string, larger index sizes (i32 for enums/subcommands),
-//!         VarInt for subcommand values
+//!   VarInt for subcommand values
 //!
 //! Packet ID: 76
 //!
@@ -649,10 +649,7 @@ fn write_command(
     // Write flags
     // v448+: u16
     // v291-v447: u8
-    let mut flag_bits: u16 = 0;
-    for flag in &command.flags {
-        flag_bits |= 1 << (*flag as u16);
-    }
+    let flag_bits = command.flags.iter().fold(0_u16, |bits, flag| bits | 1 << (*flag as u16));
     if version >= 448 {
         buf.put_u16_le(flag_bits);
     } else {

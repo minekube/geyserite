@@ -258,8 +258,8 @@ async fn texts() {
         let (rust, shown) = match question {
             "message" | "raw" | "no-color" | "plain" => {
                 // The reader of the text itself is private, and this packet has a flag after it
-                let bytes: Bytes = [&input[..], &[0]].concat().into();
-                let json = ClientboundSystemChatPacket::deserialize(&mut bytes.clone()).unwrap().content;
+                let mut bytes: Bytes = [&input[..], &[0]].concat().into();
+                let json = ClientboundSystemChatPacket::deserialize(&mut bytes).unwrap().content;
                 let convert: fn(&str, &str) -> String = match question {
                     "message" => text::convert_message,
                     "raw" => text::convert_message_raw,
@@ -478,8 +478,8 @@ async fn scenes(topic: &'static str) {
                 JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
             }
-            match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {
-                Some(PacketResult::Handled) => String::new(),
+            match client.handle_packet_raw(packet.id as u32, packet.data.clone()) {
+                PacketResult::Handled => String::new(),
                 result => format!("{result:?}"),
             }
         });
@@ -675,7 +675,7 @@ async fn slots() {
 #[test]
 fn everything_but_the_known_part_has_to_be_equal() {
     let answer = |packets: &[&str]| Answer {
-        to_client: packets.iter().map(|packet| packet.to_string()).collect(),
+        to_client: packets.iter().map(ToString::to_string).collect(),
         to_server: Vec::new(),
     };
     let known = |what: &str| Known {

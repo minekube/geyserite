@@ -28,6 +28,7 @@ pub fn create_client(session: &Arc<GeyserSession>, path: &str) -> io::Result<Arc
     stream.set_nonblocking(true)?;
     let (reader, writer) = UnixStream::from_std(stream)?.into_split();
 
+    #[expect(clippy::disallowed_methods, reason = "the server is on the same machine, and Java has no limit either")]
     let (sender, packets) = unbounded_channel();
     let handler = Arc::new(ActiveHandler::over_unix_socket(sender));
     handler.initialize(session);

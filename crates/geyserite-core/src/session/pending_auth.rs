@@ -87,7 +87,8 @@ impl AuthenticationTask {
     /// Ends a login that isn't done yet. Unlike in Java nobody is told, as that would disconnect a
     /// player who closed the window with the code to start over.
     pub fn reset_running_flow(&self) {
-        if let Some(running) = self.running.lock().take() {
+        let running = self.running.lock().take();
+        if let Some(running) = running {
             running.abort();
         }
     }

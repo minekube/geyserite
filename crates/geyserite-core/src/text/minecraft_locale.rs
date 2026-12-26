@@ -15,10 +15,9 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use once_cell::sync::Lazy;
 use parking_lot::{Mutex, RwLock};
 use serde::de::{Error as _, IgnoredAny, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
@@ -27,10 +26,10 @@ use tokio::runtime::Handle;
 use super::translations::Translations;
 
 /// The languages that are loaded, by their Bedrock locales
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> = Lazy::new(Default::default);
+static LOCALE_MAPPINGS: LazyLock<RwLock<HashMap<String, Arc<Translations>>>> = LazyLock::new(Default::default);
 
 /// The languages that players have, or had not long ago
-static LANGUAGES_OF_PLAYERS: Lazy<Mutex<HashMap<String, Usage>>> = Lazy::new(Default::default);
+static LANGUAGES_OF_PLAYERS: LazyLock<Mutex<HashMap<String, Usage>>> = LazyLock::new(Default::default);
 
 /// How long a language stays after its last player left. Many of them come back soon.
 const KEPT_WITHOUT_PLAYERS: Duration = Duration::from_secs(5 * 60);
@@ -45,13 +44,13 @@ struct Usage {
 /// Locale keys removed by Mojang since the current version's `deprecated.json` was generated.
 ///
 /// Ported from: `MinecraftLocale.REMOVED_KEYS`.
-static REMOVED_KEYS: Lazy<RwLock<HashSet<String>>> = Lazy::new(Default::default);
+static REMOVED_KEYS: LazyLock<RwLock<HashSet<String>>> = LazyLock::new(Default::default);
 
 /// Locale keys renamed by Mojang since the current version's `deprecated.json` was generated
 /// (old key -> new key).
 ///
 /// Ported from: `MinecraftLocale.REPLACED_KEYS`.
-static REPLACED_KEYS: Lazy<RwLock<HashMap<String, String>>> = Lazy::new(|| RwLock::new(HashMap::new()));
+static REPLACED_KEYS: LazyLock<RwLock<HashMap<String, String>>> = LazyLock::new(|| RwLock::new(HashMap::new()));
 
 /// Default locale to use when requested locale isn't available
 const DEFAULT_LOCALE: &str = "en_us";
@@ -195,9 +194,9 @@ impl MinecraftLocale {
     /// used by [`Self::load_locale`].
     ///
     /// `util::asset_utils` downloads the file.
-    pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {
+    pub fn load_deprecations_from_str(json: &str) -> io::Result<()> {
         let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
+            io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {e}"))
         })?;
 
         if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {
@@ -228,7 +227,7 @@ impl MinecraftLocale {
     /// just means the caller should fall back to downloading it).
     ///
     /// Ported from: `MinecraftLocale.loadDeprecations()` (the file-existence-checking half).
-    pub fn load_deprecations_from_path<P: AsRef<Path>>(path: P) -> std::io::Result<bool> {
+    pub fn load_deprecations_from_path<P: AsRef<Path>>(path: P) -> io::Result<bool> {
         let path = path.as_ref();
         if path.exists() {
             let content = fs::read_to_string(path)?;
@@ -312,7 +311,7 @@ impl MinecraftLocale {
     /// it from the Minecraft client JAR; standalone Rust deployments use the same local locale
     /// cache path, so this method creates that cache layout and loads its `en_us.json` regardless
     /// of the configured default locale.
-    pub fn ensure_en_us(config_folder: &Path) -> std::io::Result<bool> {
+    pub fn ensure_en_us(config_folder: &Path) -> io::Result<bool> {
         fs::create_dir_all(Self::get_locale_folder(config_folder).join("overrides"))?;
         // Every language is read with the renamed and removed keys. Without internet, those of an
         // earlier start are still there.
@@ -539,7 +538,7 @@ mod tests {
         let missing = std::env::temp_dir().join("geyserite_test_nonexistent_deprecated.json");
         let _ = fs::remove_file(&missing);
 
-        assert_eq!(MinecraftLocale::load_deprecations_from_path(&missing).unwrap(), false);
+        assert!(!MinecraftLocale::load_deprecations_from_path(&missing).unwrap());
     }
 
     #[test]

@@ -182,10 +182,10 @@ mod tests {
         let list = |values: Vec<Value>| Value::List(values).hash_code();
         let array = Value::IntArray(vec![1]);
         let text = Value::String("a".to_string());
-        assert_eq!(list(vec![array.clone()]), hash_list([array.hash_code()].into_iter()));
+        assert_eq!(list(vec![array.clone()]), hash_list([array.hash_code()]));
         // NBT can only store different types if they are wrapped, vanilla hashes what is inside
         let wrapped = |value: &Value| Value::Compound([(String::new(), value.clone())].into());
-        let expected = hash_list([array.hash_code(), text.hash_code()].into_iter());
+        let expected = hash_list([array.hash_code(), text.hash_code()]);
         assert_eq!(list(vec![wrapped(&array), wrapped(&text)]), expected);
     }
 }

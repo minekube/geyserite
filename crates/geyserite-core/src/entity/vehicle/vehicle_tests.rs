@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundEntityPositionSyncPacket, ClientboundMoveEntityPosPacket, ClientboundMoveEntityRotPacket,
@@ -11,7 +10,6 @@ use geyserite_protocol_java::packets::clientbound::{
 use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
 
 use super::*;
-use crate::entity::vehicle::VehicleAttribute;
 use crate::inventory::GeyserItemStack;
 use crate::level::java_dimension::JavaDimension;
 use crate::translator::protocol::bedrock::player_auth_input::tests::{spawn, standing_player};

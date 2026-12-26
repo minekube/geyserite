@@ -71,7 +71,7 @@ impl Translations {
     fn in_file(folder: &Path, add_all: impl Fn(&mut Writer) -> io::Result<()>) -> io::Result<Self> {
         let mut output = BufWriter::new(file_without_name(folder)?);
         let mut translations = Self::write(&mut output, add_all)?;
-        let file = output.into_inner().map_err(|error| error.into_error())?;
+        let file = output.into_inner().map_err(io::IntoInnerError::into_error)?;
         translations.content = Content::File { file, has_failed: AtomicBool::new(false) };
         Ok(translations)
     }
@@ -105,7 +105,7 @@ impl Translations {
             let mut places = [0; PLACES_AT_ONCE * PLACE];
             let places = &mut places[..count * PLACE];
             self.content.read(u64::from(self.table) + u64::from(place) * PLACE as u64, places)?;
-            for place in places.chunks_exact(PLACE) {
+            for place in places.as_chunks::<PLACE>().0 {
                 match (number(place), number(&place[4..])) {
                     (_, 0) => break 'places,
                     (its_hash, text) if its_hash == hash => found.push(text - 1),
@@ -268,10 +268,10 @@ fn read_from_page_cache(file: &File, start: u64, bytes: &mut [u8]) -> Option<usi
 
     let part = libc::iovec { iov_base: bytes.as_mut_ptr().cast(), iov_len: bytes.len() };
     // The kernel wants the offset in two halves if a `long` is too small for it. A file has less than 4 GB.
-    let (low, high) = (start as libc::c_long, 0 as libc::c_long);
+    let (buffers, low, high): (libc::c_long, _, libc::c_long) = (1, start as libc::c_long, 0);
     // SAFETY: `part` is one buffer, which stays borrowed until the call is over
     let count = unsafe {
-        libc::syscall(libc::SYS_preadv2, file.as_raw_fd(), std::ptr::from_ref(&part), 1 as libc::c_long, low, high, libc::RWF_NOWAIT)
+        libc::syscall(libc::SYS_preadv2, file.as_raw_fd(), std::ptr::from_ref(&part), buffers, low, high, libc::RWF_NOWAIT)
     };
     usize::try_from(count).ok().filter(|count| *count > 0)
 }

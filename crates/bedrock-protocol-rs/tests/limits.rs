@@ -3,6 +3,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/test/CraftResultsLimitTest.java
 //! Ported from: org/cloudburstmc/protocol/bedrock/test/EncodingSettingsTest.java
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{DataStoreUpdate, DataStoreValue, StructureSettings};
 use bytes::{Bytes, BytesMut};

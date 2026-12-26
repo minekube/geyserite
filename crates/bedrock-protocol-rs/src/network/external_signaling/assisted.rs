@@ -187,7 +187,7 @@ mod tests {
     #[tokio::test]
     async fn a_player_who_needs_help_gets_in_over_both_families() {
         for bind in ["127.0.0.1:0", "[::1]:0"] {
-            let mut arrivals = Arrivals::open(bind).await;
+            let mut arrivals = Arrivals::open(bind);
             let login = OperatorIdentity::generate("player").public_key();
             let mut dialer = Dialer::new(bind).await;
             let address = dialer.address;
@@ -220,7 +220,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_host_without_a_public_address_asks_for_the_one_of_now() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let server = stun_server("93.184.216.34:4000".parse().unwrap()).await;
         let help = Assistance { public: HashMap::new(), servers: [(Family::V4, server)].into() };
         let login = OperatorIdentity::generate("player").public_key();
@@ -240,7 +240,7 @@ mod tests {
 
     #[tokio::test]
     async fn help_ends_with_what_it_was_asked_for() {
-        let mut arrivals = Arrivals::open("127.0.0.1:0").await;
+        let mut arrivals = Arrivals::open("127.0.0.1:0");
         TestKey::installed(&arrivals.host);
         let host = arrivals.host.clone();
         let help = at_home(&arrivals);
@@ -273,7 +273,7 @@ mod tests {
 
     #[tokio::test]
     async fn players_who_never_come_make_room_again() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let host = &arrivals.host;
         let help = at_home(&arrivals);
         let login = OperatorIdentity::generate("player").public_key();

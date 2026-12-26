@@ -183,7 +183,7 @@ impl CustomItemDefinitionProvider for GeyserCustomItemDefinitionProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use geyserite_api::item::custom::v2::{add_component, component::java, CustomItemDefinitionBuilder};
+    use geyserite_api::item::custom::v2::{add_component, component::java};
     #[test]
     fn only_items_that_can_be_dyed_have_a_dyed_icon() {
         let options = || Box::new(GeyserCustomItemBedrockOptionsBuilder::default());

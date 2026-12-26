@@ -1,8 +1,9 @@
 //! What a Bedrock player sees when something happens to an entity.
 //!
 //! `events.txt` has a scene per paragraph: the entities, what happens to them after `> `, and then
-//! what the original Geyser sends. Mobs that decide on their own what they do only have some lines
-//! with `~ `, which have to come at some time. `GEYSERITE_LIVE_RECORD` writes the other lines anew.
+//! what the original Geyser sends. `GEYSERITE_LIVE_RECORD` writes these lines anew. Where chance decides,
+//! as with mobs that do what they want or items that fall down, there only are some lines with `~ `,
+//! which have to come at some time.
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
@@ -10,8 +11,7 @@ use std::time::Duration;
 
 use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{EntityDataMap, EntityFlag};
-use bedrock_protocol_rs::BedrockPacket;
+use bedrock_protocol_rs::types::{entity_data_id as id, EntityDataMap, EntityFlag};
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment};
 use tokio::time::{sleep, Instant};
 
@@ -45,16 +45,17 @@ pub async fn every_event(live: &Live) -> Result<()> {
     let only = std::env::var("GEYSERITE_LIVE_SCENE").ok();
     let steve = live.join_at("Steve", X, 0).await?;
     let log_start = live.proxy.log_length();
-    for command in ["time set midnight", "gamerule minecraft:mob_drops false"] {
+    for command in ["time set midnight", "gamerule minecraft:mob_drops false", "gamerule minecraft:mob_griefing false"] {
         live.command(command).await?;
     }
+    clean(live).await?;
     let mut wrong = String::new();
     for scene in scenes.iter_mut().filter(|it| only.as_ref().is_none_or(|only| it.summoned.join(" ").contains(only))) {
         if let Err(error) = play(live, &steve, scene, records).await {
             writeln!(wrong, "line {}: {}\n{error:#}", scene.line, scene.summoned.join(", "))?;
         }
     }
-    for command in ["time set noon", "gamerule minecraft:mob_drops true"] {
+    for command in ["time set noon", "gamerule minecraft:mob_drops true", "gamerule minecraft:mob_griefing true"] {
         live.command(command).await?;
     }
     if records {
@@ -109,11 +110,15 @@ impl Scene {
 }
 
 async fn play(live: &Live, steve: &Client, scene: &mut Scene, records: bool) -> Result<()> {
-    for command in ["gamemode survival Steve", "effect clear Steve", "clear Steve", "attribute Steve minecraft:max_health base set 1000"] {
+    for command in ["gamemode survival Steve", "effect clear Steve", "clear Steve", "experience set Steve 0 points", "experience set Steve 0 levels",
+        "attribute Steve minecraft:max_health base set 1000"] {
         live.paper.run(command).await?;
     }
     live.paper.run("effect give Steve minecraft:instant_health 1 20 true").await?;
     live.teleport(steve, X, GROUND, 0).await?;
+    // Mobs can be quick
+    let mut before = Story::new(&steve.state());
+    let mut since = steve.now();
     for (index, summoned) in scene.summoned.iter().filter(|it| !it.starts_with('#')).enumerate() {
         let (entity, data) = summoned.split_once(" {").context("there is no data")?;
         let comma = if data == "}" { "" } else { "," };
@@ -125,8 +130,10 @@ async fn play(live: &Live, steve: &Client, scene: &mut Scene, records: bool) -> 
     steve.until("they see everybody", |state| state.entities.len() >= count).await?;
     sleep(SETTLED).await;
 
-    let before = Story::new(&steve.state());
-    let since = steve.now();
+    if scene.awaited.is_empty() {
+        before = Story::new(&steve.state());
+        since = steve.now();
+    }
     let result = async {
         for action in &scene.actions {
             act(live, steve, action).await?;
@@ -167,8 +174,16 @@ async fn play(live: &Live, steve: &Client, scene: &mut Scene, records: bool) -> 
         ensure!(Instant::now() < deadline, "the entities do not disappear");
         sleep(Duration::from_millis(100)).await;
     }
-    live.paper.run(&format!("fill {} {GROUND} -8 {} {} 24 minecraft:air", X - 8, X + 8, GROUND + 4)).await?;
+    clean(live).await?;
     result
+}
+
+/// Takes away the blocks of a scene, and fills the holes that explosions made. Horses would eat grass.
+async fn clean(live: &Live) -> Result<()> {
+    for (from, to, block) in [(GROUND, GROUND + 4, "air"), (GROUND - 3, GROUND - 1, "stone")] {
+        live.paper.run(&format!("fill {} {from} -8 {} {to} 24 minecraft:{block}", X - 8, X + 8)).await?;
+    }
+    Ok(())
 }
 
 /// Does something. What does not start with `you` is a command, in which `@0` is the first entity.
@@ -189,7 +204,7 @@ async fn act(live: &Live, steve: &Client, action: &str) -> Result<()> {
             Ok(())
         }
         Some(("wait", seconds)) => {
-            sleep(Duration::from_secs_f32(seconds.parse()?)).await;
+            sleep(Duration::try_from_secs_f32(seconds.parse()?)?).await;
             Ok(())
         }
         Some(("have", item)) => {
@@ -296,7 +311,12 @@ impl Story {
         let mut told = Vec::new();
         for (&id, value) in &packet.metadata.entries {
             if known.entries.insert(id, value.clone()).as_ref() != Some(value) {
-                told.push(format!("{name} {}={}", metadata_name(id), show(state, value)));
+                // These count, and how far they come is a matter of time
+                let value = match id {
+                    id::AIR_SUPPLY | id::FUSE_TIME | id::HURT_TICKS | id::STRUCTURAL_INTEGRITY | id::DATA_LIFETIME_TICKS => "some".to_owned(),
+                    _ => show(state, value),
+                };
+                told.push(format!("{name} {}={value}", metadata_name(id)));
             }
         }
         let was = known.flags;
@@ -308,7 +328,7 @@ impl Story {
                 told.push(format!("{name} {}{flag:?}", if is { "+" } else { "-" }));
             }
         }
-        told.extend(packet.properties.int_properties.iter().map(|it| format!("{name} property {}={}", it.index, it.value)));
+        told.extend(packet.properties.int_properties.iter().map(|it| format!("{name} property {}", state.show_property(name, it.index, it.value))));
         told
     }
 }

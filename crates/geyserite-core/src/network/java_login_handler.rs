@@ -46,7 +46,7 @@ type Result<T> = std::result::Result<T, JavaPacketError>;
 /// The packet, if it is of this type
 fn read<P: MinecraftPacket + 'static>(packet: &RawPacket) -> Result<Option<P>> {
     let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Login);
-    if registry.and_then(|registry| registry.get_clientbound_id::<P>()) != Some(packet.id) {
+    if registry.and_then(geyserite_protocol_java::PacketRegistry::get_clientbound_id::<P>) != Some(packet.id) {
         return Ok(None);
     }
     java_packet::read(&mut packet.data.clone()).map(Some)
@@ -282,8 +282,7 @@ mod tests {
     async fn only_what_others_see_of_a_skin_is_kept_during_the_login() {
         let session = GeyserSession::for_test().await;
         let picture = vec![7; 64 * 64 * 4];
-        let mut data = crate::auth::ClientData::default();
-        data.skin = crate::auth::SkinData {
+        let skin = crate::auth::SkinData {
             skin_data: picture.clone(),
             cape_data: picture.clone(),
             geometry_data: "{}".into(),
@@ -291,6 +290,7 @@ mod tests {
             animations: vec![crate::auth::SkinAnimation { image_data: picture.clone(), ..Default::default() }],
             ..Default::default()
         };
+        let data = crate::auth::ClientData { skin, ..Default::default() };
         session.set_client_data(data);
         let skin = session.take_login_skin().unwrap();
         assert_eq!((&skin.cape_data, &*skin.geometry_data), (&picture, "{}"));

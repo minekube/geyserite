@@ -404,7 +404,7 @@ mod tests {
     fn take_signaling_port() -> std::net::TcpListener {
         loop {
             // One that was free for UDP just now is not given out again right away
-            let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
             if let Ok(taken) = std::net::TcpListener::bind(udp.local_addr().unwrap()) {
                 return taken;
             }
@@ -561,7 +561,7 @@ mod tests {
         let (taken, folder) = (take_signaling_port(), tempfile::tempdir().unwrap());
         std::fs::write(folder.path().join("empty"), "").unwrap();
         let port = taken.local_addr().unwrap().port();
-        let webrtc_port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let webrtc_port = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         // Signaling cannot start: its port is taken, or the file with the token is empty
         for signaling in ["mode: builtin", "mode: nxs, nxs: { token: 'file:empty' }"] {
             let config: GeyserConfig = serde_yaml::from_str(&format!(

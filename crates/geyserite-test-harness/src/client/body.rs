@@ -201,7 +201,7 @@ impl Body {
         if self.glides {
             self.glide(&mut velocity, state.yaw);
         }
-        let slipperiness = match below {
+        let slipperiness: f32 = match below {
             _ if !self.on_ground => 1.0,
             "minecraft:ice" | "minecraft:packed_ice" => 0.98,
             "minecraft:blue_ice" => 0.989,
@@ -211,7 +211,7 @@ impl Body {
         let sprint = if keys.sprint { 1.3 } else { 1.0 };
         let speed = match medium {
             Medium::Water => 0.02,
-            _ if self.on_ground => 0.1 * sprint * 0.216 / (slipperiness as f32).powi(3),
+            _ if self.on_ground => 0.1 * sprint * 0.216 / slipperiness.powi(3),
             _ => 0.02 * sprint,
         };
         if keys.forward && !self.glides {

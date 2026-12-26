@@ -280,7 +280,7 @@ pub(super) mod tests {
     }
 
     fn advertising(endpoint: &str, addresses: &[&str]) -> Settings {
-        let advertised_addresses = addresses.iter().map(|address| address.to_string()).collect();
+        let advertised_addresses = addresses.iter().map(ToString::to_string).collect();
         Settings { advertised_addresses, ..settings(endpoint) }
     }
 

@@ -76,7 +76,7 @@ impl CustomBiomeCache {
     fn reconcile_with(&self, session: &GeyserSession, custom_biomes: &IndexMap<Identifier, CustomBiomeDefinition>) {
         let registries = session.java_registries();
         let biomes = registries.registry(JavaRegistries::BIOME);
-        let has_new = self.update(custom_biomes, &biomes);
+        let has_new = self.update(custom_biomes, biomes);
         if has_new && session.sent_spawn_packet() {
             // With the earlier ones, so that those keep their ids
             let codec = session.upstream().read().codec_version();

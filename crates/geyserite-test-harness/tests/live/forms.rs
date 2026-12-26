@@ -119,14 +119,22 @@ pub async fn statistics(live: &Live) -> Result<()> {
 pub async fn advancements(live: &Live) -> Result<()> {
     let steve = live.join_at("Steve", 4500, 0).await?;
     live.command("advancement revoke Steve everything").await?;
-    let since = steve.now();
-    steve.run("/geyser advancements").await?;
-    let none = Form::shown(&steve, since, "Advancements").await?;
-    ensure!(none.buttons().is_empty() && !none.text().is_empty(), "there are advancements: {:?}", none.buttons());
+    // The server tells the player once a second at most
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let none = loop {
+        let since = steve.now();
+        steve.run("/geyser advancements").await?;
+        let form = Form::shown(&steve, since, "Advancements").await?;
+        if form.buttons().is_empty() {
+            break form;
+        }
+        ensure!(Instant::now() < deadline, "there are advancements: {:?}", form.buttons());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    ensure!(!none.text().is_empty(), "nothing says that there are none");
     none.close(&steve).await?;
 
     live.command("advancement grant Steve until minecraft:story/mine_stone").await?;
-    // The server tells the player once a second at most
     let deadline = Instant::now() + Duration::from_secs(10);
     let categories = loop {
         let since = steve.now();

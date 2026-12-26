@@ -33,8 +33,8 @@ Two complementary, reusable tools:
   (`replace github.com/sandertv/go-raknet => ../go-raknet-patched`). This
   gives exact byte offsets and field values on the client's read path.
 - Mirror matching `eprintln!` instrumentation into the equivalent `rak-rs`
-  code path on the server side (e.g. `SendQueue::split_insert`,
-  `SessionInfoRequest` handling) so both ends of a corrupted exchange can be
+  code path on the server side (`send_datagram` in `session.rs`, the replies of the
+  handshake in `server/mod.rs`) so both ends of a corrupted exchange can be
   compared byte-for-byte.
 - Also set `Dialer.ErrorLog` (a `*slog.Logger`) on the gophertunnel client -
   it surfaces internal packet-handling errors (e.g. `unexpected EOF` in frame
@@ -68,12 +68,11 @@ between client and server.
 
 ## Known prior finding
 
-`crates/rak-rs`'s `SendQueue.mtu_size` was fixed once at `Connection::new()`
-from the client's first `SessionInfoRequest` during MTU discovery; later
-retries with a smaller, final MTU updated only `ConnMeta`, never the live
-`SendQueue`, so large fragmented packets (e.g. StartGame) were split for a
-stale, oversized MTU and silently truncated by the client's own smaller
-receive buffer. If a similar stall recurs, check
-whether it is the same class of bug (a value that can change across a
-handshake's retries but is only captured once at connection-creation time)
-before re-deriving everything from scratch.
+`rak-rs` once took the MTU from the first request of the client, and kept it for
+its queue. A client that gets no answer tries again with a smaller MTU, and only
+the connection learned about that one. So large messages (e.g. StartGame) were split
+for an MTU that was too big, and the client silently cut them off. If a similar
+stall comes back, first check whether it is the same class of bug: a value that can
+change while a client repeats its handshake, but is only read once. The server is
+written anew since then and takes the MTU of the second request, which counts for
+both sides.

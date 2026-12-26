@@ -9,8 +9,8 @@
 pub mod component;
 
 use std::{collections::HashSet, sync::Arc};
+use std::sync::LazyLock;
 
-use once_cell::sync::Lazy;
 use parking_lot::RwLock;
 
 use crate::{item::custom::CustomRenderOffsets, predicate::{ItemPredicateRef, PredicateStrategy}, util::{CreativeCategory, Identifier}};
@@ -146,7 +146,7 @@ pub trait CustomItemDefinitionProvider: Send + Sync {
     fn bedrock_options_builder(&self) -> Box<dyn CustomItemBedrockOptionsBuilder>;
 }
 
-static CUSTOM_ITEM_DEFINITION_PROVIDER: Lazy<RwLock<Option<Arc<dyn CustomItemDefinitionProvider>>>> = Lazy::new(|| RwLock::new(None));
+static CUSTOM_ITEM_DEFINITION_PROVIDER: LazyLock<RwLock<Option<Arc<dyn CustomItemDefinitionProvider>>>> = LazyLock::new(|| RwLock::new(None));
 
 pub fn install_custom_item_definition_provider(provider: Arc<dyn CustomItemDefinitionProvider>) { *CUSTOM_ITEM_DEFINITION_PROVIDER.write() = Some(provider); }
 pub fn custom_item_definition_builder(bedrock_identifier: Identifier, model: Identifier) -> Result<Box<dyn CustomItemDefinitionBuilder>, CustomItemDefinitionError> {

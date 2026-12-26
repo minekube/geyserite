@@ -9,8 +9,11 @@
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
+use crate::network::DownstreamSession;
+
 use super::waiting_budget::Place;
 use super::GeyserSession;
+use crate::util::byte_store::frees_memory;
 
 /// How much may wait for the client before the server gets no answer
 const MAX_UNSENT: usize = 256 * 1024;
@@ -18,13 +21,20 @@ const MAX_UNSENT: usize = 256 * 1024;
 /// How much may wait for the client before nothing is read from the server, until half of it is gone
 const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
 
+/// The same if it waits in a file. Whatever else the server sends has to wait behind it for as long as nothing is read,
+/// also the packets that it wants an answer to. A new world has up to 8 MiB, and with 16 the client has to leave.
+const MAX_UNSENT_IN_FILE: usize = 12 * 1024 * 1024;
+
 /// What may wait in memory for each client, however much waits for the others
 const ALWAYS_ALLOWED: usize = 64 * 1024;
 
 /// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
 /// send away who doesn't answer it in time. That of Mojang waits for 15 seconds. Paper sends one every second, and
 /// waits for 30 seconds.
-const LONGEST_PAUSE: Duration = Duration::from_secs(10);
+///
+/// What came meanwhile has to be read and translated afterwards, before a keep alive packet behind it is answered. With
+/// many players that takes several seconds as well.
+pub(super) const LONGEST_PAUSE: Duration = Duration::from_secs(5);
 
 const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -183,32 +193,36 @@ impl GeyserSession {
     }
 
     /// Waits while too much waits for the client, but not forever. `caught_up` is when nothing waited at
-    /// the server. Returns whether it had to wait.
-    pub(super) async fn wait_for_client(&self, caught_up: Instant) -> bool {
+    /// the server.
+    pub(super) async fn wait_for_client(&self, caught_up: Instant) {
         // With Erosion a task may wait for the next packet of the server
         if self.erosion().is_active() {
-            return false;
+            return;
         }
         let mut waits = false;
         let has_to_wait = |waits, behind| {
-            let unsent = self.upstream().read().unsent_bytes();
-            if reading_waits(waits, unsent, MAX_UNSENT_TO_READ, behind) {
+            let (unsent, stored) = {
+                let upstream = self.upstream().read();
+                (upstream.unsent_bytes(), upstream.stored_bytes_in_memory())
+            };
+            let most = if frees_memory() { MAX_UNSENT_IN_FILE } else { MAX_UNSENT_TO_READ };
+            if reading_waits(waits, unsent, most, behind) {
                 return true;
             }
             // With so little nobody waits because of the others, and this is asked for every packet
-            if unsent <= ALWAYS_ALLOWED / 2 {
+            if stored <= ALWAYS_ALLOWED / 2 {
                 return false;
             }
-            // The share is only about the memory
-            let in_memory = self.count_what_waits();
+            // The share is only about the memory, and about what gets less if nothing is read. What the transport has
+            // stays as much as it may be all the time, so the server would always have to wait for that.
+            self.count_what_waits();
             let most = self.event_loop().share().may_wait(MAX_UNSENT_TO_READ, ALWAYS_ALLOWED);
-            reading_waits(waits, in_memory, most, behind)
+            reading_waits(waits, stored, most, behind)
         };
         while !self.is_closed() && has_to_wait(waits, caught_up.elapsed()) {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
-        waits
     }
 
     /// Tells the budget what waits for the client and the server, besides what the outbox tells itself. Returns how
@@ -223,7 +237,7 @@ impl GeyserSession {
         let for_client = unsent.saturating_sub(share.bytes(Place::Uncompressed));
         // What is on its way needs memory as well, but no server waits for that. Its client may just be far away.
         share.set(Place::Transport, for_client.saturating_sub(share.bytes(Place::Stored)) + unacknowledged);
-        let for_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
+        let for_server = self.downstream().read().as_ref().map_or(0, DownstreamSession::queued_bytes);
         share.set(Place::ToServer, for_server + unread);
         for_client
     }
@@ -240,6 +254,7 @@ mod tests {
     use rak_rs::Client;
 
     use super::super::listener_for_test;
+    use super::super::waiting_budget::Budget;
     use super::*;
     use crate::network::outbox::noise;
     use crate::network::downstream::CaughtUp;
@@ -414,7 +429,8 @@ mod tests {
         }
 
         fn tick(&mut self, session: &GeyserSession) {
-            for (_, mut answer) in std::mem::take(&mut *session.sent_java_packets.lock()) {
+            let answers = std::mem::take(&mut *session.sent_java_packets.lock());
+            for (_, mut answer) in answers {
                 self.quota.answered(ServerboundChunkBatchReceivedPacket::deserialize(&mut answer).unwrap().desired_chunks_per_tick);
             }
             let batch = self.quota.next(self.chunks - self.sent);
@@ -475,6 +491,7 @@ mod tests {
         // When the server hears that there is room for another piece
         let mut room: VecDeque<_> = (0..window / PIECE).map(|_| start).collect();
         let mut caught_up = CaughtUp::new(start);
+        caught_up.begin(start);
         let (mut unsent, mut left, mut waits, mut latest) = (0, chunks, false, Duration::ZERO);
         for step in 0..24_000 {
             let now = start + STEP * step;
@@ -489,27 +506,25 @@ mod tests {
                 room.pop_front();
                 arriving.push_back((now + round_trip / 2, waiting.pop_front().unwrap()));
             }
-            let mut listened = STEP;
+            if !waits {
+                caught_up.stop(now);
+            }
             loop {
-                let waited = waits;
                 waits = reading_waits(waits, unsent, MAX_UNSENT_TO_READ, now - caught_up.last());
-                if waited || waits {
-                    caught_up.start_over();
-                }
                 if waits || arriving.front().is_none_or(|(at, _)| *at > now) {
                     break;
                 }
                 let (_, (sent, is_keep_alive)) = arriving.pop_front().unwrap();
                 room.push_back(now + round_trip / 2);
                 let size = if is_keep_alive { 10 } else { PIECE };
-                caught_up.received(size, std::mem::take(&mut listened), now);
+                caught_up.received(size, now);
                 unsent += size;
                 if is_keep_alive {
                     latest = latest.max(now - sent);
                 }
             }
             if !waits {
-                caught_up.received(0, listened, now);
+                caught_up.begin(now);
             }
             unsent = unsent.saturating_sub(client / 200);
         }
@@ -524,7 +539,7 @@ mod tests {
             for (chunks, client) in [(10 * KIB, 100), (6 * KIB, 50), (30 * KIB, 500)] {
                 let latest = latest_answer(chunks * KIB, client * KIB, round_trip);
                 let what = format!("{latest:?} with {round_trip:?} and {client} KiB/s");
-                assert!(latest > Duration::from_secs(5) && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
+                assert!(latest > LONGEST_PAUSE / 2 && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
             }
         }
     }
@@ -572,9 +587,32 @@ mod tests {
         let reading = async { while client.recv().await.is_some() {} };
         tokio::select! {
             () = reading => panic!("disconnected"),
-            waited = session.wait_for_client(Instant::now()) => assert!(waited),
+            () = session.wait_for_client(Instant::now()) => {}
         }
         assert!(session.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ / 2);
+    }
+
+    /// Or the server would wait as long as it may again and again, as the transport has that much all the time
+    #[tokio::test]
+    async fn the_server_does_not_wait_for_what_is_in_the_transport() {
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        // The others already have more than there may be
+        let others: Vec<_> = (0..100).map(|_| budget.share()).collect();
+        others.iter().for_each(|other| other.set(Place::Transport, 200 * 1024));
+        // Nobody answers this connection
+        let mut session = GeyserSession::for_test().await;
+        session.event_loop.set_share_for_test(budget.share());
+        assert!(session.upstream().read().send(noise(1, 120_000)));
+        assert!(!waits(&session, Instant::now()).await);
+        assert!(session.upstream().read().unsent_bytes() > ALWAYS_ALLOWED);
+        // It does for what is stored in the memory because of it
+        for number in 0..10 {
+            assert!(session.upstream().read().send(noise(number, 120_000)));
+        }
+        while session.upstream().read().stored_bytes_in_memory() <= 2 * ALWAYS_ALLOWED {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert!(waits(&session, Instant::now()).await);
     }
 
     #[tokio::test]
@@ -583,9 +621,10 @@ mod tests {
         let session = GeyserSession::for_test().await;
         send_too_much(&session);
         assert!(waits(&session, Instant::now()).await);
-        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE).await);
+        let before = |time: Duration| Instant::now().checked_sub(time).unwrap();
+        assert!(!waits(&session, before(LONGEST_PAUSE)).await);
         // Also if the time only comes while it waits
-        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE + Duration::from_millis(20)).await);
+        assert!(!waits(&session, before(LONGEST_PAUSE.saturating_sub(Duration::from_millis(20)))).await);
         session.disconnect("Bye");
         assert!(!waits(&session, Instant::now()).await);
     }

@@ -10,7 +10,7 @@
 //! Maps banner patterns and dye colors between Java and Bedrock editions.
 
 use std::collections::HashMap;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::util::nbt_map::{as_compound, NbtMapExt};
 use crate::util::MinecraftKey;
@@ -234,7 +234,7 @@ static ALL_PATTERNS: [BannerPattern; 43] = [
 ];
 
 /// Mapping from Java identifier to pattern
-static JAVA_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|| {
+static JAVA_TO_PATTERN: LazyLock<HashMap<&'static str, BannerPattern>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for pattern in ALL_PATTERNS {
         map.insert(pattern.java_identifier(), pattern);
@@ -243,7 +243,7 @@ static JAVA_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|
 });
 
 /// Mapping from Bedrock identifier to pattern
-static BEDROCK_TO_PATTERN: Lazy<HashMap<&'static str, BannerPattern>> = Lazy::new(|| {
+static BEDROCK_TO_PATTERN: LazyLock<HashMap<&'static str, BannerPattern>> = LazyLock::new(|| {
     let mut map = HashMap::new();
     for pattern in ALL_PATTERNS {
         map.insert(pattern.bedrock_identifier(), pattern);
@@ -492,7 +492,7 @@ pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
         let full_pattern_id = if pattern_key.contains(':') {
             pattern_id.to_string()
         } else {
-            format!("minecraft:{}", pattern_key)
+            format!("minecraft:{pattern_key}")
         };
 
         if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
@@ -559,7 +559,7 @@ pub fn is_ominous_banner_nbt(patterns: &[nbtx::Value]) -> bool {
                 let full_pattern_id = if pattern_key.contains(':') {
                     pattern.to_string()
                 } else {
-                    format!("minecraft:{}", pattern_key)
+                    format!("minecraft:{pattern_key}")
                 };
 
                 if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
@@ -624,11 +624,11 @@ mod tests {
     fn test_all_patterns_have_unique_identifiers() {
         let java_ids: std::collections::HashSet<_> = ALL_PATTERNS
             .iter()
-            .map(|p| p.java_identifier())
+            .map(BannerPattern::java_identifier)
             .collect();
         let bedrock_ids: std::collections::HashSet<_> = ALL_PATTERNS
             .iter()
-            .map(|p| p.bedrock_identifier())
+            .map(BannerPattern::bedrock_identifier)
             .collect();
 
         assert_eq!(java_ids.len(), ALL_PATTERNS.len());

@@ -9,6 +9,9 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/test/java/org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 
+#![expect(clippy::disallowed_methods, reason = "it is a test")]
+
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use futures::future::join_all;
 use p384::ecdsa::SigningKey;
 use p384::elliptic_curve::Generate;
 use rak_rs::Throttle;
@@ -138,7 +142,7 @@ fn description(rtc: &mut Rtc, candidate: &str) -> String {
 
 /// A Bedrock client that signaled nowhere yet.
 pub(in crate::network) struct Dialer {
-    rtc: Rtc,
+    rtc: Box<Rtc>,
     pub socket: UdpSocket,
     pub address: SocketAddr,
 }
@@ -149,7 +153,7 @@ impl Dialer {
         let address = socket.local_addr().unwrap();
         let mut rtc = Rtc::builder().clear_codecs().build(Instant::now());
         rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-        Self { rtc, socket, address }
+        Self { rtc: Box::new(rtc), socket, address }
     }
 
     fn candidate(&self, kind: &str) -> String {
@@ -253,7 +257,7 @@ impl Dialer {
 }
 
 async fn play(
-    mut rtc: Rtc,
+    mut rtc: Box<Rtc>,
     names: Option<LongNames>,
     socket: UdpSocket,
     reliable: ChannelId,
@@ -263,6 +267,7 @@ async fn play(
     let address = socket.local_addr().unwrap();
     let mut buffer = [0; 2048];
     let mut open = false;
+    let mut leaves = false;
     while rtc.is_alive() {
         let wake = match rtc.poll_output().unwrap() {
             Output::Timeout(wake) => wake,
@@ -290,9 +295,12 @@ async fn play(
                 let received = Receive::new(Protocol::Udp, source, address, &contents).unwrap();
                 rtc.handle_input(Input::Receive(Instant::now(), received)).unwrap();
             }
-            message = to_send.recv(), if open && !to_send.is_closed() => match message {
+            message = to_send.recv(), if open && !leaves => match message {
                 Some(message) => assert!(rtc.channel(reliable).unwrap().write(true, &message).unwrap()),
-                None => rtc.close().unwrap(),
+                None => {
+                    leaves = true;
+                    rtc.close().unwrap();
+                }
             },
             () = tokio::time::sleep_until(wake.into()) => rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
         }
@@ -497,12 +505,12 @@ impl Relay {
                 if silent.load(Ordering::Relaxed) {
                     continue;
                 }
-                if !sockets.contains_key(&client) {
+                if let Entry::Vacant(socket) = sockets.entry(client) {
                     let flow = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
                     let server = server.lock().unwrap().unwrap();
                     flow.connect(server).await.unwrap();
                     flows.lock().unwrap().insert(client, flow.local_addr().unwrap());
-                    sockets.insert(client, flow.clone());
+                    socket.insert(flow.clone());
                     let (front, silent) = (front.clone(), silent.clone());
                     tokio::spawn(async move {
                         let mut buffer = [0; 2048];
@@ -677,7 +685,7 @@ fn no_datagram_or_offer_panics() {
     use str0m::IceCreds;
 
     let creds = |ufrag: usize| IceCreds { ufrag: "a".repeat(ufrag), pass: "password".to_owned() };
-    let (_, _, names) = super::names::LongNames::shorten(creds(200), creds(20));
+    let (_, _, names) = LongNames::shorten(creds(200), creds(20));
     let names = names.unwrap();
     let offer = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-ufrag:abcd\r\na=ice-pwd:secret\r\n\
                  a=fingerprint:sha-256 AB:CD\r\na=setup:actpass\r\na=candidate:1 1 UDP 5 192.0.2.1 5000 typ relay\r\n";
@@ -713,8 +721,8 @@ fn no_datagram_or_offer_panics() {
                 broken[index] = random.gen_range(b' '..=b'~');
             }
             let broken = String::from_utf8(broken).unwrap();
-            if let Ok(offer) = super::sdp::Offer::parse(&broken) {
-                offer.candidates.iter().for_each(|candidate| _ = str0m::Candidate::from_sdp_string(candidate));
+            if let Ok(offer) = Offer::parse(&broken) {
+                offer.candidates.iter().for_each(|candidate| _ = Candidate::from_sdp_string(candidate));
             }
             let from = "192.0.2.1".parse().unwrap();
             super::sdp::inferred_peer_candidates(&broken, from);
@@ -817,6 +825,28 @@ async fn what_is_on_its_way_does_not_wait_anymore() {
         connection.send_raw(vec![7; 20_000].into()).await.unwrap();
     }
     assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_sent_after_a_quiet_moment_is_not_lost_at_once() {
+    const MESSAGES: u64 = 8;
+    let players = (0..4).map(|_| async {
+        let mut server = NetherNetListener::bind(config()).await.unwrap();
+        let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(50)).await;
+        // As often as the statistics are updated
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        let before = connection.nethernet_stats().unwrap().bytes_sent;
+        for _ in 0..MESSAGES {
+            connection.send_raw(vec![7; 1000].into()).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(850)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(1200)).await;
+        connection.nethernet_stats().unwrap().bytes_sent - before
+    });
+    let sent: u64 = join_all(players).await.into_iter().sum();
+    // A few can really be late on a busy machine
+    let once = 4 * MESSAGES * 1000;
+    assert!(sent >= once && sent < once * 3 / 2, "{sent} bytes for {once}");
 }
 
 /// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`

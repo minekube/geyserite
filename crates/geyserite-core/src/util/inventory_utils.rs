@@ -273,6 +273,7 @@ pub fn accepts_as_input(
 /// to the item currently in it (matches Java's `IntFunction<GeyserItemStack> inventoryGetter`,
 /// which in practice is `holder.inventory()::getItem`). Takes `&RecipeCache`/`&JavaRegistryProvider` instead
 /// of `&GeyserSession` for the same testability reason as [`accepts_as_input`].
+#[expect(clippy::too_many_arguments, reason = "the ones of Java")]
 pub fn get_valid_recipe(
     recipe_cache: &RecipeCache,
     registries: &JavaRegistryProvider,
@@ -383,6 +384,7 @@ pub fn get_valid_recipe(
 /// the corresponding crafting-grid slot.
 ///
 /// Ported from: `InventoryUtils.testShapedRecipe`.
+#[expect(clippy::too_many_arguments, reason = "the ones of Java")]
 fn test_shaped_recipe(
     registries: &JavaRegistryProvider,
     ingredients: &[SlotDisplay],
@@ -501,7 +503,7 @@ mod tests {
         ));
 
         // Components must match too.
-        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        let mut components = DataComponents::new();
         components.set_custom_name("Named".to_string());
         let named_stack = GeyserItemStack::with_data_components(5, 2, components.clone());
         assert!(!accepts_as_input(&registries, &display, &named_stack));
@@ -589,7 +591,7 @@ mod tests {
         let registries = JavaRegistryProvider::default();
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(SlotDisplay::Item(5)),
-            component_id: geyserite_protocol_java::data::DataComponentType::CustomName as i32,
+            component_id: DataComponentType::CustomName as i32,
         };
 
         // Right item id, but the component isn't present.
@@ -600,7 +602,7 @@ mod tests {
         ));
 
         // Component present, but wrong item id (source doesn't match).
-        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        let mut components = DataComponents::new();
         components.set_custom_name("Named".to_string());
         let named_other_item = GeyserItemStack::with_data_components(6, 1, components.clone());
         assert!(!accepts_as_input(&registries, &display, &named_other_item));
@@ -617,7 +619,7 @@ mod tests {
             source: Box::new(SlotDisplay::Item(5)),
             component_id: 999_999,
         };
-        let mut components = geyserite_protocol_java::data::DataComponents::new();
+        let mut components = DataComponents::new();
         components.set_custom_name("Named".to_string());
         let stack = GeyserItemStack::with_data_components(5, 1, components);
         assert!(!accepts_as_input(&registries, &display, &stack));
@@ -635,7 +637,7 @@ mod tests {
         };
         assert!(accepts_as_input(&registries, &dyed, &GeyserItemStack::new(2, 1)));
 
-        let mut required = geyserite_protocol_java::data::DataComponents::new();
+        let mut required = DataComponents::new();
         required.set_custom_name("custom".to_string());
         required.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(1));
         let with_any_potion = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::ItemStack(ItemStackTemplate {
@@ -643,7 +645,7 @@ mod tests {
                 count: 1,
                 data_components: required,
             })));
-        let mut actual = geyserite_protocol_java::data::DataComponents::new();
+        let mut actual = DataComponents::new();
         actual.set_custom_name("custom".to_string());
         actual.set_potion_contents(geyserite_protocol_java::data::PotionContents::new(25));
         assert!(accepts_as_input(

@@ -82,30 +82,30 @@ entity_methods! {
     fn draw_tick(_cx) {}
 
     fn move_relative(cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        cx.class().move_relative_raw(cx, delta, rotation, on_ground)
+        cx.class().move_relative_raw(cx, delta, rotation, on_ground);
     }
     fn move_relative_raw(cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        entity::move_relative_raw(cx, delta, rotation, on_ground)
+        entity::move_relative_raw(cx, delta, rotation, on_ground);
     }
     fn move_absolute(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn move_absolute_raw(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        entity::move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        entity::move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn update_position_and_rotation(cx, delta: Vec3f, yaw: f32, pitch: f32, on_ground: bool) {
-        cx.class().move_relative(cx, delta, Rotation { yaw, pitch, head_yaw: cx.base().head_yaw() }, on_ground)
+        cx.class().move_relative(cx, delta, Rotation { yaw, pitch, head_yaw: cx.base().head_yaw() }, on_ground);
     }
     fn update_rotation(cx, yaw: f32, pitch: f32, on_ground: bool) {
-        cx.class().update_position_and_rotation(cx, Vec3f::zero(), yaw, pitch, on_ground)
+        cx.class().update_position_and_rotation(cx, Vec3f::zero(), yaw, pitch, on_ground);
     }
     fn update_head_look_rotation(cx, head_yaw: f32) {
         let rotation = Rotation { head_yaw, ..cx.rotation() };
-        cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, cx.base().is_on_ground())
+        cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, cx.base().is_on_ground());
     }
     /// Moves a projectile or something else that is simulated every tick.
     fn move_absolute_immediate(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn set_yaw(cx, yaw: f32) { cx.base().set_yaw(yaw) }
     fn set_pitch(cx, pitch: f32) { cx.base().set_pitch(pitch) }
@@ -140,7 +140,7 @@ entity_methods! {
     fn set_gravity(cx, no_gravity: bool) { cx.set_flag(EntityFlag::HasGravity, !no_gravity) }
     fn set_pose(cx, pose: Pose) { entity::set_pose(cx, pose) }
     fn set_dimensions_from_pose(cx, _pose: Pose) {
-        cx.set_dimensions(cx.definition().width, cx.definition().height)
+        cx.set_dimensions(cx.definition().width, cx.definition().height);
     }
     /// Returns how frozen the entity is, from 0 to 1.
     fn set_freezing(cx, ticks: i32) -> f32 { entity::set_freezing(cx, ticks) }

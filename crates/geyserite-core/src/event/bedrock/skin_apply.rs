@@ -102,8 +102,7 @@ impl SessionSkinApplyEvent {
     /// Change the geometry with name and data
     pub fn set_geometry_named(&mut self, geometry_name: &str, geometry_data: &str) {
         let geometry_json = format!(
-            r#"{{"geometry" :{{"default" :"{}"}}}}"#,
-            geometry_name
+            r#"{{"geometry" :{{"default" :"{geometry_name}"}}}}"#
         );
         self.skin_data.geometry = SkinGeometry::new(geometry_json, geometry_data);
     }

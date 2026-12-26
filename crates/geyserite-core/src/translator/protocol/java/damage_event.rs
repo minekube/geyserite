@@ -27,12 +27,9 @@ pub struct JavaDamageEventTranslator;
 impl PacketTranslator<ClientboundDamageEventPacket> for JavaDamageEventTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundDamageEventPacket) {
         // Use session method to find entity (includes session player check)
-        let entity = match session.get_entity_by_java_id(packet.entity_id) {
-            Some(e) => e,
-            None => {
-                tracing::trace!("Received damage event for unknown entity {}", packet.entity_id);
-                return;
-            }
+        let Some(entity) = session.get_entity_by_java_id(packet.entity_id) else {
+            tracing::trace!("Received damage event for unknown entity {}", packet.entity_id);
+            return;
         };
 
         let geyser_id = entity.geyser_id();

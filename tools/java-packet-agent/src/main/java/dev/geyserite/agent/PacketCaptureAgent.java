@@ -12,7 +12,7 @@ import java.lang.instrument.Instrumentation;
 public final class PacketCaptureAgent {
 
     private static final String DISABLED =
-        "legacy raw Java packet capture is disabled; see CAPTURE_ARTIFACT_POLICY.md";
+        "legacy raw Java packet capture is disabled; see crates/geyserite-debug/README.md";
 
     private PacketCaptureAgent() {
     }

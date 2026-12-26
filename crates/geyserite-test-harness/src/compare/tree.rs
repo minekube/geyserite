@@ -268,7 +268,7 @@ mod tests {
     use super::*;
 
     #[derive(Debug)]
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "only the text of it counts")]
     struct Packet {
         name: String,
         count: Option<i32>,
@@ -281,7 +281,7 @@ mod tests {
     }
 
     #[derive(Debug)]
-    #[allow(dead_code)]
+    #[expect(dead_code, reason = "only the text of it counts")]
     enum Kind {
         Named { id: u32 },
         Pair(u32, u32),

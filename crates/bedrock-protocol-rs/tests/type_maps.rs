@@ -2,21 +2,34 @@
 //!
 //! `fixtures/type_maps.tsv` has the entries that a group of versions shares on each line: the
 //! map, the versions and `NAME=id`. Entity data also has its format: `NAME:FORMAT=id`, and packets
-//! who receives them.
+//! who receives them. `tools/java-wire-vectors/TypeMaps.java` writes it, and `CLOUDBURST_TYPE_MAPS`
+//! names another file to check instead.
+
+#![expect(clippy::unwrap_used, reason = "it is a test")]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
 
-use bedrock_protocol_rs::codec::codec;
+use bedrock_protocol_rs::codec::{codec, codecs};
 use bedrock_protocol_rs::packet::{
     sound_events, Ability, ContainerRegistryCleanupPacket, EntityEventType, LevelSoundEventPacket, VersionedPacket,
 };
 use bedrock_protocol_rs::types::{entity_data_id, EntityFlag, LevelEvent, ParticleType, VarIntRead, Vector3f};
 use bytes::{Bytes, BytesMut};
 
+fn file() -> &'static str {
+    static FILE: LazyLock<String> = LazyLock::new(|| {
+        let path = std::env::var("CLOUDBURST_TYPE_MAPS")
+            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/type_maps.tsv").into());
+        std::fs::read_to_string(path).unwrap()
+    });
+    &FILE
+}
+
 /// The entries of a map in every version
 fn type_map(map: &str) -> BTreeMap<i32, Vec<(&'static str, i32)>> {
     let mut versions = BTreeMap::<i32, Vec<_>>::new();
-    for line in include_str!("fixtures/type_maps.tsv").lines() {
+    for line in file().lines() {
         let [name, of, entries] = line.split('\t').collect::<Vec<_>>()[..] else { panic!("{line}") };
         if name != map {
             continue;
@@ -28,7 +41,7 @@ fn type_map(map: &str) -> BTreeMap<i32, Vec<(&'static str, i32)>> {
             }));
         }
     }
-    assert_eq!(versions.len(), 8, "{map}");
+    assert!(versions.keys().copied().eq(codecs().map(|it| it.protocol_version)), "{map} has {:?}", versions.keys());
     versions
 }
 

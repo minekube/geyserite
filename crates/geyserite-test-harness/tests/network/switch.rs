@@ -102,7 +102,7 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     let fresh = stage.join("Fresh").await?;
     stage.switch(&fresh, Server::Two).await?;
     let alex = stage.join("Alex").await?;
-    let (steves, alexs) = (stage.name(&steve), stage.name(&alex));
+    let (steves, alexs) = (stage.name(steve), stage.name(&alex));
     let one = |command: String| async move { stage.command(Server::One, &command).await };
     stage.command(Server::Two, &format!("gamemode survival {}", stage.name(&fresh))).await?;
 
@@ -137,7 +137,8 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     ] {
         one(command).await?;
     }
-    let shown: [(&str, fn(&ClientState) -> bool); 8] = [
+    type Shown = fn(&ClientState) -> bool;
+    let shown: [(&str, Shown); 8] = [
         ("the boss bar", |it| it.screen.boss_bars.values().any(|it| it.contains("Old boss"))),
         // The one below names is a part of the entities
         ("two objectives", |it| it.screen.objectives.len() == 2),
@@ -156,7 +157,7 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
 
     // Paper makes them on another thread, so they come later
     steve.until("they get the commands of an operator", |it| it.screen.commands.len() > everybodys).await?;
-    stage.switch(&steve, Server::Two).await?;
+    stage.switch(steve, Server::Two).await?;
     stage.command(Server::Two, &format!("gamemode survival {steves}")).await?;
     steve.until("they lose the commands of an operator", |it| it.screen.commands.len() <= everybodys).await?;
     // What comes with the next tick has to be there, too
@@ -204,7 +205,7 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
 
     // And everything comes back
-    stage.switch(&steve, Server::One).await?;
+    stage.switch(steve, Server::One).await?;
     for (what, is_there) in shown {
         steve.until(&format!("they see {what} of the server one again"), is_there).await?;
     }
@@ -292,15 +293,15 @@ pub async fn while_riding(stage: &Stage) -> Result<()> {
         steve.until("they see the horse", |state| state.entities_of("minecraft:horse").next().is_some()).await?;
         let horse = steve.state().entities.iter().find(|(_, it)| it.identifier == "minecraft:horse").map(|(id, _)| *id);
         steve.click_entity(horse.context("the horse ran away")?, EntityClick::Interact).await?;
-        steve.until("they sit on the horse", |state| state.screen.vehicle.is_some()).await?;
+        steve.until("they sit on the horse", |state| state.vehicle.is_some()).await?;
         stage.switch(&steve, on.other()).await?;
-        ensure!(steve.state().screen.vehicle.is_none(), "they still sit on the horse of the server {}", on.name());
+        ensure!(steve.state().vehicle.is_none(), "they still sit on the horse of the server {}", on.name());
         plays(stage, on.other(), &steve, 0).await?;
         // The server keeps the horse with whoever sat on it
         stage.switch(&steve, on).await?;
-        steve.until("they sit on the horse again", |state| state.screen.vehicle.is_some()).await?;
+        steve.until("they sit on the horse again", |state| state.vehicle.is_some()).await?;
         stage.command(on, &format!("ride {name} dismount")).await?;
-        steve.until("they stand next to the horse", |state| state.screen.vehicle.is_none()).await?;
+        steve.until("they stand next to the horse", |state| state.vehicle.is_none()).await?;
         stage.command(on, "kill @e[type=minecraft:horse]").await?;
         plays(stage, on, &steve, 0).await?;
         stage.switch(&steve, on.other()).await?;

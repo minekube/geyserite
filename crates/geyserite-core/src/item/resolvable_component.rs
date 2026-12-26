@@ -7,6 +7,7 @@
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableHolderSetComponent.java
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableRepairable.java
 //! - org/geysermc/geyser/item/components/resolvable/ResolvableToolProperties.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/item/components/resolvable
 //!
 //! Redstone is the trim material `minecraft:redstone`, for example. The server decides which ID the

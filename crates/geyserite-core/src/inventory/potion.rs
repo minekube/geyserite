@@ -251,12 +251,7 @@ impl Potion {
 
     /// Get a potion by Java identifier
     pub fn from_java_identifier(identifier: &str) -> Option<Potion> {
-        for potion in Self::VALUES {
-            if potion.java_identifier() == identifier {
-                return Some(potion);
-            }
-        }
-        None
+        Self::VALUES.into_iter().find(|potion| potion.java_identifier() == identifier)
     }
 
     /// Get a potion by Java ordinal (enum index)
@@ -270,12 +265,7 @@ impl Potion {
 
     /// Get a potion by Bedrock ID
     pub fn from_bedrock_id(id: i16) -> Option<Potion> {
-        for potion in Self::VALUES {
-            if potion.bedrock_id() == id {
-                return Some(potion);
-            }
-        }
-        None
+        Self::VALUES.into_iter().find(|potion| potion.bedrock_id() == id)
     }
 
     /// Get a potion by tipped arrow damage value

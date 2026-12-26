@@ -125,7 +125,7 @@ macro_rules! persona_piece_types {
                 match self { $(Self::$variant => $name,)* }
             }
 
-            #[allow(unreachable_patterns)] // one piece has the same name twice
+            #[allow(unreachable_patterns, reason = "one piece has the same name twice")]
             pub fn from_name(name: &str) -> Option<Self> {
                 match name {
                     $($name => Some(Self::$variant),)*

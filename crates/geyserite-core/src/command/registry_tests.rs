@@ -192,7 +192,7 @@ async fn players_run_commands_on_their_own_session() {
     assert!(!session.game_rule_handler().is_open());
     session.take_sent::<TextPacket>();
     std::fs::write(folder.path().join("permissions.yml"), "default-permissions:\n  - geyser.command.gamerules\n").unwrap();
-    let registry = super::tests::registry(&[], &GeyserEventBus::new(), folder.path());
+    let registry = tests::registry(&[], &GeyserEventBus::new(), folder.path());
     registry.run_command(&(session.clone() as Arc<dyn GeyserCommandSource>), "geyser gamerules");
     assert!(session.game_rule_handler().is_open());
 

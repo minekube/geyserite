@@ -307,7 +307,7 @@ impl CameraView<'_> {
     /// Nothing ends a fade early, not even a clear or a shorter fade after it (1.26.70)
     fn fade_sent(&mut self, fade: &CameraFade) {
         let seconds = fade.fade_in_seconds() + fade.fade_hold_seconds() + fade.fade_out_seconds();
-        let ends_at = Instant::now() + Duration::from_secs_f32(seconds) + NETWORK_MARGIN;
+        let ends_at = Instant::now() + Duration::try_from_secs_f32(seconds).unwrap_or_default() + NETWORK_MARGIN;
         self.fade_ends_at = self.fade_ends_at.max(Some(ends_at));
     }
 

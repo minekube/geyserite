@@ -1,9 +1,11 @@
 //! A host program that starts and stops Geyserite with the arguments of a native image of Geyser, and is the
 //! proxy between it and the Java server: it takes the PROXY protocol header off and terminates Floodgate.
+
+#![expect(clippy::disallowed_methods, clippy::unwrap_used, reason = "it is a test")]
+
 #![cfg(unix)]
 
 #[path = "../../geyserite-test-harness/tests/hostile/server.rs"]
-#[allow(dead_code)]
 mod server;
 
 use std::net::{SocketAddr, UdpSocket};
@@ -230,6 +232,7 @@ async fn players_join_through_a_geyserite_that_another_program_starts() {
             keeps: Keeps::Nothing,
             keeps_blocks: false,
             downloads_packs: false,
+            answers_at_once: false,
         };
         let client = Client::join(player, &options).await.unwrap();
         let arrival = arrivals.recv().await.unwrap();

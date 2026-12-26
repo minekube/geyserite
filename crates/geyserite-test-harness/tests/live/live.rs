@@ -58,12 +58,15 @@ impl Live {
         if let Err(error) = self.nobody_is_online().await {
             problems.push(format!("{error:#}"));
         }
+        if let Err(error) = self.proxy.only_has(0).await {
+            problems.push(format!("{error:#}"));
+        }
         for watch in joined {
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
         problems.extend(errors(&self.proxy, log_start).into_iter().map(|line| format!("proxy: {line}")));
-        if !matches!(self.proxy.is_running(), Ok(true)) {
-            problems.push("the proxy does not run anymore".to_owned());
+        if let Err(error) = self.proxy.ensure_running() {
+            problems.push(format!("{error:#}"));
         }
         problems
     }
@@ -80,6 +83,7 @@ impl Live {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         }
     }
 
@@ -154,6 +158,10 @@ impl Live {
     /// Gives somebody an item into an empty slot. The hotbar comes first.
     pub async fn give(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
         let name = if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
+        // What was there before is gone first. Who still sees it would take it for the new item, and the proxy ignores
+        // clicks with something else in the hand than it knows, as Java does.
+        self.command(&format!("item replace entity {} {name} with minecraft:air", client.name())).await?;
+        client.until("the place is empty", |state| state.has(own(slot)).1 == 0).await?;
         self.command(&format!("item replace entity {} {name} with {item}", client.name())).await?;
         client.until(&format!("they have {item}"), |state| state.has(own(slot)).1 > 0).await
     }

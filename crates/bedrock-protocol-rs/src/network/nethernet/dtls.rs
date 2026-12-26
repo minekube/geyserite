@@ -237,7 +237,7 @@ mod tests {
         for packet in std::mem::take(&mut from.to_send) {
             from.sent += 1;
             // Later than that, as the window of SCTP stays small otherwise
-            if from.most_unsent == MOST_UNSENT && from.sent % 20 == 0 {
+            if from.most_unsent == MOST_UNSENT && from.sent.is_multiple_of(20) {
                 from.lost += 1;
                 continue;
             }

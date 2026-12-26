@@ -46,6 +46,7 @@ impl SkinConversionWatcher {
         errors: Arc<ConnectionErrorLog>,
         mut closed: watch::Receiver<bool>,
     ) -> Self {
+        #[expect(clippy::disallowed_methods, reason = "one skin for each login")]
         let (to_watch, mut watched) = mpsc::unbounded_channel();
         tokio::spawn(async move {
             let mut watcher = Watcher::new(url, errors);

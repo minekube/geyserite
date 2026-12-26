@@ -226,7 +226,7 @@ impl Test {
                 name_tag_visibility: style.map(|style| style.2),
                 collision_rule: None,
                 color: style.and_then(|style| style.3),
-                players: players.iter().map(|player| player.to_string()).collect(),
+                players: players.iter().map(ToString::to_string).collect(),
             },
         );
     }

@@ -45,14 +45,14 @@ impl GeyserChunkSection {
     /// Get the full block runtime ID at the given position and layer
     pub fn get_full_block(&self, x: usize, y: usize, z: usize, layer: usize) -> i32 {
         Self::check_bounds(x, y, z);
-        assert!(layer < self.storage.len(), "Layer {} out of bounds", layer);
+        assert!(layer < self.storage.len(), "Layer {layer} out of bounds");
         self.storage[layer].get_full_block(Self::block_position(x, y, z))
     }
 
     /// Set the block at the given position and layer
     pub fn set_full_block(&mut self, x: usize, y: usize, z: usize, layer: usize, runtime_id: i32) {
         Self::check_bounds(x, y, z);
-        assert!(layer < self.storage.len(), "Layer {} out of bounds", layer);
+        assert!(layer < self.storage.len(), "Layer {layer} out of bounds");
         self.storage[layer].set_full_block(Self::block_position(x, y, z), runtime_id);
     }
 
@@ -89,13 +89,13 @@ impl GeyserChunkSection {
 
     /// Check if this section is empty (all air)
     pub fn is_empty(&self) -> bool {
-        self.storage.iter().all(|s| s.is_empty())
+        self.storage.iter().all(BlockStorage::is_empty)
     }
 
     /// Copy this section with a new sub-chunk index
     pub fn copy(&self, sub_chunk_index: u8) -> Self {
         Self {
-            storage: self.storage.iter().map(|s| s.copy()).collect(),
+            storage: self.storage.iter().map(BlockStorage::copy).collect(),
             sub_chunk_index,
         }
     }
@@ -114,9 +114,9 @@ impl GeyserChunkSection {
 
     /// Check coordinate bounds
     fn check_bounds(x: usize, y: usize, z: usize) {
-        assert!(x < 16, "x ({}) out of bounds [0, 15]", x);
-        assert!(y < 16, "y ({}) out of bounds [0, 15]", y);
-        assert!(z < 16, "z ({}) out of bounds [0, 15]", z);
+        assert!(x < 16, "x ({x}) out of bounds [0, 15]");
+        assert!(y < 16, "y ({y}) out of bounds [0, 15]");
+        assert!(z < 16, "z ({z}) out of bounds [0, 15]");
     }
 }
 

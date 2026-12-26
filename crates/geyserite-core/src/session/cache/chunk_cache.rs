@@ -153,6 +153,11 @@ impl ChunkCache {
         self.chunks.len()
     }
 
+    /// The number of the blocks of every chunk, see [`PackedChunk::number`]
+    pub fn stored(&self) -> impl Iterator<Item = u32> + '_ {
+        self.chunks.iter().map(|chunk| chunk.packed.number())
+    }
+
     pub fn is_empty(&self) -> bool {
         self.chunks.is_empty()
     }
@@ -423,7 +428,7 @@ mod tests {
                         let others = [0, 0, 100, 4000][random.gen_range(0..4)];
                         for _ in 0..others {
                             let [x, y, z] = [(); 3].map(|()| random.gen_range(0..16));
-                            palette.set(x, y, z, random.gen_range(0..1 + others as i32));
+                            palette.set(x, y, z, random.gen_range(0..1 + others));
                         }
                         for (x, y, z) in (0..4096).map(|i| (i % 16, i / 256, i / 16 % 16)) {
                             let position = (chunk_x * 16 + x, section * 16 + y, chunk_z * 16 + z);
@@ -613,7 +618,7 @@ mod tests {
         cache.forget_unread_sections();
         assert_eq!(cache.get_block_at(0, 0, 0), 3);
         cache.forget_unread_sections();
-        assert_eq!(unpacked.iter().map(|it| it.strong_count()).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(unpacked.iter().map(std::sync::Weak::strong_count).collect::<Vec<_>>(), [0, 1]);
         cache.forget_unread_sections();
         assert_eq!(unpacked[1].strong_count(), 0);
         assert_eq!(cache.recent.lock().sections.capacity(), 0);

@@ -1,7 +1,7 @@
 //! `--peaks 0`: what the proxy needs at most when everybody does the same at once
 //!
 //! All players of `--players` join within as many seconds, are sent to another dimension with new chunks at
-//! the same moment, stand there while the proxy gets no processor for a second, leave, and come back at once.
+//! the same moment, stand there while the proxy gets no processor for a while, leave, and come back at once.
 //! `most` is the highest `RssAnon`, looked at every 5 ms.
 //!
 //! With `GEYSER_PROFILING_PORT=<port>` it also shows what the memory was made of at the largest of the profiles
@@ -173,6 +173,7 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
         keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
+        answers_at_once: false,
     };
     let count = *settings.players.last().context("--players is empty")?;
     // The Java server would be what everybody waits for
@@ -226,10 +227,10 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
 
     let started = watcher.begin();
     signal(process, "-STOP").await?;
-    sleep(Duration::from_secs(1)).await;
+    sleep(settings.stall).await;
     signal(process, "-CONT").await?;
     sleep(SETTLE).await;
-    watcher.end(process, "a second without processor", started, &[]);
+    watcher.end(process, &format!("{} s without processor", settings.stall.as_secs()), started, &[]);
     still_there(&clients);
 
     let started = watcher.begin();

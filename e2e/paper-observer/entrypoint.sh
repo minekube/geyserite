@@ -13,6 +13,7 @@ EOF
 cat > /data/server.properties <<'EOF'
 online-mode=false
 enforce-secure-profile=false
+white-list=false
 motd=Geyserite synthetic E2E
 max-players=4
 spawn-protection=0

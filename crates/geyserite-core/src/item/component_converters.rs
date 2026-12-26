@@ -115,7 +115,7 @@ pub fn convert_component_patch(
             PiercingWeapon { deals_knockback: false, dismounts: false, sound: None, hit_sound: None };
         patch.put(DataComponentType::PiercingWeapon, DataComponentValue::PiercingWeapon(Box::new(value)));
     }
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "it still has to work")]
     let old_name = added.get(&java::swing_animation());
     if let Some(swing) = added.get(&java::attack_animation()).or(old_name) {
         let value =

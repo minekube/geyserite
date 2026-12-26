@@ -146,8 +146,7 @@ fn spawn(session: &GeyserSession, packet: &ClientboundPlayerPositionPacket, posi
         state: RespawnState::ServerReady,
         runtime_entity_id: 0,
     });
-    // Without its flags the client stays on the loading screen
-    session.send_player_entity_data();
+    player.update_bedrock_metadata(session);
     session.send_packet(&MovePlayerPacket {
         runtime_entity_id: player.geyser_id(),
         position: bedrock_position,

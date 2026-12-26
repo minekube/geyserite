@@ -2,12 +2,13 @@
 //!
 //! No Java counterpart: Geyser can be measured with the tools of the JVM.
 
+use std::collections::HashSet;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::memory::{self, MemoryStatus};
-use crate::util::byte_store;
+use crate::util::byte_store::{self, Sizes};
 use crate::Geyser;
 
 static TICKS: TickTimes = TickTimes::new();
@@ -58,9 +59,12 @@ pub struct ProcessStatistics {
     pub pending_sessions: usize,
     pub chunks: usize,
     /// The blocks of the chunks, each of them only once
-    pub chunk_bytes: usize,
-    /// The length of the file that has the ones which aren't read
-    pub chunk_file_bytes: u32,
+    pub chunk_bytes: Sizes,
+    /// What else is stored: mostly batches that wait for slow clients, then what clients said about themselves and
+    /// large items
+    pub other_bytes: Sizes,
+    /// The length of the file that has what isn't read. It can have holes.
+    pub file_bytes: u32,
     pub entities: usize,
     /// Packets that wait to be sent to the Bedrock clients
     pub queued_to_clients: usize,
@@ -78,30 +82,34 @@ pub struct ProcessStatistics {
 impl ProcessStatistics {
     pub fn now() -> Self {
         let (average_tick, slowest_tick) = TICKS.take();
-        let (chunk_bytes, chunk_file_bytes) = byte_store::statistics();
         let mut statistics = Self {
             resident_bytes: resident_bytes(),
             memory: memory::status(),
-            chunk_bytes,
-            chunk_file_bytes,
+            file_bytes: byte_store::file_length(),
             processor_time: processor_time(),
             average_tick,
             slowest_tick,
             ..Self::default()
         };
+        let mut chunks = HashSet::new();
         let Some(geyser) = Geyser::try_instance() else { return statistics };
         let sessions = geyser.session_manager().all_sessions();
         statistics.sessions = geyser.session_manager().session_count();
         statistics.pending_sessions = geyser.session_manager().size().saturating_sub(statistics.sessions);
         for session in sessions {
-            statistics.chunks += session.chunk_cache().read().len();
+            {
+                let cache = session.chunk_cache().read();
+                statistics.chunks += cache.len();
+                chunks.extend(cache.stored());
+            }
             statistics.entities += session.entity_cache().read().len();
             statistics.queued_to_clients += session.upstream().read().queued();
             statistics.queued_bytes_to_clients += session.upstream().read().unsent_bytes();
             statistics.waiting_bytes += session.event_loop().waiting_bytes();
             statistics.queued_to_servers +=
-                session.downstream().read().as_ref().map_or(0, |downstream| downstream.queued());
+                session.downstream().read().as_ref().map_or(0, super::network::downstream::DownstreamSession::queued);
         }
+        [statistics.chunk_bytes, statistics.other_bytes] = byte_store::sizes(&chunks);
         statistics
     }
 }
@@ -118,13 +126,10 @@ impl fmt::Display for ProcessStatistics {
         }
         writeln!(f, "Processor time: {:.1} s", self.processor_time.as_secs_f64())?;
         writeln!(f, "Sessions: {} ({} pending)", self.sessions, self.pending_sessions)?;
-        writeln!(
-            f,
-            "Cached chunks: {}, {:.1} MiB in memory, {:.1} MiB in a file",
-            self.chunks,
-            self.chunk_bytes as f64 / (1024.0 * 1024.0),
-            f64::from(self.chunk_file_bytes) / (1024.0 * 1024.0)
-        )?;
+        let sizes = |Sizes { in_memory, in_file }| format!("{:.1} MiB in memory, {:.1} MiB in a file", mib(in_memory), mib(in_file));
+        writeln!(f, "Cached chunks: {}, {}", self.chunks, sizes(self.chunk_bytes))?;
+        writeln!(f, "Stored for slow clients and others: {}", sizes(self.other_bytes))?;
+        writeln!(f, "Length of the file: {:.1} MiB", mib(self.file_bytes as usize))?;
         writeln!(f, "Entities: {}", self.entities)?;
         writeln!(f, "Packets waiting for clients: {}", self.queued_to_clients)?;
         writeln!(f, "Waiting for clients: {:.2} MiB", mib(self.queued_bytes_to_clients))?;
@@ -201,6 +206,25 @@ mod tests {
         ticks.add(Duration::from_millis(5));
         assert_eq!(ticks.take(), (Duration::from_millis(3), Duration::from_millis(5)));
         assert_eq!(ticks.take(), (Duration::ZERO, Duration::ZERO));
+    }
+
+    #[test]
+    fn chunks_and_what_waits_are_two_numbers() {
+        let statistics = ProcessStatistics {
+            chunks: 3,
+            chunk_bytes: Sizes { in_memory: 1 << 20, in_file: 2 << 20 },
+            other_bytes: Sizes { in_memory: 3 << 20, in_file: 4 << 20 },
+            file_bytes: 7 << 20,
+            ..ProcessStatistics::default()
+        };
+        let text = statistics.to_string();
+        for line in [
+            "Cached chunks: 3, 1.0 MiB in memory, 2.0 MiB in a file\n",
+            "Stored for slow clients and others: 3.0 MiB in memory, 4.0 MiB in a file\n",
+            "Length of the file: 7.0 MiB\n",
+        ] {
+            assert!(text.contains(line), "{text}");
+        }
     }
 
     #[test]

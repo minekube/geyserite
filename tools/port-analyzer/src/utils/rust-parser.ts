@@ -42,7 +42,7 @@ const TEST_ATTRIBUTE = /#\[\s*(?:cfg\s*\(\s*(?:all|any)?\s*\(?\s*test\b|(?:\w+::
 const TRAIT_MACRO = /\bentity_methods!\s*$/;
 
 /** Replaces what is in comments and strings with spaces, so that only code is left. */
-function readTokens(source: string): { code: string; comments: (RustComment & { offset: number })[] } {
+export function readTokens(source: string): { code: string; comments: (RustComment & { offset: number })[] } {
   const code = source.split("");
   const comments: (RustComment & { offset: number })[] = [];
   const blank = (from: number, to: number) => {

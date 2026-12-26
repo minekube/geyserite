@@ -5,6 +5,7 @@
 //! - org/geysermc/geyser/level/particle/ParticleColor.java
 //! - org/geysermc/geyser/level/particle/ParticleHelper.java
 //! - org/geysermc/geyser/level/particle/ParticleRandomization.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/particle
 
 use bedrock_protocol_rs::packet::{

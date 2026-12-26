@@ -528,7 +528,6 @@ impl Default for EntityCache {
 mod tests {
     use super::*;
     use crate::entity::{JavaEntityType, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
-    use crate::session::GeyserSession;
 
     fn create(session: &GeyserSession, entity_type: JavaEntityType, java_id: i32, uuid: Uuid) -> Arc<dyn Entity> {
         let definition = ENTITY_DEFINITIONS.get(entity_type).unwrap();

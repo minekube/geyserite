@@ -559,7 +559,7 @@ fn decode_block_state(b64: &str) -> (String, Vec<u8>) {
         .into_iter()
         .map(|(key, value)| {
             let value = match value {
-                nbtx::Value::Byte(value) => BedrockBlockStateValue::Byte(value as i8),
+                nbtx::Value::Byte(value) => BedrockBlockStateValue::Byte(value),
                 nbtx::Value::Int(value) => BedrockBlockStateValue::Int(value),
                 nbtx::Value::String(value) => BedrockBlockStateValue::String(value),
                 other => panic!("state {key} is {other:?}"),
@@ -768,7 +768,7 @@ fn assert_same_items(version: usize, blocks: impl Fn() -> BlockMappings, java_on
     let packets = mappings.packets(protocol, protocol);
     let definitions = ItemComponentPacket { items: expected_definitions };
     assert_eq!(packets.definitions.unwrap(), packet(definitions, protocol), "{palette}");
-    let content = CreativeContentPacket::with_groups(builder.creative_item_groups.clone(), expected.creative_items);
+    let content = CreativeContentPacket::with_groups(builder.creative_item_groups, expected.creative_items);
     assert_eq!(packets.creative_content.unwrap(), packet(content, protocol), "{palette}");
 
     // Everything the client has, and every item without a block, with a block and with a damage value

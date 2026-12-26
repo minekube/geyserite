@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
@@ -114,6 +114,15 @@ struct Running {
     _metrics: Option<Metrics>,
     /// Removes old images.
     housekeeping: JoinHandle<()>,
+}
+
+/// What several players get is only compressed once, but nobody needs that for long. Without this it would stay when
+/// nothing more is sent.
+async fn forget_blocks() {
+    loop {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        bedrock_protocol_rs::network::forget_old_blocks();
+    }
 }
 
 fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
@@ -356,7 +365,7 @@ impl Geyser {
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
             housekeeping: tokio::spawn(async move {
-                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches());
+                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches(), forget_blocks());
             }),
         });
         health::announce(self.config_folder(), probe);
@@ -389,7 +398,8 @@ impl Geyser {
     }
 
     fn close_skin_uploader(&self) {
-        if let Some(uploader) = self.skin_uploader.lock().take() {
+        let uploader = self.skin_uploader.lock().take();
+        if let Some(uploader) = uploader {
             uploader.close();
         }
     }

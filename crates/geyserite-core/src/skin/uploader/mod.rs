@@ -108,7 +108,8 @@ impl FloodgateSkinUploader {
     }
 
     pub fn close(&self) {
-        match std::mem::replace(&mut *self.uploader.lock(), SkinUploader::Closed) {
+        let uploader = std::mem::replace(&mut *self.uploader.lock(), SkinUploader::Closed);
+        match uploader {
             SkinUploader::Legacy(legacy) => legacy.close(),
             SkinUploader::Conversion(conversion) => conversion.close(),
             SkinUploader::Closed => {}

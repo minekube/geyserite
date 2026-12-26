@@ -22,7 +22,7 @@ pub struct Team {
 struct State {
     entities: Names,
     /// The ones of those that are spawned, which most teams have none of
-    #[allow(clippy::box_collection)] // so that nothing takes 8 bytes instead of 24
+    #[expect(clippy::box_collection, reason = "nothing takes 8 bytes instead of 24")]
     managed_entities: Option<Box<Vec<Arc<dyn Entity>>>>,
     name_tag_visibility: NameTagVisibility,
     color: Option<TeamColor>,
@@ -71,7 +71,7 @@ impl Affixes {
 }
 
 /// Usernames of players, and uuids of other entities
-#[allow(clippy::box_collection)] // so that a team with one name is small
+#[expect(clippy::box_collection, reason = "a team with one name is small")]
 enum Names {
     /// Plugins that sort the player list make a team for everybody
     One(Name),
@@ -143,7 +143,6 @@ impl Names {
 }
 
 impl Team {
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn register(
         scoreboard: &mut Scoreboard,
         session: &GeyserSession,
@@ -387,7 +386,7 @@ mod tests {
         assert!(scoreboard.team_for(&names[0]).is_none() && scoreboard.team_for(&names[99_999]).is_some());
         scoreboard.remove_team(&session, "team");
         assert!(scoreboard.team_for(&names[99_999]).is_none());
-        let time = crate::test_time::thread_time() - before;
+        let time = crate::test_time::thread_time().saturating_sub(before);
         assert!(time.as_secs() < 3, "{time:?}");
     }
 }

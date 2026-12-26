@@ -25,9 +25,16 @@ use parking_lot::Mutex;
 /// The part of the memory limit that may wait
 const PART: u64 = 8;
 
-/// With a small limit or without any. Without one only the first kind counts, as the processor doesn't get faster by
-/// more that waits for it.
-const LEAST: usize = 8 * 1024 * 1024;
+/// Without a limit only the first kind counts, as the processor doesn't get faster by more that waits for it
+const WITHOUT_LIMIT: usize = 8 * 1024 * 1024;
+
+/// With a limit in which hardly anybody can play
+const LEAST: usize = 2 * 1024 * 1024;
+
+/// While little memory is left only this part of the budget is for the processor. It has enough to do with that, more
+/// would only wait for it. That matters after the process could not run for a while: the servers have sent all that time,
+/// and everything comes at once.
+const PART_WHILE_SHORT: usize = 4;
 
 /// How long a level stays as it is, in microseconds. A chunk is compressed in a few milliseconds.
 const LEVEL_AGE: u64 = 2000;
@@ -64,6 +71,7 @@ pub(crate) struct Budget {
     for_others: AtomicUsize,
     /// What the transports have of messages that are not complete, which may belong to nobody yet
     unfinished: fn() -> usize,
+    is_short: fn() -> bool,
     shares: Mutex<Vec<Weak<Own>>>,
     started: Instant,
     processor_level: Level,
@@ -97,17 +105,23 @@ pub(crate) struct Share {
 }
 
 static ALL: LazyLock<Budget> =
-    LazyLock::new(|| Budget { unfinished: unfinished_bytes, ..Budget::new(crate::memory::limit()) });
+    LazyLock::new(|| Budget {
+        unfinished: unfinished_bytes,
+        is_short: crate::memory::is_short,
+        ..Budget::new(crate::memory::limit())
+    });
 
 impl Budget {
     pub fn new(memory_limit: Option<u64>) -> Self {
-        let bytes = memory_limit.map_or(LEAST, |limit| usize::try_from(limit / PART).unwrap_or(usize::MAX).max(LEAST));
+        let bytes = memory_limit
+            .map_or(WITHOUT_LIMIT, |limit| usize::try_from(limit / PART).unwrap_or(usize::MAX).max(LEAST));
         Self {
             bytes,
             counts_slow: memory_limit.is_some(),
             for_processor: AtomicUsize::new(0),
             for_others: AtomicUsize::new(0),
             unfinished: || 0,
+            is_short: || false,
             shares: Mutex::default(),
             started: Instant::now(),
             processor_level: Level::default(),
@@ -132,6 +146,9 @@ impl Budget {
             return if for_processor { self.bytes } else { usize::MAX };
         }
         if for_processor {
+            if (self.is_short)() {
+                return self.bytes / PART_WHILE_SHORT;
+            }
             let slow = self.for_others.load(Ordering::Relaxed).saturating_add((self.unfinished)());
             self.bytes.saturating_sub(slow.min(self.bytes / 2))
         } else {
@@ -260,7 +277,7 @@ mod tests {
 
     #[test]
     fn it_is_an_eighth_of_the_limit() {
-        assert_eq!([None, Some(16 << 20), Some(64 << 20), Some(1 << 30)].map(|it| budget(it).bytes / MIB), [8, 8, 8, 128]);
+        assert_eq!([None, Some(8 << 20), Some(32 << 20), Some(1 << 30)].map(|it| budget(it).bytes / MIB), [8, 2, 4, 128]);
     }
 
     #[test]
@@ -331,6 +348,30 @@ mod tests {
         assert_eq!(share.may_wait(4 * MIB, 64 * KIB), 4 * MIB);
         share.set(Place::Uncompressed, 4 * MIB + 1);
         assert!(share.is_full());
+    }
+
+    #[test]
+    fn less_waits_for_the_processor_while_the_memory_is_short() {
+        use std::sync::atomic::AtomicBool;
+        static IS_SHORT: AtomicBool = AtomicBool::new(false);
+        let is_short = || IS_SHORT.load(Ordering::Relaxed);
+        let budget: &Budget = Box::leak(Box::new(Budget { is_short, ..Budget::new(Some(64 << 20)) }));
+        let shares: Vec<_> = (0..100).map(|_| budget.share()).collect();
+        shares.iter().for_each(|share| share.set(Place::Uncompressed, 60 * KIB));
+        assert!(!shares[0].has_too_much(16 * KIB));
+        IS_SHORT.store(true, Ordering::Relaxed);
+        a_moment();
+        assert!(shares.iter().all(|share| share.has_too_much(16 * KIB)));
+        // Whoever has little never waits
+        shares[0].set(Place::Uncompressed, 16 * KIB);
+        assert!(shares[0].is_full() && !shares[0].has_too_much(16 * KIB) && shares[1].has_too_much(16 * KIB));
+        // For the others it is over once so much is done
+        shares[1..].iter().for_each(|share| share.set(Place::Uncompressed, 20 * KIB));
+        a_moment();
+        assert!(!shares[1].has_too_much(16 * KIB));
+        // Slow clients have as much as before
+        shares[0].set(Place::Transport, MIB);
+        assert_eq!(shares[0].may_wait(4 * MIB, 64 * KIB), 4 * MIB);
     }
 
     #[test]

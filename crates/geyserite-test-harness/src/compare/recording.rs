@@ -3,7 +3,6 @@ use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
-use bedrock_protocol_rs::BedrockPacket;
 
 use super::entities::{rounded, Entities};
 use super::{diff, Difference, Tree};
@@ -312,7 +311,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
             // The order of the fields in a JSON object does not count
             if let Some(Tree::Leaf(json)) = tree.get_mut("form_data") {
                 let form = serde_json::from_str::<String>(json).and_then(|form| serde_json::from_str::<serde_json::Value>(&form));
-                form.map(|form| *json = form.to_string()).ok();
+                if let Ok(form) = form {
+                    *json = form.to_string();
+                }
             }
             return;
         }
@@ -336,8 +337,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "SetTime" => {
             // How many days passed depends on how long the server runs
             if let Some(Tree::Leaf(time)) = tree.get_mut("time") {
-                let time_of_day = time.parse::<i32>().map(|time| time.rem_euclid(24000));
-                time_of_day.map(|time_of_day| *time = time_of_day.to_string()).ok();
+                if let Ok(number) = time.parse::<i32>() {
+                    *time = number.rem_euclid(24000).to_string();
+                }
             }
             return;
         }
@@ -374,7 +376,7 @@ fn sorted_by_name(mut values: Vec<Tree>) -> Vec<Tree> {
 }
 
 fn sorted_recipes(mut recipes: Vec<Tree>) -> Vec<Tree> {
-    for recipe in recipes.iter_mut() {
+    for recipe in &mut recipes {
         let is = |field: &str, value: &str| recipe.get(field).and_then(Tree::as_leaf).is_some_and(|it| it == value);
         let (is_multi, is_stonecutter) = (is("recipe_type", "Multi"), is("tag", "\"stonecutter\"") || is("tag", "stonecutter"));
         // The others have a random one
@@ -413,7 +415,7 @@ fn sorted_variants(mut variants: Vec<Tree>) -> Vec<Tree> {
 }
 
 fn sorted_commands(mut commands: Vec<Tree>) -> Vec<Tree> {
-    for command in commands.iter_mut() {
+    for command in &mut commands {
         // Any of the aliases can be the name
         let names = match command.get("aliases").and_then(|it| it.get("values")) {
             Some(Tree::Map(_, names)) => names.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>().join(" "),

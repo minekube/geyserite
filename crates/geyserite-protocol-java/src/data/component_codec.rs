@@ -245,7 +245,7 @@ mod key {
         read_key(buf)
     }
 
-    pub fn write(key: &String, buf: &mut BytesMut) {
+    pub fn write(key: &str, buf: &mut BytesMut) {
         write_string(buf, key);
     }
 }
@@ -258,7 +258,7 @@ mod optional_key {
     }
 
     pub fn write(key: &Option<String>, buf: &mut BytesMut) {
-        write_nullable(key, buf, key::write);
+        write_nullable(key, buf, |key, buf| key::write(key, buf));
     }
 }
 
@@ -276,7 +276,7 @@ mod text {
         Ok(json)
     }
 
-    pub fn write(json: &String, buf: &mut BytesMut) {
+    pub fn write(json: &str, buf: &mut BytesMut) {
         write_nbt(buf, &NbtComponentSerializer::json_component_to_tag(json));
     }
 }
@@ -289,7 +289,7 @@ mod optional_text {
     }
 
     pub fn write(json: &Option<String>, buf: &mut BytesMut) {
-        write_nullable(json, buf, text::write);
+        write_nullable(json, buf, |json, buf| text::write(json, buf));
     }
 }
 
@@ -965,7 +965,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         Trim => Value::Trim(Wire::read(buf)?),
         EntityData => Value::TypedEntityData(Box::new(entity_data::read(buf)?)),
         BlockEntityData => {
-            let data = super::component::TypedEntityData::read(buf)?;
+            let data = TypedEntityData::read(buf)?;
             if super::level::BlockEntityType::from_id(data.type_id).is_none() {
                 return Err(invalid(format!("unknown block entity {}", data.type_id)));
             }
@@ -1010,7 +1010,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
         Bool(value) => value.write(buf),
         String(value) => value.write(buf),
         TextComponent(json) => text::write(json, buf),
-        StringList(lines) => write_list(lines, buf, text::write),
+        StringList(lines) => write_list(lines, buf, |line, buf| text::write(line, buf)),
         PotDecorations(value) => value.write(buf),
         Nbt(value) => value.write(buf),
         Sound(value) => Wire::write(value, buf),
@@ -1301,7 +1301,7 @@ mod tests {
     fn test_read_armor_trim_both_registry_ids() {
         // Holder wire format: 0 = custom, N = registry id (N - 1). id=5 -> 6, id=3 -> 4.
         let bytes = vec![6u8, 4u8];
-        let mut buf = Bytes::from(bytes.clone());
+        let mut buf = Bytes::from(bytes);
         let trim = ArmorTrim::read(&mut buf).expect("parse armor trim");
 
         match trim.material {
@@ -1411,7 +1411,7 @@ mod tests {
         known.extend(b"\x05Notch\x01\x08textures\x02ab\x01\x01c\0\0\0\x01\x01");
         let known = profile(&known);
         assert!(!known.dynamic);
-        assert_eq!(known.uuid, Some(uuid::Uuid::from_bytes([7; 16])));
+        assert_eq!(known.uuid, Some(Uuid::from_bytes([7; 16])));
         assert_eq!(known.properties[0].value, "ab");
     }
 
@@ -1518,7 +1518,7 @@ mod tests {
             InstrumentHolder::Custom(instrument) => {
                 assert!(matches!(
                     instrument.sound_event,
-                    crate::data::Sound::Builtin(2)
+                    Sound::Builtin(2)
                 ));
                 assert_eq!(instrument.use_duration, 4.0);
                 assert_eq!(instrument.range, 16.0);
@@ -1552,7 +1552,7 @@ mod tests {
         let holder = JukeboxSongHolder::read(&mut buf).expect("parse jukebox song holder");
         match holder {
             JukeboxSongHolder::Custom(song) => {
-                assert!(matches!(song.sound_event, crate::data::Sound::Builtin(0)));
+                assert!(matches!(song.sound_event, Sound::Builtin(0)));
                 assert_eq!(song.length_in_seconds, 123.5);
                 assert_eq!(song.comparator_output, 15);
             }
@@ -1657,7 +1657,7 @@ mod tests {
             InstrumentHolder::Custom(instrument) => {
                 assert!(matches!(
                     instrument.sound_event,
-                    crate::data::Sound::Builtin(4)
+                    Sound::Builtin(4)
                 ));
                 assert_eq!(instrument.range, 32.0);
             }

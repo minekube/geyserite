@@ -1,11 +1,12 @@
 //! Bedrock packet definitions
 //!
-//! Packets are plain data structs. With the 3-tier serialization system:
-//! - Tier 1: `#[since]`/`#[until]` attributes for simple version gating
-//! - Tier 2: `#[hook(before)]` for middle insertions
-//! - Tier 3: `#[override(since, module)]` for complete rewrites
+//! Packets are plain structs that know their fields in every version. `bedrock_protocol_macros` says which
+//! attributes there are for that, and `codec/packets.rs` lists which version has which packet.
 //!
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/
+
+// Bytes follow the order of a loop
+#![warn(clippy::iter_over_hash_type)]
 
 mod add_entity;
 mod add_item_entity;

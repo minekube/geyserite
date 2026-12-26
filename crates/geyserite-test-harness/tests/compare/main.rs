@@ -3,6 +3,8 @@
 //!
 //! The packets stay in memory. Only the fields that differ are printed.
 
+#![expect(clippy::large_futures, clippy::print_stdout, reason = "it is a test")]
+
 mod changes;
 mod effects;
 mod entities;

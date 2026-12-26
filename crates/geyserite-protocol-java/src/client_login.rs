@@ -104,7 +104,7 @@ impl ClientLogin {
 fn login_packet<T: MinecraftPacket>(packet: &T) -> RawPacket {
     let id = MINECRAFT_CODEC
         .get_registry(ProtocolState::Login)
-        .and_then(|registry| registry.get_serverbound_id::<T>())
+        .and_then(super::registry::PacketRegistry::get_serverbound_id::<T>)
         .expect("the packets of the login are registered");
     let mut data = BytesMut::new();
     packet.serialize(&mut data);

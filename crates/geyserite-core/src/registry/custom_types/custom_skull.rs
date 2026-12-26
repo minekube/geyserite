@@ -108,7 +108,7 @@ fn with_box(
     components: GeyserCustomBlockComponentsBuilder,
     shape: BoxComponent,
 ) -> Result<GeyserCustomBlockComponentsBuilder, String> {
-    components.selection_box(shape.clone())?.collision_boxes(vec![shape])
+    components.selection_box(shape)?.collision_boxes(vec![shape])
 }
 
 fn permutation(
