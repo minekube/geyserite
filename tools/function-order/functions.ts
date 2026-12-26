@@ -109,7 +109,19 @@ const main = Effect.gen(function* () {
     megabytes(new Set([...instructions].map((address) => Math.floor(address / bytes))).size * bytes);
   yield* Console.log(`Used pages of this program: ${pages(4096)} with 4 KB, ${pages(65536)} with 64 KB`);
 
-  const names = new Set(yield* readable([...codes.play, ...codes.health].map((code) => code.name)));
+  const used = [...codes.play, ...codes.health].map((code) => code.name);
+  const withTypes = used.filter((name) => name.startsWith("_R")).length;
+  const withoutTypes = used.filter((name) => name.startsWith("_ZN")).length;
+  // The standard library can have a few old ones
+  if (withTypes <= withoutTypes) {
+    return yield* new NameError({
+      message: used.length === 0
+        ? "nothing of this program was recorded, is it the one that ran?"
+        : ` of  names have no types, build the program with -C symbol-mangling-version=v0`,
+    });
+  }
+
+  const names = new Set(yield* readable(used));
   const text = ["# The functions that run while players join, walk and leave, see README.md", ...names, ""].join("\n");
   yield* file(list, (it) => it.write(text));
   yield* Console.log(`${names.size} names are in ${list}`);
