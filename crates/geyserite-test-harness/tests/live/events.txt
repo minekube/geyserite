@@ -336,10 +336,8 @@ zombie {NoAI:1b}
   zombie holds shield:0*1 in 119
 
 zombie {NoAI:1b}
-> item replace entity @0 armor.head with minecraft:iron_helmet
-> item replace entity @0 armor.chest with minecraft:chainmail_chestplate
-> item replace entity @0 armor.legs with minecraft:golden_leggings
-> item replace entity @0 armor.feet with minecraft:diamond_boots
+> data merge entity @0 {equipment:{head:{id:"minecraft:iron_helmet",count:1},chest:{id:"minecraft:chainmail_chestplate",count:1},legs:{id:"minecraft:golden_leggings",count:1},feet:{id:"minecraft:diamond_boots",count:1}}}
+  zombie movement=0.23/1024
   zombie wears iron_helmet:0*1 chainmail_chestplate:0*1 golden_leggings:0*1 diamond_boots:0*1 air:0*0
 
 zombie {NoAI:1b,equipment:{mainhand:{id:"minecraft:bow",count:1},head:{id:"minecraft:stone",count:1}}}
