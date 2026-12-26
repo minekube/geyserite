@@ -505,7 +505,7 @@ async fn blocks() {
         let state = state.parse().unwrap();
         let rust = match question {
             "collision" => BlockRegistries::get_collision(state).map_or_else(|| "none".to_string(), |it| boxes(it.bounding_boxes())),
-            "outline" => boxes(&BlockRegistries::shapes().get().unwrap()[state as usize]),
+            "outline" => boxes(&crate::registry::loader::block_boxes::outline(state)),
             "waterlogged" => is_waterlogged(state).to_string(),
             "interactive" => {
                 let [always, may_build] = [BlockRegistries::interactive(), BlockRegistries::interactive_may_build()];

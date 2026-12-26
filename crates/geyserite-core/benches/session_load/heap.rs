@@ -226,14 +226,3 @@ pub fn usage() -> Usage {
         cpu: time(usage.ru_utime) + time(usage.ru_stime),
     }
 }
-
-/// The processor time of this thread, which other programs hardly change
-pub fn thread_time() -> Duration {
-    // SAFETY: a zeroed timespec is valid, and the system only writes to it
-    let time = unsafe {
-        let mut time: libc::timespec = std::mem::zeroed();
-        libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time);
-        time
-    };
-    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
-}

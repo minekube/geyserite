@@ -2,7 +2,8 @@
 //!
 //! Ported from: org/geysermc/geyser/entity/spawn/EntitySpawnContext.java
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{GeyserEntityDefinition, Identifier};
 use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
@@ -11,7 +12,7 @@ use uuid::Uuid;
 use super::class::living::RabbitEntity;
 use super::class::projectile::FishingHookEntity;
 use super::class::{Cx, EntityClass, Rotation};
-use super::{Entity, EntityBase, EntityDefinition, Vec3f};
+use super::{Entity, EntityBase, EntityDefinition, Vec3f, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
 
 /// An entity whose behavior comes from the class in its definition
@@ -68,11 +69,21 @@ impl SpawnContext {
 
 /// All definitions of vanilla are registered before the first session starts.
 pub fn vanilla_definition(identifier: &str) -> Arc<dyn GeyserEntityDefinition> {
-    let identifier = Identifier::parse(identifier).expect("the identifiers of vanilla are valid");
-    crate::geyser::Geyser::instance()
-        .entity_definitions()
-        .get(&identifier)
-        .expect("all entities of vanilla are registered")
+    /// Every spawn looks for one several times
+    static IDENTIFIERS: LazyLock<HashMap<&'static str, Identifier>> = LazyLock::new(|| {
+        let all = ENTITY_DEFINITIONS.values().map(|definition| definition.identifier);
+        all.filter(|identifier| !identifier.is_empty()).map(|identifier| (identifier, parse(identifier))).collect()
+    });
+    fn parse(identifier: &str) -> Identifier {
+        Identifier::parse(identifier).expect("the identifiers of vanilla are valid")
+    }
+
+    let definitions = crate::geyser::Geyser::instance().entity_definitions();
+    let definition = match IDENTIFIERS.get(identifier) {
+        Some(identifier) => definitions.get(identifier),
+        None => definitions.get(&parse(identifier)),
+    };
+    definition.expect("all entities of vanilla are registered")
 }
 
 impl NetworkEntity {

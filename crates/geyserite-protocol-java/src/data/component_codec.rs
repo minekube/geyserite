@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::component::*;
 use super::{Effect, NbtComponentSerializer, Sound};
-use crate::nesting;
+use crate::{memory, nesting};
 use crate::packet::{write_string, write_varint};
 
 type Result<T> = std::result::Result<T, ComponentReadError>;
@@ -57,8 +57,8 @@ wire! {
         min_reach, max_reach, min_creative_reach, max_creative_reach, hitbox_margin, mob_factor,
     }
     Equippable {
-        slot, equip_sound, model, camera_overlay, allowed_entities, dispensable, swappable,
-        damage_on_hurt, equip_on_interact, can_be_sheared, shearing_sound,
+        slot, equip_sound, model as optional_key, camera_overlay as optional_key,
+        allowed_entities, dispensable, swappable, damage_on_hurt, equip_on_interact, can_be_sheared, shearing_sound,
     }
     BlocksAttacks {
         block_delay_seconds, disable_cooldown_scale, damage_reductions, item_damage, bypassed_by,
@@ -81,12 +81,12 @@ wire! {
         messages as messages, filtered_messages as optional_messages, color, has_glowing_text,
     }
     ItemAttributeModifiers { modifiers }
-    ItemAttributeModifierEntry { attribute, id, amount, operation, slot, display }
+    ItemAttributeModifierEntry { attribute, id as key, amount, operation, slot, display }
     TooltipDisplay { split_lines, hide_tooltip, hidden_components }
     CustomModelData { floats, bools, strings, colors as ints }
     FoodProperties { nutrition, saturation, can_always_eat }
     Consumable { consume_seconds, animation, sound, has_consume_particles, on_consume_effects }
-    UseCooldown { seconds, cooldown_group }
+    UseCooldown { seconds, cooldown_group as optional_key }
     MobEffectInstance { effect, details }
     MobEffectDetails {
         amplifier, duration, ambient, show_particles, show_icon, hidden_effect as nested_details,
@@ -94,8 +94,8 @@ wire! {
     SuspiciousStewEffect { mob_effect_id, duration }
     WritableBookContent { pages }
     ArmorTrim { material, pattern }
-    TrimMaterial { palette_id, description as text }
-    TrimPattern { asset_id, description as text, decal }
+    TrimMaterial { palette_id as key, description as text }
+    TrimPattern { asset_id as key, description as text, decal }
     TypedEntityData { type_id, tag as compound }
     Instrument { sound_event, use_duration, range, durability_damage, description as text }
     JukeboxSong { sound_event, description as text, length_in_seconds, comparator_output }
@@ -103,9 +103,11 @@ wire! {
     Fireworks { flight_duration, explosions }
     FireworkExplosion { shape_id, colors as ints, fade_colors as ints, has_trail, has_twinkle }
     BannerPatternLayer { pattern, color_id }
-    BannerPattern { asset_id, translation_key }
+    BannerPattern { asset_id as key, translation_key }
     BeehiveOccupant { entity_data as entity_data, ticks_in_hive, min_ticks_in_hive }
-    PaintingVariant { width, height, asset_id, title as optional_text, author as optional_text }
+    PaintingVariant {
+        width, height, asset_id as key, title as optional_text, author as optional_text,
+    }
     ProfileProperty { name, value, signature }
     ItemStackTemplate { item_id, count, data_components }
 }
@@ -235,13 +237,42 @@ mod optional_messages {
     }
 }
 
+/// A name like `minecraft:stone`
+mod key {
+    use super::*;
+
+    pub fn read(buf: &mut Bytes) -> Result<String> {
+        read_key(buf)
+    }
+
+    pub fn write(key: &String, buf: &mut BytesMut) {
+        write_string(buf, key);
+    }
+}
+
+mod optional_key {
+    use super::*;
+
+    pub fn read(buf: &mut Bytes) -> Result<Option<String>> {
+        read_nullable(buf, read_key)
+    }
+
+    pub fn write(key: &Option<String>, buf: &mut BytesMut) {
+        write_nullable(key, buf, key::write);
+    }
+}
+
 /// A text component, which is sent as NBT and kept as JSON
 mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
-        json.shrink_to_fit();
+        let json = memory::temporary(|| -> Result<String> {
+            let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
+            json.shrink_to_fit();
+            Ok(json)
+        })?;
+        memory::spend(json.len())?;
         Ok(json)
     }
 
@@ -303,7 +334,7 @@ fn read_list<T>(
     if size > max_size {
         return Err(invalid(format!("{size} elements exceeded max size of: {max_size}")));
     }
-    let mut list = Vec::new();
+    let mut list = memory::list(size)?;
     for _ in 0..size {
         list.push(read(buf)?);
     }
@@ -353,6 +384,7 @@ impl<T: Wire> Wire for Option<T> {
 
 impl<T: Wire> Wire for Box<T> {
     fn read(buf: &mut Bytes) -> Result<Self> {
+        memory::spend(size_of::<T>())?;
         T::read(buf).map(Box::new)
     }
 
@@ -527,7 +559,7 @@ fn read_resolvable<T>(
     if bool::read(buf)? {
         read(buf).map(Resolvable::Constant)
     } else {
-        read_string(buf).map(Resolvable::Key)
+        read_key(buf).map(Resolvable::Key)
     }
 }
 
@@ -620,7 +652,7 @@ impl Wire for AttributeModifierDisplay {
 impl Wire for HolderSet {
     fn read(buf: &mut Bytes) -> Result<Self> {
         match read_varint(buf)? {
-            0 => read_string(buf).map(Self::Tag),
+            0 => read_key(buf).map(Self::Tag),
             size if size < 0 => Err(invalid("negative holder set size")),
             size if size as usize - 1 > buf.len() => Err(ComponentReadError::BufferTooShort),
             size => (1..size).map(|_| read_varint(buf)).collect::<Result<_>>().map(Self::Direct),
@@ -787,9 +819,9 @@ impl Wire for ResolvableProfile {
             name,
             uuid,
             properties: Wire::read(buf)?,
-            body: Wire::read(buf)?,
-            cape: Wire::read(buf)?,
-            elytra: Wire::read(buf)?,
+            body: optional_key::read(buf)?,
+            cape: optional_key::read(buf)?,
+            elytra: optional_key::read(buf)?,
             slim: Wire::read(buf)?,
             dynamic,
         })
@@ -818,7 +850,7 @@ impl Wire for ResolvableProfile {
 
 impl Wire for GlobalPos {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        let dimension = read_string(buf)?;
+        let dimension = read_key(buf)?;
         let position = buf.try_get_i64().map_err(|_| ComponentReadError::BufferTooShort)?;
         Ok(Self {
             dimension,
@@ -847,8 +879,10 @@ impl Wire for DataComponents {
 
 fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()> {
     let component = DataComponentType::read(buf)?;
-    components.put(component, read_value(buf, component)?);
-    Ok(())
+    let value = read_value(buf, component)?;
+    let size = components.list_size();
+    components.put(component, value);
+    Ok(memory::spend(components.list_size() - size)?)
 }
 
 /// Reads a value. Items in each other need the stack of this again and again, so everything that has
@@ -901,7 +935,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         }
         MinimumAttackCharge | PotionDurationScale => Value::Float(Wire::read(buf)?),
         EnchantmentGlintOverride => Value::Bool(Wire::read(buf)?),
-        ItemModel | TooltipStyle | NoteBlockSound => Value::String(Wire::read(buf)?),
+        ItemModel | TooltipStyle | NoteBlockSound => Value::String(read_key(buf)?),
         CustomName | ItemName => Value::TextComponent(text::read(buf)?),
         Lore => Value::StringList(read_list(buf, 256, text::read)?),
         UseEffects => Value::UseEffects(Wire::read(buf)?),
@@ -1079,7 +1113,9 @@ fn read_patch(buf: &mut Bytes, untrusted: bool) -> Result<DataComponents> {
         components.put(component, read_value(&mut value, component)?);
     }
     for _ in 0..removals {
+        let size = components.list_size();
         components.mark_removed(DataComponentType::read(buf)?);
+        memory::spend(components.list_size() - size)?;
     }
     components.shrink_to_fit();
     Ok(components)
@@ -1305,6 +1341,34 @@ mod tests {
             }
         }
         assert_eq!(buf.remaining(), 0);
+    }
+
+    #[test]
+    fn names_in_components_belong_to_minecraft_if_they_do_not_say_whose_they_are() {
+        const FOO: &[u8] = b"\x03foo";
+        const SOME_FOO: &[u8] = b"\x01\x03foo";
+        // An empty text in NBT
+        const TEXT: &[u8] = &[8, 0, 0];
+        fn read<T: Wire>(parts: &[&[u8]]) -> T {
+            let mut buf = Bytes::from(parts.concat());
+            let value = T::read(&mut buf).unwrap();
+            assert!(buf.is_empty());
+            value
+        }
+        let foo = || Some("minecraft:foo".to_string());
+
+        assert_eq!(read::<UseCooldown>(&[&[0; 4], SOME_FOO]).cooldown_group, foo());
+        let equippable: Equippable = read(&[&[0, 0], SOME_FOO, SOME_FOO, &[0; 7]]);
+        assert_eq!([equippable.model, equippable.camera_overlay], [foo(), foo()]);
+        // Dynamic, without a name, an id and properties
+        let profile: ResolvableProfile = read(&[&[0; 4], SOME_FOO, SOME_FOO, SOME_FOO, &[0]]);
+        assert_eq!([profile.body, profile.cape, profile.elytra], [foo(), foo(), foo()]);
+        assert_eq!(read::<ItemAttributeModifierEntry>(&[&[0], FOO, &[0; 11]]).id, "minecraft:foo");
+        assert_eq!(read::<TrimMaterial>(&[FOO, TEXT]).palette_id, "minecraft:foo");
+        assert_eq!(read::<TrimPattern>(&[FOO, TEXT, &[0]]).asset_id, "minecraft:foo");
+        assert_eq!(read::<PaintingVariant>(&[&[1, 1], FOO, &[0, 0]]).asset_id, "minecraft:foo");
+        let pattern: BannerPattern = read(&[FOO, FOO]);
+        assert_eq!((pattern.asset_id.as_str(), pattern.translation_key.as_str()), ("minecraft:foo", "foo"));
     }
 
     /// VarInt encoding matching `read_varint`'s LEB128-style decode (7 bits per byte, MSB set
@@ -1646,7 +1710,7 @@ mod tests {
             .expect("provides_trim_material should be decoded")
         {
             TrimMaterialHolder::Custom(material) => {
-                assert_eq!(material.palette_id, "modded_alloy");
+                assert_eq!(material.palette_id, "minecraft:modded_alloy");
             }
             TrimMaterialHolder::RegistryId(_) => panic!("expected custom material"),
         }

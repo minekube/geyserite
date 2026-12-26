@@ -83,6 +83,16 @@ impl PackedChunk {
         Self(StoredBytes::new(&data))
     }
 
+    /// Whether its sections can be read without waiting for the disk
+    pub fn is_in_memory(&self) -> bool {
+        self.0.is_in_memory()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn move_to_file(&self) {
+        self.0.move_to_file();
+    }
+
     /// The section, or its block if it consists of one block only
     pub fn section(&self, index: usize) -> Result<Arc<UnpackedSection>, i32> {
         let place = (self.0.number(), index as u8);

@@ -7,19 +7,25 @@ use std::sync::Arc;
 
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{
-    forget_unused_components, DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
+    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
     ItemEnchantments,
 };
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
+use geyserite_protocol_java::ProtocolState;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundContainerSetContentPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
+    ClientboundAddEntityPacket, ClientboundContainerSetContentPacket, ClientboundMoveEntityPosPacket,
+    ClientboundRemoveEntitiesPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
+    ClientboundUpdateAttributesPacket, EntityAttribute, EntityDelta, ObjectData,
     EntityMetadataEntry, EntityMetadataValue, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
 };
 use nbtx::Value;
 
 use crate::inventory::Inventory;
+use crate::network::java_handler::JavaPacketHandler;
 use crate::session::GeyserSession;
-use crate::test_allocator::{kept, usually_kept};
+use crate::test_allocator::{allocations, heap_bytes, is_alone, kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -70,6 +76,28 @@ async fn an_entity_is_small() {
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
+/// Everybody in a world sees the same mobs.
+#[tokio::test]
+async fn the_name_of_a_mob_is_there_once() {
+    let session = session().await;
+    let set_names = |name: Option<&str>| {
+        for entity_id in 1..=102 {
+            let name = EntityMetadataValue::OptionalComponent(name.map(|name| format!("\"{name}\"")));
+            let metadata = vec![EntityMetadataEntry { id: 2, value: name }];
+            JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id, metadata }));
+            forget_sent(&session);
+        }
+    };
+    (1..=102).for_each(|id| {
+        spawn(&session, id, EntityType::Zombie, (8.5, 64.0, 8.5));
+    });
+    // Twice, as the second of two equal mobs is the first one that shares
+    set_names(Some("A mob with a name"));
+    set_names(None);
+    let bytes = usually_kept(|| set_names(Some("A mob with a name")), || set_names(None));
+    assert_at_most("the name of one of 100 mobs", bytes / 100, 8);
+}
+
 /// A lobby has hundreds of these.
 #[tokio::test]
 async fn a_text_display_is_small() {
@@ -90,6 +118,9 @@ async fn a_text_display_is_small() {
 /// Pictures are made of hundreds of these.
 #[tokio::test]
 async fn a_frame_with_a_map_is_small() {
+    if !is_alone("memory_tests::a_frame_with_a_map_is_small") {
+        return;
+    }
     let session = session().await;
     let set_item = |id: i32, item: ItemStackJava| {
         let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(item) }];
@@ -101,10 +132,7 @@ async fn a_frame_with_a_map_is_small() {
         components.put(DataComponentType::MapId, DataComponentValue::Int(id));
         set_item(id, ItemStackJava { item_id: 1, count: 1, data_components: components });
     };
-    let clear = || {
-        (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
-        forget_unused_components();
-    };
+    let clear = || (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
     for id in 1..=101 {
         spawn(&session, id, EntityType::ItemFrame, (f64::from(id) + 0.5, 64.0, 8.5));
     }
@@ -197,10 +225,7 @@ async fn an_inventory_is_small() {
         }
         items
     };
-    let clear = || {
-        fill(empty.clone());
-        forget_unused_components();
-    };
+    let clear = || fill(empty.clone());
     fill(full(true));
     clear();
     let bytes = usually_kept(|| fill(full(false)), clear);
@@ -211,4 +236,126 @@ async fn an_inventory_is_small() {
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));
     assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 3_200);
+}
+
+/// The table of shared components only knows them weakly. That must not keep what is in them.
+#[test]
+fn items_that_nobody_has_leave_nothing_behind() {
+    if !is_alone("memory_tests::items_that_nobody_has_leave_nothing_behind") {
+        return;
+    }
+    let next = std::cell::Cell::new(10_000);
+    // Other ones each time, as a table that keeps them only grows with those that it doesn't know
+    let drop_items = || (0..1000).for_each(|_| drop(received_item(next.replace(next.get() + 1))));
+    let bytes = usually_kept(drop_items, || {});
+    assert_at_most("1000 different items that are gone", bytes, 10_000);
+}
+
+fn received_item(number: usize) -> ItemStackJava {
+    let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item: plugin_item(number, true) }];
+    received(ClientboundSetEquipmentPacket { entity_id: 1, equipment }).equipment.remove(0).item
+}
+
+#[tokio::test]
+async fn players_with_different_items_leave_nothing_behind() {
+    const PLAYERS: usize = 100;
+    drop(session().await);
+    let (mut with_players, mut without) = ([0; 2], [0; 2]);
+    // First with empty inventories, to know what the sessions themselves need and leave
+    for (round, items) in [0, 36].into_iter().enumerate() {
+        let before = heap_bytes();
+        let mut sessions = Vec::new();
+        for player in 0..PLAYERS {
+            let session = session().await;
+            for slot in 0..items {
+                let item = session.item_from_java(&received_item(100_000 + player * 100 + slot));
+                session.player_inventory().write().set_item(9 + slot, item);
+            }
+            sessions.push(session);
+        }
+        with_players[round] = heap_bytes() - before;
+        let living: Vec<_> = sessions.iter().map(Arc::downgrade).collect();
+        drop(sessions);
+        for _ in 0..200 {
+            if living.iter().all(|session| session.strong_count() == 0) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(living.iter().all(|session| session.strong_count() == 0));
+        drop(living);
+        without[round] = heap_bytes() - before;
+    }
+    let (items, left) = (with_players[1] - with_players[0], without[1] - without[0]);
+    println!("the items of 100 players: {items} bytes, and {left} once they are gone");
+    assert!(items > 4_000_000, "they have different items: {items}");
+    assert!(left < 100_000, "{left} bytes of the items are still there");
+}
+
+fn raw<P: MinecraftPacket>(packet: P) -> RawPacket {
+    let codec = MINECRAFT_CODEC.get_registry(ProtocolState::Game).expect("the packets of the game");
+    let id = codec.get_clientbound_id::<P>().expect("a packet of the server");
+    let mut data = BytesMut::new();
+    packet.serialize(&mut data);
+    RawPacket::new(id, data.freeze())
+}
+
+/// What a server sends about a mob that comes into view, walks a bit and goes, by the step
+fn life_of_a_mob(entity_id: i32) -> [(&'static str, Vec<RawPacket>); 6] {
+    let spawn = ClientboundAddEntityPacket {
+        entity_id,
+        uuid: uuid::Uuid::from_u128(entity_id as u128),
+        entity_type: EntityType::Zombie as i32,
+        x: 8.5,
+        y: 64.0,
+        z: 8.5,
+        velocity_x: 0.0,
+        velocity_y: 0.0,
+        velocity_z: 0.0,
+        pitch: 0.0,
+        yaw: 90.0,
+        head_yaw: 90.0,
+        data: ObjectData::None,
+    };
+    let data = |id, value| EntityMetadataEntry { id, value };
+    let metadata = |metadata| raw(ClientboundSetEntityDataPacket { entity_id, metadata });
+    let attributes = [(0, 0.08), (18, 20.0), (21, 0.23)];
+    let attributes = attributes.map(|(attribute_id, value)| EntityAttribute { attribute_id, value, modifiers: Vec::new() });
+    let item = |slot| EquipmentEntryJava { slot, item: ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() } };
+    let equipment = vec![item(EquipmentSlotJava::MainHand), item(EquipmentSlotJava::Helmet)];
+    let delta = || EntityDelta::Move([400, 0, 400]);
+    [
+        ("spawn", vec![raw(spawn)]),
+        ("metadata", vec![
+            metadata(vec![data(9, EntityMetadataValue::Float(20.0)), data(15, EntityMetadataValue::Byte(0))]),
+            metadata(vec![data(0, EntityMetadataValue::Byte(1))]),
+        ]),
+        ("attributes", vec![raw(ClientboundUpdateAttributesPacket { entity_id, attributes: attributes.into() })]),
+        ("equipment", vec![raw(ClientboundSetEquipmentPacket { entity_id, equipment })]),
+        ("ten steps", (0..10).map(|_| raw(ClientboundMoveEntityPosPacket { entity_id, delta: delta(), on_ground: true })).collect()),
+        ("removal", vec![raw(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] })]),
+    ]
+}
+
+/// What is only there for a moment decides how much the allocator keeps around the rest.
+#[tokio::test]
+async fn a_mob_that_comes_and_goes_allocates_little() {
+    let session = session().await;
+    session.player_entity().base().set_valid(true);
+    let java = JavaPacketHandler::new(session.clone());
+    let mut steps = std::collections::BTreeMap::<_, usize>::new();
+    for entity_id in 1..=200 {
+        for (step, packets) in life_of_a_mob(entity_id) {
+            let count = allocations(|| packets.iter().for_each(|packet| java.handle_packet(packet)));
+            // The first ones load what stays
+            if entity_id > 100 {
+                *steps.entry(step).or_default() += count;
+            }
+            forget_sent(&session);
+        }
+    }
+    println!("allocations of a mob: {:?}", steps.iter().map(|(step, count)| (step, count / 100)).collect::<Vec<_>>());
+    // About 25 of them are the copies of the packets that only tests keep
+    let all = steps.values().sum::<usize>() / 100;
+    assert!(all <= 85, "{all} allocations for a mob");
 }

@@ -31,7 +31,7 @@ impl BlockEntityTranslator for BrushableBlockEntityTranslator {
         }
         let Some(mapping) = session.item_mappings().get_by_identifier(id) else { return };
         let item = Compound::from([
-            ("Name".into(), Value::String(mapping.bedrock_identifier.clone())),
+            ("Name".into(), Value::String(mapping.bedrock_identifier.to_string())),
             ("Count".into(), Value::Byte(item.byte("count"))),
         ]);
         bedrock.insert("item".into(), Value::Compound(item));

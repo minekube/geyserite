@@ -9,16 +9,22 @@
 
 use std::any::Any;
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use tokio::sync::{mpsc, oneshot, watch};
+use geyserite_protocol_java::packet::RawPacket;
+use geyserite_protocol_java::ProtocolState;
+use parking_lot::Mutex;
+use tokio::sync::{oneshot, watch};
+use tokio::time::Instant as Time;
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
-use crate::network::unhandled_packets::log_failure;
+use crate::network::java_handler::JavaPacketHandler;
+use crate::network::unhandled_packets::{java_packet_name, log_failure};
 use crate::privacy::runtime_detail;
 
 /// How many tasks may wait before the connections have to wait, too
@@ -43,6 +49,9 @@ const TASK_OVERHEAD: usize = 256;
 /// How long a session may go on while others wait for the thread
 const MAX_TURN: Duration = Duration::from_millis(1);
 
+/// How many packets that arrived together are translated before a look at the clock. Large ones never do.
+const PACKETS_WITHOUT_LOOK: usize = 8;
+
 thread_local! {
     /// The session whose task runs in this thread
     static CURRENT: Cell<Option<u64>> = const { Cell::new(None) };
@@ -51,13 +60,21 @@ thread_local! {
 #[derive(Default)]
 pub struct EventLoop {
     /// The session owns the only sender, so the loop ends with the session
-    tasks: OnceLock<mpsc::UnboundedSender<Task>>,
+    tasks: OnceLock<small_queue::Sender<Task>>,
     waiting: AtomicUsize,
     waiting_bytes: Arc<AtomicUsize>,
     /// Missing for [`ALL`]
     all: OnceLock<&'static AllWaiting>,
     /// Whether a task waits for an answer, and who reads that
     looks_up: watch::Sender<Option<AnswersFrom>>,
+    /// What runs later, by its time and then in the order of the calls
+    scheduled: Mutex<Scheduled>,
+}
+
+#[derive(Default)]
+struct Scheduled {
+    tasks: BTreeMap<(Time, u64), Box<dyn FnOnce(Arc<GeyserSession>) + Send>>,
+    count: u64,
 }
 
 /// The connection over which the answer to a lookup of Erosion comes
@@ -70,8 +87,24 @@ pub(crate) enum AnswersFrom {
 }
 
 struct Task {
-    run: Box<dyn FnOnce(&GeyserSession) + Send>,
+    work: Work,
     size: WaitingBytes,
+}
+
+enum Work {
+    Run(Box<dyn FnOnce(&GeyserSession) + Send>),
+    /// Packets of the Java server that arrived together
+    Packets(Arc<JavaPacketHandler>, Vec<RawPacket>),
+}
+
+impl Work {
+    /// How many tasks these are, as every packet is one
+    fn count(&self) -> usize {
+        match self {
+            Self::Run(_) => 1,
+            Self::Packets(_, packets) => packets.len(),
+        }
+    }
 }
 
 /// What waits in the event loops of all players
@@ -167,7 +200,7 @@ impl GeyserSession {
     /// once.
     pub fn start_event_loop(self: &Arc<Self>) {
         self.event_loop.tasks.get_or_init(|| {
-            let (sender, tasks) = mpsc::unbounded_channel();
+            let (sender, tasks) = small_queue::unbounded();
             tokio::spawn(run_tasks(Arc::downgrade(self), tasks));
             sender
         });
@@ -188,14 +221,59 @@ impl GeyserSession {
         task: impl FnOnce(&GeyserSession) + Send + 'static,
     ) {
         match self.event_loop.tasks.get() {
-            Some(tasks) => {
-                self.event_loop.waiting.fetch_add(1, Ordering::Relaxed);
-                let size = WaitingBytes::new(&self.event_loop, size + TASK_OVERHEAD);
-                // Fails only if the whole runtime ends
-                let _ = tasks.send(Task { run: Box::new(task), size });
-            }
+            Some(tasks) => self.queue(tasks, size, Work::Run(Box::new(task))),
             None => erosion::run(self, || task(self)),
         }
+    }
+
+    /// Like [`Self::execute_packet_in_event_loop`] for each of these packets, which are translated one after the other
+    pub(crate) fn translate_in_event_loop(&self, handler: &Arc<JavaPacketHandler>, packets: Vec<RawPacket>) {
+        match self.event_loop.tasks.get() {
+            Some(tasks) => {
+                let size = packets.iter().map(|packet| packet.data.len()).sum();
+                self.queue(tasks, size, Work::Packets(handler.clone(), packets));
+            }
+            None => packets.iter().for_each(|packet| erosion::run(self, || translate_java(self, handler, packet))),
+        }
+    }
+
+    fn queue(&self, tasks: &small_queue::Sender<Task>, size: usize, work: Work) {
+        let count = work.count();
+        self.event_loop.waiting.fetch_add(count, Ordering::Relaxed);
+        let size = WaitingBytes::new(&self.event_loop, size + count * TASK_OVERHEAD);
+        // Fails only if the whole runtime ends
+        let _ = tasks.send(Task { work, size });
+    }
+
+    /// Runs something later, if the session is still open then
+    ///
+    /// Ported from: `GeyserSession.scheduleInEventLoop`
+    pub fn schedule_in_event_loop(&self, delay: Duration, task: impl FnOnce(Arc<GeyserSession>) + Send + 'static) {
+        let Some(session) = self.get_arc() else {
+            tracing::warn!("Cannot schedule task: session Arc not available");
+            return;
+        };
+        if self.is_closed() {
+            return;
+        }
+        let time = Time::now() + delay;
+        {
+            let mut scheduled = self.event_loop.scheduled.lock();
+            let number = scheduled.count;
+            scheduled.count += 1;
+            scheduled.tasks.insert((time, number), Box::new(task));
+        }
+        tokio::spawn(async move {
+            tokio::time::sleep_until(time).await;
+            session.clone().execute_in_event_loop(move |_| {
+                // Timers of the same moment come in any order. As each runs the first task, and not its
+                // own, the order of the tasks is right, and it is time for all of them.
+                let next = session.event_loop.scheduled.lock().tasks.pop_first();
+                if let Some((_, task)) = next.filter(|_| !session.is_closed()) {
+                    task(session);
+                }
+            });
+        });
     }
 
     /// Runs something at once if this is already the turn of a task of this session
@@ -261,25 +339,44 @@ impl GeyserSession {
     }
 }
 
-async fn run_tasks(session: Weak<GeyserSession>, mut tasks: mpsc::UnboundedReceiver<Task>) {
+async fn run_tasks(session: Weak<GeyserSession>, mut tasks: small_queue::Receiver<Task>) {
     let mut turn_started = Instant::now();
-    while let Some(task) = next_task(&mut tasks, &mut turn_started).await {
+    while let Some(Task { work, size }) = next_task(&mut tasks, &mut turn_started).await {
         let Some(session) = session.upgrade() else { return };
-        session.event_loop.waiting.fetch_sub(1, Ordering::Relaxed);
-        CURRENT.set(Some(session.session_id()));
-        let Task { run, size } = task;
-        run_task(&session, run);
-        // The packet itself is gone
-        drop(size);
-        // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
-        while session.network().has_packet_handlers() && session.network().has_outgoing() {
-            run_task(&session, GeyserSession::hand_over_packets);
+        session.event_loop.waiting.fetch_sub(work.count(), Ordering::Relaxed);
+        match work {
+            Work::Run(run) => take_turn(&session, run),
+            Work::Packets(handler, packets) => {
+                for (index, packet) in packets.into_iter().enumerate() {
+                    if index % PACKETS_WITHOUT_LOOK == PACKETS_WITHOUT_LOOK - 1 {
+                        let_others_run(&mut turn_started).await;
+                    }
+                    take_turn(&session, |session| translate_java(session, &handler, &packet));
+                }
+            }
         }
-        CURRENT.set(None);
+        // The packets themselves are gone
+        drop(size);
     }
 }
 
-fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+fn take_turn(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+    CURRENT.set(Some(session.session_id()));
+    run_task(session, task);
+    // The handlers of extensions get what the task sent. If one is cancelled, the others follow.
+    while session.network().has_packet_handlers() && session.network().has_outgoing() {
+        run_task(session, GeyserSession::hand_over_packets);
+    }
+    CURRENT.set(None);
+}
+
+fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: &RawPacket) {
+    let name = || java_packet_name(ProtocolState::Game, packet.id).unwrap_or("of an unknown type");
+    translate_named(session, name, || handler.handle_packet(packet));
+}
+
+/// Runs something for a session. If it fails, that ends in the log.
+pub(crate) fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     let Err(panic) = catch_unwind(AssertUnwindSafe(|| erosion::run(session, || task(session)))) else { return };
     tracing::error!(
         "Error thrown in session of {}: {}",
@@ -288,11 +385,15 @@ fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     );
 }
 
-async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+async fn let_others_run(turn_started: &mut Instant) {
     if turn_started.elapsed() > MAX_TURN {
         tokio::task::yield_now().await;
         *turn_started = Instant::now();
     }
+}
+
+async fn next_task(tasks: &mut small_queue::Receiver<Task>, turn_started: &mut Instant) -> Option<Task> {
+    let_others_run(turn_started).await;
     if let Ok(task) = tasks.try_recv() {
         return Some(task);
     }
@@ -305,6 +406,11 @@ async fn next_task(tasks: &mut mpsc::UnboundedReceiver<Task>, turn_started: &mut
 ///
 /// Ported from: `PacketTranslatorRegistry.translate0`
 pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl FnOnce()) {
+    translate_named(session, || packet, translator);
+}
+
+/// Like [`translate`], for a packet whose name is only looked up if it is needed
+fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str, translator: impl FnOnce()) {
     if session.is_closed() {
         return;
     }
@@ -313,7 +419,7 @@ pub(crate) fn translate(session: &GeyserSession, packet: &str, translator: impl 
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet, &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
 }
 
 /// The text of a panic, for the log
@@ -325,8 +431,6 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::channel;
-
-    use parking_lot::Mutex;
 
     use super::*;
 
@@ -382,6 +486,22 @@ mod tests {
         assert_eq!(of(0), (0..200).collect::<Vec<_>>());
         assert_eq!(of(1), (0..200).collect::<Vec<_>>());
         assert!(session.ticks() > 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn tasks_for_later_keep_their_order() {
+        let session = session().await;
+        let order = Arc::new(Mutex::new(vec![]));
+        for index in 0..500 {
+            let order = order.clone();
+            // Later calls for an earlier time go first
+            let (delay, index) = if index < 250 { (1000, index + 250) } else { (50, index - 250) };
+            session.schedule_in_event_loop(Duration::from_millis(delay), move |_| order.lock().push(index));
+        }
+        while order.lock().len() < 500 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*order.lock(), (0..500).collect::<Vec<_>>());
     }
 
     #[tokio::test]

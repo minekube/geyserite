@@ -115,7 +115,7 @@ fn use_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
     let item = session
         .item_mappings()
         .mapping_of(&packet.item_in_hand)
-        .map_or("minecraft:air", |mapping| mapping.java_identifier.as_str());
+        .map_or("minecraft:air", |mapping| mapping.java_identifier);
     if packet.action_type <= 1 && item == "minecraft:fishing_rod" {
         // The client reels its own bobber in right away
         session.mark_fishing_hooks_retrieved_by_client();
@@ -301,8 +301,8 @@ fn use_item_after_click(
     }
 
     if !session.sneaking() {
-        let has_state = |states: &std::sync::OnceLock<std::collections::HashSet<i32>>| {
-            states.get().is_some_and(|states| states.contains(&state.java_id()))
+        let has_state = |states: &std::sync::OnceLock<Box<[i32]>>| {
+            states.get().is_some_and(|states| states.binary_search(&state.java_id()).is_ok())
         };
         let game_mode = session.game_mode();
         let may_build = [GameMode::Survival, GameMode::Creative]
@@ -398,7 +398,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     {
         return;
     }
-    session.remember_current_book(&stack);
+    session.remember_current_book(&packet.item_in_hand);
     if held_item == "minecraft:goat_horn" && !session.world_cache().has_cooldown(session, &stack) {
         play_goat_horn(session, &stack);
     }
@@ -514,7 +514,7 @@ fn held_item(session: &GeyserSession) -> (GeyserItemStack, &str) {
     let identifier = session
         .item_mappings()
         .get_mapping(stack.java_id())
-        .map_or("minecraft:air", |mapping| mapping.java_identifier.as_str());
+        .map_or("minecraft:air", |mapping| mapping.java_identifier);
     (stack, identifier)
 }
 

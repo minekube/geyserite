@@ -175,7 +175,7 @@ impl WorldCache {
         let Some(identifier) = session
             .item_mappings()
             .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier.as_str())
+            .map(|mapping| mapping.java_identifier)
         else {
             return false;
         };

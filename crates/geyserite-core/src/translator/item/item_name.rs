@@ -70,12 +70,13 @@ pub fn custom_name(
         // Java doesn't show a tooltip then, so there is no name either
         return Some(String::new());
     }
+    let name = hover_name(patch, components, mapping)?;
     let mut style = vec![("color", rarity(patch, components).color().into())];
     if patch.is_some_and(|patch| patch.contains(DataComponentType::CustomName)) {
         // The title of a book isn't italic
         style.push(("italic", true.into()));
     }
-    let name = with_fallback_style(hover_name(patch, components, mapping)?, &style);
+    let name = with_fallback_style(name, &style);
     Some(to_bedrock_after(&Node::from(&name.into()), locale, BEDROCK_NAME_STYLE, None))
 }
 
@@ -115,7 +116,7 @@ pub fn hover_name(
     mapping: &ItemMapping,
 ) -> Option<Value> {
     java_custom_name(patch)
-        .or_else(|| java_name(patch?, components, &mapping.java_identifier))
+        .or_else(|| java_name(patch?, components, mapping.java_identifier))
         .or_else(|| java_only_name(mapping))
 }
 
@@ -141,7 +142,7 @@ pub(super) fn item_name(patch: &DataComponents) -> Option<Value> {
 
 /// The name of an item that Bedrock shows as another one
 fn java_only_name(mapping: &ItemMapping) -> Option<Value> {
-    mapping.translation_string.as_ref().map(|key| json!({"translate": key}))
+    mapping.translation_string.map(|key| json!({"translate": key}))
 }
 
 /// Ported from: `ItemTranslator.javaRarity`
@@ -182,13 +183,13 @@ mod tests {
     /// Only these tests use this language
     const LOCALE: &str = "zz_item_names";
 
-    fn mapping(java_identifier: &str) -> ItemMapping {
+    fn mapping(java_identifier: &'static str) -> ItemMapping {
         ItemMapping {
             java_id: 1,
             bedrock_runtime_id: 1,
-            bedrock_identifier: java_identifier.to_string(),
-            vanilla_bedrock_identifier: java_identifier.to_string(),
-            java_identifier: java_identifier.to_string(),
+            bedrock_identifier: java_identifier,
+            vanilla_bedrock_identifier: java_identifier,
+            java_identifier,
             translation_string: None,
             is_block: false,
             is_entity_placer: false,
@@ -421,7 +422,7 @@ mod tests {
 
     #[test]
     fn items_that_bedrock_does_not_have_use_the_translation() {
-        let translation_string = Some("item.minecraft.test_item".to_string());
+        let translation_string = Some("item.minecraft.test_item");
         let java_only = ItemMapping { translation_string, ..mapping("minecraft:test_item") };
         let rarity = |rarity: Rarity| with(DataComponentType::Rarity, DataComponentValue::Int(rarity as i32));
         let name = |patch| names(&patch, &DataComponents::new(), &java_only)[0].clone();

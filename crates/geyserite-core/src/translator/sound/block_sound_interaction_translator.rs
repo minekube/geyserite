@@ -201,7 +201,7 @@ pub(crate) fn item_java_identifier(session: &GeyserSession, item: &GeyserItemSta
     session
         .item_mappings()
         .get_mapping(item.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
         .unwrap_or_default()
 }
 
