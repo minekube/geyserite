@@ -11,7 +11,7 @@ import geyser from "./geyser.json";
 
 const USAGE = `Usage: bun run oracle [topic...] [options]
 
-Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "bedrock-codec", "java-codec"].join(", ")}
+Topics: ${["texts", "items", "blocks", "slots", "entities", "effects", "packets", "client", "world", "bedrock-codec", "java-codec"].join(", ")}
 
   --many <n>    Ask n times as many random questions (default 1)
   --seed <n>    Ask other random questions (default 0)
@@ -130,6 +130,7 @@ const TOPICS: Record<string, Topic> = {
   effects: core("effects"),
   packets: core("packets"),
   client: core("client"),
+  world: core("world"),
   "bedrock-codec": codec("bedrock-codec", BEDROCK, (file, count) => java("bedrock-codec", "BedrockVectors", JAR, file, String(count), geyser.bedrock.join(",")),
     "bedrock-protocol-rs", ["--test", "cloudburst"], "CLOUDBURST_VECTORS"),
   "java-codec": codec("java-codec", JAVA, (file, count) => java("java-codec", "Vectors", JAR, file, String(count)),

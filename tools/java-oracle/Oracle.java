@@ -17,6 +17,24 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Function;
 import net.kyori.adventure.key.Key;
+import org.cloudburstmc.protocol.bedrock.packet.InventoryTransactionPacket;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.ItemUseTransaction;
+import org.cloudburstmc.protocol.bedrock.data.inventory.transaction.InventoryTransactionType;
+import org.cloudburstmc.protocol.bedrock.data.PlayerBlockActionData;
+import org.cloudburstmc.protocol.bedrock.data.PlayerActionType;
+import org.geysermc.geyser.level.block.type.BlockState;
+import org.cloudburstmc.math.vector.Vector3i;
+import org.geysermc.mcprotocollib.protocol.data.game.chunk.DataPalette;
+import org.geysermc.mcprotocollib.protocol.data.game.chunk.ChunkSection;
+import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockChangeEntry;
+import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityType;
+import org.geysermc.mcprotocollib.protocol.data.game.level.block.BlockEntityInfo;
+import org.geysermc.mcprotocollib.protocol.data.game.level.LightUpdateData;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.PlayerSpawnInfo;
+import org.geysermc.mcprotocollib.protocol.data.game.entity.player.GameMode;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundSetPlayerInventoryPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRespawnPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import net.kyori.adventure.text.Component;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
@@ -122,6 +140,7 @@ public class Oracle {
         if (wanted(only, "entities")) entities();
         if (wanted(only, "packets")) packets();
         if (wanted(only, "client")) client();
+        if (wanted(only, "world")) world();
         if (wanted(only, "effects")) effects();
         if (wanted(only, "blocks")) blocks();
         if (wanted(only, "slots")) slots();
@@ -222,7 +241,7 @@ public class Oracle {
             this.out = out;
             this.name = name;
             this.version = version;
-            player = new Player(version);
+            player = new Player(name, version);
         }
 
         void receive(Packet packet) {
@@ -252,7 +271,7 @@ public class Oracle {
         /** Does all of it again a few times: Geyser has random numbers in some packets, such as the pitch of sounds */
         @Override public void close() throws Exception {
             for (int time = 1; time < TIMES; time++) {
-                player = new Player(version);
+                player = new Player(name, version);
                 for (Step step : steps) step.answers.add(player.receive(step));
             }
             line(out, "scene", String.valueOf(version), name);
@@ -266,21 +285,23 @@ public class Oracle {
                 for (int i = 0; i < step.answers.getFirst().size(); i++) {
                     int at = i;
                     Sent sent = step.answers.getFirst().get(i);
-                    line(out, sent.way, String.valueOf(sent.id), sent.name, common(step.answers.stream().map(it -> it.get(at).bytes).toList()));
+                    line(out, sent.way, String.valueOf(sent.id), sent.name, common(sent.name, step.answers.stream().map(it -> it.get(at).bytes).toList()));
                 }
             }
         }
 
         /** The bytes, with dots for each number that isn't always the same */
-        static String common(List<String> all) {
+        static String common(String name, List<String> all) {
             String first = all.getFirst();
             if (all.stream().anyMatch(it -> it.length() != first.length())) return "?";
             StringBuilder common = new StringBuilder(first);
+            // Chat has the time, whose first bytes are another one only days later
+            int before = name.startsWith("ServerboundChat") ? 12 : 6;
             for (int at = 0; at < first.length(); at++) {
                 int here = at;
                 if (all.stream().allMatch(it -> it.charAt(here) == first.charAt(here))) continue;
                 // A float has four bytes, and some of them may be the same by accident
-                for (int near = Math.max(0, at / 2 * 2 - 6); near < Math.min(first.length(), at / 2 * 2 + 8); near++) common.setCharAt(near, '.');
+                for (int near = Math.max(0, at / 2 * 2 - before); near < Math.min(first.length(), at / 2 * 2 + 8); near++) common.setCharAt(near, '.');
             }
             return common.toString();
         }
@@ -299,14 +320,14 @@ public class Oracle {
         final BedrockPacketHandler client;
         int received = PLAYERS.incrementAndGet() % Scene.TIMES << 20;
 
-        Player(int version) throws Exception {
+        Player(String name, int version) throws Exception {
             codec = GameProtocol.getBedrockCodec(version);
             session = session(codec, new java.util.AbstractList<>() {
                 @Override public boolean add(BedrockPacket packet) { return write(packet); }
                 @Override public BedrockPacket get(int index) { throw new IndexOutOfBoundsException(); }
                 @Override public int size() { return 0; }
             });
-            session.setSpawned(true);
+            session.setSpawned(!name.startsWith("world"));
             var protocol = new MinecraftProtocol("Steve");
             protocol.setInboundState(ProtocolState.GAME);
             protocol.setOutboundState(ProtocolState.GAME);
@@ -601,6 +622,195 @@ public class Oracle {
         }
     }
 
+    /** From the login on, with chunks that have blocks */
+    static void world() throws Exception {
+        int[] versions = {GameProtocol.DEFAULT_BEDROCK_PROTOCOL, GameProtocol.SUPPORTED_BEDROCK_PROTOCOLS.getInt(0)};
+        int states = BlockRegistries.BLOCK_STATES.get().size();
+        try (PrintWriter out = file("world")) {
+            for (int version : versions) {
+                Vectors.random = Vectors.random("world");
+                BedrockVectors.random = Vectors.random;
+                var random = Vectors.random;
+                try (Scene scene = new Scene(out, "world login", version)) {
+                    enter(scene);
+                    for (int dimension : new int[] {3, 2, 0, 1, 0}) {
+                        scene.receive(new ClientboundRespawnPacket(spawnInfo(dimension, GameMode.values()[random.nextInt(4)]), random.nextBoolean(), random.nextBoolean()));
+                        scene.receive(new ClientboundPlayerPositionPacket(2, 0.5, 64, 0.5, 0, 0, 0, 0, 0));
+                    }
+                }
+                try (Scene scene = new Scene(out, "world states", version)) {
+                    enter(scene);
+                    // Two sections next to each other have a piece of all states each. The others are air.
+                    for (int first = 0, x = 3; first < states; first += 2 * 4096, x++) {
+                        int from = first;
+                        scene.receive(chunk(x, 0, (at, y) -> y < 0 || y >= 32 || from + y * 256 + at >= states ? 0 : from + y * 256 + at));
+                    }
+                }
+                try (Scene scene = new Scene(out, "world block entities", version)) {
+                    enter(scene);
+                    var position = Vector3i.from(2, 65, 2);
+                    for (int state = 0; state < states; state++) {
+                        var type = BlockState.of(state).block().blockEntityType();
+                        // Skulls would look up who it is, and there are many states that make no difference
+                        if (type == null || type == BlockEntityType.SKULL || BlockState.of(state).block().javaId() != state && random.nextInt(12) > 0) continue;
+                        scene.receive(new ClientboundBlockUpdatePacket(new BlockChangeEntry(position, state)));
+                        scene.receive(new ClientboundBlockEntityDataPacket(position, type, blockEntity()));
+                    }
+                }
+                try (Scene scene = new Scene(out, "world walk", version)) {
+                    enter(scene);
+                    float x = 0.5f, z = 0.5f;
+                    int height = 0;
+                    for (int tick = 0; tick < 1200 * MANY; tick++) {
+                        if (random.nextInt(3) == 0) {
+                            var position = Vector3i.from((int) Math.floor(x) + random.nextInt(3) - 1, 63 + random.nextInt(3), (int) Math.floor(z) + random.nextInt(3) - 1);
+                            scene.receive(new ClientboundBlockUpdatePacket(new BlockChangeEntry(position, random.nextInt(3) == 0 ? 1 : random.nextInt(states))));
+                        }
+                        x = Math.clamp(x + random.nextInt(-3, 4) / 16f, -14, 14);
+                        z = Math.clamp(z + random.nextInt(-3, 4) / 16f, -14, 14);
+                        height = Math.clamp(height + random.nextInt(-1, 2) * random.nextInt(4), 0, 24);
+                        PlayerAuthInputPacket packet = at(x, 64 + height / 16f + VanillaEntities.PLAYER_ENTITY_OFFSET, z);
+                        packet.setDelta(Vector3f.from(0, random.nextInt(-2, 2) / 8f, 0));
+                        packet.setTick(tick);
+                        for (var input : new PlayerAuthInputData[] {PlayerAuthInputData.VERTICAL_COLLISION, PlayerAuthInputData.HORIZONTAL_COLLISION, PlayerAuthInputData.START_SNEAKING, PlayerAuthInputData.STOP_SNEAKING, PlayerAuthInputData.START_JUMPING, PlayerAuthInputData.JUMPING}) {
+                            if (random.nextInt(input == PlayerAuthInputData.VERTICAL_COLLISION ? 2 : 10) == 0) packet.getInputData().add(input);
+                        }
+                        scene.receive(packet);
+                    }
+                }
+                try (Scene scene = new Scene(out, "world dig", version)) {
+                    enter(scene);
+                    var position = Vector3i.from(1, 64, 1);
+                    int tick = 0;
+                    for (int i = 0; i < 120 * MANY; i++) {
+                        scene.receive(new ClientboundSetPlayerInventoryPacket(0, random.nextInt(4) == 0 ? null : vanillaItem(scene.player.session)));
+                        scene.receive(new ClientboundBlockUpdatePacket(new BlockChangeEntry(position, random.nextInt(states))));
+                        if (random.nextInt(2) == 0) {
+                            InventoryTransactionPacket use = new InventoryTransactionPacket();
+                            use.setTransactionType(InventoryTransactionType.ITEM_USE);
+                            use.setActionType(random.nextInt(2));
+                            use.setBlockPosition(position);
+                            // Java ignores the same click twice, as long as both are close to each other in time
+                            use.setBlockFace(i % 6);
+                            use.setItemInHand(scene.player.session.getPlayerInventory().getItemInHand().getItemData(scene.player.session));
+                            use.setPlayerPosition(Vector3f.from(0.5f, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, 0.5f));
+                            use.setHeadPosition(use.getPlayerPosition());
+                            use.setClickPosition(Vector3f.from(random.nextInt(17) / 16f, random.nextInt(17) / 16f, random.nextInt(17) / 16f));
+                            use.setBlockDefinition(BedrockVectors.block());
+                            use.setTriggerType(ItemUseTransaction.TriggerType.PLAYER_INPUT);
+                            use.setClientInteractPrediction(ItemUseTransaction.PredictedResult.SUCCESS);
+                            scene.receive(use);
+                            continue;
+                        }
+                        int ticks = random.nextInt(12);
+                        for (int at = 0; at <= ticks; at++) {
+                            PlayerAuthInputPacket packet = at(0.5f, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, 0.5f);
+                            packet.setTick(++tick);
+                            packet.getInputData().add(PlayerAuthInputData.PERFORM_BLOCK_ACTIONS);
+                            PlayerBlockActionData action = new PlayerBlockActionData();
+                            action.setAction(at == 0 ? PlayerActionType.START_BREAK : at < ticks ? PlayerActionType.BLOCK_CONTINUE_DESTROY : random.nextBoolean() ? PlayerActionType.BLOCK_PREDICT_DESTROY : PlayerActionType.ABORT_BREAK);
+                            action.setBlockPosition(position);
+                            action.setFace(random.nextInt(6));
+                            packet.getPlayerActions().add(action);
+                            scene.receive(packet);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static PlayerSpawnInfo spawnInfo(int dimension, GameMode mode) {
+        // In the order of the names of `registries`
+        String name = REGISTRIES.get("minecraft:dimension_type").get(dimension).getId().asString();
+        return new PlayerSpawnInfo(dimension, Key.key(name), mode, mode, false, null, 0, 63);
+    }
+
+    static void enter(Scene scene) throws Exception {
+        scene.receive(new ClientboundLoginPacket(77, false, new Key[] {Key.key("minecraft:overworld")}, 20, 8, 8, false, true, false, spawnInfo(0, GameMode.SURVIVAL), false, false));
+        for (int x = -1; x <= 1; x++) {
+            // Stone up to 63, and grass on it
+            for (int z = -1; z <= 1; z++) scene.receive(chunk(x, z, (at, y) -> y < 63 ? 1 : y == 63 ? 9 : 0));
+        }
+        scene.receive(new ClientboundPlayerPositionPacket(1, 0.5, 64, 0.5, 0, 0, 0, 0, 0));
+        arrive(scene);
+    }
+
+    interface Blocks { int at(int column, int y); }
+
+    /** Of the overworld, which starts at -64 */
+    static ClientboundLevelChunkWithLightPacket chunk(int x, int z, Blocks blocks) {
+        ByteBuf bytes = Unpooled.buffer();
+        int biomes = REGISTRIES.get("minecraft:worldgen/biome").size();
+        for (int bottom = -64; bottom < 320; bottom += 16) {
+            ChunkSection section = new ChunkSection(0, 0, DataPalette.createForBlockState(0, BlockRegistries.BLOCK_STATES.get().size()), DataPalette.createForBiome((bottom + 64) / 16 % biomes, biomes));
+            for (int i = 0; i < 4096; i++) {
+                int block = blocks.at(i % 256, bottom + i / 256);
+                if (block != 0) section.setBlock(i % 16, i / 256, i / 16 % 16, block);
+            }
+            MinecraftTypes.writeChunkSection(bytes, section);
+        }
+        var none = new java.util.BitSet();
+        return new ClientboundLevelChunkWithLightPacket(x, z, ByteBufUtil.getBytes(bytes), Map.of(), new BlockEntityInfo[0], new LightUpdateData(none, none, none, none, List.of(), List.of()));
+    }
+
+    /** Some of everything that any block entity has. Each takes only what is its own. */
+    static NbtMap blockEntity() {
+        var random = Vectors.random;
+        var nbt = NbtMap.builder();
+        java.util.function.Supplier<NbtMap> item = () -> NbtMap.builder().putString("id", List.of("minecraft:brick", "minecraft:angler_pottery_sherd", "minecraft:stick", "minecraft:diamond_sword", "minecraft:nothing", "").get(random.nextInt(6))).putInt("count", random.nextInt(65)).build();
+        java.util.function.Supplier<Object> text = () -> random.nextInt(3) == 0 ? "plain \u00a7ctext" : NbtMap.builder().putString("text", "a text").putString("color", random.nextBoolean() ? "red" : "#123456").putBoolean("bold", random.nextBoolean()).build();
+        var strings = Map.of("CustomName", List.of("name"), "mode", List.of("SAVE", "LOAD", "CORNER", "DATA", "x"), "mirror", List.of("NONE", "LEFT_RIGHT", "FRONT_BACK"), "rotation", List.of("NONE", "CLOCKWISE_90", "CLOCKWISE_180", "COUNTERCLOCKWISE_90"),
+            "name", List.of("minecraft:house"), "joint", List.of("rollable", "aligned"), "Command", List.of("say hello"), "final_state", List.of("minecraft:air"), "target_pool", List.of("minecraft:empty"), "target", List.of("minecraft:empty"));
+        for (var entry : new TreeMap<>(strings).entrySet()) if (random.nextInt(4) > 0) nbt.putString(entry.getKey(), entry.getValue().get(random.nextInt(entry.getValue().size())));
+        for (String name : List.of("sizeX", "sizeY", "sizeZ", "posX", "posY", "posZ", "SuccessCount")) if (random.nextInt(4) > 0) nbt.putInt(name, random.nextInt(60) - 10);
+        for (String name : List.of("MaxNearbyEntities", "RequiredPlayerRange", "SpawnCount", "MaxSpawnDelay", "Delay", "SpawnRange", "MinSpawnDelay")) if (random.nextInt(4) > 0) nbt.putShort(name, (short) random.nextInt(900));
+        for (String name : List.of("conditionMet", "auto", "powered", "TrackOutput", "UpdateLastExecution", "ignoreEntities", "showboundingbox", "is_waxed")) if (random.nextInt(4) > 0) nbt.putByte(name, (byte) random.nextInt(2));
+        for (String name : List.of("LastExecution", "seed", "Age")) if (random.nextInt(4) > 0) nbt.putLong(name, random.nextLong());
+        nbt.putFloat("integrity", random.nextInt(5) / 4f);
+        nbt.putString("primary", List.of("minecraft:speed", "minecraft:haste", "minecraft:nothing").get(random.nextInt(3)));
+        nbt.putByte("hit_direction", (byte) (random.nextInt(8) - 1));
+        nbt.putCompound("item", item.get());
+        nbt.putCompound("ExitPortal", NbtMap.builder().putInt("X", number()).putInt("Y", 70).putInt("Z", number()).build());
+        for (String side : List.of("front_text", "back_text")) {
+            // All are of the same kind in a list
+            List<Object> lines = new ArrayList<>();
+            while (lines.size() < 4) {
+                Object line = text.get();
+                if (lines.isEmpty() || lines.getFirst().getClass() == line.getClass()) lines.add(line);
+            }
+            var one = NbtMap.builder().putString("color", List.of("black", "red", "light_blue", "x").get(random.nextInt(4))).putBoolean("has_glowing_text", random.nextBoolean());
+            if (lines.getFirst() instanceof String) one.putList("messages", NbtType.STRING, lines.toArray(String[]::new));
+            else one.putList("messages", NbtType.COMPOUND, lines.toArray(NbtMap[]::new));
+            nbt.putCompound(side, one.build());
+        }
+        List<NbtMap> items = new ArrayList<>();
+        for (int slot = 0; slot < 4; slot++) if (random.nextBoolean()) items.add(item.get().toBuilder().putByte("Slot", (byte) slot).build());
+        nbt.putList("Items", NbtType.COMPOUND, items);
+        List<NbtMap> patterns = new ArrayList<>();
+        while (random.nextInt(3) > 0) patterns.add(NbtMap.builder().putString("pattern", List.of("minecraft:creeper", "minecraft:stripe_top", "minecraft:x").get(random.nextInt(3))).putString("color", List.of("red", "white", "lime").get(random.nextInt(3))).build());
+        nbt.putList("patterns", NbtType.COMPOUND, patterns);
+        var sherds = NbtMap.builder();
+        for (String side : List.of("back", "left", "right", "front")) if (random.nextInt(3) > 0) sherds.putCompound(side, item.get());
+        nbt.putCompound("sherds", sherds.build());
+        NbtMap entity = NbtMap.builder().putString("id", List.of("minecraft:zombie", "minecraft:cow", "minecraft:slime", "minecraft:nothing", "").get(random.nextInt(5))).putInt("Size", random.nextInt(4)).build();
+        if (random.nextInt(4) > 0) nbt.putCompound("SpawnData", NbtMap.builder().putCompound("entity", entity).build());
+        if (random.nextInt(4) > 0) nbt.putCompound("spawn_data", NbtMap.builder().putCompound("entity", entity).build());
+        nbt.putCompound("shared_data", NbtMap.builder().putCompound("display_item", item.get()).putFloat("connected_particles_range", 4.5f).build());
+        return nbt.build();
+    }
+
+    /** The numbers of Geyser's own items change with each start */
+    static ItemStack vanillaItem(GeyserSession session) {
+        while (true) {
+            int item = 1 + Vectors.random.nextInt(BuiltInJavaRegistries.ITEM.size() - 1);
+            var stack = new ItemStack(item, 1, new DataComponents(new java.util.HashMap<>()));
+            if (ItemTranslator.translateToBedrock(session, stack).getDefinition().getIdentifier().startsWith("minecraft:")) return stack;
+        }
+    }
+
+    static int number() { return Vectors.random.nextInt(2000) - 1000; }
+
     /** With somebody who is in the world */
     static Scene clientScene(PrintWriter out, String name, int version) throws Exception {
         Vectors.random = Vectors.random(name);
@@ -609,13 +819,17 @@ public class Oracle {
         int id = 1;
         for (EntityType entity : List.of(EntityType.COW, EntityType.ZOMBIE, EntityType.ARMOR_STAND)) scene.receive(spawn(id++, entity));
         scene.receive(new ClientboundPlayerPositionPacket(1, 0.5, 64, 0.5, 0, 0, 0, 0, 0));
-        // The client says that it is there
+        arrive(scene);
+        return scene;
+    }
+
+    /** The client says that it is where the server wants it */
+    static void arrive(Scene scene) {
         scene.receive(new NetworkStackLatencyPacket());
         scene.receive(at(0.5f, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, 0.5f));
         SetLocalPlayerAsInitializedPacket initialized = new SetLocalPlayerAsInitializedPacket();
         initialized.setRuntimeEntityId(scene.player.session.getPlayerEntity().geyserId());
         scene.receive(initialized);
-        return scene;
     }
 
     /** What the client says all the time, here from a player who only stands there */
@@ -806,7 +1020,7 @@ public class Oracle {
                             // The reader decides what the number means
                             ByteBuf bytes = Unpooled.buffer();
                             bytes.writeInt(type.getId());
-                            MinecraftTypes.writePosition(bytes, org.cloudburstmc.math.vector.Vector3i.from(1, 64, -3));
+                            MinecraftTypes.writePosition(bytes, Vector3i.from(1, 64, -3));
                             bytes.writeInt(data);
                             bytes.writeBoolean(data == 2);
                             // Not every event has every number

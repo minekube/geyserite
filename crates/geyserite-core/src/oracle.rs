@@ -12,12 +12,15 @@ use std::sync::Arc;
 
 use bedrock_protocol_rs::codec::packet_name;
 use bedrock_protocol_rs::types::{ContainerSlotType, VarIntRead};
+use bedrock_protocol_rs::Connection;
 use bytes::Bytes;
 use geyserite_protocol_java::data::read_data_component_patch;
 use geyserite_protocol_java::packet::RawPacket;
-use geyserite_protocol_java::packets::clientbound::{read_component, ContainerType};
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packets::clientbound::{ClientboundEntityEventPacket, ClientboundSetEntityDataPacket, ClientboundSystemChatPacket, ContainerType};
+use geyserite_protocol_java::registry::MinecraftPacket;
+use geyserite_protocol_java::state::ProtocolState;
 use nbtx::Value;
-use bedrock_protocol_rs::Connection;
 
 use crate::inventory::GeyserItemStack;
 use crate::level::block::block_state_values::is_waterlogged;
@@ -146,8 +149,6 @@ async fn session(protocol: i32) -> Arc<GeyserSession> {
     let registries: Vec<_> = registries.iter().map(|(registry, entries)| (*registry, entries.as_slice())).collect();
     session.java_registry_cache().set_for_test(&registries);
     session.component_cache().write().resolve_components(&session.java_registries());
-    session.set_spawned(true);
-    session.set_logged_in(true);
     session.sent_packets.lock().clear();
     session
 }
@@ -161,10 +162,12 @@ async fn texts() {
         if java.starts_with("throws") {
             continue;
         }
-        let mut input = hex(input);
+        let input = hex(input);
         let (rust, shown) = match question {
             "message" | "raw" | "no-color" | "plain" => {
-                let json = read_component(&mut input).unwrap();
+                // The reader of the text itself is private, and this packet has a flag after it
+                let bytes: Bytes = [&input[..], &[0]].concat().into();
+                let json = ClientboundSystemChatPacket::deserialize(&mut bytes.clone()).unwrap().content;
                 let convert: fn(&str, &str) -> String = match question {
                     "message" => text::convert_message,
                     "raw" => text::convert_message_raw,
@@ -233,14 +236,15 @@ async fn items() {
             let (count, damage, block) = (data.count, data.damage, data.block_runtime_id);
             format!("{id} {count} {damage} {block} {} {} {tag}", blocks(&data.can_place), blocks(&data.can_break))
         });
-        report.compare(if first.is_empty() { "plain".into() } else { first.join("+") }, &shown, java, &rust);
+        report.compare(if first.is_empty() { "plain".to_string() } else { first.join("+") }, &shown, java, &rust);
     }
     report.finish();
 }
 
 /// Java writes the entries of these in the order of a hash map
-const UNORDERED: [&str; 12] = [
-    "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
+const UNORDERED: [&str; 19] = [
+    "ItemComponentPacket", "JigsawStructureDataPacket", "SetHudPacket", "StartGamePacket", "SyncEntityPropertyPacket", "VoxelShapesPacket",
+    "ItemStackResponsePacket", "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
     "InventoryContentPacket", "InventorySlotPacket", "MobEquipmentPacket", "MobArmorEquipmentPacket", "UpdateAttributesPacket",
     "UpdateEquipPacket",
 ];
@@ -291,6 +295,9 @@ async fn scenes(topic: &'static str) {
         if let ["scene", number, name] = fields[..] {
             (scene, version) = (name, number.parse().unwrap());
             let session = session(version).await;
+            // The others begin with the login
+            session.set_spawned(!name.starts_with("world"));
+            session.set_logged_in(true);
             let client = PacketHandler::new(session.clone());
             // Nobody asked for the resource packs
             session.sent_packets.lock().clear();
@@ -319,7 +326,7 @@ async fn scenes(topic: &'static str) {
             fails |= fields[0] == "!";
             packets.push((fields[1].parse::<i32>().unwrap(), fields[2], fields[3]));
         }
-        let rust: Vec<_> = std::mem::take(&mut *session.sent_packets.lock())
+        let mut rust: Vec<_> = std::mem::take(&mut *session.sent_packets.lock())
             .into_iter()
             .map(|mut packet| (packet.read_unsigned_var_int().unwrap() as i32, packet))
             .collect();
@@ -329,6 +336,10 @@ async fn scenes(topic: &'static str) {
             continue;
         }
         report.compared += 1;
+        // One for each entity, in the order of a hash map
+        const SYNC_ENTITY_PROPERTY: i32 = 165;
+        java.sort_by_key(|(id, _, bytes)| (*id == SYNC_ENTITY_PROPERTY).then_some(*bytes));
+        rust.sort_by_key(|(id, bytes)| (*id == SYNC_ENTITY_PROPERTY).then(|| bytes.clone()));
         let equal = |java: &[(i32, &str, &str)], rust: &[(i32, Bytes)]| {
             java.len() == rust.len()
                 && java.iter().zip(rust).all(|((id, name, java), (other, rust))| id == other && same(name, java, rust))
@@ -356,10 +367,7 @@ fn describe(way: &str, packet: &RawPacket) -> String {
     if way != ">" {
         return String::new();
     }
-    use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
-    use geyserite_protocol_java::packets::clientbound::ClientboundEntityEventPacket;
-    use geyserite_protocol_java::state::ProtocolState;
-    let registry = geyserite_protocol_java::MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
+    let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
     let data = &mut packet.data.clone();
     if registry.get_clientbound_id::<ClientboundSetEntityDataPacket>() == Some(packet.id) {
         let packet = ClientboundSetEntityDataPacket::deserialize(data).unwrap();
@@ -384,6 +392,11 @@ async fn packets() {
 #[tokio::test]
 async fn client() {
     scenes("client").await;
+}
+
+#[tokio::test]
+async fn world() {
+    scenes("world").await;
 }
 
 #[tokio::test]
