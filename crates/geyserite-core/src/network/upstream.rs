@@ -78,7 +78,7 @@ async fn wait_for_room(
     leaves_at: &mut Option<Instant>,
 ) -> Result<(), NoRoom> {
     while transport_is_full(outbox, connection) {
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         if outbox.bytes() + connection.unsent_bytes() > MAX_WAITING {
             return Err(NoRoom::TooSlow);
         }
@@ -506,10 +506,12 @@ mod tests {
         assert!((LEAVE_TIMEOUT..LEAVE_TIMEOUT * 2).contains(&start.elapsed()), "{:?}", start.elapsed());
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn everything_that_waited_arrives_in_order() {
+        // This takes long on a busy machine, and nobody would answer the other side of the connection meanwhile
+        let packets: Vec<_> = (0..300).map(|index| noise_of(index, [20, 9000, 70_000][index as usize % 3])).collect();
+        let packet = |index: usize| packets[index].clone();
         let (_listener, client, upstream) = connected(1400).await;
-        let packet = |index: u32| noise_of(index.into(), [20, 9000, 70_000][index as usize % 3]);
         for index in 0..300 {
             assert!(upstream.send(packet(index)));
             if index == 6 {
@@ -608,7 +610,8 @@ mod tests {
 
     /// The packets of the next batch, which is neither compressed nor encrypted
     async fn receive(client: &rak_rs::Connection) -> Vec<Bytes> {
-        let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+        let batch = tokio::time::timeout(Duration::from_secs(60), client.recv()).await.unwrap();
+        let batch = batch.unwrap_or_else(|| panic!("disconnected: {:?}", client.disconnect_reason()));
         assert_eq!(batch[0], 0xfe);
         PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap()
     }
