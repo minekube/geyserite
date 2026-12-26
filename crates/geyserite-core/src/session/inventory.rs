@@ -469,7 +469,9 @@ impl GeyserSession {
 
     /// The state of the connection to the Java server, `None` without one
     pub fn java_state(&self) -> Option<ProtocolState> {
-        let state = self.downstream.read().as_ref().map(|downstream| downstream.state_sync());
+        // Not locked meanwhile, as whoever holds the state may need it to send
+        let downstream = self.downstream.read().clone();
+        let state = downstream.map(|downstream| downstream.state_sync());
         // Tests have no connection, but are in the game
         if cfg!(test) { state.or(Some(ProtocolState::Game)) } else { state }
     }
