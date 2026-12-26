@@ -13,9 +13,8 @@ Detailed former `CLAUDE.md` manuals are maintained under the owning skill's
 | `$geyser-port-batch` | Implementing a complete upstream Geyser batch and its dependencies |
 | `$geyser-analyzer-triage` | Classifying and resolving analyzer findings against the exact pin |
 | `$geyser-protocol-parity` | Exact Cloudburst or MCProtocolLib wire/version work |
-| `$geyser-equivalence-testing` | Focused, mock, Paper, golden, and real-client verification tiers |
+| `$geyser-equivalence-testing` | Tests, players on a real Paper server, the comparison with Java Geyser, real clients |
 | `$geyser-upstream-audit` | Read-only classification and dependency ordering of an upstream range |
-| `$geyser-handoff` | Preserving progress, next steps, validation, commits, and tracking issues |
 
 The skills are intentionally narrow. A typical upstream cycle is:
 
@@ -23,7 +22,6 @@ The skills are intentionally narrow. A typical upstream cycle is:
 2. `$geyser-port-batch`, with `$geyser-protocol-parity` when a dependency moves
 3. `$geyser-analyzer-triage`
 4. `$geyser-equivalence-testing`
-5. `$geyser-handoff`
 
 Implicit invocation is enabled, but explicit `$skill-name` invocation is useful
 when a request could reasonably match more than one workflow.

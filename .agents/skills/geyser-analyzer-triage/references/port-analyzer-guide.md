@@ -10,13 +10,11 @@ the Java file at the pin and the Rust code.
 cd tools/port-analyzer
 bun install                       # first time only
 bun run extract                   # writes the reports to output/
-bun extract.ts -o /tmp/analysis   # writes them somewhere else
 bun run extract --check           # exits with 1 if work remains
 bun test
 ```
 
-`output/` is committed as a checkpoint. While you work, write to another directory, and commit new
-reports on their own. Never pass `--upload-gist` unless the user asks for it, it publishes the
+`output/` is not committed. Never pass `--upload-gist` unless the user asks for it, it publishes the
 progress badge.
 
 ## What a Rust file says about its origin
@@ -71,7 +69,51 @@ that there is no Java counterpart. `todo!` and `unimplemented!` are always high.
 Such a comment has to be true: read the Java method first, then write what it does. A comment that
 only makes a finding low is a lie in the code.
 
-## What `--check` fails on
+## Java methods against their port (`parity`)
+
+A header only says that somebody has ported a class. `bun run parity` compares each Java method with the Rust functions
+that say they are from it or have its name, and what those call: texts, numbers, constants, packets, calls, and what is
+asked in conditions. Enum values, tables and constants are compared with what stands next to their name. It also checks
+that every packet of each state and version has the same id, really gets to its translator and has bytes that the Java
+library wrote. With those bytes the tests of both protocol crates compare the order and the type of the fields, for each
+version. If a packet has none, `tools/java-wire-vectors` makes them.
+
+A finding says how close the port gets to what Java has:
+
+- `nowhere`: no Rust file has it. Read these first. For `method`: no function belongs to the Java method.
+- `elsewhere`: only Rust files that belong to other classes have it. Often the port just does it at another place.
+- `class`: the port of the class has it, but not the function that should.
+- `here`: the function asks something else, shown as `Java / Rust`, like `level<43 / level<42`. For `order`: the values of
+  an enum have another order than in Java.
+
+A finding that most likely is no gap, like a number that the port writes in another way, only is in `weak` in
+`output/parity.json`. It isn't new or unread, and `--since` still counts it if the port had it before.
+
+`bun run parity --since <commit>` is stricter, as it has our own code of before to compare with: it lists the Java methods
+whose port has lost something that it had in common with Java, even a `0`, a `!` or one call of several. Moving code into
+a new function is no loss. It also shows lists that have the same names in another order.
+
+`bun run parity --measure` puts mistakes into a copy of our code and counts. On 2026-12-26, one mistake in each file:
+
+| Where the mistake is | found by `parity` | found by `--since` |
+| --- | --- | --- |
+| in a function that belongs to a Java method | 37 % | 79 % |
+| anywhere in the code of a ported file | 30 % | 63 % |
+
+So no finding doesn't mean that the port is right. It can't see statements in a wrong order, a loop or a leak, and only tests, the
+comparison with Java Geyser and real clients show behavior.
+
+| File in `data/` | What it says |
+| --- | --- |
+| `explained.json` | findings that somebody has read, with the reason why they are none, or with `gap` that something is missing. If Java changes the method, the reason stops counting until `parity --confirm <class>` |
+| `unread.json` | findings from before the check existed, which nobody has read. It gets shorter with `parity --accept`. What no Rust file mentions can't be in it, that needs a reason |
+| `copied.json` | the libraries of others that we have copied, and what was in them before our changes |
+| `coverage.json` | what has shown that a class works |
+| `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
+| `ported.json` | files that are ported while the pin is still older, see `sync:done`, with the reason if no Rust file names them |
+| `versions.json` | the commits of dependency versions that no tag names, and how somebody knows them |
+
+## What `extract --check` fails on
 
 - comments of severity high or medium, and stubs of severity high
 - `todo!` and `unimplemented!`, also with a message

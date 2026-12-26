@@ -10,8 +10,6 @@ import type { MissingHeader } from "../types.js";
 import { type ModuleFile, readFunctions, readModuleFiles } from "../utils/rust-parser.js";
 
 const JAVA_ORIGIN = /ported\s+from:/i;
-/** Copies of Rust libraries. They have no Java source that a stub could be compared with. */
-export const RUST_FORKS = ["crates/bedrock/nbtx/", "crates/rak-rs/"];
 /** Tools of this repository: they capture and compare packets, play the client in tests, or write codecs */
 const OWN_TOOLS = ["crates/geyserite-debug/", "crates/geyserite-test-harness/", "crates/bedrock-protocol-macros/"];
 const RUST_ONLY = /^\s*\/\/!\s*No Java counterpart:\s*(\S.*)$/;
@@ -76,7 +74,7 @@ export function checkForPortedHeader(
   geyseritePath: string
 ): MissingHeader | null {
   const file = relative(geyseritePath, filePath);
-  if ([...RUST_FORKS, ...OWN_TOOLS].some((it) => file.startsWith(it))) return null;
+  if (OWN_TOOLS.some((it) => file.startsWith(it))) return null;
   // Files with many small classes name the origin at each of them
   if (JAVA_ORIGIN.test(content) || findRustOnlyReason(content)) return null;
   // Most of these only list their modules

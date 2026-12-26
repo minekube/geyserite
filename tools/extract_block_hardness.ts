@@ -7,14 +7,17 @@
  * block's 0-indexed declaration order, which Blocks.java's own `register()` helper assigns as
  * the block's registry ID (`block.setJavaId(BlockRegistries.JAVA_BLOCKS.get().size())`) -
  * confirmed by reading that method, not assumed.
+ *
+ * Usage: bun tools/extract_block_hardness.ts [directory with the upstream repositories] [output file]
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
+const [upstream = join(root, "upstream"), output] = process.argv.slice(2);
 const blocksJavaPath = join(
-  root,
-  "upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
+  upstream,
+  "GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser/level/block/Blocks.java",
 );
 
 const source = await readFile(blocksJavaPath, "utf8");
@@ -69,6 +72,6 @@ while ((match = registerRe.exec(source)) !== null) {
 
 console.error(`Extracted ${count} block entries`);
 
-const outputPath = join(root, "resources/mappings/block_hardness.json");
+const outputPath = output ?? join(root, "resources/mappings/block_hardness.json");
 await writeFile(outputPath, `${JSON.stringify(entries, null, 2)}\n`);
 console.error(`Wrote ${outputPath}`);

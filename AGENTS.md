@@ -42,8 +42,6 @@ Use the matching repository skill for procedural detail:
   missing headers, and stub findings.
 - `$geyser-equivalence-testing`: focused tests, workspace checks, mock convergence,
   Paper, golden replay, and real-client verification.
-- `$geyser-handoff`: preserve commits, pins, validation, next steps, and tracking
-  issues when explicitly requested.
 
 The skill index is `.agents/skills/README.md`. Detailed manuals live in each
 skill's `references/` directory and are loaded only when that workflow needs
@@ -79,5 +77,5 @@ ladder is in `.agents/skills/geyser-equivalence-testing/SKILL.md`. Treat a nonze
 analyzer check honestly.
 
 Commit completed ports as `port: <area> - <what>`. Report contents are listed in
-`.agents/skills/geyser-handoff/SKILL.md`. Do not claim real Paper, Xbox-authenticated,
+`.agents/skills/geyser-port-batch/SKILL.md`. Do not claim real Paper, Xbox-authenticated,
 or golden-file parity unless that exact tier ran successfully.

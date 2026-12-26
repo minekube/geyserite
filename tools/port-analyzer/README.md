@@ -1,38 +1,47 @@
-# Port Analyzer
+# Port analyzer
 
-Analyzes porting progress for the Geyserite (Java → Rust) port. Provides intelligence about what's been ported, what's missing, and what to work on next.
-
-## Features
-
-1. **Comment Extraction** - TODOs, FIXMEs, placeholders, incomplete markers
-2. **Porting Progress** - Missing headers, unimplemented macros, translator status
-3. **Java File Coverage** - Which Java files have Rust ports (via "Ported from:" headers)
-4. **Dependency Analysis** - Prioritizes work by analyzing import dependencies
-5. **Stub Detection** - Finds functions with empty/placeholder implementations
-6. **Visual Progress Badge** - SVG badge for GitHub README with auto-upload to Gist
-
-## Usage
+Tells what is ported, what is missing, and what a newer Geyser changes.
 
 ```bash
 cd tools/port-analyzer
 bun install
-bun run extract
 ```
 
-Options:
+| Command | What it answers |
+| --- | --- |
+| `bun run extract` | Which Java files have no port? Which code is unfinished? `--check` fails if there is any |
+| `bun run parity` | What do Java methods mention that their port doesn't? Which packets aren't handled? Fails on new findings |
+| `bun run parity <Class> --map` | The same for one class, with the Rust function of each Java method |
+| `bun run parity --since <commit>` | What has our work since then taken away from the ports? Also for refactorings |
+| `bun run parity --measure` | Which share of mistakes does this find? Puts them into a copy of our code, takes about a minute |
+| `bun run copied <path> <original>` | Writes down what the original of a copied library is, so that only our changes in it count |
+| `bun run report` | How far is the port, and what shows that it is right? One page for people, `output/report.html`, with four steps for each class: ported, compared by text, compared by running, live tested |
+| `bun run sync:status` | How far are we behind? Every upstream commit since our pins, what it touches, what is left of it |
+| `bun run sync:plan` | What changed from our pin to the newest Geyser and its dependencies, in the order to port it |
+| `bun run sync:done <file or batch>` | Remembers that something of the plan is ported |
+| `bun run sync:resources [--write]` | Which copied and generated files are outdated? |
+| `bun run sync:check` | Is anything of the range left before the pin moves? |
+| `bun run sync:pin [--write]` | Can all pins move now, and if not, why? Moves and stages them |
+
+They all read other commits of the submodules without checking them out. `--help` lists the options, such as
+`--no-fetch` and `--rust <commit>`, which looks at an older state of our code. How to use them together is in
+[Moving to a newer Geyser](../../.agents/skills/geyser-upstream-audit/references/upstream-source-workflow.md), and how to
+judge what they find in the [guide](../../.agents/skills/geyser-analyzer-triage/references/port-analyzer-guide.md).
+
+What the commands write to `output/` is not committed. What people decide is in `data/`.
+
+Options of `extract`:
 
 ```bash
 bun run extract --verbose        # Show each file being scanned
-bun run extract --check          # CI mode: exit with code 1 if port incomplete
-bun run extract --geyser <dir>   # Compare with another revision of Geyser, such as an extracted one during a sync
+bun run extract --check          # Exit with code 1 if the port is incomplete
+bun run extract --geyser <commit> # Compare with another Geyser than the one in data/target.json
 bun run extract --upload-gist    # Upload SVG progress badge to GitHub Gist
 ```
 
-## Output Files
+## Reports of `extract`
 
-Generated in `output/` and **committed to VCS** for agent/contributor visibility:
-
-> **After porting work, re-run and commit the updated output!**
+In `output/`, each also as text:
 
 | File                             | Description                                             |
 | -------------------------------- | ------------------------------------------------------- |
@@ -68,16 +77,6 @@ jq '.items | map(select(.severity == "high"))' output/actionable.json
 jq '.stubs | map(select(.severity == "high"))' output/stubs.json
 ```
 
-## Integration with Upstream Workflow
-
-This tool works with the `upstream/` submodules:
-
-1. **Before porting** - Run analyzer to see current state
-2. **Pick work** - Use `dependencies.json` to find highest-impact files
-3. **After porting** - Re-run to verify progress
-
-The tool uses the upstream Java source in `upstream/GeyserMC/Geyser` for comparison.
-
 ## Standalone-Only Analysis
 
 Every Java file of `core/`, `api/`, `common/` and `bootstrap/standalone/` counts. The files that
@@ -87,6 +86,10 @@ reason: the other platforms, the window of Standalone, the annotation processors
 
 It doesn't follow imports from `GeyserStandaloneBootstrap.java`, because Java needs no import for
 classes of the same package, and Geyser finds its translators by annotation.
+
+Libraries of others that we have copied are in `data/copied.json`, with source, version, licence and the ids of
+their original files. A TODO of the original isn't ours. One that we add is, and a file that we add there needs
+its origin like every other.
 
 A file that needs no port stays in the reports, with its reason from `NOT_PORTED`.
 
