@@ -55,6 +55,11 @@ impl PackedChunk {
         })
     }
 
+    /// How many bytes all sections have together
+    pub fn size(&self) -> usize {
+        self.0.length()
+    }
+
     /// The same chunk with other blocks at some places, see [`index_in_chunk`]. They have to be in
     /// the order of their places.
     pub fn with_changes(&self, mut changes: &[(u32, i32)]) -> Self {

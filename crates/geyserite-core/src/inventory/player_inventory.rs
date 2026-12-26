@@ -125,7 +125,7 @@ impl PlayerInventory {
     /// Check if the player is holding a totem of undying in either hand
     ///
     /// Uses the item mappings to check the Java identifier.
-    pub fn is_holding_totem(&self, item_mappings: &crate::translator::item::ItemMappings) -> bool {
+    pub fn is_holding_totem(&self, item_mappings: &crate::registry::ItemMappings) -> bool {
         let main_hand_id = self.item_in_hand().java_id();
         let offhand_id = self.offhand().java_id();
 

@@ -114,6 +114,10 @@ impl StoredBytes {
         STORE.table.lock().is_loaded(self.0)
     }
 
+    pub fn length(&self) -> usize {
+        STORE.table.lock().length(self.0) as usize
+    }
+
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0

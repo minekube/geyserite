@@ -106,6 +106,9 @@ fn identify(session: &GeyserSession, mut chain: AuthChainData, forwarded: bool) 
         // show that it can read what is encrypted for the player.
         connection.verify_transport_identity(&public_key).map_err(invalid)?;
     }
+    // Stricter than Java on purpose: `LoginEncryptionUtils` has no such check, so with
+    // `validate-bedrock-login: false` it lets a player in whose login has no XUID. Whether Geyserite
+    // should do the same is still a question for the owner.
     if chain.identity.xuid.is_empty() || chain.identity.display_name.is_empty() {
         return Err(invalid("the player has no name or xuid"));
     }

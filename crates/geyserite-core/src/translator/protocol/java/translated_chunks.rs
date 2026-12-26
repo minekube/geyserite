@@ -15,6 +15,8 @@ use crate::registry::BlockMappings;
 
 /// How many bytes the chunks have together at most
 const MAXIMUM_BYTES: usize = 1024 * 1024;
+/// And how many there are, as small ones would make the search long
+const MAXIMUM_CHUNKS: usize = 64;
 
 /// Everything of a chunk that doesn't depend on the player
 #[derive(Clone)]
@@ -50,6 +52,13 @@ impl ChunkKey {
     }
 }
 
+impl TranslatedChunk {
+    /// With the packed blocks, as they stay after the last player who has them
+    fn size(&self) -> usize {
+        self.data.len() + self.packed.size()
+    }
+}
+
 #[derive(Default)]
 pub struct TranslatedChunks {
     /// The oldest one is the first
@@ -68,14 +77,15 @@ impl TranslatedChunks {
 
     pub fn add(&mut self, key: ChunkKey, chunk: TranslatedChunk) {
         // Two players can translate the same one at the same time
-        if chunk.data.len() > MAXIMUM_BYTES || self.get(&key).is_some() {
+        let size = chunk.size();
+        if size > MAXIMUM_BYTES || self.get(&key).is_some() {
             return;
         }
-        self.bytes += chunk.data.len();
+        self.bytes += size;
         self.chunks.push_back((key, chunk));
-        while self.bytes > MAXIMUM_BYTES {
+        while self.bytes > MAXIMUM_BYTES || self.chunks.len() > MAXIMUM_CHUNKS {
             let Some((_, oldest)) = self.chunks.pop_front() else { break };
-            self.bytes -= oldest.data.len();
+            self.bytes -= oldest.size();
         }
     }
 }
@@ -116,7 +126,37 @@ mod tests {
         }
         chunks.add(key(10), chunk(MAXIMUM_BYTES + 1));
         assert_eq!(chunks.bytes, MAXIMUM_BYTES);
-        let known: Vec<_> = (0..11).filter(|number| chunks.get(&key(*number)).is_some()).collect();
-        assert_eq!(known, [6, 7, 8, 9]);
+        let known = |chunks: &TranslatedChunks| (0..200).filter(|number| chunks.get(&key(*number)).is_some()).collect::<Vec<_>>();
+        assert_eq!(known(&chunks), [6, 7, 8, 9]);
+
+        (100..200).for_each(|number| chunks.add(key(number), chunk(10)));
+        assert_eq!(known(&chunks), (136..200).collect::<Vec<_>>());
+        assert_eq!(chunks.bytes, MAXIMUM_CHUNKS * 10);
+    }
+
+    #[test]
+    fn the_packed_blocks_count_as_well() {
+        use geyserite_protocol_java::data::chunk::DataPalette;
+        use rand::rngs::StdRng;
+        use rand::{Rng, SeedableRng};
+
+        let mut random = StdRng::seed_from_u64(1);
+        let mut sections = Vec::new();
+        for _ in 0..24 {
+            let mut section = DataPalette::create_for_block_state(0, 30_000);
+            for index in 0..4096 {
+                section.set(index & 0xF, index >> 8, index >> 4 & 0xF, random.gen_range(0..4000));
+            }
+            sections.push(section);
+        }
+        let packed = PackedChunk::new(&sections);
+        assert!(packed.size() > 100_000, "noise can't be packed");
+        let mut chunks = TranslatedChunks::default();
+        let mappings: Arc<BlockMappings> = Arc::default();
+        for number in 0..50 {
+            let chunk = TranslatedChunk { packed: packed.clone(), section_count: 1, data: [0; 10].into() };
+            chunks.add(ChunkKey::new(mappings.clone(), &[number], &[], &[]), chunk);
+        }
+        assert!(chunks.chunks.len() <= MAXIMUM_BYTES / packed.size() && chunks.chunks.len() > 1);
     }
 }

@@ -13,6 +13,8 @@ use super::living::MobEntity;
 use super::{Cx, EntityClass, Rotation};
 use crate::entity::{base, Entity, EntityFlag, JavaEntityType, OwnedNametagContext, Pose, Vec3f};
 use crate::translator::protocol::java::set_passengers::remove_passengers;
+use crate::translator::text::convert_message_raw;
+use crate::translator::text_budget::TextBudget;
 use crate::util::{InteractionResult, InteractiveTag};
 
 /// The class `Entity` itself, which all others inherit from
@@ -170,7 +172,7 @@ pub fn set_flags(cx: Cx, flags: i8) {
 }
 
 pub fn set_custom_name(cx: Cx, name: Option<String>) {
-    let name = name.map(|name| crate::translator::text::convert_message_raw(&name, &cx.session.locale()));
+    let name = name.map(|name| TextBudget::NAME.run(|| convert_message_raw(&name, &cx.session.locale())));
     let context = OwnedNametagContext::for_session(cx.session);
     cx.entity.set_custom_name(name, &context.as_context(&cx.session.scoreboard()));
 }

@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
-use geyserite_protocol_java::packet::{read_string, RawPacket};
+use geyserite_protocol_java::packet::{read_key, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
     ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
@@ -34,10 +34,10 @@ use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
 use crate::network::unhandled_packets::{brief, java_packet_name};
 use crate::privacy::runtime_detail;
-use crate::text::GeyserLocale;
+use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
-use crate::util::web_utils::resolve_address;
+use crate::util::web_utils::resolve_server;
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -52,8 +52,8 @@ pub enum DisconnectCause {
 }
 
 /// Connects the session to its server and stays until one of them leaves
-pub async fn run(session: Arc<GeyserSession>, transferring: bool) {
-    watch(session.clone(), run_connection(session, transferring)).await;
+pub async fn run(session: Arc<GeyserSession>) {
+    watch(session.clone(), run_connection(session)).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
@@ -64,7 +64,7 @@ async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()>
     }
 }
 
-async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
+async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
     let (downstream, reader) = match connect(&session, &server).await {
         Ok(connection) => connection,
@@ -101,7 +101,9 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
             return;
         }
     };
-    let intent = if transferring { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+    // Never `Transfer`, not even after `SessionLoginEvent::set_transferring`: Geyser does the same,
+    // and a server that doesn't accept transfers would refuse the player
+    let intent = HandshakeIntent::Login;
     send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
     downstream.set_state_sync(ProtocolState::Login);
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
@@ -126,7 +128,7 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_address(&server.address, server.port)
+    let address = resolve_server(server)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
@@ -198,6 +200,17 @@ fn connected(session: &GeyserSession, server: &RemoteServer, name: &str) {
         session.set_uuid(profile.id);
         session.set_username(profile.name.clone());
         session.player_entity().base().set_uuid(profile.id);
+    }
+    tell_about_loading(session, MinecraftLocale::is_locale_loaded("en_us"));
+}
+
+/// Until the English texts were downloaded for the first time, joining can take a while
+fn tell_about_loading(session: &GeyserSession, is_english_loaded: bool) {
+    if session.locale().eq_ignore_ascii_case("en_us") && !is_english_loaded {
+        // Only players with this language see it
+        session.send_message(
+            "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
+        );
     }
 }
 
@@ -344,6 +357,12 @@ async fn receive(
                 }
                 // The packet is done, and everybody else with a large one would wait for this client as well
                 reader.let_others_go_on();
+                // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
+                // a task may wait for the next packet.
+                if !session.erosion().is_active() {
+                    let share = session.upstream().read().wait_for_share();
+                    share.await;
+                }
                 if session.wait_for_client(reader.caught_up().last()).await {
                     reader.caught_up().start_over();
                 }
@@ -442,7 +461,7 @@ fn runs_on_network_thread(state: ProtocolState, packet: &RawPacket) -> bool {
     let is_game = state == ProtocolState::Game;
     if CUSTOM_PAYLOAD[usize::from(is_game)] == Some(packet.id) {
         // Java puts the other channels into the event loop later
-        return read_string(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
+        return read_key(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
     }
     is_game && OF_THE_CONNECTION.contains(&Some(packet.id))
 }
@@ -482,11 +501,12 @@ mod tests {
 
     use std::time::Duration;
 
-    use bedrock_protocol_rs::packet::DisconnectPacket;
+    use bedrock_protocol_rs::packet::{DisconnectPacket, TextPacket};
     use bytes::BytesMut;
     use geyserite_api::network::message::HandlerState;
     use geyserite_api::{
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
+        SessionLoginEvent,
     };
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::data::EntityType;
@@ -646,6 +666,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_player_hears_that_the_english_texts_are_downloaded() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        for (language, is_loaded, messages) in
+            [("en_US", false, 1), ("en_us", false, 1), ("en_US", true, 0), ("en_GB", false, 0), ("de_DE", false, 0)]
+        {
+            session.set_language_for_test(language);
+            tell_about_loading(&session, is_loaded);
+            let sent = session.take_sent::<TextPacket>();
+            assert_eq!(sent.len(), messages, "{language} {is_loaded}");
+            let expected = "Loading your locale (en_us); if this isn't already downloaded, this may take some time";
+            assert!(sent.iter().all(|packet| packet.message == expected));
+        }
+    }
+
+    #[tokio::test]
     async fn the_server_waits_for_the_language_of_a_player_who_can_leave_meanwhile() {
         for leaves in [false, true] {
             let (session, listener) = player(AuthType::Offline).await;
@@ -695,6 +730,26 @@ mod tests {
         session.authenticate("Name");
         let (server, ..) = Server::accept(&listener).await;
         (session, server)
+    }
+
+    #[tokio::test]
+    async fn a_transferred_player_logs_in_like_any_other() {
+        Geyser::init(Default::default(), None);
+        let (set, asked) = tokio::sync::oneshot::channel();
+        let set = parking_lot::Mutex::new(Some(set));
+        Geyser::instance().event_bus().subscribe(move |event: &mut SessionLoginEvent| {
+            // The other tests have the same event bus
+            if event.connection().xuid().as_deref() == Some("transferred") {
+                event.set_transferring(true);
+                set.lock().take().unwrap().send(()).unwrap();
+            }
+        });
+        let (session, listener) = player(AuthType::Offline).await;
+        session.set_xuid("transferred".into());
+        session.authenticate("Name");
+        let (_server, intention, _) = Server::accept(&listener).await;
+        asked.await.unwrap();
+        assert!(matches!(intention.intent, HandshakeIntent::Login));
     }
 
     #[tokio::test]
@@ -748,7 +803,7 @@ mod tests {
         server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::ENCRYPTION) }).await;
         server.left().await;
         ended(&session).await;
-        assert!(!kick_message(&session).is_empty());
+        assert!(kick_message(&session).contains("the server sent something invalid during the login"));
     }
 
     #[tokio::test]

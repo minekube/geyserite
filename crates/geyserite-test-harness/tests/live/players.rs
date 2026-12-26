@@ -149,7 +149,7 @@ async fn has_skin_of(client: &Client, other: &Client) -> Result<()> {
         .until(&format!("they see the skin of {}", player.name), |state| {
             let uuid = state.player(&player.name).and_then(|seen| seen.player.as_ref()).map(|(uuid, _)| *uuid);
             uuid.and_then(|uuid| state.players.get(&uuid))
-                .is_some_and(|listed| listed.name == player.name && listed.skin.skin_data == player.skin())
+                .is_some_and(|listed| listed.name == player.name && listed.skin.skin_data == player.skin_pixels())
         })
         .await
 }

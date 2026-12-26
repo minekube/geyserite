@@ -6,6 +6,8 @@
 //! Handles the transition from configuration phase to play phase.
 //! This involves clearing player lists, sending crafting data, and resetting scoreboards.
 
+use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
+
 use crate::inventory::recipe_util::CARTOGRAPHY_RECIPES;
 use crate::util::inventory_utils::LAST_RECIPE_NET_ID;
 use crate::session::GeyserSession;
@@ -30,17 +32,23 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // From here on the ids of the game are used, so the answer has to be sent before, and
         // everything that waits for the handlers of extensions before the answer
         session.hand_over_packets();
-        if let Some(downstream) = session.downstream().read().as_ref() {
+        // Not locked meanwhile, as sending needs it too
+        let downstream = session.downstream().read().clone();
+        if let Some(downstream) = downstream {
             use crate::downstream_lifecycle_diagnostic::{
                 record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
             };
-            if downstream.send(&ServerboundFinishConfigurationPacket::new()).is_err() {
+            let answered = downstream.in_state(|_| {
+                downstream.send(&ServerboundFinishConfigurationPacket::new())?;
+                record(Lifecycle::FinishConfigAckQueued);
+                downstream.set_state_sync(ProtocolState::Game);
+                Ok::<_, JavaProtocolError>(())
+            });
+            if answered.is_err() {
                 // The connection is gone
                 record(Lifecycle::DownstreamSendFailed);
                 return;
             }
-            record(Lifecycle::FinishConfigAckQueued);
-            downstream.set_state_sync(geyserite_protocol_java::ProtocolState::Game);
             record(Lifecycle::GameEntered);
         }
 

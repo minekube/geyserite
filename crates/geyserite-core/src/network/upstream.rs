@@ -6,6 +6,7 @@
 //! Packets are queued for a task that sends them, so sending never waits and keeps their order.
 
 use std::collections::VecDeque;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -137,6 +138,20 @@ impl UpstreamSession {
     /// How many bytes wait to be sent, here and in the transport
     pub fn unsent_bytes(&self) -> usize {
         self.outbox.bytes() + self.connection.unsent_bytes()
+    }
+
+    /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
+    /// has more of it than their share. Nobody waits for others who are slow.
+    pub fn wait_for_share(&self) -> impl Future<Output = ()> + Send + 'static {
+        /// A chunk is compressed in a few milliseconds
+        const CHECK_INTERVAL: Duration = Duration::from_millis(2);
+
+        let (outbox, closed) = (self.outbox.clone(), self.closed.clone());
+        async move {
+            while outbox.has_too_much() && !closed.load(Ordering::Acquire) {
+                tokio::time::sleep(CHECK_INTERVAL).await;
+            }
+        }
     }
 
     /// Queues a packet that the client gets in a batch of its own

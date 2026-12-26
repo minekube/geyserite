@@ -7,6 +7,7 @@ pub mod asset_utils;
 pub mod attribute;
 pub mod block_entity_utils;
 pub mod block_utils;
+pub(crate) mod background;
 pub mod build_data;
 pub mod byte_store;
 pub mod chunk;
@@ -35,6 +36,8 @@ pub mod news_handler;
 pub mod news_item;
 pub mod player_list_utils;
 pub mod plugin_message_utils;
+pub(crate) mod remote_zip;
+pub mod repeats;
 pub mod settings_utils;
 pub mod sign;
 pub mod sound;
@@ -48,6 +51,7 @@ pub mod geyser_integrated_pack_util;
 pub mod version_check_utils;
 pub mod web;
 pub mod web_utils;
+pub(crate) mod written_packets;
 
 pub(crate) use geyserite_protocol_java::interner;
 

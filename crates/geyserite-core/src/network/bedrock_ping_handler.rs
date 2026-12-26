@@ -192,7 +192,8 @@ mod tests {
         let text = (0..45).fold("a".into(), |inner: serde_json::Value, _| {
             serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
         });
-        assert_eq!(passed_through(text), NAME);
+        let length = MAGIC_RAKNET_LENGTH - DEFAULT_BEDROCK_VERSION.len() - "own sub".len();
+        assert_eq!(passed_through(text), "a".repeat(length));
     }
 
     #[test]

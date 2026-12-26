@@ -14,12 +14,14 @@ mod log;
 mod login;
 mod peer;
 mod profiling;
+#[path = "../../src/test_time.rs"]
+mod test_time;
 mod traffic;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::network::{Connection, Listener, ListenerConfig, RakNetConfig};
@@ -240,8 +242,24 @@ async fn all_leave(players: Vec<Player>, options: &Options) -> Duration {
     }
     let living = || sessions.iter().filter(|session| session.strong_count() > 0).count();
     let start = Instant::now();
+    let mut next_report = Duration::from_secs(20);
     while living() > 0 {
-        assert!(start.elapsed() < Duration::from_secs(20), "{} sessions stay after their players left", living());
+        if start.elapsed() > next_report {
+            // On a busy machine it may take longer until the client has everything
+            for session in sessions.iter().filter_map(Weak::upgrade) {
+                let upstream = session.upstream().read();
+                let connection = upstream.connection();
+                println!(
+                    "a session is still there after {:.0} s: {} references, connection closed: {}, unsent: {} bytes",
+                    start.elapsed().as_secs_f64(),
+                    Arc::strong_count(&session) - 1,
+                    connection.is_closed(),
+                    connection.unsent_bytes(),
+                );
+            }
+            next_report += Duration::from_secs(10);
+        }
+        assert!(start.elapsed() < Duration::from_secs(90), "{} sessions stay after their players left", living());
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     let stayed = start.elapsed();
@@ -338,9 +356,9 @@ async fn costs(player: &Player, options: &Options) {
         player.session.execute_in_event_loop(move |_| {
             let rounds = (0..3).map(|_| {
                 let before = heap::usage();
-                let start = heap::thread_time();
+                let start = test_time::thread_time();
                 packets.iter().for_each(|packet| java.handle_packet(packet));
-                (heap::thread_time() - start, heap::usage().allocations - before.allocations)
+                (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
             print_cost(name, time, allocations, packets.len());

@@ -49,7 +49,7 @@ pub trait CustomBlockData: Send + Sync {
     fn permutations(&self) -> &[CustomBlockPermutation];
 
     /// Gets the custom block's default block state
-    fn default_block_state(&self) -> &dyn CustomBlockState;
+    fn default_block_state(&self) -> Box<dyn CustomBlockState>;
 
     /// Gets a builder for a custom block state
     fn block_state_builder(&self) -> Box<dyn CustomBlockStateBuilder>;

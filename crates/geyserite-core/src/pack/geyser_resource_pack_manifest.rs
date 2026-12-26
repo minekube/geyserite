@@ -141,6 +141,29 @@ pub struct Version {
 }
 
 impl Version {
+    /// Like in Java there is none for a number that isn't one, like in `1.0.0-beta`. The pack would
+    /// be offered with another version than the client finds in it.
+    ///
+    /// Ported from: `VersionDeserializer.deserialize`
+    fn from_json(json: &Value) -> Option<Self> {
+        let text = match json {
+            Value::Array(numbers) => {
+                let number = |index| match numbers.get(index)? {
+                    Value::Number(number) => number.as_i64().or(number.as_f64().map(|it| it as i64)).map(|it| it as i32),
+                    Value::String(text) => text.parse().ok(),
+                    _ => None,
+                };
+                return Some(Self::new(number(0)?, number(1)?, number(2)?));
+            }
+            Value::String(text) => text.clone(),
+            Value::Number(number) => number.to_string(),
+            _ => return None,
+        };
+        let mut parts = text.trim_end_matches('.').split('.');
+        let mut number = || parts.next().map_or(Some(0), |part| part.parse().ok());
+        Some(Self::new(number()?, number()?, number()?))
+    }
+
     /// Create a new version
     pub fn new(major: i32, minor: i32, patch: i32) -> Self {
         Self {
@@ -257,16 +280,8 @@ impl<'de> Deserialize<'de> for Version {
     where
         D: Deserializer<'de>,
     {
-        let value = Value::deserialize(deserializer)?;
-        // Only the first three numbers count
-        let numbers: Option<Vec<i32>> = match &value {
-            Value::Array(numbers) => numbers.iter().take(3).map(as_whole_number).collect(),
-            Value::String(version) => Some(version.split('.').map(|number| number.parse().unwrap_or(0)).collect()),
-            _ => None,
-        };
-        let numbers = numbers.ok_or_else(|| D::Error::custom(format!("{value} is not a version")))?;
-        let number = |index| numbers.get(index).copied().unwrap_or(0);
-        Ok(Version::new(number(0), number(1), number(2)))
+        let json = Value::deserialize(deserializer)?;
+        Version::from_json(&json).ok_or_else(|| D::Error::custom(format!("Unsure how to convert {json} to version")))
     }
 }
 
@@ -325,6 +340,20 @@ mod tests {
         assert_eq!(v.major, 1);
         assert_eq!(v.minor, 2);
         assert_eq!(v.patch, 3);
+    }
+
+    #[test]
+    fn versions_need_numbers() {
+        let read = |json: &str| serde_json::from_str::<Version>(json).ok().map(|it| it.to_string());
+        for (json, version) in [
+            ("[1, 2, 3]", "1.2.3"), ("[1, 2, 3, 4]", "1.2.3"), (r#"["1", 2.7, 3]"#, "1.2.3"),
+            (r#""1.2.3.x""#, "1.2.3"), (r#""1.2""#, "1.2.0"), (r#""1.2.""#, "1.2.0"), ("1.2", "1.2.0"),
+        ] {
+            assert_eq!(read(json).as_deref(), Some(version), "{json}");
+        }
+        for json in [r#""1.0.0-beta""#, "[1, 0]", r#""""#, r#""1..2""#, "true", "null", "{}", r#"["x", 0, 0]"#] {
+            assert_eq!(read(json), None, "{json}");
+        }
     }
 
     #[test]
