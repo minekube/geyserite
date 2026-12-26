@@ -44,28 +44,28 @@ impl PlayerlistDisplaySlot {
         // The scores of an objective that is added again are gone already
         for score in std::mem::take(&mut self.removed_scores) {
             if objective_nothing {
-                removed.extend(score.sent().map(removal));
+                removed.extend(score.removal(objective_id));
             }
         }
 
         self.scores.retain(|_, score| {
             if score.reference_removed() {
                 // It was never sent if it was added since the last update
-                removed.extend(score.sent().map(removal));
+                removed.extend(score.removal(objective_id));
                 return false;
             }
 
-            let existed = score.sent().is_some();
+            let existed = score.is_sent();
             let updated = score.should_update();
             if updated {
-                score.update(objective_id);
+                score.update();
             }
             if updated || !objective_nothing {
-                added.extend(score.sent().cloned());
+                added.extend(score.addition(objective_id));
             }
             // The client doesn't update existing scores: MCPE-143063
             if updated && existed && objective_nothing {
-                removed.extend(score.sent().map(removal));
+                removed.extend(score.removal(objective_id));
             }
             true
         });
@@ -90,8 +90,4 @@ impl PlayerlistDisplaySlot {
     pub fn player_removed(&mut self, player: &PlayerListing) {
         self.removed_scores.extend(self.scores.remove(&player.geyser_id()));
     }
-}
-
-fn removal(sent: &ScoreInfo) -> ScoreInfo {
-    ScoreInfo::for_removal(sent.scoreboard_id, sent.objective_id.clone(), 0)
 }

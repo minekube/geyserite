@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::LazyLock;
 
 use super::click::StateIds;
 use super::item_stack::GeyserItemStack;
@@ -85,6 +86,25 @@ impl EnchantOptionState {
     }
 }
 
+struct EnchantingState {
+    /// Mutable Java enchanting-option state. Java's `GeyserEnchantOption` tracks each field
+    /// independently so a level update only emits a new Bedrock option when something changed.
+    options: [EnchantOptionState; 3],
+    /// The three options last exposed to Bedrock. Java initializes these with invalid options
+    /// and replaces only the changed entry before sending the complete fixed-size array.
+    sent: [EnchantOptionData; 3],
+}
+
+impl EnchantingState {
+    fn new() -> Self {
+        let sent = |index| {
+            let name = "eclipselikesshells".to_string();
+            EnchantOptionData::new(0, index as i32 + 16, vec![], vec![], vec![], name, 0)
+        };
+        Self { options: std::array::from_fn(EnchantOptionState::new), sent: std::array::from_fn(sent) }
+    }
+}
+
 /// Field being updated by Java's enchanting-container property stream.
 #[derive(Debug, Clone, Copy)]
 pub enum EnchantOptionField {
@@ -111,12 +131,8 @@ pub struct Inventory {
     items: Vec<GeyserItemStack>,
     /// Container properties (furnace progress, brewing stand fuel, etc.)
     properties: HashMap<i32, i32>,
-    /// Mutable Java enchanting-option state. Java's `GeyserEnchantOption` tracks each field
-    /// independently so a level update only emits a new Bedrock option when something changed.
-    enchant_options: [EnchantOptionState; 3],
-    /// The three options last exposed to Bedrock. Java initializes these with invalid options
-    /// and replaces only the changed entry before sending the complete fixed-size array.
-    enchant_option_data: [EnchantOptionData; 3],
+    /// What only an enchanting table changes, so it is there from the first change on
+    enchanting: Option<Box<EnchantingState>>,
     /// Holder position (for block inventories)
     holder_position: (i32, i32, i32),
     /// Holder entity ID (for entity inventories)
@@ -173,7 +189,8 @@ pub struct Inventory {
     crafter_disabled_slots: i16,
     pub merchant: MerchantState,
     /// Anvil-specific mutable state, see [`AnvilState`]. Only meaningful for anvil inventories.
-    anvil_state: parking_lot::RwLock<AnvilState>,
+    /// Missing until something changes.
+    anvil_state: parking_lot::RwLock<Option<Box<AnvilState>>>,
 }
 
 impl Inventory {
@@ -212,18 +229,7 @@ impl Inventory {
             title,
             items,
             properties: HashMap::new(),
-            enchant_options: std::array::from_fn(EnchantOptionState::new),
-            enchant_option_data: std::array::from_fn(|index| {
-                EnchantOptionData::new(
-                    0,
-                    index as i32 + 16,
-                    vec![],
-                    vec![],
-                    vec![],
-                    "eclipselikesshells".to_string(),
-                    0,
-                )
-            }),
+            enchanting: None,
             holder_position: (0, 0, 0),
             holder_id: -1,
             displayed: false,
@@ -238,62 +244,82 @@ impl Inventory {
             crafter_triggered: false,
             crafter_disabled_slots: 0,
             merchant: MerchantState::default(),
-            anvil_state: parking_lot::RwLock::new(AnvilState::new()),
+            anvil_state: parking_lot::RwLock::new(None),
         }
+    }
+
+    fn read_anvil<T>(&self, read: impl FnOnce(&AnvilState) -> T) -> T {
+        match &*self.anvil_state.read() {
+            Some(state) => read(state),
+            None => read(&AnvilState::new()),
+        }
+    }
+
+    fn change_anvil(&self, change: impl FnOnce(&mut AnvilState)) {
+        change(self.anvil_state.write().get_or_insert_with(|| Box::new(AnvilState::new())));
+    }
+
+    fn enchanting(&self) -> &EnchantingState {
+        static UNCHANGED: LazyLock<EnchantingState> = LazyLock::new(EnchantingState::new);
+        self.enchanting.as_deref().unwrap_or(&UNCHANGED)
+    }
+
+    fn enchanting_mut(&mut self) -> &mut EnchantingState {
+        self.enchanting.get_or_insert_with(|| Box::new(EnchantingState::new()))
     }
 
     /// Java's `AnvilContainer.getNewName()`/`setNewName()`.
     pub fn anvil_rename_text(&self) -> Option<String> {
-        self.anvil_state.read().rename_text.clone()
+        self.read_anvil(|state| state.rename_text.clone())
     }
 
     pub fn set_anvil_rename_text(&self, text: Option<String>) {
-        self.anvil_state.write().rename_text = text;
+        self.change_anvil(|state| state.rename_text = text);
     }
 
     /// Java's `AnvilContainer.getJavaLevelCost()`/`setJavaLevelCost()`.
     pub fn anvil_java_level_cost(&self) -> i32 {
-        self.anvil_state.read().java_level_cost
+        self.read_anvil(|state| state.java_level_cost)
     }
 
     pub fn set_anvil_java_level_cost(&self, cost: i32) {
-        self.anvil_state.write().java_level_cost = cost;
+        self.change_anvil(|state| state.java_level_cost = cost);
     }
 
     /// Java's `AnvilContainer.isUseJavaLevelCost()`/`setUseJavaLevelCost()`.
     pub fn anvil_use_java_level_cost(&self) -> bool {
-        self.anvil_state.read().use_java_level_cost
+        self.read_anvil(|state| state.use_java_level_cost)
     }
 
     pub fn set_anvil_use_java_level_cost(&self, use_it: bool) {
-        self.anvil_state.write().use_java_level_cost = use_it;
+        self.change_anvil(|state| state.use_java_level_cost = use_it);
     }
 
     /// Java's `AnvilContainer.getLastInput()`/`setLastInput()`.
     pub fn anvil_last_input(&self) -> GeyserItemStack {
-        self.anvil_state.read().last_input.clone()
+        self.read_anvil(|state| state.last_input.clone())
     }
 
     pub fn set_anvil_last_input(&self, item: GeyserItemStack) {
-        self.anvil_state.write().last_input = item;
+        self.change_anvil(|state| state.last_input = item);
     }
 
     /// Java's `AnvilContainer.getLastMaterial()`/`setLastMaterial()`.
     pub fn anvil_last_material(&self) -> GeyserItemStack {
-        self.anvil_state.read().last_material.clone()
+        self.read_anvil(|state| state.last_material.clone())
     }
 
     pub fn set_anvil_last_material(&self, item: GeyserItemStack) {
-        self.anvil_state.write().last_material = item;
+        self.change_anvil(|state| state.last_material = item);
     }
 
     /// Java's `AnvilContainer.getLastTargetSlot()`/`setLastTargetSlot()`.
     pub fn anvil_last_target_slot(&self) -> i32 {
-        self.anvil_state.read().last_target_slot
+        self.read_anvil(|state| state.last_target_slot)
     }
 
     pub fn set_anvil_last_target_slot(&self, slot: i32) {
-        self.anvil_state.write().last_target_slot = slot;
+        self.change_anvil(|state| state.last_target_slot = slot);
     }
 
     /// Update one property of a Java enchanting option and return whether it changed.
@@ -303,7 +329,7 @@ impl Inventory {
         field: EnchantOptionField,
         value: i32,
     ) -> bool {
-        let Some(option) = self.enchant_options.get_mut(slot) else {
+        let Some(option) = self.enchanting_mut().options.get_mut(slot) else {
             return false;
         };
         let target = match field {
@@ -322,7 +348,7 @@ impl Inventory {
 
     /// Consume the changed marker and return a snapshot of a Java enchanting option.
     pub fn take_enchant_option(&mut self, slot: usize) -> Option<EnchantOptionState> {
-        let option = self.enchant_options.get_mut(slot)?;
+        let option = self.enchanting.as_mut()?.options.get_mut(slot)?;
         if !option.changed {
             return None;
         }
@@ -332,17 +358,17 @@ impl Inventory {
 
     /// Snapshot all Java enchanting options, preserving Java's fixed three-option order.
     pub fn enchant_options(&self) -> &[EnchantOptionState; 3] {
-        &self.enchant_options
+        &self.enchanting().options
     }
 
     pub fn set_enchant_option_data(&mut self, slot: usize, data: EnchantOptionData) {
-        if let Some(option) = self.enchant_option_data.get_mut(slot) {
+        if let Some(option) = self.enchanting_mut().sent.get_mut(slot) {
             *option = data;
         }
     }
 
     pub fn enchant_option_data(&self) -> &[EnchantOptionData; 3] {
-        &self.enchant_option_data
+        &self.enchanting().sent
     }
 
     /// Get the Java inventory ID

@@ -107,6 +107,11 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
 
     connected(&session, &server, &profile.name);
+    // As in Java, the server waits for it. Otherwise the first texts would be in English.
+    tokio::select! {
+        () = session.wait_for_language() => {}
+        () = downstream.closed() => {}
+    }
     receive(&session, &downstream, reader, profile.name.clone()).await;
     record(Lifecycle::DownstreamClosed);
 }
@@ -486,7 +491,11 @@ mod tests {
                 }
                 let mut bytes = [0; 1024];
                 let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
-                let count = reading.await.expect("the player says nothing").unwrap();
+                let count = match reading.await.expect("the player says nothing") {
+                    // They left before they read everything
+                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => 0,
+                    result => result.unwrap(),
+                };
                 if count == 0 {
                     return None;
                 }
@@ -588,6 +597,39 @@ mod tests {
         assert!(session.is_logged_in());
         assert_eq!(session.username(), "Renamed");
         assert_eq!(session.player_uuid(), Uuid::from_u128(5));
+    }
+
+    #[tokio::test]
+    async fn the_server_waits_for_the_language_of_a_player_who_can_leave_meanwhile() {
+        for leaves in [false, true] {
+            let (session, listener) = player(AuthType::Offline).await;
+            let (loaded, loading) = tokio::sync::oneshot::channel::<()>();
+            *session.language_loading.lock() = Some(tokio::spawn(async { _ = loading.await }));
+            session.authenticate("Name");
+            let (mut server, ..) = Server::accept(&listener).await;
+            server.send(&ClientboundSetupCompressionPacket { threshold: 16 }).await;
+            let options = ConnectionOptions(ConnectionOptions::COMPRESSION);
+            server.send(&ClientboundApplyOptionsPacket { options }).await;
+            let answer = server.expect::<ServerboundOptionsAppliedPacket>();
+            let answer = tokio::time::timeout(Duration::from_millis(200), answer).await;
+            assert!(answer.is_err(), "the server has an answer before the language is loaded");
+            // Everything else of the session goes on
+            session.wait_for_event_loop().await;
+
+            if leaves {
+                session.disconnect("bye");
+                server.left().await;
+                ended(&session).await;
+                assert_eq!(kick_message(&session), "bye");
+                assert!(!loaded.is_closed(), "it still loads");
+                continue;
+            }
+            loaded.send(()).unwrap();
+            server.expect::<ServerboundOptionsAppliedPacket>().await;
+            server.codec.enable_compression(16);
+            server.let_in(ConnectionOptions::default()).await;
+            assert!(session.is_logged_in());
+        }
     }
 
     /// A player whose handlers are registered by an extension while they join

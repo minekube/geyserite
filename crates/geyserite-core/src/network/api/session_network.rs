@@ -116,7 +116,15 @@ impl GeyserSession {
     /// Sends a packet to the client that is written already. Returns whether the connection is open.
     pub(crate) fn send_raw_packet(&self, packet_id: u32, data: &[u8]) -> bool {
         let packet = PacketData { id: packet_id as i32, data: Bytes::copy_from_slice(data) };
-        self.send_packet_bytes(bedrock_packet_bytes(&packet), UpstreamSession::send)
+        self.send_written_packet(bedrock_packet_bytes(&packet))
+    }
+
+    /// The same for a packet that has its id in front, such as one that many players get
+    pub(crate) fn send_written_packet(&self, packet: Bytes) -> bool {
+        let id = packet.clone().read_unsigned_var_int().unwrap_or_default();
+        let name = bedrock_protocol_rs::codec::packet_name(id).unwrap_or("Unknown");
+        tracing::debug!("[P→C] ID={id} (0x{id:02X}) Name={name} Size={}", packet.len());
+        self.send_packet_bytes(packet, UpstreamSession::send)
     }
 
     /// Sends a packet with its id to the client. Returns whether the connection is open.

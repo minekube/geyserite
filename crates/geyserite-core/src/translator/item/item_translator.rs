@@ -30,9 +30,15 @@ use crate::translator::text::{convert_legacy_message, convert_message, parse_com
 use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
 use crate::registry::populator::custom_item_context::CustomItemContext;
+use crate::registry::populator::get_bedrock_item_definitions;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
-use bedrock_protocol_rs::packet::{ItemDefinition, BLOCKING_ITEM_IDENTIFIER};
+use bedrock_protocol_rs::packet::{
+    CreativeContentPacket, ItemComponentPacket, ItemDefinition, ItemVersion, VersionedPacket, BLOCKING_ITEM_IDENTIFIER,
+};
+use bedrock_protocol_rs::types::VarIntWrite;
+use bytes::{Bytes, BytesMut};
+use parking_lot::Mutex;
 use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, Enchantment, HolderSet, ItemEnchantments,
@@ -897,6 +903,38 @@ const VARYING_DAMAGE: [&str; 8] = [
     "minecraft:suspicious_stew",
 ];
 
+/// The packets with all items of a version, which are the same for every player that has it
+#[derive(Debug, Clone)]
+pub struct ItemPackets {
+    protocol: i32,
+    codec: i32,
+    /// `ItemComponentPacket`
+    pub definitions: Option<Bytes>,
+    /// `CreativeContentPacket`
+    pub creative_content: Option<Bytes>,
+}
+
+/// The packets that were needed since the start. A copy of the mappings makes its own ones, as it is
+/// only made to change something.
+#[derive(Debug, Default)]
+struct MadePackets(Mutex<Vec<ItemPackets>>);
+
+impl Clone for MadePackets {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+/// A packet with its id, as it is sent
+fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
+    let mut bytes = BytesMut::new();
+    bytes.write_unsigned_var_int(P::packet_id());
+    let result = packet.serialize(&mut bytes, codec);
+    result.inspect_err(|error| tracing::error!("Failed to serialize packet {}: {error}", P::packet_id())).ok()?;
+    // Without the space it grew into, as it is kept
+    Some(Bytes::copy_from_slice(&bytes))
+}
+
 /// Item mappings for a session
 ///
 /// Contains version-specific mappings between Java and Bedrock item IDs
@@ -923,6 +961,7 @@ pub struct ItemMappings {
     custom_items: HashMap<i32, CustomItems>,
     /// The items that vanilla Java doesn't have, by the ids the Java server has for them
     non_vanilla_items: HashMap<i32, Arc<dyn NonVanillaCustomItemDefinition>>,
+    packets: MadePackets,
 }
 
 impl ItemMappings {
@@ -937,6 +976,7 @@ impl ItemMappings {
             custom_block_items: CustomBlockItems::default(),
             custom_items: HashMap::new(),
             non_vanilla_items: HashMap::new(),
+            packets: MadePackets::default(),
         }
     }
 
@@ -1000,6 +1040,36 @@ impl ItemMappings {
         });
         let contexts = contexts.chain(non_vanilla);
         contexts.filter_map(Result::ok).map(|context| context.item_definition())
+    }
+
+    /// All items that a client with this protocol version has to know
+    ///
+    /// Ported from: `ItemMappings.getItemDefinitions`
+    pub fn item_definitions(&self, protocol: i32) -> impl Iterator<Item = ItemDefinition> + '_ {
+        let vanilla = get_bedrock_item_definitions(protocol).iter().map(|state| ItemDefinition {
+            identifier: state.name.clone(),
+            runtime_id: state.id as i16,
+            component_based: state.component_based,
+            version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
+            component_data: state.components.clone(),
+        });
+        let block_items = self.custom_block_items.items.values().map(|item| item.definition.clone());
+        vanilla.chain(self.custom_item_definitions(protocol)).chain(block_items)
+    }
+
+    /// The packets with all items for a protocol version that has these ones. The first player who needs
+    /// them makes them, for all others they are ready.
+    pub fn packets(&self, protocol: i32, codec: i32) -> ItemPackets {
+        let mut packets = self.packets.0.lock();
+        if let Some(packets) = packets.iter().find(|it| (it.protocol, it.codec) == (protocol, codec)) {
+            return packets.clone();
+        }
+        let definitions = ItemComponentPacket { items: self.item_definitions(protocol).collect() };
+        let definitions = write_packet(&definitions, codec);
+        let (groups, items) = (self.creative_item_groups.clone(), self.creative_items.clone());
+        let creative_content = write_packet(&CreativeContentPacket::with_groups(groups, items), codec);
+        packets.push(ItemPackets { protocol, codec, definitions, creative_content });
+        packets.last().expect("it was just added").clone()
     }
 
     /// Get the creative inventory item groups (categories/tabs), in display order.

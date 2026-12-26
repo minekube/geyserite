@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{
-    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType, ItemEnchantments,
+    forget_unused_components, DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
+    ItemEnchantments,
 };
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::packets::clientbound::{
@@ -18,7 +19,7 @@ use nbtx::Value;
 
 use crate::inventory::Inventory;
 use crate::session::GeyserSession;
-use crate::test_allocator::kept;
+use crate::test_allocator::{kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -90,21 +91,26 @@ async fn a_text_display_is_small() {
 #[tokio::test]
 async fn a_frame_with_a_map_is_small() {
     let session = session().await;
+    let set_item = |id: i32, item: ItemStackJava| {
+        let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(item) }];
+        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        forget_sent(&session);
+    };
     let set_map = |id: i32| {
         let mut components = DataComponents::new();
         components.put(DataComponentType::MapId, DataComponentValue::Int(id));
-        let map = ItemStackJava { item_id: 1, count: 1, data_components: components };
-        let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(map) }];
-        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
-        forget_sent(&session);
+        set_item(id, ItemStackJava { item_id: 1, count: 1, data_components: components });
+    };
+    let clear = || {
+        (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
+        forget_unused_components();
     };
     for id in 1..=101 {
         spawn(&session, id, EntityType::ItemFrame, (f64::from(id) + 0.5, 64.0, 8.5));
     }
     set_map(101);
-    let bytes = kept(|| (1..=100).for_each(set_map));
-    // With room for the table of shared components, which other tests fill at the same time
-    assert_at_most("a map in a frame", bytes / 100, 500);
+    let bytes = usually_kept(|| (1..=100).for_each(set_map), clear);
+    assert_at_most("a map in a frame", bytes / 100, 130);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {
@@ -191,20 +197,15 @@ async fn an_inventory_is_small() {
         }
         items
     };
-    fill(full(true));
-    fill(empty.clone());
-    // Another test can fill the table of shared components, which then grows in this one
-    let bytes_of = |with_data| {
-        let measure = |_| {
-            let bytes = kept(|| fill(full(with_data)));
-            fill(empty.clone());
-            bytes
-        };
-        (0..3).map(measure).min().unwrap()
+    let clear = || {
+        fill(empty.clone());
+        forget_unused_components();
     };
-    let bytes = bytes_of(false);
+    fill(full(true));
+    clear();
+    let bytes = usually_kept(|| fill(full(false)), clear);
     assert_at_most("41 items with a name and lore", bytes, 55_000);
-    let bytes = bytes_of(true);
+    let bytes = usually_kept(|| fill(full(true)), clear);
     assert_at_most("41 items with a name, lore, enchantments and custom data", bytes, 66_000);
 
     let mut chest = None;
