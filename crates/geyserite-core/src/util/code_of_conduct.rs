@@ -16,6 +16,7 @@ use parking_lot::Mutex;
 use crate::event::GeyserEventBus;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
+use crate::util::background::in_background;
 
 const SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
@@ -38,7 +39,8 @@ impl CodeOfConductManager {
         let saver = manager.clone();
         tokio::spawn(async move {
             loop {
-                saver.save();
+                let saver = saver.clone();
+                let _ = in_background(move || saver.save()).await;
                 tokio::time::sleep(SAVE_INTERVAL).await;
             }
         });
