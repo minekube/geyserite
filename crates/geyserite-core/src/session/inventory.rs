@@ -41,6 +41,7 @@ use crate::inventory::{
 };
 use crate::item::hashing::hash_stack;
 use crate::session::cache::tags::ItemTag;
+use crate::text::brief;
 use crate::translator::item::item_details::track_lodestone;
 use crate::skin::fake_head_provider::HELMET_SLOT;
 use crate::translator::inventory::player::update_worn_head;
@@ -690,7 +691,8 @@ impl GeyserSession {
                 }
                 Err(reason) => {
                     if reason == Rejected::Invalid {
-                        tracing::debug!("Rejected inventory request: {:?}", request.actions);
+                        let actions = format_args!("{:?}", request.actions);
+                        tracing::debug!("Rejected inventory request: {}", brief(actions));
                     }
                     // Sync our copy of the inventory with Bedrock's to prevent desyncs
                     refresh = true;

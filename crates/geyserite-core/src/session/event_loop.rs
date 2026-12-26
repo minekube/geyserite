@@ -514,7 +514,7 @@ fn translate_named<'a>(session: &GeyserSession, packet: impl FnOnce() -> &'a str
         tracing::debug!("Caught ErosionCancellation");
         return;
     }
-    log_failure(session, packet(), &runtime_detail(panic_message(&*panic)).to_string());
+    log_failure(session, packet(), runtime_detail(panic_message(&*panic)));
 }
 
 /// The text of a panic, for the log

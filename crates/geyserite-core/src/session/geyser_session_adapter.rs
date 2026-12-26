@@ -34,7 +34,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
-use crate::network::unhandled_packets::{brief, java_packet_name};
+use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
@@ -247,7 +247,7 @@ pub fn disconnected(session: &GeyserSession, reason: &Value, cause: Option<Disco
     let args = [
         runtime_detail(&session.bedrock_username()).to_string(),
         runtime_detail(&server.address).to_string(),
-        runtime_detail(&brief(&message)).to_string(),
+        runtime_detail(&message).to_string(),
     ];
     tracing::info!(
         "{}",

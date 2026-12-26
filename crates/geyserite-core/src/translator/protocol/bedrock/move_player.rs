@@ -151,10 +151,10 @@ pub(super) fn move_player(session: &GeyserSession, packet: &PlayerAuthInputPacke
 }
 
 fn is_valid_move(old: Vec3f, new: Vec3f) -> bool {
-    new.x.is_finite()
-        && new.y.is_finite()
-        && new.z.is_finite()
-        && old.distance_squared(new) <= MAX_MOVEMENT
+    // The old position is NaN if the client said so in a vehicle, where nothing checks it. As in Java, the next
+    // real one is fine then.
+    let too_far = old.distance_squared(new) > MAX_MOVEMENT;
+    new.x.is_finite() && new.y.is_finite() && new.z.is_finite() && !too_far
 }
 
 /// Whether there is an entity below the player they collide with. Looks a bit ahead, so that the
@@ -233,6 +233,25 @@ mod tests {
             assert!(moves(&session, packet).is_empty());
             assert_eq!(session.player_entity().position().x, 8.5);
         }
+    }
+
+    #[tokio::test]
+    async fn who_was_nowhere_in_a_vehicle_can_walk_again() {
+        let session = standing_player().await;
+        let player = session.player_entity();
+        let real = standing(&session, &[]);
+        let vehicle = spawn(&session, 7, EntityType::Minecart, (8.5, 64.0, 8.5));
+        player.base().set_vehicle(Some(vehicle.geyser_id()));
+        let mut nowhere = real.clone();
+        nowhere.position.0 = f32::NAN;
+        tick(&session, nowhere);
+        assert!(player.position().x.is_nan(), "Java stores it, too");
+
+        player.base().set_vehicle(None);
+        let sent = (0..20).flat_map(|_| moves(&session, real.clone()));
+        let sent = sent.filter(|(id, _)| *id == ServerboundMovePlayerPosPacket::PACKET_ID);
+        assert_eq!(sent.count(), 1, "the position is repeated after a second at the latest");
+        assert_eq!(player.position().x, 8.5);
     }
 
     /// Bedrock only tells the velocity of a climb if there is a wall
