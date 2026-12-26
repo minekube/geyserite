@@ -117,7 +117,10 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
 
 #[cfg(test)]
 mod tests {
+    use bedrock_protocol_rs::packet::InventoryContentPacket;
+
     use super::*;
+    use crate::inventory::updater::container_id;
 
     fn edit(action: BookEditAction, page: i32, text: &str) -> BookEditPacket {
         BookEditPacket { action, page_number: page, text: text.to_string(), ..Default::default() }
@@ -187,9 +190,10 @@ mod tests {
     #[tokio::test]
     async fn the_client_knows_all_of_a_page_it_can_change() {
         let shown = |session: &GeyserSession| {
-            let sent = session.take_sent::<bedrock_protocol_rs::packet::InventoryContentPacket>().pop().unwrap();
+            let sent = session.take_sent::<InventoryContentPacket>();
+            let sent = sent.iter().rfind(|it| it.container_id == container_id::INVENTORY).unwrap();
             let tag: std::collections::HashMap<String, nbtx::Value> =
-                nbtx::from_le_bytes(&mut std::io::Cursor::new(&sent.items[2].nbt_data)).unwrap();
+                nbtx::from_le_bytes(&mut std::io::Cursor::new(&sent.contents[2].nbt_data)).unwrap();
             format!("{:?}", tag["pages"])
         };
         let session = with_book(&["one".to_string()]).await;
