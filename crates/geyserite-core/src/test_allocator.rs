@@ -45,13 +45,6 @@ pub fn allocations(code: impl FnOnce()) -> usize {
     ALLOCATIONS.get() - before
 }
 
-/// How many bytes are left of the code, with what it returns
-pub fn kept<T>(code: impl FnOnce() -> T) -> (T, isize) {
-    let before = BYTES.get();
-    let result = code();
-    (result, BYTES.get() - before)
-}
-
 /// How many bytes the code has at once at most
 pub fn peak(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
@@ -63,6 +56,13 @@ pub fn peak(code: impl FnOnce()) -> isize {
 /// How many bytes are still in use after the code
 pub fn kept(code: impl FnOnce()) -> usize {
     usize::try_from(difference(code)).expect("nothing from before is freed")
+}
+
+/// The same for code that returns something, which counts as well
+pub fn returned_and_kept<T>(code: impl FnOnce() -> T) -> (T, usize) {
+    let mut result = None;
+    let bytes = kept(|| result = Some(code()));
+    (result.expect("the code ran"), bytes)
 }
 
 /// The same for code that adds something to a table that all tests share. That can grow or shrink

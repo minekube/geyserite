@@ -590,7 +590,7 @@ mod tests {
         let mut kept = 0;
         let peak = peak(|| {
             let load = || MinecraftLocale::load_locale_from_folder(directory.path(), "xx_large").unwrap();
-            let (is_loaded, bytes) = crate::test_allocator::kept(load);
+            let (is_loaded, bytes) = crate::test_allocator::returned_and_kept(load);
             assert!(is_loaded);
             kept = bytes;
         });
