@@ -166,6 +166,28 @@ mod tests {
         assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 1);
     }
 
+    #[tokio::test]
+    async fn a_late_skin_does_not_bring_a_player_of_the_last_server_back() {
+        use std::{sync::Arc, time::Duration};
+
+        use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
+
+        use crate::entity::PlayerListing;
+        use crate::skin::{manager, provider, Avatar};
+
+        let session = GeyserSession::shared_for_test().await;
+        let uuid = uuid::Uuid::from_u128(84);
+        let player = Arc::new(PlayerListing::new(84, uuid, Some("Alex".to_owned()), None));
+        assert!(session.entity_cache().write().add_player(player.clone()));
+        player.set_listed(true);
+        manager::send_skin_packet(&session, &Avatar::listed(&player), &provider::determine_fallback_skin_data(uuid));
+        JavaFinishConfigurationTranslator.translate(&session, ClientboundFinishConfigurationPacket);
+
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let last = session.take_sent::<PlayerListPacket>().pop().map(|packet| packet.action);
+        assert!(matches!(last, Some(PlayerListAction::Remove(removed)) if removed == [uuid]));
+    }
+
     #[test]
     fn test_cartography_recipes_match_java_recipe_util() {
         use bedrock_protocol_rs::packet::CraftingDataType;
