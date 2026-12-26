@@ -111,7 +111,8 @@ async fn find_srv_record_with(
     }
 }
 
-/// The host of an address as DNS knows it, or `None` if its letters can't be written like that.
+/// The host of an address as DNS knows it, or `None` if its letters can't be written like that. By
+/// today's rules, which browsers follow too: `faß.example` stays itself, Java makes it `fass.example`.
 ///
 /// Ported from: `NettyHelper.ServerAddress`
 fn server_host(address: &str) -> Option<String> {
