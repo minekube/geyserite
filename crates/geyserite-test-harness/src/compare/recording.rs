@@ -3,7 +3,6 @@ use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
-use bedrock_protocol_rs::BedrockPacket;
 
 use super::entities::{rounded, Entities};
 use super::{diff, Difference, Tree};

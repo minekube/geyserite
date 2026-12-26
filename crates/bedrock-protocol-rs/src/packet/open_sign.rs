@@ -80,8 +80,6 @@ impl VersionedPacket for OpenSignPacket {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bytes::BytesMut;
-    use crate::packet::VersionedPacket;
 
     #[test]
     fn test_open_sign_packet_roundtrip() {

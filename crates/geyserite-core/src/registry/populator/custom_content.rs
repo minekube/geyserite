@@ -344,17 +344,13 @@ pub(crate) fn mappings_with_items_of(registry: &CustomItemRegistry, protocol: i3
 
 #[cfg(test)]
 mod tests {
-    use geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar;
     use geyserite_api::item::custom::v2::add_component;
     use geyserite_api::item::custom::v2::component::java;
     use geyserite_api::util::Holders;
-    use geyserite_api::{
-        CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier,
-        NonVanillaCustomItemDefinitionBuilder,
-    };
+    use geyserite_api::NonVanillaCustomItemDefinitionBuilder;
     use bedrock_protocol_rs::packet::ItemData;
     use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
-    use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents, HolderSet};
+    use geyserite_protocol_java::data::{DataComponentValue, DataComponents, HolderSet};
 
     use super::*;
     use crate::inventory::GeyserItemStack;

@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, ItemData, Vector3f};
-use bedrock_protocol_rs::BedrockPacket;
+use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, Vector3f};
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 

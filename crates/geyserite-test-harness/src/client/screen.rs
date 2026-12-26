@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::LevelEvent;
-use bedrock_protocol_rs::BedrockPacket;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Screen {

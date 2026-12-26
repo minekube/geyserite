@@ -332,7 +332,6 @@ impl GeyserItemStack {
     /// currently stacked; this matters for [`crate::inventory::recipe_util::translate_to_input`],
     /// which reads the descriptor's count back out.
     pub fn as_ingredient(&self) -> SlotDisplay {
-        use crate::inventory::recipe::SlotDisplay;
 
         if self.is_empty() {
             return SlotDisplay::Empty;
@@ -352,7 +351,6 @@ impl GeyserItemStack {
     /// `JavaContainerSetSlotTranslator.updateCraftingGrid`/`updateSmithingTableOutput` - notably
     /// *not* `asIngredient()`, which only those methods' *ingredient* positions use.
     pub fn as_result_display(&self) -> SlotDisplay {
-        use crate::inventory::recipe::SlotDisplay;
 
         debug_assert!(!self.is_empty(), "recipe result slot must not be empty");
         SlotDisplay::ItemStack(self.to_template())

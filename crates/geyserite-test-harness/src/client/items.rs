@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::types::{ContainerSlotType, ItemData};
+use bedrock_protocol_rs::types::ContainerSlotType;
 
 use tokio::time::{sleep, Instant};
 

@@ -278,8 +278,6 @@ pub mod effects {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::packet::VersionedPacket;
-    use bytes::BytesMut;
 
     #[test]
     fn test_mob_effect_roundtrip_v291() {

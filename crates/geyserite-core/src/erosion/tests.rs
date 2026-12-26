@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
-use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
@@ -17,7 +16,7 @@ use geyserite_api::{DefineNetworkChannelsState, GeyserConnection};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::serverbound::{
-    Direction, PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
+    PlayerActionStatus, ServerboundCustomPayloadPacket, ServerboundPlayerActionPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use nbtx::Value;

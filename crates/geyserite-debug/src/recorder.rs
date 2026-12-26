@@ -277,8 +277,7 @@ impl Drop for PacketRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::{CaptureMode, OutputFormat};
-    use crate::timeline::ClientInfo;
+    use crate::config::OutputFormat;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     #[tokio::test]

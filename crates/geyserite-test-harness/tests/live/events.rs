@@ -11,7 +11,6 @@ use std::time::Duration;
 use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityDataMap, EntityFlag};
-use bedrock_protocol_rs::BedrockPacket;
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment};
 use tokio::time::{sleep, Instant};
 

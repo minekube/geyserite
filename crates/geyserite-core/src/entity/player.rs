@@ -212,7 +212,6 @@ impl SessionPlayerEntity {
     ///
     /// This is sent via entity metadata to the Bedrock client.
     pub fn set_interact_text(&self, text: &str) {
-        use bedrock_protocol_rs::types::EntityDataValue;
         self.base
             .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
@@ -390,7 +389,6 @@ impl PlayerEntity {
     /// treated as empty. Only pushes `EntityDataTypes.SCORE` to the client when the score is
     /// currently visible *and* the value actually changed - matching Java exactly.
     pub fn set_below_name_text(&self, text: Option<&str>) {
-        use bedrock_protocol_rs::types::EntityDataValue;
 
         let text = text.unwrap_or("").to_string();
         let changed = *self.cached_score.read() != text;
@@ -432,7 +430,6 @@ impl PlayerEntity {
     /// trait's `score_visibility()` override below, itself invoked by `apply_nametag()`
     /// whenever the entity's nametag changes from empty to non-empty or vice versa.
     fn apply_score_visibility(&self, show: bool) {
-        use bedrock_protocol_rs::types::EntityDataValue;
 
         let visibility_changed = *self.score_visible.read() != show;
         *self.score_visible.write() = show;
@@ -630,7 +627,6 @@ mod player_nametag_tests {
     //! custom name or the entity type fallback, and custom name metadata is a no-op for them.
 
     use super::*;
-    use crate::entity::base::{Entity, NametagContext};
     use crate::scoreboard::Scoreboard;
 
     fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {

@@ -575,7 +575,6 @@ impl CustomBlockRegistryPopulator {
 mod tests {
     use super::*;
     use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData};
-    use geyserite_api::block::custom::component::BoxComponent;
 
     #[test]
     fn records_java_stage_order() {

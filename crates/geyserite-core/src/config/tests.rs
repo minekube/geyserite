@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use geyserite_api::{AuthType, SignalingMode, Transport};
 use tempfile::TempDir;
-use uuid::Uuid;
 
 use super::document::Document;
 use super::*;

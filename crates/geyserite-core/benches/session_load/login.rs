@@ -12,7 +12,7 @@ use geyserite_core::network::downstream::DownstreamReader;
 use geyserite_core::network::{DownstreamSession, JavaConfigHandler, JavaLoginHandler};
 use geyserite_core::registry::java::JavaRegistries;
 use geyserite_core::session::GeyserSession;
-use geyserite_protocol_java::data::{CommandNode, EntityType, HolderSet, ItemStackTemplate, ResourceKey};
+use geyserite_protocol_java::data::{CommandNode, EntityType, ItemStackTemplate, ResourceKey};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::login::ClientboundLoginFinishedPacket;
