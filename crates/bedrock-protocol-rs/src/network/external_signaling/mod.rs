@@ -20,6 +20,7 @@ mod endpoints;
 mod exchange;
 mod failure;
 #[cfg(any(test, feature = "test-utils"))]
+#[expect(clippy::disallowed_methods, clippy::unwrap_used, reason = "only for tests")]
 pub mod fake_provider;
 mod heartbeat;
 mod helper;
@@ -28,6 +29,7 @@ mod host_identity;
 #[cfg(any(test, feature = "test-utils"))]
 // Tests of other crates only need a part of it
 #[cfg_attr(not(test), expect(dead_code))]
+#[expect(clippy::unwrap_used, reason = "only for tests")]
 mod issuing;
 mod log;
 mod operator;

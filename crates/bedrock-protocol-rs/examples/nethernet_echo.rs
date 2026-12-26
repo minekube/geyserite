@@ -4,6 +4,8 @@
 //! cargo run --release -p bedrock-protocol-rs --example nethernet_echo -- 0.0.0.0:19140
 //! ```
 
+#![expect(clippy::print_stdout, reason = "it is an example")]
+
 use std::sync::Arc;
 
 use bedrock_protocol_rs::network::nethernet::{

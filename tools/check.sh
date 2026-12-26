@@ -20,7 +20,9 @@ check() {
 # Dependencies that nothing uses, and files that no `mod` names
 check cargo shear --locked --deny-warnings
 check cargo deny --locked check bans licenses sources
-check cargo clippy --workspace --all-targets --locked --keep-going
+# No other check compiles these two
+features=geyserite-standalone/packet-capture,geyserite-standalone/deadlock-detection
+check cargo clippy --workspace --all-targets --features "$features" --locked --keep-going
 # The tests that only run when somebody asks for them
 check cargo clippy -p geyserite-test-harness --test "*" --locked --keep-going
 

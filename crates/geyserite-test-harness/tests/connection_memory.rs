@@ -2,6 +2,8 @@
 //!
 //! Only this side of the connections is counted, as the clients run in threads of their own.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::net::SocketAddr;

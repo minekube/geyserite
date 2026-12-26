@@ -1,3 +1,5 @@
+#![expect(clippy::print_stdout, clippy::unwrap_used, reason = "it is an example")]
+
 use std::collections::HashMap;
 use std::io::Cursor;
 

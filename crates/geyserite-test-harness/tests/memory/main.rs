@@ -37,6 +37,8 @@
 //! is a keep-alive packet that goes from the server to the proxy and is answered by it, once it did everything
 //! that came before.
 
+#![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
+
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
 #[expect(dead_code, reason = "this only needs a part of it")]
 mod login;

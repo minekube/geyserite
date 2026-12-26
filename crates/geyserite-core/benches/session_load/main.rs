@@ -12,6 +12,8 @@
 //!
 //! The memory of this process says nothing about the real one, so only the heap is shown.
 
+#![expect(clippy::exit, clippy::print_stderr, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 mod heap;
 mod log;
 mod login;

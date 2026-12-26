@@ -15,14 +15,14 @@ use thiserror::Error;
 
 /// Pattern for valid extension IDs: lowercase letters, numbers, hyphens, underscores
 static ID_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9\-_]{0,63}$").unwrap());
+    LazyLock::new(|| Regex::new(r"^[a-z][a-z0-9\-_]{0,63}$").expect("a valid pattern"));
 
 /// Pattern for valid extension names
-static NAME_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_.\-]+$").unwrap());
+static NAME_PATTERN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_.\-]+$").expect("a valid pattern"));
 
 /// Pattern for API version format (e.g., "2.9.0")
 static API_VERSION_PATTERN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^\d+\.\d+\.\d+$").unwrap());
+    LazyLock::new(|| Regex::new(r"^\d+\.\d+\.\d+$").expect("a valid pattern"));
 
 /// Error type for invalid extension descriptions
 #[derive(Debug, Error)]

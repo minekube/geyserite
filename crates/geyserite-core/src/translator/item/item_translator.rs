@@ -59,12 +59,10 @@ impl ItemTranslator {
 
         let item = &*item.loaded();
         // Look up the item mapping
-        let mapping = session.item_mappings().get_mapping(item.java_id());
-        if mapping.is_none() {
+        let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
             tracing::debug!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::air();
-        }
-        let mapping = mapping.unwrap();
+        };
 
         // Create basic bedrock item data
         let mut result = BedrockItemData {

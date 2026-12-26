@@ -4,6 +4,8 @@
 //! map, the versions and `NAME=id`. Entity data also has its format: `NAME:FORMAT=id`, and packets
 //! who receives them.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use bedrock_protocol_rs::codec::codec;

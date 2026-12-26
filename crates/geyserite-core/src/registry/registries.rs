@@ -8,11 +8,12 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Once, OnceLock, RwLock};
+use std::sync::{Arc, LazyLock, Once, OnceLock};
 
 use geyserite_api::biome::custom::CustomBiomeDefinition;
 use geyserite_api::{CustomWaypointStyle, Identifier};
 use indexmap::IndexMap;
+use parking_lot::{RwLock, RwLockReadGuard, RwLockWriteGuard};
 use uuid::Uuid;
 
 use super::populator::DataComponentRegistryPopulator;
@@ -41,31 +42,31 @@ impl ResourcePackRegistry {
     }
 
     pub fn insert(&self, uuid: Uuid, holder: ResourcePackHolder) {
-        self.packs.write().unwrap().insert(uuid, holder);
+        self.packs.write().insert(uuid, holder);
     }
 
     /// Atomically replaces the global pack set after a load/reload.
     pub fn replace(&self, packs: HashMap<Uuid, ResourcePackHolder>) {
-        *self.packs.write().unwrap() = packs;
+        *self.packs.write() = packs;
         self.loaded.store(true, Ordering::Release);
     }
 
     /// Clears all packs and marks the registry unloaded.
     pub fn clear(&self) {
-        self.packs.write().unwrap().clear();
+        self.packs.write().clear();
         self.loaded.store(false, Ordering::Release);
     }
 
     pub fn remove(&self, uuid: &Uuid) {
-        self.packs.write().unwrap().remove(uuid);
+        self.packs.write().remove(uuid);
     }
 
-    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
-        self.packs.read().unwrap()
+    pub fn get(&self) -> RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.read()
     }
 
-    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
-        self.packs.write().unwrap()
+    pub fn get_mut(&self) -> RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
+        self.packs.write()
     }
 
     pub fn loaded(&self) -> bool {

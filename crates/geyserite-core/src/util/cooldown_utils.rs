@@ -48,7 +48,7 @@ pub fn set_cooldown_hit_time(session: &GeyserSession) {
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_millis() as i64;
     session.set_last_hit_time(now);
 }
@@ -75,7 +75,7 @@ pub fn tick_cooldown(session: &GeyserSession) {
 
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
+        .unwrap_or_default()
         .as_millis() as i64;
     let time_since_hit = now - session.last_hit_time();
     let cooldown = compute_cooldown_fraction(

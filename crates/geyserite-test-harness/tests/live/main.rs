@@ -4,6 +4,8 @@
 //! log has to stay free of errors, and nobody may stay on the server or in the proxy afterwards. The proxy
 //! ends itself if its threads wait for each other for ever.
 
+#![expect(clippy::large_futures, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
+
 mod adventures;
 mod blocks;
 mod builder;

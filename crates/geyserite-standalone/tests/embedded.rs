@@ -1,5 +1,8 @@
 //! A host program that starts and stops Geyserite with the arguments of a native image of Geyser, and is the
 //! proxy between it and the Java server: it takes the PROXY protocol header off and terminates Floodgate.
+
+#![expect(clippy::disallowed_methods, clippy::unwrap_used, reason = "it is a test")]
+
 #![cfg(unix)]
 
 #[path = "../../geyserite-test-harness/tests/hostile/server.rs"]

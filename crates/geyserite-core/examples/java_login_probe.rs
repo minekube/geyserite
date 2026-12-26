@@ -5,6 +5,8 @@
 //! For a server that checks accounts, set JAVA_ACCESS_TOKEN and JAVA_PROFILE_ID, the undashed
 //! UUID of the account. Fails if the login does or if a packet could not be decoded completely.
 
+#![expect(clippy::print_stdout, reason = "it is an example")]
+
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 

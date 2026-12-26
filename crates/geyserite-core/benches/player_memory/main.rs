@@ -6,6 +6,8 @@
 //! Counts the bytes that are allocated, and the most there were at one moment. The clients run in a
 //! second process, see `session_load`.
 
+#![expect(clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 #[path = "../session_load/peer.rs"]
 #[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;

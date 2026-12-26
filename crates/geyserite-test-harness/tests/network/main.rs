@@ -4,6 +4,8 @@
 //! As in `live`, each packet has to survive our codec without a changed byte, the log has to stay
 //! free of errors, and nobody may stay on a server afterwards.
 
+#![expect(clippy::large_futures, clippy::print_stdout, clippy::unwrap_used, reason = "it is a test")]
+
 mod containers;
 mod failures;
 mod messages;

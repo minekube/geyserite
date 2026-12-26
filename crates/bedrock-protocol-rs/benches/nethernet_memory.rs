@@ -6,6 +6,8 @@
 //! three times. The clients run in a second process, so that what they need isn't counted. `--owners` shows the
 //! call stacks of what stays, which takes time and memory itself, and ends before anyone leaves.
 
+#![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::collections::HashMap;

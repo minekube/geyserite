@@ -2,6 +2,8 @@
 //!
 //! Run with: cargo bench -p bedrock-protocol-rs
 
+#![expect(clippy::unwrap_used, reason = "it is a benchmark")]
+
 use bedrock_protocol_rs::network::PacketCodec;
 use bedrock_protocol_rs::packet::{
     SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,

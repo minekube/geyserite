@@ -2,6 +2,8 @@
 //!
 //! `GEYSERITE_FUZZ_ROUNDS` says how many inputs each packet gets, `GEYSERITE_FUZZ_SEED` which ones.
 
+#![expect(clippy::print_stderr, clippy::unwrap_used, reason = "it is a test")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};

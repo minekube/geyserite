@@ -3,6 +3,8 @@
 //!
 //! The proxy ends itself if its threads wait for each other for ever, and has to forget everybody who left.
 
+#![expect(clippy::print_stderr, reason = "it is a test")]
+
 mod server;
 
 use std::path::{Path, PathBuf};
