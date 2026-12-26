@@ -11,6 +11,8 @@ path = "src/main.rs"
 
 [features]
 packet-capture = ["geyserite-core/packet-capture"]
+# Only for tests, see src/deadlocks.rs
+deadlock-detection = ["parking_lot/deadlock_detection"]
 
 [dependencies]
 geyserite-api.workspace = true

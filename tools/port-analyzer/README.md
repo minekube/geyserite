@@ -77,6 +77,39 @@ jq '.items | map(select(.severity == "high"))' output/actionable.json
 jq '.stubs | map(select(.severity == "high"))' output/stubs.json
 ```
 
+## Locks
+
+```bash
+bun run locks            # about 5 seconds
+bun run locks <dir>      # another directory with crates
+```
+
+Fails if threads could wait for each other for ever, because the Rust code
+
+- takes a lock while the same thread already has it. Two `read()` are enough: the second one waits as soon as
+  another thread wants to write.
+- takes two locks in one order here and in the other order there.
+
+It knows how long a guard lives in edition 2021, for example that the one in `run(lock.read().value())` lives until
+`run` is done, and follows calls through functions, traits and closures. It prints the whole way from the first
+lock to the second. A lock is a field of a type, so it can't tell two sessions apart.
+
+The usual repair is a variable of its own for the value, so that the guard is gone before the next call. If a way
+can't happen, it goes into `src/locks/exceptions.ts` with the reason. An exception that explains nothing
+anymore fails, too, and so does a `read()`, `write()` or `lock()` whose type isn't known.
+
+It is no proof. It doesn't see
+
+- calls through a stored `Box<dyn Fn>`, a closure in a variable, a method as a value (`map(Self::value)`) or a channel
+- macros that aren't usual code
+- what a `Drop` does, and the locks in a `DashMap`
+- a guard that comes out of an `if`, a `match`, a block or a tuple, or that is assigned later
+- calls whose type it can't tell. It prints how many of them have the name of a method of ours. Most are methods of the
+  standard library, such as `clone`.
+
+What waits for a channel or an answer isn't checked either. The tests of `e2e/README.md` with `deadlock-detection`
+find what really happens there.
+
 ## Standalone-Only Analysis
 
 Every Java file of `core/`, `api/`, `common/` and `bootstrap/standalone/` counts. The files that

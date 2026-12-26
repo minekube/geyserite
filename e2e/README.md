@@ -170,6 +170,12 @@ Clients vanish in every phase of the login, send packets in the wrong phase, flo
 open thousands of connections. Servers hang, close, kick and send garbage in every state. Somebody
 else plays all the time and must not notice, and memory and open files must not grow.
 
+After each test, and after each scenario of `--test live`, everybody leaves, and the proxy must know of nobody
+within ten seconds. The tests ask it with `geyser list` on its console. Their proxy is also built with the
+feature `deadlock-detection`: if threads wait for each other for ever, it ends and says where each of them is.
+A release can't have that feature, so `--release` and `GEYSERITE_BIN` test without it.
+`bun run locks` in `tools/port-analyzer` finds most of these mistakes without running anything.
+
 | Variable | Description |
 |----------|-------------|
 | `GEYSERITE_HOSTILE_SECONDS` | How long players come and go, 60 |

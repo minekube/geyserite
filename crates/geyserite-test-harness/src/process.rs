@@ -1,9 +1,10 @@
 //! The processes the tests need: the proxy under test and the Paper server behind it
 
+use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -58,6 +59,9 @@ impl PaperServer {
 /// The first start downloads the server
 const PAPER_PATIENCE: Duration = Duration::from_secs(300);
 const PROXY_PATIENCE: Duration = Duration::from_secs(60);
+/// How long after they left the proxy may still know somebody
+const LEAVING_PATIENCE: Duration = Duration::from_secs(10);
+const ANSWER_PATIENCE: Duration = Duration::from_secs(10);
 
 /// The Paper server of `e2e/docker-compose.yml` with its console
 pub struct Paper {
@@ -250,11 +254,21 @@ pub fn port_from(variable: &str, default: u16) -> Result<u16> {
 
 /// The proxy of this checkout, built like the tests, or the one of `GEYSERITE_BIN`
 pub fn proxy_binary() -> Result<PathBuf> {
+    build_proxy(&[])
+}
+
+/// The same, but it ends itself if threads wait for each other for ever, and says where. That makes every lock
+/// slower, so a release build of the tests gets the usual one.
+pub fn proxy_binary_with_deadlock_detection() -> Result<PathBuf> {
+    build_proxy(if cfg!(debug_assertions) { &["--features", "deadlock-detection"] } else { &[] })
+}
+
+fn build_proxy(features: &[&str]) -> Result<PathBuf> {
     if let Some(binary) = std::env::var_os("GEYSERITE_BIN") {
         return Ok(binary.into());
     }
     let mut build = std::process::Command::new(env!("CARGO"));
-    build.args(["build", "-p", "geyserite-standalone"]);
+    build.args(["build", "-p", "geyserite-standalone"]).args(features);
     if !cfg!(debug_assertions) {
         build.arg("--release");
     }
@@ -282,6 +296,7 @@ pub struct Geyserite {
     pub binary: PathBuf,
     config: PathBuf,
     process: Child,
+    console: ChildStdin,
     log: Arc<Mutex<Vec<String>>>,
     /// If it runs in one
     container: Option<String>,
@@ -386,10 +401,12 @@ advanced:
         };
         let mut process = command
             .current_dir(directory)
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .with_context(|| format!("{} can not be started", command.get_program().to_string_lossy()))?;
+        let console = process.stdin.take().context("no console")?;
         let log = Arc::new(Mutex::new(Vec::new()));
         let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
         let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
@@ -397,7 +414,7 @@ advanced:
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let mut proxy =
-            Self { address, binary: command.get_program().into(), config, process, log, container };
+            Self { address, binary: command.get_program().into(), config, process, console, log, container };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
@@ -430,6 +447,53 @@ advanced:
 
     pub fn is_running(&mut self) -> Result<bool> {
         Ok(self.process.try_wait()?.is_none())
+    }
+
+    /// Fails if the proxy ended, and says why if its threads waited for each other for ever
+    pub fn ensure_running(&mut self) -> Result<()> {
+        let Some(status) = self.process.try_wait()? else { return Ok(()) };
+        bail!("the proxy does not run anymore, it ended with {status}\n{}", self.deadlocks().unwrap_or_default());
+    }
+
+    /// What its threads did when they waited for each other for ever, if the proxy ended because of that
+    pub fn deadlocks(&self) -> Option<String> {
+        let log = self.log_since(0);
+        let start = log.iter().position(|line| line.starts_with("DEADLOCK of "))?;
+        Some(log[start..].join("\n"))
+    }
+
+    /// Waits until the proxy knows only so many players anymore, also of those who weren't in the game yet. Whoever
+    /// it keeps can't join again, and nobody else would notice.
+    pub async fn only_has(&mut self, players: usize) -> Result<()> {
+        let deadline = Instant::now() + LEAVING_PATIENCE;
+        loop {
+            let (online, answer) = self.players().await?;
+            if online == players {
+                return Ok(());
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "the proxy has {online} players instead of {players}, {LEAVING_PATIENCE:?} after the others left: {answer}"
+            );
+            sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    /// How many players the proxy itself knows, and what its console says about it
+    async fn players(&mut self) -> Result<(usize, String)> {
+        let asked = self.log_length();
+        writeln!(self.console, "geyser list").context("the proxy reads no commands")?;
+        let deadline = Instant::now() + ANSWER_PATIENCE;
+        loop {
+            for line in self.log_since(asked) {
+                let Some((_, count)) = line.split_once("Online Players (") else { continue };
+                // The names come after it
+                let count = count.split(')').next().unwrap_or_default();
+                return Ok((count.parse().with_context(|| format!("not a number of players: {line}"))?, line));
+            }
+            ensure!(Instant::now() < deadline, "the proxy doesn't say within {ANSWER_PATIENCE:?} who is online");
+            sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// Whether `--health` says that it takes players, as a container asks
