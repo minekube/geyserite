@@ -64,7 +64,8 @@ jobs:
             rust: &rust
               - '**'
               - '!**/*.md'
-              - '!{.agents,.claude,e2e,tools}/**'
+              - '!{.agents,.claude,e2e}/**'
+              - '!tools/!(check.sh)/**'
               - '!.github/{*,ISSUE_TEMPLATE/**}'
               - '!.github/workflows/!(ci|e2e).yml'
               - '!{Dockerfile,.dockerignore,.gitignore,.release-please-*.json,LICENSE,renovate.json}'
@@ -122,9 +123,6 @@ jobs:
     if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    env:
-      # Every warning is an error, but only at the end, so that all of them are listed
-      CARGO_BUILD_WARNINGS: deny
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -134,13 +132,15 @@ jobs:
         with:
           cache: clippy
 
-      - name: Run clippy
-        run: cargo clippy --workspace --all-targets --locked --keep-going
+      # The same versions are in tools/check.sh
+      - name: Install cargo-deny and cargo-shear
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
+        with:
+          tool: cargo-deny@0.22.3,cargo-shear@1.14.1
+          fallback: none
 
-      # They have `test = false`, so `--all-targets` leaves them out
-      - name: Run clippy for the tests with servers
-        if: ${{ !cancelled() }}
-        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --test network --locked --keep-going
+      - name: Run clippy, and look at the packages
+        run: tools/check.sh
 
   e2e:
     name: End to end
