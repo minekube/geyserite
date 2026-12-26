@@ -6,7 +6,7 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/main/java/org/cloudburstmc/netty/channel/nethernet/NetherNetChildChannel.java
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock, PoisonError};
@@ -19,13 +19,16 @@ use tokio::sync::{mpsc, watch, Mutex};
 use tracing::debug;
 
 use super::address::{AddressSource, SourcedAddress};
-use super::framing::{segment_count, segments, MessageAssembler};
+use super::framing::{next_segment, segment_count, MessageAssembler};
 #[cfg(feature = "test-utils")]
 use super::identity::IdentityPublicKey;
 use super::identity::TransportIdentityBinding;
 use super::mux::{Datagram, Route};
 use super::transport::{Link, Wire};
-use super::{MAX_QUEUED_BYTES, RELIABLE_CHANNEL_LABEL, UNRELIABLE_CHANNEL_LABEL};
+use super::{
+    MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, MAX_UNREAD_BYTES, RELIABLE_CHANNEL_LABEL, UNREAD_PATIENCE,
+    UNRELIABLE_CHANNEL_LABEL,
+};
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -38,6 +41,16 @@ const CLOSE_WAIT: Duration = Duration::from_millis(500);
 
 /// Charged per unread message on top of its bytes, or tiny ones would cost a client nothing.
 const MESSAGE_OVERHEAD: usize = 64;
+
+/// What the transport gets at once, as it never gives back the room for what it has queued.
+///
+/// It sends no more than that in a round trip, so it is what [`FASTEST`] sends in one, within bounds.
+const LEAST_HANDED_OVER: usize = 32 * 1024;
+const MOST_HANDED_OVER: usize = 256 * 1024;
+/// While nobody knows how long a round trip takes.
+const FIRST_HANDED_OVER: usize = 128 * 1024;
+/// Bytes per second.
+const FASTEST: f64 = 2_500_000.0;
 
 const TIMED_OUT: &str = "timed out";
 
@@ -228,6 +241,16 @@ impl NetherNetChannel {
         }
     }
 
+    /// How many bytes wait to be sent.
+    pub fn unsent_bytes(&self) -> usize {
+        self.shared.handed_over.load(Ordering::Acquire) + self.shared.in_transport.load(Ordering::Acquire)
+    }
+
+    /// The largest message that can be sent, in bytes.
+    pub fn max_message_size(&self) -> usize {
+        MAX_SEGMENTS * MAX_SEGMENT_PAYLOAD
+    }
+
     pub fn is_closed(&self) -> bool {
         self.shared.closed.load(Ordering::Acquire)
     }
@@ -329,10 +352,51 @@ pub(in crate::network) struct Joining {
     pub ticket: Option<Ticket>,
 }
 
+/// Finished messages that the transport does not have yet, in order.
+#[derive(Default)]
+struct Waiting {
+    /// The first one may have lost some segments already.
+    messages: VecDeque<Bytes>,
+    bytes: usize,
+}
+
+impl Waiting {
+    fn push(&mut self, message: Bytes) {
+        if !message.is_empty() {
+            self.bytes += message.len();
+            self.messages.push_back(message);
+        }
+    }
+
+    fn next_segment(&mut self) -> Option<Vec<u8>> {
+        let message = self.messages.front_mut()?;
+        let before = message.len();
+        let segment = next_segment(message);
+        self.bytes -= before - message.len();
+        if message.is_empty() {
+            self.messages.pop_front();
+        }
+        if self.messages.is_empty() {
+            // A join needs far more room than the game after it
+            self.messages = VecDeque::new();
+        }
+        segment
+    }
+}
+
+/// How much of what waits the transport may hold for a client this far away.
+fn handed_over_at_most(round_trip: Option<Duration>) -> usize {
+    let Some(round_trip) = round_trip else { return FIRST_HANDED_OVER };
+    ((round_trip.as_secs_f64() * FASTEST) as usize).clamp(LEAST_HANDED_OVER, MOST_HANDED_OVER)
+}
+
 /// The task that runs one client's connection.
 pub(in crate::network) struct Peer {
     wire: Wire,
     commands: mpsc::UnboundedReceiver<Command>,
+    waiting: Waiting,
+    /// How much of it the transport takes at once.
+    handed_over_at_most: usize,
     messages: mpsc::UnboundedSender<Bytes>,
     shared: Arc<Shared>,
     /// Handed out once the client is connected.
@@ -353,6 +417,8 @@ pub(in crate::network) struct Peer {
     /// Where the client's traffic came from when it connected, or since it moved off its TURN relay.
     media: Option<SourcedAddress>,
     progress: JoinProgress,
+    /// Since when nothing is taken, because too much is unread
+    refuses_since: Option<Instant>,
     done: watch::Sender<bool>,
 }
 
@@ -364,7 +430,7 @@ impl Peer {
         local: Vec<SocketAddr>,
         joining: Joining,
         accepted: mpsc::Sender<Connection>,
-    ) -> Self {
+    ) -> Box<Self> {
         let (command_sender, commands) = mpsc::unbounded_channel();
         let (messages, message_receiver) = mpsc::unbounded_channel();
         let (done, done_receiver) = watch::channel(false);
@@ -380,9 +446,12 @@ impl Peer {
             binding: binding.clone(),
             ticket: joining.ticket.as_ref().map(|ticket| ticket.id.clone()),
         };
-        Self {
+        // The state of WebRTC is so big that a task would hold several copies of it
+        Box::new(Self {
             wire: Wire::new(link, route, datagrams, local),
             commands,
+            waiting: Waiting::default(),
+            handed_over_at_most: FIRST_HANDED_OVER,
             messages,
             shared,
             channel: Some(channel),
@@ -400,12 +469,13 @@ impl Peer {
             ticket: joining.ticket,
             media: None,
             progress: JoinProgress::None,
+            refuses_since: None,
             done,
-        }
+        })
     }
 
     /// Runs the connection to its end. Returns how far it got if the client never got connected.
-    pub async fn run(mut self, port: u16) -> Option<JoinFailure> {
+    pub async fn run(mut self: Box<Self>, port: u16) -> Option<JoinFailure> {
         let mut failed = "the peer connection failed";
         let Ended(reason) = match self.drive(&mut failed).await {
             Ok(()) => Ended(None),
@@ -436,6 +506,9 @@ impl Peer {
         let mut closing: Option<Instant> = None;
         loop {
             let mut wake = self.drain().await?;
+            if self.hand_over()? {
+                continue;
+            }
             let held = self.held();
             self.shared.in_transport.store(held, Ordering::Release);
             if let Some(deadline) = closing {
@@ -462,11 +535,15 @@ impl Peer {
 
             tokio::select! {
                 datagram = self.wire.datagrams.recv() => match datagram {
-                    Some(datagram) => self.receive(datagram)?,
+                    Some(datagram) if self.has_room()? => self.receive(datagram)?,
+                    Some(_) => {}
                     None => return Ok(()),
                 },
                 command = self.commands.recv(), if closing.is_none() => match command {
-                    Some(Command::Send(message)) => self.send(&message)?,
+                    Some(Command::Send(message)) => {
+                        self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
+                        self.waiting.push(message);
+                    }
                     // Also when the session dropped the channel without closing it
                     Some(Command::Close) | None if self.shared.reason.get().is_some() => return Ok(()),
                     Some(Command::Close) | None => closing = Some(Instant::now() + DRAIN_TIMEOUT),
@@ -500,6 +577,18 @@ impl Peer {
 
     fn input(&mut self, input: Input) -> Result<(), Ended> {
         self.wire.rtc.handle_input(input).map_err(|error| failed(&error))
+    }
+
+    /// Whether what the client sends now can be taken. It is encrypted, so acknowledgements are lost as well then.
+    fn has_room(&mut self) -> Result<bool, Ended> {
+        if self.shared.unread.load(Ordering::Acquire) <= MAX_UNREAD_BYTES {
+            self.refuses_since = None;
+            return Ok(true);
+        }
+        if self.refuses_since.get_or_insert_with(Instant::now).elapsed() >= UNREAD_PATIENCE {
+            return Err(Ended(Some(DisconnectReason::QueueTooLong)));
+        }
+        Ok(false)
     }
 
     fn receive(&mut self, datagram: Datagram) -> Result<(), Ended> {
@@ -537,6 +626,7 @@ impl Peer {
                 measured.bytes_received = stats.peer_bytes_rx;
                 let pair = stats.selected_candidate_pair;
                 measured.round_trip = pair.and_then(|pair| pair.current_round_trip_time).or(measured.round_trip);
+                self.handed_over_at_most = handed_over_at_most(measured.round_trip);
             }
             _ => {}
         }
@@ -636,27 +726,32 @@ impl Peer {
         Ok(())
     }
 
-    fn send(&mut self, message: &[u8]) -> Result<(), Ended> {
-        self.shared.handed_over.fetch_sub(message.len(), Ordering::AcqRel);
+    /// Gives the transport what it may have of the messages that wait. Returns whether that was anything.
+    fn hand_over(&mut self) -> Result<bool, Ended> {
         let id = self.reliable.as_ref().map(|channel| channel.id);
         let Some(mut channel) = id.and_then(|id| self.wire.rtc.channel(id)) else {
-            return Ok(()); // Closing already
+            self.waiting = Waiting::default(); // Closing already
+            return Ok(false);
         };
-        for segment in segments(message) {
+        let mut any = false;
+        while channel.buffered_amount() < self.handed_over_at_most {
+            let Some(segment) = self.waiting.next_segment() else { break };
             match channel.write(true, &segment) {
-                Ok(true) => {}
+                Ok(true) => any = true,
                 Ok(false) => return Err(Ended(Some(DisconnectReason::QueueTooLong))),
                 Err(error) => return Err(failed(&error)),
             }
         }
-        Ok(())
+        Ok(any)
     }
 
-    /// What the transport has not seen acknowledged.
+    /// What the client has not acknowledged, also what the transport does not have yet.
     fn held(&mut self) -> usize {
         let id = self.reliable.as_ref().map(|channel| channel.id);
-        id.and_then(|id| self.wire.rtc.channel(id))
-            .map_or(0, |mut channel| channel.buffered_amount())
+        let in_transport = id
+            .and_then(|id| self.wire.rtc.channel(id))
+            .map_or(0, |mut channel| channel.buffered_amount());
+        in_transport + self.waiting.bytes
     }
 
     /// Tells the client that the connection is over, so that it need not find out by itself.
@@ -699,6 +794,26 @@ fn failed(error: &str0m::RtcError) -> Ended {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_waits_goes_out_in_segments_and_leaves_no_room_behind() {
+        let mut waiting = Waiting::default();
+        for size in [25_000, 0, 1] {
+            waiting.push(vec![7; size].into());
+        }
+        assert_eq!(waiting.bytes, 25_001);
+        let segments: Vec<_> = std::iter::from_fn(|| waiting.next_segment()).map(|it| (it[0], it.len())).collect();
+        assert_eq!(segments, [(2, 10_000), (1, 10_000), (0, 5003), (0, 2)]);
+        assert_eq!((waiting.bytes, waiting.messages.capacity()), (0, 0));
+    }
+
+    #[test]
+    fn a_client_far_away_gets_more_at_once() {
+        assert_eq!(handed_over_at_most(None), FIRST_HANDED_OVER);
+        for (milliseconds, most) in [(1, LEAST_HANDED_OVER), (60, 150_000), (500, MOST_HANDED_OVER)] {
+            assert_eq!(handed_over_at_most(Some(Duration::from_millis(milliseconds))), most);
+        }
+    }
 
     #[test]
     fn says_what_kept_a_client_out() {

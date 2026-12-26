@@ -1,7 +1,7 @@
 //! Many clients on a real server, to measure the proxy between them.
 //!
 //! `cargo run --release -p geyserite-test-harness --example swarm -- <address of the proxy>
-//! <RCON address of the server> <RCON password> [players] [seconds] [--walk] [--raknet]`
+//! <RCON address of the server> <RCON password> [players] [seconds] [--walk] [--raknet] [--nether] [--village]`
 //!
 //! Groups of 1 to 10 players are in places far apart from each other, as if they were on different
 //! servers. They fly in creative mode, so that no wall is in their way. It says when everybody is
@@ -19,6 +19,8 @@ use tokio::time::sleep;
 /// Blocks between two groups
 const DISTANCE: i32 = 1000;
 const HEIGHT: i32 = 120;
+/// Between two joins
+const PAUSE: Duration = Duration::from_millis(500);
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -26,6 +28,7 @@ async fn main() -> Result<()> {
     let mut flag = |name: &str| arguments.iter().position(|it| it == name).map(|index| arguments.remove(index)).is_some();
     let walks = flag("--walk");
     let transport = if flag("--raknet") { Transport::RakNet } else { Transport::NetherNet };
+    let (nether, village) = (flag("--nether"), flag("--village"));
     let argument = |index: usize| arguments.get(index).with_context(|| format!("argument {} is missing", index + 1));
     let server: SocketAddr = argument(0)?.parse()?;
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
@@ -34,6 +37,13 @@ async fn main() -> Result<()> {
     let options = Options { server, transport, version: NEWEST, keeps_history: false, downloads_packs: false };
 
     console.run("defaultgamemode creative").await?;
+    let dimension = if nether { "minecraft:the_nether" } else { "minecraft:overworld" };
+    // Everybody starts from there
+    let center = if village { console.village().await? } else { (0, 0) };
+    let place = move |player| {
+        let (x, z) = place(player);
+        (center.0 + x, center.1 + z)
+    };
     let mut clients = Vec::new();
     let mut joins = Vec::new();
     for index in 0..count {
@@ -42,9 +52,11 @@ async fn main() -> Result<()> {
         joins.push(start.elapsed());
         let (x, z) = place(index);
         console.run(&format!("gamemode creative swarm{index}")).await?;
-        console.run(&format!("tp swarm{index} {x} {HEIGHT} {z}")).await?;
+        console.run(&format!("execute in {dimension} run tp swarm{index} {x} {HEIGHT} {z}")).await?;
         client.until("they are teleported", |state| (state.feet().x - x as f32).abs() < 2.0).await?;
         clients.push(client);
+        // Joining at the same time is something else
+        sleep(PAUSE).await;
     }
     joins.sort();
     println!("joining takes {:?} (median), {:?} (longest)", joins[joins.len() / 2], joins[joins.len() - 1]);
@@ -99,6 +111,17 @@ impl Console {
 
     async fn run(&mut self, command: &str) -> Result<String> {
         Ok(self.exchange(2, command).await?.1)
+    }
+
+    /// Where the next village is
+    async fn village(&mut self) -> Result<(i32, i32)> {
+        let answer = self.run("locate structure #minecraft:village").await?;
+        let position = answer.split_once('[').and_then(|(_, position)| position.split_once(']'));
+        let numbers: Vec<i32> = position
+            .map(|(position, _)| position.split(", ").filter_map(|number| number.parse().ok()).collect())
+            .unwrap_or_default();
+        ensure!(numbers.len() == 2, "the server knows no village: {answer}");
+        Ok((numbers[0], numbers[1]))
     }
 
     async fn exchange(&mut self, kind: i32, body: &str) -> Result<(i32, String)> {

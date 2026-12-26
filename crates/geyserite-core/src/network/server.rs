@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use bedrock_protocol_rs::network::nethernet::{NetherNetListener, WebRtcPort};
+use bedrock_protocol_rs::network::nethernet::{AddressSource, NetherNetListener, WebRtcPort};
 use bedrock_protocol_rs::network::{Connection, ConnectionError, Listener};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
@@ -139,13 +139,18 @@ impl RunningServer {
             external_signaling::settings(config, geyser.config_folder(), plan.advertised_addresses, capacity)?;
         let external = self.nethernet.external.clone();
         let accepting = self.accepting(geyser);
+        let broken = port.broken();
         let mut stop = self.stop.subscribe();
         self.tasks.push(tokio::spawn(async move {
             let accept = |player| accepting.accept_nethernet(player);
             let stopped = async {
                 let _ = stop.wait_for(|stopped| *stopped).await;
             };
-            external.run(port, settings, || external_signaling::observe(geyser), accept, stopped).await;
+            let running = external.run(port, settings, || external_signaling::observe(geyser), accept, stopped);
+            tokio::select! {
+                () = running => {}
+                () = broken => geyser.lose_listener(),
+            }
         }));
         Ok(())
     }
@@ -208,6 +213,22 @@ struct Accepting {
     stopped: watch::Receiver<bool>,
 }
 
+/// Notices when a listener ends that nobody stopped.
+struct Listening {
+    geyser: &'static Geyser,
+    stopped: watch::Receiver<bool>,
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        // The other side is gone if this server did not start at all
+        let was_stopped = *self.stopped.borrow() || self.stopped.has_changed().is_err();
+        if !was_stopped {
+            self.geyser.lose_listener();
+        }
+    }
+}
+
 /// A listener of either kind.
 trait Accept: Send {
     fn accept(&mut self) -> impl Future<Output = Result<Connection, ConnectionError>> + Send;
@@ -245,7 +266,7 @@ fn admits_nethernet(geyser: &Geyser, attempts: &AtomicU32, connection: &Connecti
     let Some((signaled, reported)) = connection.nethernet_addresses() else {
         return false; // Not a NetherNet connection
     };
-    if signaled.address != reported.address {
+    if signaled.source != AddressSource::Unknown && signaled.address != reported.address {
         let privacy_policy = geyser.privacy_policy();
         let address = privacy_policy.address(signaled.address);
         let via = signaled.via.map(|via| format!(" via {}", privacy_policy.address(via))).unwrap_or_default();
@@ -266,6 +287,8 @@ impl Accepting {
     }
 
     async fn run(mut self, listener: &mut impl Accept) {
+        // Also after a panic
+        let _listening = Listening { geyser: self.geyser, stopped: self.stopped.clone() };
         loop {
             let accepted = tokio::select! {
                 _ = self.stopped.wait_for(|stopped| *stopped) => return,
@@ -276,13 +299,11 @@ impl Accepting {
                     if listener.admits(self.geyser, &self.attempts, &connection) {
                         init_session(self.geyser, connection, &self.outcomes);
                     } else {
-                        connection.close().await;
+                        // This takes a moment over NetherNet, and others want to join
+                        tokio::spawn(async move { connection.close().await });
                     }
                 }
-                Err(ConnectionError::Closed) => {
-                    error!("Nobody can join anymore, as a listener has stopped");
-                    return;
-                }
+                Err(ConnectionError::Closed) => return,
                 // It can have the address of the client in it
                 Err(error) => warn!("Error accepting connection: {}", self.geyser.privacy_policy().detail(&error)),
             }
@@ -354,8 +375,9 @@ mod tests {
     /// Holds a port that built-in signaling needs. Its number is free for the UDP socket of the players.
     fn take_signaling_port() -> std::net::TcpListener {
         loop {
-            let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-            if std::net::UdpSocket::bind(taken.local_addr().unwrap()).is_ok() {
+            // One that was free for UDP just now is not given out again right away
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            if let Ok(taken) = std::net::TcpListener::bind(udp.local_addr().unwrap()) {
                 return taken;
             }
         }
@@ -401,6 +423,83 @@ mod tests {
         assert!(is_registered(&server).await);
         assert!(server.nethernet().builtin.is_none());
         server.shutdown().await;
+    }
+
+    /// Clients, until something breaks
+    struct Breaking(Option<ConnectionError>);
+
+    impl Accept for Breaking {
+        async fn accept(&mut self) -> Result<Connection, ConnectionError> {
+            match self.0.take() {
+                Some(error) => Err(error),
+                None => std::future::pending().await,
+            }
+        }
+
+        fn admits(&self, _: &Geyser, _: &AtomicU32, _: &Connection) -> bool {
+            panic!("there is nobody")
+        }
+    }
+
+    struct Panicking;
+
+    impl Accept for Panicking {
+        async fn accept(&mut self) -> Result<Connection, ConnectionError> {
+            panic!("on purpose")
+        }
+
+        fn admits(&self, _: &Geyser, _: &AtomicU32, _: &Connection) -> bool {
+            true
+        }
+    }
+
+    #[derive(Clone, Default)]
+    struct Stops(Arc<AtomicU32>);
+
+    impl GeyserBootstrap for Stops {
+        fn stop(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_program_ends_with_a_listener_that_broke() {
+        let start = || {
+            let stops = Stops::default();
+            let geyser: &Geyser = Box::leak(Box::new(Geyser::new(Box::new(stops.clone()), GeyserConfig::default())));
+            let stop = watch::Sender::new(false);
+            let accepting = Accepting {
+                geyser,
+                attempts: Arc::default(),
+                outcomes: ExternalSignaling::new(PathBuf::new()).outcomes().clone(),
+                stopped: stop.subscribe(),
+            };
+            (stops.0, geyser, stop, accepting)
+        };
+        let (stops, geyser, _stop, accepting) = start();
+        accepting.run(&mut Breaking(Some(ConnectionError::Closed))).await;
+        assert!(geyser.has_lost_a_listener());
+        assert_eq!(stops.load(Ordering::Relaxed), 1);
+
+        let (stops, geyser, _stop, accepting) = start();
+        tokio::spawn(async move { accepting.run(&mut Panicking).await }).await.unwrap_err();
+        assert!(geyser.has_lost_a_listener());
+        assert_eq!(stops.load(Ordering::Relaxed), 1);
+
+        // A stop or reload, and a server that did not start
+        for asks in [true, false] {
+            let (stops, geyser, stop, accepting) = start();
+            let listening = tokio::spawn(async move { accepting.run(&mut Breaking(None)).await });
+            tokio::task::yield_now().await;
+            if asks {
+                stop.send_replace(true);
+            } else {
+                drop(stop);
+            }
+            listening.await.unwrap();
+            assert!(!geyser.has_lost_a_listener());
+            assert_eq!(stops.load(Ordering::Relaxed), 0);
+        }
     }
 
     #[test]

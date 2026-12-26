@@ -8,11 +8,12 @@ use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
     BlockEntityDataPacket, LevelSoundEventPacket, PlayerActionType, PlayerAuthInputData, PlayerAuthInputPacket,
-    PlayerBlockActionData, UpdateBlockPacket,
+    PlayerBlockActionData, SetTimePacket, UpdateBlockPacket,
 };
 use bytes::{Buf, BufMut, BytesMut};
 use futures::FutureExt;
-use geyserite_api::GeyserConnection;
+use geyserite_api::network::message::{HandlerState, PacketMessage};
+use geyserite_api::{DefineNetworkChannelsState, GeyserConnection};
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::packets::serverbound::{
@@ -30,6 +31,7 @@ use super::*;
 use crate::geyser::Geyser;
 use crate::level::block::java_block::{state, JavaBlock};
 use crate::level::physics::BlockPositionIterator;
+use crate::network::api::{bedrock_channel, define_event, java_channel};
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::DownstreamSession;
 use crate::session::cache::PistonAction;
@@ -241,6 +243,76 @@ async fn the_server_answers_which_blocks_there_are() {
     reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 9 });
     reply(&session, GeyserboundPacket::BatchBlockId(vec![1, 2, 3, 4]));
     assert_eq!(batch.await.unwrap(), Some(vec![1, 2, 3, 4]));
+}
+
+/// Extensions get the packets of a task when it ends, but a lookup can't wait for that
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn lookups_do_not_wait_for_the_handlers_of_extensions() {
+    let session = session_with_erosion().await;
+    let (weak, asked) = (Arc::downgrade(&session), AtomicBool::new(false));
+    let handler = move |_: &mut PacketMessage<ServerboundCustomPayloadPacket>| {
+        // They may look up blocks themselves
+        if !asked.swap(true, Ordering::AcqRel) {
+            assert_eq!(weak.upgrade().unwrap().get_block_at(1, 0, 0), 10);
+        }
+        Ok(HandlerState::Unhandled)
+    };
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&java_channel("test")).serverbound(handler).register().unwrap();
+    serve(&session, [((1, 0, 0), 10), ((2, 0, 0), 20), ((3, 0, 0), 30)]);
+
+    let (sender, blocks) = channel();
+    session.execute_in_event_loop(move |session| {
+        session.send_packet(&LevelSoundEventPacket::default());
+        sender.send(session.get_block_at(2, 0, 0)).unwrap();
+        assert_eq!(session.take_sent::<LevelSoundEventPacket>().len(), 1, "sent before the lookup");
+        let mut both = BlockPositionIterator::from_min_max(2, 0, 0, 3, 0, 0);
+        session.get_blocks_at(&mut both).into_iter().for_each(|block| sender.send(block).unwrap());
+    });
+    let done = tokio::time::timeout(Duration::from_secs(20), settle(&session)).await;
+    // Or the test would never end
+    session.erosion().close();
+    done.expect("the lookup got no answer");
+    assert_eq!(blocks.try_iter().collect::<Vec<_>>(), [20, 20, 30]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cancelled_handler_only_loses_its_own_packet() {
+    let session = session_with_erosion().await;
+    let weak = Arc::downgrade(&session);
+    let handler = move |message: &mut PacketMessage<SetTimePacket>| {
+        if message.packet().time == 1 {
+            let mut blocks = BlockPositionIterator::from_min_max(0, 0, 0, 1, 1, 1);
+            weak.upgrade().unwrap().get_blocks_at(&mut blocks);
+        }
+        Ok(HandlerState::Unhandled)
+    };
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&bedrock_channel("test")).clientbound(handler).register().unwrap();
+    session.execute_in_event_loop(|session| {
+        for time in 1..=3 {
+            session.send_packet(&SetTimePacket { time });
+        }
+    });
+    let request = tokio::time::timeout(Duration::from_secs(20), next_requests(&session)).await;
+    reply(&session, GeyserboundPacket::BlockLookupFail { transaction_id: 0 });
+    request.expect("the request waits for its own handler");
+    settle(&session).await;
+    let times: Vec<_> = session.take_sent::<SetTimePacket>().iter().map(|packet| packet.time).collect();
+    assert_eq!(times, [2, 3]);
+}
+
+/// A request that never reaches the server has no answer
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lookup_ends_if_an_extension_keeps_the_request() {
+    let session = session_with_erosion().await;
+    let handler = |_: &mut PacketMessage<ServerboundCustomPayloadPacket>| Ok(HandlerState::Handled);
+    let event = define_event(&session, DefineNetworkChannelsState::LoggedIn);
+    event.define_packet(&java_channel("test")).serverbound(handler).register().unwrap();
+    let lookup = spawn(&session, |session| session.get_block_at(0, 0, 0));
+    let done = tokio::time::timeout(Duration::from_secs(20), lookup).await;
+    session.erosion().close();
+    assert_eq!(done.expect("the lookup still waits").unwrap(), None);
 }
 
 /// The client hits the block behind the fire
@@ -465,7 +537,7 @@ async fn packets_wait_for_each_other_but_the_network_goes_on() {
     assert_eq!(next_requests(&session).await, [asks_for_piston]);
 
     // Without an answer the next packets wait too, except for those of the connection
-    handle_game_packet(&session, &game, raw(&ClientboundChunkBatchFinishedPacket { batch_size: 1 })).await;
+    handle_game_packet(&session, &game, raw(&ClientboundKeepAlivePacket { id: 1 })).await;
     assert_eq!(session.sent_java_packets.lock().len(), 1);
     session.execute_in_event_loop(|session| session.set_world_name("the next packet".into()));
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -480,6 +552,81 @@ async fn packets_wait_for_each_other_but_the_network_goes_on() {
     // The next server can have Erosion too
     reply(&session, HANDSHAKE);
     assert!(session.erosion().is_active());
+}
+
+/// What the server sends before it answers. With one megabyte each, so that few of them are a lot.
+async fn send_large_packets(session: &GeyserSession, game: &Arc<JavaPacketHandler>, count: usize) {
+    for _ in 0..count {
+        let id = raw(&ClientboundSystemChatPacket { content: "\"\"".to_owned(), overlay: false }).id;
+        handle_game_packet(session, game, RawPacket::new(id, vec![0; 1024 * 1024].into())).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_answer_can_come_after_more_than_may_wait() {
+    let session = session_with_erosion().await;
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    handle_game_packet(&session, &game, piston_event(1)).await;
+    next_requests(&session).await;
+    let sending = send_large_packets(&session, &game, 7);
+    tokio::time::timeout(Duration::from_secs(5), sending).await.expect("the answer is never read");
+    assert!(!session.is_closed());
+    reply(&session, GeyserboundPacket::BlockId { transaction_id: 0, block_id: 0 });
+    // The piston can have more questions
+    serve(&session, []);
+    tokio::time::timeout(Duration::from_secs(5), settle(&session)).await.expect("nobody got the answer");
+    assert!(!session.is_closed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn packets_of_erosion_wait_as_the_bytes_they_are() {
+    let session = session_with_erosion().await;
+    let (go_on, blocked) = channel::<()>();
+    session.execute_in_event_loop(move |_| _ = blocked.recv());
+    // Many empty compounds, which take far more memory once they are read
+    let list = nbtx::Value::List(vec![nbtx::Value::Compound(Default::default()); 300_000]);
+    let packet = GeyserboundPacket::BlockEntity(Value::Compound([("a".to_owned(), list)].into())).encode();
+    for count in 1..=4 {
+        receive(&session, packet.clone());
+        let waiting = session.event_loop().waiting_bytes();
+        assert!((packet.len() * count..packet.len() * count + 2000).contains(&waiting), "{waiting}");
+    }
+    let waiting = tokio::time::timeout(Duration::from_millis(20), session.wait_for_room()).await;
+    assert!(waiting.is_err(), "the server can go on");
+    // The answers don't wait for them
+    reply(&session, HANDSHAKE);
+    assert!(matches!(requests(&session)[..], [BackendboundPacket::Initialize { .. }]));
+    go_on.send(()).unwrap();
+    session.wait_for_room().await;
+    settle(&session).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_configuration_goes_on_while_somebody_waits_for_an_answer() {
+    use crate::session::event_loop::AnswersFrom;
+
+    let session = session_with_erosion().await;
+    let lookup = spawn(&session, |session| session.get_block_at(1, 2, 3));
+    next_requests(&session).await;
+    // The connection waits like this after every packet of the configuration, and the answer is the next one
+    let waiting = session.wait_until_done(AnswersFrom::Server);
+    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("the answer is never read");
+    reply(&session, GeyserboundPacket::BlockId { transaction_id: 0, block_id: 8 });
+    assert_eq!(lookup.await.unwrap(), Some(8));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_never_answers_cannot_fill_the_memory() {
+    let session = session_with_erosion().await;
+    let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    handle_game_packet(&session, &game, piston_event(1)).await;
+    next_requests(&session).await;
+    send_large_packets(&session, &game, 11).await;
+    assert!(!session.is_closed());
+    send_large_packets(&session, &game, 2).await;
+    assert!(session.is_closed());
+    // The lookup ends as well, and with it everything that waited for it
+    tokio::time::timeout(Duration::from_secs(5), settle(&session)).await.expect("the lookup still waits");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]

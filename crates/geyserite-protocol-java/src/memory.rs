@@ -10,7 +10,7 @@ use std::hash::Hash;
 /// How much the lists, maps, components, boxes and NBT of one packet may need.
 ///
 /// This limit is ours, packets that need more are lost. A packet has at most 8 MiB, but an empty item
-/// is one byte and needs 104, and one with a component needs 750 for its five bytes. This has room for a
+/// is one byte and needs 16, and one with a component needs over 100 for its five bytes. This has room for a
 /// command tree with 100,000 nodes, of which vanilla has 1,800 (1.20.3).
 pub const MAX_PACKET_MEMORY: usize = 16 << 20;
 
@@ -42,6 +42,11 @@ impl Drop for Restore {
 pub fn limited<T>(read: impl FnOnce() -> T) -> T {
     let _after = Restore(LEFT.replace(MAX_PACKET_MEMORY));
     read()
+}
+
+/// Counts for the packet that is read. If there is none, this has the limit of one for itself.
+pub(crate) fn of_a_packet<T>(read: impl FnOnce() -> T) -> T {
+    if LEFT.get() <= MAX_PACKET_MEMORY { read() } else { limited(read) }
 }
 
 /// Makes something out of what is gone afterwards, so nothing of it counts any more, not even the result.

@@ -16,7 +16,7 @@
 import { basename } from "path";
 
 /** The part of a path before the package. Packages can have a `java` directory, too. */
-const SOURCE_ROOT = /^.*?\bsrc\/(?:main|test)\/java\//;
+const SOURCE_ROOT = /^.*?\bsrc\/(?:main|test)\/java(?:-templates)?\//;
 
 /**
  * Normalize a Java reference from a "Ported from:" header
@@ -130,8 +130,26 @@ export function buildJavaRefSet(refs: string[]): Set<string> {
 export interface UnknownJavaRef {
   file: string;
   javaPath: string;
-  /** The file is only in the history of an upstream: it was removed or is newer than the pin */
-  inHistory: boolean;
+  why: UnknownJavaRefReason;
+}
+
+/**
+ * `newer`: only commits after the one that is checked out have the file.
+ * `removed`: its upstream has deleted or moved it, so the header needs a look.
+ * `library`: it is from a library that is no submodule.
+ * `unknown`: no upstream ever had it, so the header is wrong.
+ */
+export type UnknownJavaRefReason = "newer" | "removed" | "library" | "unknown";
+
+/** What became of each file, from `git log --name-status` with the newest commit first */
+export function readJavaHistory(log: string): { existing: string[]; removed: string[] } {
+  const states = new Map<string, string>();
+  for (const line of log.split("\n")) {
+    const [status, path] = line.split("\t");
+    if (status && path && !states.has(path)) states.set(path, status);
+  }
+  const paths = [...states.keys()];
+  return { existing: paths.filter((it) => states.get(it) !== "D"), removed: paths.filter((it) => states.get(it) === "D") };
 }
 
 /** Cloudburst's math library generates its files, `Vector3_E_.template` is `Vector3f` and `Vector3d` */

@@ -549,7 +549,7 @@ impl BlockBreakHandler {
         }
     }
 
-    /// Ported from: `BlockBreakHandler.handleStartBreak`.
+    /// Ported from: `BlockBreakHandler.handleStartBreak`. Java gets the tick as well and ignores it.
     fn handle_start_break(&self, session: &GeyserSession, position: BlockPos, state: i32, face: Direction, _tick: u64) {
         let item = session.player_inventory().read().item_in_hand().clone();
 
@@ -1174,5 +1174,20 @@ mod tests {
     fn test_bu_pos_conversion() {
         let converted = bu_pos((1, -2, 3));
         assert_eq!(converted, block_utils::BlockPos::new(1, -2, 3));
+    }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    fn blocks_can_be_broken_after_a_panic() {
+        let handler = BlockBreakHandler::new();
+        std::thread::scope(|scope| {
+            let panicked = scope.spawn(|| {
+                let _held = handler.current.lock();
+                panic!("on purpose");
+            });
+            panicked.join().unwrap_err();
+        });
+        handler.add_progress(0.5);
+        assert_eq!(handler.current_progress(), 0.5);
     }
 }

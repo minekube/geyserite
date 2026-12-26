@@ -16,8 +16,7 @@ use crate::util::entity_utils::pascal_to_snake_case;
 
 static PARTICLES: LazyLock<HashMap<ParticleType, ParticleMapping>> = LazyLock::new(|| {
     let mappings: HashMap<String, Value> =
-        serde_json::from_str(include_str!("../../../../resources/mappings/particles.json"))
-            .expect("particles.json is valid");
+        serde_json::from_str(&crate::resources::text("mappings/particles.json")).expect("particles.json is valid");
     // The types are named after their identifier: ElderGuardian is elder_guardian
     let types: HashMap<String, ParticleType> = ParticleType::VALUES
         .iter()

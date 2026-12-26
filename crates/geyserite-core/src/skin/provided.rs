@@ -45,7 +45,7 @@ pub(crate) fn load(config_folder: &Path) {
                 continue;
             }
         };
-        if image_size(&image).is_some() {
+        if image_size(image.len()).is_some() {
             let name = NAMES[index % NAMES.len()];
             let identifier = format!("geysermc:{name}.png_{}", model(index));
             SKINS.write()[index] = Some(Skin::with_failed(identifier, image, true));

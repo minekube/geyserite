@@ -127,7 +127,6 @@ impl Registries {
         tracing::debug!("Loading registries...");
 
         // What Java has built in, everything else builds on it
-        DataComponentRegistryPopulator::populate();
         DataComponentRegistryPopulator::load_resolvable_components();
 
         // Load block registries using the populator (loads actual NBT data)

@@ -148,7 +148,7 @@ fn pack_lp_vec3_component(d: f64) -> u64 {
 
 /// Keep alive packet - server pings client periodically
 ///
-/// Reference: https://wiki.vg/Protocol#Keep_Alive_.28clientbound.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundKeepAlivePacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundKeepAlivePacket {
     /// Keep alive ID to be echoed back
@@ -172,7 +172,7 @@ impl MinecraftPacket for ClientboundKeepAlivePacket {
 
 /// Ping packet - server pings client (different from keep alive)
 ///
-/// Reference: https://wiki.vg/Protocol#Ping_.28play.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundPingPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundPingPacket {
     /// Ping ID to be echoed back as pong
@@ -196,7 +196,7 @@ impl MinecraftPacket for ClientboundPingPacket {
 
 /// Disconnect packet - server disconnects client
 ///
-/// Reference: https://wiki.vg/Protocol#Disconnect_.28play.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundDisconnectPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundDisconnectPacket {
     /// Disconnect reason as JSON text component
@@ -216,7 +216,7 @@ impl MinecraftPacket for ClientboundDisconnectPacket {
 
 /// Change difficulty packet
 ///
-/// Reference: https://wiki.vg/Protocol#Change_Difficulty
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundChangeDifficultyPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundChangeDifficultyPacket {
     /// Difficulty level (0=peaceful, 1=easy, 2=normal, 3=hard), other values wrap around
@@ -241,7 +241,7 @@ impl MinecraftPacket for ClientboundChangeDifficultyPacket {
 
 /// Game event packet - various game state changes
 ///
-/// Reference: https://wiki.vg/Protocol#Game_Event
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundGameEventPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundGameEventPacket {
     /// Event type
@@ -440,7 +440,7 @@ fields! {
 
 /// Player rotation packet - updates player's rotation
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Rotation
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundPlayerRotationPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundPlayerRotationPacket {
     /// Y rotation (yaw) in degrees
@@ -482,9 +482,6 @@ impl MinecraftPacket for ClientboundPlayerRotationPacket {
 /// the old single `dayTime`/`tickDayTime` pair was replaced by a `Map<clockId,
 /// ClockNetworkState>` (`clockUpdates`), letting the server drive multiple independent clocks
 /// (e.g. per-dimension or custom HUD clocks) instead of just the day-night cycle.
-///
-/// Reference: https://wiki.vg/Protocol#Update_Time (pre-26.1 shape; see Java source for current)
-/// `minecraft_codec.rs`).
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSetTimePacket.java
 /// Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSetTimePacket.java
@@ -587,7 +584,7 @@ mod set_time_tests {
 
 /// System chat packet - system messages (not player chat)
 ///
-/// Reference: https://wiki.vg/Protocol#System_Chat_Message
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundSystemChatPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundSystemChatPacket {
     /// Chat message as JSON text component
@@ -616,7 +613,7 @@ impl MinecraftPacket for ClientboundSystemChatPacket {
 
 /// Player abilities packet - flight, creative mode, walk/fly speed
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Abilities_.28clientbound.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundPlayerAbilitiesPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundPlayerAbilitiesPacket {
     /// Whether the player is invincible (creative/spectator mode)
@@ -875,7 +872,7 @@ impl MinecraftPacket for ClientboundMoveVehiclePacket {
 
 /// Remove entities packet - despawn entities
 ///
-/// Reference: https://wiki.vg/Protocol#Remove_Entities
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundRemoveEntitiesPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundRemoveEntitiesPacket {
     /// Entity IDs to remove
@@ -902,7 +899,7 @@ impl MinecraftPacket for ClientboundRemoveEntitiesPacket {
 
 /// Remove mob effect packet - removes a potion effect from an entity
 ///
-/// Reference: https://wiki.vg/Protocol#Remove_Entity_Effect
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundRemoveMobEffectPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundRemoveMobEffectPacket {
     /// Entity ID
@@ -931,7 +928,7 @@ impl MinecraftPacket for ClientboundRemoveMobEffectPacket {
 
 /// Set entity motion/velocity packet
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Entity_Velocity
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEntityMotionPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetEntityMotionPacket {
     /// Entity ID
@@ -966,7 +963,7 @@ impl MinecraftPacket for ClientboundSetEntityMotionPacket {
 
 /// Respawn packet - sent when player respawns or changes dimension
 ///
-/// Reference: https://wiki.vg/Protocol#Respawn
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundRespawnPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundRespawnPacket {
     /// Dimension, game mode etc.
@@ -1127,7 +1124,7 @@ impl MinecraftPacket for ClientboundClearTitlesPacket {
 
 /// Player combat kill packet - sent when a player dies
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Combat_Kill
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundPlayerCombatKillPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerCombatKillPacket {
     /// Entity ID of the player who died
@@ -1230,7 +1227,7 @@ impl ObjectData {
 
 /// Add entity packet - spawns a new entity
 ///
-/// Reference: https://wiki.vg/Protocol#Spawn_Entity
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundAddEntityPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundAddEntityPacket {
     /// Entity ID
@@ -1439,7 +1436,7 @@ impl PlayerSpawnInfo {
 /// This is the "Join Game" packet that initializes the player in the world.
 /// It contains dimension info, game mode, and world settings.
 ///
-/// Reference: https://wiki.vg/Protocol#Login_.28play.29
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundLoginPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundLoginPacket {
     /// The player's entity ID
@@ -2114,7 +2111,7 @@ impl PlayerListEntry {
 
 /// Player info update packet - adds players and updates their info
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Info_Update
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundPlayerInfoUpdatePacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerInfoUpdatePacket {
     /// Action flags indicating which fields are present
@@ -2275,7 +2272,7 @@ impl MinecraftPacket for ClientboundPlayerInfoUpdatePacket {
 
 /// Player info remove packet - removes players from the tab list
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Info_Remove
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundPlayerInfoRemovePacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerInfoRemovePacket {
     /// UUIDs of players to remove
@@ -2311,7 +2308,7 @@ impl MinecraftPacket for ClientboundPlayerInfoRemovePacket {
 
 /// Rotate head packet - updates an entity's head rotation
 ///
-/// Reference: https://wiki.vg/Protocol#Rotate_Head
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundRotateHeadPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundRotateHeadPacket {
     /// Entity ID (VarInt)
@@ -2344,7 +2341,7 @@ impl MinecraftPacket for ClientboundRotateHeadPacket {
 
 /// Disguised chat packet - system message that appears like player chat
 ///
-/// Reference: https://wiki.vg/Protocol#Disguised_Chat_Message
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundDisguisedChatPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundDisguisedChatPacket {
     /// Chat message (JSON text component)
@@ -2388,12 +2385,12 @@ impl MinecraftPacket for ClientboundDisguisedChatPacket {
 
 /// Entity event packet - triggers various entity events/animations
 ///
-/// Reference: https://wiki.vg/Protocol#Entity_Event
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundEntityEventPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundEntityEventPacket {
     /// Entity ID
     pub entity_id: i32,
-    /// Event ID (see wiki for full list)
+    /// Event ID, a constant of MCProtocolLib's `EntityEvent`
     pub event_id: i8,
 }
 
@@ -2412,7 +2409,7 @@ impl MinecraftPacket for ClientboundEntityEventPacket {
 
 /// Hurt animation packet - plays damage animation for an entity
 ///
-/// Reference: https://wiki.vg/Protocol#Hurt_Animation
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundHurtAnimationPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundHurtAnimationPacket {
     /// Entity ID
@@ -2503,7 +2500,7 @@ packet! {
 
 /// Damage event packet - entity took damage
 ///
-/// Reference: https://wiki.vg/Protocol#Damage_Event
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundDamageEventPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundDamageEventPacket {
     /// Entity ID that was damaged
@@ -2567,7 +2564,7 @@ impl MinecraftPacket for ClientboundDamageEventPacket {
 
 /// Set health packet - updates player health, food, and saturation
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Health
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundSetHealthPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetHealthPacket {
     /// Player health (0.0 = dead, 20.0 = full)
@@ -2609,7 +2606,7 @@ impl MinecraftPacket for ClientboundSetHealthPacket {
 
 /// Set experience packet - updates player experience bar
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Experience
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundSetExperiencePacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetExperiencePacket {
     /// Experience bar progress (0.0-1.0)
@@ -2672,7 +2669,7 @@ impl MinecraftPacket for ClientboundSetCameraPacket {
 
 /// Set held slot packet - changes the player's selected hotbar slot
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Held_Item_(clientbound)
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundSetHeldSlotPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetHeldSlotPacket {
     /// Hotbar slot (0-8)
@@ -2692,7 +2689,7 @@ impl MinecraftPacket for ClientboundSetHeldSlotPacket {
 
 /// Update mob effect packet - adds or updates a potion effect on an entity
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Mob_Effect
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundUpdateMobEffectPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundUpdateMobEffectPacket {
     /// Entity ID
@@ -2768,7 +2765,7 @@ impl MinecraftPacket for ClientboundUpdateMobEffectPacket {
 
 /// Initialize border packet - sets all border properties at once
 ///
-/// Reference: https://wiki.vg/Protocol#Initialize_World_Border
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundInitializeBorderPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundInitializeBorderPacket {
     /// New center X coordinate
@@ -2830,7 +2827,7 @@ impl MinecraftPacket for ClientboundInitializeBorderPacket {
 
 /// Set border center packet
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Border_Center
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundSetBorderCenterPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderCenterPacket {
     /// New center X coordinate
@@ -2860,7 +2857,7 @@ impl MinecraftPacket for ClientboundSetBorderCenterPacket {
 
 /// Set border lerp size packet - animates border size change
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Border_Lerp_Size
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundSetBorderLerpSizePacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderLerpSizePacket {
     /// Old border size (diameter)
@@ -2897,7 +2894,7 @@ impl MinecraftPacket for ClientboundSetBorderLerpSizePacket {
 
 /// Set border size packet - immediately sets border size
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Border_Size
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundSetBorderSizePacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderSizePacket {
     /// Border size (diameter)
@@ -2923,7 +2920,7 @@ impl MinecraftPacket for ClientboundSetBorderSizePacket {
 
 /// Set border warning delay packet
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Border_Warning_Delay
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundSetBorderWarningDelayPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderWarningDelayPacket {
     /// Warning delay in seconds
@@ -2943,7 +2940,7 @@ impl MinecraftPacket for ClientboundSetBorderWarningDelayPacket {
 
 /// Set border warning distance packet
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Border_Warning_Distance
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/border/ClientboundSetBorderWarningDistancePacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetBorderWarningDistancePacket {
     /// Warning distance in blocks
@@ -2967,7 +2964,7 @@ impl MinecraftPacket for ClientboundSetBorderWarningDistancePacket {
 
 /// Update tags packet - synchronizes server tags with client
 ///
-/// Reference: https://wiki.vg/Protocol#Update_Tags
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/common/clientbound/ClientboundUpdateTagsPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundUpdateTagsPacket {
     /// Tags grouped by registry (e.g., "minecraft:block", "minecraft:item")
@@ -3075,7 +3072,6 @@ impl MinecraftPacket for ClientboundSoundEntityPacket {
 /// Sound packet - plays a sound at a position
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundSoundPacket.java
-/// Reference: https://wiki.vg/Protocol#Sound_Effect
 #[derive(Debug, Clone)]
 pub struct ClientboundSoundPacket {
     /// The sound to play
@@ -3141,7 +3137,6 @@ impl MinecraftPacket for ClientboundSoundPacket {
 /// Stop sound packet - stops playing a sound
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/ClientboundStopSoundPacket.java
-/// Reference: https://wiki.vg/Protocol#Stop_Sound
 #[derive(Debug, Clone)]
 pub struct ClientboundStopSoundPacket {
     /// Sound category to stop (None = all categories)
@@ -3205,7 +3200,7 @@ impl MinecraftPacket for ClientboundStopSoundPacket {
 
 /// Player look at packet - makes player look at a position
 ///
-/// Reference: https://wiki.vg/Protocol#Player_Look_At
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/player/ClientboundPlayerLookAtPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundPlayerLookAtPacket {
     /// Origin point to look from (FEET or EYES)
@@ -3297,7 +3292,7 @@ impl MinecraftPacket for ClientboundPlayerLookAtPacket {
 
 /// Set entity link packet - attaches/detaches leash
 ///
-/// Reference: https://wiki.vg/Protocol#Set_Entity_Link
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundSetEntityLinkPacket.java
 #[derive(Debug, Clone, Copy)]
 pub struct ClientboundSetEntityLinkPacket {
     /// Entity ID of the entity being attached
@@ -3331,7 +3326,7 @@ impl MinecraftPacket for ClientboundSetEntityLinkPacket {
 
 /// Teleport entity packet - teleports an entity
 ///
-/// Reference: https://wiki.vg/Protocol#Teleport_Entity
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/entity/ClientboundTeleportEntityPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundTeleportEntityPacket {
     /// Entity ID
@@ -3413,7 +3408,7 @@ impl MinecraftPacket for ClientboundTeleportEntityPacket {
 
 /// Level chunk with light packet - sends chunk data to the client
 ///
-/// Reference: https://wiki.vg/Protocol#Chunk_Data_and_Update_Light
+/// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundLevelChunkWithLightPacket.java
 ///
 /// This packet contains:
 /// - Chunk coordinates
@@ -4777,6 +4772,8 @@ pub enum EquipmentSlotJava {
 }
 
 impl EquipmentSlotJava {
+    pub const COUNT: usize = 8;
+
     pub fn from_ordinal(ordinal: i32) -> Option<Self> {
         match ordinal {
             0 => Some(Self::MainHand),
@@ -6541,7 +6538,6 @@ mod set_player_team_tests {
 
 /// Custom payload (plugin message) packet
 ///
-/// Reference: https://wiki.vg/Protocol#Plugin_Message_.28clientbound.29
 /// Ported from: ClientboundCustomPayloadPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundCustomPayloadPacket {
@@ -6614,7 +6610,6 @@ pub struct MapData {
 
 /// Map item data packet
 ///
-/// Reference: https://wiki.vg/Protocol#Map_Data
 /// Ported from: org/geysermc/mcprotocollib/protocol/packet/ingame/clientbound/level/ClientboundMapItemDataPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundMapItemDataPacket {
@@ -6794,7 +6789,6 @@ pub struct MinecartStep {
 
 /// Move minecart packet
 ///
-/// Reference: https://wiki.vg/Protocol#Entity_Movement
 /// Ported from: ClientboundMoveMinecartPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundMoveMinecartPacket {
@@ -6865,7 +6859,6 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
 
 /// Resource pack push packet
 ///
-/// Reference: https://wiki.vg/Protocol#Resource_Pack_Push
 /// Ported from: ClientboundResourcePackPushPacket.java
 #[derive(Debug, Clone)]
 pub struct ClientboundResourcePackPushPacket {
@@ -7717,7 +7710,10 @@ pub(crate) fn read_compound_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
     }
     match crate::data::read_nbt(buf)? {
         tag @ NbtValue::Compound(_) => Ok(Some(tag)),
-        tag => Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {tag:?}"))),
+        tag => {
+            let name = crate::data::component::nbt_type_name(&tag);
+            Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {name}")))
+        }
     }
 }
 

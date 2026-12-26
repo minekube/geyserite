@@ -1,6 +1,6 @@
 //! Error types for the Java protocol
 //!
-//! No single corresponding Java file: MCProtocolLib signals these conditions via generic
+//! No Java counterpart: MCProtocolLib signals these conditions via generic
 //! `java.io.IOException`/`RuntimeException` thrown inline at call sites (see
 //! `org/geysermc/mcprotocollib/network/packet/Packet.java` and
 //! `org/geysermc/mcprotocollib/network/ClientSession.java`) rather than a dedicated exception

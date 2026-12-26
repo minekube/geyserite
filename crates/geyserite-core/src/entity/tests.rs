@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
     InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
@@ -25,7 +25,7 @@ use geyserite_protocol_java::packets::{
 use nbtx::Value;
 
 use super::*;
-use crate::entity::class::Cx;
+use crate::entity::class::{Cx, PlayerClass};
 use crate::level::block::JavaBlock;
 use crate::session::GeyserSession;
 use crate::translator::protocol::bedrock::interact::{
@@ -190,6 +190,18 @@ async fn only_the_own_glider_is_an_elytra() {
     assert_eq!(worn(5, &glider), chestplate);
 }
 
+fn move_to(session: &GeyserSession, id: i32, (x, y, z): (f64, f64, f64)) {
+    let packet = ClientboundEntityPositionSyncPacket {
+        id,
+        position: SyncedPosition::End([x, y, z]),
+        yaw: 0.0,
+        pitch: 0.0,
+        head_yaw: 0.0,
+        on_ground: false,
+    };
+    JavaEntityPositionSyncTranslator.translate(session, packet);
+}
+
 #[tokio::test]
 async fn every_type_is_spawned_as_what_the_client_knows() {
     // These are not entities for the client, or need more than their type
@@ -283,6 +295,40 @@ async fn a_shulker_sticks_to_a_wall() {
 }
 
 #[tokio::test]
+async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
+    const ITEM: u8 = 8;
+    let session = session().await;
+    let dropped = spawn(&session, 5, EntityType::Item as i32);
+    let set = |identifier: &str, count: i32| {
+        let stack = ItemStackJava { count, ..item(&session, identifier) };
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+        let spawned = session.take_sent::<AddItemEntityPacket>().into_iter().map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
+        let sizes = session.take_sent::<EntityEventPacket>().into_iter().map(|it| (it.event_type, it.data));
+        (spawned.collect::<Vec<_>>(), sizes.collect::<Vec<_>>(), session.take_sent::<RemoveEntityPacket>().len())
+    };
+    let id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    assert!(!dropped.is_valid(), "nobody knows yet what it is");
+    assert_eq!(set("minecraft:diamond", 1), (vec![(id("minecraft:diamond"), 1)], vec![], 0));
+    assert!(dropped.is_valid());
+    assert_eq!(set("minecraft:diamond", 1), (vec![], vec![], 0));
+    assert_eq!(set("minecraft:diamond", 3), (vec![], vec![(EntityEventType::UpdateItemStackSize, 3)], 0));
+    assert_eq!(set("minecraft:emerald", 3), (vec![(id("minecraft:emerald"), 3)], vec![], 1));
+
+    // Every translation has the entries of its NBT in another order
+    for count in 1..20 {
+        let mut stack = ItemStackJava { count, ..item(&session, "minecraft:diamond_sword") };
+        let lore = (0..3).map(|line| format!(r#"{{"text":"line {line}"}}"#)).collect();
+        stack.data_components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+        stack.data_components.set_custom_name(r#"{"text":"Sword"}"#.to_string());
+        stack.data_components.set_damage(5);
+        stack.data_components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+    }
+    assert_eq!(session.take_sent::<AddItemEntityPacket>().len(), 1);
+    assert_eq!(session.take_sent::<EntityEventPacket>().len(), 18);
+}
+
+#[tokio::test]
 async fn an_item_frame_is_a_block_with_the_item_in_it() {
     const ITEM: u8 = 9;
     const ROTATION: u8 = 10;
@@ -314,8 +360,14 @@ async fn an_item_frame_is_a_block_with_the_item_in_it() {
     assert!(!tag().unwrap().contains_key("Item"));
     blocks();
 
+    // Another place on Java, but the block is still where it was
+    move_to(&session, 5, (9.0, 70.0, 9.0));
     remove(&session, 5);
-    assert_eq!(blocks(), [session.bedrock_block_id(0)]);
+    let packets = session.take_sent::<UpdateBlockPacket>();
+    let [air] = &packets[..] else { panic!("{packets:?}") };
+    let place = (air.block_position_x, air.block_position_y, air.block_position_z);
+    assert_eq!((place, air.definition_runtime_id), ((1, 64, 1), session.bedrock_block_id(0)));
+    assert!(session.item_frame_cache().read().is_empty());
 }
 
 #[tokio::test]
@@ -335,7 +387,7 @@ async fn a_rocket_knows_how_it_explodes() {
         has_twinkle: false,
     };
     let fireworks = Fireworks { flight_duration: 2, explosions: vec![explosion] };
-    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
     set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
     let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
     let Some(EntityDataValue::Nbt(tag)) = sent.get(entity_data_id::DISPLAY_FIREWORK) else {
@@ -353,6 +405,41 @@ async fn a_rocket_knows_how_it_explodes() {
     JavaEntityEventTranslator.translate(&session, packet);
     let event = session.take_sent::<EntityEventPacket>().pop().unwrap();
     assert_eq!((event.runtime_entity_id, event.event_type), (rocket.geyser_id(), EntityEventType::FireworkExplode));
+}
+
+/// The server only tells the item of an egg if it isn't the usual one.
+#[tokio::test]
+async fn an_egg_breaks_into_pieces_of_an_egg() {
+    use bedrock_protocol_rs::packet::LevelEventPacket;
+
+    const BREAK: i8 = 3;
+    let session = session().await;
+    spawn(&session, 5, EntityType::Egg as i32);
+    session.take_sent::<LevelEventPacket>();
+    JavaEntityEventTranslator.translate(&session, ClientboundEntityEventPacket { entity_id: 5, event_id: BREAK });
+    let egg = session.item_mappings().get_by_identifier("minecraft:egg").unwrap().bedrock_runtime_id;
+    let pieces: Vec<_> = session.take_sent::<LevelEventPacket>().iter().map(|packet| packet.data).collect();
+    assert_eq!(pieces, [egg << 16; 6]);
+}
+
+/// A hook that let go doesn't pull again after the client used the rod.
+#[tokio::test]
+async fn a_hook_that_comes_back_only_pulls_what_it_still_holds() {
+    const HOOKED: u8 = 8;
+    let session = session().await;
+    let pig = spawn(&session, 4, EntityType::Pig as i32);
+    let owner_id = session.player_entity().entity_id();
+    let hook = spawn_with(&session, 5, EntityType::FishingBobber as i32, ObjectData::Projectile { owner_id });
+    let pulled = |hooked: i32, y: f64| {
+        set_data(&session, 5, HOOKED, EntityMetadataValue::Int(hooked));
+        hook.class().find::<class::projectile::FishingHookEntity>().unwrap().mark_retrieved_by_client();
+        session.take_sent::<AddEntityPacket>();
+        move_to(&session, 5, (1.0, y, 1.0));
+        let metadata = session.take_sent::<AddEntityPacket>().pop().unwrap().metadata;
+        metadata.get(entity_data_id::TARGET_EID).cloned()
+    };
+    assert_eq!(pulled(5, 70.0), Some(EntityDataValue::Long(pig.geyser_id() as i64)));
+    assert_eq!(pulled(0, 71.0), None);
 }
 
 #[tokio::test]
@@ -668,4 +755,26 @@ async fn only_the_crossbow_in_use_stops_its_animation() {
         set_data(&session, 5, FLAGS, EntityMetadataValue::Byte(hand));
         assert_eq!(skeleton.base().get_flag(EntityFlag::UsingItem), is_shown);
     }
+}
+
+#[tokio::test]
+async fn nothing_is_left_of_a_player_who_died() {
+    let session = session().await;
+    let player = session.player_entity();
+    let base = player.base();
+    let flags = base.flags();
+    let cx = Cx::new(&session, player);
+    cx.class().find::<PlayerClass>().unwrap().set_left_parrot(cx, Some(1));
+    base.set_flag(EntityFlag::OnFire, true);
+    base.set_flag(EntityFlag::PushTowardsClosestSpace, false);
+    base.set_attribute_scale(2.0);
+    base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0));
+    player.set_dimensions_from_pose(&session, Pose::Dying);
+    session.take_sent::<RemoveEntityPacket>();
+
+    player.reset_metadata(&session);
+    assert_eq!(base.flags(), flags);
+    assert_eq!((base.total_scale(), base.bounding_box_width(), base.bounding_box_height()), (1.0, 0.6, 1.8));
+    assert_eq!(base.get_entity_data(entity_data_id::MARK_VARIANT), Some(EntityDataValue::Int(0xff)));
+    assert_eq!(session.take_sent::<RemoveEntityPacket>().len(), 1, "the parrot");
 }

@@ -899,5 +899,5 @@ git submodule update --init --recursive
 ## Resources
 
 - [GeyserMC Wiki](https://wiki.geysermc.org/)
-- [Bedrock Protocol Docs](https://wiki.vg/Bedrock_Protocol)
-- [Java Protocol Wiki](https://wiki.vg/Protocol)
+- [Cloudburst Protocol](https://github.com/CloudburstMC/Protocol), the Bedrock protocol
+- [MCProtocolLib](https://github.com/GeyserMC/MCProtocolLib), the Java protocol

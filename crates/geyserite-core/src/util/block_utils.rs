@@ -264,12 +264,12 @@ fn get_player_destroy_speed(
     block: &JavaBlock,
     item_in_hand: &crate::inventory::GeyserItemStack,
 ) -> f32 {
-    use crate::entity::player::AttributeType;
+    use crate::entity::GeyserAttributeType;
 
     let mut destroy_speed = get_item_destroy_speed(session, block, item_in_hand);
 
     if destroy_speed > 1.0 {
-        destroy_speed += session.player_entity().attribute_value(AttributeType::MiningEfficiency);
+        destroy_speed += session.player_entity().attribute_value(GeyserAttributeType::MiningEfficiency);
     }
 
     let effect_cache = session.effect_cache().read();
@@ -284,9 +284,9 @@ fn get_player_destroy_speed(
     }
     drop(effect_cache);
 
-    destroy_speed *= session.player_entity().attribute_value(AttributeType::BlockBreakSpeed);
+    destroy_speed *= session.player_entity().attribute_value(GeyserAttributeType::BlockBreakSpeed);
     if crate::level::physics::CollisionManager::is_water_in_eyes(session) {
-        destroy_speed *= session.player_entity().attribute_value(AttributeType::SubmergedMiningSpeed);
+        destroy_speed *= session.player_entity().attribute_value(GeyserAttributeType::SubmergedMiningSpeed);
     }
 
     if !session.player_entity().base().is_on_ground() {

@@ -32,6 +32,14 @@ impl BitStorage {
         Self { data: data.into(), size, bits_per_entry }
     }
 
+    /// Creates a storage with these values, which have to fit
+    pub fn from_values(bits_per_entry: u8, values: &[u16]) -> Self {
+        let cells = values.chunks(64 / usize::from(bits_per_entry)).map(|values| {
+            values.iter().rev().fold(0, |cell, value| cell << bits_per_entry | i64::from(*value))
+        });
+        Self::with_data(bits_per_entry, values.len(), cells.collect())
+    }
+
     /// Get value at index
     pub fn get(&self, index: usize) -> i32 {
         let (cell, bit) = self.position(index);
@@ -46,14 +54,17 @@ impl BitStorage {
         self.data[cell] = (self.data[cell] & !(max_value << bit)) | (i64::from(value) << bit);
     }
 
-    /// All values in their order
-    pub fn iter(&self) -> impl Iterator<Item = i32> + '_ {
+    /// Writes all values into the slice, which has their number. Much faster than one by one.
+    pub fn copy_to(&self, values: &mut [i32]) {
+        assert_eq!(values.len(), self.size());
         let (bits, max_value) = (self.bits_per_entry, self.max_value());
-        let values = move |cell: &i64| {
-            let cell = *cell;
-            (0..64 / bits).map(move |index| ((cell >> (index * bits)) & max_value) as i32)
-        };
-        self.data.iter().flat_map(values).take(self.size())
+        for (values, cell) in values.chunks_mut(64 / usize::from(bits)).zip(&self.data) {
+            let mut cell = *cell as u64;
+            for value in values {
+                *value = (cell & max_value as u64) as i32;
+                cell >>= bits;
+            }
+        }
     }
 
     /// Get bits per entry
@@ -97,7 +108,11 @@ mod tests {
                 storage.set(index, value(index));
             }
             assert!((0..4096).all(|index| storage.get(index) == value(index)), "{bits} bits");
-            assert!(storage.iter().eq((0..4096).map(value)), "{bits} bits");
+            let mut values = vec![0; 4096];
+            storage.copy_to(&mut values);
+            let numbers: Vec<_> = values.iter().map(|value| *value as u16).collect();
+            assert!(bits > 16 || BitStorage::from_values(bits, &numbers) == storage, "{bits} bits");
+            assert!(values.into_iter().eq((0..4096).map(value)), "{bits} bits");
         }
     }
 

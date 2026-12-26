@@ -7,9 +7,11 @@
 //! `LegacyComponentSerializer` writes with Bedrock's formats. Both happens in one pass here: a
 //! [`Flattener`] walks through the components and tells an [`Output`] their texts and styles.
 
-use serde_json::{Map, Value};
+use std::borrow::Cow;
+
 
 use super::bedrock_style_writer::{BedrockStyle, BedrockStyleWriter};
+use super::component_node::{Fields, Node};
 use crate::text::MinecraftLocale;
 use crate::translator::text::{color_to_code, is_named_color, COLOR_ESCAPE, RESET};
 
@@ -24,7 +26,8 @@ const NESTING_LIMIT: usize = 30;
 
 const MAX_DEPTH: usize = 512;
 
-/// How much a text can have in it: bytes, and each component counts as one more.
+/// How much a text can have in it: the bytes of everything that is looked at, and each component
+/// counts as one more.
 ///
 /// This limit is ours. A translation can show an argument more than once, so nested ones double the
 /// text at every level: Java works on a small message until its memory is full.
@@ -48,8 +51,9 @@ struct Color {
     id: usize,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 enum Format {
+    #[default]
     Reset,
     Color(Color),
     Decoration(usize),
@@ -66,17 +70,17 @@ struct Style {
 
 /// Where the texts and styles of a component go
 pub(super) trait Output {
-    fn push_style(&mut self, _component: &Map<String, Value>) {}
+    fn push_style(&mut self, _component: &Fields) {}
     fn pop_style(&mut self) {}
     fn text(&mut self, text: &str);
 }
 
 /// Whether a component turns a decoration on or off
-pub(super) fn decoration(component: &Map<String, Value>, key: &str) -> Option<bool> {
+pub(super) fn decoration(component: &Fields, key: &str) -> Option<bool> {
     match component.get(key)? {
-        Value::Bool(value) => Some(*value),
+        Node::Bool(value) => Some(*value),
         // NBT doesn't have booleans
-        Value::Number(value) => Some(value.as_f64() != Some(0.0)),
+        Node::Number(value) => Some(value.as_f64() != Some(0.0)),
         _ => None,
     }
 }
@@ -99,14 +103,14 @@ struct LegacyWriter {
     depth: usize,
     /// The style that was written last
     current: Style,
-    last_written: Option<Format>,
+    last_written: Format,
     colors: usize,
     without_colors: bool,
 }
 
 impl LegacyWriter {
     fn write(&mut self, format: Format) {
-        if self.last_written != Some(format) {
+        if self.last_written != format {
             let code = match format {
                 Format::Reset => Some('r'),
                 Format::Color(color) => Some(color.code),
@@ -116,7 +120,7 @@ impl LegacyWriter {
             let Some(code) = code else { return };
             push_code(&mut self.output, code);
         }
-        self.last_written = Some(format);
+        self.last_written = format;
     }
 
     fn write_full_style(&mut self, style: Style) {
@@ -129,7 +133,7 @@ impl LegacyWriter {
 }
 
 impl Output for LegacyWriter {
-    fn push_style(&mut self, component: &Map<String, Value>) {
+    fn push_style(&mut self, component: &Fields) {
         let mut style = match self.depth {
             0 => Style::default(),
             depth => self.styles[depth - 1],
@@ -139,7 +143,7 @@ impl Output for LegacyWriter {
         }
         style.needs_reset = self.styles[self.depth].needs_reset;
 
-        if let Some(name) = component.get("color").and_then(Value::as_str).filter(|_| !self.without_colors) {
+        if let Some(name) = component.get("color").and_then(Node::as_str).filter(|_| !self.without_colors) {
             if let Some(code) = color_to_code(name) {
                 self.colors += 1;
                 let id = if is_named_color(name) { 0 } else { self.colors };
@@ -169,7 +173,7 @@ impl Output for LegacyWriter {
             self.write(Format::Reset);
         }
         let ended = self.current.decorations.iter().zip(style.decorations).any(|(old, new)| *old && !new);
-        if color_changed || ended || self.last_written == Some(Format::Reset) {
+        if color_changed || ended || self.last_written == Format::Reset {
             self.write_full_style(style);
         } else {
             for index in 0..DECORATION_KEYS.len() {
@@ -248,23 +252,23 @@ impl<'a, O: Output> Flattener<'a, O> {
         Ok(())
     }
 
-    fn flatten(&mut self, component: &Value, depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn flatten(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), TooLarge> {
         self.open(component, depth, nested)?;
         self.output.pop_style();
         Ok(())
     }
 
     /// Like `flatten`, but the style of the component stays for others that belong to it
-    fn open(&mut self, component: &Value, depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn open(&mut self, component: &Node, depth: usize, nested: usize) -> Result<(), TooLarge> {
         if depth > MAX_DEPTH || self.nesting_limit.is_some_and(|limit| nested > limit) {
             return Err(TooLarge);
         }
         self.take_room(1)?;
         match component {
             // The first one is the parent of the others
-            Value::Array(components) => {
+            Node::Array(components) => {
                 let Some((first, others)) = components.split_first() else {
-                    self.output.push_style(&Map::new());
+                    self.output.push_style(&Fields::default());
                     return Ok(());
                 };
                 self.open(first, depth, nested)?;
@@ -272,11 +276,13 @@ impl<'a, O: Output> Flattener<'a, O> {
                     self.flatten(component, depth + 1, nested)?;
                 }
             }
-            Value::Object(component) => {
+            Node::Object(component) => {
+                let color = component.get("color").and_then(Node::as_str);
+                self.take_room(color.map_or(0, str::len))?;
                 self.output.push_style(component);
                 self.content(component, depth, nested)?;
                 match component.get("extra") {
-                    Some(Value::Array(extra)) => {
+                    Some(Node::Array(extra)) => {
                         for component in extra {
                             self.flatten(component, depth + 1, nested)?;
                         }
@@ -286,7 +292,7 @@ impl<'a, O: Output> Flattener<'a, O> {
                 }
             }
             literal => {
-                self.output.push_style(&Map::new());
+                self.output.push_style(&Fields::default());
                 self.text(&literal_text(literal))?;
             }
         }
@@ -294,23 +300,23 @@ impl<'a, O: Output> Flattener<'a, O> {
     }
 
     /// What a component shows itself, without its `extra`
-    fn content(&mut self, component: &Map<String, Value>, depth: usize, nested: usize) -> Result<(), TooLarge> {
-        let string = |key| component.get(key).and_then(Value::as_str);
+    fn content(&mut self, component: &Fields, depth: usize, nested: usize) -> Result<(), TooLarge> {
+        let string = |key| component.get(key).and_then(Node::as_str);
         // Lists in NBT have texts as a component with an empty key
         if let Some(text) = component.get("text").or_else(|| component.get("")) {
             self.text(&literal_text(text))?;
         } else if let Some(key) = string("translate") {
             let arguments = match component.get("with") {
-                Some(Value::Array(arguments)) => arguments.as_slice(),
+                Some(Node::Array(arguments)) => arguments.as_slice(),
                 Some(argument) => std::slice::from_ref(argument),
                 None => &[],
             };
             return self.translation(key, string("fallback"), arguments, depth, nested);
         } else if let Some(score) = component.get("score") {
-            self.text(score.get("value").and_then(Value::as_str).unwrap_or_default())?;
+            self.text(score.get("value").and_then(Node::as_str).unwrap_or_default())?;
         } else if let Some(text) = string("selector").or_else(|| string("keybind")) {
             self.text(text)?;
-        } else if component.contains_key("nbt") {
+        } else if component.get("nbt").is_some() {
             // Java doesn't show these, the server has to resolve them
         } else if let Some(sprite) = string("sprite") {
             let sprite = minimal_key(sprite);
@@ -320,7 +326,7 @@ impl<'a, O: Output> Flattener<'a, O> {
             };
             self.text(&text)?;
         } else if let Some(player) = component.get("player") {
-            let name = player.as_str().or_else(|| player.get("name").and_then(Value::as_str));
+            let name = player.as_str().or_else(|| player.get("name").and_then(Node::as_str));
             self.text(&format!("[{} head]", name.unwrap_or("unknown player")))?;
         }
         Ok(())
@@ -330,7 +336,7 @@ impl<'a, O: Output> Flattener<'a, O> {
         &mut self,
         key: &str,
         fallback: Option<&str>,
-        arguments: &[Value],
+        arguments: &[Node],
         depth: usize,
         nested: usize,
     ) -> Result<(), TooLarge> {
@@ -341,6 +347,8 @@ impl<'a, O: Output> Flattener<'a, O> {
         let Some(translated) = translated else {
             return self.untranslated(key, arguments, depth, nested);
         };
+        // An argument that doesn't exist shows nothing, but looking for it takes time
+        self.take_room(translated.len())?;
         for part in split_arguments(&translated) {
             match part {
                 Part::Text(text) => self.text(text)?,
@@ -356,14 +364,14 @@ impl<'a, O: Output> Flattener<'a, O> {
     }
 
     /// Without a translation the key is the text that gets the arguments
-    fn untranslated(&mut self, key: &str, arguments: &[Value], depth: usize, nested: usize) -> Result<(), TooLarge> {
+    fn untranslated(&mut self, key: &str, arguments: &[Node], depth: usize, nested: usize) -> Result<(), TooLarge> {
         if self.nesting_limit.is_none() {
             return self.text(key);
         }
         for part in split_arguments(key) {
             match part {
                 Part::Text("") => {}
-                Part::Text(text) => self.flatten(&text.into(), depth, nested + 1)?,
+                Part::Text(text) => self.flatten(&Node::String(text.into()), depth, nested + 1)?,
                 Part::Argument(index) => {
                     if let Some(argument) = arguments.get(index) {
                         self.flatten(argument, depth, nested + 1)?;
@@ -376,11 +384,12 @@ impl<'a, O: Output> Flattener<'a, O> {
 }
 
 /// The text of a component that is just a value
-fn literal_text(value: &Value) -> String {
+fn literal_text<'a>(value: &'a Node) -> Cow<'a, str> {
     match value {
-        Value::String(text) => text.clone(),
-        Value::Number(_) | Value::Bool(_) => value.to_string(),
-        _ => String::new(),
+        Node::String(text) => Cow::Borrowed(text),
+        Node::Number(number) => number.to_string().into(),
+        Node::Bool(value) => value.to_string().into(),
+        _ => "".into(),
     }
 }
 
@@ -513,7 +522,7 @@ fn adapt_to_bedrock(legacy: &str, leading_reset: bool) -> String {
 /// Converts a component to Bedrock's legacy format
 ///
 /// Ported from: `MessageTranslator.convertMessage(Component, String, boolean)`
-pub(super) fn to_bedrock(component: &Value, locale: &str, leading_reset: bool) -> String {
+pub(super) fn to_bedrock(component: &Node, locale: &str, leading_reset: bool) -> String {
     let Some(writer) = write(component, locale, LegacyWriter::default(), Some(NESTING_LIMIT)) else {
         return String::new();
     };
@@ -523,7 +532,7 @@ pub(super) fn to_bedrock(component: &Value, locale: &str, leading_reset: bool) -
 /// Converts a component to Bedrock's legacy format without the colors of its styles
 ///
 /// Ported from: `MessageTranslator.convertNoColorMessage(Component, String)`
-pub(super) fn to_bedrock_without_colors(component: &Value, locale: &str) -> String {
+pub(super) fn to_bedrock_without_colors(component: &Node, locale: &str) -> String {
     let writer = LegacyWriter { without_colors: true, ..LegacyWriter::default() };
     let legacy = write(component, locale, writer, Some(NESTING_LIMIT)).unwrap_or_default().output;
     // On Java a legacy color code also ends bold, italic and obfuscated text, Bedrock needs a reset for that
@@ -542,7 +551,7 @@ pub(super) fn to_bedrock_without_colors(component: &Value, locale: &str) -> Stri
 ///
 /// Ported from: `MessageTranslator.convertMessageAfterClientStyle(Component, String, Style, Style)`
 pub(super) fn to_bedrock_after(
-    component: &Value,
+    component: &Node,
     locale: &str,
     client: BedrockStyle,
     trailing: Option<BedrockStyle>,
@@ -556,7 +565,7 @@ pub(super) fn to_bedrock_after(
 }
 
 /// Lets an output write a component, unless its components are nested too deep or show too much
-fn write<O: Output>(component: &Value, locale: &str, output: O, nesting_limit: Option<usize>) -> Option<O> {
+fn write<O: Output>(component: &Node, locale: &str, output: O, nesting_limit: Option<usize>) -> Option<O> {
     let mut flattener = Flattener::new(locale, output, nesting_limit);
     if flattener.flatten(component, 0, 0).is_err() {
         tracing::error!("Failed to parse message, its components are nested too deep or show too much");
@@ -568,7 +577,7 @@ fn write<O: Output>(component: &Value, locale: &str, output: O, nesting_limit: O
 /// The text of a component without any style
 ///
 /// Ported from: `MessageTranslator.convertToPlainText(Component, String)`
-pub(super) fn to_plain_text(component: &Value, locale: &str) -> String {
+pub(super) fn to_plain_text(component: &Node, locale: &str) -> String {
     write(component, locale, String::new(), None).unwrap_or_default()
 }
 
@@ -598,7 +607,7 @@ pub(super) fn legacy_to_plain_text(text: &str) -> String {
 /// because a text with thousands of decorations is as many components in each other.
 fn write_legacy(text: &str, output: &mut impl Output) -> Result<(), TooLarge> {
     // An empty component is the parent of all parts
-    output.push_style(&Map::new());
+    output.push_style(&Fields::default());
     let mut part = LegacyPart::default();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
@@ -614,13 +623,13 @@ fn write_legacy(text: &str, output: &mut impl Output) -> Result<(), TooLarge> {
             LegacyFormat::Reset => part.end(output)?,
             LegacyFormat::Color(color) => {
                 part.end(output)?;
-                part.style.insert("color".to_string(), color.into());
+                part.style.insert("color", Node::String(color));
             }
             LegacyFormat::Decoration(decoration) => {
                 if !part.text.is_empty() {
                     part.open(output)?;
                 }
-                part.style.insert(decoration.to_string(), true.into());
+                part.style.insert(decoration, Node::Bool(true));
             }
         }
     }
@@ -635,7 +644,7 @@ struct LegacyPart {
     /// How many of them are written, but not closed
     depth: usize,
     /// The next one
-    style: Map<String, Value>,
+    style: Fields<'static>,
     text: String,
 }
 
@@ -662,7 +671,7 @@ impl LegacyPart {
 
 enum LegacyFormat {
     Reset,
-    Color(String),
+    Color(Cow<'static, str>),
     Decoration(&'static str),
 }
 
@@ -672,7 +681,8 @@ fn legacy_format(text: &str) -> Option<(LegacyFormat, usize)> {
         "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold", "gray",
         "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white",
     ];
-    let code = text.chars().next()?;
+    // Java also knows the others in upper case
+    let code = text.chars().next().map(|code| if code == 'X' { code } else { code.to_ascii_lowercase() })?;
     let format = match code {
         'r' => LegacyFormat::Reset,
         'k' => LegacyFormat::Decoration("obfuscated"),
@@ -682,7 +692,7 @@ fn legacy_format(text: &str) -> Option<(LegacyFormat, usize)> {
         'o' => LegacyFormat::Decoration("italic"),
         '#' => {
             let digits = text.get(1..7).filter(|hex| hex.bytes().all(|c| c.is_ascii_hexdigit()))?;
-            return Some((LegacyFormat::Color(format!("#{digits}")), 7));
+            return Some((LegacyFormat::Color(format!("#{digits}").into()), 7));
         }
         // BungeeCord writes every digit of a color as a color of its own
         'x' => {
@@ -692,19 +702,22 @@ fn legacy_format(text: &str) -> Option<(LegacyFormat, usize)> {
                 chars.next().filter(|c| *c == COLOR_ESCAPE)?;
                 color.push(chars.next().filter(char::is_ascii_hexdigit)?);
             }
-            return Some((LegacyFormat::Color(color), text.len() - chars.as_str().len()));
+            return Some((LegacyFormat::Color(color.into()), text.len() - chars.as_str().len()));
         }
-        _ => LegacyFormat::Color(COLOR_NAMES[COLORS[..16].find(code)?].to_string()),
+        _ => LegacyFormat::Color(COLOR_NAMES[COLORS[..16].find(code)?].into()),
     };
     Some((format, 1))
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
 
     fn raw(json: &str) -> String {
-        to_bedrock(&serde_json::from_str(json).unwrap(), "en_us", false)
+        serde_json::from_str::<Value>(json).unwrap();
+        to_bedrock(&Node::parse(json), "en_us", false)
     }
 
     #[test]
@@ -726,8 +739,10 @@ mod tests {
     #[test]
     fn strikethrough_and_underline_do_not_exist_on_bedrock() {
         assert_eq!(raw(r#"{"text":"a","underlined":true,"strikethrough":true}"#), "a");
-        // Java still resets them
-        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "a§rb");
+        // They only end with a reset if there was another format before
+        assert_eq!(raw(r#"["",{"text":"a","underlined":true},"b"]"#), "ab");
+        assert_eq!(raw(r#"["",{"text":"a","color":"red","underlined":true},{"text":"b","color":"red"}]"#), "§cab");
+        assert_eq!(legacy_to_bedrock("§mb§rT", false), "bT");
     }
 
     #[test]
@@ -761,7 +776,7 @@ mod tests {
         let nest = |count, wrap: fn(Value) -> Value| {
             (0..count).fold(Value::from("a"), |component, _| wrap(component))
         };
-        let convert = |component| to_bedrock(&component, "en_us", false);
+        let convert = |component| to_bedrock(&Node::from(&component), "en_us", false);
         let argument = |inner| serde_json::json!({"translate": "%s", "with": [inner]});
         assert_eq!(convert(nest(30, argument)), "a");
         assert_eq!(convert(nest(31, argument)), "");
@@ -802,6 +817,7 @@ mod tests {
         assert_eq!(convert("§mold §nformats"), "old formats");
         assert_eq!(convert("§x§F§F§5§5§5§5hex §#2CBAA8hex"), "§chex §r§shex");
         assert_eq!(convert("§zunknown §"), "§zunknown ");
+        assert_eq!(convert("§A§LServer §X§F§F§5§5§5§5hex"), "§a§lServer §X§r§5hex");
         assert_eq!(legacy_to_plain_text("§cRed §lbold§r plain"), "Red bold plain");
     }
 
@@ -825,23 +841,36 @@ mod tests {
                 serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
             })
         };
-        assert_eq!(to_plain_text(&doubled(10), "en_us"), "a".repeat(1024));
-        assert_eq!(to_bedrock(&doubled(45), "en_us", false), "");
-        assert_eq!(to_plain_text(&doubled(45), "en_us"), "");
+        let to_plain_text = |component: &Value| to_plain_text(&component.into(), "en_us");
+        let to_bedrock = |component: &Value| to_bedrock(&component.into(), "en_us", false);
+        assert_eq!(to_plain_text(&doubled(10)), "a".repeat(1024));
+        assert_eq!(to_bedrock(&doubled(45)), "");
+        assert_eq!(to_plain_text(&doubled(45)), "");
+        // What shows nothing also takes time
+        for inner in [
+            serde_json::json!({"translate": "no.key", "fallback": "%0$s".repeat(16_000)}),
+            serde_json::json!({"text": "", "color": format!("#{}", "0".repeat(60_000))}),
+        ] {
+            let started = std::time::Instant::now();
+            let text = (0..45).fold(inner, |inner, _| {
+                serde_json::json!({"translate": "no.key", "fallback": "%1$s%1$s", "with": [inner]})
+            });
+            assert_eq!(to_bedrock(&text), "");
+            assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+        }
         // The same without a fallback, and a long argument that is shown often
         let keys = (0..25).fold(Value::from("a"), |inner, _| {
             serde_json::json!({"translate": "%1$s%1$s", "with": [inner]})
         });
-        assert_eq!(to_bedrock(&keys, "en_us", false), "");
+        assert_eq!(to_bedrock(&keys), "");
         let often = serde_json::json!({
             "translate": "no.key", "fallback": "%1$s".repeat(100_000), "with": ["a".repeat(100_000)],
         });
-        assert_eq!(to_plain_text(&often, "en_us"), "");
+        assert_eq!(to_plain_text(&often), "");
     }
 
     #[test]
     fn plain_text_has_no_formats() {
-        let json = serde_json::from_str(r#"{"text":"a","color":"red","extra":["b"]}"#).unwrap();
-        assert_eq!(to_plain_text(&json, "en_us"), "ab");
+        assert_eq!(to_plain_text(&Node::parse(r#"{"text":"a","color":"red","extra":["b"]}"#), "en_us"), "ab");
     }
 }

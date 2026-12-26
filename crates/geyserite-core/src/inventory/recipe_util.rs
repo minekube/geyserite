@@ -4,13 +4,17 @@
 //! Ported from: org/geysermc/geyser/item/type/BedrockRequiresTagItem.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/recipe/RecipeUtil.java
 
-use bedrock_protocol_rs::packet::{ItemDescriptor, ItemDescriptorWithCount, RecipeData};
+use std::collections::HashSet;
+use std::hash::Hash;
+
+use bedrock_protocol_rs::packet::{ItemData, ItemDescriptor, ItemDescriptorWithCount, RecipeData};
 use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use crate::inventory::item_stack::GeyserItemStack;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
+use crate::network::unhandled_packets::log_failure;
 use crate::registry::Registries;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
@@ -36,25 +40,157 @@ pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
         .collect()
 });
 
+/// How many recipes for Bedrock Java's Geyser makes of one with several items to choose from
+const MAX_COMBINATIONS: usize = 500;
+
+/// How many items a recipe can offer in all of its slots. All items of vanilla together are about 1,500.
+const MAX_CHOICES: usize = 20_000;
+
+/// How much memory and time the recipes of the server may need, in bytes.
+///
+/// A few bytes of the server can stand for a lot of recipes. In Java that only loses the packet, but
+/// here the memory of all players would be gone, and other players wait for the same thread. So
+/// everything that is looked at costs something, also if nothing comes of it, and once the budget is
+/// used up the rest is ignored until the server sends its recipes anew. A player who knows all recipes
+/// of vanilla uses about a quarter of it, even if every recipe had nine ingredients.
+#[derive(Debug)]
+pub struct RecipeBudget {
+    left: usize,
+    skipped: usize,
+}
+
+impl Default for RecipeBudget {
+    fn default() -> Self {
+        Self { left: Self::ALL, skipped: 0 }
+    }
+}
+
+/// What one recipe may still look at
+struct Choices<'a> {
+    left: usize,
+    budget: &'a mut RecipeBudget,
+}
+
+impl<'a> Choices<'a> {
+    fn new(budget: &'a mut RecipeBudget) -> Self {
+        Self { left: MAX_CHOICES, budget }
+    }
+
+    /// Whether this many more items can be looked at. If not, the recipe has to be left out.
+    fn look_at(&mut self, items: usize) -> bool {
+        self.left = self.left.saturating_sub(items);
+        self.left > 0 && self.budget.spend(items * RecipeBudget::LOOK)
+    }
+
+    fn is_over(&self) -> bool {
+        self.left == 0 || self.budget.is_used_up()
+    }
+}
+
+impl RecipeBudget {
+    const ALL: usize = 16 * 1024 * 1024;
+    /// How much of it one recipe of Java may use
+    const FOR_ONE: usize = 4 * 1024 * 1024;
+    /// For an item that a recipe offers, which takes about 100 ns
+    const LOOK: usize = 32;
+    /// For an item that is translated with its components, which takes several microseconds
+    const TRANSLATE: usize = 1024;
+
+    /// Returns whether there was enough. If not, nothing is left.
+    fn spend(&mut self, bytes: usize) -> bool {
+        let rest = self.left.checked_sub(bytes);
+        self.left = rest.unwrap_or(0);
+        rest.is_some_and(|rest| rest > 0)
+    }
+
+    pub fn translate_item(&mut self) -> bool {
+        self.spend(Self::TRANSLATE)
+    }
+
+    pub fn is_used_up(&self) -> bool {
+        self.left == 0
+    }
+
+    /// About what a recipe for Bedrock needs
+    fn size(inputs: usize, outputs: &[ItemData]) -> usize {
+        256 + inputs * 100 + outputs.iter().map(|output| output.nbt_data.len()).sum::<usize>()
+    }
+
+    /// How many recipes for Bedrock one of Java may become
+    pub fn combinations(inputs: usize, outputs: &[ItemData]) -> usize {
+        Self::FOR_ONE / Self::size(inputs, outputs)
+    }
+
+    /// Whether there is room for these, and for this many bytes that are kept. If not, they have to be
+    /// left out.
+    pub fn take(&mut self, recipes: &[RecipeData], kept: usize) -> bool {
+        let sizes = recipes.iter().map(|recipe| Self::size(recipe.inputs.len(), &recipe.outputs));
+        // One that becomes nothing is remembered as well
+        let is_enough = self.spend(sizes.sum::<usize>() + kept + 64);
+        if !is_enough {
+            self.skip(1);
+        }
+        is_enough
+    }
+
+    pub fn skip(&mut self, recipes: usize) {
+        self.skipped += recipes;
+    }
+
+    #[cfg(test)]
+    pub fn used(&self) -> f64 {
+        1.0 - self.left as f64 / Self::ALL as f64
+    }
+
+    /// Tells how many recipes were left out since the last time
+    pub fn log_skipped(&mut self) {
+        let skipped = std::mem::take(&mut self.skipped);
+        if skipped > 0 {
+            tracing::debug!("Left out {skipped} recipes, the server sent too many");
+        }
+    }
+}
+
+/// Removes the ones that come again
+pub(super) fn remove_repeated<T: Clone + Eq + Hash>(items: &mut Vec<T>) {
+    let mut known = HashSet::with_capacity(items.len());
+    items.retain(|item| known.insert(item.clone()));
+}
+
 /// Port of `RecipeUtil.translateToInput`.
 ///
 /// Returns `None` for a slot display type this function doesn't recognize (matches Java logging
-/// a warning and returning `null`).
+/// a warning and returning `null`), and for one with too many items.
 pub fn translate_to_input(
     session: &GeyserSession,
     slot_display: &SlotDisplay,
+    budget: &mut RecipeBudget,
 ) -> Option<Vec<ItemDescriptorWithCount>> {
+    translate_choices(session, slot_display, &mut Choices::new(budget))
+}
+
+fn translate_choices(
+    session: &GeyserSession,
+    slot_display: &SlotDisplay,
+    choices: &mut Choices,
+) -> Option<Vec<ItemDescriptorWithCount>> {
+    if !choices.look_at(1) {
+        return None;
+    }
     match slot_display {
         SlotDisplay::Empty => Some(vec![ItemDescriptorWithCount::empty()]),
         SlotDisplay::Composite(contents) => {
             if contents.len() == 1 {
-                return translate_to_input(session, &contents[0]);
+                return translate_choices(session, &contents[0], choices);
             }
 
             // Try and see if the contents match a tag. ViaVersion maps pre-1.21.2 ingredient
             // lists to CompositeSlotDisplays, so this recovers the original tag-based ingredient
             // when possible (matches Java's fast path in `translateToInput`'s
             // `CompositeSlotDisplay` branch).
+            if !choices.look_at(contents.len()) {
+                return None;
+            }
             if let Some(items) = composite_to_sorted_item_ids(contents) {
                 if let Some(tag_descriptor) = lookup_bedrock_tag(session, &items) {
                     return Some(tag_descriptor);
@@ -65,15 +201,22 @@ pub fn translate_to_input(
             // fall back to per-item expansion, matching Java's `fallbackCompositeMapping`.
             let mut result = Vec::new();
             for sub in contents {
-                if let Some(translated) = translate_to_input(session, sub) {
+                if let Some(translated) = translate_choices(session, sub, choices) {
                     result.extend(translated);
+                } else if choices.is_over() {
+                    return None;
                 }
             }
+            // Java keeps them, but the same recipe twice is no use to the client
+            remove_repeated(&mut result);
             Some(result)
         }
-        SlotDisplay::WithRemainder { input, .. } => translate_to_input(session, input),
+        SlotDisplay::WithRemainder { input, .. } => translate_choices(session, input, choices),
         SlotDisplay::Item(item_id) => Some(vec![from_item(session, *item_id)]),
         SlotDisplay::ItemStack(stack) => {
+            if !choices.budget.translate_item() {
+                return None;
+            }
             let stack = GeyserItemStack::from_template(stack);
             let bedrock = ItemTranslator::translate_to_bedrock(session, &stack);
             Some(vec![descriptor_from_bedrock_item(&bedrock)])
@@ -86,6 +229,9 @@ pub fn translate_to_input(
             } else if items.len() == 1 {
                 Some(vec![from_item(session, items[0])])
             } else {
+                if !choices.look_at(items.len()) {
+                    return None;
+                }
                 if let Some(tag_descriptor) = lookup_bedrock_tag(session, items) {
                     return Some(tag_descriptor);
                 }
@@ -94,17 +240,8 @@ pub fn translate_to_input(
                 // I.E. if a Bedrock tag contains [stone stone_brick] and the Java tag uses
                 // [stone stone_brick bricks] we can still use that Bedrock tag alongside plain
                 // item descriptors for "bricks".
-                //
-                // Matches Java's `Set<ItemDescriptorWithCount>` dedup - `ItemDescriptorWithCount`
-                // has no `Hash` impl here, so dedup with a linear `contains` scan instead (tag
-                // sizes are small).
-                let mut out: Vec<ItemDescriptorWithCount> = Vec::new();
-                for item in items {
-                    let descriptor = from_item(session, *item);
-                    if !out.contains(&descriptor) {
-                        out.push(descriptor);
-                    }
-                }
+                let mut out: Vec<_> = items.iter().map(|item| from_item(session, *item)).collect();
+                remove_repeated(&mut out);
                 Some(out)
             }
         }
@@ -113,7 +250,7 @@ pub fn translate_to_input(
             component_id: _,
         } => {
             // Java knows no way to tell Bedrock about the component either
-            translate_to_input(session, source)
+            translate_choices(session, source, choices)
         }
         SlotDisplay::WithAnyPotion(display) => {
             // Not sure how I feel about this... (matches Java's comment verbatim)
@@ -123,7 +260,12 @@ pub fn translate_to_input(
                 display,
             );
             let mut item_descriptors = Vec::with_capacity(Potion::VALUES.len());
+            // Everything that the item has is translated again for each potion
+            let size = display.written_len();
             for potion in Potion::VALUES {
+                if !choices.look_at(1) || !choices.budget.translate_item() || !choices.budget.spend(size) {
+                    return None;
+                }
                 stack.set_potion_contents(potion.to_component());
                 let bedrock = ItemTranslator::translate_to_bedrock(session, &stack);
                 item_descriptors.push(descriptor_from_bedrock_item(&bedrock));
@@ -132,9 +274,9 @@ pub fn translate_to_input(
         }
         // The dye affects the result; the recipe input is its target item.
         // Ported from `RecipeUtil.translateToInput(DyedSlotDisplay)`.
-        SlotDisplay::Dyed { target, .. } => translate_to_input(session, target),
+        SlotDisplay::Dyed { target, .. } => translate_choices(session, target, choices),
         SlotDisplay::AnyFuel | SlotDisplay::SmithingTrim { .. } => {
-            tracing::warn!("Unimplemented slot display type for input: {slot_display:?}");
+            log_failure(session, "with a recipe", format_args!("Unimplemented input: {slot_display:?}"));
             None
         }
     }
@@ -185,7 +327,7 @@ pub fn translate_to_output(
             }
         }
         _ => {
-            tracing::warn!("Unimplemented slot display type for output: {slot_display:?}");
+            log_failure(session, "with a recipe", format_args!("Unimplemented output: {slot_display:?}"));
             None
         }
     }
@@ -198,10 +340,11 @@ pub fn combinations(
     session: &GeyserSession,
     result: &SlotDisplay,
     ingredients: &[SlotDisplay],
-) -> Option<(
-    Vec<Vec<ItemDescriptorWithCount>>,
-    bedrock_protocol_rs::packet::ItemData,
-)> {
+    budget: &mut RecipeBudget,
+) -> Option<(Vec<Vec<ItemDescriptorWithCount>>, ItemData)> {
+    if !budget.translate_item() {
+        return None;
+    }
     let (output_java_id, output_bedrock) = translate_to_output(session, result)?;
     if output_bedrock.is_empty() {
         // Likely a modded item Bedrock will complain about.
@@ -224,9 +367,14 @@ pub fn combinations(
 
     let mut empty = true;
     let mut complex_inputs = false;
-    let mut inputs: Vec<Vec<ItemDescriptorWithCount>> = Vec::with_capacity(ingredients.len());
+    let mut inputs: Vec<Vec<ItemDescriptorWithCount>> = Vec::new();
+    let mut choices = Choices::new(budget);
     for input in ingredients {
-        let Some(translated) = translate_to_input(session, input) else {
+        let Some(translated) = translate_choices(session, input, &mut choices) else {
+            if choices.is_over() {
+                tracing::debug!("Ignoring a recipe with {} ingredients, there are too many items", ingredients.len());
+                return None;
+            }
             continue;
         };
         if !(translated.len() == 1 && translated[0].is_empty()) {
@@ -239,22 +387,28 @@ pub fn combinations(
         // Crashes Bedrock 1.19.70 otherwise. Fixes GeyserMC/Geyser#3549.
         return None;
     }
+    if inputs.iter().any(Vec::is_empty) {
+        // Nothing fits into that slot, so nobody can craft this
+        return None;
+    }
 
+    let output = output.to_item_data();
+    let max_combinations = RecipeBudget::combinations(inputs.len(), std::slice::from_ref(&output));
     if complex_inputs {
-        let mut size: u64 = 1;
+        let mut size = 1;
         for list in &inputs {
-            size *= list.len() as u64;
-            if size > 500 {
+            size *= list.len();
+            if size > MAX_COMBINATIONS.min(max_combinations) {
                 complex_inputs = false;
                 break;
             }
         }
         if complex_inputs {
-            return Some((cartesian_product(&inputs), output.to_item_data()));
+            return Some((cartesian_product(&inputs), output));
         }
     }
 
-    let total_simple_recipes = inputs.iter().map(|list| list.len()).max().unwrap_or(1);
+    let total_simple_recipes = inputs.iter().map(|list| list.len()).max().unwrap_or(1).min(max_combinations);
 
     for list in &mut inputs {
         list.sort_by(descriptor_cmp);
@@ -269,7 +423,7 @@ pub fn combinations(
         final_recipes.push(combo);
     }
 
-    Some((final_recipes, output.to_item_data()))
+    Some((final_recipes, output))
 }
 
 /// Reduces a `CompositeSlotDisplay`'s contents to a sorted array of plain Java item IDs, for
@@ -420,6 +574,20 @@ mod tests {
         ];
         let combos = cartesian_product(&positions);
         assert_eq!(combos.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_recipe_with_a_slot_that_nothing_fits_into_is_left_out() {
+        let session = GeyserSession::for_test().await;
+        let id = |name| session.item_mappings().get_by_identifier(name).unwrap().java_id;
+        let stick = SlotDisplay::Item(id("minecraft:stick"));
+        let nothing = SlotDisplay::Composite(Vec::new());
+        let budget = &mut RecipeBudget::default();
+        assert_eq!(combinations(&session, &stick, &[stick.clone()], budget).unwrap().0.len(), 1);
+        assert!(combinations(&session, &stick, &[stick.clone(), nothing.clone()], budget).is_none());
+        // More than 500 combinations are not expanded
+        let many: Vec<_> = session.item_mappings().iter().take(600).map(|it| SlotDisplay::Item(it.java_id)).collect();
+        assert!(combinations(&session, &stick, &[SlotDisplay::Composite(many), nothing], budget).is_none());
     }
 
     #[test]

@@ -5,7 +5,8 @@
 //!              org/geysermc/geyser/session/cache/waypoint/CoordinatesWaypoint.java,
 //!              org/geysermc/geyser/session/cache/waypoint/ChunkWaypoint.java,
 //!              org/geysermc/geyser/session/cache/waypoint/AzimuthWaypoint.java,
-//!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java
+//!              org/geysermc/geyser/session/cache/waypoint/TickingWaypoint.java,
+//!              org/geysermc/geyser/session/cache/waypoint/WaypointUpdateFlags.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/cache/waypoint/WaypointCache.java
 //!
 //! Manages the markers on the locator bar, which can follow any entity.
@@ -519,11 +520,11 @@ impl WaypointCache {
     }
 
     /// Ported from: `WaypointCache.removeEntity(Entity entity)`.
-    pub fn remove_entity(&mut self, session: &GeyserSession, entity: &dyn Entity) {
-        if entity.uuid().is_nil() {
+    pub fn remove_entity(&mut self, session: &GeyserSession, uuid: Uuid) {
+        if uuid.is_nil() {
             return;
         }
-        let key = entity.uuid().to_string();
+        let key = uuid.to_string();
         if let Some(tracked) = self.waypoints.get_mut(&key) {
             tracked.set_entity(session, None);
         }

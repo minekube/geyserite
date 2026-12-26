@@ -13,7 +13,7 @@ impl PacketTranslator<ClientboundMoveVehiclePacket> for JavaMoveVehicleTranslato
     fn translate(&self, session: &GeyserSession, packet: ClientboundMoveVehiclePacket) {
         let Some(vehicle) = session.player_entity().vehicle_entity(session) else { return };
         let position = Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32);
-        session.sync_client_vehicle_position(vehicle.geyser_id(), position);
+        session.sync_client_vehicle_position(vehicle.geyser_id(), [packet.x, packet.y, packet.z]);
         let rotation = Rotation { yaw: packet.y_rot, pitch: packet.x_rot, head_yaw: vehicle.base().head_yaw() };
         let cx = Cx::new(session, vehicle.as_ref());
         cx.class().move_absolute(cx, position, rotation, false, true);

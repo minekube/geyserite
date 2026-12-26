@@ -12,11 +12,12 @@ use tracing::{info, warn};
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 16] = [
+const NON_CONFIG_KEYS: [&str; 17] = [
     "GEYSER_ADDITIONAL_HEADERS",
     "GEYSER_ADVERTISE_ADDRESSES",
     "GEYSER_HIDE_PROXY_PROTOCOL_WARNINGS",
     "GEYSER_MAX_CONNECTIONS_PER_ADDRESS",
+    "GEYSER_MEMORY_FILE",
     "GEYSER_NETHERNET_LOG_LEVEL",
     "GEYSER_NO_PLAYER_LIST_PS",
     "GEYSER_PRINT_PINGS_IN_DEBUG_MODE",
@@ -55,14 +56,12 @@ pub(super) fn apply(root: &mut Value, environment: impl Iterator<Item = (String,
 
 fn visit(node: &mut Value, key: &str, remaining: &mut BTreeMap<String, String>) {
     if let Value::Mapping(section) = node {
-        if !section.is_empty() {
-            for (name, option) in section.iter_mut() {
-                if let Some(name) = name.as_str() {
-                    visit(option, &format!("{key}_{}", name.replace('-', "_").to_uppercase()), remaining);
-                }
+        for (name, option) in section.iter_mut() {
+            if let Some(name) = name.as_str() {
+                visit(option, &format!("{key}_{}", name.replace('-', "_").to_uppercase()), remaining);
             }
-            return;
         }
+        return;
     }
     let Some(value) = remaining.remove(key) else { return };
     *node = if node.is_sequence() {

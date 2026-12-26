@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::provider::determine_fallback_skin_data;
 use super::textures::Textures;
-use crate::entity::PlayerEntity;
+use crate::entity::{PlayerEntity, PlayerListing};
 use crate::session::GeyserSession;
 
 /// Everything the skin code has to know about someone who looks like a player
@@ -25,7 +25,7 @@ pub struct Avatar {
 #[derive(Clone)]
 enum Kind {
     Own,
-    Player(Arc<PlayerEntity>),
+    Player(Arc<PlayerListing>),
     /// Never in the player list
     Other,
 }
@@ -43,10 +43,15 @@ impl Avatar {
         }
     }
 
-    pub fn player(player: &Arc<PlayerEntity>) -> Self {
+    pub fn player(player: &PlayerEntity) -> Self {
+        Self::listed(player.listing())
+    }
+
+    /// Someone in the player list, who may have no entity
+    pub fn listed(player: &Arc<PlayerListing>) -> Self {
         Self {
             uuid: player.uuid(),
-            username: player.username().unwrap_or_default(),
+            username: player.username().unwrap_or_default().to_string(),
             geyser_id: player.geyser_id(),
             textures: player.textures(),
             kind: Kind::Player(player.clone()),
@@ -58,19 +63,26 @@ impl Avatar {
     }
 
     /// Ported from: `AvatarEntity.isListed`
-    pub fn is_listed(&self, session: &GeyserSession) -> bool {
+    pub fn is_listed(&self) -> bool {
         match &self.kind {
-            Kind::Own => session.player_entity().is_listed(),
             Kind::Player(player) => player.is_listed(),
-            Kind::Other => false,
+            // Java Geyser never marks the own player as listed
+            Kind::Own | Kind::Other => false,
         }
+    }
+
+    /// Whether the server has removed this player and added them again since.
+    pub fn is_replaced(&self, session: &GeyserSession) -> bool {
+        let Kind::Player(player) = &self.kind else { return false };
+        let current = session.entity_cache().read().get_player(&self.uuid);
+        current.is_some_and(|current| !Arc::ptr_eq(&current, player))
     }
 
     /// Ported from: `AvatarEntity.getSkinId`
     pub fn skin_id(&self) -> String {
         match self.textures.as_ref().and_then(|textures| textures.skin.as_ref()) {
             Some(skin) => skin.hash().to_string(),
-            None => determine_fallback_skin_data(self.uuid).skin.texture_url,
+            None => determine_fallback_skin_data(self.uuid).skin.texture_url.to_string(),
         }
     }
 }

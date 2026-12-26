@@ -7,7 +7,8 @@ use aes::Aes128;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use cfb8::cipher::KeyIvInit;
 use cfb8::{Decryptor, Encryptor};
-use flate2::read::{ZlibDecoder, ZlibEncoder};
+use flate2::bufread::ZlibDecoder;
+use flate2::read::ZlibEncoder;
 use flate2::Compression;
 use std::io::Read;
 
@@ -182,18 +183,31 @@ impl PacketCodec {
     /// decryption, the caller should provide already-decrypted data or call
     /// `decrypt_in_place` on incoming bytes before calling decode.
     pub fn decode(&self, buf: &mut BytesMut) -> Result<Option<RawPacket>> {
-        while let Some(mut frame) = next_frame(buf)? {
-            if self.is_compression_enabled() {
-                frame = decompress(frame)?;
-            }
+        while let Some(frame) = next_frame(buf)? {
+            let mut data = if self.is_compression_enabled() { decompress(frame.freeze())? } else { copy(&frame) };
             // Java skips empty packets
-            if !frame.is_empty() {
-                let mut data = frame.freeze();
+            if !data.is_empty() {
                 let id = read_varint(&mut data)?;
                 return Ok(Some(RawPacket::new(id, data)));
             }
         }
         Ok(None)
+    }
+
+    /// How many bytes the next packet has once it is decompressed, as far as it says so. `None` if a part of it is
+    /// still to come. Whatever is wrong with it is an error in [`Self::decode`].
+    pub fn next_packet_size(&self, buf: &[u8]) -> Option<usize> {
+        let mut rest = buf;
+        loop {
+            let length = usize::try_from(read_varint(&mut rest).ok()?).ok()?;
+            let mut frame = rest.get(..length)?;
+            rest = &rest[length..];
+            let decompressed = if self.is_compression_enabled() { read_varint(&mut frame).unwrap_or(0) } else { 0 };
+            // Empty packets are skipped, so they must not hide what comes behind them
+            if decompressed != 0 || !frame.is_empty() {
+                return Some(length.max(usize::try_from(decompressed).unwrap_or(0)));
+            }
+        }
     }
 
     /// Decrypt incoming data in-place
@@ -213,10 +227,24 @@ impl Default for PacketCodec {
     }
 }
 
+/// How many bytes the next packet takes with its length in front, once that is there
+pub fn frame_size(buf: &[u8]) -> Result<Option<usize>> {
+    Ok(frame_length(buf)?.map(|(prefix, length)| prefix + length))
+}
+
 /// Take the next packet from the buffer, or nothing if a part of it is still to come
+fn next_frame(buf: &mut BytesMut) -> Result<Option<BytesMut>> {
+    let Some((prefix, length)) = frame_length(buf)?.filter(|(prefix, length)| buf.len() >= prefix + length) else {
+        return Ok(None);
+    };
+    buf.advance(prefix);
+    Ok(Some(buf.split_to(length)))
+}
+
+/// How many bytes the length takes, and the length
 ///
 /// Ported from: org/geysermc/mcprotocollib/network/netty/PacketSizerCodec.java
-fn next_frame(buf: &mut BytesMut) -> Result<Option<BytesMut>> {
+fn frame_length(buf: &[u8]) -> Result<Option<(usize, usize)>> {
     let mut length = 0;
     for index in 0..MAX_LENGTH_SIZE {
         let Some(byte) = buf.get(index).copied() else {
@@ -224,25 +252,27 @@ fn next_frame(buf: &mut BytesMut) -> Result<Option<BytesMut>> {
         };
         length |= usize::from(byte & 0x7F) << (7 * index);
         if byte & 0x80 == 0 {
-            if buf.len() <= index + length {
-                return Ok(None);
-            }
-            buf.advance(index + 1);
-            return Ok(Some(buf.split_to(length)));
+            return Ok(Some((index + 1, length)));
         }
     }
     Err(JavaProtocolError::Decoding("The length of a packet is too long".to_string()))
 }
 
+/// A part of the buffer would keep all of it as long as the packet waits, so what isn't decompressed is copied, as
+/// in Java
+fn copy(data: &[u8]) -> Bytes {
+    Bytes::copy_from_slice(data)
+}
+
 /// Ported from: org/geysermc/mcprotocollib/network/netty/PacketCompressionCodec.java
 /// Ported from: org/geysermc/mcprotocollib/network/compression/ZlibCompression.java
-fn decompress(mut frame: BytesMut) -> Result<BytesMut> {
+fn decompress(mut frame: Bytes) -> Result<Bytes> {
     if frame.is_empty() {
         return Ok(frame);
     }
     let claimed = read_varint(&mut frame)?;
     if claimed == 0 {
-        return Ok(frame);
+        return Ok(copy(&frame));
     }
     let size = usize::try_from(claimed)
         .ok()
@@ -261,7 +291,7 @@ fn decompress(mut frame: BytesMut) -> Result<BytesMut> {
             data.len()
         )));
     }
-    Ok(BytesMut::from(data.as_slice()))
+    Ok(data.into())
 }
 
 #[cfg(test)]
@@ -269,11 +299,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_packet_tells_its_size_before_it_is_decompressed() {
+        let mut codec = PacketCodec::new();
+        for (threshold, sizes) in [(-1, [10, 100_000]), (256, [10, 5_000_000])] {
+            codec.enable_compression(threshold);
+            for size in sizes {
+                let frame = codec.encode(&RawPacket::new(1, vec![0; size].into())).unwrap();
+                assert_eq!(codec.next_packet_size(&frame[..frame.len() - 1]), None);
+                let told = codec.next_packet_size(&frame).unwrap();
+                assert!((size + 1..size + 3).contains(&told), "{told} of {size}");
+            }
+        }
+        assert_eq!(codec.next_packet_size(&[]), None);
+        // An empty packet, one that is empty after decompression, and a large one behind them
+        let large = codec.encode(&RawPacket::new(1, vec![0; 5_000_000].into())).unwrap();
+        let hidden = [&[0, 1, 0][..], &large].concat();
+        assert!(codec.next_packet_size(&hidden).unwrap() > 5_000_000);
+        assert_eq!(codec.next_packet_size(&hidden[..3]), None);
+        assert_eq!(codec.decode(&mut BytesMut::from(&hidden[..])).unwrap().unwrap().data.len(), 5_000_000);
+    }
+
+    #[test]
+    fn a_waiting_packet_does_not_keep_the_buffer() {
+        for (threshold, frame) in [(-1, &[2, 5, 9][..]), (256, &[3, 0, 5, 9])] {
+            let mut codec = PacketCodec::new();
+            codec.enable_compression(threshold);
+            let mut buf = BytesMut::with_capacity(1024 * 1024);
+            buf.put_slice(frame);
+            buf.put_slice(frame);
+            let first = codec.decode(&mut buf).unwrap().unwrap();
+            assert_eq!((first.id, &first.data[..]), (5, &[9][..]));
+            codec.decode(&mut buf).unwrap().unwrap();
+            // Only whoever has all of it gets the place of the packets back
+            assert!(buf.try_reclaim(1024 * 1024), "{first:?} still has a part of the buffer");
+        }
+    }
+
+    #[test]
     fn frames_are_split_like_in_java() {
         let mut codec = PacketCodec::new();
         // An incomplete length, an incomplete packet, then an empty one that is skipped
         let mut buf = BytesMut::from(&[0x80][..]);
         assert!(codec.decode(&mut buf).unwrap().is_none());
+        assert_eq!(frame_size(&buf).unwrap(), None);
+        assert_eq!(frame_size(&[0x81, 1, 5]).unwrap(), Some(131));
         buf = BytesMut::from(&[0, 2, 5][..]);
         assert!(codec.decode(&mut buf).unwrap().is_none());
         buf.put_slice(&[9, 1, 6]);

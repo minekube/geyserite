@@ -149,11 +149,21 @@ mod ints {
 /// Java refuses to read no tag at all in most places
 ///
 /// Ported from: `MinecraftTypes.readAnyTagOrThrow`
-fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
+fn read_any_tag<T>(buf: &mut Bytes, read: impl FnOnce(&mut Bytes) -> Result<T>) -> Result<T> {
     if buf.first() == Some(&0) {
         return Err(invalid("expected a tag, but got an end tag"));
     }
-    read_nbt(buf)
+    read(buf)
+}
+
+/// NBT whose tag has to have this type
+fn read_tag_of(tag_type: u8, buf: &mut Bytes) -> Result<RawNbt> {
+    match buf.first() {
+        Some(found) if *found != tag_type => {
+            Err(invalid(format!("expected a tag of the type {tag_type}, but got {found}")))
+        }
+        _ => RawNbt::read_from(buf),
+    }
 }
 
 /// NBT that has to be a compound
@@ -162,26 +172,23 @@ fn read_any_tag(buf: &mut Bytes) -> Result<nbtx::Value> {
 mod compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<nbtx::Value> {
-        match read_any_tag(buf)? {
-            tag @ nbtx::Value::Compound(_) => Ok(tag),
-            tag => Err(invalid(format!("expected a compound, but got {tag:?}"))),
-        }
+    pub fn read(buf: &mut Bytes) -> Result<RawNbt> {
+        read_tag_of(10, buf)
     }
 
-    pub fn write(tag: &nbtx::Value, buf: &mut BytesMut) {
-        write_nbt(buf, tag);
+    pub fn write(tag: &RawNbt, buf: &mut BytesMut) {
+        tag.write_to(buf);
     }
 }
 
 mod optional_compound {
     use super::*;
 
-    pub fn read(buf: &mut Bytes) -> Result<Option<nbtx::Value>> {
+    pub fn read(buf: &mut Bytes) -> Result<Option<RawNbt>> {
         read_nullable(buf, compound::read)
     }
 
-    pub fn write(tag: &Option<nbtx::Value>, buf: &mut BytesMut) {
+    pub fn write(tag: &Option<RawNbt>, buf: &mut BytesMut) {
         write_nullable(tag, buf, compound::write);
     }
 }
@@ -234,7 +241,9 @@ mod text {
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
         let json = memory::temporary(|| {
-            NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf)?).map_err(invalid)
+            let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
+            json.shrink_to_fit();
+            Ok(json)
         })?;
         memory::spend(json.len())?;
         Ok(json)
@@ -302,6 +311,8 @@ fn read_list<T>(
     for _ in 0..size {
         list.push(read(buf)?);
     }
+    // It is kept for as long as the item is
+    list.shrink_to_fit();
     Ok(list)
 }
 
@@ -435,13 +446,13 @@ impl Wire for Uuid {
     }
 }
 
-impl Wire for nbtx::Value {
+impl Wire for RawNbt {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_nbt(buf)
+        Self::read_from(buf)
     }
 
     fn write(&self, buf: &mut BytesMut) {
-        write_nbt(buf, self);
+        self.write_to(buf);
     }
 }
 
@@ -663,9 +674,8 @@ impl Wire for DataComponentMatchers {
     }
 
     fn write(&self, buf: &mut BytesMut) {
-        let components = self.exact.sorted();
-        write_varint(buf, components.len() as i32);
-        for (component, value) in components {
+        write_varint(buf, self.exact.len() as i32);
+        for (component, value) in self.exact.iter() {
             component.write(buf);
             write_value(buf, component, value);
         }
@@ -832,7 +842,7 @@ impl Wire for GlobalPos {
 
 impl Wire for DataComponents {
     fn read(buf: &mut Bytes) -> Result<Self> {
-        read_data_component_patch(buf)
+        read_patch(buf, false)
     }
 
     fn write(&self, buf: &mut BytesMut) {
@@ -843,9 +853,9 @@ impl Wire for DataComponents {
 fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()> {
     let component = DataComponentType::read(buf)?;
     let value = read_value(buf, component)?;
-    let size = components.map_size();
+    let size = components.list_size();
     components.put(component, value);
-    Ok(memory::spend(components.map_size() - size)?)
+    Ok(memory::spend(components.list_size() - size)?)
 }
 
 /// Reads a value. Items in each other need the stack of this again and again, so everything that has
@@ -875,12 +885,10 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         CustomData | MapDecorations | DebugStickState | BucketEntityData | Lock | ContainerLoot => {
             Value::Nbt(compound::read(buf)?)
         }
-        Recipes => match read_any_tag(buf)? {
-            tag @ nbtx::Value::List(_) => Value::Nbt(tag),
-            tag => return Err(invalid(format!("expected a list, but got {tag:?}"))),
-        },
+        // A list
+        Recipes => Value::Nbt(read_tag_of(9, buf)?),
         // A key, or data that only the server knows
-        DispenseBehavior => Value::Nbt(read_any_tag(buf)?),
+        DispenseBehavior => Value::Nbt(read_any_tag(buf, RawNbt::read_from)?),
         MaxStackSize | MaxDamage | Damage | DamageType | Rarity | RepairCost | Enchantable
         | AdditionalTradeCost | BlockTransformer | VillagerFood | ProvidesPotteryPattern
         | CushionColor | Dye | MapId | MapPostProcessing | OminousBottleAmplifier
@@ -928,13 +936,13 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         WritableBookContent => Value::WritableBookContent(Wire::read(buf)?),
         WrittenBookContent => Value::WrittenBookContent(Wire::read(buf)?),
         Trim => Value::Trim(Wire::read(buf)?),
-        EntityData => Value::TypedEntityData(entity_data::read(buf)?),
+        EntityData => Value::TypedEntityData(Box::new(entity_data::read(buf)?)),
         BlockEntityData => {
             let data = super::component::TypedEntityData::read(buf)?;
             if super::level::BlockEntityType::from_id(data.type_id).is_none() {
                 return Err(invalid(format!("unknown block entity {}", data.type_id)));
             }
-            Value::TypedEntityData(data)
+            Value::TypedEntityData(Box::new(data))
         }
         Instrument => Value::Instrument(Wire::read(buf)?),
         ProvidesTrimMaterial => Value::ProvidesTrimMaterial(Wire::read(buf)?),
@@ -1033,7 +1041,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
 }
 
 impl DataComponents {
-    /// The same for all components that are equal, but not the one that Java has
+    /// The same for components that are equal, but not the one that Java has.
     pub fn content_hash(&self) -> u64 {
         let mut buf = BytesMut::new();
         write_data_component_patch(&mut buf, self, false);
@@ -1046,9 +1054,13 @@ impl DataComponents {
 /// Reads the components that an item has in addition to its default ones, and the default ones
 /// that it lacks.
 ///
+/// Equal ones that some item already has are shared.
+///
 /// Ported from: `MinecraftTypes.readDataComponentPatch`
 pub fn read_data_component_patch(buf: &mut Bytes) -> Result<DataComponents> {
-    read_patch(buf, false)
+    let start = buf.clone();
+    let components = read_patch(buf, false)?;
+    Ok(components.shared(&start[..start.len() - buf.len()]))
 }
 
 /// Reads what [`write_data_component_patch`] writes for an `untrusted` item
@@ -1074,8 +1086,11 @@ fn read_patch(buf: &mut Bytes, untrusted: bool) -> Result<DataComponents> {
         components.put(component, read_value(&mut value, component)?);
     }
     for _ in 0..removals {
+        let size = components.list_size();
         components.mark_removed(DataComponentType::read(buf)?);
+        memory::spend(components.list_size() - size)?;
     }
+    components.shrink_to_fit();
     Ok(components)
 }
 
@@ -1085,13 +1100,9 @@ fn read_patch(buf: &mut Bytes, untrusted: bool) -> Result<DataComponents> {
 ///
 /// Ported from: `MinecraftTypes.writeDataComponentPatch`
 pub fn write_data_component_patch(buf: &mut BytesMut, patch: &DataComponents, untrusted: bool) {
-    let additions = patch.sorted();
-    let mut removals: Vec<_> = patch.removed_types().collect();
-    removals.sort_unstable();
-
-    write_varint(buf, additions.len() as i32);
-    write_varint(buf, removals.len() as i32);
-    for (component, value) in additions {
+    write_varint(buf, patch.len() as i32);
+    write_varint(buf, patch.removed_types().count() as i32);
+    for (component, value) in patch.iter() {
         component.write(buf);
         if untrusted {
             let mut data = BytesMut::new();
@@ -1102,7 +1113,7 @@ pub fn write_data_component_patch(buf: &mut BytesMut, patch: &DataComponents, un
             write_value(buf, component, value);
         }
     }
-    for component in removals {
+    for component in patch.removed_types() {
         component.write(buf);
     }
 }
@@ -1135,9 +1146,8 @@ pub fn read_trim_pattern_holder(buf: &mut Bytes) -> Result<TrimPatternHolder> {
 
 /// Ported from: `MinecraftTypes.writeExactComponentMatcher`
 pub(crate) fn write_exact_component_matcher(buf: &mut BytesMut, components: &DataComponents) {
-    let values = components.sorted();
-    write_varint(buf, values.len() as i32);
-    for (component, value) in values {
+    write_varint(buf, components.len() as i32);
+    for (component, value) in components.iter() {
         component.write(buf);
         write_value(buf, component, value);
     }
@@ -1225,13 +1235,11 @@ mod tests {
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse use cooldown");
         assert_eq!(buf.remaining(), 0);
-        assert!(matches!(
+        let cooldown = UseCooldown { seconds: 1.5, cooldown_group: Some("example:shared_shield".to_string()) };
+        assert_eq!(
             components.get(DataComponentType::UseCooldown),
-            Some(DataComponentValue::UseCooldown(UseCooldown {
-                seconds,
-                cooldown_group: Some(group),
-            })) if *seconds == 1.5 && group == "example:shared_shield"
-        ));
+            Some(&DataComponentValue::UseCooldown(Box::new(cooldown)))
+        );
     }
 
     #[test]
@@ -1246,13 +1254,11 @@ mod tests {
         let mut buf = Bytes::from(bytes);
         let components = read_data_component_patch(&mut buf).expect("parse use cooldown");
         assert_eq!(buf.remaining(), 0);
-        assert!(matches!(
+        let cooldown = UseCooldown { seconds: 0.5, cooldown_group: None };
+        assert_eq!(
             components.get(DataComponentType::UseCooldown),
-            Some(DataComponentValue::UseCooldown(UseCooldown {
-                seconds,
-                cooldown_group: None,
-            })) if *seconds == 0.5
-        ));
+            Some(&DataComponentValue::UseCooldown(Box::new(cooldown)))
+        );
     }
 
     /// VarInt-length-prefixed UTF-8 string, matching `read_string`/`MinecraftTypes.writeString`
@@ -1818,8 +1824,10 @@ mod tests {
         let components = read_data_component_patch(&mut buf).expect("parse weapon defaults");
         assert_eq!(buf.remaining(), 0);
         assert!(matches!(components.get(DataComponentType::Repairable), Some(DataComponentValue::HolderSet(HolderSet::Direct(ids))) if ids == &vec![99]));
-        assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::PiercingWeapon(PiercingWeapon { deals_knockback: true, dismounts: false, .. }))));
-        assert!(matches!(components.get(DataComponentType::KineticWeapon), Some(DataComponentValue::KineticWeapon(KineticWeapon { delay_ticks: 3, dismount_conditions: Some(condition), .. })) if condition.max_duration_ticks == 4 && condition.min_speed == 1.5 && condition.min_relative_speed == 2.5));
+        assert!(matches!(components.get(DataComponentType::PiercingWeapon), Some(DataComponentValue::PiercingWeapon(weapon)) if weapon.deals_knockback && !weapon.dismounts));
+        let Some(DataComponentValue::KineticWeapon(weapon)) = components.get(DataComponentType::KineticWeapon) else { panic!("there is one") };
+        let condition = KineticWeaponCondition { max_duration_ticks: 4, min_speed: 1.5, min_relative_speed: 2.5 };
+        assert_eq!((weapon.delay_ticks, &weapon.dismount_conditions), (3, &Some(condition)));
         assert!(matches!(components.get(DataComponentType::AttackAnimation), Some(DataComponentValue::SwingAnimation(SwingAnimation { animation_type: SwingAnimationType::Whack, duration: 8 }))));
     }
 
@@ -1851,8 +1859,8 @@ mod tests {
                 enchantments: vec![Enchantment { id: 7, level: 2 }],
             }),
         );
-        patch.put(DataComponentType::PotionContents, DataComponentValue::PotionContents(PotionContents::new(3)));
-        patch.put(DataComponentType::Instrument, DataComponentValue::Instrument(InstrumentHolder::RegistryId(0)));
+        patch.put(DataComponentType::PotionContents, DataComponentValue::PotionContents(Box::new(PotionContents::new(3))));
+        patch.put(DataComponentType::Instrument, DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(0))));
         patch.put(
             DataComponentType::ItemName,
             DataComponentValue::TextComponent(r#"{"translate":"a"}"#.to_string()),

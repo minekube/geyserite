@@ -415,11 +415,25 @@ impl GeyserSession {
             tracing::debug!("Not sending {}: there is no connection to a server", std::any::type_name::<P>());
             return;
         };
-        let registry = MINECRAFT_CODEC.get_registry(state);
-        match registry.and_then(|registry| registry.get_serverbound_id::<P>()) {
-            Some(id) => self.send_java_in_any_state(id, |buf| packet.serialize(buf)),
-            None => tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>()),
+        if let Some(packet) = self.write_java_packet(state, packet) {
+            self.send_raw_java(packet);
         }
+    }
+
+    /// Gives nothing if the state doesn't have the packet
+    pub(crate) fn write_java_packet<P: MinecraftPacket + 'static>(
+        &self,
+        state: ProtocolState,
+        packet: &P,
+    ) -> Option<RawPacket> {
+        let registry = MINECRAFT_CODEC.get_registry(state);
+        let Some(id) = registry.and_then(|registry| registry.get_serverbound_id::<P>()) else {
+            tracing::debug!("Not sending {} in the state {state:?}", std::any::type_name::<P>());
+            return None;
+        };
+        let mut data = BytesMut::new();
+        packet.serialize(&mut data);
+        Some(RawPacket::new(id, data.freeze()))
     }
 
     pub fn send_java_in_any_state(&self, packet_id: i32, encode: impl FnOnce(&mut BytesMut)) {
@@ -756,7 +770,7 @@ impl RequestInfo for GeyserSession {
     }
 
     fn crafting_recipe(&self, net_id: i32) -> Option<RecipeData> {
-        self.recipe_cache().get_crafting_recipe(net_id).map(Arc::unwrap_or_clone)
+        self.recipe_cache().crafting_recipe(net_id).map(Arc::unwrap_or_clone)
     }
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
@@ -940,7 +954,7 @@ mod tests {
         let target = GlobalPos { dimension: "minecraft:overworld".to_string(), x, y: 64, z: 0 };
         let tracker = LodestoneTracker { target: Some(target), tracked: true };
         let mut data_components = DataComponents::new();
-        let tracker = DataComponentValue::LodestoneTracker(tracker);
+        let tracker = DataComponentValue::LodestoneTracker(Box::new(tracker));
         data_components.put(DataComponentType::LodestoneTracker, tracker);
         ItemStackJava { item_id: mapping.java_id, count: 1, data_components }
     }
@@ -1045,7 +1059,7 @@ mod tests {
         let put = |amount, model: f32| {
             let mut components = DataComponents::new();
             let data = CustomModelData { floats: vec![model], ..Default::default() };
-            let data = DataComponentValue::CustomModelData(data);
+            let data = DataComponentValue::CustomModelData(Box::new(data));
             components.put(DataComponentType::CustomModelData, data);
             let item = GeyserItemStack::with_data_components(stick, amount, components);
             session.set_player_inventory_item(36, item);

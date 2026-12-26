@@ -4,21 +4,32 @@
 //! 1. Multiple packets are concatenated (each prefixed with varint length)
 //! 2. The batch is compressed (zlib/snappy/none based on settings)
 //! 3. A header byte is prepended indicating compression type
+//!
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchDecoder.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchEncoder.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/CompressionCodec.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/ZlibCompression.java
+//! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use flate2::{read::DeflateDecoder, write::DeflateEncoder, Compression};
-use std::io::{Read, Write};
+use flate2::read::DeflateDecoder;
+use std::io::Read;
 
+use super::deflate::deflate;
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
 const MAX_PACKETS_PER_BATCH: usize = 1024;
+/// `BedrockBatchDecoder.DEFAULT_MAX_SERVER_PACKETS`: servers batch far more
+#[cfg(feature = "test-utils")]
+const MAX_PACKETS_PER_SERVER_BATCH: usize = 65536;
 /// `bedrock.maxDecompressedBytes`
 const MAX_DECOMPRESSED_BYTES: usize = 10 * 1024 * 1024;
 
 fn invalid_data(message: impl Into<String>) -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, message.into())
 }
+
 
 /// Compression algorithm used for packet batches
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,6 +64,12 @@ impl CompressionAlgorithm {
     }
 }
 
+/// How many bytes a packet takes up in a batch, with its length ahead of it
+pub fn size_in_batch(packet: &Bytes) -> usize {
+    let bits = usize::BITS - (packet.len() | 1).leading_zeros();
+    bits.div_ceil(7) as usize + packet.len()
+}
+
 /// Packet codec for encoding/decoding Bedrock packet batches
 #[derive(Debug, Clone)]
 pub struct PacketCodec {
@@ -65,6 +82,8 @@ pub struct PacketCodec {
     /// Whether compression header prefix is used
     /// Before NetworkSettings negotiation, packets are sent without prefix
     pub prefixed: bool,
+    /// The most packets a received batch may hold
+    max_packets: usize,
 }
 
 impl Default for PacketCodec {
@@ -74,6 +93,7 @@ impl Default for PacketCodec {
             compression_threshold: 256,
             compression_level: 7,
             prefixed: true,
+            max_packets: MAX_PACKETS_PER_BATCH,
         }
     }
 }
@@ -92,7 +112,14 @@ impl PacketCodec {
             compression_threshold: 0,
             compression_level: 0,
             prefixed: false, // No prefix before NetworkSettings negotiation
+            max_packets: MAX_PACKETS_PER_BATCH,
         }
+    }
+
+    /// The other side is a server
+    #[cfg(feature = "test-utils")]
+    pub fn expect_server_batches(&mut self) {
+        self.max_packets = MAX_PACKETS_PER_SERVER_BATCH;
     }
 
     /// Enable compression with prefix (call after NetworkSettings negotiation)
@@ -108,8 +135,26 @@ impl PacketCodec {
     /// Each packet in the batch is prefixed with its varint length,
     /// then the batch is optionally compressed.
     pub fn encode_batch(&self, packets: &[Bytes]) -> Result<Bytes, std::io::Error> {
-        // First, concatenate all packets with length prefixes
+        let size: usize = packets.iter().map(size_in_batch).sum();
         let mut batch = BytesMut::new();
+
+        // The packets go into the compression one by one, so that they aren't there twice
+        if self.prefixed && self.compression == CompressionAlgorithm::Zlib && size >= self.compression_threshold {
+            packets.iter().for_each(|packet| batch.write_unsigned_var_int(packet.len() as u32));
+            let mut lengths = &batch[..];
+            let parts = packets.iter().flat_map(|packet| {
+                let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
+                lengths = others;
+                [length, &packet[..]]
+            });
+            let mut compressed = vec![CompressionAlgorithm::Zlib.header_byte()];
+            deflate(parts, size, self.compression_level, &mut compressed)?;
+            compressed.shrink_to_fit();
+            return Ok(compressed.into());
+        }
+
+        // Otherwise, concatenate all packets with length prefixes
+        batch.reserve(size);
         for packet in packets {
             batch.write_unsigned_var_int(packet.len() as u32);
             batch.put_slice(packet);
@@ -120,37 +165,15 @@ impl PacketCodec {
             return Ok(batch.freeze());
         }
 
-        // Determine if we should compress
-        let should_compress = self.compression != CompressionAlgorithm::None
-            && batch.len() >= self.compression_threshold;
+        if self.compression == CompressionAlgorithm::Snappy && batch.len() >= self.compression_threshold {
+            let compressed = snap::raw::Encoder::new()
+                .compress_vec(&batch)
+                .map_err(std::io::Error::other)?;
 
-        if should_compress {
-            match self.compression {
-                CompressionAlgorithm::Zlib => {
-                    let mut encoder = DeflateEncoder::new(
-                        Vec::new(),
-                        Compression::new(self.compression_level),
-                    );
-                    encoder.write_all(&batch)?;
-                    let compressed = encoder.finish()?;
-
-                    let mut result = BytesMut::with_capacity(1 + compressed.len());
-                    result.put_u8(CompressionAlgorithm::Zlib.header_byte());
-                    result.put_slice(&compressed);
-                    Ok(result.freeze())
-                }
-                CompressionAlgorithm::Snappy => {
-                    let compressed = snap::raw::Encoder::new()
-                        .compress_vec(&batch)
-                        .map_err(std::io::Error::other)?;
-
-                    let mut result = BytesMut::with_capacity(1 + compressed.len());
-                    result.put_u8(CompressionAlgorithm::Snappy.header_byte());
-                    result.put_slice(&compressed);
-                    Ok(result.freeze())
-                }
-                CompressionAlgorithm::None => unreachable!(),
-            }
+            let mut result = BytesMut::with_capacity(1 + compressed.len());
+            result.put_u8(CompressionAlgorithm::Snappy.header_byte());
+            result.put_slice(&compressed);
+            Ok(result.freeze())
         } else {
             // No compression but prefixed mode - include header
             let mut result = BytesMut::with_capacity(1 + batch.len());
@@ -219,8 +242,8 @@ impl PacketCodec {
             if length == 0 || length > remaining.remaining() {
                 return Err(invalid_data(format!("Invalid packet length {length}")));
             }
-            if packets.len() == MAX_PACKETS_PER_BATCH {
-                return Err(invalid_data(format!("Batch holds more than {MAX_PACKETS_PER_BATCH} packets")));
+            if packets.len() == self.max_packets {
+                return Err(invalid_data(format!("Batch holds more than {} packets", self.max_packets)));
             }
 
             let packet = remaining.copy_to_bytes(length);
@@ -257,6 +280,30 @@ mod tests {
     }
 
     #[test]
+    fn the_threshold_counts_the_length_prefixes() {
+        let mut codec = PacketCodec::new();
+        for length in [1, 127, 128, 16_383, 16_384] {
+            let packets = [Bytes::from(vec![7; length]), Bytes::from_static(b"end")];
+            let batch = PacketCodec::uncompressed().encode_batch(&packets).unwrap();
+            for (threshold, header) in [(batch.len(), 0x00), (batch.len() + 1, 0xFF)] {
+                codec.enable_compression(CompressionAlgorithm::Zlib, threshold, 6);
+                let encoded = codec.encode_batch(&packets).unwrap();
+                assert_eq!(encoded[0], header, "{length}");
+                assert_eq!(codec.decode_batch(encoded).unwrap(), packets);
+            }
+        }
+    }
+
+    #[test]
+    fn the_size_in_a_batch_is_the_one_that_is_written() {
+        let codec = PacketCodec::uncompressed();
+        for length in [1, 127, 128, 16_383, 16_384, 2_097_151, 2_097_152] {
+            let packet = Bytes::from(vec![5; length]);
+            assert_eq!(codec.encode_batch(&[packet.clone()]).unwrap().len(), size_in_batch(&packet), "{length}");
+        }
+    }
+
+    #[test]
     fn test_encode_decode_uncompressed() {
         let codec = PacketCodec::uncompressed();
         let packets = vec![
@@ -279,6 +326,7 @@ mod tests {
             compression_threshold: 0, // Always compress
             compression_level: 6,
             prefixed: true,
+            ..PacketCodec::new()
         };
 
         // Create a larger packet to test compression
@@ -299,6 +347,7 @@ mod tests {
             compression_threshold: 0, // Always compress
             compression_level: 0, // Not used for Snappy
             prefixed: true,
+            ..PacketCodec::new()
         };
 
         // Create a larger packet to test compression
@@ -323,6 +372,7 @@ mod tests {
             compression_threshold: 0,
             compression_level: 0,
             prefixed: true,
+            ..PacketCodec::new()
         };
 
         let packets = vec![

@@ -8,22 +8,23 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::Arc;
 
 use once_cell::sync::Lazy;
+use parking_lot::RwLock;
+
+use super::translations::{Translations, Writer};
 
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
 
 const ENGLISH: &str = "en_US";
 
-type Translations = HashMap<String, String>;
-
 /// The folder with translations of the user's own.
 static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// The translations of every loaded locale. English is always there, the others fall back to it.
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Translations>>> =
+static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> =
     Lazy::new(|| RwLock::new(HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))])));
 
 static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(ENGLISH.to_string()));
@@ -34,9 +35,9 @@ impl GeyserLocale {
     /// Loads the locale of the system, and English as the fallback. `languages` is a folder in which
     /// users can put translations of their own.
     pub fn init(languages: &Path) {
-        *LANGUAGES.write().unwrap() = Some(languages.to_owned());
-        *LOCALE_MAPPINGS.write().unwrap() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
-        *DEFAULT_LOCALE.write().unwrap() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
+        *LANGUAGES.write() = Some(languages.to_owned());
+        *LOCALE_MAPPINGS.write() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
+        *DEFAULT_LOCALE.write() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
     }
 
     /// Takes the locale of the config, now that it is known.
@@ -46,19 +47,19 @@ impl GeyserLocale {
             return;
         }
         match Self::load(config_locale) {
-            Some(locale) => *DEFAULT_LOCALE.write().unwrap() = locale,
+            Some(locale) => *DEFAULT_LOCALE.write() = locale,
             None => tracing::warn!("{config_locale} is not a valid Bedrock language."),
         }
     }
 
     pub fn get_default_locale() -> String {
-        DEFAULT_LOCALE.read().unwrap().clone()
+        DEFAULT_LOCALE.read().clone()
     }
 
     /// Loads a locale. Returns its formatted name, None if there are no translations for it.
     pub fn load(locale: &str) -> Option<String> {
         let locale = Self::format_locale(locale);
-        if LOCALE_MAPPINGS.read().unwrap().contains_key(&locale) {
+        if LOCALE_MAPPINGS.read().contains_key(&locale) {
             return Some(locale);
         }
         let translations = read_translations(&locale);
@@ -66,7 +67,7 @@ impl GeyserLocale {
             tracing::debug!("Missing locale: {locale}");
             return None;
         }
-        LOCALE_MAPPINGS.write().unwrap().insert(locale.clone(), translations);
+        LOCALE_MAPPINGS.write().insert(locale.clone(), translations);
         Some(locale)
     }
 
@@ -82,9 +83,11 @@ impl GeyserLocale {
 
     /// Get a formatted language string. A text that doesn't exist in any of the locales is its key.
     pub fn get_player_locale_string(key: &str, locale: &str, args: &[&str]) -> String {
-        let mappings = LOCALE_MAPPINGS.read().unwrap();
         let locales = [&Self::format_locale(locale), &Self::get_default_locale(), ENGLISH];
-        let text = locales.iter().find_map(|locale| mappings.get(*locale)?.get(key));
+        let text = locales.iter().find_map(|locale| {
+            let translations = LOCALE_MAPPINGS.read().get(*locale).cloned();
+            translations?.get(key)
+        });
         match text {
             Some(text) => insert_arguments(&text.replace('&', "§"), args),
             None => key.to_string(),
@@ -118,23 +121,28 @@ fn system_locale() -> String {
 }
 
 /// The translations that come with Geyserite, with the ones of the user on top
-fn read_translations(locale: &str) -> Translations {
+fn read_translations(locale: &str) -> Arc<Translations> {
     // The locale comes from the client, only names of a locale may become a path
     if !locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Translations::new();
+        return Arc::default();
     }
     let file = format!("{locale}.properties");
     let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
         .map(|bundled| parse_properties(&String::from_utf8_lossy(&bundled)))
         .unwrap_or_default();
-    let own = LANGUAGES.read().unwrap().as_ref().map(|folder| folder.join(file));
+    let languages = LANGUAGES.read().clone();
+    let own = languages.as_ref().map(|folder| folder.join(file));
     if let Some(own) = own.filter(|own| own.is_file()) {
         match std::fs::read_to_string(own) {
             Ok(content) => translations.extend(parse_properties(&content)),
             Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
         }
     }
-    translations
+    // The folder of the languages is only there if the user made it, but the one of the config is
+    let folder = languages.as_deref().and_then(Path::parent);
+    let add_all = |writer: &mut Writer| translations.iter().try_for_each(|(key, text)| writer.add(key, text));
+    let translations = Translations::new(folder, add_all);
+    Arc::new(translations.expect("nothing can fail in memory"))
 }
 
 /// Replaces `{0}` with the first argument and so on, like Java's `MessageFormat`
@@ -162,9 +170,9 @@ fn insert_arguments(text: &str, args: &[&str]) -> String {
 /// Reads the content of a `.properties` file
 ///
 /// Ported from: `java.util.Properties.load(Reader)`
-fn parse_properties(content: &str) -> Translations {
+fn parse_properties(content: &str) -> Vec<(String, String)> {
     let is_space = |c: char| matches!(c, ' ' | '\t' | '\u{c}');
-    let mut translations = Translations::new();
+    let mut translations = Vec::new();
     let mut lines = content.lines();
     while let Some(line) = lines.next() {
         let mut line = line.trim_start_matches(is_space).to_string();
@@ -189,7 +197,7 @@ fn parse_properties(content: &str) -> Translations {
         let (key, value) = line.split_at(key_end.unwrap_or(line.len()));
         let value = value.trim_start_matches(is_space);
         let value = value.strip_prefix(['=', ':']).unwrap_or(value).trim_start_matches(is_space);
-        translations.insert(unescape(key), unescape(value));
+        translations.push((unescape(key), unescape(value)));
     }
     translations
 }
@@ -224,6 +232,57 @@ fn unescape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::permissions::Permissions;
+
+    /// All Rust files below a folder
+    fn rust_files(folder: &Path, files: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_files(&path, files);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                files.push(path);
+            }
+        }
+    }
+
+    /// Permissions look like texts, too
+    fn is_permission(key: &str) -> bool {
+        key == Permissions::SERVER_SETTINGS || key.starts_with("geyser.command.") || key.starts_with("geyser.extension.")
+    }
+
+    /// Players see the key of a text that is missing, which happens when the translations are too old.
+    #[test]
+    fn every_text_we_name_exists() {
+        let english = parse_properties(&crate::resources::text(&format!("languages/texts/{ENGLISH}.properties")));
+        let string = regex::Regex::new(r#""(?:[^"\\]|\\.)*""#).unwrap();
+        let key = regex::Regex::new(r"\bgeyser(?:\.[\w{}]+){2,}").unwrap();
+        let mut files = Vec::new();
+        for name in ["geyserite-core", "geyserite-standalone"] {
+            rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(name).join("src"), &mut files);
+        }
+        let mut found = 0;
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            for line in source.lines().filter(|line| !line.trim_start().starts_with("//")) {
+                for string in string.find_iter(line) {
+                    let string = string.as_str().replace("\\n", " ");
+                    for key in key.find_iter(&string).map(|key| key.as_str()) {
+                        // Some have a part that is filled in: `geyser.commands.{name}.desc`
+                        let parts: Vec<&str> = key.split(['{', '}']).step_by(2).collect();
+                        let fits = |text: &String| match parts[..] {
+                            [whole] => text == whole,
+                            _ => text.starts_with(parts[0]) && text.ends_with(parts[parts.len() - 1]),
+                        };
+                        let exists = english.iter().any(|(key, _)| fits(key));
+                        assert!(exists || is_permission(key), "{}: there is no text {key}", file.display());
+                        found += usize::from(exists);
+                    }
+                }
+            }
+        }
+        assert!(found > 100, "found only {found}, so this test looks in the wrong place");
+    }
 
     #[test]
     fn properties_are_read_like_java() {
@@ -247,7 +306,7 @@ mod tests {
             ("long", "one two"),
             ("last", "1=2"),
         ];
-        assert_eq!(translations, expected.map(|(key, value)| (key.into(), value.into())).into());
+        assert_eq!(translations, expected.map(|(key, value)| (key.to_string(), value.to_string())));
     }
 
     #[test]
@@ -283,9 +342,9 @@ mod tests {
     fn takes_translations_of_the_user_over_the_bundled_ones() {
         let folder = tempfile::tempdir().unwrap();
         std::fs::write(folder.path().join("fr_FR.properties"), "geyser.command.not_found=Rien").unwrap();
-        *LANGUAGES.write().unwrap() = Some(folder.path().to_owned());
+        *LANGUAGES.write() = Some(folder.path().to_owned());
         assert_eq!(GeyserLocale::load("fr_fr").as_deref(), Some("fr_FR"));
-        *LANGUAGES.write().unwrap() = None;
+        *LANGUAGES.write() = None;
         assert_eq!(GeyserLocale::get_player_locale_string("geyser.command.not_found", "fr_FR", &[]), "Rien");
         let ping = "geyser.commands.ping.desc";
         assert_ne!(GeyserLocale::get_player_locale_string(ping, "fr_FR", &[]), ping);
@@ -301,5 +360,17 @@ mod tests {
         GeyserLocale::load("de_DE");
         assert_ne!(GeyserLocale::get_player_locale_string(key, "de_de", &["300"]), english);
         assert_eq!(GeyserLocale::get_player_locale_string("unknown.key", "de_DE", &[]), "unknown.key");
+    }
+
+    /// Panics are caught and the game goes on
+    #[test]
+    fn texts_are_still_there_after_a_panic() {
+        std::thread::spawn(|| {
+            let _held = LOCALE_MAPPINGS.write();
+            panic!("on purpose");
+        })
+        .join()
+        .unwrap_err();
+        assert_eq!(GeyserLocale::load("en_us").as_deref(), Some(ENGLISH));
     }
 }

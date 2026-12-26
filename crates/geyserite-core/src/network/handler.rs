@@ -1,6 +1,7 @@
 //! Upstream packet handler - handles packets from Bedrock clients
 //!
 //! Ported from: org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
+//! Ported from: org/geysermc/geyser/network/bedrock/LoggingPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/bedrock/UpstreamPacketHandler.java
 //!
 //! Everything after the login: first the resource packs, then the packets of the game.
@@ -133,6 +134,10 @@ pub mod packet_ids {
     pub const REQUEST_NETWORK_SETTINGS: u32 = 193;
 }
 
+/// How much more memory a packet of a client can take once it is read. It waits like that, so this is what counts.
+/// Normal packets are so small that it makes no difference for them.
+const READ_SIZE: usize = 24;
+
 /// Result of handling a packet
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PacketResult {
@@ -150,16 +155,18 @@ pub struct PacketHandler {
     /// The session this handler is for
     pub(super) session: Arc<GeyserSession>,
     /// The resource packs for the player
-    packs: PackTransfer,
+    pub(super) packs: PackTransfer,
     /// Protocol version being used
     protocol_version: i32,
+    /// The memory for the packet that is read, at most
+    packet_size: usize,
 }
 
 impl PacketHandler {
     /// Starts with offering the resource packs to the client
     pub fn new(session: Arc<GeyserSession>) -> Self {
         let packs = PackTransfer::offer(session.clone());
-        Self { packs, protocol_version: session.protocol_version(), session }
+        Self { packs, protocol_version: session.protocol_version(), packet_size: 0, session }
     }
 
     /// Handle a raw packet by ID and data
@@ -174,6 +181,7 @@ impl PacketHandler {
             ClientPacket::WrongDirection => return PacketResult::Failed,
         }
         let len = data.len();
+        self.packet_size = len * READ_SIZE;
         match self.read_packet(packet_id, data).await {
             Ok(()) => PacketResult::Handled,
             Err(_) => {
@@ -239,7 +247,7 @@ impl PacketHandler {
     ///
     /// Ported from: `PacketTranslatorRegistry.translate`
     fn translate<P: Send + 'static>(&self, translator: impl PacketTranslator<P> + 'static, packet: P) {
-        self.session.execute_in_event_loop(move |session| {
+        self.session.execute_packet_in_event_loop(self.packet_size, move |session| {
             let name = std::any::type_name::<P>().rsplit("::").next().unwrap_or_default();
             event_loop::translate(session, name, || translator.translate(session, packet));
         });

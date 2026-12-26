@@ -4,6 +4,7 @@
 //! Ported from: org/geysermc/geyser/network/bedrock/InvalidPacketHandler.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/network/GeyserServerInitializer.java
 
+use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::pin;
 use std::sync::Arc;
@@ -14,6 +15,7 @@ use futures::FutureExt;
 use geyserite_api::DefineNetworkChannelsState;
 
 use super::api::define_network_channels;
+use super::DownstreamSession;
 use super::game_outcome_reporter::GameOutcomeReporter;
 use super::handler::{PacketHandler, PacketResult};
 use super::login_packet_handler::LoginPacketHandler;
@@ -50,10 +52,22 @@ impl Handler {
         }
         PacketResult::Handled
     }
-}
 
-/// How many packets may wait for the Java server before the client has to wait, too
-const MAX_WAITING: usize = 4096;
+    /// Waits until the client should get the next part of a resource pack it asked for
+    async fn next_chunk_is_due(&self) {
+        match self {
+            Self::Login(_) => std::future::pending().await,
+            Self::Upstream(upstream) => upstream.packs.next_chunk_is_due().await,
+        }
+    }
+
+    async fn send_next_chunk(&mut self) -> PacketResult {
+        if let Self::Upstream(upstream) = self {
+            upstream.packs.send_next_chunk();
+        }
+        PacketResult::Handled
+    }
+}
 
 /// Creates the session of a new connection and starts to read its packets
 ///
@@ -95,6 +109,10 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 received
             }
             packet = session.network().next_from_client() => Ok(vec![packet]),
+            () = handler.next_chunk_is_due() => {
+                handle(session, handler.send_next_chunk(), privacy_policy).await;
+                continue;
+            }
             () = closed(&connection) => break,
         };
         match received {
@@ -138,7 +156,7 @@ fn report_exception(session: &GeyserSession, error: &dyn std::fmt::Display, priv
 async fn wait_for_server(session: &GeyserSession, connection: &Connection) {
     let behind = || {
         let downstream = session.downstream().read();
-        downstream.as_ref().is_some_and(|downstream| !downstream.is_closed() && downstream.queued() > MAX_WAITING)
+        downstream.as_ref().is_some_and(DownstreamSession::is_behind)
     };
     while behind() && !connection.is_closed() && connection.disconnect_reason().is_none() {
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -152,7 +170,16 @@ async fn handle_packet(
     data: bytes::Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
-    let reason = match AssertUnwindSafe(handler.handle(session, id, data)).catch_unwind().await {
+    handle(session, handler.handle(session, id, data), privacy_policy).await;
+}
+
+/// Ends the session if that fails
+async fn handle(
+    session: &GeyserSession,
+    handling: impl Future<Output = PacketResult>,
+    privacy_policy: &Arc<PrivacyPolicy>,
+) {
+    let reason = match AssertUnwindSafe(handling).catch_unwind().await {
         Ok(PacketResult::Handled) => return session.wait_for_room().await,
         Ok(PacketResult::Illegal) => {
             tracing::error!("Illegal packet from {}", privacy_policy.detail(&session.bedrock_username()));
@@ -193,7 +220,6 @@ mod tests {
     use super::super::handler::packet_ids;
     use super::*;
     use crate::network::api::{bedrock_channel, define_event};
-    use crate::network::DownstreamSession;
 
     #[tokio::test]
     async fn a_client_that_is_gone_leaves_the_java_server() {
@@ -221,8 +247,8 @@ mod tests {
         Handler::Upstream(Box::new(PacketHandler::new(session.clone())))
     }
 
-    #[tokio::test]
-    async fn an_extension_cannot_speak_for_a_client_before_its_login() {
+    /// A player, a packet that an extension sends in their place, and whether the extension also got it
+    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, bytes::Bytes), Arc<AtomicBool>) {
         let session = GeyserSession::shared_for_test().await;
         let handled = Arc::new(AtomicBool::new(false));
         let event = define_event(&session, DefineNetworkChannelsState::Created);
@@ -238,13 +264,22 @@ mod tests {
         let network = event.connection().network();
         network.send_packet(&channel, &SetTimePacket { time: 1 }, MessageDirection::Serverbound, &[]).unwrap();
 
+        let packet = session.network().next_from_client().await;
+        (session, packet, handled)
+    }
+
+    #[tokio::test]
+    async fn an_extension_cannot_speak_for_a_client_before_its_login() {
         let policy = Arc::new(PrivacyPolicy::new(false));
-        let (id, data) = session.network().next_from_client().await;
+        let (session, (id, data), handled) = with_packet_of_extension().await;
         let mut login = Handler::Login(LoginPacketHandler::new(session.clone()));
-        handle_packet(&session, &mut login, id, data.clone(), &policy).await;
+        handle_packet(&session, &mut login, id, data, &policy).await;
         assert!(session.is_closed());
         assert!(!handled.load(Ordering::Acquire));
+
+        let (session, (id, data), handled) = with_packet_of_extension().await;
         handle_packet(&session, &mut upstream(&session), id, data, &policy).await;
+        assert!(!session.is_closed());
         assert!(handled.load(Ordering::Acquire));
     }
 
@@ -255,8 +290,9 @@ mod tests {
         let session = GeyserSession::shared_for_test().await;
         session.set_downstream(downstream.clone());
         let connection = session.upstream().read().connection();
-        for _ in 0..MAX_WAITING * 2 {
-            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 8192].into());
+        // More than the system takes, although these are only a few packets
+        for _ in 0..32 {
+            let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 1024 * 1024].into());
             downstream.send_packet(&packet).unwrap();
         }
         let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));

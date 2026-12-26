@@ -27,7 +27,9 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         use bedrock_protocol_rs::packet::CraftingDataPacket;
         use geyserite_protocol_java::packets::serverbound::ServerboundFinishConfigurationPacket;
 
-        // From here on the ids of the game are used, so the answer has to be sent before
+        // From here on the ids of the game are used, so the answer has to be sent before, and
+        // everything that waits for the handlers of extensions before the answer
+        session.hand_over_packets();
         if let Some(downstream) = session.downstream().read().as_ref() {
             use crate::downstream_lifecycle_diagnostic::{
                 record_downstream_lifecycle as record, DownstreamLifecycleEvent as Lifecycle,
@@ -47,7 +49,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         // First collect tab list UUIDs, then send remove packet, then clear cache
         let tab_list_uuids: Vec<uuid::Uuid> = {
             let entity_cache = session.entity_cache().read();
-            entity_cache.all_player_entities()
+            entity_cache.all_players()
                 .iter()
                 .map(|p| p.tab_list_uuid())
                 .collect()
@@ -56,7 +58,7 @@ impl PacketTranslator<ClientboundFinishConfigurationPacket> for JavaFinishConfig
         batch_send_player_list_remove(session, tab_list_uuids);
 
         // Now clear the player entities from cache
-        session.entity_cache().read().clear_player_entities();
+        session.entity_cache().read().clear_players();
 
         // The server has sent its registries by now
         session.java_registry_cache().freeze();
@@ -138,6 +140,30 @@ mod tests {
         });
         assert_eq!(removed.collect::<Vec<_>>(), [1000, 1000, 1]);
         assert!(session.entity_cache().read().all_player_entities().is_empty());
+    }
+
+    #[tokio::test]
+    async fn players_and_recipes_of_before_are_gone() {
+        use crate::entity::PlayerEntity;
+        use bedrock_protocol_rs::packet::{CraftingDataPacket, PlayerListAction, PlayerListPacket};
+
+        let session = GeyserSession::for_test().await;
+        let uuid = uuid::Uuid::from_u128(7);
+        let player = PlayerEntity::new(7, uuid, Some("Alex".to_owned()), None);
+        session.entity_cache().read().add_player_entity(std::sync::Arc::new(player));
+        // Back in the configuration from the game
+        session.set_sent_spawn_packet(true);
+        session.set_last_recipe_net_id(90);
+
+        JavaFinishConfigurationTranslator.translate(&session, ClientboundFinishConfigurationPacket);
+
+        let [list] = &session.take_sent::<PlayerListPacket>()[..] else { panic!("one packet") };
+        assert!(matches!(&list.action, PlayerListAction::Remove(uuids) if uuids[..] == [uuid]));
+        assert!(session.entity_cache().read().all_player_entities().is_empty());
+        let [recipes] = &session.take_sent::<CraftingDataPacket>()[..] else { panic!("one packet") };
+        assert!(recipes.clean_recipes);
+        assert_eq!(recipes.crafting_data.len(), CARTOGRAPHY_RECIPES.len());
+        assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 1);
     }
 
     #[test]
