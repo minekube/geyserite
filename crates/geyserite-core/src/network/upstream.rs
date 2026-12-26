@@ -30,6 +30,10 @@ const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 /// The transport only gets more once it has no more than this to send. With much more it would keep it in memory.
 const MAX_IN_TRANSPORT: usize = 128 * 1024;
 
+/// What may be left uncompressed while a client is behind: a batch that still gets more, and a packet that was too
+/// large for it
+const MOST_NOT_STORED: usize = 256 * 1024;
+
 /// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
 const MAX_WAITING: usize = 16 * 1024 * 1024;
 
@@ -185,24 +189,48 @@ impl UpstreamSession {
         self.outbox.bytes() + self.connection.unsent_bytes()
     }
 
-    /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
-    /// has more of it than their share. Nobody waits for others who are slow, and nobody longer than this: what
-    /// waits at the server can be a packet that it wants an answer to.
-    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = ()> + Send + 'static {
-        /// A chunk is compressed in a few milliseconds
-        const CHECK_INTERVAL: Duration = Duration::from_millis(2);
+    /// Whether so much has to be compressed for all players that nobody may translate ahead
+    pub fn is_full(&self) -> bool {
+        self.outbox.is_full()
+    }
+
+    /// Waits until everything is compressed that was sent, but not for a slow client or for anything unusual
+    pub fn wait_until_compressed(&self) -> impl Future<Output = ()> + Send + 'static {
+        const CHECK_INTERVAL: Duration = Duration::from_millis(1);
+        const LONGEST: Duration = Duration::from_secs(1);
 
         let (outbox, connection) = (self.outbox.clone(), self.connection());
-        let (closed, end) = (self.closed.clone(), Instant::now() + longest);
+        let (closed, end) = (self.closed.clone(), Instant::now() + LONGEST);
         async move {
-            // While the transport is full only the client can change something. What comes then is stored.
-            while outbox.has_too_much()
+            while outbox.has_uncompressed()
                 && connection.unsent_bytes() <= MAX_IN_TRANSPORT
                 && !closed.load(Ordering::Acquire)
                 && Instant::now() < end
             {
                 tokio::time::sleep(CHECK_INTERVAL).await;
             }
+        }
+    }
+
+    /// Waits while more has to be compressed for all players than the processor can keep up with, and this one
+    /// has more of it than their share. Nobody waits for others who are slow, and nobody longer than this: what
+    /// waits at the server can be a packet that it wants an answer to. Returns whether it had to wait.
+    pub fn wait_for_share(&self, longest: Duration) -> impl Future<Output = bool> + Send + 'static {
+        /// A chunk is compressed in a few milliseconds
+        const CHECK_INTERVAL: Duration = Duration::from_millis(2);
+
+        let (outbox, connection) = (self.outbox.clone(), self.connection());
+        let (closed, end) = (self.closed.clone(), Instant::now() + longest);
+        async move {
+            // While the transport is full, what waits is compressed and stored without the client. Only the
+            // last batch stays as it is until there is room.
+            let least = || if connection.unsent_bytes() > MAX_IN_TRANSPORT { MOST_NOT_STORED } else { 0 };
+            let mut waited = false;
+            while outbox.has_more_than_share(least()) && !closed.load(Ordering::Acquire) && Instant::now() < end {
+                waited = true;
+                tokio::time::sleep(CHECK_INTERVAL).await;
+            }
+            waited
         }
     }
 

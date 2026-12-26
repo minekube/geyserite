@@ -242,10 +242,20 @@ impl Outbox {
         self.bytes.load(Ordering::Relaxed)
     }
 
+    /// Whether more than some small packets waits to be compressed
+    pub fn has_uncompressed(&self) -> bool {
+        self.uncompressed.load(Ordering::Relaxed) > LARGEST_COPIED
+    }
+
+    /// Whether as much waits for all players as may
+    pub fn is_full(&self) -> bool {
+        self.all.share().is_some()
+    }
+
     /// Whether so much waits for all players that nothing more may come for this one, as they have more than
-    /// their share
-    pub fn has_too_much(&self) -> bool {
-        self.all.share().is_some_and(|share| self.uncompressed.load(Ordering::Relaxed) > share)
+    /// their share, which is at least so many bytes
+    pub fn has_more_than_share(&self, least: usize) -> bool {
+        self.all.share().is_some_and(|share| self.uncompressed.load(Ordering::Relaxed) > share.max(least))
     }
 
     /// To be called after something has changed
@@ -479,15 +489,12 @@ mod tests {
 
     #[tokio::test]
     async fn only_who_has_more_than_their_share_waits() {
-        /// With many players a share would get smaller than a chunk
-const LEAST_SHARE: usize = 64 * 1024;
-
-static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
+        static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
         const PACKET: usize = 100 * 1024;
         const FULL: usize = MAX_BYTES_OF_ALL / PACKET;
         let push = |outbox: &Outbox, packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![0; PACKET].into())));
         let outboxes: Vec<_> = (0..4).map(|_| Outbox::among(usize::MAX, &ALL)).collect();
-        let too_much = || outboxes.iter().map(Outbox::has_too_much).collect::<Vec<_>>();
+        let too_much = || outboxes.iter().map(|outbox| outbox.has_more_than_share(0)).collect::<Vec<_>>();
 
         // One alone may have everything
         push(&outboxes[0], FULL);
@@ -496,6 +503,7 @@ static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: Atomi
         push(&outboxes[2], FULL / 2);
         // The share is a third, and the last one has nothing yet
         assert_eq!(too_much(), [true, false, true, false]);
+        assert!(outboxes[3].is_full());
 
         let mut in_a_row = false;
         let batch = outboxes[1].next_batch(&mut in_a_row).await;
@@ -519,7 +527,8 @@ static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: Atomi
         let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; 100_000].into())));
         push(95);
         assert_eq!(all(), (9_500_000, 1));
-        assert!(outbox.has_too_much());
+        assert!(outbox.has_more_than_share(0));
+        assert!(!outbox.has_more_than_share(9_500_000));
         // What is compressed is no work anymore. The last ones may still get more into their batch.
         outbox.store_waiting();
         assert!(outbox.stored.load(Ordering::Relaxed) > 0);
@@ -528,7 +537,7 @@ static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: Atomi
         outbox.clear();
         assert_eq!(all(), (0, 0));
         // It can still be asked, and somebody may send something late
-        assert!(!outbox.has_too_much());
+        assert!(!outbox.has_more_than_share(0));
         push(1);
         drop(outbox);
         assert_eq!(all(), (0, 0));
