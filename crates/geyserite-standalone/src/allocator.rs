@@ -70,7 +70,8 @@ mod tests {
             assert_eq!(read(b"arenas.page\0"), 4096);
             // SAFETY: a text that is always there
             let huge_pages = unsafe { tikv_jemalloc_ctl::raw::read_str(b"opt.thp\0") }.unwrap();
-            assert_eq!(huge_pages, c"never");
+            // The second one where the system has no huge pages at all
+            assert!(huge_pages == c"never" || huge_pages == c"not supported", "{huge_pages:?}");
         }
     }
 
