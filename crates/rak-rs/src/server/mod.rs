@@ -167,6 +167,9 @@ struct Child {
 /// What to do about a message that needs no session.
 enum Offline {
     Reply(BytesMut),
+    /// A session begins, but only after the reply. The session sends a ping at once, and a client that gets that first
+    /// gives up, as it can't know what it is.
+    Open { reply: BytesMut, mtu: u16, guid: u64 },
     Ignore,
     /// It is no such message
     Other,
@@ -248,10 +251,10 @@ impl Server {
             return;
         }
         match self.offline_reply(&datagram, sender, client) {
-            Ok(Offline::Reply(reply)) => {
-                if let Err(error) = self.socket.send_to(&reply, sender).await {
-                    trace!("Could not answer a RakNet datagram: {error}");
-                }
+            Ok(Offline::Reply(reply)) => self.reply(&reply, sender).await,
+            Ok(Offline::Open { reply, mtu, guid }) => {
+                self.reply(&reply, sender).await;
+                self.start_session(sender, client, mtu, guid);
             }
             Ok(Offline::Ignore) => {}
             Ok(Offline::Other) => {
@@ -261,6 +264,12 @@ impl Server {
                 }
             }
             Err(error) => trace!("Ignored a broken RakNet message: {error}"),
+        }
+    }
+
+    async fn reply(&self, reply: &[u8], sender: SocketAddr) {
+        if let Err(error) = self.socket.send_to(reply, sender).await {
+            trace!("Could not answer a RakNet datagram: {error}");
         }
     }
 
@@ -406,14 +415,12 @@ impl Server {
             debug!("Refused a RakNet client whose address connects too often");
             return Ok(Offline::Reply(self.refusal(id::ALREADY_CONNECTED)));
         }
-        self.start_session(sender, client, mtu, guid);
-
         let mut reply = offline(id::OPEN_CONNECTION_REPLY_2);
         reply.put_u64(self.config.guid);
         write_address(&mut reply, SocketAddr::new(sender.ip().to_canonical(), sender.port()));
         reply.put_u16(mtu);
         reply.put_u8(0); // Security
-        Ok(Offline::Reply(reply))
+        Ok(Offline::Open { reply, mtu, guid })
     }
 
     fn start_session(&mut self, sender: SocketAddr, client: SocketAddr, mtu: u16, guid: u64) {
