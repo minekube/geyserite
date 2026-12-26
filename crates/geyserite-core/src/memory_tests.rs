@@ -211,9 +211,8 @@ async fn an_inventory_is_small() {
 #[test]
 fn items_that_nobody_has_leave_nothing_behind() {
     let drop_items = || (0..1000).for_each(|number| drop(received_item(10_000 + number)));
-    // Until the next cleaning there is a place in the table for each, and the head of the list
-    let bytes = usually_kept(drop_items, forget_unused_components);
-    assert_at_most("1000 different items that are gone", bytes, 150_000);
+    let bytes = usually_kept(drop_items, || {});
+    assert_at_most("1000 different items that are gone", bytes, 10_000);
 }
 
 fn received_item(number: usize) -> ItemStackJava {
