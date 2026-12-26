@@ -27,7 +27,7 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --version 0.23.0 --locked
 
-      # Vulnerabilities fail. Crates that are only unmaintained, unsound or yanked are listed.
+      # Vulnerabilities and withdrawn versions fail. Crates that are only unmaintained or unsound are listed.
       #
       # Ignored: quick-xml (2026-0194 and -0195) is only there for the flame graphs of pprof, which
       # write XML and never read any.
@@ -37,4 +37,4 @@ jobs:
       # - unsafe-libyaml: through serde_yaml, which only reads files of the owner of the server.
       # - paste: a macro of nbtx that only runs while compiling.
       - name: Compare Cargo.lock with the RustSec database
-        run: cargo audit --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195
+        run: cargo audit --deny yanked --ignore RUSTSEC-2026-0194 --ignore RUSTSEC-2026-0195
