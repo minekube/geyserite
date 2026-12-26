@@ -380,7 +380,9 @@ async fn a_mob_that_comes_and_goes_allocates_little() {
 #[tokio::test]
 async fn the_object_of_an_entity_and_its_place_are_small() {
     let network = size_of::<NetworkEntity>() + 16;
-    let class = kept(|| std::mem::forget((ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap().class)()));
+    // The first one who asks loads all definitions, which must not count
+    let zombie = ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap();
+    let class = kept(|| std::mem::forget((zombie.class)()));
     println!("a zombie: {network} bytes and {class} for its class");
     // The next smaller size of the allocator is 224, which needs the shared entity data
     assert!(network <= 256 && class <= 64, "{network} and {class}");
