@@ -442,10 +442,7 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
             }
             _ => None,
         };
-        {
-            let id = id?;
-            items.push(id);
-        }
+        items.push(id?);
     }
     items.sort_unstable();
     Some(items)

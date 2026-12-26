@@ -3457,8 +3457,10 @@ impl MinecraftPacket for ClientboundLevelChunkWithLightPacket {
 
         // Heightmaps as VarInt length + (VarInt type + VarInt length + longs)*n
         write_varint(buf, self.heightmaps.len() as i32);
-        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
-        for (heightmap_type, longs) in &self.heightmaps {
+        // Java has them in the order of the enum
+        let mut heightmaps: Vec<_> = self.heightmaps.iter().collect();
+        heightmaps.sort_unstable_by_key(|(heightmap_type, _)| heightmap_type.id());
+        for (heightmap_type, longs) in heightmaps {
             write_varint(buf, heightmap_type.id());
             write_varint(buf, longs.len() as i32);
             for &long in longs {

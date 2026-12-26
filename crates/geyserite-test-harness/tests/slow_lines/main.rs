@@ -19,8 +19,6 @@
 //! | `SAME_PLACE` | 0 | 1 if everybody sees the same chunks |
 //! | `DISTANCE` | 10 | the view distance |
 
-#![expect(clippy::print_stdout, reason = "it is a test")]
-
 mod server;
 
 use std::net::SocketAddr;

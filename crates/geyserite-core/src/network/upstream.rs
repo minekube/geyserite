@@ -567,7 +567,7 @@ mod tests {
             let mut ping = Duration::from_millis(away);
             for _ in 0..60 {
                 let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
-                ping = Duration::from_millis(away) + Duration::from_secs_f64(waits as f64 / f64::from(speed));
+                ping = Duration::from_millis(away) + Duration::try_from_secs_f64(waits as f64 / f64::from(speed)).unwrap();
             }
             assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
             // Before anything is known, and when a client comes closer
