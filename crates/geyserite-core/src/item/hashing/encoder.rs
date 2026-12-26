@@ -123,6 +123,7 @@ impl MinecraftHash for Value {
             Value::Compound(map) => {
                 hash_map(map.iter().map(|(key, value)| (key.hash_code(), value.hash_code())))
             }
+            Value::EmptyList(_) => hash_list(std::iter::empty()),
             Value::List(values) => hash_list(
                 values.iter().map(|value| NbtComponentSerializer::unwrap_list_element(value).hash_code()),
             ),

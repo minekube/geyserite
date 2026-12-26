@@ -536,9 +536,13 @@ impl Cx<'_> {
     }
 
     pub fn send_attributes(self, attributes: &[BedrockAttribute]) {
-        if !self.base().is_valid() || attributes.is_empty() {
-            return;
+        if self.base().is_valid() && !attributes.is_empty() {
+            self.send_attribute_list(attributes);
         }
+    }
+
+    /// Also sends an empty list
+    pub fn send_attribute_list(self, attributes: &[BedrockAttribute]) {
         let attributes = attributes.iter()
             .map(|attribute| AttributeData {
                 name: attribute.name.to_string(),

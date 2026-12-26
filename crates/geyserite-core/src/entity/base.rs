@@ -1401,6 +1401,26 @@ pub fn refresh_nametag_after_passengers_change(
     entity.update_nametag(team.map(|team| team.as_ref()), &owned_ctx.as_context(&scoreboard));
 }
 
+/// Sends the properties that changed since the last packet, if the client knows the entity.
+///
+/// Ported from: Java's `Entity.updateBedrockEntityProperties()`.
+pub fn send_dirty_entity_properties(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
+
+    if !entity.is_valid() {
+        return;
+    }
+    let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
+    if !int_properties.is_empty() || !float_properties.is_empty() {
+        session.send_packet(&SetEntityDataPacket {
+            runtime_entity_id: entity.geyser_id(),
+            metadata: EntityDataMap::new(),
+            tick: 0,
+            properties: EntityProperties { int_properties, float_properties },
+        });
+    }
+}
+
 /// Sends the entity data that changed since the last packet, if the client knows the entity.
 ///
 /// Ported from: Java's `Entity.updateBedrockMetadata()`.

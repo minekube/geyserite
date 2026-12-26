@@ -1,6 +1,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/living/monster/CreakingEntity.java
 
 use bedrock_protocol_rs::packet::LevelEventGenericPacket;
+use geyserite_api::EntityPropertyValue;
 use nbtx::Value;
 
 use super::super::super::{Cx, EntityClass, Field};
@@ -38,7 +39,7 @@ impl CreakingEntity {
 
     pub fn set_active(&self, cx: Cx, is_active: bool) {
         if !is_active {
-            cx.set_enum_property(STATE, "neutral");
+            cx.prepare_property(STATE, EntityPropertyValue::Enum("neutral".to_string()));
         }
     }
 

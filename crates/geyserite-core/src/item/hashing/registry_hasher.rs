@@ -392,6 +392,7 @@ fn nbt_string(value: &Value) -> String {
             format!("{{{}}}", join(entries.collect(), ","))
         }
         Value::List(values) => format!("[{}]", join(values.iter().map(nbt_string).collect(), ",")),
+        Value::EmptyList(_) => "[]".to_string(),
         Value::Byte(value) => format!("{value}b"),
         Value::Short(value) => format!("{value}s"),
         Value::Int(value) => format!("{value}i"),

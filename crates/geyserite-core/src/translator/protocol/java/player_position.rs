@@ -16,7 +16,7 @@ use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::chunk::update_chunk_position;
-use crate::util::math::x_y_rot;
+use crate::util::math::{java_radians, x_y_rot};
 
 pub struct JavaPlayerPositionTranslator;
 
@@ -67,8 +67,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.delta_movement.z as f32 + relative(relatives.is_delta_z_relative(), motion.z),
         );
         if relatives.is_rotate_delta() {
-            delta =
-                x_y_rot(delta, (old_pitch - pitch).to_radians(), (old_yaw - yaw).to_radians());
+            delta = x_y_rot(delta, java_radians(old_pitch - pitch), java_radians(old_yaw - yaw));
         }
         // The client is in the bed already, and would leave it
         let is_to_bed = pending_bed.is_some_and(|bed| bed.expected_teleport_position() == position);

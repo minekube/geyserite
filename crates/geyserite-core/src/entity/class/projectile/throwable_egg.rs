@@ -23,6 +23,10 @@ impl EntityClass for ThrowableEggEntity {
 
     fn set_thrown_item(&self, cx: Cx, item: ItemStackJava) {
         let item = GeyserItemStack::from(&item);
+        // It keeps the last one if the server sends an item that doesn't exist
+        if !item.is_empty() && cx.session.item_mappings().get_mapping(item.java_id()).is_none() {
+            return;
+        }
         let variant = cx.registry_component(&item, DataComponentType::ChickenVariant);
         let variant = variant.and_then(|id| cx.variant(JavaRegistries::CHICKEN_VARIANT, id));
         cx.set_enum_property(TEMPERATE_VARIANT, variants::TEMPERATURE[variant.unwrap_or(0)]);
