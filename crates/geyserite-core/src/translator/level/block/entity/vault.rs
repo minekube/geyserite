@@ -46,7 +46,7 @@ impl BlockEntityTranslator for VaultBlockEntityTranslator {
             let id = if uuid == session.player_uuid() {
                 session.player_entity().geyser_id()
             } else {
-                session.entity_cache().read().get_player_entity(&uuid)?.geyser_id()
+                session.entity_cache().read().get_player(&uuid)?.geyser_id()
             };
             Some(Value::Long(id as i64))
         });

@@ -4771,6 +4771,8 @@ pub enum EquipmentSlotJava {
 }
 
 impl EquipmentSlotJava {
+    pub const COUNT: usize = 8;
+
     pub fn from_ordinal(ordinal: i32) -> Option<Self> {
         match ordinal {
             0 => Some(Self::MainHand),
@@ -7706,7 +7708,10 @@ pub(crate) fn read_compound_tag(buf: &mut Bytes) -> Result<Option<NbtValue>> {
     }
     match crate::data::read_nbt(buf)? {
         tag @ NbtValue::Compound(_) => Ok(Some(tag)),
-        tag => Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {tag:?}"))),
+        tag => {
+            let name = crate::data::component::nbt_type_name(&tag);
+            Err(JavaProtocolError::Decoding(format!("Expected a compound, but got {name}")))
+        }
     }
 }
 
@@ -8519,11 +8524,11 @@ mod tracked_waypoint_tests {
             uuid: None,
             id: Some("far_marker".to_string()),
             icon: WaypointIcon { style: "minecraft:default".to_string(), color: None },
-            data: WaypointData::Azimuth { angle: 1.5707963 },
+            data: WaypointData::Azimuth { angle: std::f32::consts::FRAC_PI_2 },
         };
 
         let decoded = round_trip(&packet);
-        assert_eq!(decoded.data, WaypointData::Azimuth { angle: 1.5707963 });
+        assert_eq!(decoded.data, WaypointData::Azimuth { angle: std::f32::consts::FRAC_PI_2 });
     }
 
     #[test]

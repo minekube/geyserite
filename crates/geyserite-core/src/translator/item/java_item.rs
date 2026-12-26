@@ -64,9 +64,9 @@ pub fn item_data_to_java(
         "minecraft:goat_horn" => components.put(
             DataComponentType::Instrument,
             // This could cause an issue since -1 is returned for non-vanilla goat horns
-            DataComponentValue::Instrument(InstrumentHolder::RegistryId(
+            DataComponentValue::Instrument(Box::new(InstrumentHolder::RegistryId(
                 GeyserInstrument::bedrock_id_to_java(registries, damage),
-            )),
+            ))),
         ),
         identifier if is_potion(identifier) => {
             if let Some(potion) = Potion::from_bedrock_id(damage as i16) {
@@ -117,7 +117,7 @@ fn translate_nbt(
         }
         "minecraft:firework_rocket" => {
             if let Some(fireworks) = fireworks(tag) {
-                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+                components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
             }
         }
         "minecraft:firework_star" => {
@@ -125,7 +125,7 @@ fn translate_nbt(
             if let Some(explosion) = explosion(item) {
                 components.put(
                     DataComponentType::FireworkExplosion,
-                    DataComponentValue::FireworkExplosion(explosion),
+                    DataComponentValue::FireworkExplosion(Box::new(explosion)),
                 );
             }
         }
@@ -148,11 +148,11 @@ fn translate_nbt(
             // as of 1.21.5
             components.put(
                 DataComponentType::TooltipDisplay,
-                DataComponentValue::TooltipDisplay(TooltipDisplay {
+                DataComponentValue::TooltipDisplay(Box::new(TooltipDisplay {
                     split_lines: true,
                     hide_tooltip: false,
                     hidden_components: vec![DataComponentType::BannerPatterns],
-                }),
+                })),
             );
             components.put(
                 DataComponentType::ItemName,
@@ -282,14 +282,14 @@ mod tests {
         let mappings = item_mappings();
         let potion = component(&translate("minecraft:potion", 5, None), DataComponentType::PotionContents);
         let expected = Potion::from_bedrock_id(5).unwrap().to_component();
-        assert_eq!(potion, Some(DataComponentValue::PotionContents(expected.clone())));
+        assert_eq!(potion, Some(DataComponentValue::PotionContents(Box::new(expected.clone()))));
 
         let arrow = translate("minecraft:arrow", 6, None);
         let tipped = mappings.get_by_identifier("minecraft:tipped_arrow").unwrap().java_id;
         assert_eq!(arrow.java_id(), tipped);
         assert_eq!(
             component(&arrow, DataComponentType::PotionContents),
-            Some(DataComponentValue::PotionContents(expected))
+            Some(DataComponentValue::PotionContents(Box::new(expected)))
         );
         assert_eq!(translate("minecraft:arrow", 0, None).component_patch(), None);
     }
@@ -318,7 +318,7 @@ mod tests {
         };
         assert_eq!(
             component(&rocket, DataComponentType::Fireworks),
-            Some(DataComponentValue::Fireworks(expected))
+            Some(DataComponentValue::Fireworks(Box::new(expected)))
         );
     }
 

@@ -214,7 +214,7 @@ async fn properties_are_sent_with_the_tick_or_at_once() {
     entity.base().register_entity_properties([
         EntityPropertyDescriptor::Int { identifier: age.clone(), default: 1, min: 0, max: 10 },
         EntityPropertyDescriptor::Boolean { identifier: happy.clone(), default: false },
-    ]);
+    ].into());
     entity.base().drain_registered_entity_properties();
     let sent = || {
         let packets = session.take_sent::<SetEntityDataPacket>();

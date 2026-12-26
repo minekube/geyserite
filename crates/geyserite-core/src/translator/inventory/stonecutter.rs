@@ -64,7 +64,7 @@ fn cut(
     actions: &[ItemStackRequestAction],
 ) -> Outcome {
     // Get the ID of the item we are cutting
-    let recipe = session.recipe_cache().get_stonecutter_recipe(recipe).ok_or(Rejected::Invalid)?;
+    let recipe = session.recipe_cache().stonecutter_recipe(recipe).ok_or(Rejected::Invalid)?;
     let button = recipe.button_id;
     if holder.inventory().stonecutter_button != button {
         // Getting the index of the item in the Java stonecutter list

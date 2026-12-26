@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    AddEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
+    AddEntityPacket, AddItemEntityPacket, AnimatePacket, BlockEntityDataPacket, DebugDrawerPacket, EntityEventPacket, EntityEventType, InventoryTransactionPacket,
     InventoryTransactionType, ItemData, MobEquipmentPacket, RemoveEntityPacket, SetEntityDataPacket, UpdateAttributesPacket, UpdateBlockPacket,
     UpdateEquipPacket,
 };
@@ -296,6 +296,40 @@ async fn a_shulker_sticks_to_a_wall() {
 }
 
 #[tokio::test]
+async fn a_dropped_item_is_only_spawned_again_if_it_becomes_another() {
+    const ITEM: u8 = 8;
+    let session = session().await;
+    let dropped = spawn(&session, 5, EntityType::Item as i32);
+    let set = |identifier: &str, count: i32| {
+        let stack = ItemStackJava { count, ..item(&session, identifier) };
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+        let spawned = session.take_sent::<AddItemEntityPacket>().into_iter().map(|it| (it.item_in_hand.runtime_id, it.item_in_hand.count));
+        let sizes = session.take_sent::<EntityEventPacket>().into_iter().map(|it| (it.event_type, it.data));
+        (spawned.collect::<Vec<_>>(), sizes.collect::<Vec<_>>(), session.take_sent::<RemoveEntityPacket>().len())
+    };
+    let id = |identifier| session.item_mappings().get_bedrock_definition(identifier).unwrap();
+    assert!(!dropped.is_valid(), "nobody knows yet what it is");
+    assert_eq!(set("minecraft:diamond", 1), (vec![(id("minecraft:diamond"), 1)], vec![], 0));
+    assert!(dropped.is_valid());
+    assert_eq!(set("minecraft:diamond", 1), (vec![], vec![], 0));
+    assert_eq!(set("minecraft:diamond", 3), (vec![], vec![(EntityEventType::UpdateItemStackSize, 3)], 0));
+    assert_eq!(set("minecraft:emerald", 3), (vec![(id("minecraft:emerald"), 3)], vec![], 1));
+
+    // Every translation has the entries of its NBT in another order
+    for count in 1..20 {
+        let mut stack = ItemStackJava { count, ..item(&session, "minecraft:diamond_sword") };
+        let lore = (0..3).map(|line| format!(r#"{{"text":"line {line}"}}"#)).collect();
+        stack.data_components.put(DataComponentType::Lore, DataComponentValue::StringList(lore));
+        stack.data_components.set_custom_name(r#"{"text":"Sword"}"#.to_string());
+        stack.data_components.set_damage(5);
+        stack.data_components.put(DataComponentType::Unbreakable, DataComponentValue::Unit);
+        set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
+    }
+    assert_eq!(session.take_sent::<AddItemEntityPacket>().len(), 1);
+    assert_eq!(session.take_sent::<EntityEventPacket>().len(), 18);
+}
+
+#[tokio::test]
 async fn an_item_frame_is_a_block_with_the_item_in_it() {
     const ITEM: u8 = 9;
     const ROTATION: u8 = 10;
@@ -354,7 +388,7 @@ async fn a_rocket_knows_how_it_explodes() {
         has_twinkle: false,
     };
     let fireworks = Fireworks { flight_duration: 2, explosions: vec![explosion] };
-    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+    stack.data_components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(Box::new(fireworks)));
     set_data(&session, 5, ITEM, EntityMetadataValue::ItemStack(stack));
     let sent = session.take_sent::<SetEntityDataPacket>().pop().unwrap().metadata;
     let Some(EntityDataValue::Nbt(tag)) = sent.get(entity_data_id::DISPLAY_FIREWORK) else {

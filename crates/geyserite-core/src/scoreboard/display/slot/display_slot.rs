@@ -9,7 +9,7 @@ use geyserite_protocol_java::packets::clientbound::ScoreboardPosition;
 use super::belowname_display_slot::{self, BelownameDisplaySlot};
 use super::playerlist_display_slot::PlayerlistDisplaySlot;
 use super::sidebar_display_slot::SidebarDisplaySlot;
-use crate::entity::PlayerEntity;
+use crate::entity::{PlayerEntity, PlayerListing};
 use crate::scoreboard::{Ids, Objective, ScoreReference, Team, UpdateType};
 use crate::session::GeyserSession;
 
@@ -19,7 +19,7 @@ pub struct SlotContext<'a> {
     /// The objective that the slot displays
     pub objective: &'a Objective,
     pub ids: &'a mut Ids,
-    pub player_to_team: &'a HashMap<String, Arc<Team>>,
+    pub player_to_team: &'a HashMap<Arc<str>, Arc<Team>>,
 }
 
 /// Identifies a slot. An objective can be displayed more than once, and the slots don't contain
@@ -139,17 +139,19 @@ impl DisplaySlot {
         }
     }
 
-    pub fn player_registered(&mut self, context: &mut SlotContext, player: &Arc<PlayerEntity>) {
-        match &mut self.scores {
-            Scores::PlayerList(slot) => {
-                slot.player_registered(context, &player.username().unwrap_or_default(), player.geyser_id());
-            }
-            Scores::BelowName(slot) => slot.player_registered(context, player),
-            Scores::Sidebar(_) => {}
+    pub fn player_registered(&mut self, context: &mut SlotContext, player: &PlayerListing) {
+        if let Scores::PlayerList(slot) = &mut self.scores {
+            slot.player_registered(context, player.username().unwrap_or_default(), player.geyser_id());
         }
     }
 
-    pub fn player_removed(&mut self, player: &PlayerEntity) {
+    pub fn player_entity_created(&mut self, context: &mut SlotContext, player: &Arc<PlayerEntity>) {
+        if let Scores::BelowName(slot) = &mut self.scores {
+            slot.player_registered(context, player);
+        }
+    }
+
+    pub fn player_removed(&mut self, player: &PlayerListing) {
         match &mut self.scores {
             Scores::PlayerList(slot) => slot.player_removed(player),
             Scores::BelowName(slot) => slot.player_removed(player),

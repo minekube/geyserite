@@ -155,7 +155,7 @@ mod tests {
             hide_tooltip: false,
             hidden_components: vec![DataComponentType::PotionContents],
         };
-        hidden.put(DataComponentType::TooltipDisplay, DataComponentValue::TooltipDisplay(display));
+        hidden.put(DataComponentType::TooltipDisplay, DataComponentValue::TooltipDisplay(Box::new(display)));
         assert_eq!(key(&contents, hidden), None);
 
         contents.potion_id = -1;
