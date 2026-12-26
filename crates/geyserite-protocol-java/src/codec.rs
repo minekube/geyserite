@@ -250,6 +250,19 @@ pub fn frame_size(buf: &[u8]) -> Result<Option<usize>> {
     Ok(frame_length(buf)?.map(|(prefix, length)| prefix + length))
 }
 
+/// How many packets are in the buffer as a whole, at most `most`, and no more once they have so many bytes
+pub fn count_frames(mut buf: &[u8], most: usize, bytes: usize) -> usize {
+    let (mut count, mut size) = (0, 0);
+    while count < most && size < bytes {
+        let Ok(Some((prefix, length))) = frame_length(buf) else { break };
+        let Some(rest) = buf.get(prefix + length..) else { break };
+        buf = rest;
+        size += length;
+        count += 1;
+    }
+    count
+}
+
 /// Take the next packet from the buffer, or nothing if a part of it is still to come
 fn next_frame(buf: &mut BytesMut) -> Result<Option<BytesMut>> {
     let Some((prefix, length)) = frame_length(buf)?.filter(|(prefix, length)| buf.len() >= prefix + length) else {
@@ -337,6 +350,17 @@ mod tests {
         assert!(codec.next_packet_size(&hidden).unwrap() > 5_000_000);
         assert_eq!(codec.next_packet_size(&hidden[..3]), None);
         assert_eq!(codec.decode(&mut BytesMut::from(&hidden[..])).unwrap().unwrap().data.len(), 5_000_000);
+    }
+
+    #[test]
+    fn whole_packets_are_counted_without_reading_them() {
+        let buffer = [2, 5, 9, 1, 6, 3, 7, 8, 9, 4, 1];
+        assert_eq!(count_frames(&buffer, 256, 1000), 3, "the last one isn't complete");
+        assert_eq!(count_frames(&buffer, 2, 1000), 2);
+        assert_eq!(count_frames(&buffer, 256, 3), 2, "the second one is the last below the limit");
+        assert_eq!(count_frames(&[], 256, 1000), 0);
+        assert_eq!(count_frames(&[0x80], 256, 1000), 0);
+        assert_eq!(count_frames(&[1, 6, 0xFF, 0xFF, 0xFF, 1], 256, 1000), 1, "what is broken is an error later");
     }
 
     #[test]

@@ -18,7 +18,7 @@ use std::task::ready;
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, BytesMut};
-use geyserite_protocol_java::codec::{frame_size, PacketCodec};
+use geyserite_protocol_java::codec::{count_frames, frame_size, PacketCodec};
 use geyserite_protocol_java::crypt::ConnectionSettings;
 use geyserite_protocol_java::packet::{OutboundDiagnosticKind, RawPacket};
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
@@ -402,6 +402,11 @@ impl DownstreamReader {
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
             }
         }
+    }
+
+    /// About how many packets arrived already as a whole, at most `most`, and no more once they have so many bytes
+    pub fn count_waiting(&self, most: usize, bytes: usize) -> usize {
+        count_frames(&self.buffer, most, bytes)
     }
 
     /// The next packet if all of it arrived already, unless it or the one before is a large one. The settings of

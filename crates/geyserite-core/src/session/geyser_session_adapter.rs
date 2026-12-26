@@ -427,7 +427,9 @@ fn translate_together(
     reader: &mut DownstreamReader,
 ) -> Option<RawPacket> {
     let mut size = packet.data.len();
-    let mut packets = vec![packet];
+    // In a busy world that is 200 packets for each tick, and a list that grows to that is copied again and again
+    let mut packets = Vec::with_capacity(1 + reader.count_waiting(MAX_TOGETHER - 1, MAX_BYTES_TOGETHER));
+    packets.push(packet);
     let mut other = None;
     while packets.len() < MAX_TOGETHER && size < MAX_BYTES_TOGETHER && other.is_none() {
         let Some(packet) = reader.read_waiting() else { break };
