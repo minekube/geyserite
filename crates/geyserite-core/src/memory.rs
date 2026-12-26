@@ -37,6 +37,8 @@ const ROOM_AGE: Duration = Duration::from_millis(20);
 /// Before somebody has to leave, what is free is given back more often. It takes some milliseconds.
 const BETWEEN_RELEASES_FOR_ROOM: Duration = Duration::from_secs(1);
 const RELEASE_TIME: Duration = Duration::from_millis(100);
+/// How much more there may be meanwhile
+const ROOM_WHILE_RELEASING: usize = 1024 * 1024;
 
 /// The memory the process may use, `None` if nobody limits it
 pub fn limit() -> Option<u64> {
@@ -106,6 +108,8 @@ struct State {
     is_short: bool,
     /// When memory was given back
     released: Option<Instant>,
+    /// How much there was then of what [`Watch::room`] is about
+    was: usize,
     /// What [`Watch::room`] was, and when
     room: Option<(usize, Instant)>,
 }
@@ -158,11 +162,12 @@ impl Watch {
         let mut room = usize::try_from(room).unwrap_or(usize::MAX).min(most);
         if room < most {
             if !is_new(state.released, BETWEEN_RELEASES_FOR_ROOM) {
-                state.released = Some(time);
+                (state.released, state.was) = (Some(time), now);
                 release();
             }
+            // Nobody has to leave until that has helped, but not much more may come either
             if is_new(state.released, RELEASE_TIME) {
-                room = most;
+                room = room.max(state.was.saturating_add(ROOM_WHILE_RELEASING)).min(most);
             }
         }
         state.room = Some((room, time));
@@ -383,8 +388,9 @@ mod tests {
         // 60 may be in use
         assert_eq!((room(mib(10), 40, 0), releases.get()), (MOST, 0));
         // What is free is given back first
-        assert_eq!((room(mib(15), 55, 20), releases.get()), (MOST, 1));
-        assert_eq!((room(mib(15), 55, 100), releases.get()), (MOST, 1));
+        assert_eq!((room(mib(15), 55, 20), releases.get()), (mib(20), 1));
+        assert_eq!((room(mib(15), 65, 60), releases.get()), (mib(16), 1));
+        assert_eq!((room(mib(18), 65, 100), releases.get()), (mib(16), 1));
         assert_eq!((room(mib(15), 55, 120), releases.get()), (mib(20), 1));
         // It is only looked at now and then
         assert_eq!(room(mib(19), 60, 139), mib(20));
@@ -392,7 +398,7 @@ mod tests {
         assert_eq!(room(mib(19), 70, 160), mib(9));
         assert_eq!(room(mib(19), 80, 180), 0);
         assert_eq!((room(mib(19), 50, 200), releases.get()), (MOST, 1));
-        assert_eq!((room(mib(19), 70, 1020), releases.get()), (MOST, 2));
+        assert_eq!((room(mib(19), 70, 1020), releases.get()), (mib(20), 2));
         // Nobody knows what is in use
         assert_eq!(watch.room(0, MOST, start + Duration::from_secs(9), &|| None, &|| ()), MOST);
     }

@@ -50,7 +50,7 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
     let unsent = connection.unsent_bytes();
     let with_sent = unsent + connection.unacknowledged_bytes();
     unsent > MAX_IN_TRANSPORT || {
-        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(connection.ping());
+        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(outbox.round_trip(connection.ping()));
         with_sent > outbox.share().may_wait(usually, LEAST_IN_TRANSPORT)
     }
 }
@@ -559,6 +559,24 @@ mod tests {
     fn what_is_on_its_way_has_a_limit() {
         let may_be = |milliseconds| may_be_on_its_way(Duration::from_millis(milliseconds)) / 1024;
         assert_eq!([0, 20, 100, 200, 5000].map(may_be), [64, 64, 244, 488, 512]);
+    }
+
+    /// The ping of a client that is behind has the time in it that everything on its way needs
+    #[tokio::test]
+    async fn the_limit_does_not_raise_itself() {
+        // With bytes per second and milliseconds, how long a packet needs after two minutes
+        for (speed, away, most) in [(1_000_000, 20, 230), (250_000, 20, 850), (2_000_000, 100, 320)] {
+            let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
+            let mut ping = Duration::from_millis(away);
+            for _ in 0..60 {
+                let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
+                ping = Duration::from_millis(away) + Duration::from_secs_f64(waits as f64 / f64::from(speed));
+            }
+            assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
+            // Before anything is known, and when a client comes closer
+            assert_eq!(upstream.outbox.round_trip(Duration::ZERO), Duration::from_millis(away));
+            assert_eq!(upstream.outbox.round_trip(Duration::from_millis(1)), Duration::from_millis(1));
+        }
     }
 
     /// The path that everything takes to a server, and whether what the client sends gets lost

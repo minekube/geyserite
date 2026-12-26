@@ -4675,22 +4675,26 @@ mod connect_tests {
         let client = rak_rs::Client::default();
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
-        let chunk = |size: usize| LevelChunkPacket { data: vec![7; size].into(), ..Default::default() };
+        // Another place for each, or only the last one would be sent
+        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size].into(), ..Default::default() };
         // Around the size from which one gets memory of its own, and more than a thread keeps
         let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
         assert!(session.send_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_packet(chunk)));
         let expected = session.sent_packets.lock().clone();
+        assert_eq!(expected.len(), 8);
+        let receive = async || {
+            let mut received = Vec::new();
+            while received.len() < expected.len() {
+                let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+                received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
+            }
+            received
+        };
+        assert!(receive().await == expected);
         assert!(session.send_unseen_packet(&SetTimePacket { time: 5 }));
         chunks.iter().for_each(|chunk| assert!(session.send_unseen_packet(chunk)));
-
-        let mut received = Vec::new();
-        while received.len() < 2 * expected.len() {
-            let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
-            received.extend(PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap());
-        }
-        assert_eq!(expected.len(), 8);
-        assert!(received == [expected.clone(), expected].concat());
+        assert!(receive().await == expected);
     }
 
     #[tokio::test]

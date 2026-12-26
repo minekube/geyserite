@@ -304,12 +304,15 @@ pub(super) struct Outbox {
     waits_for_client: AtomicUsize,
     /// Knows the rest of them, which isn't compressed yet
     share: Arc<Share>,
+    /// In microseconds
+    lowest_ping: AtomicU64,
 }
 
 impl Outbox {
     pub fn new(max_batch_size: usize, share: Arc<Share>) -> Self {
         Self {
             share,
+            lowest_ping: AtomicU64::new(u64::MAX),
             waiting: Mutex::default(),
             arrived: Notify::new(),
             max_batch_size: max_batch_size.min(MAX_BATCH_SIZE),
@@ -319,6 +322,16 @@ impl Outbox {
             stored: AtomicUsize::new(0),
             waits_for_client: AtomicUsize::new(0),
         }
+    }
+
+    /// How long the way to the client and back is without anything that waits, which is the lowest `ping` there was. The
+    /// ones of now would not do: a ping waits behind everything that is on its way, so the more that is, the more could
+    /// be. That is also why it isn't the lowest of a while, as a client can be behind for longer.
+    pub fn round_trip(&self, ping: Duration) -> Duration {
+        let now = u64::try_from(ping.as_micros()).unwrap_or(u64::MAX);
+        // Nothing is known before the first one
+        let lowest = if now == 0 { self.lowest_ping.load(Ordering::Relaxed) } else { self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now) };
+        if lowest == u64::MAX { ping } else { Duration::from_micros(lowest) }
     }
 
     /// How many packets wait to be sent, with those that are sent right now
