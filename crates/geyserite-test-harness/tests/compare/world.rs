@@ -55,7 +55,7 @@ pub async fn build_block_entities(stage: &Stage<'_>) -> Result<()> {
         r#"soul_campfire[lit=false]"#,
         r#"lectern[has_book=true]{Book:{id:"minecraft:written_book",count:1,components:{"minecraft:written_book_content":{title:"T",author:"A",pages:["one","two","three"]}}},Page:1}"#,
         r#"jukebox{RecordItem:{id:"minecraft:music_disc_cat",count:1}}"#,
-        r#"decorated_pot{sherds:["minecraft:angler_pottery_sherd","minecraft:brick","minecraft:heart_pottery_sherd","minecraft:brick"]}"#,
+        r#"decorated_pot{sherds:{back:"minecraft:angler_pottery_sherd",right:"minecraft:heart_pottery_sherd"}}"#,
         r#"chiseled_bookshelf[slot_0_occupied=true]{Items:[{Slot:0b,id:"minecraft:book",count:1}]}"#,
         r#"suspicious_sand[dusted=2]{item:{id:"minecraft:diamond",count:1}}"#,
         r#"suspicious_gravel"#,

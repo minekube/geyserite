@@ -1,6 +1,13 @@
+use std::time::Duration;
+
 use anyhow::Result;
+use tokio::time::sleep;
 
 use crate::stage::{Stage, GROUND};
+
+/// With more than 20 scores in a second, both proxies collect them and send the result later, until
+/// a second with fewer is over.
+const BUSY_SCOREBOARD: Duration = Duration::from_millis(2500);
 
 /// What the server shows on top of the world
 pub async fn screens(stage: &Stage<'_>) -> Result<()> {
@@ -78,7 +85,13 @@ pub async fn screens(stage: &Stage<'_>) -> Result<()> {
         ]),
         ("no dialog", vec!["dialog clear Steve".to_owned()]),
     ] {
-        stage.step(&steve, name, &commands).await?;
+        for command in &commands {
+            stage.command(command).await?;
+        }
+        if name == "many scores" {
+            sleep(BUSY_SCOREBOARD).await;
+        }
+        stage.end_step(&steve, name).await?;
     }
     stage.leave(steve).await
 }
@@ -167,12 +180,10 @@ pub async fn others(stage: &Stage<'_>) -> Result<()> {
         stage.settle(&other).await?;
         stage.end_step(&steve, &format!("{name} comes")).await?;
         for (step, commands) in [
-            ("puts on armor", vec![
-                format!("item replace entity {name} armor.head with minecraft:creeper_head"),
-                format!("item replace entity {name} armor.chest with minecraft:diamond_chestplate"),
-                format!("item replace entity {name} weapon.mainhand with minecraft:torch 4"),
-                format!("item replace entity {name} weapon.offhand with minecraft:shield"),
-            ]),
+            ("puts on a hat", vec![format!("item replace entity {name} armor.head with minecraft:creeper_head")]),
+            ("puts on armor", vec![format!("item replace entity {name} armor.chest with minecraft:diamond_chestplate")]),
+            ("takes torches", vec![format!("item replace entity {name} weapon.mainhand with minecraft:torch 4")]),
+            ("takes a shield", vec![format!("item replace entity {name} weapon.offhand with minecraft:shield")]),
             ("glows", vec![format!("effect give {name} minecraft:glowing 100"), format!("effect give {name} minecraft:speed 100")]),
             ("cannot be seen", vec![format!("effect give {name} minecraft:invisibility 100")]),
             ("can be seen", vec![format!("effect clear {name}")]),
@@ -209,7 +220,7 @@ pub async fn others(stage: &Stage<'_>) -> Result<()> {
         stage.reset(name).await?;
         stage.end_step(&steve, &format!("{name} is alive again")).await?;
         other.leave().await;
-        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sleep(Duration::from_millis(500)).await;
         stage.end_step(&steve, &format!("{name} leaves")).await?;
     }
     stage.leave(steve).await

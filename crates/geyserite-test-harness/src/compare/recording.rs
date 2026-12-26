@@ -271,9 +271,10 @@ impl Player {
                     if let Some(name) = id.parse().ok().and_then(|id: u32| METADATA.get(&id)) {
                         *id = (*name).to_owned();
                     }
-                    // Only ids of entities are that long
+                    // Only ids of entities are that long, except for these two
+                    let is_number = matches!(&**id, "VISIBLE_MOB_EFFECTS" | "WITHER_SKULL_DANGEROUS");
                     if let Tree::Map(kind, value) = value {
-                        if kind == "Long" {
+                        if kind == "Long" && !is_number {
                             value.iter_mut().for_each(|(_, value)| self.name_things(value, "entity_id"));
                         }
                     }

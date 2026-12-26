@@ -20,6 +20,8 @@ const TICKS: Duration = Duration::from_millis(250);
 const CHUNKS: Duration = Duration::from_millis(700);
 /// How long a proxy takes for what it does on its own later
 const LATE: Duration = Duration::from_millis(150);
+/// What dies takes a second to go
+pub const DYING: Duration = Duration::from_millis(1500);
 
 /// Everything one of the proxies has to play a scenario
 pub struct Stage<'a> {

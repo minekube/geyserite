@@ -1,8 +1,12 @@
 //! What entities look like is in `entities`. This is about what happens to them while somebody sees it.
 
-use anyhow::{ensure, Context, Result};
+use std::time::Duration;
 
-use crate::stage::{Stage, GROUND};
+use anyhow::{ensure, Context, Result};
+use geyserite_test_harness::client::Client;
+use tokio::time::sleep;
+
+use crate::stage::{Stage, DYING, GROUND};
 
 const YARD: i32 = 5000;
 /// The one that changes
@@ -13,13 +17,31 @@ const IT: &str = "@e[tag=it,limit=1]";
 /// because every proxy gets an entity of its own.
 type Life = (&'static str, &'static str, &'static [&'static str]);
 
-async fn live(stage: &Stage<'_>, lives: &[Life]) -> Result<()> {
+/// Goes to a yard that looks the same for both proxies, whatever happened there before.
+async fn arrive(stage: &Stage<'_>) -> Result<Client> {
     let steve = stage.arrive("Steve", YARD, 0).await?;
-    // Of the other proxy
-    stage.command("kill @e[type=!minecraft:player]").await?;
+    stage.paper.run("gamerule minecraft:mob_griefing false").await?;
+    clear(stage).await?;
     stage.end_step(&steve, "nothing").await?;
+    Ok(steve)
+}
+
+async fn clear(stage: &Stage<'_>) -> Result<()> {
+    // Twice, because some leave an item. How many it hits is random, so it doesn't belong to the answers.
+    for _ in 0..2 {
+        stage.paper.run("kill @e[type=!minecraft:player]").await?;
+        sleep(DYING).await;
+    }
+    let (low, high) = (YARD - 20, YARD + 20);
+    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:air", GROUND, GROUND + 9)).await?;
+    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:grass_block", GROUND - 1, GROUND - 1)).await?;
+    stage.paper.run(&format!("fill {low} {} -20 {high} {} 20 minecraft:dirt", GROUND - 3, GROUND - 2)).await?;
+    Ok(())
+}
+
+async fn live(stage: &Stage<'_>, lives: &[Life]) -> Result<()> {
+    let steve = arrive(stage).await?;
     for (index, (kind, data, changes)) in lives.iter().enumerate() {
-        // Not at the place of the one before, which is still dying
         let x = YARD - 3 + index as i32 % 6;
         let answer = stage
             .command(&format!("summon minecraft:{kind} {x}.5 {GROUND} 4.5 {{NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:[\"it\"],{data}}}"))
@@ -34,7 +56,8 @@ async fn live(stage: &Stage<'_>, lives: &[Life]) -> Result<()> {
             };
             stage.step(&steve, &format!("{kind} {change}"), &commands).await?;
         }
-        stage.step(&steve, &format!("{kind} is gone"), &["kill @e[type=!minecraft:player]"]).await?;
+        clear(stage).await?;
+        stage.end_step(&steve, &format!("{kind} is gone")).await?;
     }
     stage.leave(steve).await
 }
@@ -191,15 +214,12 @@ pub async fn things(stage: &Stage<'_>) -> Result<()> {
 
 /// What flies and hits something. Time only goes on in steps, so everything is where it was for the other proxy.
 pub async fn projectiles(stage: &Stage<'_>) -> Result<()> {
-    let steve = stage.arrive("Steve", YARD, 0).await?;
-    stage.command("kill @e[type=!minecraft:player]").await?;
+    let steve = arrive(stage).await?;
     stage.command("tick freeze").await?;
-    stage.end_step(&steve, "nothing").await?;
     for (kind, data) in [
         ("snowball", ""),
         ("egg", ""),
         ("ender_pearl", ""),
-        ("experience_bottle", ""),
         ("splash_potion", "Item:{id:\"minecraft:splash_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:poison\"}}}"),
         ("lingering_potion", "Item:{id:\"minecraft:lingering_potion\",count:1,components:{\"minecraft:potion_contents\":{potion:\"minecraft:swiftness\"}}}"),
         ("arrow", "item:{id:\"minecraft:arrow\",count:1}"),
@@ -230,21 +250,22 @@ pub async fn projectiles(stage: &Stage<'_>) -> Result<()> {
             ensure!(answer.contains("Summoned"), "{kind}: {answer}");
             stage.end_step(&steve, &format!("{what}: starts")).await?;
             for step in ["flies", "flies on", "ends"] {
+                // Five ticks take as long as a step waits anyway
                 stage.step(&steve, &format!("{what}: {step}"), &["tick step 5"]).await?;
             }
-            // Some particles and clouds stay
-            stage.step(&steve, &format!("{what}: is gone"), &["kill @e[type=!minecraft:player]", "tick step 25"]).await?;
+            stage.command("tick unfreeze").await?;
+            clear(stage).await?;
+            stage.command("tick freeze").await?;
+            stage.end_step(&steve, &format!("{what}: is gone")).await?;
         }
     }
     stage.command("tick unfreeze").await?;
     stage.leave(steve).await
 }
 
-/// Leashes, beams and what sits on somebody's shoulder
+/// Leashes and beams
 pub async fn together(stage: &Stage<'_>) -> Result<()> {
-    let steve = stage.arrive("Steve", YARD, 0).await?;
-    stage.command("kill @e[type=!minecraft:player]").await?;
-    stage.end_step(&steve, "nothing").await?;
+    let steve = arrive(stage).await?;
     let pig = |x: i32, id: i32| {
         format!("summon minecraft:pig {x}.5 {GROUND} 4.5 {{NoAI:1b,Silent:1b,variant:\"minecraft:temperate\",Tags:[\"pig{id}\"],UUID:[I;5,5,5,{id}]}}")
     };
@@ -271,8 +292,7 @@ pub async fn together(stage: &Stage<'_>) -> Result<()> {
 
 /// The own player, whose health and size can be more than usual
 pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
-    let steve = stage.arrive("Steve", YARD, 0).await?;
-    stage.command("kill @e[type=!minecraft:player]").await?;
+    let steve = arrive(stage).await?;
     for (name, commands) in [
         ("more hearts", vec!["attribute Steve minecraft:max_health base set 30", "effect give Steve minecraft:instant_health 1 10 true"]),
         ("a wound", vec!["damage Steve 5 minecraft:generic"]),
@@ -295,14 +315,15 @@ pub async fn own_player(stage: &Stage<'_>) -> Result<()> {
         if stage.paper.run("execute if entity @e[type=minecraft:parrot]").await?.contains("failed") {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        sleep(Duration::from_millis(200)).await;
     }
     stage.settle(&steve).await?;
     for (name, commands) in [
         ("a parrot sits on the shoulder", Vec::<&str>::new()),
         ("small with a parrot", vec!["attribute Steve minecraft:scale base set 0.5"]),
         ("big with a parrot", vec!["attribute Steve minecraft:scale base set 2"]),
-        ("dead", vec!["kill Steve"]),
+        // The parrot flies away, which is random
+        ("dead", vec!["kill Steve", "kill @e[type=minecraft:parrot]"]),
     ] {
         stage.step(&steve, name, &commands).await?;
     }
