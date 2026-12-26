@@ -574,6 +574,27 @@ async fn names_of_entities_cannot_become_long() {
     assert!((1000..5000).contains(&length), "{length}");
 }
 
+/// Entities with equal values share them, but what a player was told yet is their own.
+#[tokio::test]
+async fn all_who_see_an_entity_are_told_what_changes() {
+    const NAME: u8 = 2;
+    let mut sessions = Vec::new();
+    for _ in 0..4 {
+        let session = session().await;
+        spawn(&session, 5, EntityType::Zombie as i32);
+        sessions.push(session);
+    }
+    for name in ["One", "Two", "One"] {
+        for session in &sessions {
+            session.take_sent::<SetEntityDataPacket>();
+            set_data(session, 5, NAME, EntityMetadataValue::OptionalComponent(Some(format!("\"{name}\""))));
+            let sent = session.take_sent::<SetEntityDataPacket>();
+            let names = sent.iter().filter_map(|packet| packet.metadata.get(entity_data_id::NAME)).collect::<Vec<_>>();
+            assert_eq!(names, [&EntityDataValue::String(name.to_string())]);
+        }
+    }
+}
+
 #[tokio::test]
 async fn many_changes_of_a_text_display_are_one_update() {
     let session = session().await;
