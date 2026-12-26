@@ -40,6 +40,8 @@ const BUFFER: usize = 4096;
 /// What waits at the server follows within a second, whatever the distance, and it is more than that
 const QUIET_TIME: Duration = Duration::from_secs(1);
 const QUIET_BYTES: usize = 64 * 1024;
+/// For how long nothing may be read meanwhile
+const QUIET_PAUSES: Duration = Duration::from_millis(100);
 
 /// How many packets, and how many bytes, may wait for the server before whoever makes us send more has to wait
 const MAX_QUEUED: usize = 4096;
@@ -268,11 +270,13 @@ pub(crate) struct CaughtUp {
     /// For how long we listened, and what came, since the last time we looked
     listened: Duration,
     received: usize,
+    /// For how long we didn't read
+    paused: Duration,
 }
 
 impl CaughtUp {
     pub(crate) fn new(now: Instant) -> Self {
-        Self { last: now, listened: Duration::ZERO, received: 0 }
+        Self { last: now, listened: Duration::ZERO, received: 0, paused: Duration::ZERO }
     }
 
     /// So many bytes came after we listened for so long
@@ -291,6 +295,16 @@ impl CaughtUp {
     pub(crate) fn start_over(&mut self) {
         self.listened = Duration::ZERO;
         self.received = 0;
+        self.paused = Duration::ZERO;
+    }
+
+    /// Nothing was read for so long. Many short pauses must not start this over each time, or who has them
+    /// would never be known to have caught up.
+    pub(crate) fn paused(&mut self, pause: Duration) {
+        self.paused += pause;
+        if self.paused >= QUIET_PAUSES {
+            self.start_over();
+        }
     }
 
     /// When nothing waited at the server, the last time
@@ -722,6 +736,23 @@ mod tests {
         let server = Encryption { in_key: [2; 16], out_key: [1; 16], in_iv: [4; 16], out_iv: [3; 16] };
         let settings = |encryption| ConnectionSettings { encryption: Some(encryption), compression: None };
         (settings(player), settings(server))
+    }
+
+    #[test]
+    fn who_only_pauses_for_a_moment_can_catch_up() {
+        let start = Instant::now();
+        let caught_up = |pause: Duration, bytes: usize| {
+            let mut caught_up = CaughtUp::new(start);
+            for step in 1..=30 {
+                caught_up.received(bytes, QUIET_TIME / 10, start + QUIET_TIME * step / 10);
+                caught_up.paused(pause);
+            }
+            caught_up.last() > start
+        };
+        assert!(caught_up(Duration::from_millis(1), 100));
+        // As much as is read then can have waited at the server
+        assert!(!caught_up(Duration::from_millis(1), QUIET_BYTES / 5));
+        assert!(!caught_up(QUIET_PAUSES / 5, 100));
     }
 
     #[tokio::test]

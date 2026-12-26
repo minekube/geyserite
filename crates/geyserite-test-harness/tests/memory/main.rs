@@ -13,7 +13,7 @@
 //! `GEYSER_RAK_RATE_LIMITING_DISABLED=true`, as everybody comes from the same address.
 //!
 //! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
-//! dimension, leaves and comes back.
+//! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
@@ -34,6 +34,7 @@
 #[path = "../../../geyserite-core/benches/session_load/login.rs"]
 #[allow(dead_code)]
 mod login;
+mod distance;
 mod numbers;
 mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
@@ -114,12 +115,14 @@ struct Settings {
     java_port: u16,
     /// Within how many seconds everybody joins, to measure the peaks instead
     peaks: Option<Duration>,
+    /// How long a round trip to the clients takes then
+    distance: Duration,
 }
 
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks", "--distance"];
         ensure!(
             args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -153,9 +156,12 @@ impl Settings {
             },
             proxy: value("--proxy"),
             peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
+            distance: Duration::from_millis(number("--distance", 0)?.into()),
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
         ensure!(settings.mobs > 0, "--mobs takes at least 1");
+        let is_near = settings.distance.is_zero();
+        ensure!(is_near || settings.peaks.is_some() && settings.transport == Transport::RakNet, "--distance needs --peaks and RakNet");
         ensure!(settings.players.is_sorted(), "--players takes the smallest number first");
         Ok(settings)
     }
