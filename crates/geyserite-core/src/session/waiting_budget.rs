@@ -36,10 +36,6 @@ const LEAST: usize = 2 * 1024 * 1024;
 /// and everything comes at once.
 const PART_WHILE_SHORT: usize = 4;
 
-/// What may wait for the processor then for each player however much waits for the others. A packet that is larger still
-/// passes, as nobody has to wait before there is one.
-const LEAST_WHILE_SHORT: usize = 8 * 1024;
-
 /// How long a level stays as it is, in microseconds. A chunk is compressed in a few milliseconds.
 const LEVEL_AGE: u64 = 2000;
 
@@ -239,7 +235,6 @@ impl Share {
     /// least so many bytes. It gets less without anything that the player or anybody else does.
     pub fn has_too_much(&self, least: usize) -> bool {
         let own = self.own.sum(true);
-        let least = if (self.budget.is_short)() { least.min(LEAST_WHILE_SHORT) } else { least };
         own > least && self.is_full() && own > self.budget.level(true)
     }
 
@@ -363,15 +358,17 @@ mod tests {
         let budget: &Budget = Box::leak(Box::new(Budget { is_short, ..Budget::new(Some(64 << 20)) }));
         let shares: Vec<_> = (0..100).map(|_| budget.share()).collect();
         shares.iter().for_each(|share| share.set(Place::Uncompressed, 60 * KIB));
-        assert!(!shares[0].has_too_much(64 * KIB));
+        assert!(!shares[0].has_too_much(16 * KIB));
         IS_SHORT.store(true, Ordering::Relaxed);
         a_moment();
-        assert!(shares.iter().all(|share| share.has_too_much(64 * KIB)));
-        // It is over once so much is done, and whoever has little never waits
+        assert!(shares.iter().all(|share| share.has_too_much(16 * KIB)));
+        // Whoever has little never waits
+        shares[0].set(Place::Uncompressed, 16 * KIB);
+        assert!(shares[0].is_full() && !shares[0].has_too_much(16 * KIB) && shares[1].has_too_much(16 * KIB));
+        // For the others it is over once so much is done
         shares[1..].iter().for_each(|share| share.set(Place::Uncompressed, 20 * KIB));
-        shares[0].set(Place::Uncompressed, 8 * KIB);
         a_moment();
-        assert!(!shares[0].has_too_much(64 * KIB) && !shares[1].has_too_much(64 * KIB));
+        assert!(!shares[1].has_too_much(16 * KIB));
         // Slow clients have as much as before
         shares[0].set(Place::Transport, MIB);
         assert_eq!(shares[0].may_wait(4 * MIB, 64 * KIB), 4 * MIB);

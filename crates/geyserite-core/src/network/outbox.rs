@@ -40,8 +40,8 @@ const MAX_BATCH_SIZE: usize = 128 * 1024;
 const LEAST_STORED: usize = 4 * 1024;
 
 /// The same for the last batch, which could still get more packets. Many slow clients with a full one each would need
-/// megabytes.
-const LEAST_STORED_AT_END: usize = 16 * 1024;
+/// megabytes. Who has less never waits for the processor, as the rest only gets less if the client takes it.
+pub(super) const LEAST_STORED_AT_END: usize = 16 * 1024;
 
 /// The most that the length of a packet has in front of it
 const MAX_LENGTH_SIZE: usize = 5;

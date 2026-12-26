@@ -119,7 +119,7 @@ eighth of the memory limit, at least 2 MiB:
 
 - What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
   players with the most have to wait. Everybody may have 16 KiB, and one more packet of any size, so nobody waits forever. While
-  the memory is short it is a quarter of the budget, and 8 KiB for everybody.
+  the memory is short, the budget for that is only a quarter.
 - What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
   processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
   wait for 5 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above

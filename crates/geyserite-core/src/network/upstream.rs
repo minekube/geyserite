@@ -17,7 +17,7 @@ use bytes::Bytes;
 use tokio::time::Instant;
 
 use super::game_outcome_reporter::PlayerOutcome;
-use super::outbox::{Outbox, Packet};
+use super::outbox::{Outbox, Packet, LEAST_STORED_AT_END};
 use super::protocol::is_supported;
 use crate::session::waiting_budget::Share;
 
@@ -56,7 +56,7 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
 }
 
 /// Who has less doesn't wait for the processor. Everybody else only waits until what they have is compressed.
-const LEAST_SHARE: usize = 16 * 1024;
+const LEAST_SHARE: usize = LEAST_STORED_AT_END;
 
 /// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
 const MAX_WAITING: usize = 16 * 1024 * 1024;
