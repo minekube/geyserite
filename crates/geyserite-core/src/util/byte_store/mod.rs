@@ -15,6 +15,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -92,10 +93,22 @@ pub fn frees_memory() -> bool {
     STORE.frees_memory()
 }
 
-/// How many bytes are in memory, and how long the file is
-pub fn statistics() -> (usize, u32) {
-    let table = STORE.table.lock();
-    (table.loaded_bytes(), table.file_length())
+/// Bytes without what the store itself needs for them
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Sizes {
+    pub in_memory: usize,
+    /// Those that are only in the file
+    pub in_file: usize,
+}
+
+/// With the holes in it
+pub fn file_length() -> u32 {
+    STORE.table.lock().file_length()
+}
+
+/// How large the bytes with these numbers are, and all the others
+pub fn sizes(numbers: &HashSet<u32>) -> [Sizes; 2] {
+    STORE.table.lock().sizes(numbers)
 }
 
 static STORE: LazyLock<ByteStore> = LazyLock::new(ByteStore::default);
@@ -132,15 +145,6 @@ impl StoredBytes {
         STORE.table.lock().is_loaded(self.0)
     }
 
-    pub fn length(&self) -> usize {
-        STORE.table.lock().length(self.0) as usize
-    }
-
-    /// Whether they can't be read anymore. Whoever stores the same again brings them back.
-    pub fn is_lost(&self) -> bool {
-        STORE.table.lock().is_lost(self.0)
-    }
-
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0
@@ -165,7 +169,6 @@ impl StoredBytes {
     pub(crate) fn lose(&self) {
         self.move_to_file();
         STORE.table.lock().lose(self.0);
-        assert!(self.is_lost());
     }
 }
 
