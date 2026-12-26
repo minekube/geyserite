@@ -8,6 +8,8 @@
 use bytes::{Bytes, BytesMut};
 use geyserite_protocol_java::data::{read_data_component_patch, write_data_component_patch, DataComponents};
 
+#[cfg(test)]
+use crate::inventory::GeyserItemStack;
 use crate::util::byte_store::StoredBytes;
 
 /// With fewer bytes they need more memory in the store than they do like this
@@ -29,6 +31,8 @@ pub(super) enum Age {
     Old,
     /// It isn't possible to store these, or not worth it
     Stays,
+    /// A broken disk lost what was in there before
+    Lost,
 }
 
 impl From<DataComponents> for ItemComponents {
@@ -42,17 +46,35 @@ impl ItemComponents {
         match self {
             // The copy shares the values
             Self::Loaded(components, _) => components.clone(),
-            Self::Stored(bytes) => read(bytes),
+            Self::Stored(bytes) => read(bytes).unwrap_or_default(),
+        }
+    }
+
+    /// The same, but in memory
+    pub fn loaded(&self) -> Self {
+        match self {
+            Self::Loaded(components, age) => Self::Loaded(components.clone(), *age),
+            Self::Stored(bytes) => read(bytes).map_or(Self::Loaded(DataComponents::new(), Age::Lost), Self::from),
+        }
+    }
+
+    /// Whether they are missing, so that nobody may tell the server that the item has none
+    pub fn are_lost(&self) -> bool {
+        match self {
+            Self::Loaded(_, age) => *age == Age::Lost,
+            Self::Stored(bytes) => bytes.read().is_none(),
         }
     }
 
     pub fn get_mut(&mut self) -> &mut DataComponents {
-        if let Self::Stored(bytes) = self {
-            *self = read(bytes).into();
+        if let Self::Stored(_) = self {
+            *self = self.loaded();
         }
         match self {
             Self::Loaded(components, age) => {
-                *age = Age::New;
+                if *age != Age::Lost {
+                    *age = Age::New;
+                }
                 components
             }
             Self::Stored(_) => unreachable!("they were just loaded"),
@@ -64,7 +86,7 @@ impl ItemComponents {
         match self {
             Self::Loaded(_, age @ Age::New) => *age = Age::Old,
             Self::Loaded(_, Age::Old) => self.store(),
-            Self::Loaded(_, Age::Stays) | Self::Stored(_) => {}
+            Self::Loaded(_, Age::Stays | Age::Lost) | Self::Stored(_) => {}
         }
     }
 
@@ -85,11 +107,11 @@ impl ItemComponents {
     }
 }
 
-/// Without any if a broken disk lost them. The item is still there then, it only lacks its name and
-/// everything else that the server gave it, until the server sends it again.
-fn read(bytes: &StoredBytes) -> DataComponents {
-    let Some(bytes) = bytes.read() else { return DataComponents::new() };
-    read_data_component_patch(&mut Bytes::copy_from_slice(&bytes)).expect("they were read before")
+/// `None` if a broken disk lost them. The item is still there then, it only lacks its name and everything
+/// else that the server gave it, until the server sends it again. The server must not hear of that.
+fn read(bytes: &StoredBytes) -> Option<DataComponents> {
+    let mut bytes = Bytes::copy_from_slice(&bytes.read()?);
+    Some(read_data_component_patch(&mut bytes).expect("they were read before"))
 }
 
 /// This never waits for the disk: equal components are always written as the same bytes, and those always
@@ -119,12 +141,24 @@ impl crate::inventory::Inventory {
 }
 
 #[cfg(test)]
+impl GeyserItemStack {
+    /// The same after its components were in a file that can't be read anymore
+    pub(crate) fn with_lost_components(mut self) -> Self {
+        (0..2).for_each(|_| self.store_old_components());
+        let Some(ItemComponents::Stored(bytes)) = &self.components else { panic!("{self:?} isn't stored") };
+        bytes.lose();
+        self
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, ItemStackTemplate};
     use nbtx::Value;
 
     use super::*;
-    use crate::inventory::{can_stack, GeyserItemStack, Inventory};
+    use crate::inventory::{can_stack, Inventory};
+    use crate::session::cache::BundleData;
     use crate::test_allocator::{is_alone, kept};
 
     fn rich(lines: usize, damage: i32) -> DataComponents {
@@ -228,6 +262,26 @@ mod tests {
             changed(&|it| it.put(DataComponentType::MinimumAttackCharge, DataComponentValue::Float(value)))
         };
         assert_ne!(charge(0.0), charge(-0.0));
+    }
+
+    #[test]
+    fn an_item_with_lost_components_stays_one() {
+        let item = GeyserItemStack::with_data_components(1, 3, rich(10, 90)).with_lost_components();
+        assert!(item.has_lost_components() && item.loaded().has_lost_components());
+        assert_eq!((item.java_id(), item.amount(), item.component_patch()), (1, 3, Some(DataComponents::new())));
+        // Also if something is changed or copied
+        let mut changed = item.clone();
+        changed.components_mut().set_damage(5);
+        (0..3).for_each(|_| changed.store_old_components());
+        assert!(changed.clone().has_lost_components());
+        let mut bundle = GeyserItemStack::new(2, 1);
+        bundle.set_bundle_data(Some(BundleData::with_contents(vec![changed])));
+        assert!(bundle.has_lost_components());
+        assert!(!GeyserItemStack::with_data_components(1, 3, rich(10, 91)).has_lost_components());
+        assert!(!GeyserItemStack::new(1, 1).has_lost_components());
+        // The server sends it again
+        let again = GeyserItemStack::with_data_components(1, 3, rich(10, 90));
+        assert!(!again.has_lost_components());
     }
 
     /// A server that changes an item all the time pays nothing for this

@@ -133,6 +133,12 @@ impl StoredBytes {
         STORE.file.get().unwrap().move_one(&STORE.table, self.0);
         assert!(!self.is_in_memory());
     }
+
+    /// As if the disk had broken
+    pub(crate) fn lose(&self) {
+        self.move_to_file();
+        STORE.table.lock().lose(self.0);
+    }
 }
 
 impl Clone for StoredBytes {

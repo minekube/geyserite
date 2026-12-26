@@ -177,7 +177,7 @@ impl GeyserItemStack {
     pub fn loaded(&self) -> Cow<'_, Self> {
         match &self.components {
             Some(stored @ ItemComponents::Stored(_)) => {
-                Cow::Owned(Self { components: Some(stored.get().into()), ..self.clone() })
+                Cow::Owned(Self { components: Some(stored.loaded()), ..self.clone() })
             }
             _ => Cow::Borrowed(self),
         }
@@ -191,6 +191,13 @@ impl GeyserItemStack {
     pub fn has_same_components(&self, other: &Self) -> bool {
         let patch = |stack: &Self| stack.components.clone().filter(|_| !stack.is_empty());
         patch(self) == patch(other)
+    }
+
+    /// Whether a broken disk lost the components, also of something inside of a bundle. In creative mode the
+    /// server would believe that the item has none.
+    pub fn has_lost_components(&self) -> bool {
+        self.components.as_ref().is_some_and(ItemComponents::are_lost)
+            || self.bundle_data().is_some_and(|bundle| bundle.contents().iter().any(Self::has_lost_components))
     }
 
     /// Large components that didn't change since the last call aren't kept in here

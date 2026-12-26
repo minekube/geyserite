@@ -43,6 +43,11 @@ impl PacketTranslator<BookEditPacket> for BedrockBookEditTranslator {
             tracing::warn!("Edited page is out of acceptable bounds!");
             return;
         }
+        if book.has_lost_components() {
+            // The server would forget all pages but this one
+            InventoryHolderRef::Player.update_slot(session, (36 + slot) as i32);
+            return;
+        }
         let mut components = book.component_patch().unwrap_or_default();
         let mut pages: Vec<String> = components.get_writable_book().map_or(vec![], |content| {
             content.pages.iter().map(|page| page.raw.clone()).collect()
@@ -176,6 +181,13 @@ mod tests {
         translate(edit(BookEditAction::ReplacePage, 1, "short"));
         book[1] = "short".to_string();
         assert_eq!(pages(&session), book);
+
+        // A book whose pages a broken disk lost
+        let lost = session.player_inventory().read().item_in_hand().clone().with_lost_components();
+        session.set_player_inventory_item(38, lost);
+        let lost = session.player_inventory().read().item_in_hand().clone();
+        translate(edit(BookEditAction::ReplacePage, 1, "other"));
+        assert_eq!(session.player_inventory().read().item_in_hand(), &lost);
 
         // Other items have no pages
         session.set_player_inventory_item(38, GeyserItemStack::new(1, 1));

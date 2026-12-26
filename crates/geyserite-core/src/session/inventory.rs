@@ -608,6 +608,8 @@ impl GeyserSession {
         view: &WindowView,
         plan: CreativePlan,
     ) -> Outcome {
+        let written = view.written().into_values().chain(view.written_cursor());
+        ensure_nothing_is_lost(written.chain(plan.dropped.iter().cloned()))?;
         for item in &plan.dropped {
             self.send_creative_item(DROP_SLOT, item.to_java(item.amount()));
         }
@@ -649,6 +651,8 @@ impl GeyserSession {
         match plan_creative_request(&view, actions)? {
             CreativeRequest::Direct(plan) => self.carry_out_creative_plan(holder, &view, plan),
             CreativeRequest::Bundle(mut request) => {
+                let cursor = request.plan.cursor().clone();
+                ensure_nothing_is_lost(request.plan.simulated_items().values().cloned().chain([cursor]))?;
                 let affected = request.affected_slots();
                 let (changed, effects) = request.plan.execute_for_creative_mode();
                 self.show_bundle_effects(&effects);
@@ -811,6 +815,15 @@ impl RequestInfo for GeyserSession {
     fn take_inventory_click(&self) -> bool {
         self.inventory_state().take_click()
     }
+}
+
+/// In creative mode the server believes what an item is. One whose components a broken disk lost has to stay
+/// where it is, or they would be gone there as well.
+fn ensure_nothing_is_lost(mut items: impl Iterator<Item = GeyserItemStack>) -> Result<(), Rejected> {
+    if items.any(|item| item.has_lost_components()) {
+        return Err(Rejected::Expected);
+    }
+    Ok(())
 }
 
 /// The NBT of an item with the number of its bundle.
@@ -1047,6 +1060,43 @@ mod tests {
         }
         assert!(!session.player_inventory().read().get_item(40).is_empty());
         assert_eq!(lodestones(&session), 1);
+    }
+
+    #[tokio::test]
+    async fn an_item_with_lost_components_stays_in_creative_mode() {
+        let session = GeyserSession::for_test().await;
+        session.set_game_mode(CREATIVE);
+        let lore = |text: &str| DataComponentValue::StringList(vec![format!("\"{}\"", text.repeat(20))]);
+        let sword = |text| {
+            let id = session.item_mappings().get_by_identifier("minecraft:iron_sword").unwrap().java_id;
+            let mut components = DataComponents::new();
+            components.put(DataComponentType::Lore, lore(text));
+            GeyserItemStack::with_data_components(id, 1, components)
+        };
+        let hotbar = |slot: usize| {
+            let net_id = session.player_inventory().read().get_item(36 + slot).net_id();
+            ItemStackRequestSlotData::new(ContainerSlotType::Hotbar, slot as u8, net_id)
+        };
+        let told_server = |action| {
+            session.sent_java_packets.lock().clear();
+            session.translate_requests(&InventoryHolderRef::Player, &[ItemStackRequest::new(1, vec![action])]);
+            let packets = std::mem::take(&mut *session.sent_java_packets.lock());
+            packets.iter().filter(|(id, _)| *id == ServerboundSetCreativeModeSlotPacket::PACKET_ID).count()
+        };
+        let place = |from, to| ItemStackRequestAction::Place { count: 1, source: hotbar(from), destination: hotbar(to) };
+        let swap = |from, to| ItemStackRequestAction::Swap { source: hotbar(from), destination: hotbar(to) };
+        let drop_first = || ItemStackRequestAction::Drop { count: 1, source: hotbar(0), randomly: false };
+
+        session.set_player_inventory_item(36, sword("a line that is lost").with_lost_components());
+        session.set_player_inventory_item(38, sword("another line"));
+        for action in [place(0, 1), swap(0, 2), swap(2, 0), drop_first()] {
+            assert_eq!(told_server(action), 0);
+            assert!(session.player_inventory().read().get_item(36).has_lost_components());
+        }
+        // Everything else goes on, and it can be thrown away on purpose
+        assert_eq!(told_server(place(2, 1)), 2);
+        assert_eq!(told_server(ItemStackRequestAction::Destroy { count: 1, source: hotbar(0) }), 1);
+        assert!(session.player_inventory().read().get_item(36).is_empty());
     }
 
     #[tokio::test]
