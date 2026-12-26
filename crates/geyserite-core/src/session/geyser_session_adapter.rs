@@ -583,7 +583,7 @@ mod tests {
         assert!(!runs_on_network_thread(ProtocolState::Configuration, &keep_alive));
     }
 
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     use bedrock_protocol_rs::packet::{DisconnectPacket, TextPacket};
     use bytes::BytesMut;
