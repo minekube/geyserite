@@ -69,7 +69,8 @@ async fn give_and_move(live: &Live, x: i32, name: &str, items: &[Item]) -> Resul
                 let after = live.inventory_when(&client, |after| not_moved(&before, after).is_empty()).await?;
                 let wrong = not_moved(&before, &after);
                 ensure!(wrong.is_empty(), "moved in {mode}: {}", wrong.join("\n"));
-                stays(&client, since, mode, items)?;
+                let names: Vec<_> = corrected(live, &client, since).await?.iter().map(|slot| &*items[slot % HALF].id).collect();
+                ensure!(names.is_empty(), "the server corrects these after a move in {mode}: {}", names.join(", "));
             }
             live.command(&format!("gamemode survival {player}")).await?;
             live.command(&format!("clear {player}")).await?;
@@ -91,13 +92,13 @@ fn not_moved(before: &BTreeMap<usize, String>, after: &BTreeMap<usize, String>) 
     moved.filter(|(item, moved)| *moved != Some(*item)).map(|(item, moved)| format!("{item} became {moved:?}")).collect()
 }
 
-/// The server sends a slot again if it disagrees about what is in it.
-fn stays(client: &Client, since: Moment, mode: &str, items: &[Item]) -> Result<()> {
-    let again: Vec<_> =
-        client.packets::<InventorySlotPacket>(since).into_iter().filter(|it| it.container_id == INVENTORY).collect();
-    let names: Vec<_> = again.iter().map(|it| format!("{} ({})", it.slot, items[it.slot as usize % HALF].id)).collect();
-    ensure!(names.is_empty(), "the server corrects slots after a move in {mode}: {}", names.join(", "));
-    Ok(())
+/// The slots that the server sends again, because it disagrees about what is in them
+async fn corrected(live: &Live, client: &Client, since: Moment) -> Result<Vec<usize>> {
+    // It may do so a tick later. The answer to a question comes after all of it.
+    sleep(Duration::from_millis(100)).await;
+    live.inventory(client).await?;
+    let again = client.packets::<InventorySlotPacket>(since).into_iter().filter(|it| it.container_id == INVENTORY);
+    Ok(again.map(|it| it.slot as usize).collect())
 }
 
 /// Waits until somebody has the items in their first slots.
@@ -210,6 +211,7 @@ pub async fn components(live: &Live) -> Result<()> {
             let game_type = if mode == "survival" { 0 } else { 1 };
             steve.until("they have the game mode", |state| state.game_type == game_type).await?;
             let before = live.inventory(&steve).await?;
+            ensure!(before.len() == items.len(), "the server has {before:?}");
             let since = steve.now();
             for slot in from..from + items.len() {
                 let to = (slot + HALF) % (2 * HALF);
@@ -219,11 +221,8 @@ pub async fn components(live: &Live) -> Result<()> {
             }
             let after = live.inventory_when(&steve, |after| not_moved(&before, after).is_empty()).await?;
             wrong.extend(not_moved(&before, &after).iter().map(|it| format!("moved in {mode}: {it}")));
-            for again in steve.packets::<InventorySlotPacket>(since).iter().filter(|it| it.container_id == INVENTORY) {
-                wrong.push(format!(
-                    "the server corrects {} after a move in {mode}",
-                    items[again.slot as usize % HALF].0
-                ));
+            for slot in corrected(live, &steve, since).await? {
+                wrong.push(format!("the server corrects {} after a move in {mode}", items[slot % HALF].0));
             }
         }
         live.command("gamemode survival Steve").await?;
@@ -269,9 +268,38 @@ fn describe_data(state: &ClientState, item: &ItemData) -> Result<String> {
 const NOT_IN_JAVA: [(&str, i32); 3] =
     [("minecraft:cocoa_beans", 0), ("minecraft:empty_map", 2), ("geysermc:furnace_minecart", 0)];
 
-/// Whether an item has all that the one in the menu has. Geyser adds more to some, such as an empty list of
-/// patterns or the id of a bundle.
-fn shows(state: &ClientState, seen: &ItemData, menu: &ItemData) -> Result<bool> {
+/// What Geyser writes on an item although the one in the menu does not have it, as in Java
+const ADDED: &[(&str, &str)] = &[
+    ("minecraft:arrow", r#"{display:{Name:"§r§fTipped Arrow"}}"#),
+    ("minecraft:axolotl_bucket", "{AppendCustomName:1b}"),
+    ("minecraft:axolotl_bucket", r#"{BodyID:""}"#),
+    ("minecraft:axolotl_bucket", r#"{ColorID:""}"#),
+    ("minecraft:axolotl_bucket", r#"{CustomName:"Axolotl"}"#),
+    ("minecraft:banner", "{Patterns:[]}"),
+    ("minecraft:banner", r#"{display:{Name:"§r§eOminous Banner"}}"#),
+    (
+        "minecraft:decorated_pot",
+        r#"{sherds:["minecraft:brick","minecraft:brick","minecraft:brick","minecraft:brick"]}"#,
+    ),
+    ("minecraft:shield", "{Patterns:[]}"),
+    ("minecraft:tropical_fish_bucket", "{AppendCustomName:1b}"),
+    ("minecraft:tropical_fish_bucket", r#"{CustomName:"Tropical Fish"}"#),
+    ("minecraft:writable_book", "{pages:[]}"),
+];
+
+fn is_added(name: &str, damage: i32, menu_tag: &HashMap<String, Value>, key: &str, value: &Value) -> bool {
+    match (key, value) {
+        // Other arrows and banners have no name
+        ("display", _) if name == "minecraft:arrow" && damage == 0 => false,
+        ("display", _) if name == "minecraft:banner" && menu_tag.get("Type") != Some(&Value::Int(1)) => false,
+        ("GeyserHash", Value::Int(_)) | ("Damage", Value::Int(0)) => true,
+        ("bundle_id", Value::Int(_)) => name.ends_with("bundle"),
+        _ => ADDED.contains(&(name, &describe(&HashMap::from([(key.to_owned(), value.clone())])))),
+    }
+}
+
+/// How an item is not what it was in the menu
+fn differences(state: &ClientState, seen: &ItemData, menu: &ItemData) -> Result<Vec<String>> {
     let name = state.item_name(menu);
     let loses_damage = match name {
         // As in Java: it only gets the color, and there are no effects for the numbers of the stews
@@ -282,15 +310,26 @@ fn shows(state: &ClientState, seen: &ItemData, menu: &ItemData) -> Result<bool> 
         _ => false,
     };
     let damage = if loses_damage { 0 } else { menu.damage };
+    let mut differences = Vec::new();
+    if (state.item_name(seen), seen.damage, seen.count) != (name, damage, menu.count) {
+        differences.push("type".to_owned());
+    }
+    if (&seen.can_break, &seen.can_place) != (&menu.can_break, &menu.can_place) {
+        differences.push("blocks to break or place on".to_owned());
+    }
     let (seen_tag, menu_tag) = (tag_of(seen)?, tag_of(menu)?);
-    let has = |(key, value): (&String, &Value)| match &**key {
+    let keeps = |key: &str, value: &Value| match key {
         // Only the banner of the pillagers has another type
-        "Type" if *value == Value::Int(0) => true,
+        "Type" if *value == Value::Int(0) => !seen_tag.contains_key(key),
         // Bedrock has other shades of the colors than Java
         "customColor" if name == "minecraft:firework_star" => seen_tag.contains_key(key),
         _ => seen_tag.get(key) == Some(value),
     };
-    Ok(state.item_name(seen) == name && seen.damage == damage && menu_tag.iter().all(has))
+    let lost = menu_tag.iter().filter(|(key, value)| !keeps(key, value));
+    let is_new = |key: &str, value: &Value| !menu_tag.contains_key(key) && !is_added(name, damage, &menu_tag, key, value);
+    let added = seen_tag.iter().filter(|(key, value)| is_new(key, value));
+    differences.extend(lost.chain(added).map(|(key, _)| key.clone()));
+    Ok(differences)
 }
 
 fn tag_of(item: &ItemData) -> Result<HashMap<String, Value>> {
@@ -305,9 +344,10 @@ fn tag_of(item: &ItemData) -> Result<HashMap<String, Value>> {
 pub async fn creative_menu(live: &Live) -> Result<()> {
     const X: i32 = 3700;
     let mut java = BTreeMap::<(String, i32), Vec<String>>::new();
-    let mut damages = HashMap::new();
+    let (mut damages, mut by_name) = (HashMap::new(), HashMap::<_, Vec<_>>::new());
     for item in mappings::items()? {
         damages.insert(item.id.clone(), item.damage);
+        by_name.entry(item.bedrock.clone()).or_default().push(item.id.clone());
         java.entry((item.bedrock, item.damage)).or_default().push(item.id);
     }
     let pairs: Vec<_> = PLAYERS.chunks(2).map(|pair| (pair[0], pair[1])).collect();
@@ -320,7 +360,7 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
         .collect();
     live.paper.add_functions(&copies).await?;
     let count = pairs.len();
-    let (java, damages) = (&java, &damages);
+    let (java, damages, by_name) = (&java, &damages, &by_name);
     let wrong = try_join_all(pairs.iter().enumerate().map(|(index, (name, other))| async move {
         let steve = live.join_at(name, X + 4 * index as i32, 0).await?;
         let alex = live.join_at(other, X + 4 * index as i32 + 2, 0).await?;
@@ -355,18 +395,30 @@ pub async fn creative_menu(live: &Live) -> Result<()> {
                     continue;
                 };
                 let mut wanted = item.item.clone();
-                if wanted.damage == 0 {
+                // The number of a block can be 0, too, so beds and banners without one look like that block
+                let is_block = {
+                    let palette = state.palette.as_ref().context("no blocks")?;
+                    wanted.block_runtime_id != 0 || palette.name(0) == state.item_name(&wanted)
+                };
+                if wanted.damage == 0 && is_block {
                     // The block tells what it is, so the menu goes without the damage that Geyser has for it
                     let id = server.split_once("id: \"").and_then(|(_, rest)| rest.split_once('"'));
                     wanted.damage = id.and_then(|(id, _)| damages.get(id).copied()).unwrap_or(0);
                 }
                 let menu = describe_data(&state, &wanted)?;
-                let known = java.get(&(state.item_name(&wanted).to_owned(), wanted.damage));
+                let name = state.item_name(&wanted).to_owned();
+                // The mappings don't have the damage of potions and the like, which are components in Java
+                let ids = java.get(&(name.clone(), wanted.damage)).or(by_name.get(&name));
+                let ids = ids.with_context(|| format!("no item of Java is {menu}"))?;
                 let seen = describe_item(&state, slot)?;
-                let is_known = known.is_none_or(|ids| ids.iter().any(|id| server.contains(&format!("id: \"{id}\""))));
                 let copied = state.item(INVENTORY, slot).context("the slot is gone")?;
-                if !is_known || !shows(&state, copied, &wanted)? {
-                    wrong.push(format!("{menu} is {server} on the server and {seen} for others"));
+                let mut differences = differences(&state, copied, &wanted)?;
+                if !ids.iter().any(|id| server.contains(&format!("id: \"{id}\""))) {
+                    differences.push("type on the server".to_owned());
+                }
+                if !differences.is_empty() {
+                    let differences = differences.join(", ");
+                    wrong.push(format!("{menu} is {server} on the server and {seen} for others: {differences}"));
                 }
                 let (block, copied) = (item.item.block_runtime_id, copied.block_runtime_id);
                 if copied != block {
@@ -572,7 +624,7 @@ pub async fn pick_block(live: &Live) -> Result<()> {
             hotbar_slot,
         })
         .await?;
-    live.has(&steve, steve.state().hotbar_slot, "id:\"minecraft:clock\"").await?;
+    live.has(&steve, hotbar_slot, "id:\"minecraft:clock\"").await?;
     live.command("kill @e[type=item_frame]").await?;
     steve.leave().await;
     Ok(())
