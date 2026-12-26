@@ -8524,11 +8524,11 @@ mod tracked_waypoint_tests {
             uuid: None,
             id: Some("far_marker".to_string()),
             icon: WaypointIcon { style: "minecraft:default".to_string(), color: None },
-            data: WaypointData::Azimuth { angle: 1.5707963 },
+            data: WaypointData::Azimuth { angle: std::f32::consts::FRAC_PI_2 },
         };
 
         let decoded = round_trip(&packet);
-        assert_eq!(decoded.data, WaypointData::Azimuth { angle: 1.5707963 });
+        assert_eq!(decoded.data, WaypointData::Azimuth { angle: std::f32::consts::FRAC_PI_2 });
     }
 
     #[test]

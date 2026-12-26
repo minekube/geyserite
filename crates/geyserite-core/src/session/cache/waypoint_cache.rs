@@ -753,8 +753,10 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let mut cache = WaypointCache::new();
         let mut handle = |operation, id, style: &str| {
-            let mut icon = crate::translator::protocol::java::tracked_waypoint::WaypointIcon::default();
-            icon.style = style.to_string();
+            let icon = crate::translator::protocol::java::tracked_waypoint::WaypointIcon {
+                style: style.to_string(),
+                ..Default::default()
+            };
             let identity = WaypointIdentity::Uuid(Uuid::from_u128(id));
             let payload = Some(WaypointPayload::Azimuth { angle: 1.0 });
             cache.handle_packet(&session, operation, WaypointData { identity, icon, payload });
