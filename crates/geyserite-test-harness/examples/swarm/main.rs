@@ -60,12 +60,22 @@ async fn main() -> Result<()> {
     let mut joins = Vec::new();
     for index in 0..count {
         let start = Instant::now();
-        let client = Client::join(Player::new(&format!("swarm{index}")), &options).await?;
+        // On a busy machine one can fail, which says nothing about the others
+        let mut tries = 1;
+        let client = loop {
+            match Client::join(Player::new(&format!("swarm{index}")), &options).await {
+                Ok(client) => break client,
+                Err(error) if tries < 5 => println!("swarm{index} tries again: {error:#}"),
+                Err(error) => return Err(error),
+            }
+            tries += 1;
+            sleep(Duration::from_secs(2)).await;
+        };
         joins.push(start.elapsed());
         let (x, z) = place(index);
         console.run(&format!("gamemode creative swarm{index}")).await?;
         console.run(&format!("execute in {dimension} run tp swarm{index} {x} {HEIGHT} {z}")).await?;
-        client.until("they are teleported", |state| (state.feet().x - x as f32).abs() < 2.0).await?;
+        client.until_within(Duration::from_secs(60), "they are teleported", |state| (state.feet().x - x as f32).abs() < 2.0).await?;
         clients.push(client);
         // Joining at the same time is something else
         sleep(PAUSE).await;
@@ -73,6 +83,9 @@ async fn main() -> Result<()> {
     joins.sort();
     println!("joining takes {:?} (median), {:?} (longest)", joins[joins.len() / 2], joins[joins.len() - 1]);
     sleep(Duration::from_secs(10)).await;
+    for client in &clients {
+        ensure!(!client.has_ended(), "{} lost the connection before everybody was there", client.name());
+    }
     println!("everybody is there");
 
     let end = Instant::now() + Duration::from_secs(seconds);
