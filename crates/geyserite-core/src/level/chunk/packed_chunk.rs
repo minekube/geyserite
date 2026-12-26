@@ -60,6 +60,17 @@ impl PackedChunk {
         self.0.length()
     }
 
+    /// Whether a broken disk has lost the blocks. The next one who stores the same ones brings them back.
+    pub fn is_lost(&self) -> bool {
+        self.0.is_lost()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lose(&self) {
+        self.0.move_to_file();
+        self.0.lose();
+    }
+
     /// The same chunk with other blocks at some places, see [`index_in_chunk`]. They have to be in
     /// the order of their places.
     pub fn with_changes(&self, mut changes: &[(u32, i32)]) -> Self {
@@ -100,7 +111,8 @@ impl PackedChunk {
 
     /// The section, or its block if it consists of one block only
     pub fn section(&self, index: usize) -> Result<Arc<UnpackedSection>, i32> {
-        let place = (self.0.number(), index as u8);
+        let Ok(number) = u8::try_from(index) else { return Err(AIR) };
+        let place = (self.0.number(), number);
         if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
             return Ok(section);
         }
@@ -109,7 +121,7 @@ impl PackedChunk {
         let section = match sections(&data).nth(index) {
             None => return Err(AIR),
             Some(Section::Uniform(state)) => return Err(state),
-            Some(Section::Mixed(section)) => Arc::new(UnpackedSection::new(section, self.clone(), index as u8)),
+            Some(Section::Mixed(section)) => Arc::new(UnpackedSection::new(section, self.clone(), number)),
         };
         let mut unpacked = UNPACKED.lock();
         // Somebody else may have done the same meanwhile
@@ -177,8 +189,16 @@ pub struct UnpackedSection {
     index: u8,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many sections the thread has unpacked
+    pub(crate) static TIMES_UNPACKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl UnpackedSection {
     fn new(section: &[u8], chunk: PackedChunk, index: u8) -> Self {
+        #[cfg(test)]
+        TIMES_UNPACKED.set(TIMES_UNPACKED.get() + 1);
         let (palette, ids) = read_mixed(section);
         let bits = usize::BITS - (palette.len() - 1).leading_zeros();
         Self { ids: BitStorage::from_values(bits as u8, &ids), palette, chunk, index }
@@ -417,5 +437,15 @@ mod tests {
             (5..10).map(|seed| PackedChunk::new(&sections(&mut StdRng::seed_from_u64(seed)))).collect();
         assert!(others.iter().all(|other| other.0.number() != number));
         assert!((0..BLOCK_STORAGE_SIZE).all(|index| section.get(index) == blocks[index]));
+    }
+
+    #[test]
+    fn far_above_the_chunk_is_air() {
+        let mut section = DataPalette::create_for_block_state(7, 30_000);
+        section.set(0, 0, 0, 8);
+        let chunk = PackedChunk::new(&[section]);
+        // Somebody reads the lowest section meanwhile
+        let _lowest = chunk.section(0).unwrap();
+        assert_eq!([1, 255, 256, 512].map(|index| chunk.section(index).unwrap_err()), [AIR; 4]);
     }
 }

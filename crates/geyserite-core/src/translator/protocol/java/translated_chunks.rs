@@ -70,9 +70,17 @@ pub static TRANSLATED: Mutex<TranslatedChunks> =
     Mutex::new(TranslatedChunks { chunks: VecDeque::new(), bytes: 0 });
 
 impl TranslatedChunks {
+    #[cfg(test)]
+    pub fn packed_with(&self, mappings: &Arc<BlockMappings>) -> Vec<PackedChunk> {
+        let same = self.chunks.iter().filter(|(key, _)| Arc::ptr_eq(&key.mappings, mappings));
+        same.map(|(_, chunk)| chunk.packed.clone()).collect()
+    }
+
     pub fn get(&self, key: &ChunkKey) -> Option<TranslatedChunk> {
-        // Players who are together ask for one of the last ones
-        self.chunks.iter().rev().find(|(known, _)| known.is(key)).map(|(_, chunk)| chunk.clone())
+        // Players who are together ask for one of the last ones. If its blocks are lost, it has to be translated
+        // again, because that stores them again for everybody.
+        let (_, chunk) = self.chunks.iter().rev().find(|(known, _)| known.is(key))?;
+        (!chunk.packed.is_lost()).then(|| chunk.clone())
     }
 
     pub fn add(&mut self, key: ChunkKey, chunk: TranslatedChunk) {

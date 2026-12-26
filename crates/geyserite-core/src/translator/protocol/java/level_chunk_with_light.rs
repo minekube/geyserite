@@ -223,12 +223,15 @@ fn with_known_blocks(
 ) -> LevelChunkPacket {
     let mut block_entities =
         BlockEntities { mappings, chunk: (packet.x << 4, packet.z << 4), data: BytesMut::new() };
+    // To unpack a section takes longer than the rest, and it is only unpacked as long as somebody has it
+    let mut sections = HashMap::new();
     TextBudget::CHUNK.run(|| {
         for block_entity in &packet.block_entities {
             let y = i32::from(block_entity.y);
             let index = index_in_chunk(0, block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into());
             let state = usize::try_from((y >> 4) - y_offset).map_or(0, |section| {
-                chunk.packed.section(section).map_or_else(|only| only, |section| section.get(index as usize))
+                let section = sections.entry(section).or_insert_with(|| chunk.packed.section(section));
+                section.as_ref().map_or_else(|only| *only, |section| section.get(index as usize))
             });
             // Only heads can become other blocks, and this chunk has none
             block_entities.add_java(session, block_entity, BlockState::from_java_id(state));
@@ -857,5 +860,56 @@ mod tests {
         let lower = translate_chunk(&session, &mappings, chest_and_bed(1)).unwrap();
         assert_ne!(split(&first.data), split(&lower.data));
         assert_eq!(Arc::strong_count(&mappings), 3);
+    }
+
+    #[tokio::test]
+    async fn sections_are_unpacked_once_for_all_block_entities() {
+        use crate::level::chunk::packed_chunk::TIMES_UNPACKED;
+
+        let chest = state("chest", &[]).java_id();
+        let filled: Vec<_> = (0..100).map(|index| ((index % 16, 0, index / 16), 1)).collect();
+        let mut packet = chunk(section(&[0, chest], &filled), vec![]);
+        let air = [0, 0, 0, 0, 0, 0, 0, 0].to_vec();
+        // The sections at y 64 and 96
+        let is_filled = |y| y == 4 || y == 6;
+        let sections = (-4..20).flat_map(|y| if is_filled(y) { section(&[0, chest], &filled) } else { air.clone() });
+        packet.chunk_data = sections.collect();
+        let entity = |index: u8, y| {
+            BlockEntityInfo { x: index % 16, z: index / 16, y, block_entity_type: Some(BlockEntityType::Chest), nbt: None }
+        };
+        // One after the other in turns, and some where no block is
+        packet.block_entities = (0..100).flat_map(|index| [64, 96, 80, 5000].map(|y| entity(index, y))).collect();
+
+        let mappings = Arc::new(BlockMappings::default());
+        let session = GeyserSession::for_test().await;
+        let first = translate_chunk(&session, &mappings, packet.clone()).unwrap();
+        let before = TIMES_UNPACKED.get();
+        let second = translate_chunk(&GeyserSession::for_test().await, &mappings, packet).unwrap();
+        assert_eq!(TIMES_UNPACKED.get() - before, 2);
+        assert_eq!(Arc::strong_count(&mappings), 2, "it wasn't known");
+        assert_eq!(split(&first.data), split(&second.data));
+        assert_eq!(split(&second.data).1.len(), 200);
+    }
+
+    #[tokio::test]
+    async fn a_lost_chunk_comes_back_for_everybody() {
+        let mappings = Arc::new(BlockMappings::default());
+        let bed = state("black_bed", &[]).java_id();
+        // Only this test has it, as the others need theirs
+        let packet = chunk(section(&[0, bed, 4321], &[((3, 3, 3), 1), ((9, 9, 9), 2)]), vec![]);
+        let block = |session: &GeyserSession| session.chunk_cache().read().get_block_at(41, 73, -39);
+        let (first, second) = (GeyserSession::for_test().await, GeyserSession::for_test().await);
+        translate_chunk(&first, &mappings, packet.clone()).unwrap();
+        let packed = TRANSLATED.lock().packed_with(&mappings);
+        packed[0].lose();
+        assert_eq!(block(&first), 0);
+
+        translate_chunk(&second, &mappings, packet).unwrap();
+        // Its player remembers the air until they stop reading the section
+        (0..2).for_each(|_| first.chunk_cache().read().forget_unread_sections());
+        assert_eq!([block(&first), block(&second)], [4321, 4321]);
+        // The one in the table is good again
+        assert_eq!(TRANSLATED.lock().packed_with(&mappings), packed);
+        assert!(!packed[0].is_lost());
     }
 }

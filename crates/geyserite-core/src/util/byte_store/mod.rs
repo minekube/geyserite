@@ -118,6 +118,11 @@ impl StoredBytes {
         STORE.table.lock().length(self.0) as usize
     }
 
+    /// Whether they can't be read anymore. Whoever stores the same again brings them back.
+    pub fn is_lost(&self) -> bool {
+        STORE.table.lock().is_lost(self.0)
+    }
+
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0
@@ -136,6 +141,12 @@ impl StoredBytes {
         });
         STORE.file.get().unwrap().move_one(&STORE.table, self.0);
         assert!(!self.is_in_memory());
+    }
+
+    /// As if the file couldn't be read. They have to be in it.
+    pub(crate) fn lose(&self) {
+        STORE.table.lock().lose(self.0);
+        assert!(self.is_lost());
     }
 }
 

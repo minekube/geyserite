@@ -195,9 +195,13 @@ impl Table {
         Some(loaded.bytes)
     }
 
+    pub fn is_lost(&self, number: u32) -> bool {
+        self.entry(number).is_lost()
+    }
+
     /// How many bytes they are, also if they are in the file
     pub fn length(&self, number: u32) -> u32 {
-        self.entries[number as usize].length
+        self.entry(number).length
     }
 
     pub fn is_loaded(&self, number: u32) -> bool {
