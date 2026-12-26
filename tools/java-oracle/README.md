@@ -54,3 +54,6 @@ A failing test groups what is alike and shows the shortest example of each group
 
 Not compared: questions that Java answers with an exception, and numbers that Java makes up. Each scene runs four times in Java, and
 a number that changes has dots instead of digits.
+
+The two codec topics read what Java wrote and write it again. A number that Java rounds while it writes is round already,
+so they can't see if we round it in another way. Only the other topics do, as there each side has the exact number.
