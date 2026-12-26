@@ -233,7 +233,11 @@ mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf)?).map_err(invalid)
+        let json = memory::temporary(|| {
+            NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf)?).map_err(invalid)
+        })?;
+        memory::spend(json.len())?;
+        Ok(json)
     }
 
     pub fn write(json: &String, buf: &mut BytesMut) {
@@ -839,10 +843,9 @@ impl Wire for DataComponents {
 fn read_component(buf: &mut Bytes, components: &mut DataComponents) -> Result<()> {
     let component = DataComponentType::read(buf)?;
     let value = read_value(buf, component)?;
-    // Even with a single component the map has four places
-    memory::spend(4 * size_of::<(DataComponentType, DataComponentValue)>())?;
+    let size = components.map_size();
     components.put(component, value);
-    Ok(())
+    Ok(memory::spend(components.map_size() - size)?)
 }
 
 /// Reads a value. Items in each other need the stack of this again and again, so everything that has

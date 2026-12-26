@@ -7,13 +7,12 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::hash::Hash;
 
-/// How much the lists, maps, components and boxes of one packet may need.
+/// How much the lists, maps, components, boxes and NBT of one packet may need.
 ///
 /// This limit is ours, packets that need more are lost. A packet has at most 8 MiB, but an empty item
 /// is one byte and needs 104, and one with a component needs 750 for its five bytes. This has room for a
-/// command tree with 100,000 nodes, of which vanilla has 1,800 (1.20.3). NBT isn't counted, its limits
-/// are those of Java.
-pub const MAX_PACKET_MEMORY: usize = 32 << 20;
+/// command tree with 100,000 nodes, of which vanilla has 1,800 (1.20.3).
+pub const MAX_PACKET_MEMORY: usize = 16 << 20;
 
 thread_local! {
     /// Without a limit outside of [`limited`]
@@ -30,19 +29,28 @@ impl std::fmt::Display for TooLarge {
     }
 }
 
-/// Reads one packet
-pub(crate) fn limited<T>(read: impl FnOnce() -> T) -> T {
-    struct Limit;
+/// Sets what is left when it is dropped, so also after a panic
+struct Restore(usize);
 
-    impl Drop for Limit {
-        fn drop(&mut self) {
-            LEFT.set(usize::MAX);
-        }
+impl Drop for Restore {
+    fn drop(&mut self) {
+        LEFT.set(self.0);
     }
+}
 
-    LEFT.set(MAX_PACKET_MEMORY);
-    let _limit = Limit;
+/// Reads one packet. Whoever calls `MinecraftPacket::deserialize` without this has no limit.
+pub fn limited<T>(read: impl FnOnce() -> T) -> T {
+    let _after = Restore(LEFT.replace(MAX_PACKET_MEMORY));
     read()
+}
+
+/// Makes something out of what is gone afterwards, so nothing of it counts any more, not even the result.
+/// Has the limit of a packet, too, if none is read.
+pub(crate) fn temporary<T>(make: impl FnOnce() -> T) -> T {
+    let left = LEFT.get();
+    let _after = Restore(left);
+    LEFT.set(left.min(MAX_PACKET_MEMORY));
+    make()
 }
 
 /// Has to be asked before memory is used that depends on what the packet says

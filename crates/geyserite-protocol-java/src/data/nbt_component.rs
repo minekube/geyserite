@@ -20,6 +20,7 @@ use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
 use crate::error::{JavaProtocolError, Result};
+use crate::memory;
 
 type Compound = HashMap<String, Nbt>;
 type Object = Map<String, Json>;
@@ -37,7 +38,7 @@ pub struct NbtComponentSerializer;
 impl NbtComponentSerializer {
     /// Convert the NBT of a text component to its JSON text
     pub fn tag_component_to_json(tag: &Nbt) -> Result<String> {
-        Ok(deserialize(tag)?.to_string())
+        memory::temporary(|| Ok(deserialize(tag)?.to_string()))
     }
 
     /// Convert the NBT of a style, which has the fields of a component but no content
@@ -68,6 +69,16 @@ impl NbtComponentSerializer {
     }
 }
 
+/// Counts JSON values, for which a growing list can have twice the room
+fn count_values(count: usize) -> Result<()> {
+    Ok(memory::spend(count.saturating_mul(2 * size_of::<Json>()))?)
+}
+
+/// Counts an object, which has room for 11 fields as soon as it has one
+fn count_object(fields: usize) -> Result<()> {
+    Ok(memory::spend(fields.div_ceil(11) * 11 * size_of::<(String, Json)>())?)
+}
+
 fn error(message: String) -> JavaProtocolError {
     JavaProtocolError::Decoding(message)
 }
@@ -77,6 +88,7 @@ fn invalid(kind: &str, tag: &Nbt) -> JavaProtocolError {
 }
 
 fn deserialize(tag: &Nbt) -> Result<Json> {
+    count_values(1)?;
     match tag {
         Nbt::String(text) => Ok(Json::String(text.clone())),
         // Vanilla takes the first element in the list and appends the rest of them to that. Vanilla
@@ -121,6 +133,7 @@ fn append(component: Json, children: Vec<Json>) -> Json {
 /// What the component shows. If there are several contents, the order in which Vanilla looks for
 /// them decides.
 fn deserialize_content(map: &Compound) -> Result<Object> {
+    count_object(1)?;
     let mut content = Object::new();
     let mut put = |key: &str, value: Json| content.insert(key.to_string(), value);
     if let Some(text) = get_string(map, "text") {
@@ -137,6 +150,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
     } else if let Some(keybind) = get_string(map, "keybind") {
         put("keybind", keybind.into());
     } else if let Some(Nbt::Compound(score)) = map.get("score") {
+        count_object(1)?;
         let mut parts = Object::new();
         for part in ["name", "objective"] {
             let value = get_string(score, part).ok_or_else(|| error(format!("Score without {part}")))?;
@@ -190,6 +204,7 @@ fn deserialize_content(map: &Compound) -> Result<Object> {
 }
 
 fn deserialize_argument(tag: &Nbt) -> Result<Json> {
+    count_values(1)?;
     Ok(match tag {
         Nbt::Byte(value) => Json::from(*value),
         Nbt::Short(value) => Json::from(*value),
@@ -202,6 +217,7 @@ fn deserialize_argument(tag: &Nbt) -> Result<Json> {
 }
 
 fn deserialize_profile(tag: &Nbt) -> Result<Json> {
+    count_object(1)?;
     let map = match tag {
         Nbt::String(name) => return Ok(serde_json::json!({ "name": name })),
         Nbt::Compound(map) => map,
@@ -218,6 +234,8 @@ fn deserialize_profile(tag: &Nbt) -> Result<Json> {
         profile.insert("texture".to_string(), key(texture)?.into());
     }
     if let Some(Nbt::List(properties)) = map.get("properties") {
+        count_values(properties.len())?;
+        count_object(properties.len().saturating_mul(11))?;
         let properties = properties.iter().filter_map(|property| {
             let Nbt::Compound(property) = property else { return None };
             let mut json = Object::new();
@@ -282,6 +300,7 @@ fn click_event_field(action: &str) -> Option<&'static str> {
 }
 
 fn deserialize_click_event(map: &Compound) -> Result<Json> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let field = click_event_field(action)
         .ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
@@ -289,7 +308,7 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
         ("change_page", Some(Nbt::Int(page))) => Json::from(*page),
         ("change_page", _) => Json::from(0),
         ("show_dialog", Some(Nbt::String(reference))) => key(reference)?.into(),
-        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline),
+        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline)?,
         ("show_dialog", dialog) => {
             return Err(error(format!("Expected a string reference or compound tag, got {dialog:?}")))
         }
@@ -301,6 +320,7 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
 }
 
 fn deserialize_hover_event(map: &Compound) -> Result<Json> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let mut event = Object::from_iter([("action".to_string(), action.into())]);
     let mut put = |key: &str, value: Json| event.insert(key.to_string(), value);
@@ -315,12 +335,13 @@ fn deserialize_hover_event(map: &Compound) -> Result<Json> {
                 put("count", (*count).into());
             }
             if let Some(Nbt::Compound(components)) = map.get("components") {
+                count_object(components.len())?;
                 let components = components.iter().map(|(name, value)| {
                     let removed = name.strip_prefix('!');
                     let name = key(removed.unwrap_or(name))?;
                     Ok(match removed {
                         Some(_) => (format!("!{name}"), Json::Object(Object::new())),
-                        None => (name, to_json(value)),
+                        None => (name, to_json(value)?),
                     })
                 });
                 put("components", Json::Object(components.collect::<Result<_>>()?));
@@ -436,12 +457,18 @@ fn serialize_uuid(uuid: Uuid) -> Nbt {
 }
 
 /// Dialogs and data components are only passed on
-fn to_json(tag: &Nbt) -> Json {
-    match tag {
+fn to_json(tag: &Nbt) -> Result<Json> {
+    Ok(match tag {
         Nbt::Compound(map) => {
-            Json::Object(map.iter().map(|(key, value)| (key.clone(), to_json(value))).collect())
+            count_object(map.len())?;
+            let fields = map.iter().map(|(key, value)| Ok((key.clone(), to_json(value)?)));
+            Json::Object(fields.collect::<Result<_>>()?)
         }
-        Nbt::List(list) => list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag))).collect(),
+        Nbt::List(list) => {
+            count_values(list.len())?;
+            let values = list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag)));
+            Json::Array(values.collect::<Result<_>>()?)
+        }
         Nbt::String(value) => value.clone().into(),
         Nbt::Byte(value) => (*value).into(),
         Nbt::Short(value) => (*value).into(),
@@ -449,10 +476,15 @@ fn to_json(tag: &Nbt) -> Json {
         Nbt::Long(value) => (*value).into(),
         Nbt::Float(value) => (*value).into(),
         Nbt::Double(value) => (*value).into(),
-        Nbt::ByteArray(array) => array.clone().into(),
-        Nbt::IntArray(array) => array.clone().into(),
-        Nbt::LongArray(array) => array.clone().into(),
-    }
+        Nbt::ByteArray(array) => numbers(array)?,
+        Nbt::IntArray(array) => numbers(array)?,
+        Nbt::LongArray(array) => numbers(array)?,
+    })
+}
+
+fn numbers<T: Copy + Into<Json>>(array: &[T]) -> Result<Json> {
+    count_values(array.len())?;
+    Ok(array.iter().copied().map(Into::into).collect())
 }
 
 fn to_nbt(json: &Json) -> Nbt {

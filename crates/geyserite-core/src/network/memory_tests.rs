@@ -6,21 +6,17 @@ use geyserite_protocol_java::memory::MAX_PACKET_MEMORY;
 use geyserite_protocol_java::packet::write_varint;
 use geyserite_protocol_java::packets::clientbound::*;
 use geyserite_protocol_java::registry::MinecraftPacket;
-use geyserite_protocol_java::state::ProtocolState;
-use geyserite_protocol_java::MINECRAFT_CODEC;
 
 use crate::test_allocator::peak;
 
 /// The largest packet that a compressed connection has
 const MAX_PACKET: usize = 8 << 20;
 
-/// Reads a packet of the game. Returns the memory that this needs, and whether it could be read.
+/// Reads a packet as the handlers do. Returns the memory that this needs, and whether it could be read.
 fn read<P: MinecraftPacket>(data: Vec<u8>) -> (usize, bool) {
-    let registry = MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap();
-    let id = registry.get_clientbound_id::<P>().expect("a packet of the game");
     let mut data = Bytes::from(data);
     let mut is_ok = false;
-    let bytes = peak(|| is_ok = registry.create_clientbound_packet(id, &mut data).is_ok());
+    let bytes = peak(|| is_ok = super::java_packet::read::<P>(&mut data).is_ok());
     (bytes as usize, is_ok)
 }
 
@@ -74,7 +70,45 @@ fn worst_packets(size: usize) -> Vec<(&'static str, (usize, bool))> {
         ("chunk: block entities", read::<ClientboundLevelChunkWithLightPacket>(same(&[0; 10], &[0; 5], &[0; 6]))),
         ("map: icons", read::<ClientboundMapItemDataPacket>(same(&[0, 0, 0, 1], &[0; 5], &[0]))),
         ("team: players", read::<ClientboundSetPlayerTeamPacket>(same(&[0, 3], &[0], &[]))),
+        ("chat: parameters", read::<ClientboundDisguisedChatPacket>(same(&[8, 0, 0, 0, 0], &[0], &[10, 0, 0, 0, 10, 0, 8, 0, 0, 0]))),
         ("passengers", read::<ClientboundSetPassengersPacket>(same(&[0], &[0], &[]))),
+    ]
+}
+
+/// The name of a field in NBT, or a text
+fn name(text: &str) -> Vec<u8> {
+    [&(text.len() as u16).to_be_bytes()[..], text.as_bytes()].concat()
+}
+
+/// An array or a list in NBT, for which the start has the type of its elements
+fn nbt_list(start: &[u8], element: &[u8], count: usize) -> Vec<u8> {
+    [start, &(count as i32).to_be_bytes(), &element.repeat(count)].concat()
+}
+
+/// Texts that become much more when they are read, or turned into JSON
+fn worst_texts() -> Vec<(&'static str, Vec<u8>)> {
+    // One tag has at most 2 MiB
+    let fill = |start: &[u8], element: &[u8]| nbt_list(start, element, ((2 << 20) - 256) / element.len());
+    let translate = [&[10, 8][..], &name("translate"), &[0, 0, 9], &name("with")].concat();
+    let player = [&[10, 10][..], &name("player"), &[9], &name("properties")].concat();
+    let dialog = [
+        &[10, 8][..], &name("text"), &[0, 0, 10], &name("click_event"), &[8], &name("action"), &name("show_dialog"),
+        &[10], &name("dialog"),
+    ]
+    .concat();
+    let map = [&[8][..], &name("text"), &[0, 0, 0]].concat();
+    let control_characters = name(&"\u{1}".repeat(60_000));
+    vec![
+        ("texts", fill(&[9, 8], &[0, 0])),
+        ("bytes", fill(&[9, 1], &[0])),
+        ("maps", fill(&[9, 10], &[0])),
+        ("texts in maps", fill(&[9, 10], &map)),
+        ("texts in lists", fill(&[9, 9], &[8, 0, 0, 0, 1, 0, 0])),
+        ("long texts", fill(&[9, 8], &control_characters)),
+        ("arguments", [fill(&[&translate[..], &[1]].concat(), &[0]), vec![0]].concat()),
+        ("properties of a head", [fill(&[&player[..], &[10]].concat(), &[0]), vec![0, 0]].concat()),
+        ("numbers of a dialog", [fill(&[&dialog[..], &[7, 0, 0]].concat(), &[0]), vec![0, 0, 0]].concat()),
+        ("maps of a dialog", [fill(&[&dialog[..], &[9, 0, 0, 10]].concat(), &[1, 0, 0, 0, 0]), vec![0, 0, 0]].concat()),
     ]
 }
 
@@ -91,6 +125,52 @@ fn no_packet_needs_far_more_memory_than_it_has_bytes() {
         // What a value of a list has on its own isn't counted, but only its bytes can be in there
         assert!(bytes < MAX_PACKET_MEMORY + 2 * MAX_PACKET, "{name} needs {bytes} bytes");
     }
+}
+
+#[test]
+fn no_text_needs_far_more_memory_than_a_packet_may() {
+    for (name, text) in worst_texts() {
+        let (bytes, is_ok) = read::<ClientboundSystemChatPacket>([&text[..], &[0]].concat());
+        // Not counted are the bytes of the texts themselves, which are in NBT, JSON and then the text of that
+        assert!(bytes < 2 * MAX_PACKET_MEMORY, "{name} needs {bytes} bytes");
+        assert_eq!(is_ok, name == "long texts", "{name}");
+    }
+}
+
+#[test]
+fn a_menu_full_of_colors_has_room() {
+    // Each item has 20 lines, in which each of the 30 letters has another color
+    let color = [&[8][..], &name("color"), &name("#12AB34"), &[1], &name("italic"), &[0]].concat();
+    let letter = [&[8][..], &name("text"), &name("a"), &color, &[0]].concat();
+    let line = [&[10, 8][..], &name("text"), &[0, 0, 9], &name("extra"), &nbt_list(&[10], &letter, 30), &[0]].concat();
+    let item = [&[1, 1, 1, 0, DataComponentType::Lore as u8, 20][..], &line.repeat(20)].concat();
+    let (bytes, is_ok) = read::<ClientboundContainerSetContentPacket>(list(&[0, 0], &item.repeat(90), item.len(), &[0]));
+    assert!(is_ok, "{bytes} bytes");
+}
+
+#[test]
+fn chests_full_of_shulker_boxes_have_room() {
+    let text = |text: &str| [&[8][..], &name(text)].concat();
+    let line = text(&"A long line of what this item can do. ".repeat(2));
+    let components = [
+        &[DataComponentType::CustomName as u8][..], &text("The sword of a hero"),
+        &[DataComponentType::Lore as u8, 5], &line.repeat(5),
+        &[DataComponentType::Enchantments as u8, 8], &(1..=8).flat_map(|id| [id, 5]).collect::<Vec<_>>(),
+        &[DataComponentType::MaxDamage as u8, 100],
+        &[DataComponentType::Damage as u8, 5],
+        &[DataComponentType::Unbreakable as u8],
+        &[DataComponentType::RepairCost as u8, 1],
+        &[DataComponentType::EnchantmentGlintOverride as u8, 1],
+        &[DataComponentType::CustomModelData as u8, 1, 0, 0, 0, 0, 0, 0, 0],
+        &[DataComponentType::ItemModel as u8, 11], b"heroes:mace",
+    ]
+    .concat();
+    let item = [&[1, 1, 1, 10, 0][..], &components].concat();
+    let shulker_box = [&[1, 1, 1, 0, DataComponentType::Container as u8, 27][..], &item.repeat(27)].concat();
+    // Twice as many as the slots of a double chest and the player
+    let slots = shulker_box.repeat(2 * 90);
+    let (bytes, is_ok) = read::<ClientboundContainerSetContentPacket>(list(&[0, 0], &slots, shulker_box.len(), &[0]));
+    assert!(is_ok, "{bytes} bytes");
 }
 
 #[test]

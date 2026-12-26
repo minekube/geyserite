@@ -987,6 +987,16 @@ impl DataComponents {
         self.components.insert(component_type, value);
     }
 
+    /// How many bytes the map needs, without what its values have on their own. It has four places even for
+    /// a single component, and twice as many each time it gets full.
+    pub(crate) fn map_size(&self) -> usize {
+        let places = match self.components.capacity() {
+            0 => 0,
+            capacity => (capacity + 1).next_power_of_two(),
+        };
+        places * size_of::<(DataComponentType, DataComponentValue)>()
+    }
+
     /// Remove a component
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
         self.components.remove(&component_type)
@@ -1537,13 +1547,16 @@ fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
 
 fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let element_type = buf.try_get_u8()?;
-    let length = buf.try_get_i32()?;
-    let mut list = Vec::new();
+    let length = usize::try_from(buf.try_get_i32()?).unwrap_or(0);
     // Without a type there is nothing in it, whatever the length says
-    if element_type != 0 {
-        for _ in 0..length {
-            list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
-        }
+    let length = if element_type == 0 { 0 } else { length };
+    // Every value has at least one byte
+    if length > buf.len() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let mut list = crate::memory::list(length)?;
+    for _ in 0..length {
+        list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
     }
     Ok(nbtx::Value::List(list))
 }
@@ -1557,6 +1570,10 @@ fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, Compo
         }
         let name = read_nbt_string(buf)?;
         let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        if map.len() == map.capacity() {
+            // It starts with four places, and then has twice as many each time
+            crate::memory::spend(map.capacity().max(4) * size_of::<(String, nbtx::Value)>())?;
+        }
         map.insert(name, value);
     }
 }

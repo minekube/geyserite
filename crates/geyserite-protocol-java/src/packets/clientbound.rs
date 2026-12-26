@@ -4423,7 +4423,8 @@ pub enum ChatTypeHolder {
 #[derive(Debug, Clone)]
 pub struct ChatTypeDecoration {
     pub translation_key: String,
-    pub parameters: Vec<String>,
+    /// Each is `content`, `sender` or `target`
+    pub parameters: Vec<&'static str>,
     /// The compound of the style
     pub style: NbtValue,
 }
@@ -4643,14 +4644,11 @@ fn read_chat_type_decoration(buf: &mut Bytes) -> Result<ChatTypeDecoration> {
         crate::error::JavaProtocolError::Decoding(format!("ChatTypeDecoration: {error}"))
     };
     let translation_key = read_string(buf)?;
-    let parameters = (0..read_varint(buf)?)
-        .map(|_| {
-            let id = read_varint(buf)?;
-            let name = usize::try_from(id).ok().and_then(|id| CHAT_TYPE_PARAMETERS.get(id));
-            name.map(|name| name.to_string())
-                .ok_or_else(|| invalid(format!("there is no parameter {id}")))
-        })
-        .collect::<Result<_>>()?;
+    let parameters = read_list(buf, |buf| {
+        let id = read_varint(buf)?;
+        let name = usize::try_from(id).ok().and_then(|id| CHAT_TYPE_PARAMETERS.get(id));
+        name.copied().ok_or_else(|| invalid(format!("there is no parameter {id}")))
+    })?;
     let style = crate::data::read_nbt(buf).map_err(|error| invalid(error.to_string()))?;
     Ok(ChatTypeDecoration { translation_key, parameters, style })
 }
@@ -8643,7 +8641,7 @@ mod recipe_book_add_tests {
 
         let decoration = |key: &str| ChatTypeDecoration {
             translation_key: key.to_string(),
-            parameters: vec!["target".to_string(), "content".to_string()],
+            parameters: vec!["target", "content"],
             style: NbtValue::Compound(HashMap::from([(
                 "color".to_string(),
                 NbtValue::String("gray".to_string()),
