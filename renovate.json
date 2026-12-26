@@ -8,8 +8,10 @@
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
-  "prConcurrentLimit": 5,
+  "updateNotScheduled": false,
+  "prConcurrentLimit": 3,
   "labels": ["dependencies"],
+  "rebaseWhen": "conflicted",
   "platformAutomerge": false,
   "osvVulnerabilityAlerts": true,
   "customManagers": [
