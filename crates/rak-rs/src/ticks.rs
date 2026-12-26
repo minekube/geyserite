@@ -1,4 +1,6 @@
 //! When a session ticks.
+//!
+//! No Java counterpart: there every session ticks all the time.
 
 /// Milliseconds between two ticks.
 pub(crate) const TICK: i64 = 10;
