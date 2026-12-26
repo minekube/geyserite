@@ -194,9 +194,10 @@ impl<'a> Stage<'a> {
 
     /// Takes everything from all who were here. The server keeps what those have who lost the connection.
     pub async fn reset_all(&self) -> Result<()> {
-        let joined = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
-        let names: BTreeSet<String> = joined.iter().map(|it| it.name().to_owned()).collect();
-        drop(joined);
+        let names: BTreeSet<String> = {
+            let joined = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
+            joined.iter().map(|it| it.name().to_owned()).collect()
+        };
         for name in names {
             let is_there = self.paper.run("list").await?.contains(&name);
             let client = if is_there { None } else { Some(self.join_over(self.proxy, &name).await?) };

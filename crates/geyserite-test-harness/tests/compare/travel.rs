@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use anyhow::{ensure, Result};
-use bedrock_protocol_rs::packet::ShowCreditsPacket;
 use geyserite_test_harness::client::Client;
 use tokio::time::sleep;
 
@@ -16,6 +15,7 @@ const NETHER_GATE: i32 = GATE / 8;
 const NETHER_FLOOR: i32 = 60;
 /// The platform of obsidian on which everybody arrives in the end
 const END_PLATFORM: (i32, i32, i32) = (100, 49, 0);
+const NOBODY_ELSE: &str = "kill @e[type=!minecraft:player]";
 /// A player who just came out of a portal can not use another one at once
 const AFTER_PORTAL: Duration = Duration::from_millis(1500);
 
@@ -50,6 +50,13 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
     }
 
     let steve = stage.arrive("Steve", 0, 0).await?;
+    stage.command("gamemode spectator Steve").await?;
+    // The mobs that came with the land would do something else each time
+    for (dimension, place) in [(NETHER, (x, NETHER_FLOOR, 4)), (END, (END_PLATFORM.0, 80, 0))] {
+        stage.visit(&steve, "a place", dimension, place).await?;
+        stage.command(NOBODY_ELSE).await?;
+    }
+    stage.command("gamemode survival Steve").await?;
     if stage.command("data get entity Steve seenCredits").await?.contains("1b") {
         // An earlier scenario built everything
         return stage.leave(steve).await;
@@ -61,7 +68,7 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
     stage.command("kill @e[type=minecraft:ender_dragon]").await?;
     // Its death takes ten seconds and leaves the way out
     sleep(Duration::from_secs(14)).await;
-    stage.command("kill @e[type=!minecraft:player]").await?;
+    stage.command(NOBODY_ELSE).await?;
     let (x, y, z) = END_PLATFORM;
     stage.command(&within(END, &format!("fill {} {} {} {} {} {} minecraft:obsidian", x - 2, y - 1, z - 2, x + 2, y - 1, z + 2))).await?;
     stage.command(&within(END, &format!("setblock {x} {y} {} minecraft:end_portal", z + 5))).await?;
@@ -69,12 +76,9 @@ pub async fn build_portals(stage: &Stage<'_>) -> Result<()> {
     stage.command(&within(END, &format!("setblock {} {y} {z} {gateway}", x + 5))).await?;
     stage.command("gamemode survival Steve").await?;
 
-    // Who goes home for the first time sees the credits
-    let since = steve.now();
+    // From here the server counts the credits as seen. It never asks for them: 26.4 always says that they
+    // were seen before, so Java Geyser shows them to nobody either.
     enter(stage, &steve, END, (x, y, z + 5)).await?;
-    steve.packet::<ShowCreditsPacket>(since, "the credits begin", |_| true).await?;
-    let runtime_id = steve.state().runtime_id;
-    steve.send(&ShowCreditsPacket::end(runtime_id)).await?;
     arrives(stage, &steve, 0).await?;
     stage.leave(steve).await
 }
@@ -141,6 +145,10 @@ pub async fn portals(stage: &Stage<'_>) -> Result<()> {
     arrives(stage, &steve, 0).await?;
     stage.end_step(&steve, "comes back from the nether").await?;
 
+    // Nobody can use another portal before they left the one they came out of
+    enter(stage, &steve, OVERWORLD, (GATE + 3, GROUND, -3)).await?;
+    sleep(AFTER_PORTAL).await;
+    stage.end_step(&steve, "is beside the portal at home").await?;
     enter(stage, &steve, OVERWORLD, (GATE + 5, GROUND, 2)).await?;
     arrives(stage, &steve, 2).await?;
     stage.end_step(&steve, "goes into the end").await?;
@@ -186,6 +194,10 @@ pub async fn teleports(stage: &Stage<'_>) -> Result<()> {
     steve.respawn().await?;
     arrives(stage, &steve, 0).await?;
     stage.end_step(&steve, "is alive at home").await?;
+    // The other proxy shall also tell of a death in the overworld at first
+    stage.step(&steve, "dies at home", &["kill Steve"]).await?;
+    steve.respawn().await?;
+    arrives(stage, &steve, 0).await?;
     stage.leave(steve).await
 }
 

@@ -143,19 +143,22 @@ async fn main() -> Result<ExitCode> {
         let paper = Paper::start(PaperServer::COMPARE, keeps_servers).await?;
         let java = JavaGeyser::start(&directory.join("java-geyser"), paper.port).await?;
         let rust = Geyserite::start(&binary, &directory.join("proxy"), paper.port).await?;
-        for command in [
-            "gamerule minecraft:spawn_mobs false",
-            "gamerule minecraft:advance_time false",
-            "gamerule minecraft:advance_weather false",
-            "gamerule minecraft:random_tick_speed 0",
-            "gamerule minecraft:natural_health_regeneration false",
-            "gamerule minecraft:mob_drops false",
-            "gamerule minecraft:respawn_radius 0",
-            "time set midnight",
-            "weather clear",
-        ] {
-            let answer = paper.run(command).await?;
-            ensure!(!answer.contains("<--[HERE]"), "{command}: {answer}");
+        // Paper has game rules, a time and a weather for each world
+        for dimension in ["minecraft:overworld", "minecraft:the_nether", "minecraft:the_end", "compare:blocks"] {
+            for command in [
+                "gamerule minecraft:spawn_mobs false",
+                "gamerule minecraft:advance_time false",
+                "gamerule minecraft:advance_weather false",
+                "gamerule minecraft:random_tick_speed 0",
+                "gamerule minecraft:natural_health_regeneration false",
+                "gamerule minecraft:mob_drops false",
+                "gamerule minecraft:respawn_radius 0",
+                "time set midnight",
+                "weather clear",
+            ] {
+                let answer = paper.run(&format!("execute in {dimension} run {command}")).await?;
+                ensure!(!answer.contains("<--[HERE]"), "{command} in {dimension}: {answer}");
+            }
         }
         // The Java Geyser sends other things to the first player: the ids of its recipes start at one, and it
         // tells that it loads the language. And everybody has died before, so all players know where.

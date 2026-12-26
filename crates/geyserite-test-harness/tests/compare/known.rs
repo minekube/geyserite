@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use geyserite_test_harness::compare::Finding;
 
 /// The packet, a part of the path of the field, the end of this path, and why it may differ
-const KNOWN: [(&str, &str, &str, &str); 21] = [
+const KNOWN: [(&str, &str, &str, &str); 23] = [
     ("ServerToClientHandshake", "", ".jwt", "has a new key for each player"),
     ("StartGame", "", ".world_template_id", "is random"),
     ("StartGame", "", ".vanilla_block_data.block_id", HASH_MAP),
@@ -25,6 +25,8 @@ const KNOWN: [(&str, &str, &str, &str); 21] = [
     ("PlaySound", "\"open", ".pitch", LID),
     ("PlaySound", "\"close", ".pitch", LID),
     ("PlaySound", "\"tile.piston.", ".pitch", LID),
+    ("PlaySound", "\"portal.travel\"", ".pitch", "the server gives portals a random pitch"),
+    ("LevelChunk", "block_entities[\"EndGateway\"]", ".Age", "the server counts it up all the time"),
     ("AddEntity", "\"minecraft:tnt\"", ".motion.0", TNT),
     ("AddEntity", "\"minecraft:tnt\"", ".motion.2", TNT),
 ];
