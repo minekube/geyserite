@@ -32,10 +32,18 @@ export const EXCEPTIONS: Exception[] = [
 ];
 
 /** Functions with a call that looks like taking a lock, but doesn't take one of ours */
-export const OTHER_LOCKS = new Map([
-  ["StateStore::open", "locks a file, and doesn't wait for it"],
-  ["start", "the input of the console, which only one thread reads"],
-]);
+export const OTHER_LOCKS = [
+  {
+    file: "bedrock-protocol-rs/src/network/external_signaling/state_store.rs",
+    id: "StateStore::open",
+    reason: "locks a file, and doesn't wait for it",
+  },
+  { file: "geyserite-standalone/src/console.rs", id: "start", reason: "the input of the console, which only one thread reads" },
+];
+
+export function isOtherLock({ id, place }: Step): boolean {
+  return OTHER_LOCKS.some((it) => it.id === id && place.startsWith(`${it.file}:`));
+}
 
 export class Exceptions {
   private readonly unused: Set<Exception>;

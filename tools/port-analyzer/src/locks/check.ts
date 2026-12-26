@@ -1,6 +1,6 @@
 /** The whole check, from the source to what is wrong with its locks */
 
-import { EXCEPTIONS, Exceptions, OTHER_LOCKS, type Exception } from "./exceptions.js";
+import { EXCEPTIONS, Exceptions, isOtherLock, type Exception } from "./exceptions.js";
 import { findNestings, type Unknown } from "./nesting.js";
 import { findProblems, type Problem } from "./problems.js";
 import { Program } from "./program.js";
@@ -33,6 +33,6 @@ export async function checkLocks(files: { path: string; source: string }[], know
     nestings: nestings.length,
     problems: findProblems(nestings),
     unused: exceptions.findUnused(),
-    unknown: { ...unknown, locks: unknown.locks.filter(({ id }) => !OTHER_LOCKS.has(id)) },
+    unknown: { ...unknown, locks: unknown.locks.filter((it) => !isOtherLock(it)) },
   };
 }
