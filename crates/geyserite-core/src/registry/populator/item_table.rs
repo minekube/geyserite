@@ -468,7 +468,7 @@ fn read_version(
     blocks: BlockMappings,
 ) -> (Vec<BedrockItemState>, ItemMappingsBuilder) {
     let bedrock_items = read_bedrock_items(palette);
-    let vanilla_blocks = BlockMappings::new(palette, CustomBlockStates::new([]).unwrap(), [], Vec::new()).unwrap();
+    let vanilla_blocks = BlockMappings::new(palette, CustomBlockStates::new([]).unwrap(), [], Arc::default()).unwrap();
     let mut builder = ItemMappingsBuilder::new(&bedrock_items, Arc::clone(java_items), blocks, vanilla_blocks);
     builder.load_creative_items(read_creative_items(palette));
     (bedrock_items, builder)
@@ -563,7 +563,7 @@ fn decode_block_state(b64: &str) -> (String, Vec<u8>) {
 
 /// Bedrock's blocks of a version, without any custom ones
 fn vanilla_blocks(version: usize) -> BlockMappings {
-    BlockMappings::new(PALETTES[version].0, CustomBlockStates::new([]).unwrap(), [], Vec::new()).unwrap()
+    BlockMappings::new(PALETTES[version].0, CustomBlockStates::new([]).unwrap(), [], Arc::default()).unwrap()
 }
 
 /// What stays the same for a whole table, while its versions are added
@@ -815,7 +815,7 @@ fn items_have_the_right_blocks_next_to_custom_ones() {
         // The block that Bedrock itself has for a Java block still tells which one an item gets
         for overridden in [overridden..overridden + 1, 0..JavaBlock::vanilla_states() as i32] {
             let overrides = overridden.map(|state| (state, shown));
-            let blocks = || BlockMappings::new(palette, states, overrides.clone(), Vec::new()).unwrap();
+            let blocks = || BlockMappings::new(palette, states, overrides.clone(), Arc::default()).unwrap();
             let moved = blocks().runtime_id_of(vanilla_blocks(version).len() - 1);
             assert_ne!(moved as usize, vanilla_blocks(version).len() - 1, "{palette}");
             assert_same_items(version, blocks, &[]);
