@@ -1,11 +1,14 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--own-recipes] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--own-recipes] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners] [--chunks folder]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
 //! the ones of the clients through a socket, compressed and encrypted. The sessions are created here,
 //! because only the check of who the player is is left out.
+//!
+//! `--chunks` takes the overworld of a real server, the folder with its `.mca` files. The benchmark itself keeps
+//! these chunks too, so they count to what is there before the first player.
 //!
 //! The memory of this process says nothing about the real one, so only the heap is shown.
 
@@ -20,6 +23,7 @@ mod traffic;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -71,14 +75,16 @@ struct Options {
     owners: bool,
     /// How many chunks the players see in every direction
     view_distance: i32,
+    /// A folder with the region files of a real world
+    chunks: Option<PathBuf>,
 }
 
 impl Options {
     fn from_args() -> Self {
         let args: Vec<String> = std::env::args().collect();
+        let value = |name: &str| args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1));
         let number = |name: &str, default: u64| {
-            let value = args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1));
-            value.map_or(default, |value| value.parse().expect("a number"))
+            value(name).map_or(default, |value| value.parse().expect("a number"))
         };
         Self {
             sessions: number("--sessions", 10) as usize,
@@ -93,6 +99,7 @@ impl Options {
             owners: args.iter().any(|arg| arg == "--owners"),
             view_distance: number("--view", 8) as i32,
             profile: args.iter().any(|arg| arg == "--profile"),
+            chunks: value("--chunks").map(PathBuf::from),
         }
     }
 
@@ -121,6 +128,9 @@ fn main() {
         return peer::run(port);
     }
     let options = Options::from_args();
+    if let Some(folder) = &options.chunks {
+        println!("{} real chunks", traffic::real::load(folder).expect("chunks of a world"));
+    }
     // Geyser creates folders where it is started
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
