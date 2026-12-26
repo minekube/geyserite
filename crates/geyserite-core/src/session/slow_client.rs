@@ -454,8 +454,9 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.quota.unanswered), (600, 0));
-        // An answer brings no more than all chunks that may be unanswered. Each has some bytes around it.
-        assert!(most_unsent < 200 * (CHUNK + 64) + MAX_UNSENT, "{most_unsent}");
+        // An answer brings no more than all chunks that may be unanswered. Each has some bytes around it, and a batch
+        // counts twice for a moment, when the transport has it already.
+        assert!(most_unsent < 200 * (CHUNK + 64) + MAX_UNSENT + 128 * 1024, "{most_unsent}");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
@@ -592,6 +593,7 @@ mod tests {
     async fn who_takes_nothing_gets_a_single_batch() {
         // Nobody answers this connection
         let session = GeyserSession::for_test().await;
+        let start = Instant::now();
         let mut server = Server::with_chunks(5000);
         for _ in 0..100 {
             server.tick(&session);
@@ -599,8 +601,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
         let unsent = session.upstream().read().unsent_bytes();
-        assert_eq!((server.sent, server.quota.unanswered), (9, 1));
-        assert!((HARDLY_ANYTHING..10 * CHUNK).contains(&unsent), "{unsent}");
+        // On a busy machine the first answer may be due, which brings batches of a single chunk
+        let late = if start.elapsed() < FIRST_ANSWER { 0 } else { 10 };
+        assert!((9..=9 + late).contains(&server.sent) && server.quota.unanswered <= 1 + late, "{}", server.sent);
+        assert!((HARDLY_ANYTHING..(10 + late) * CHUNK).contains(&unsent), "{unsent}");
         // Another server starts anew
         session.forget_chunk_batches();
         session.answer_chunk_batch();

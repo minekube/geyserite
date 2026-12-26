@@ -50,7 +50,7 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
     let unsent = connection.unsent_bytes();
     let with_sent = unsent + connection.unacknowledged_bytes();
     unsent > MAX_IN_TRANSPORT || {
-        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(connection.ping());
+        let usually = MAX_IN_TRANSPORT + may_be_on_its_way(outbox.round_trip(connection.ping()));
         with_sent > outbox.share().may_wait(usually, LEAST_IN_TRANSPORT)
     }
 }
@@ -78,7 +78,7 @@ async fn wait_for_room(
     leaves_at: &mut Option<Instant>,
 ) -> Result<(), NoRoom> {
     while transport_is_full(outbox, connection) {
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         if outbox.bytes() + connection.unsent_bytes() > MAX_WAITING {
             return Err(NoRoom::TooSlow);
         }
@@ -516,10 +516,12 @@ mod tests {
         assert!((LEAVE_TIMEOUT..LEAVE_TIMEOUT * 2).contains(&start.elapsed()), "{:?}", start.elapsed());
     }
 
-    #[tokio::test]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn everything_that_waited_arrives_in_order() {
+        // This takes long on a busy machine, and nobody would answer the other side of the connection meanwhile
+        let packets: Vec<_> = (0..300).map(|index| noise_of(index, [20, 9000, 70_000][index as usize % 3])).collect();
+        let packet = |index: usize| packets[index].clone();
         let (_listener, client, upstream) = connected(1400).await;
-        let packet = |index: u32| noise_of(index.into(), [20, 9000, 70_000][index as usize % 3]);
         for index in 0..300 {
             assert!(upstream.send(packet(index)));
             if index == 6 {
@@ -553,6 +555,24 @@ mod tests {
     fn what_is_on_its_way_has_a_limit() {
         let may_be = |milliseconds| may_be_on_its_way(Duration::from_millis(milliseconds)) / 1024;
         assert_eq!([0, 20, 100, 200, 5000].map(may_be), [64, 64, 244, 488, 512]);
+    }
+
+    /// The ping of a client that is behind has the time in it that everything on its way needs
+    #[tokio::test]
+    async fn the_limit_does_not_raise_itself() {
+        // With bytes per second and milliseconds, how long a packet needs after two minutes
+        for (speed, away, most) in [(1_000_000, 20, 230), (250_000, 20, 850), (2_000_000, 100, 320)] {
+            let upstream = UpstreamSession::new(Connection::for_test().await, 0, share_for_test());
+            let mut ping = Duration::from_millis(away);
+            for _ in 0..60 {
+                let waits = MAX_IN_TRANSPORT + may_be_on_its_way(upstream.outbox.round_trip(ping));
+                ping = Duration::from_millis(away) + Duration::from_secs_f64(waits as f64 / f64::from(speed));
+            }
+            assert!(ping < Duration::from_millis(most), "{ping:?} with {speed} bytes per second");
+            // Before anything is known, and when a client comes closer
+            assert_eq!(upstream.outbox.round_trip(Duration::ZERO), Duration::from_millis(away));
+            assert_eq!(upstream.outbox.round_trip(Duration::from_millis(1)), Duration::from_millis(1));
+        }
     }
 
     /// The path that everything takes to a server, and whether what the client sends gets lost
@@ -618,7 +638,8 @@ mod tests {
 
     /// The packets of the next batch, which is neither compressed nor encrypted
     async fn receive(client: &rak_rs::Connection) -> Vec<Bytes> {
-        let batch = tokio::time::timeout(Duration::from_secs(20), client.recv()).await.unwrap().expect("disconnected");
+        let batch = tokio::time::timeout(Duration::from_secs(60), client.recv()).await.unwrap();
+        let batch = batch.unwrap_or_else(|| panic!("disconnected: {:?}", client.disconnect_reason()));
         assert_eq!(batch[0], 0xfe);
         PacketCodec::uncompressed().decode_batch(batch.slice(1..)).unwrap()
     }

@@ -304,12 +304,15 @@ pub(super) struct Outbox {
     waits_for_client: AtomicUsize,
     /// Knows the rest of them, which isn't compressed yet
     share: Arc<Share>,
+    /// In microseconds
+    lowest_ping: AtomicU64,
 }
 
 impl Outbox {
     pub fn new(max_batch_size: usize, share: Arc<Share>) -> Self {
         Self {
             share,
+            lowest_ping: AtomicU64::new(u64::MAX),
             waiting: Mutex::default(),
             arrived: Notify::new(),
             max_batch_size: max_batch_size.min(MAX_BATCH_SIZE),
@@ -319,6 +322,16 @@ impl Outbox {
             stored: AtomicUsize::new(0),
             waits_for_client: AtomicUsize::new(0),
         }
+    }
+
+    /// How long the way to the client and back is without anything that waits, which is the lowest `ping` there was. The
+    /// ones of now would not do: a ping waits behind everything that is on its way, so the more that is, the more could
+    /// be. That is also why it isn't the lowest of a while, as a client can be behind for longer.
+    pub fn round_trip(&self, ping: Duration) -> Duration {
+        let now = u64::try_from(ping.as_micros()).unwrap_or(u64::MAX);
+        // Nothing is known before the first one
+        let lowest = if now == 0 { self.lowest_ping.load(Ordering::Relaxed) } else { self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now) };
+        if lowest == u64::MAX { ping } else { Duration::from_micros(lowest) }
     }
 
     /// How many packets wait to be sent, with those that are sent right now
@@ -369,7 +382,7 @@ impl Outbox {
     }
 
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
-    pub fn store_waiting(&self) {
+    pub async fn store_waiting(&self) {
         let mut index = 0;
         loop {
             let batch = {
@@ -397,6 +410,8 @@ impl Outbox {
             self.waiting.lock()[index] = Waiting::Stored(stored);
             self.tell_all();
             index += 1;
+            // There can be megabytes, and the transport has to answer meanwhile
+            tokio::task::yield_now().await;
         }
         // Nobody else should have to wait for the rest of it
         let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
@@ -646,7 +661,7 @@ mod tests {
         assert_eq!(uncompressed().0, 94 * PACKET);
 
         // What is compressed is no work anymore. The last ones may still get more into their batch.
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!(uncompressed(), (0, 0));
         assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory());
         push(2);
@@ -681,7 +696,7 @@ mod tests {
                 }
                 sent += 1;
             }
-            outbox.store_waiting();
+            outbox.store_waiting().await;
             stored += outbox.stored.load(Ordering::Relaxed);
             for _ in 0..3 {
                 if outbox.packets() == 0 {
@@ -809,12 +824,12 @@ mod tests {
     async fn only_much_is_stored_and_the_end_comes_last() {
         let outbox = outbox(1_000_000);
         (0..10).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (50_000, 0));
         (0..1000).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
         outbox.push_large(Box::new(|| None));
         outbox.close();
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert!(outbox.bytes() < 200_000 && outbox.waiting.lock().len() < 60, "{}", outbox.bytes());
         // There is no file in tests
         assert_eq!(outbox.bytes_in_memory(), outbox.bytes());
