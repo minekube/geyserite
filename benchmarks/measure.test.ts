@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
-import { smallestLimit, summarize, type LimitRun, type SceneRun } from "./results.ts"
+import { hasSettled, minutesOf, ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
+import { mixes, smallestLimit, summarize, whyTrial, type LimitRun, type Machine, type Results, type SceneRun, type StartRun, type System } from "./results.ts"
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString().replace("Z", "000000Z")
 const harness = `${at(0)} ready ${Date.UTC(2026, 0, 1)}
@@ -28,10 +28,12 @@ ${at(40)} 00:00:40      10                                         -      -  non
 })
 
 // 100 MB while nobody plays, 200 while ten do, who need half a processor
-const watch = (kernel: number) => ["time current inactive_file kernel refaults oom_kill cpu_us throttled_us rss calculated",
+// Every second has 10 periods, `full` and `clients` of them are used up while they play
+const watch = (kernel: number, full = 0, clients = 0) => ["time current inactive_file kernel refaults oom_kill cpu_us throttled_us periods full rss calculated clients_periods clients_full",
   ...Array.from({ length: 51 }, (_, second) => {
     const plays = second > 10 && second <= 30
-    return [Date.UTC(2026, 0, 1, 0, 0, second), (plays ? 200_000 : 100_000) + 5000, 5000, kernel, second * 40, 0, Math.min(Math.max(second - 10, 0), 20) * 500_000, 0, 90_000, 1000].join(" ")
+    const played = Math.min(Math.max(second - 10, 0), 20)
+    return [Date.UTC(2026, 0, 1, 0, 0, second), (plays ? 200_000 : 100_000) + 5000, 5000, kernel, second * 40, 0, played * 500_000, 0, second * 10, played * full, 90_000, 1000, second * 10, played * clients].join(" ")
   })].join("\n")
 
 test("a step has the memory and the processor time of its seconds", () => {
@@ -39,6 +41,23 @@ test("a step has the memory and the processor time of its seconds", () => {
   expect(idle).toMatchObject({ phase: "idle", players: 0, container_mb: 103.4, kernel_mb: 1 })
   expect(playing).toMatchObject({ phase: "playing", players: 10, container_mb: 205.8, cpu_ms_per_player_second: 50 })
   expect(left).toMatchObject({ phase: "left", players: 10, container_mb: 103.4 })
+})
+
+test("who is held back is known, and the round trips of slow clients don't count", () => {
+  const [, playing] = stepsOf(samples(watch(0, 5)), steps(harness), 10)
+  expect(playing).toMatchObject({ held_back: 0.5, clients_held_back: 0, round_trip_ms: { median: 0.5 } })
+  const [, slow] = stepsOf(samples(watch(0, 0, 1)), steps(harness), 10)
+  expect(slow).toMatchObject({ held_back: 0, clients_held_back: 0.1 })
+  expect(slow?.round_trip_ms).toBeUndefined()
+})
+
+test("every minute of the warm-up is kept, and the last two say whether it was long enough", () => {
+  const lines = [15, 20, 25, 30].map((second) => ({ time: Date.UTC(2026, 0, 1, 0, 0, second), players: 10 }))
+  expect(minutesOf(samples(watch(0)), lines, 5)).toEqual([50, 50, 50, 50])
+  expect(warm(lines)).toEqual([lines[3]!])
+  expect(hasSettled([90, 60, 50, 49])).toBe(true)
+  expect(hasSettled([90, 60, 50])).toBe(false)
+  expect(hasSettled([50])).toBe(false)
 })
 
 test("files that are read again show that the memory is too small", () => {
@@ -51,7 +70,7 @@ test("what the kernel counts is not added again", () => {
 
 test("a scene that lost players is not in the numbers", () => {
   const scene = (survived: boolean, container_mb: number): SceneRun => ({
-    system: "java", round: 1, started: "", load: 1, kind: "scene", survived, peak_container_mb: container_mb, cpu_seconds: 9, throttled_seconds: 0,
+    system: "java", round: 1, started: "", load: 1, kind: "scene", survived, peak_container_mb: container_mb, cpu_seconds: 9, throttled_seconds: 0, minutes: [5], settled: true,
     scene: limit(2048, true).scene,
     steps: [{ phase: "playing", players: 10, container_mb, rss_mb: 1, kernel_mb: 1, cpu_ms_per_player_second: 5, round_trip_ms: { median: 1, p99: 2, max: 3 }, join_ms: { median: 4, max: 5 } }]
   })
@@ -63,10 +82,10 @@ test("a scene that lost players is not in the numbers", () => {
 
 const limit = (memory_mb: number, survived: boolean, ...flags: Array<string>): LimitRun => ({
   system: "java", round: 1, started: "", load: 1, kind: "limit", survived, flags, refaults_per_second: 0,
-  scene: { transport: "raknet", players: [10], worlds: 1, mobs: 1, chunks: "", view_distance: 8, seconds: 1, rest_seconds: 1, processors: 1, memory_mb }
+  scene: { name: "ordinary", transport: "raknet", players: [10], worlds: 1, mobs: 1, moves_every: 3, chunks: "", view_distance: 8, warm_up_seconds: 60, seconds: 1, rest_seconds: 1, processors: 1, memory_mb }
 })
 
-test("a limit counts if nobody was lost with it or with a larger one", () => {
+test("a limit counts if nobody was lost with it in any round", () => {
   expect(smallestLimit([limit(64, false), limit(96, true), limit(80, true), limit(80, false), limit(96, true)])).toMatchObject({ memory_mb: 96, runs: 2 })
   expect(smallestLimit([limit(64, false)])).toBeUndefined()
 })
@@ -77,4 +96,47 @@ test("the flags that need the least count, and the failures of others don't matt
   expect(summarize([], tries)).toEqual([
     { metric: "smallest_limit", unit: "MB", system: "java", transport: "raknet", players: 10, median: 320, min: 320, max: 320, runs: 1 }
   ])
+})
+
+const machine: Machine = { name: "m", processor: "p", architecture: "arm64", cores: 12, memory_gb: 48, system: "s", kernel: "k", docker: "d", kernel_memory_is_counted: false }
+const system: System = { id: "geyserite", name: "Geyserite", version: "1", commit: "abc", image: "sha256:1", command: ["geyserite"], image_mb: 1, image_download_mb: 1, program_mb: 1 }
+const played: SceneRun = {
+  system: "geyserite", round: 1, started: "", load: 1, kind: "scene", scene: limit(2048, true).scene, survived: true, steps: [], minutes: [5, 5], settled: true,
+  peak_container_mb: 1, cpu_seconds: 1, throttled_seconds: 0
+}
+const start = (start: "first" | "later"): StartRun => ({ system: "geyserite", round: 1, started: "", load: 1, kind: "start", transport: "raknet", start, ready_ms: 1, first_player_ms: 2 })
+const three = <A>(it: A) => [it, it, it]
+const whole: Pick<Results, "harness" | "machine" | "runs" | "systems"> = {
+  harness: "abc", machine, systems: [system],
+  runs: [...three(played), ...three(start("first")), ...three(start("later")), ...three({ ...limit(64, true), system: "geyserite" })]
+}
+
+test("numbers are only final with a known source, a quiet machine and three runs of everything", () => {
+  expect(whyTrial(whole)).toEqual([])
+  expect(whyTrial({ ...whole, harness: "abc + changes" })).toEqual(["the harness is abc + changes"])
+  expect(whyTrial({ ...whole, harness: "" })).toEqual(["the harness is unknown"])
+  const { commit: _, ...unknown } = system
+  expect(whyTrial({ ...whole, systems: [unknown] })).toEqual(["the source of geyserite is unknown"])
+  expect(whyTrial({ ...whole, runs: [{ ...whole.runs[0]!, load: 60 }, ...whole.runs.slice(1)] })).toEqual(["the machine was busy in 1 of 12 runs, with a load of up to 60"])
+  for (let i = 0; i < whole.runs.length; i++) expect(whyTrial({ ...whole, runs: whole.runs.toSpliced(i, 1) }).length).toBe(1)
+})
+
+test("that all the memory isn't enough is a result too, and a file of the heavy scene needs no starts", () => {
+  const runs = whole.runs.filter(({ kind }) => kind !== "limit")
+  expect(whyTrial({ ...whole, runs: [...runs, ...three({ ...limit(2048, false), system: "geyserite" })] })).toEqual([])
+  expect(whyTrial({ ...whole, runs: [...runs, ...three({ ...limit(64, false), system: "geyserite" })] }).length).toBe(1)
+  const heavy = whole.runs.flatMap((run) => run.kind === "start" ? [] : [{ ...run, scene: { ...run.scene, name: "heavy" as const } }])
+  expect(whyTrial({ ...whole, runs: heavy })).toEqual([])
+})
+
+test("only runs of the same programs in the same scene on the same machine come into one file", () => {
+  const { scene } = played
+  const now = { harness: "abc", machine: { ...machine, kernel_memory_is_counted: true }, systems: [system], scenes: [{ ...scene, players: [100] }, { ...scene, memory_mb: 0 }] }
+  expect(mixes(whole, now)).toEqual([])
+  expect(mixes(whole, { ...now, harness: "def" }).length).toBe(1)
+  expect(mixes(whole, { ...now, machine: { ...machine, cores: 4 } }).length).toBe(1)
+  expect(mixes(whole, { ...now, systems: [{ ...system, image: "sha256:2" }] }).length).toBe(1)
+  expect(mixes(whole, { ...now, systems: [{ ...system, command: ["geyserite", "-v"] }] }).length).toBe(1)
+  expect(mixes(whole, { ...now, scenes: [{ ...scene, processors: 2 }, scene] }).length).toBe(1)
+  expect(mixes(whole, { ...now, scenes: [scene, { ...scene, seconds: 2 }] }).length).toBe(1)
 })

@@ -9,6 +9,7 @@ export const Transport = Schema.Literals(["raknet", "nethernet"])
 export const Machine = Schema.Struct({
   name: Schema.String,
   processor: Schema.String,
+  architecture: Schema.String,
   cores: Schema.Number,
   memory_gb: Schema.Number,
   system: Schema.String,
@@ -34,15 +35,21 @@ export const System = Schema.Struct({
   program_mb: Schema.Number
 })
 
+export const SceneName = Schema.Literals(["ordinary", "heavy"])
+
 export const Scene = Schema.Struct({
+  name: SceneName,
   transport: Transport,
   players: Schema.Array(Schema.Number),
   worlds: Schema.Number,
+  /** Around each player, and in how many ticks each of them moves once. A real server does it in 3 at most. */
   mobs: Schema.Number,
+  moves_every: Schema.Number,
   view_distance: Schema.Number,
   /** Which world the chunks are from */
   chunks: Schema.String,
-  /** How long everybody walks in each step, and how long nobody plays before and after */
+  /** How long everybody walks before anything counts, then how long it counts, and how long nobody plays before and after */
+  warm_up_seconds: Schema.Number,
   seconds: Schema.Number,
   rest_seconds: Schema.Number,
   processors: Schema.Number,
@@ -65,6 +72,10 @@ export const Step = Schema.Struct({
   kernel_mb: Schema.Number,
   /** Processor time for one player in one second */
   cpu_ms_per_player_second: Optional(Schema.Number),
+  /** In which share of the time (0 to 1) the limit of processors held the proxy back. Then its round trips are a queue. */
+  held_back: Optional(Schema.Number),
+  /** The same for the container of the clients. With more than CLIENTS_BUSY there is no `round_trip_ms`, it would be theirs. */
+  clients_held_back: Optional(Schema.Number),
   round_trip_ms: Optional(RoundTrip),
   /** From the first packet of a client until it stands in the world, for those who joined in this step, one after the other */
   join_ms: Optional(Schema.Struct({ median: Schema.Number, max: Schema.Number }))
@@ -74,7 +85,7 @@ const common = {
   system: Schema.String,
   round: Schema.Number,
   started: Schema.String,
-  /** Load average of the machine right before */
+  /** The highest load average of the machine from right before the run until its end */
   load: Schema.Number
 }
 
@@ -87,6 +98,10 @@ export const SceneRun = Schema.Struct({
   /** What went wrong otherwise */
   problem: Optional(Schema.String),
   steps: Schema.Array(Step),
+  /** Processor time for one player in one second, for each minute while everybody walks. The last one counts. */
+  minutes: Schema.Array(Schema.Number),
+  /** Whether the last two of them differ by less than 5 % */
+  settled: Schema.Boolean,
   peak_container_mb: Schema.Number,
   /** From the start of the container until everybody left */
   cpu_seconds: Schema.Number,
@@ -100,12 +115,12 @@ export const StartRun = Schema.Struct({
   transport: Transport,
   /** first: an empty folder, everything is downloaded. later: the folder of a proxy that ran before */
   start: Schema.Literals(["first", "later"]),
-  /** From the start of the container until it answers to a ping, and until the first player stands in the world */
+  /** From the start of the container until it answers to a ping, and until the first player stands in the world, by the clock */
   ready_ms: Schema.Number,
   first_player_ms: Schema.Number
 })
 
-/** Whether a memory limit is enough. Every try is kept, the summary has the smallest limit that never failed. */
+/** Whether a memory limit is enough. Every try is kept, the summary has the smallest limit that was enough in every round. */
 export const LimitRun = Schema.Struct({
   ...common,
   kind: Schema.Literal("limit"),
@@ -158,7 +173,7 @@ export const Results = Schema.Struct({
   status: Schema.Literals(["trial", "final"]),
   date: Schema.String,
   machine: Machine,
-  /** The commit of the harness that plays the clients and the servers */
+  /** The commit of the harness that plays the clients and the servers, with " + changes" if it wasn't clean */
   harness: Schema.String,
   systems: Schema.Array(System),
   summary: Schema.Array(Summary),
@@ -179,6 +194,9 @@ export type Run = typeof Run.Type
 export type Summary = typeof Summary.Type
 export type Results = typeof Results.Type
 
+/** From this share on the clients are too slow to measure anything with them */
+export const CLIENTS_BUSY = 0.05
+
 export class ResultsError extends Data.TaggedError("ResultsError")<{ file: string; cause: unknown }> {}
 
 export const folder = fileURLToPath(new URL("results/", import.meta.url))
@@ -189,7 +207,8 @@ export const read = Effect.fn("read")(function*(file: string) {
 })
 
 export const write = Effect.fn("write")(function*(file: string, results: Results) {
-  const all = { ...results, summary: summarize(results.systems, results.runs) }
+  const status = results.status === "final" && whyTrial(results).length ? "trial" : results.status
+  const all = { ...results, status, summary: summarize(results.systems, results.runs) }
   const json = yield* Schema.encodeEffect(Results)(all).pipe(Effect.mapError((cause) => new ResultsError({ file, cause })))
   yield* Effect.tryPromise({ try: () => Bun.write(file, JSON.stringify(json, null, 2) + "\n"), catch: (cause) => new ResultsError({ file, cause }) })
 })
@@ -257,14 +276,75 @@ export const summarize = (systems: ReadonlyArray<System>, runs: ReadonlyArray<Ru
   }))
 }
 
-/** The smallest limit with some flags under which nobody was ever lost, also not under a larger one with the same flags */
-export const smallestLimit = (tries: ReadonlyArray<LimitRun>) => {
-  const passed = [...Map.groupBy(tries, (run) => run.flags.join(" ")).values()].flatMap((same) => {
-    const failed = Math.max(0, ...same.filter((run) => !run.survived).map((run) => run.scene.memory_mb))
-    const good = same.filter((run) => run.scene.memory_mb > failed)
-    if (!good.length) return []
-    const memory_mb = Math.min(...good.map((run) => run.scene.memory_mb))
-    return [{ memory_mb, flags: good[0]!.flags, runs: good.filter((run) => run.scene.memory_mb === memory_mb).length }]
-  })
-  return passed.sort((a, b) => a.memory_mb - b.memory_mb)[0]
+/** The smallest limit that was enough in every round with the same flags. What other flags did there doesn't matter. */
+export const smallestLimit = (tries: ReadonlyArray<LimitRun>) =>
+  [...Map.groupBy(tries, (run) => `${run.scene.memory_mb} ${run.flags.join(" ")}`).values()]
+    .filter((same) => same.every((run) => run.survived))
+    .map((same) => ({ memory_mb: same[0]!.scene.memory_mb, flags: same[0]!.flags, runs: same.length }))
+    .sort((a, b) => a.memory_mb - b.memory_mb || b.runs - a.runs)[0]
+
+const ROUNDS = 3
+/** The documented command, a note in systems.ts says why */
+const WITHOUT_LIMIT = "java"
+const CHANGED = " + changes"
+
+/** Everything that speaks against publishing these numbers. It isn't enough that somebody calls them final. */
+export const whyTrial = ({ harness, machine, runs, systems }: Pick<Results, "harness" | "machine" | "runs" | "systems">): Array<string> => {
+  const reasons: Array<string> = []
+  if (!harness || harness.endsWith(CHANGED)) reasons.push(`the harness is ${harness || "unknown"}`)
+  for (const { id, commit } of systems) {
+    if (!commit || commit.endsWith(CHANGED)) reasons.push(`the source of ${id} is ${commit ?? "unknown"}`)
+  }
+  const busy = runs.filter(({ load }) => load > machine.cores)
+  if (busy.length) reasons.push(`the machine was busy in ${busy.length} of ${runs.length} runs, with a load of up to ${Math.max(...busy.map(({ load }) => load))}`)
+  const transports = new Set(runs.map((run) => run.kind === "start" ? run.transport : run.scene.transport))
+  // The starts are only in the file of the ordinary scene, as nobody else is there then
+  const starts = runs.some((run) => run.kind !== "start" && run.scene.name === "heavy") ? [] : ["first", "later"]
+  const players = new Set(runs.flatMap((run) => run.kind === "scene" ? run.scene.players : []))
+  if (!players.size) reasons.push("there are no scenes")
+  const most = Math.max(...runs.flatMap((run) => run.kind === "scene" ? run.scene.memory_mb : []))
+  for (const { id } of systems) {
+    const own = runs.filter(({ system }) => system === id)
+    for (const transport of transports) {
+      for (const start of starts) {
+        const count = own.filter((run) => run.kind === "start" && run.transport === transport && run.start === start).length
+        if (count < ROUNDS) reasons.push(`${id} has ${count} ${start} starts, ${transport}`)
+      }
+      for (const of of players) {
+        // Lost players are a result too, and `summary` has the number of runs without
+        const scenes = own.filter((run) => run.kind === "scene" && run.scene.transport === transport && run.scene.players.includes(of)).length
+        if (scenes < ROUNDS) reasons.push(`${id} has ${scenes} scenes with ${of} players, ${transport}`)
+        const tries = own.filter((run) => run.kind === "limit").filter(({ scene }) => scene.transport === transport && scene.players.includes(of))
+        const found = smallestLimit(tries)?.runs ?? 0
+        // That no limit is enough is a result too, if all the memory of the scenes was tried
+        const none = !found && tries.filter(({ scene }) => scene.memory_mb >= most).length >= ROUNDS
+        if (id !== WITHOUT_LIMIT && !none && found < ROUNDS) reasons.push(`the smallest limit of ${id} for ${of} players has ${found} runs, ${transport}`)
+      }
+    }
+  }
+  return reasons
+}
+
+/** What makes the runs of two files, or of one, incomparable. The numbers would be mixed in one median. */
+export const mixes = (known: Pick<Results, "harness" | "machine" | "runs" | "systems">, now: Pick<Results, "harness" | "machine" | "systems"> & { readonly scenes: ReadonlyArray<Scene> }) => {
+  const reasons: Array<string> = []
+  const differs = (what: string, a: unknown, b: unknown) => {
+    if (JSON.stringify(a) !== JSON.stringify(b)) reasons.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`)
+  }
+  const { kernel_memory_is_counted: _, ...before } = known.machine
+  const { kernel_memory_is_counted: __, ...here } = now.machine
+  differs("machine", before, here)
+  differs("harness", known.harness, now.harness)
+  for (const system of now.systems) {
+    const same = known.systems.find(({ id }) => id === system.id)
+    if (!same) continue
+    differs(`image of ${system.id}`, same.image, system.image)
+    differs(`command of ${system.id}`, same.command, system.command)
+  }
+  const rest = ({ players: _, transport: __, worlds: ___, ...rest }: Scene) => rest
+  const scene = known.runs.find((run) => run.kind === "scene")
+  const limit = known.runs.find((run) => run.kind === "limit")
+  if (scene) differs("scene", rest(scene.scene), rest(now.scenes[0]!))
+  if (limit) differs("scene of the limits", { ...rest(limit.scene), memory_mb: 0 }, { ...rest(now.scenes[1]!), memory_mb: 0 })
+  return reasons
 }

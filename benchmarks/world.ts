@@ -7,6 +7,7 @@ import { container, docker } from "./docker.ts"
 
 const VERSION = "26.4.1"
 const SEED = "264"
+const IMAGE = "itzg/minecraft-server@sha256:1065421b13390309df56def94dc413bc113eb0525115f8d00af968a09886a761"
 /** In blocks. `forceload` takes 256 chunks at once, so these are 1024 around the center. The server also finishes two rows around them, 1296 in all. */
 const SQUARES = [[-256, -256], [0, -256], [-256, 0], [0, 0]] as const
 const folder = fileURLToPath(new URL("world/", import.meta.url))
@@ -23,7 +24,7 @@ export const prepareWorld = Effect.gen(function*() {
   yield* Effect.scoped(Effect.gen(function*() {
     const server = yield* container("world", [
       "--cpus", "2", "--memory", "3g", "-e", "EULA=TRUE", "-e", "TYPE=VANILLA", "-e", `VERSION=${VERSION}`, "-e", `SEED=${SEED}`, "-e", "MEMORY=2G"
-    ], "itzg/minecraft-server:java25", [])
+    ], IMAGE, [])
     yield* docker("start", server)
     yield* said(server, "RCON running")
     // As one argument, or it takes a negative number for an option of its own

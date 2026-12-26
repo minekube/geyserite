@@ -1,5 +1,5 @@
 // Turns what the containers wrote into numbers
-import { median, rounded, type Step } from "./results.ts"
+import { CLIENTS_BUSY, median, rounded, type Step } from "./results.ts"
 
 export interface Sample {
   readonly time: number
@@ -13,6 +13,11 @@ export interface Sample {
   /** Since the start, in microseconds */
   readonly cpu: number
   readonly throttled: number
+  /** Since the start: periods of the scheduler, and those in which the limit of processors was reached */
+  readonly periods: number
+  readonly full: number
+  readonly clientsPeriods: number
+  readonly clientsFull: number
 }
 
 /** The lines of watch.sh, which have kB, as MB of a million bytes */
@@ -33,7 +38,11 @@ export const samples = (log: string): Array<Sample> => {
       oom: row.oom_kill!,
       refaults: row.refaults!,
       cpu: row.cpu_us!,
-      throttled: row.throttled_us!
+      throttled: row.throttled_us!,
+      periods: row.periods!,
+      full: row.full!,
+      clientsPeriods: row.clients_periods!,
+      clientsFull: row.clients_full!
     }
   })
 }
@@ -63,12 +72,12 @@ export const steps = (log: string): Array<Line> =>
     }]
   })
 
-/** Of two steps with as many players the first one was the warm-up, only how long the players took to join is kept from it. */
+/** Of several steps with as many players only the last one counts, and how long the players took to join in the first one. */
 export const warm = (lines: ReadonlyArray<Line>): Array<Line> =>
   lines.flatMap((line, index) => {
-    const [before, after] = [lines[index - 1], lines[index + 1]]
-    if (line.players > 0 && after?.players === line.players) return []
-    return [before?.players === line.players && before.join ? { ...line, join: before.join } : line]
+    if (line.players > 0 && lines[index + 1]?.players === line.players) return []
+    const join = lines.find(({ join, players }) => join && players === line.players)?.join
+    return [join ? { ...line, join } : line]
   })
 
 /** When the proxy answered for the first time */
@@ -94,6 +103,26 @@ export const refaults = (all: ReadonlyArray<Sample>, from: number, to: number) =
   return first && last && last.time > first.time ? (last.refaults - first.refaults) / (last.time - first.time) * 1000 : 0
 }
 
+/** Processor time in milliseconds for one player in one second */
+const cpuOf = (all: ReadonlyArray<Sample>, { players, time }: Line, seconds: number) =>
+  rounded((cpuAt(all, time) - cpuAt(all, time - seconds * 1000)) / 1000 / seconds / players, 2)
+
+/** The same for each step in which somebody plays, the warm-up too */
+export const minutesOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, seconds: number) =>
+  lines.filter(({ players }) => players > 0).map((line) => cpuOf(all, line, seconds))
+
+/** Whether a JVM has compiled what it needs: the last two minutes took about as long. */
+export const hasSettled = (minutes: ReadonlyArray<number>) => {
+  const [before, last] = minutes.slice(-2)
+  return before !== undefined && last !== undefined && Math.abs(last - before) < 0.05 * before
+}
+
+/** The share of the periods in which a container used all processors it may use */
+const heldBack = (now: ReadonlyArray<Sample>, full: "full" | "clientsFull", periods: "periods" | "clientsPeriods") => {
+  const [first, last] = [now[0]!, now.at(-1)!]
+  return last[periods] > first[periods] ? rounded((last[full] - first[full]) / (last[periods] - first[periods]), 3) : 0
+}
+
 export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, seconds: number): Array<Step> =>
   lines.flatMap((line, index): Array<Step> => {
     const phase = line.players > 0 ? "playing" : index === 0 ? "idle" : "left"
@@ -101,6 +130,7 @@ export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, 
     const from = line.time - (phase === "playing" ? seconds * 1000 : 5000)
     const now = between(all, from, line.time + 500)
     if (!now.length) return []
+    const clients = heldBack(now, "clientsFull", "clientsPeriods")
     const of = (name: "container" | "rss" | "kernel") => rounded(median(now.map((sample) => sample[name])))
     return [{
       phase,
@@ -109,9 +139,9 @@ export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, 
       rss_mb: of("rss"),
       kernel_mb: of("kernel"),
       ...(phase === "playing"
-        ? { cpu_ms_per_player_second: rounded((cpuAt(all, line.time) - cpuAt(all, from)) / 1000 / seconds / line.players, 2) }
+        ? { cpu_ms_per_player_second: cpuOf(all, line, seconds), held_back: heldBack(now, "full", "periods"), clients_held_back: clients }
         : {}),
-      ...(line.trip ? { round_trip_ms: line.trip } : {}),
+      ...(line.trip && clients <= CLIENTS_BUSY ? { round_trip_ms: line.trip } : {}),
       ...(line.join ? { join_ms: line.join } : {})
     }]
   })

@@ -5,11 +5,13 @@ import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CLIENTS, container, docker, DockerError, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
-import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
+import { hasSettled, minutesOf, ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
-import { images, type Variant } from "./systems.ts"
+import { commandOf, images, type Variant } from "./systems.ts"
 
-const PATIENCE = "20 minutes"
+const PATIENCE = "40 minutes"
+/** In seconds. The harness waits so long after each step begins, before it measures */
+export const SETTLE = 5
 /** Pages of 4 kB in a second, about 400 MB. A proxy that reads so much gets nothing done and wears out the disk. */
 const THRASHING = 100_000
 
@@ -20,8 +22,6 @@ export interface Play {
   readonly volume: string
   readonly scene: Scene
   readonly walks: boolean
-  /** The step happens twice and counts once, as Java compiles a lot when the first players come */
-  readonly warmsUp: boolean
   /** What it reads from the disk counts for it, and not for a container that ran before. See images/cold.sh. */
   readonly cold: boolean
   /** The folder with the region files of the world */
@@ -59,22 +59,30 @@ const play = (options: Play) =>
     const proxy = yield* container("proxy", [
       ...net, ...NO_SKINS, "--ip", PROXY, "--memory", memory, "--memory-swap", memory, "--cpus", `${scene.processors}`,
       ...variant.environment.flatMap((it) => ["-e", it]), "-v", `${options.volume}:/data`
-    ], variant.image, [...options.flags, ...variant.command])
+    ], variant.image, commandOf(variant, options.flags))
     yield* docker("cp", yield* config, `${proxy}:/data/config.yml`)
     const clients = yield* container("clients", [
       ...net, "--ip", CLIENTS, "--memory", "4g", "--memory-swap", "4g", "--cpus", "4",
-      "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
+      "--init", "-v", `${images}play.sh:/play.sh:ro`, "-v", `${options.chunks}:/chunks:ro`, "--entrypoint", "bash"
     ], "geybench-harness", [
-      "/play.sh", PROXY, "--players", [...(options.warmsUp ? scene.players.slice(0, 1) : []), ...scene.players].join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`,
+      "/play.sh", PROXY, "--players", Array(1 + scene.warm_up_seconds / (SETTLE + scene.seconds)).fill(scene.players[0]).join(","), "--worlds", `${scene.worlds}`, "--mobs", `${scene.mobs}`, "--moves-every", `${scene.moves_every}`,
       "--seconds", `${scene.seconds}`, "--rest", `${scene.rest_seconds}`, "--transport", scene.transport, "--walk", options.walks ? "yes" : "no", "--chunks", "/chunks"
     ])
-    const load = loadavg()[0]!
+    let load = loadavg()[0]!
+    yield* Effect.forkScoped(Effect.repeat(Effect.sync(() => { load = Math.max(load, loadavg()[0]!) }), Schedule.spaced("5 seconds")))
     yield* docker("start", clients)
+    // The world of the clients is in memory before the clock of the proxy starts
+    const isLoaded = docker("logs", clients).pipe(Effect.map((log) => /^loaded$/m.test(log)))
+    const loaded = isLoaded.pipe(Effect.repeat({ until: (it) => it, schedule: Schedule.spaced("200 millis") }))
+    const gone = docker("wait", clients).pipe(
+      Effect.andThen(docker("logs", clients)), Effect.flatMap((output) => Effect.fail(new DockerError({ command: "the clients do not start", output })))
+    )
+    yield* Effect.raceFirst(loaded, gone)
     yield* docker("start", proxy)
     const watch = yield* container("watch", [
       "--cgroupns", "host", "-v", "/sys/fs/cgroup:/cg:ro", "--pid", `container:${proxy}`, "--network", `container:${proxy}`,
       "--cap-add", "SYS_PTRACE", "-v", `${images}watch.sh:/watch.sh:ro`, "--entrypoint", "bash"
-    ], "geybench-harness", ["/watch.sh", (yield* inspect(proxy)).Id])
+    ], "geybench-harness", ["/watch.sh", (yield* inspect(proxy)).Id, (yield* inspect(clients)).Id])
     // It can't start anymore if the proxy has ended by now
     yield* Effect.ignore(docker("start", watch))
     const thrashes = docker("logs", watch).pipe(
@@ -97,6 +105,7 @@ const play = (options: Play) =>
       load,
       started: Date.parse(state.StartedAt),
       ready: ready(log),
+      all: steps(log),
       lines: warm(steps(log)),
       samples: samples(yield* docker("logs", watch)),
       survived,
@@ -120,6 +129,7 @@ const common = (options: Play, round: number, result: { load: number; started: n
 export const playScene = Effect.fn("playScene")(function*(options: Play, round: number) {
   const result = yield* play(options)
   const last = result.samples.at(-1)
+  const minutes = minutesOf(result.samples, result.all, options.scene.seconds)
   const run: SceneRun = {
     ...common(options, round, result),
     kind: "scene",
@@ -129,7 +139,9 @@ export const playScene = Effect.fn("playScene")(function*(options: Play, round: 
     steps: stepsOf(result.samples, result.lines, options.scene.seconds),
     peak_container_mb: Math.round(result.samples.reduce((most, { container }) => Math.max(most, container), 0) * 10) / 10,
     cpu_seconds: Math.round((last?.cpu ?? 0) / 1e4) / 100,
-    throttled_seconds: Math.round((last?.throttled ?? 0) / 1e4) / 100
+    throttled_seconds: Math.round((last?.throttled ?? 0) / 1e4) / 100,
+    minutes,
+    settled: hasSettled(minutes)
   }
   // Of the last step, once everybody plays
   const end = result.lines.findLast(({ players }) => players > 0)?.time
@@ -137,11 +149,15 @@ export const playScene = Effect.fn("playScene")(function*(options: Play, round: 
   return { run, refaults: again, counted: result.samples.some(({ counted }) => counted), log: result.proxyLog }
 })
 
-/** The clock of both containers is the same, so the time of the first answer can be compared with that of the start. */
+/**
+ * The clock of all containers is the same, so their times can be compared with that of the start. The first player begins
+ * to join in the moment in which the harness writes its first line.
+ */
 export const playStart = Effect.fn("playStart")(function*(options: Play, start: StartRun["start"], round: number) {
   const result = yield* play(options)
   const join = result.lines.find(({ join }) => join)?.join
-  if (!result.ready || !join) return { problem: `${result.problem}\n${result.proxyLog}` }
+  const [begins] = result.lines
+  if (!result.ready || !join || !begins) return { problem: `${result.problem}\n${result.proxyLog}` }
   const ready_ms = Math.round(result.ready - result.started)
   const run: StartRun = {
     ...common(options, round, result),
@@ -149,7 +165,7 @@ export const playStart = Effect.fn("playStart")(function*(options: Play, start: 
     transport: options.scene.transport,
     start,
     ready_ms,
-    first_player_ms: Math.round(ready_ms + join.median)
+    first_player_ms: Math.round(begins.time + join.max - result.started)
   }
   return { run }
 })

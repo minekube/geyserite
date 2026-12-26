@@ -7,9 +7,10 @@ import { parseArgs } from "node:util"
 import { join, resolve } from "node:path"
 import { alone, isWanted } from "./alone.ts"
 import { docker } from "./docker.ts"
-import { folder, read, rounded, smallestLimit, summarize, write, type LimitRun, type Machine, type Results, type Run, type Scene, type Summary, type Transport } from "./results.ts"
-import { playScene, playStart, type Play } from "./scene.ts"
-import { DEFAULT, describe, prepareGeyserite, prepareHarness, prepareJava, VARIANTS, type Variant } from "./systems.ts"
+import { folder, mixes, read, rounded, SceneName, summarize, whyTrial, write, type LimitRun, type Machine, type Results, type Run, type Scene, type System, type Transport } from "./results.ts"
+import { playScene, playStart, SETTLE, type Play } from "./scene.ts"
+import { smallest } from "./search.ts"
+import { checkout, DEFAULT, describe, prepareGeyserite, prepareHarness, prepareJava, TRIES, VARIANTS, type Variant } from "./systems.ts"
 import { prepareWorld, WORLD } from "./world.ts"
 
 const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of them
@@ -18,17 +19,20 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --commit <hash>        what it was built from
   --harness <image>      an image of images/harness.Dockerfile, instead of building this checkout
   --harness-commit <hash>
-  --systems <a,b>        ${VARIANTS.map(({ id }) => id).join(", ")}
+  --systems <a,b>        ${DEFAULT.join(", ")}, or "tries" for all candidates of java-tuned:
+                         ${TRIES.join(", ")}
+  --scenes <a,b>         ordinary, heavy (default: both, each has its own file)
   --transports <a,b>     raknet, nethernet (default: raknet)
   --players <a,b>        10,50,100
   --rounds <n>           3, every round has another order
-  --seconds <n>          30, how long everybody walks in each step
-  --mobs <n>             40, around each player. Each moves 20 times a second, as often as three on a real server
+  --warm-up <minutes>    6, everybody walks so long before the numbers of a scene count
+  --seconds <n>          55, how long they count
+  --mobs <n>             40, around each player. Each moves every third tick in the ordinary scene, every tick in the heavy one
   --memory <MB>          2048, the limit for scenes and starts
-  --cpus <n>             2
-  --final                these numbers may be published. Without it they are a trial.
+  --cpus <n>             4
+  --final                these numbers are meant to be published. They stay a trial if something speaks against it.
   --note <text>          belongs next to the numbers, can be used more than once
-  --out <file>           results/<date>-<machine>.json. An existing file gets the new runs too.
+  --out <file>           results/<date>-<machine>.json, with -heavy for that scene. An existing file gets the new runs too.
   --chunks <folder>      the region files (.mca) of an overworld, instead of generating one with a fixed seed
   --chunks-name <text>   what they are
   --not-with <pattern>   waits before each run until no container with such a name is up
@@ -42,8 +46,9 @@ const { values: options, positionals } = parseArgs({
   options: {
     help: { type: "boolean" }, geyserite: { type: "string" }, commit: { type: "string" }, harness: { type: "string" }, "harness-commit": { type: "string" },
     systems: { type: "string", default: DEFAULT.join(",") }, transports: { type: "string", default: "raknet" },
-    players: { type: "string", default: "10,50,100" }, rounds: { type: "string", default: "3" }, seconds: { type: "string", default: "30" },
-    mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "2" }, final: { type: "boolean", default: false },
+    players: { type: "string", default: "10,50,100" }, rounds: { type: "string", default: "3" }, seconds: { type: "string", default: "55" },
+    scenes: { type: "string", default: SceneName.literals.join(",") }, "warm-up": { type: "string", default: "6" },
+    mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "4" }, final: { type: "boolean", default: false },
     note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "stops-for": { type: "string" }, "yields-to": { type: "string" }, "not-with": { type: "string" }
   }
 })
@@ -56,7 +61,13 @@ const parts = positionals.length ? positionals : PARTS
 const rounds = Number(options.rounds)
 const players = options.players.split(",").map(Number)
 const transports = options.transports.split(",") as Array<Transport>
-const variants = options.systems.split(",").map((id) => {
+const names = options.scenes.split(",").map((name) => {
+  const found = SceneName.literals.find((it) => it === name)
+  if (!found) throw new Error(`There is no scene ${name}`)
+  return found
+})
+if (options.out && names.length > 1) throw new Error("--out is one file, and each scene has its own. Choose one with --scenes.")
+const variants = (options.systems === "tries" ? TRIES : options.systems.split(",")).map((id) => {
   const variant = VARIANTS.find((variant) => variant.id === id)
   if (!variant) throw new Error(`There is no system ${id}`)
   return variant
@@ -69,15 +80,39 @@ const LIMITS = [32, 40, 48, 56, 64, 72, 80, 88, 96, 112, 128, 144, 160, 176, 192
 const REFAULTS = 250
 /** A limit is too small if the median of the round trips is longer than this. The 20 ms are for what differs anyway. */
 const slowest = (usual: number) => usual * 2 + 20
+const whyTooSmall = (refaults: number, trip: number | undefined, usual: number | undefined) =>
+  refaults > REFAULTS ? `It reads ${refaults} pages of its files again in a second`
+    : trip === undefined ? "The round trip is unknown, as the clients were too slow"
+    : usual !== undefined && trip > slowest(usual) ? `The round trip takes ${trip} ms, ${usual} ms with enough memory`
+    : undefined
 
 /** So many players are in the same world, however many there are */
 const GROUP = 5
 
-const scene = (transport: Transport, change: Partial<Scene> = {}): Scene => ({
+/** In how many ticks a mob moves once. Three is what the server of Mojang does with most of them. */
+const MOVES_EVERY = { ordinary: 3, heavy: 1 }
+
+/** Whole steps of the harness, at least as long as asked for */
+const warmUp = (minutes: number, seconds: number) => Math.ceil(minutes * 60 / (SETTLE + seconds)) * (SETTLE + seconds)
+
+const scene = (name: Scene["name"], transport: Transport, change: Partial<Scene> = {}): Scene => ({
   chunks: options.chunks ? options["chunks-name"] ?? "unknown" : WORLD,
-  transport, players, worlds: Math.ceil(Math.max(...change.players ?? players) / GROUP), mobs: Number(options.mobs), view_distance: 8, seconds: Number(options.seconds), rest_seconds: 30,
+  name, transport, players, worlds: Math.ceil(Math.max(...change.players ?? players) / GROUP), mobs: Number(options.mobs), moves_every: MOVES_EVERY[name], view_distance: 8,
+  warm_up_seconds: warmUp(Number(options["warm-up"]), Number(options.seconds)), seconds: Number(options.seconds), rest_seconds: 30,
   processors: Number(options.cpus), memory_mb: Number(options.memory), ...change
 })
+
+/** Short, as many are needed */
+const limitScene = (name: Scene["name"], transport: Transport, count: number, memory_mb: number) =>
+  scene(name, transport, { players: [count], warm_up_seconds: 20 + SETTLE, seconds: 20, rest_seconds: 2, memory_mb })
+
+class Book {
+  constructor(readonly file: string, public results: Results) {}
+  keep(run: Run) {
+    this.results = { ...this.results, runs: [...this.results.runs, run] }
+    return write(this.file, this.results)
+  }
+}
 
 const machine = Effect.gen(function*() {
   const info = JSON.parse(yield* docker("info", "--format", "{{json .}}"))
@@ -85,6 +120,7 @@ const machine = Effect.gen(function*() {
   const found: Machine = {
     name: platform() === "darwin" ? processor.toLowerCase().replaceAll(" ", "-") : `linux-${info.Architecture}`,
     processor,
+    architecture: info.Architecture,
     cores: cpus().length,
     memory_gb: Math.round(totalmem() / 2 ** 30),
     system: `${platform()} ${release()}`,
@@ -132,32 +168,27 @@ const main = Effect.scoped(Effect.gen(function*() {
   if (variants.some(({ id }) => id === "geyserite")) yield* prepareGeyserite(options.geyserite)
   if (variants.some(({ id }) => id !== "geyserite")) yield* prepareJava(variants.find(({ id }) => id === "java-tuned"))
   const here = yield* machine
-  const file = options.out ?? join(folder, `${new Date().toLocaleDateString("sv")}-${here.name}.json`)
-  const known: Results | undefined = (yield* Effect.promise(() => Bun.file(file).exists())) ? yield* read(file) : undefined
-  const systems = yield* Effect.forEach(variants, (variant) => describe(variant, options.commit, known?.systems ?? []), { concurrency: "unbounded" })
-  for (const system of systems) {
-    const before = known?.systems.find(({ id }) => id === system.id)
-    if (before && before.program_mb !== system.program_mb) {
-      return yield* Effect.fail(new Error(`${file} has numbers of another ${system.id}. Choose another file with --out.`))
-    }
-  }
-  let results: Results = {
-    schema: 1,
-    status: options.final ? "final" : "trial",
-    date: known?.date ?? new Date().toISOString(),
-    machine: known?.machine ?? here,
-    harness: options["harness-commit"] ?? known?.harness ?? "this checkout",
-    systems: [...(known?.systems.filter(({ id }) => !systems.some((system) => system.id === id)) ?? []), ...systems],
-    summary: [],
-    runs: known?.runs ?? [],
-    notes: [...new Set([...(known?.notes ?? []), ...variants.flatMap(({ note }) => note ?? []), ...options.note])]
-  }
-  const keep = (run: Run) => {
-    results = { ...results, runs: [...results.runs, run] }
-    return write(file, results)
+  const systems: Array<System> = []
+  const commit = options.commit ?? (options.geyserite ? undefined : yield* checkout)
+  for (const variant of variants) systems.push(yield* describe(variant, commit, systems))
+  const harness = options["harness-commit"] ?? (options.harness ? "" : yield* checkout)
+
+  // The Java variants are the same program and differ in flags, so they share the folder with what it has downloaded.
+  // All other runs are those of a proxy that has run before. The downloads go on while the first player is there.
+  const folders = new Map<string, string>()
+  const playOf = (variant: Variant, scene: Scene, flags: ReadonlyArray<string> = []): Play => ({
+    variant, scene, flags, volume: folders.get(variant.program)!, walks: true, cold: true, chunks
+  })
+  const onePlayer = (transport: Transport, seconds: number) => scene("ordinary", transport, { players: [1], worlds: 1, warm_up_seconds: 0, seconds, rest_seconds: 0 })
+  for (const variant of variants) {
+    if (folders.has(variant.program)) continue
+    folders.set(variant.program, yield* volume(variant.id))
+    yield* untilQuiet
+    const { problem } = yield* undisturbed(playStart({ ...playOf(variant, onePlayer("raknet", 40)), cold: false }, "first", 0))
+    if (problem) return yield* Effect.fail(new Error(`${variant.name} doesn't work: ${problem}`))
   }
 
-  const folders = new Map<string, string>()
+  const now = () => new Date().toLocaleTimeString("sv")
   const inRounds = <E>(name: string, counts: ReadonlyArray<number>, each: (variant: Variant, transport: Transport, round: number, count: number) => Effect.Effect<unknown, E>) =>
     Effect.gen(function*() {
       for (let round = 1; round <= rounds; round++) {
@@ -166,109 +197,120 @@ const main = Effect.scoped(Effect.gen(function*() {
             for (let i = 0; i < variants.length; i++) {
               const variant = variants[(i + round - 1) % variants.length]!
               yield* untilQuiet
-              yield* Console.log(`${new Date().toLocaleTimeString("sv")} ${name} ${round}/${rounds}: ${variant.name}, ${count} players, ${transport}`)
+              yield* Console.log(`${now()} ${name} ${round}/${rounds}: ${variant.name}, ${count} players, ${transport}`)
               yield* each(variant, transport, round, count)
             }
           }
         }
       }
     })
-  const options_ = (variant: Variant, scene: Scene, flags: ReadonlyArray<string> = []): Play => ({
-    variant, scene, flags, volume: folders.get(variant.id)!, walks: true, warmsUp: true, cold: true, chunks
+
+  /** Every run is in the file at once, so an interruption costs only the one that goes on */
+  const open = Effect.fn("open")(function*(name: Scene["name"]) {
+    const file = options.out ?? join(folder, `${new Date().toLocaleDateString("sv")}-${here.name}${name === "heavy" ? "-heavy" : ""}.json`)
+    const known: Results | undefined = (yield* Effect.promise(() => Bun.file(file).exists())) ? yield* read(file) : undefined
+    if (known) {
+      const reasons = mixes(known, { harness, machine: here, systems, scenes: [scene(name, "raknet"), limitScene(name, "raknet", 1, 0)] })
+      if (reasons.length) return yield* Effect.fail(new Error(`${file} has numbers that can't be compared with these. Choose another file with --out.\n${reasons.join("\n")}`))
+    }
+    const notes = [...known?.notes ?? [], ...variants.flatMap(({ notes }) => notes), ...options.note]
+    const start: Results = {
+      schema: 1,
+      status: options.final ? "final" : "trial",
+      date: known?.date ?? new Date().toISOString(),
+      machine: known?.machine ?? here,
+      harness,
+      systems: [...(known?.systems.filter(({ id }) => !systems.some((system) => system.id === id)) ?? []), ...systems],
+      summary: [],
+      runs: known?.runs ?? [],
+      notes: [...new Set(notes)]
+    }
+    return new Book(file, start)
   })
-  const onePlayer = (transport: Transport) => scene(transport, { players: [1], worlds: 1, seconds: 1, rest_seconds: 0 })
 
-  // All other runs are those of a proxy that has run before. The downloads go on while the first player is there.
-  for (const variant of variants) {
-    folders.set(variant.id, yield* volume(variant.id))
-    yield* untilQuiet
-    const { problem } = yield* undisturbed(playStart({ ...options_(variant, { ...onePlayer("raknet"), seconds: 40 }), warmsUp: false, cold: false }, "first", 0))
-    if (problem) return yield* Effect.fail(new Error(`${variant.name} doesn't work: ${problem}`))
-  }
-
-  if (parts.includes("start")) {
-    yield* inRounds("start", [1], (variant, transport, round) =>
-      Effect.scoped(Effect.gen(function*() {
+  const starts = (book: Book) =>
+    inRounds("start", [1], (variant, transport, round) =>
+      Effect.gen(function*() {
         for (const start of ["first", "later"] as const) {
           // The later start has the files of the first one in memory, as after a restart
-          const play = { ...options_(variant, onePlayer(transport)), warmsUp: false, cold: false }
+          const play = { ...playOf(variant, onePlayer(transport, 1)), cold: false }
           const { run, problem } = yield* undisturbed(Effect.scoped(Effect.gen(function*() {
             return yield* playStart(start === "first" ? { ...play, volume: yield* volume("empty") } : play, start, round)
           })))
           if (!run) { yield* Console.log(`  ${start}: ${problem}`); continue }
           yield* Console.log(`  ${start}: answers after ${run.ready_ms} ms, the first player plays after ${run.first_player_ms} ms`)
-          yield* keep(run)
+          yield* book.keep(run)
         }
-      })))
-  }
-
-  if (parts.includes("scene")) {
-    // Each number of players for itself, so that a proxy that loses some of 100 keeps its numbers with 10
-    yield* inRounds("scene", players, (variant, transport, round, count) =>
-      Effect.gen(function*() {
-        const { run, counted, log } = yield* undisturbed(playScene(options_(variant, scene(transport, { players: [count] })), round))
-        results = { ...results, machine: { ...results.machine, kernel_memory_is_counted: counted } }
-        for (const { phase, players, container_mb, cpu_ms_per_player_second: cpu, round_trip_ms: trip, join_ms: join } of run.steps) {
-          yield* Console.log(`  ${phase} ${players}: ${container_mb} MB${cpu === undefined ? "" : `, ${cpu} ms per player and second`}${trip ? `, trip ${trip.median}/${trip.p99} ms` : ""}${join ? `, join ${join.median} ms` : ""}`)
-        }
-        if (run.problem) yield* Console.log(`  ${run.problem}\n${log}`)
-        yield* keep(run)
       }))
-  }
 
-  if (parts.includes("limits")) {
-    const needed = (metric: Summary["metric"], variant: Variant, transport: Transport, count: number) =>
-      summarize([], results.runs).find((it) => it.metric === metric && it.system === variant.id && it.transport === transport && it.players === count)?.median
-    const survives = Effect.fn("survives")(function*(variant: Variant, transport: Transport, count: number, memory_mb: number, flags: ReadonlyArray<string>, round: number) {
-      yield* untilQuiet
-      const small = scene(transport, { players: [count], seconds: 20, rest_seconds: 2, memory_mb })
-      const { run, refaults } = yield* undisturbed(playScene(options_(variant, small, flags), round))
-      const { system, started, load } = run
-      const trip = run.steps.find(({ phase }) => phase === "playing")?.round_trip_ms
-      const usual = needed("round_trip_median", variant, transport, count)
-      const problem = run.problem ?? (refaults > REFAULTS ? `It reads ${refaults} pages of its files again in a second`
-        : trip && usual !== undefined && trip.median > slowest(usual) ? `The round trip takes ${trip.median} ms, ${usual} ms with enough memory`
-        : undefined)
-      const survived = problem === undefined
-      const limit: LimitRun = { system, round, started, load, kind: "limit", scene: small, survived, ...(problem ? { problem } : {}), refaults_per_second: refaults, ...(trip ? { round_trip_ms: trip } : {}), flags }
-      yield* Console.log(`  ${count} players in ${memory_mb} MB ${flags.join(" ")}: ${survived ? `enough, trip ${trip?.median} ms, ${refaults} pages again` : problem}`)
-      yield* keep(limit)
-      return survived
-    })
-    for (const transport of transports) {
-      for (const count of players) {
-        for (const variant of variants.filter(({ limits }) => limits.length)) {
-          yield* Console.log(`${new Date().toLocaleTimeString("sv")} limit for ${count} players: ${variant.name}, ${transport}`)
-          // Between the largest one that was too small and the smallest one that was enough, twice as far with every try
-          let small = -1, enough = LIMITS.length, step = 1
-          let next = Math.min(LIMITS.length - 1, Math.max(0, LIMITS.findIndex((limit) => limit >= (needed("memory_playing", variant, transport, count) ?? 256))))
-          while (enough - small > 1) {
-            let survived = false
-            for (const flags of variant.limits) {
-              survived = yield* survives(variant, transport, count, LIMITS[next]!, flags, 1)
-              if (survived) break
+  // Each number of players for itself, so that a proxy that loses some of 100 keeps its numbers with 10
+  const scenes = (book: Book, name: Scene["name"]) =>
+    inRounds(name, players, (variant, transport, round, count) =>
+      Effect.gen(function*() {
+        const { run, counted, log } = yield* undisturbed(playScene(playOf(variant, scene(name, transport, { players: [count] })), round))
+        book.results = { ...book.results, machine: { ...book.results.machine, kernel_memory_is_counted: counted } }
+        for (const { phase, players, container_mb, cpu_ms_per_player_second: cpu, held_back, round_trip_ms: trip, join_ms: join } of run.steps) {
+          yield* Console.log(`  ${phase} ${players}: ${container_mb} MB${cpu === undefined ? "" : `, ${cpu} ms per player and second`}${held_back ? `, held back ${rounded(held_back * 100)} %` : ""}${trip ? `, trip ${trip.median}/${trip.p99} ms` : ""}${join ? `, join ${join.median} ms` : ""}`)
+        }
+        yield* Console.log(`  ${run.settled ? "settled" : "not settled"}: ${run.minutes.join(", ")} ms`)
+        if (run.problem) yield* Console.log(`  ${run.problem}\n${log}`)
+        yield* book.keep(run)
+      }))
+
+  const limits = (book: Book, name: Scene["name"]) =>
+    Effect.gen(function*() {
+      for (const transport of transports) {
+        for (const count of players) {
+          for (const variant of variants.filter(({ limits }) => limits.length)) {
+            yield* Console.log(`${now()} limit for ${count} players: ${variant.name}, ${transport}, ${name}`)
+            const attempt = Effect.fn("attempt")(function*(memory_mb: number, flags: ReadonlyArray<string>, round: number, usual: number | undefined) {
+              yield* untilQuiet
+              const { run, refaults } = yield* undisturbed(playScene(playOf(variant, limitScene(name, transport, count, memory_mb), flags), round))
+              const trip = run.steps.find(({ phase }) => phase === "playing")?.round_trip_ms
+              const problem = run.problem ?? whyTooSmall(refaults, trip?.median, usual)
+              const limit: LimitRun = {
+                system: run.system, round, started: run.started, load: run.load, kind: "limit", scene: run.scene, survived: problem === undefined,
+                ...(problem ? { problem } : {}), refaults_per_second: refaults, ...(trip ? { round_trip_ms: trip } : {}), flags
+              }
+              yield* Console.log(`  ${memory_mb} MB ${flags.join(" ")}: ${problem ?? `enough, trip ${trip?.median} ms, ${refaults} pages again`}`)
+              yield* book.keep(limit)
+              return limit
+            })
+            // How fast it is with enough memory in a run that is as short
+            let usual: number | undefined
+            for (let round = 1; round <= rounds && usual === undefined; round++) {
+              const run = yield* attempt(Number(options.memory), [], round, undefined)
+              if (run.survived) usual = run.round_trip_ms?.median
             }
-            if (survived) enough = next
-            else small = next
-            next = small < 0 ? Math.max(0, enough - step) : enough === LIMITS.length ? Math.min(LIMITS.length - 1, small + step) : (small + enough) >> 1
-            step *= 2
-          }
-          // The smallest one has to be enough in every round, or the next one is tried
-          for (let index = enough; index < LIMITS.length; index++) {
-            const tries = () => results.runs.filter((run): run is LimitRun =>
-              run.kind === "limit" && run.system === variant.id && run.scene.transport === transport && run.scene.players[0] === count)
-            const flags = tries().findLast((run) => run.survived)?.flags ?? variant.limits[0]!
-            for (let round = 2; round <= rounds; round++) {
-              if (!(yield* survives(variant, transport, count, LIMITS[index]!, flags, round))) break
+            if (usual === undefined) {
+              yield* Console.log("  not even all the memory is enough")
+              continue
             }
-            const found = smallestLimit(tries())
-            if (found && found.runs >= rounds) break
+            const memory = summarize([], book.results.runs).find((it) =>
+              it.metric === "memory_playing" && it.system === variant.id && it.transport === transport && it.players === count)?.median ?? 256
+            const found = yield* smallest({
+              limits: LIMITS.length,
+              guess: LIMITS.findIndex((limit) => limit >= memory),
+              rounds,
+              groups: variant.limits,
+              survives: (limit, flags, round) => attempt(LIMITS[limit]!, flags, round, usual).pipe(Effect.map(({ survived }) => survived))
+            })
+            yield* Console.log(found ? `  the smallest one is ${LIMITS[found.limit]} MB ${found.flags.join(" ")}` : "  none is enough")
           }
         }
       }
-    }
+    })
+
+  // Both before anything runs, as an old file that doesn't fit should be known now
+  const books = yield* Effect.forEach(names, (name) => Effect.map(open(name), (book) => ({ name, book })))
+  for (const { book, name } of books) {
+    // Nobody else plays during a start, so it is the same in both scenes
+    if (parts.includes("start") && name === names[0]) yield* starts(book)
+    if (parts.includes("scene")) yield* scenes(book, name)
+    if (parts.includes("limits")) yield* limits(book, name)
+    const reasons = whyTrial(book.results)
+    yield* Console.log(`${book.file}${reasons.length ? `\nNot to be published, as\n${reasons.map((it) => `- ${it}`).join("\n")}` : ""}`)
   }
-  yield* Console.log(file)
 }))
 
 // Ctrl+C takes the containers away too
