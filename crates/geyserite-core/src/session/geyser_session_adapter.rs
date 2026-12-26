@@ -7,6 +7,7 @@
 use std::future::Future;
 use std::io;
 use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
@@ -360,7 +361,9 @@ async fn receive(
                 // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
                 // a task may wait for the next packet.
                 if !session.erosion().is_active() {
-                    let share = session.upstream().read().wait_for_share();
+                    // As long as `slow_client` makes a server wait at most
+                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
+                    let share = session.upstream().read().wait_for_share(longest);
                     share.await;
                 }
                 if session.wait_for_client(reader.caught_up().last()).await {
@@ -880,8 +883,8 @@ mod tests {
             assert!(answers(server, 1).await);
         }
         // Nobody answers this connection
-        for _ in 0..50 {
-            assert!(slow.upstream().read().send(vec![5; 100_000].into()));
+        for number in 0..50 {
+            assert!(slow.upstream().read().send(crate::network::outbox::noise(number, 100_000)));
         }
         // More than a normal packet has, and nobody knows what it is
         let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 1_500_000].into())).unwrap();

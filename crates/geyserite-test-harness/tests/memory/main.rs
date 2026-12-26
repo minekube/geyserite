@@ -58,11 +58,11 @@ use bytes::Bytes;
 use geyserite_protocol_java::codec::PacketCodec;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
+    ClientboundChunkBatchFinishedPacket, ClientboundChunkBatchStartPacket, ClientboundForgetLevelChunkPacket, ClientboundGameEventPacket, ClientboundKeepAlivePacket, ClientboundPlayerInfoUpdatePacket,
     ClientboundSetChunkCacheCenterPacket, GameProfileProperty, PlayerListEntry, PlayerListEntryAction,
 };
 use geyserite_protocol_java::packets::serverbound::{
-    ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
+    ServerboundChunkBatchReceivedPacket, ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
 use geyserite_test_harness::client::{Client, Options, Player, ClientState, Skin, Transport, NEWEST};
@@ -326,7 +326,8 @@ struct Traffic {
     mobs: i32,
     /// Whether everybody walks
     walks: bool,
-    worlds: Mutex<HashMap<Place, Bytes>>,
+    /// A batch of chunks each, as a vanilla server sends them, and the rest last
+    worlds: Mutex<HashMap<Place, Arc<Vec<Bytes>>>>,
     /// The chunks with the same x that somebody saw last, for each world
     columns: Mutex<HashMap<(Place, i32), Bytes>>,
     ticks: Mutex<HashMap<(Place, i32), Bytes>>,
@@ -346,8 +347,29 @@ impl Traffic {
         }
     }
 
-    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Bytes> {
-        encoded(&self.worlds, place, codec, || traffic::join(place, VIEW_DISTANCE, self.mobs))
+    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<Vec<Bytes>>> {
+        let mut worlds = self.worlds.lock().unwrap();
+        if let Some(world) = worlds.get(&place) {
+            return Ok(world.clone());
+        }
+        let packets = traffic::join(place, VIEW_DISTANCE, self.mobs);
+        let (chunks, others) = packets.split_at(CHUNKS);
+        let mut parts = Vec::new();
+        let mut encode = |packets: &[RawPacket]| -> Result<()> {
+            let mut bytes = Vec::new();
+            for packet in packets {
+                bytes.extend_from_slice(&codec.encode(packet)?);
+            }
+            parts.push(bytes.into());
+            Ok(())
+        };
+        for chunks in chunks.chunks(CHUNKS_PER_TICK) {
+            let start = traffic::packet(ClientboundChunkBatchStartPacket);
+            let end = traffic::packet(ClientboundChunkBatchFinishedPacket { batch_size: chunks.len() as i32 });
+            encode(&[&[start], chunks, &[end]].concat())?;
+        }
+        encode(others)?;
+        Ok(worlds.entry(place).or_insert(Arc::new(parts)).clone())
     }
 
     fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {
@@ -449,13 +471,26 @@ fn world(player: usize, players: usize, worlds: usize) -> i32 {
     world as i32
 }
 
-/// As many chunks in each tick as a vanilla server
+/// As many chunks in each tick as a vanilla server, and as many batches without an answer: one until the client
+/// has answered, then ten (`PlayerChunkSender`)
 async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place) -> Result<()> {
+    let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
+    let answer = game.get_serverbound_id::<ServerboundChunkBatchReceivedPacket>().context("a packet of the game")?;
     let world = traffic.join(place, &mut player.codec)?;
     let mut ticks = interval(TICK);
-    for part in world.chunks(world.len() / (CHUNKS / CHUNKS_PER_TICK)) {
+    let (mut unanswered, mut most) = (0, 1);
+    for part in world.iter() {
         ticks.tick().await;
+        while unanswered >= most {
+            ensure!(player.stream.read_buf(&mut player.received).await? > 0, "the player left");
+            while let Some(packet) = player.codec.decode(&mut player.received)? {
+                if packet.id == answer {
+                    (unanswered, most) = (unanswered - 1, 10);
+                }
+            }
+        }
         player.stream.write_all(part).await?;
+        unanswered += 1;
     }
     Ok(())
 }

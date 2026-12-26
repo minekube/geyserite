@@ -3536,6 +3536,7 @@ dependencies = [
  "hmac 0.12.1",
  "rand 0.8.8",
  "sha2 0.10.9",
+ "small-queue",
  "socket2",
  "thiserror 1.0.69",
  "tokio",

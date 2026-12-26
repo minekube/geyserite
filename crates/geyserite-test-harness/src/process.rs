@@ -233,7 +233,8 @@ pub struct Geyserite {
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        Self::start_program(Program::Binary(binary), directory, java_port).await
+        // Whatever else runs in the same container must not keep the players of a test away
+        Self::start_with(binary, directory, java_port, &[("GEYSER_MEMORY_LIMIT", "none")]).await
     }
 
     /// Like [`Self::start`], with these environment variables
@@ -243,21 +244,15 @@ impl Geyserite {
         java_port: u16,
         variables: &[(&str, &str)],
     ) -> Result<Self> {
-        Self::start_program_with(Program::Binary(binary), directory, java_port, variables).await
+        Self::launch(Program::Binary(binary), directory, java_port, variables).await
     }
 
+    /// With the environment of this process
     pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
-        // Whatever else runs in the same container must not keep a binary from its memory. An image has its own limit.
-        let variables: &[_] = if matches!(program, Program::Binary(_)) { &[("GEYSER_MEMORY_LIMIT", "none")] } else { &[] };
-        Self::start_program_with(program, directory, java_port, variables).await
+        Self::launch(program, directory, java_port, &[]).await
     }
 
-    async fn start_program_with(
-        program: Program<'_>,
-        directory: &Path,
-        java_port: u16,
-        variables: &[(&str, &str)],
-    ) -> Result<Self> {
+    async fn launch(program: Program<'_>, directory: &Path, java_port: u16, variables: &[(&str, &str)]) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
         let config = directory.join("config.yml");
