@@ -92,7 +92,7 @@ macro_rules! networked_registries {
             pub fn register(&mut self, registry: &str, entries: &[RegistryEntry]) {
                 match registry {
                     $($key => {
-                        entries.iter().for_each(|entry| self.$field.register(entry.id.clone()));
+                        self.$field.register(entries.iter().map(|entry| entry.id.clone()));
                         self.$field.shrink_to_fit();
                     })*
                     _ => {}

@@ -27,11 +27,28 @@ pub struct Keys {
 }
 
 impl Keys {
+    /// Adds entries after the last one. They are only sorted once, as a server can send very many.
+    fn extend(&mut self, keys: impl IntoIterator<Item = impl Into<Cow<'static, str>>>) {
+        let start = self.keys.len();
+        self.keys.extend(keys.into_iter().map(|key| Some(with_namespace(key))));
+        self.by_key.extend(start as u32..self.keys.len() as u32);
+        let keys = &self.keys;
+        let key = |id: u32| keys[id as usize].as_deref();
+        self.by_key.sort_unstable_by_key(|id| (key(*id), *id));
+        self.by_key.dedup_by(|id, first| {
+            let twice = key(*id) == key(*first);
+            if twice {
+                // It keeps its place, because the entries after it have the ids that the server means
+                tracing::error!("A registry has {} twice", key(*id).unwrap_or_default());
+            }
+            twice
+        });
+    }
+
     fn insert(&mut self, id: usize, key: impl Into<Cow<'static, str>>) {
         let key = with_namespace(key);
         match self.find(&key) {
             Err(place) => self.by_key.insert(place, id as u32),
-            // It keeps its place, because the entries after it have the ids that the server means
             Ok(_) => tracing::error!("A registry has {key} twice"),
         }
         if id >= self.keys.len() {
@@ -100,11 +117,11 @@ impl<T> JavaRegistry<T> {
         self.values.shrink_to_fit();
     }
 
-    /// Adds an entry whose value is not known yet. The values are read once all registries have
+    /// Adds entries whose values are not known yet. The values are read once all registries have
     /// their entries, because an entry can mention those of other registries.
-    pub(super) fn register(&mut self, key: impl Into<Cow<'static, str>>) {
-        self.keys.insert(self.values.len(), key);
-        self.values.push(OnceLock::new());
+    pub(super) fn register(&mut self, keys: impl IntoIterator<Item = impl Into<Cow<'static, str>>>) {
+        self.keys.extend(keys);
+        self.values.resize_with(self.keys.len(), OnceLock::new);
     }
 
     /// Adds an entry with the id that a mod chose for it. Entries that are there already stay.
@@ -141,11 +158,9 @@ impl<T> JavaRegistry<T> {
 
 impl<T> FromIterator<(&'static str, T)> for JavaRegistry<T> {
     fn from_iter<I: IntoIterator<Item = (&'static str, T)>>(entries: I) -> Self {
-        let mut registry = Self::default();
-        for (id, (key, value)) in entries.into_iter().enumerate() {
-            registry.register(key);
-            registry.bind(id, value);
-        }
+        let (keys, values): (Vec<_>, _) = entries.into_iter().map(|(key, value)| (key, OnceLock::from(value))).unzip();
+        let mut registry = Self { keys: Keys::default(), values };
+        registry.keys.extend(keys);
         registry.shrink_to_fit();
         registry
     }
@@ -170,8 +185,7 @@ mod tests {
     #[test]
     fn values_can_come_later() {
         let mut registry = JavaRegistry::default();
-        registry.register("first");
-        registry.register("second");
+        registry.register(["first", "second"]);
         assert_eq!((registry.id("minecraft:second"), registry.get(1)), (Some(1), None));
 
         registry.bind(1, "value");
@@ -196,5 +210,20 @@ mod tests {
         let registry: JavaRegistry<i32> = [("a", 1), ("a", 2), ("b", 3)].into_iter().collect();
         assert_eq!((registry.id("a"), registry.id("b")), (Some(0), Some(2)));
         assert_eq!(registry.get(1), Some(&2));
+    }
+
+    #[test]
+    fn a_server_can_send_very_many_entries() {
+        const MANY: usize = 300_000;
+        let key = |id: usize| format!("other:{:06}", MANY - id);
+        let mut registry = JavaRegistry::<()>::default();
+        let started = std::time::Instant::now();
+        registry.register((0..MANY).map(key).chain([key(0), "last".to_owned()]));
+        // If each of them moved the ones before it, it would take a minute
+        assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
+
+        assert_eq!([0, 1, MANY - 1].map(|id| registry.id(&key(id))), [0, 1, MANY as i32 - 1].map(Some));
+        assert_eq!((registry.id("last"), registry.len()), (Some(MANY as i32 + 1), MANY + 2));
+        assert_eq!(registry.key(MANY as i32), Some(&*key(0)));
     }
 }
