@@ -61,14 +61,12 @@ async fn main() -> Result<()> {
         for round in 0..=ROUNDS {
             console.run(&format!("slow all {round}")).await?;
             let start = Instant::now();
-            // Those of the place before are forgotten at the first move
-            sleep(Duration::from_secs(5)).await;
-            while start.elapsed() < Duration::from_secs(900) && clients.iter().any(|it| it.state().chunks.len() < ALL_CHUNKS) {
+            while start.elapsed() < Duration::from_secs(1500) && new_chunks(&clients, round)[0] < ALL_CHUNKS {
                 sleep(Duration::from_secs(1)).await;
             }
             // Until everything around is generated as well
             sleep(Duration::from_secs(10)).await;
-            println!("round {round} visited after {:.0} s, {}", start.elapsed().as_secs_f32(), chunks_of(&clients));
+            println!("round {round} visited after {:.0} s, {}", start.elapsed().as_secs_f32(), chunks_of(&clients, round));
         }
         return Ok(());
     }
@@ -96,14 +94,25 @@ async fn main() -> Result<()> {
             println!("GONE {} {reason}", client.name());
         }
     }
-    let without = clients.iter().filter(|it| it.state().chunks.len() < ALL_CHUNKS).count();
-    println!("{without} of {count} do not have all chunks at the end, {}", chunks_of(&clients));
+    let without = new_chunks(&clients, ROUNDS).into_iter().filter(|it| *it < ALL_CHUNKS).count();
+    println!("{without} of {count} do not have all chunks at the end, {}", chunks_of(&clients, ROUNDS));
     Ok(())
 }
 
-fn chunks_of(clients: &[Client]) -> String {
-    let mut chunks: Vec<_> = clients.iter().map(|it| it.state().chunks.len()).collect();
+/// How many chunks around the place of the round each client has, the least first
+fn new_chunks(clients: &[Client], round: usize) -> Vec<usize> {
+    let count = |(player, client): (usize, &Client)| {
+        // As the command of the server places them
+        let (x, z) = ((player % 10 * 1000) as i32 >> 4, (player / 10 * 1000 + round * 20000) as i32 >> 4);
+        client.state().chunks.keys().filter(|(at_x, at_z)| (at_x - x).abs().max((at_z - z).abs()) <= 12).count()
+    };
+    let mut chunks: Vec<_> = clients.iter().enumerate().map(count).collect();
     chunks.sort();
+    chunks
+}
+
+fn chunks_of(clients: &[Client], round: usize) -> String {
+    let chunks = new_chunks(clients, round);
     format!("{}/{}/{}", chunks[0], chunks[chunks.len() / 2], chunks[chunks.len() - 1])
 }
 
@@ -121,7 +130,7 @@ async fn report(process: u32, began: Instant, round: usize, clients: &[Client]) 
         mebibytes("VmRSS:"),
         mebibytes("RssAnon:"),
         mebibytes("RssFile:"),
-        chunks_of(clients),
+        chunks_of(clients, round.min(ROUNDS)),
         LINES[0].swap(0, Ordering::Relaxed),
         LINES[1].swap(0, Ordering::Relaxed),
     );
