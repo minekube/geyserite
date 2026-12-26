@@ -228,7 +228,7 @@ mod tests {
             (r#"{"text":"A","color":"light_purple"}"#, "§d"),
             (r#"{"text":"A","color":"light_purple","bold":true}"#, "§d§l"),
             (r#"{"text":"A","bold":true}"#, "§l"),
-            (r#"{"translate":"a","color":"#971607","with":["b"],"extra":["c"]}"#, "§m"),
+            (r##"{"translate":"a","color":"#971607","with":["b"],"extra":["c"]}"##, "§m"),
             (r#"[{"text":"A","color":"red"},{"text":"B","color":"blue"}]"#, "§c"),
             (r#"{"text":"A","underlined":true}"#, ""),
             (r#""A""#, ""),
