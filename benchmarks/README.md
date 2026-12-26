@@ -1,0 +1,79 @@
+# Benchmarks: Geyser and Geyserite
+
+The original Geyser Standalone (Java) and Geyserite (Rust) do the same work in the same container, and everything is
+measured from outside. One command runs all of it:
+
+```bash
+cd benchmarks && bun install
+bun run.ts                       # builds everything from this checkout, then about three hours on a quiet machine
+bun run.ts scene --rounds 1      # one part: scene, start or limits
+bun run.ts --geyserite <image or Linux binary> --commit <hash>     # other sources of Geyserite
+bun show.ts                      # the newest results as a table
+```
+
+It needs Docker with cgroup v2, 12 processors (the proxy gets 2, the players 4) and 16 GB. `bun run.ts --help` has the other options.
+Two runs at the same time spoil each other, so the second one doesn't start. Everything it creates in Docker has the prefix
+`geybench-` and is removed at the end, except for the images.
+
+## What is compared
+
+| `system` | What it is |
+|---|---|
+| `geyserite` | The image as it is released, with its health check, which counts too |
+| `java` | Geyser 2.13.0-b1354 as it is downloaded, started with [the documented command](https://geysermc.org/wiki/geyser/creating-a-startup-script): `java -Xms1024M -jar Geyser-Standalone.jar` |
+| `java-tuned` | The same jar with the flags that were best for it in our tries: SerialGC, compact object headers and an AOT cache from an earlier run, which makes the start faster. No fixed heap, so that the JVM decides by the limit |
+
+Both speak to the same Java version of Minecraft and the newest Bedrock version that both know. Java runs on Eclipse Temurin 25,
+the current version with long-term support. `systems` in the results has versions, commits, images and complete commands.
+Both read the same `config.yml`. Three settings in it are not the defaults, for both proxies: no Xbox login and no rate limit, as the
+players are simulated and share an address, and `forward-player-ping`, as the round trip would end at the proxy without it.
+
+## What happens
+
+- **The players** are the test clients of `crates/geyserite-test-harness`. They log in encrypted and compressed over RakNet or NetherNet, with
+  skins as the game makes them, load 289 chunks and walk back and forth, so chunks come and go. They join one after the other.
+- **The Java servers** are simulated by the same program, so that both proxies get the same packets: up to 100 players in
+  20 worlds, 120 moving mobs around each, blocks, scoreboards and a player list of 90 others.
+- **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. The network has no way out. Before the
+  first run each proxy runs once with internet, so that it has its downloads.
+- **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
+
+## What the numbers mean
+
+MB are 1,000,000 bytes everywhere, also in the limits.
+
+| `metric` | Meaning |
+|---|---|
+| `memory_idle`, `memory_playing`, `memory_left` | Memory of the container as `docker stats` shows it, without the files that the kernel can drop. Median of the seconds in which everybody walks, and of the last 5 of 30 seconds before the first player came and after all left |
+| `smallest_limit` | The smallest container that all players survive in every round: they join, get their chunks and walk for 20 seconds. For Java, the best of three sizes of the heap counts (35, 45 or 55 % of the limit) |
+| `cpu_per_player_second` | Processor time of the container while everybody walks, for one player in one second |
+| `cpu_scene` | Processor time from the start of the container until everybody has left again |
+| `round_trip_median`, `round_trip_p99` | From the Java server through the proxy to the client and back again: a keep-alive packet, twice a second for each player. It goes through the proxy twice, and the simulated client is in it as well |
+| `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client |
+| `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run |
+| `program`, `image`, `image_download` | The binary or the jar, the files of the whole image, and these with gzip |
+
+**The memory of the kernel.** Sockets, page tables and stacks count for the limit of a container. The kernel of OrbStack
+doesn't count them (`kernel_memory_is_counted`). There they are calculated in `images/watch.sh`, are in all memory numbers and
+also stand alone as `kernel_mb`. The smallest limits are too good by about this amount there, for both proxies.
+
+## The format of the results
+
+`results/<date>-<machine>.json`, checked and explained in [results.ts](results.ts). For a table or a chart, `summary` is enough:
+
+```json
+{ "metric": "memory_playing", "unit": "MB", "system": "geyserite", "transport": "raknet", "players": 100, "median": 0, "min": 0, "max": 0, "runs": 3 }
+```
+
+`runs` has every single run with its time and the load of the machine, also those that failed. **Only publish numbers of a file with `"status": "final"`.**
+A `trial` has too few runs or a busy machine.
+
+## What this doesn't tell
+
+- The players are simulated. They walk, but don't fight, build, open chests or use forms, and nobody uses Floodgate.
+- The servers are simulated too. A real server sends more kinds of packets, and its chunks repeat less.
+- Everything runs on one machine, so there is no real network with its delay and losses.
+- Geyserite and its test clients come from the same authors and share their code for the packets of Bedrock.
+- Both proxies use more memory if they have more. `memory_playing` is what they take with 2048 MB, `smallest_limit` what they need.
+- The JVM gets faster while it runs, as it compiles what is used a lot. A scene takes a few minutes, a server runs for days.
+- Geyser also runs as a plugin inside of a Java server, where it needs no process of its own. That isn't measured.

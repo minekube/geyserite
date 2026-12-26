@@ -1,0 +1,96 @@
+// Turns what the containers wrote into numbers
+import { median, rounded, type Step } from "./results.ts"
+
+export interface Sample {
+  readonly time: number
+  readonly container: number
+  readonly rss: number
+  readonly kernel: number
+  readonly counted: boolean
+  readonly oom: number
+  /** Since the start, in microseconds */
+  readonly cpu: number
+  readonly throttled: number
+}
+
+/** The lines of watch.sh, which have kB, as MB of a million bytes */
+export const samples = (log: string): Array<Sample> => {
+  const lines = log.split("\n").map((line) => line.trim().split(" "))
+  const names = lines.find(([first]) => first === "time") ?? []
+  const megabytes = (kilobytes: number) => kilobytes * 1024 / 1e6
+  return lines.filter((line) => line.length === names.length && /^\d+$/.test(line[0]!)).map((line) => {
+    const row = Object.fromEntries(names.map((name, index) => [name, Number(line[index])])) as Record<string, number>
+    const counted = row.kernel! > 0
+    const files = row.current! - row.inactive_file!
+    return {
+      time: row.time!,
+      container: megabytes(counted ? files : files + row.calculated!),
+      rss: megabytes(row.rss!),
+      kernel: megabytes(counted ? row.kernel! : row.calculated!),
+      counted,
+      oom: row.oom_kill!,
+      cpu: row.cpu_us!,
+      throttled: row.throttled_us!
+    }
+  })
+}
+
+export interface Line {
+  /** When it was written: the end of a step */
+  readonly time: number
+  readonly players: number
+  readonly join?: { median: number; max: number }
+  readonly trip?: { median: number; p99: number; max: number }
+}
+
+/** The log of the harness with the timestamps of docker, a line for each step */
+export const steps = (log: string): Array<Line> =>
+  log.split("\n").flatMap((line) => {
+    const found = line.match(/^(\S+Z) \d\d:\d\d:\d\d +(\d+) +-/)
+    if (!found) return []
+    const times = [...line.matchAll(/([\d.]+) ms/g)].map((time) => Number(time[1]))
+    const [join, slowest, trip, p99, max] = times
+    return [{
+      time: Date.parse(found[1]!),
+      players: Number(found[2]),
+      ...(times.length === 5 ? { join: { median: join!, max: slowest! }, trip: { median: trip!, p99: p99!, max: max! } } : {})
+    }]
+  })
+
+/** When the proxy answered for the first time */
+export const ready = (log: string) => {
+  const found = log.match(/ready (\d+)/)
+  return found ? Number(found[1]) : undefined
+}
+
+const between = (all: ReadonlyArray<Sample>, from: number, to: number) => all.filter(({ time }) => time > from && time <= to)
+
+/** Processor time in microseconds until then, on the line between the two samples around it */
+const cpuAt = (all: ReadonlyArray<Sample>, time: number) => {
+  const after = all.findIndex((sample) => sample.time >= time)
+  if (after <= 0) return (after === 0 ? all[0] : all.at(-1))?.cpu ?? 0
+  const [a, b] = [all[after - 1]!, all[after]!]
+  return a.cpu + (b.cpu - a.cpu) * (time - a.time) / (b.time - a.time)
+}
+
+export const stepsOf = (all: ReadonlyArray<Sample>, lines: ReadonlyArray<Line>, seconds: number): Array<Step> =>
+  lines.flatMap((line, index): Array<Step> => {
+    const phase = line.players > 0 ? "playing" : index === 0 ? "idle" : "left"
+    // Without players only the end counts: the memory after the start is still in use, or not given back yet
+    const from = line.time - (phase === "playing" ? seconds * 1000 : 5000)
+    const now = between(all, from, line.time + 500)
+    if (!now.length) return []
+    const of = (name: "container" | "rss" | "kernel") => rounded(median(now.map((sample) => sample[name])))
+    return [{
+      phase,
+      players: phase === "left" ? Math.max(...lines.map(({ players }) => players)) : line.players,
+      container_mb: of("container"),
+      rss_mb: of("rss"),
+      kernel_mb: of("kernel"),
+      ...(phase === "playing"
+        ? { cpu_ms_per_player_second: rounded((cpuAt(all, line.time) - cpuAt(all, from)) / 1000 / seconds / line.players, 2) }
+        : {}),
+      ...(line.trip ? { round_trip_ms: line.trip } : {}),
+      ...(line.join ? { join_ms: line.join } : {})
+    }]
+  })
