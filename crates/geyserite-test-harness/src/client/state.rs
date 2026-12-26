@@ -256,6 +256,10 @@ impl ClientState {
         let any = packet.as_any();
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
+                /// Only the first arm for a packet would run, so a second one does not compile.
+                #[allow(dead_code)]
+                trait HasOneArm {}
+                $(impl HasOneArm for $type {})*
                 $(if let Some($packet) = any.downcast_ref::<$type>() {
                     $body;
                     return;
@@ -358,7 +362,13 @@ impl ClientState {
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.attributes.extend(p.attributes.iter().map(|it| (it.name.clone(), (it.value, it.maximum))));
             };
-            SetEntityLinkPacket => |p| self.link(&p.entity_link);
+            SetEntityLinkPacket => |p| {
+                let link = &p.entity_link;
+                self.link(link);
+                if link.to == self.unique_id {
+                    self.vehicle = (link.link_type != EntityLinkType::Remove).then_some(link.from);
+                }
+            };
             SetEntityDataPacket => |p| {
                 let known = if p.runtime_entity_id == self.runtime_id {
                     Some(&mut self.metadata)
@@ -496,12 +506,6 @@ impl ClientState {
             } else if let Some(body) = &mut self.body {
                 body.velocity = p.motion;
             };
-            SetEntityLinkPacket => |p| {
-                let link = &p.entity_link;
-                if link.to == self.unique_id {
-                    self.vehicle = (link.link_type != EntityLinkType::Remove).then_some(link.from);
-                }
-            };
             EntityEventPacket => |p| self.check_entity(name, p.runtime_entity_id);
             MobEffectPacket => |p| self.check_entity(name, p.runtime_entity_id);
             DisconnectPacket => |p| self.ended = Some(format!("the server said: {}", p.kick_message));
@@ -557,6 +561,14 @@ impl ClientState {
         }
         self.early.remove(&runtime_id);
         self.entities.insert(runtime_id, entity);
+    }
+
+    /// The name of a property with a whole number, and of its value
+    pub fn show_property(&self, entity: &str, index: u32, value: i32) -> String {
+        match self.properties.get(entity).and_then(|known| known.get(index as usize)) {
+            Some(property) => format!("{}={}", property.name, property.show(value)),
+            None => format!("{index}={value}"),
+        }
     }
 
     fn set_properties(&mut self, runtime_id: u64, changed: &EntityProperties) {

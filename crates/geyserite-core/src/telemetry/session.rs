@@ -218,7 +218,6 @@ pub(super) struct Watched {
     steps: [AtomicU32; LoginStep::ALL.len()],
     has_joined: AtomicBool,
     chunks: AtomicU64,
-    known_chunks: AtomicU64,
     switches: AtomicU32,
 }
 
@@ -239,7 +238,6 @@ impl SessionTelemetry {
                 steps: Default::default(),
                 has_joined: AtomicBool::new(false),
                 chunks: AtomicU64::new(0),
-                known_chunks: AtomicU64::new(0),
                 switches: AtomicU32::new(0),
             })
         });
@@ -281,15 +279,8 @@ impl SessionTelemetry {
         }
     }
 
-    /// A chunk doesn't have to be translated, as somebody else got it before
-    pub(crate) fn knew_chunk(&self) {
-        if let Some(watched) = self.watched() {
-            watched.known_chunks.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    /// A chunk is on its way to the client
-    pub(crate) fn sent_chunk(&self, session: &GeyserSession) {
+    /// A chunk waits for the client now. If it is slow and doesn't need the chunk anymore later on, it never gets it.
+    pub(crate) fn translated_chunk(&self, session: &GeyserSession) {
         let Some(watched) = self.watched() else { return };
         watched.chunks.fetch_add(1, Ordering::Relaxed);
         if !watched.has_reached(LoginStep::FirstChunk) {
@@ -353,7 +344,6 @@ impl SessionTelemetry {
     pub(super) fn counts(&self, session: &GeyserSession, connection: &Connection) -> Counts {
         let game = self.watched().map(|watched| GameCounts {
             chunks: watched.chunks.load(Ordering::Relaxed),
-            known_chunks: watched.known_chunks.load(Ordering::Relaxed),
             switches: watched.switches.load(Ordering::Relaxed).into(),
         });
         let server = session.downstream().read().clone();

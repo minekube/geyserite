@@ -3,7 +3,8 @@
  *
  * Every finding is reported. It has the severity "low" if the reason is known: it is the default
  * body of a trait method, like a method that subclasses override in Java, or the comments of the
- * function say what Java does. `todo!` and `unimplemented!` have no such reason.
+ * function say what Java does, or another system has a function that does something, or it is the
+ * `hash` of a type, which can be the same for all values. `todo!` and `unimplemented!` have no such reason.
  */
 
 import type { StubFunction } from "../types.js";
@@ -23,10 +24,15 @@ export function constantBody(body: string): Constant | null {
 
 export function findStubFunctions(content: string, filePath: string): StubFunction[] {
   const stubs: StubFunction[] = [];
-  for (const { name, line, signature, body, comments, owner, isTest } of readFunctions(content)) {
+  const functions = readFunctions(content);
+  // What a system can't do is left out there on purpose, if others do it
+  const doneForSome = new Set(functions.filter((it) => it.isForSome && !it.isTest && !constantBody(it.body)).map((it) => it.name));
+  for (const { name, line, signature, body, comments, owner, isForSome, isTest } of functions) {
     const constant = isTest ? null : constantBody(body);
     if (!constant) continue;
-    const isExplained = !UNFINISHED_BODY.test(constant.returnExpr ?? "") && (owner === "trait" || EXPLAINED_BY_JAVA.test(comments));
+    const isExplained = !UNFINISHED_BODY.test(constant.returnExpr ?? "") && (
+      owner === "trait" || EXPLAINED_BY_JAVA.test(comments) || (isForSome && doneForSome.has(name)) || /^fn hash<\w+: (?:\w+::)*Hasher>/.test(signature)
+    );
     stubs.push({
       file: filePath,
       line,

@@ -468,15 +468,17 @@ advanced:
         self.container.as_ref().map_or(Ok(false), |container| Ok(inspect(container, "{{.State.OOMKilled}}")? == "true"))
     }
 
-    /// Files and sockets that are open, where the system tells it
+    /// Files and sockets that are open
     pub fn open_files(&self) -> Result<usize> {
         let process = self.process.id().to_string();
-        if cfg!(target_os = "macos") {
-            let output = std::process::Command::new("lsof").args(["-a", "-d", "0-999999", "-F", "f", "-p", &process]).output()?;
-            // One line for the process, and one for each file
-            return Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count());
+        if cfg!(target_os = "linux") {
+            return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
         }
-        Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count())
+        // A line that starts with an f for each of them, without the program and its libraries
+        let output = std::process::Command::new("lsof").args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"]).output()?;
+        let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
+        ensure!(files > 0, "lsof does not know the proxy");
+        Ok(files)
     }
 
     /// The memory in use, in MiB

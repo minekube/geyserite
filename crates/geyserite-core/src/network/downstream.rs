@@ -41,8 +41,9 @@ const BUFFER: usize = 4096;
 /// What waits at the server follows within a second, whatever the distance, and it is more than that
 const QUIET_TIME: Duration = Duration::from_secs(1);
 const QUIET_BYTES: usize = 64 * 1024;
-/// For how long nothing may be read meanwhile
-const QUIET_PAUSES: Duration = Duration::from_millis(100);
+/// After a pause of this length, what came before tells nothing. Shorter ones don't matter, however many there are. What
+/// waits at the server is read right after them, so it counts, and time in which we listen only passes without data.
+const LONG_PAUSE: Duration = Duration::from_millis(500);
 
 /// How many packets, and how many bytes, may wait for the server before whoever makes us send more has to wait
 const MAX_QUEUED: usize = 4096;
@@ -278,21 +279,35 @@ pub enum ReadError {
 /// waits there first has to hear that there is room again.
 pub(crate) struct CaughtUp {
     last: Instant,
+    /// When we began to listen, or stopped
+    since: Instant,
     /// For how long we listened, and what came, since the last time we looked
     listened: Duration,
     received: usize,
-    /// For how long we didn't read
-    paused: Duration,
 }
 
 impl CaughtUp {
     pub(crate) fn new(now: Instant) -> Self {
-        Self { last: now, listened: Duration::ZERO, received: 0, paused: Duration::ZERO }
+        Self { last: now, since: now, listened: Duration::ZERO, received: 0 }
     }
 
-    /// So many bytes came after we listened for so long
-    pub(crate) fn received(&mut self, bytes: usize, listened: Duration, now: Instant) {
-        self.listened += listened;
+    /// We listen from now on. Many short pauses must not start this over, or who is busy for a moment in every tick
+    /// would never be known to have caught up.
+    pub(crate) fn begin(&mut self, now: Instant) {
+        if now - self.since >= LONG_PAUSE {
+            self.start_over();
+        }
+        self.since = now;
+    }
+
+    /// We don't listen anymore
+    pub(crate) fn stop(&mut self, now: Instant) {
+        self.listened += now - self.since;
+        self.since = now;
+    }
+
+    /// So many bytes came while we listened
+    pub(crate) fn received(&mut self, bytes: usize, now: Instant) {
         if self.listened >= QUIET_TIME {
             if self.received < QUIET_BYTES {
                 self.last = now;
@@ -302,25 +317,30 @@ impl CaughtUp {
         self.received += bytes;
     }
 
-    /// Nothing was read for a while, so what came before tells nothing
-    pub(crate) fn start_over(&mut self) {
+    fn start_over(&mut self) {
         self.listened = Duration::ZERO;
         self.received = 0;
-        self.paused = Duration::ZERO;
-    }
-
-    /// Nothing was read for so long. Many short pauses must not start this over each time, or who has them
-    /// would never be known to have caught up.
-    pub(crate) fn paused(&mut self, pause: Duration) {
-        self.paused += pause;
-        if self.paused >= QUIET_PAUSES {
-            self.start_over();
-        }
     }
 
     /// When nothing waited at the server, the last time
     pub(crate) fn last(&self) -> Instant {
         self.last
+    }
+}
+
+/// As long as this is there, we listen to the server. Reading can be cancelled, by an extension for example.
+struct Listening<'a>(&'a mut CaughtUp);
+
+impl<'a> Listening<'a> {
+    fn new(caught_up: &'a mut CaughtUp) -> Self {
+        caught_up.begin(Instant::now());
+        Self(caught_up)
+    }
+}
+
+impl Drop for Listening<'_> {
+    fn drop(&mut self) {
+        self.0.stop(Instant::now());
     }
 }
 
@@ -348,8 +368,6 @@ pub struct DownstreamReader {
     /// Without any room as long as nothing comes
     buffer: BytesMut,
     connected: watch::Receiver<bool>,
-    /// Reading can be cancelled
-    listens_since: Option<Instant>,
     caught_up: CaughtUp,
     /// Kept while somebody has the large packet that was read last
     large_packet: Option<SemaphorePermit<'static>>,
@@ -359,8 +377,9 @@ pub struct DownstreamReader {
 }
 
 impl DownstreamReader {
-    pub(crate) fn caught_up(&mut self) -> &mut CaughtUp {
-        &mut self.caught_up
+    /// When nothing waited at the server because of us, the last time
+    pub(crate) fn caught_up(&self) -> Instant {
+        self.caught_up.last()
     }
 
     /// Waits for the next packet of the server. Whoever calls this is done with the one before.
@@ -397,19 +416,18 @@ impl DownstreamReader {
                 self.buffer.reserve(size.max(BUFFER) - self.buffer.len());
             }
             let encrypted_from = self.buffer.len();
-            let listens_since = *self.listens_since.get_or_insert_with(Instant::now);
+            let listening = Listening::new(&mut self.caught_up);
             let read = tokio::select! {
                 read = tokio::time::timeout(TIMEOUT, receive(&mut self.reader, &mut self.buffer)) => read,
                 _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
             };
-            self.listens_since = None;
+            drop(listening);
             match read {
                 Err(_) => return Err(ReadError::TimedOut),
                 Ok(Ok(0)) => return Err(ReadError::EndOfStream),
                 Ok(Ok(size)) => {
                     self.queued.traffic.received.add(size, 0, 0);
-                    let now = Instant::now();
-                    self.caught_up.received(size, now - listens_since, now);
+                    self.caught_up.received(size, Instant::now());
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
                 }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
@@ -454,6 +472,11 @@ impl DownstreamReader {
     /// the player: everybody else with a large packet waits for this.
     pub fn let_others_go_on(&mut self) {
         self.large_packet = None;
+    }
+
+    /// Whether nobody else can have a large packet right now
+    pub(crate) fn has_large_packet(&self) -> bool {
+        self.large_packet.is_some()
     }
 
     /// Tells whether the connection is encrypted and compressed
@@ -502,7 +525,6 @@ impl DownstreamSession {
             broken: None,
             queued: session.queued.clone(),
             connected,
-            listens_since: None,
             caught_up: CaughtUp::new(Instant::now()),
         };
         Ok((session, reader))
@@ -775,20 +797,27 @@ mod tests {
     }
 
     #[test]
-    fn who_only_pauses_for_a_moment_can_catch_up() {
+    fn who_only_pauses_for_moments_can_catch_up() {
         let start = Instant::now();
         let caught_up = |pause: Duration, bytes: usize| {
             let mut caught_up = CaughtUp::new(start);
-            for step in 1..=30 {
-                caught_up.received(bytes, QUIET_TIME / 10, start + QUIET_TIME * step / 10);
-                caught_up.paused(pause);
+            let mut now = start;
+            for _ in 0..30 {
+                caught_up.begin(now);
+                now += QUIET_TIME / 10;
+                caught_up.stop(now);
+                caught_up.received(bytes, now);
+                now += pause;
             }
             caught_up.last() > start
         };
-        assert!(caught_up(Duration::from_millis(1), 100));
-        // As much as is read then can have waited at the server
-        assert!(!caught_up(Duration::from_millis(1), QUIET_BYTES / 5));
-        assert!(!caught_up(QUIET_PAUSES / 5, 100));
+        // However much time they take together
+        for pause in [Duration::from_millis(1), QUIET_TIME / 10, LONG_PAUSE - Duration::from_millis(1)] {
+            assert!(caught_up(pause, 100), "{pause:?}");
+            // As much as is read then can have waited at the server
+            assert!(!caught_up(pause, QUIET_BYTES / 5), "{pause:?}");
+        }
+        assert!(!caught_up(LONG_PAUSE, 100));
     }
 
     #[tokio::test]
@@ -796,22 +825,53 @@ mod tests {
         let (_session, mut reader, mut server) = connected().await;
         let mut codec = PacketCodec::new();
         let small = codec.encode(&packet(1, b"a")).unwrap();
-        let start = reader.caught_up().last();
+        let start = reader.caught_up();
         let sending = async {
-            for _ in 0..12 {
+            loop {
                 server.write_all(&small).await.unwrap();
                 tokio::time::sleep(QUIET_TIME / 10).await;
             }
         };
         let reading = async {
-            for _ in 0..12 {
+            // Takes longer if a busy machine pauses us
+            while reader.caught_up() == start {
                 // An extension can send something meanwhile
-                while tokio::time::timeout(QUIET_TIME / 40, reader.read()).await.is_err() {}
+                let _ = tokio::time::timeout(QUIET_TIME / 40, reader.read()).await;
             }
         };
-        tokio::join!(sending, reading);
-        let last = reader.caught_up().last();
+        tokio::select! {
+            () = sending => {}
+            read = tokio::time::timeout(QUIET_TIME * 20, reading) => read.unwrap(),
+        }
+        let last = reader.caught_up();
         assert!(last >= start + QUIET_TIME, "{:?}", last - start);
+    }
+
+    #[tokio::test]
+    async fn a_pause_is_no_listening() {
+        let small = PacketCodec::new().encode(&packet(1, b"a")).unwrap();
+        for is_cancelled in [true, false] {
+            let (_session, mut reader, mut server) = connected().await;
+            let start = reader.caught_up();
+            if is_cancelled {
+                // An extension sends something in place of the server
+                assert!(tokio::time::timeout(Duration::from_millis(1), reader.read()).await.is_err());
+            } else {
+                // Almost long enough
+                let sending = async {
+                    tokio::time::sleep(QUIET_TIME * 4 / 5).await;
+                    server.write_all(&small).await.unwrap();
+                };
+                let (read, ()) = tokio::join!(reader.read(), sending);
+                read.unwrap();
+            }
+            // Whatever we do with the packet, it may wait for the client
+            tokio::time::sleep(QUIET_TIME).await;
+            assert!(tokio::time::timeout(QUIET_TIME * 3 / 10, reader.read()).await.is_err());
+            server.write_all(&small).await.unwrap();
+            reader.read().await.unwrap();
+            assert_eq!(reader.caught_up(), start, "{is_cancelled}");
+        }
     }
 
     #[tokio::test]

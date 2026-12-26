@@ -3,16 +3,22 @@
 //! Small packets are put one behind the other as they are in a batch, with their lengths in front. A player gets
 //! hundreds of them a second, so none has an allocation of its own or wakes up the task that sends them.
 //!
+//! A chunk that waits is dropped if something behind it makes it useless: the same chunk again or an empty one in its place,
+//! or another dimension. Everything else keeps its order, so the client sees the same in the end. In Java it gets all of
+//! them.
+//!
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchEncoder.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-connection/src/main/java/org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchEncoder.java
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::size_in_batch;
-use bedrock_protocol_rs::types::VarIntWrite;
+use bedrock_protocol_rs::packet::{ChangeDimensionPacket, LevelChunkPacket, VersionedPacket};
+use bedrock_protocol_rs::types::{VarIntRead, VarIntWrite};
 use bytes::{Bytes, BytesMut};
 use flate2::bufread::DeflateDecoder;
 use flate2::write::DeflateEncoder;
@@ -20,6 +26,7 @@ use flate2::Compression;
 use parking_lot::Mutex;
 use tokio::sync::{Notify, Semaphore, SemaphorePermit};
 
+use crate::session::waiting_budget::{Place, Share};
 use crate::util::byte_store::{self, StoredBytes};
 
 /// How long the first packet of a batch waits for others. Like in Cloudburst's `BedrockPeer`.
@@ -45,32 +52,6 @@ static LARGE_PACKETS: Semaphore = Semaphore::const_new(2);
 /// Writes a packet. Nothing if that fails.
 pub(super) type WriteLarge = Box<dyn FnOnce() -> Option<Bytes> + Send>;
 
-/// What waits to be sent to all players, before it is compressed
-///
-/// A chunk needs several times as much as the client gets of it. When many players need chunks at the same time
-/// the processor can't compress them as fast as the servers send them.
-struct AllWaiting {
-    bytes: AtomicUsize,
-    /// The players for whom something waits
-    players: AtomicUsize,
-}
-
-/// How many bytes that may be. One more packet of each player always fits, so that everybody gets on.
-const MAX_BYTES_OF_ALL: usize = 8 * 1024 * 1024;
-
-/// With many players a share would get smaller than a chunk
-const LEAST_SHARE: usize = 64 * 1024;
-
-static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-
-impl AllWaiting {
-    /// How many bytes may wait for one player, or nothing as long as there is room
-    fn share(&self) -> Option<usize> {
-        let is_full = self.bytes.load(Ordering::Relaxed) > MAX_BYTES_OF_ALL;
-        is_full.then(|| (MAX_BYTES_OF_ALL / self.players.load(Ordering::Relaxed).max(1)).max(LEAST_SHARE))
-    }
-}
-
 enum Waiting {
     /// They may be in the same batch
     Packets(Framed),
@@ -83,27 +64,108 @@ enum Waiting {
     Close,
 }
 
+/// Where a chunk is
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ChunkPosition {
+    x: i32,
+    z: i32,
+    dimension: i32,
+}
+
+/// What a packet does to the chunks that wait
+enum Effect {
+    /// The same chunk is not needed anymore
+    Replaces(ChunkPosition),
+    /// None of them is
+    ChangesDimension,
+}
+
+impl Effect {
+    fn of(mut packet: &[u8]) -> Option<Self> {
+        let id = packet.read_unsigned_var_int().ok()?;
+        if id == ChangeDimensionPacket::packet_id() {
+            return Some(Self::ChangesDimension);
+        }
+        if id != LevelChunkPacket::packet_id() {
+            return None;
+        }
+        let mut next = || packet.read_var_int().ok();
+        Some(Self::Replaces(ChunkPosition { x: next()?, z: next()?, dimension: next()? }))
+    }
+}
+
+/// A chunk that waits
+#[derive(Debug, Clone, Copy)]
+struct Chunk {
+    position: ChunkPosition,
+    /// Whether another one was dropped for it. Then only an empty one takes its place, or a client that is slower than
+    /// a server that sends it again and again would never get it.
+    has_replaced: bool,
+}
+
+impl Chunk {
+    fn is_useless(&self, effect: &Effect, is_empty: bool) -> bool {
+        match effect {
+            Effect::Replaces(position) => self.position == *position && (is_empty || !self.has_replaced),
+            Effect::ChangesDimension => true,
+        }
+    }
+}
+
 /// A batch that waits compressed, and in a file if the memory is short
 struct Stored {
+    pieces: Vec<Piece>,
+    packets: usize,
+    dropped: usize,
+}
+
+/// A chunk, or what is between two of them
+struct Piece {
     data: StoredBytes,
     compressed: usize,
     size: usize,
-    packets: usize,
+    chunk: Option<Chunk>,
 }
 
 impl Stored {
-    fn new(batch: Framed) -> Self {
-        let (size, packets) = (batch.size, batch.packets);
-        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
-        for part in batch.into_parts() {
-            // A Vec takes everything
-            let _ = encoder.write_all(&part);
+    fn new(mut batch: Framed) -> Self {
+        let (packets, dropped, chunks) = (batch.packets, batch.dropped, std::mem::take(&mut batch.chunks));
+        let parts = batch.into_parts();
+        let (mut pieces, mut next) = (Vec::with_capacity(chunks.len() * 2 + 1), 0);
+        for (index, chunk) in chunks {
+            pieces.extend(Piece::new(&parts[next..index], None));
+            next = index + 2;
+            pieces.extend(Piece::new(&parts[index..next], Some(chunk)));
         }
-        let data = encoder.finish().unwrap_or_default();
-        Self { data: StoredBytes::new(&data), compressed: data.len(), size, packets }
+        pieces.extend(Piece::new(&parts[next..], None));
+        Self { pieces, packets, dropped }
+    }
+
+    fn compressed(&self) -> usize {
+        self.pieces.iter().map(|piece| piece.compressed).sum()
     }
 
     /// `None` if a broken disk has lost it
+    fn read(&self) -> Option<Vec<Bytes>> {
+        self.pieces.iter().map(Piece::read).collect()
+    }
+}
+
+impl Piece {
+    fn new(parts: &[Bytes], chunk: Option<Chunk>) -> Option<Self> {
+        let size = parts.iter().map(Bytes::len).sum();
+        if size == 0 {
+            return None;
+        }
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
+        for part in parts {
+            // A Vec takes everything
+            let _ = encoder.write_all(part);
+        }
+        let data = encoder.finish().unwrap_or_default();
+        Some(Self { data: StoredBytes::new(&data), compressed: data.len(), size, chunk })
+    }
+
     fn read(&self) -> Option<Bytes> {
         let mut data = Vec::with_capacity(self.size);
         DeflateDecoder::new(&*self.data.read()?).read_to_end(&mut data).ok()?;
@@ -116,30 +178,59 @@ impl Stored {
 struct Framed {
     /// These come first
     done: Vec<Bytes>,
+    /// The chunks among them. The length of one is at this index, and the packet behind it.
+    chunks: Vec<(usize, Chunk)>,
     small: BytesMut,
     /// With the lengths
     size: usize,
     /// How many packets there are, and how many bytes they have without their lengths
     packets: usize,
     bytes: usize,
+    /// How many of the packets are chunks that nobody needs anymore
+    dropped: usize,
 }
 
 impl Framed {
-    fn push(&mut self, packet: Packet) {
+    fn push(&mut self, packet: Packet, chunk: Option<Chunk>) {
         let bytes = packet.bytes();
         if self.small.capacity() == 0 {
             self.small.reserve(SMALL_PACKETS);
+        }
+        let is_large = bytes.len() > LARGEST_COPIED;
+        if let Some(chunk) = chunk.filter(|_| is_large) {
+            self.done.push(self.small.split().freeze());
+            self.chunks.push((self.done.len(), chunk));
         }
         self.small.write_unsigned_var_int(bytes.len() as u32);
         self.size += size_in_batch(bytes);
         self.packets += 1;
         self.bytes += bytes.len();
         match packet {
-            Packet::Owned(packet) if packet.len() > LARGEST_COPIED => {
+            Packet::Owned(packet) if is_large => {
                 self.done.extend([self.small.split().freeze(), packet]);
+            }
+            Packet::Borrowed(packet) if is_large && chunk.is_some() => {
+                self.done.extend([self.small.split().freeze(), Bytes::copy_from_slice(packet)]);
             }
             packet => self.small.extend_from_slice(packet.bytes()),
         }
+    }
+
+    /// Empties the chunks that are useless, and returns how many bytes they had. They still count as packets.
+    fn drop_chunks(&mut self, mut is_useless: impl FnMut(&Chunk) -> bool) -> usize {
+        let (done, mut dropped) = (&mut self.done, 0);
+        self.chunks.retain(|(index, chunk)| {
+            if !is_useless(chunk) {
+                return true;
+            }
+            let packet = std::mem::take(&mut done[index + 1]);
+            self.size -= std::mem::take(&mut done[*index]).len() + packet.len();
+            dropped += packet.len();
+            self.dropped += 1;
+            false
+        });
+        self.bytes -= dropped;
+        dropped
     }
 
     fn into_parts(mut self) -> Vec<Bytes> {
@@ -150,10 +241,10 @@ impl Framed {
     }
 }
 
-impl From<Packet<'_>> for Framed {
-    fn from(packet: Packet) -> Self {
+impl Framed {
+    fn of(packet: Packet, chunk: Option<Chunk>) -> Self {
         let mut framed = Self::default();
-        framed.push(packet);
+        framed.push(packet, chunk);
         framed
     }
 }
@@ -179,6 +270,8 @@ impl Packet<'_> {
 pub(super) struct Batch {
     /// What is in it, with the lengths of the packets. The parts can begin and end anywhere.
     pub parts: Vec<Bytes>,
+    /// How many packets that are, without the chunks that were dropped
+    pub packets: usize,
     /// How many were taken out of the queue, and how many bytes they counted there
     pub taken: usize,
     pub taken_bytes: usize,
@@ -194,7 +287,10 @@ pub(super) struct Batch {
 impl From<Framed> for Batch {
     fn from(packets: Framed) -> Self {
         let (taken, taken_bytes) = (packets.packets, packets.bytes);
-        Self { parts: packets.into_parts(), taken, taken_bytes, ..Self::default() }
+        let left = taken - packets.dropped;
+        let mut parts = packets.into_parts();
+        parts.retain(|part| !part.is_empty());
+        Self { parts, packets: left, taken, taken_bytes, ..Self::default() }
     }
 }
 
@@ -206,35 +302,52 @@ pub(super) struct Outbox {
     /// How many bytes the packets of a batch may have with their lengths, if there is more than one
     max_batch_size: usize,
     packets: AtomicUsize,
+    /// How many went on to the transport already
+    gone: AtomicU64,
     bytes: AtomicUsize,
     /// The part of the bytes that is stored
     stored: AtomicUsize,
-    /// The part that isn't compressed, as `all` knows it
-    uncompressed: AtomicUsize,
-    all: &'static AllWaiting,
+    /// What isn't stored, but only waits for the client: a batch that can still get more, and what is hardly anything
+    waits_for_client: AtomicUsize,
+    /// Knows the rest of them, which isn't compressed yet
+    share: Arc<Share>,
+    /// In microseconds
+    lowest_ping: AtomicU64,
 }
 
 impl Outbox {
-    pub fn new(max_batch_size: usize) -> Self {
-        Self::among(max_batch_size, &ALL)
-    }
-
-    fn among(max_batch_size: usize, all: &'static AllWaiting) -> Self {
+    pub fn new(max_batch_size: usize, share: Arc<Share>) -> Self {
         Self {
-            uncompressed: AtomicUsize::new(0),
-            all,
+            share,
+            lowest_ping: AtomicU64::new(u64::MAX),
             waiting: Mutex::default(),
             arrived: Notify::new(),
             max_batch_size: max_batch_size.min(MAX_BATCH_SIZE),
             packets: AtomicUsize::new(0),
+            gone: AtomicU64::new(0),
             bytes: AtomicUsize::new(0),
             stored: AtomicUsize::new(0),
+            waits_for_client: AtomicUsize::new(0),
         }
+    }
+
+    /// How long the way to the client and back is without anything that waits, which is the lowest `ping` there was. The
+    /// ones of now would not do: a ping waits behind everything that is on its way, so the more that is, the more could
+    /// be. That is also why it isn't the lowest of a while, as a client can be behind for longer.
+    pub fn round_trip(&self, ping: Duration) -> Duration {
+        let now = u64::try_from(ping.as_micros()).unwrap_or(u64::MAX);
+        // Nothing is known before the first one
+        let lowest = if now == 0 { self.lowest_ping.load(Ordering::Relaxed) } else { self.lowest_ping.fetch_min(now, Ordering::Relaxed).min(now) };
+        if lowest == u64::MAX { ping } else { Duration::from_micros(lowest) }
     }
 
     /// How many packets wait to be sent, with those that are sent right now
     pub fn packets(&self) -> usize {
         self.packets.load(Ordering::Relaxed)
+    }
+
+    pub fn gone(&self) -> u64 {
+        self.gone.load(Ordering::Relaxed)
     }
 
     /// How many bytes they have, without the large packets that aren't written yet
@@ -244,31 +357,20 @@ impl Outbox {
 
     /// Whether more than some small packets waits to be compressed
     pub fn has_uncompressed(&self) -> bool {
-        self.uncompressed.load(Ordering::Relaxed) > LARGEST_COPIED
+        self.share.bytes(Place::Uncompressed) > LARGEST_COPIED
     }
 
-    /// Whether as much waits for all players as may
-    pub fn is_full(&self) -> bool {
-        self.all.share().is_some()
-    }
-
-    /// Whether so much waits for all players that nothing more may come for this one, as they have more than
-    /// their share, which is at least so many bytes
-    pub fn has_more_than_share(&self, least: usize) -> bool {
-        self.all.share().is_some_and(|share| self.uncompressed.load(Ordering::Relaxed) > share.max(least))
+    /// The part of this player of what may wait for all players
+    pub fn share(&self) -> &Share {
+        &self.share
     }
 
     /// To be called after something has changed
     fn tell_all(&self) {
-        let now = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
-        let before = self.uncompressed.swap(now, Ordering::Relaxed);
-        // Wraps around if it is less now
-        self.all.bytes.fetch_add(now.wrapping_sub(before), Ordering::Relaxed);
-        match (before, now) {
-            (0, 1..) => _ = self.all.players.fetch_add(1, Ordering::Relaxed),
-            (1.., 0) => _ = self.all.players.fetch_sub(1, Ordering::Relaxed),
-            _ => {}
-        }
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        let uncompressed = not_stored.saturating_sub(self.waits_for_client.load(Ordering::Relaxed));
+        self.share.set(Place::Uncompressed, uncompressed);
+        self.share.set(Place::Stored, self.bytes_in_memory().saturating_sub(uncompressed));
     }
 
     /// Those of them that need memory, so without what is in the file or gets there soon
@@ -279,8 +381,15 @@ impl Outbox {
         self.bytes().saturating_sub(in_file)
     }
 
+    /// The client gets more now, so the processor has to do something with what waited for that
+    pub fn client_has_room(&self) {
+        if self.waits_for_client.swap(0, Ordering::Relaxed) > 0 {
+            self.tell_all();
+        }
+    }
+
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
-    pub fn store_waiting(&self) {
+    pub async fn store_waiting(&self) {
         let mut index = 0;
         loop {
             let batch = {
@@ -291,30 +400,37 @@ impl Outbox {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => batch.size >= LEAST_STORED,
                     _ => false,
                 });
-                let Some(found) = found else { return };
+                let Some(found) = found else { break };
                 index += found;
                 match &mut waiting[index] {
                     Waiting::Packets(batch) | Waiting::Alone(batch) => std::mem::take(batch),
-                    _ => return,
+                    _ => break,
                 }
             };
             // Without the lock, as the session sends more meanwhile. That only comes behind it.
             let bytes = batch.bytes;
             let stored = Stored::new(batch);
-            self.stored.fetch_add(stored.compressed, Ordering::Relaxed);
-            self.bytes.fetch_add(stored.compressed, Ordering::Relaxed);
+            let compressed = stored.compressed();
+            self.stored.fetch_add(compressed, Ordering::Relaxed);
+            self.bytes.fetch_add(compressed, Ordering::Relaxed);
             self.bytes.fetch_sub(bytes, Ordering::Relaxed);
             self.waiting.lock()[index] = Waiting::Stored(stored);
             self.tell_all();
             index += 1;
+            // There can be megabytes, and the transport has to answer meanwhile
+            tokio::task::yield_now().await;
         }
+        // Nobody else should have to wait for the rest of it
+        let not_stored = self.bytes().saturating_sub(self.stored.load(Ordering::Relaxed));
+        self.waits_for_client.store(not_stored, Ordering::Relaxed);
+        self.tell_all();
     }
 
     /// Drops everything, as nobody gets it anymore
     pub fn clear(&self) {
         let waiting = std::mem::take(&mut *self.waiting.lock());
         drop(waiting);
-        for count in [&self.packets, &self.bytes, &self.stored] {
+        for count in [&self.packets, &self.bytes, &self.stored, &self.waits_for_client] {
             count.store(0, Ordering::Relaxed);
         }
         self.tell_all();
@@ -323,20 +439,52 @@ impl Outbox {
     /// Queues a packet that shares its batch with others. It starts a new one if it doesn't fit anymore.
     pub fn push(&self, packet: Packet) {
         self.count(packet.bytes().len());
+        let effect = Effect::of(packet.bytes());
         let mut waiting = self.waiting.lock();
+        let has_replaced = effect.as_ref().is_some_and(|effect| {
+            let is_empty = packet.bytes().len() <= LARGEST_COPIED;
+            self.drop_chunks(&mut waiting, |chunk| chunk.is_useless(effect, is_empty))
+        });
+        let chunk = match effect {
+            Some(Effect::Replaces(position)) => Some(Chunk { position, has_replaced }),
+            _ => None,
+        };
         if let Some(Waiting::Packets(packets)) = waiting.back_mut() {
             if packets.size + size_in_batch(packet.bytes()) <= self.max_batch_size {
-                return packets.push(packet);
+                return packets.push(packet, chunk);
             }
         }
-        waiting.push_back(Waiting::Packets(packet.into()));
+        waiting.push_back(Waiting::Packets(Framed::of(packet, chunk)));
         self.tell(waiting.len());
+    }
+
+    /// Returns whether there were any
+    fn drop_chunks(&self, waiting: &mut VecDeque<Waiting>, mut is_useless: impl FnMut(&Chunk) -> bool) -> bool {
+        let (mut dropped, mut stored) = (0, 0);
+        for waiting in waiting {
+            match waiting {
+                Waiting::Packets(batch) => dropped += batch.drop_chunks(&mut is_useless),
+                Waiting::Stored(batch) => batch.pieces.retain(|piece| {
+                    let drops = piece.chunk.as_ref().is_some_and(&mut is_useless);
+                    batch.dropped += usize::from(drops);
+                    stored += if drops { piece.compressed } else { 0 };
+                    !drops
+                }),
+                _ => {}
+            }
+        }
+        if dropped + stored > 0 {
+            self.stored.fetch_sub(stored, Ordering::Relaxed);
+            self.bytes.fetch_sub(dropped + stored, Ordering::Relaxed);
+            self.tell_all();
+        }
+        dropped + stored > 0
     }
 
     /// Queues a packet that the client gets in a batch of its own
     pub fn push_alone(&self, packet: Bytes) {
         self.count(packet.len());
-        self.push_other(Waiting::Alone(Packet::Owned(packet).into()));
+        self.push_other(Waiting::Alone(Framed::of(Packet::Owned(packet), None)));
     }
 
     pub fn push_large(&self, write: WriteLarge) {
@@ -371,6 +519,7 @@ impl Outbox {
     /// To be called once a batch is on its way
     pub fn sent(&self, batch: &Batch) {
         self.packets.fetch_sub(batch.taken, Ordering::Relaxed);
+        self.gone.fetch_add(batch.taken as u64, Ordering::Relaxed);
         self.bytes.fetch_sub(batch.taken_bytes, Ordering::Relaxed);
         self.tell_all();
     }
@@ -406,18 +555,20 @@ impl Outbox {
             Some(Waiting::Packets(packets) | Waiting::Alone(packets)) => packets.into(),
             Some(Waiting::Large(write)) => {
                 let large = LARGE_PACKETS.acquire().await.ok();
-                let packet = write().map(|packet| Framed::from(Packet::Owned(packet)));
+                let packet = write().map(|packet| Framed::of(Packet::Owned(packet), None));
                 let parts = packet.map(Framed::into_parts).unwrap_or_default();
-                Batch { parts, taken: 1, large, ..Batch::default() }
+                Batch { parts, packets: 1, taken: 1, large, ..Batch::default() }
             }
             Some(Waiting::Stored(stored)) => {
-                self.stored.fetch_sub(stored.compressed, Ordering::Relaxed);
+                let compressed = stored.compressed();
+                self.stored.fetch_sub(compressed, Ordering::Relaxed);
                 let batch = stored.read();
                 Batch {
                     is_lost: batch.is_none(),
-                    parts: batch.into_iter().collect(),
+                    parts: batch.unwrap_or_default(),
+                    packets: stored.packets - stored.dropped,
                     taken: stored.packets,
-                    taken_bytes: stored.compressed,
+                    taken_bytes: compressed,
                     ..Batch::default()
                 }
             }
@@ -433,23 +584,37 @@ impl Drop for Outbox {
     }
 }
 
-/// Bytes that no compression helps with
+/// Of a budget that nobody else has
+#[cfg(test)]
+pub(crate) fn share_for_test() -> Arc<Share> {
+    use crate::session::waiting_budget::Budget;
+    let budget: &Budget = Box::leak(Box::new(Budget::new(None)));
+    Arc::new(budget.share())
+}
+
+/// Bytes that no compression helps with, but the id is that of a packet that changes no chunks
 #[cfg(test)]
 pub(crate) fn noise(seed: u64, size: usize) -> Bytes {
     use rand::{Rng, SeedableRng};
     let mut noise = vec![0; size];
     rand::rngs::StdRng::seed_from_u64(seed).fill(&mut noise[..]);
+    if let Some(id) = noise.first_mut() {
+        *id = 5;
+    }
     noise.into()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use bedrock_protocol_rs::network::PacketCodec;
 
+    use crate::session::waiting_budget::Budget;
     use super::*;
     use crate::test_allocator::is_alone;
+
+    fn outbox(max_batch_size: usize) -> Outbox {
+        Outbox::new(max_batch_size, share_for_test())
+    }
 
     fn packet(bytes: &'static [u8]) -> Packet<'static> {
         Packet::Borrowed(bytes)
@@ -476,7 +641,7 @@ mod tests {
 
     #[tokio::test]
     async fn some_packets_get_a_batch_of_their_own() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         outbox.push(packet(b"1"));
         outbox.push(packet(b"2"));
         outbox.push_alone(Bytes::from_static(b"3"));
@@ -489,66 +654,47 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_who_has_more_than_their_share_waits() {
-        static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-        const PACKET: usize = 100 * 1024;
-        const FULL: usize = MAX_BYTES_OF_ALL / PACKET;
-        let push = |outbox: &Outbox, packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![0; PACKET].into())));
-        let outboxes: Vec<_> = (0..4).map(|_| Outbox::among(usize::MAX, &ALL)).collect();
-        let too_much = || outboxes.iter().map(|outbox| outbox.has_more_than_share(0)).collect::<Vec<_>>();
-
-        // One alone may have everything
-        push(&outboxes[0], FULL);
-        assert_eq!(too_much(), [false; 4]);
-        push(&outboxes[1], 1);
-        push(&outboxes[2], FULL / 2);
-        // The share is a third, and the last one has nothing yet
-        assert_eq!(too_much(), [true, false, true, false]);
-        assert!(outboxes[3].is_full());
-
-        let mut in_a_row = false;
-        let batch = outboxes[1].next_batch(&mut in_a_row).await;
-        // It still needs its memory
-        assert_eq!(ALL.players.load(Ordering::Relaxed), 3);
-        outboxes[1].sent(&batch);
-        assert_eq!(ALL.players.load(Ordering::Relaxed), 2);
-        // What is compressed doesn't count, only the last batch still waits for more
-        outboxes[0].store_waiting();
-        assert_eq!(too_much(), [false; 4]);
-        drop(outboxes);
-        assert_eq!((ALL.players.load(Ordering::Relaxed), ALL.bytes.load(Ordering::Relaxed)), (0, 0));
-    }
-
-    /// Or the limit would soon always be exceeded
-    #[tokio::test]
-    async fn nothing_counts_for_a_player_who_left() {
-        static ALL: AllWaiting = AllWaiting { bytes: AtomicUsize::new(0), players: AtomicUsize::new(0) };
-        let all = || (ALL.bytes.load(Ordering::Relaxed), ALL.players.load(Ordering::Relaxed));
-        let outbox = Outbox::among(usize::MAX, &ALL);
-        let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; 100_000].into())));
+    async fn the_budget_knows_what_waits() {
+        const PACKET: usize = 100_000;
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        let outbox = Outbox::new(usize::MAX, Arc::new(budget.share()));
+        let push = |packets| (0..packets).for_each(|_| outbox.push(Packet::Owned(vec![7; PACKET].into())));
+        let uncompressed = || (outbox.share().bytes(Place::Uncompressed), budget.for_processor());
         push(95);
-        assert_eq!(all(), (9_500_000, 1));
-        assert!(outbox.has_more_than_share(0));
-        assert!(!outbox.has_more_than_share(9_500_000));
+        assert_eq!(uncompressed(), (95 * PACKET, 95 * PACKET));
+        assert!(outbox.has_uncompressed() && outbox.share().is_full());
+
+        let batch = outbox.next_batch(&mut false).await;
+        // It still needs its memory
+        assert_eq!(uncompressed().0, 95 * PACKET);
+        outbox.sent(&batch);
+        assert_eq!(uncompressed().0, 94 * PACKET);
+
         // What is compressed is no work anymore. The last ones may still get more into their batch.
-        outbox.store_waiting();
-        assert!(outbox.stored.load(Ordering::Relaxed) > 0);
-        assert!(all().0 <= MAX_BATCH_SIZE && all().1 == 1, "{:?}", all());
+        outbox.store_waiting().await;
+        assert_eq!(uncompressed(), (0, 0));
+        assert_eq!(outbox.share().bytes(Place::Stored), outbox.bytes_in_memory());
+        push(2);
+        assert_eq!(uncompressed(), (2 * PACKET, 2 * PACKET));
+        outbox.client_has_room();
+        assert_eq!(uncompressed(), (3 * PACKET, 3 * PACKET));
+        assert!(!outbox.share().is_full());
+
         push(20);
         outbox.clear();
-        assert_eq!(all(), (0, 0));
-        // It can still be asked, and somebody may send something late
-        assert!(!outbox.has_more_than_share(0));
+        assert_eq!((uncompressed(), outbox.share().bytes(Place::Stored)), ((0, 0), 0));
+        // Somebody may send something late
         push(1);
         drop(outbox);
-        assert_eq!(all(), (0, 0));
+        assert_eq!(budget.for_processor(), 0);
     }
 
     #[tokio::test]
     async fn what_was_stored_comes_back_in_order() {
-        let outbox = Outbox::new(1_000_000);
+        let outbox = outbox(1_000_000);
         // Of all sizes, also larger than a batch
-        let packet = |index: usize| Bytes::from(vec![index as u8; [1, 200, 9000, 150_000][index % 4]]);
+        // With an id that is no chunk
+        let packet = |index: usize| Bytes::from([vec![5], vec![index as u8; [1, 200, 9000, 150_000][index % 4]]].concat());
         let mut in_a_row = false;
         let (mut sent, mut received, mut stored) = (0, 0, 0);
         while received < 3000 {
@@ -560,7 +706,7 @@ mod tests {
                 }
                 sent += 1;
             }
-            outbox.store_waiting();
+            outbox.store_waiting().await;
             stored += outbox.stored.load(Ordering::Relaxed);
             for _ in 0..3 {
                 if outbox.packets() == 0 {
@@ -578,19 +724,132 @@ mod tests {
         assert_eq!((outbox.packets(), outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (0, 0, 0));
     }
 
+    fn chunk(x: i32, dimension_id: i32, data: Bytes) -> Bytes {
+        packet_of(&LevelChunkPacket { chunk_x: x, chunk_z: -x, dimension_id, data: data.into(), ..Default::default() })
+    }
+
+    fn packet_of<P: VersionedPacket>(packet: &P) -> Bytes {
+        let mut data = BytesMut::new();
+        data.write_unsigned_var_int(P::packet_id());
+        packet.serialize(&mut data, crate::network::protocol::DEFAULT_BEDROCK_PROTOCOL).unwrap();
+        data.freeze()
+    }
+
+    /// Everything that waits, in batches that a client understands
+    async fn all_of(outbox: &Outbox) -> Vec<Bytes> {
+        let mut packets = vec![];
+        while outbox.packets() > 0 {
+            let batch = outbox.next_batch(&mut true).await;
+            outbox.sent(&batch);
+            assert!(!batch.is_lost);
+            let before = packets.len();
+            if !batch.parts.is_empty() {
+                packets.extend(read(&batch));
+            }
+            assert_eq!(batch.packets, packets.len() - before);
+        }
+        assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (0, 0));
+        packets
+    }
+
+    /// What a client has once it got all of it: the last packet for each chunk of its dimension, and all others
+    fn seen_after(packets: &[Bytes]) -> (Vec<Bytes>, Vec<Bytes>) {
+        let (mut chunks, mut others): (Vec<(ChunkPosition, Bytes)>, _) = (vec![], vec![]);
+        for packet in packets {
+            match Effect::of(packet) {
+                Some(Effect::Replaces(position)) => {
+                    chunks.retain(|(other, _)| *other != position);
+                    chunks.push((position, packet.clone()));
+                }
+                effect => {
+                    if effect.is_some() {
+                        chunks.clear();
+                    }
+                    others.push(packet.clone());
+                }
+            }
+        }
+        chunks.sort_by_key(|(position, _)| (position.x, position.dimension));
+        (chunks.into_iter().map(|(_, packet)| packet).collect(), others)
+    }
+
+    #[tokio::test]
+    async fn chunks_that_are_useless_by_now_are_dropped() {
+        use rand::{rngs::StdRng, Rng, SeedableRng};
+        let mut random = StdRng::seed_from_u64(1);
+        let (mut sent, mut arrived, mut dropped_of_stored) = (0, 0, 0);
+        for round in 0..60 {
+            // Several batches, as the last one is never stored
+            let outbox = outbox(100_000);
+            let mut all = vec![];
+            for index in 0..80u64 {
+                let position = (random.gen_range(0..12), 0);
+                let packet = match random.gen_range(0..20) {
+                    0 => packet_of(&ChangeDimensionPacket::new(1, Default::default(), true)),
+                    1..=5 => chunk(position.0, position.1, Bytes::from_static(b"empty")),
+                    6..=9 => Bytes::from(vec![9, index as u8, round]),
+                    10 => [vec![9], noise(index, 3000).to_vec()].concat().into(),
+                    _ => chunk(position.0, position.1, noise(index, 20_000)),
+                };
+                let stored = outbox.stored.load(Ordering::Relaxed);
+                outbox.push(Packet::Owned(packet.clone()));
+                dropped_of_stored += stored - outbox.stored.load(Ordering::Relaxed);
+                all.push(packet);
+                if random.gen_ratio(1, 15) {
+                    outbox.store_waiting().await;
+                }
+            }
+            let got = all_of(&outbox).await;
+            assert_eq!(seen_after(&got), seen_after(&all), "{round}");
+            // The rest is in the same order
+            let mut rest = all.iter();
+            assert!(got.iter().all(|packet| rest.any(|other| other == packet)));
+            (sent, arrived) = (sent + all.len(), arrived + got.len());
+        }
+        assert!(arrived * 10 < sent * 9 && dropped_of_stored > 0, "{arrived} of {sent}, {dropped_of_stored}");
+    }
+
+    #[tokio::test]
+    async fn a_chunk_that_is_sent_all_the_time_still_arrives() {
+        let outbox = outbox(1_000_000);
+        for index in 0..100 {
+            outbox.push(Packet::Owned(chunk(1, 0, noise(index, 5000))));
+        }
+        let got = all_of(&outbox).await;
+        // The first one that has taken the place of another one stays where it is
+        assert!(got.contains(&chunk(1, 0, noise(1, 5000))) && got.last() == Some(&chunk(1, 0, noise(99, 5000))));
+    }
+
+    #[tokio::test]
+    async fn what_is_dropped_needs_nothing_anymore() {
+        // Several batches, as the last one is never stored
+        let outbox = outbox(100_000);
+        for x in 0..50 {
+            outbox.push(Packet::Owned(chunk(x, 0, noise(x as u64, 10_000))));
+        }
+        outbox.store_waiting().await;
+        assert!(outbox.bytes() > 500_000 && outbox.stored.load(Ordering::Relaxed) > 300_000);
+        for x in 0..50 {
+            outbox.push(Packet::Owned(chunk(x, 0, Bytes::from_static(b"empty"))));
+        }
+        assert!(outbox.bytes() < 50 * 40 && outbox.packets() == 100, "{}", outbox.bytes());
+        assert_eq!(outbox.stored.load(Ordering::Relaxed), 0);
+        assert_eq!(all_of(&outbox).await.len(), 50);
+    }
+
     #[tokio::test]
     async fn only_much_is_stored_and_the_end_comes_last() {
         if !is_alone("network::outbox::tests::only_much_is_stored_and_the_end_comes_last") {
             return;
         }
-        let outbox = Outbox::new(1_000_000);
+        let outbox = outbox(1_000_000);
         (0..10).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert_eq!((outbox.bytes(), outbox.stored.load(Ordering::Relaxed)), (50_000, 0));
         (0..1000).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
         outbox.push_large(Box::new(|| None));
         outbox.close();
-        outbox.store_waiting();
+        outbox.store_waiting().await;
         assert!(outbox.bytes() < 200_000 && outbox.waiting.lock().len() < 60, "{}", outbox.bytes());
         // There is no file here, unlike in other tests
         assert_eq!(outbox.bytes_in_memory(), outbox.bytes());
@@ -600,7 +859,7 @@ mod tests {
 
     #[tokio::test]
     async fn large_packets_are_written_in_their_turn() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         let written = Arc::new(AtomicUsize::new(0));
         let large = |data: Option<&'static [u8]>| {
             let written = written.clone();
@@ -635,7 +894,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_batch_has_only_so_many_bytes_but_any_packet_goes_out() {
-        let outbox = Outbox::new(300);
+        let outbox = outbox(300);
         // With their lengths, 1 + 99 + 2 + 198 are exactly 300 bytes
         for size in [99, 198, 1, 5000, 1] {
             outbox.push(Packet::Owned(vec![0; size].into()));
@@ -648,7 +907,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn packets_sent_shortly_after_each_other_share_a_batch() {
-        let outbox = Outbox::new(1000);
+        let outbox = outbox(1000);
         let mut in_a_row = false;
         let (batch, ()) = tokio::join!(outbox.next_batch(&mut in_a_row), async {
             outbox.push(packet(b"1"));
@@ -667,7 +926,7 @@ mod tests {
         for borrowed in [false, true] {
             let mut framed = Framed::default();
             for packet in &packets {
-                framed.push(if borrowed { Packet::Borrowed(packet) } else { Packet::Owned(packet.clone()) });
+                framed.push(if borrowed { Packet::Borrowed(packet) } else { Packet::Owned(packet.clone()) }, None);
             }
             assert_eq!((framed.packets, framed.bytes), (packets.len(), packets.iter().map(Bytes::len).sum()));
             let size = framed.size;

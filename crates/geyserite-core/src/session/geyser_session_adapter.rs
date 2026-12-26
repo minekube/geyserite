@@ -5,8 +5,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
 
 use std::io;
+use std::pin::pin;
 use std::sync::{Arc, LazyLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
@@ -34,6 +35,7 @@ use crate::network::downstream::{proxy_protocol_header, DownstreamReader, Downst
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
+use crate::network::place::{in_place, LONGEST_IN_WORK};
 use crate::network::unhandled_packets::java_packet_name;
 use crate::privacy::runtime_detail;
 use crate::telemetry::{EndReason, LoginStep};
@@ -288,7 +290,8 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
     json!({"translate": "disconnect.genericReason", "with": [format!("Internal Exception: {error}")]})
 }
 
-/// A packet with more bytes needs a place in [`LARGE_IN_WORK`]
+/// A packet with more bytes needs a place in [`LARGE_IN_WORK`], unless it is so large that only one player at a time
+/// has one anyway. Everybody else with such a packet would wait as well.
 const LARGE_PACKET: usize = 4 * 1024;
 
 /// How many large packets, which are chunks nearly always, are translated and compressed at the same time for all
@@ -296,9 +299,6 @@ const LARGE_PACKET: usize = 4 * 1024;
 /// holds one longer than it takes to queue the packet.
 static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
 const PLACES: usize = 16;
-
-/// Whoever isn't done after this time gives the place to the next one, as something else must hold them up
-const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
 ///
@@ -385,24 +385,27 @@ async fn receive(
             }
             _ => {
                 // With Erosion a task may wait for the next packet
-                let is_large = packet.data.len() > LARGE_PACKET && !session.erosion().is_active();
-                let waits_since = Instant::now();
+                let is_large =
+                    packet.data.len() > LARGE_PACKET && !reader.has_large_packet() && !session.erosion().is_active();
                 let in_work = if is_large { LARGE_IN_WORK.acquire().await.ok() } else { None };
-                reader.caught_up().paused(waits_since.elapsed());
-                // An extension wants to see each packet before the next one
-                let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
-                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, reader) };
-                match last {
-                    Some(packet) => handle_game_packet(session, &game, packet).await,
-                    None => session.wait_for_room().await,
-                }
-                // The packet is done, and everybody else with a large one would wait for this client as well
-                reader.let_others_go_on();
-                // The server gets no answer for its chunks either, as nobody reads the end of the batch
-                if !session.erosion().is_active() {
+                // Pinned here, as the task has room for it once more in each function that it is moved to
+                in_place(in_work, pin!(async {
+                    // An extension wants to see each packet before the next one
+                    let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
+                    let last =
+                        if is_alone { Some(packet) } else { translate_together(session, &game, packet, reader) };
+                    match last {
+                        Some(packet) => handle_game_packet(session, &game, packet).await,
+                        None => session.wait_for_room().await,
+                    }
+                    // The packet is done, and everybody else with a large one would wait for this client as well
+                    reader.let_others_go_on();
+                    if session.erosion().is_active() {
+                        return;
+                    }
                     // What waits to be translated would otherwise all be there before we look at the share. A
                     // translated chunk needs much more than the one of the server.
-                    let others_wait = in_work.is_some() && LARGE_IN_WORK.available_permits() == 0;
+                    let others_wait = is_large && LARGE_IN_WORK.available_permits() == 0;
                     let is_done = async {
                         if others_wait || session.upstream().read().is_full() {
                             session.wait_until_done(AnswersFrom::Server).await;
@@ -413,19 +416,16 @@ async fn receive(
                         }
                     };
                     let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
-                    drop(in_work);
+                }))
+                .await;
+                // The server gets no answer for its chunks either, as nobody reads the end of the batch
+                if !session.erosion().is_active() {
                     // As long as `slow_client` makes a server wait at most
-                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
-                    let waits_since = Instant::now();
+                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().elapsed());
                     let share = session.upstream().read().wait_for_share(longest);
-                    if share.await {
-                        reader.caught_up().paused(waits_since.elapsed());
-                    }
+                    share.await;
                 }
-                let waits_since = Instant::now();
-                if session.wait_for_client(reader.caught_up().last()).await {
-                    reader.caught_up().paused(waits_since.elapsed());
-                }
+                session.wait_for_client(reader.caught_up()).await;
             }
         }
     }
@@ -450,7 +450,8 @@ fn translate_together(
 ) -> Option<RawPacket> {
     let mut size = packet.data.len();
     // In a busy world that is 200 packets for each tick, and a list that grows to that is copied again and again
-    let mut packets = Vec::with_capacity(1 + reader.count_waiting(MAX_TOGETHER - 1, MAX_BYTES_TOGETHER));
+    let waiting = reader.count_waiting(MAX_TOGETHER - 1, MAX_BYTES_TOGETHER.saturating_sub(size));
+    let mut packets = Vec::with_capacity(1 + waiting);
     packets.push(packet);
     let mut other = None;
     while packets.len() < MAX_TOGETHER && size < MAX_BYTES_TOGETHER && other.is_none() {

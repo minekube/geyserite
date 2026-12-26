@@ -3,11 +3,14 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoatVehicleComponent.java
 
+use bedrock_protocol_rs::types::trig_math;
+
 use crate::entity::Vec3f;
 use crate::level::block::BlockState;
 use crate::level::block::{get_slipperiness, get_water_height};
 use crate::level::physics::BoundingBox;
 use crate::util::block_utils::BlockUtils;
+use crate::util::math::RADIANS_PER_DEGREE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoatStatus { InWater, UnderWater, UnderFlowingWater, OnLand, InAir }
@@ -51,10 +54,10 @@ impl BoatVehicleComponent {
         if up { acceleration += 0.04; }
         if down { acceleration -= 0.005; }
         let yaw = yaw + self.delta_rotation;
-        let radians = -(yaw - 90.0).to_radians();
+        let radians = f64::from((yaw - 90.0) * RADIANS_PER_DEGREE);
         BoatControl {
             yaw,
-            motion: Vec3f::new(radians.sin() * acceleration, 0.0, radians.cos() * acceleration),
+            motion: Vec3f::new(trig_math::sin(-radians) * acceleration, 0.0, trig_math::cos(radians) * acceleration),
             steers_left: right && !left || up,
             steers_right: left && !right || up,
         }

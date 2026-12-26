@@ -143,6 +143,8 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     steve.until("all chunks around them are there", everything).await?;
     live.command("tick freeze").await?;
     live.command(&run("clear_alone")).await?;
+    let air: Vec<_> = expected.iter().map(|it| Expected { at: it.at, block: &blocks[0], instead: None }).collect();
+    sees(&steve, "of an earlier run", &air).await?;
     for (round, expected) in expected.chunks(sections.len()).enumerate() {
         live.command(&run(&format!("alone_{round}"))).await?;
         sees(&steve, "that changed alone", expected).await?;
@@ -155,6 +157,7 @@ pub async fn every_block_alone(live: &Live) -> Result<()> {
     let expected: Vec<_> = expected.into_iter().map(|it| Expected { instead: None, ..it }).collect();
     sees(&alex, "in chunks with a few of them", &expected).await?;
     has_block_entities(&alex, "in chunks with a few of them", &expected, From::Chunk).await?;
+    live.command(&run("clear_alone")).await?;
     live.command(&format!("forceload remove {area}")).await?;
     alex.leave().await;
     Ok(())
@@ -543,7 +546,8 @@ pub async fn block_entities(live: &Live) -> Result<()> {
     steve.until("the chunks are there", has_chunks).await?;
     live.command("tick freeze").await?;
     live.command(&format!("forceload add {X} 0 {} 40", X + 40)).await?;
-    live.command(&format!("fill {X} {GROUND} 0 {} {GROUND} 40 minecraft:air strict", X + 40)).await?;
+    let clear = format!("fill {X} {GROUND} 0 {} {GROUND} 40 minecraft:air strict", X + 40);
+    live.command(&clear).await?;
     // What changes back within a tick is no change
     let is_clear = |state: &ClientState| {
         (0..=BLOCK_ENTITIES.len()).map(at).all(|(x, y, z)| state.block(x, y, z) == Some("minecraft:air"))
@@ -588,8 +592,10 @@ pub async fn block_entities(live: &Live) -> Result<()> {
             ));
         }
     }
-    ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Spawners and portals would get in the way of others who play here
+    live.command(&clear).await?;
     live.command(&format!("forceload remove {X} 0 {} 40", X + 40)).await?;
+    ensure!(wrong.is_empty(), "{}", wrong.join("\n"));
     steve.leave().await;
     alex.leave().await;
     Ok(())

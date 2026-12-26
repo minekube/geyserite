@@ -34,7 +34,6 @@ pub mod game_event;
 pub mod initialize_border;
 pub mod keep_alive;
 pub mod level_chunk_with_light;
-mod translated_chunks;
 pub mod level_event;
 pub mod level_particles;
 pub mod login;
@@ -243,7 +242,7 @@ pub use registry_data::{
 };
 pub use update_recipes::{ClientboundUpdateRecipesPacket, JavaUpdateRecipesTranslator};
 pub use resource_pack_push::{
-    ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator, ResourcePackStatus,
+    ClientboundResourcePackPushPacket, JavaResourcePackPushTranslator,
 };
 pub use block_changed_ack::{ClientboundBlockChangedAckPacket, JavaBlockChangedAckTranslator};
 pub use clear_dialog::JavaClearDialogTranslator;

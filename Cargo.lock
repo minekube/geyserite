@@ -1524,6 +1524,7 @@ dependencies = [
  "p384",
  "parking_lot",
  "prost 0.14.6",
+ "rak-rs",
  "rand 0.8.8",
  "serde",
  "serde_json",

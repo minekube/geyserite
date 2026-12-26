@@ -76,6 +76,7 @@ fn add_value(hash: &mut Sha256, value: &Value) {
             add_length(hash, values.len());
             values.iter().for_each(|value| add_value(hash, value));
         }
+        Value::EmptyList(_) => add_length(hash, 0),
         Value::Compound(compound) => {
             // They have no order of their own
             let mut entries: Vec<_> = compound.iter().collect();

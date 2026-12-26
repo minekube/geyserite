@@ -110,7 +110,7 @@ async fn labels_have_few_values_whatever_clients_claim() {
         session.set_username(format!("claimed-{number}"));
         if number % 3 == 0 {
             // They play until the end
-            session.telemetry().sent_chunk(&session);
+            session.telemetry().translated_chunk(&session);
             session.set_upstream_initialized(true);
             session.telemetry().join_if_ready(&session);
         }
@@ -233,7 +233,7 @@ async fn a_session_has_nothing_without_telemetry() {
     let session = GeyserSession::shared_for_test().await;
     watch(&session);
     session.telemetry().reached(LoginStep::BedrockHandshake);
-    session.telemetry().sent_chunk(&session);
+    session.telemetry().translated_chunk(&session);
     assert!(session.telemetry().watched().is_none());
     session.disconnect("Bye");
     ended(session).await;

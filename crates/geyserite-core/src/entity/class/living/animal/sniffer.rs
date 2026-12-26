@@ -7,6 +7,7 @@ use super::AnimalEntity;
 use crate::entity::class::FoodTag;
 use crate::entity::{EntityFlag, Pose, Vec3f};
 use crate::session::cache::tags::ItemTag;
+use crate::util::math::direction;
 
 const DIG_TICKS: i32 = 120;
 /// How many ticks before the end the ground breaks
@@ -78,8 +79,8 @@ impl SnifferEntity {
 /// Shows the particles of the ground in front of the nose.
 fn show_digging(cx: Cx, with_sound: bool) {
     const NOSE_DISTANCE: f32 = 2.25;
-    let (sin, cos) = cx.base().yaw().to_radians().sin_cos();
-    let nose = cx.entity.bedrock_position().add(Vec3f::new(-sin * NOSE_DISTANCE, 0.2, cos * NOSE_DISTANCE));
+    let to_nose = direction(-cx.base().yaw()).mul(NOSE_DISTANCE);
+    let nose = cx.entity.bedrock_position().add(to_nose).up(0.2);
     let nose = Vec3f::new(nose.x.floor(), nose.y.floor(), nose.z.floor());
     let ground = cx.session.bedrock_block_id(cx.block_at(nose.down(1.0))) as i32;
     cx.session.send_packet(&LevelEventPacket {

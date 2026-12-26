@@ -122,7 +122,7 @@ telemetry: {{ {telemetry} }}
 }
 
 fn options(server: SocketAddr, transport: Transport) -> Options {
-    Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, downloads_packs: false }
+    Options { server, transport, version: NEWEST, keeps: Keeps::Nothing, keeps_blocks: false, answers_at_once: false, downloads_packs: false }
 }
 
 /// Everything that the program said
@@ -202,7 +202,7 @@ async fn a_collector_hears_what_a_player_used() {
     assert!(number("geyserite.bedrock.network.sent") > number("geyserite.bedrock.sent"));
     assert!(number("geyserite.bedrock.sent.uncompressed") > number("geyserite.bedrock.sent"));
     assert!(number("geyserite.bedrock.sent.packets") > 100);
-    assert_eq!(number("geyserite.chunks.sent"), 81);
+    assert_eq!(number("geyserite.chunks.translated"), 81);
     assert_eq!(number("geyserite.server.switches"), 0);
     let text = |name: &str| end.attributes[name].as_str().unwrap().to_owned();
     assert_eq!((text("geyserite.disconnect.reason"), text("server.address")), ("client_left".into(), "localhost".into()));
@@ -223,7 +223,8 @@ async fn a_collector_hears_what_a_player_used() {
             assert_eq!(sum(&metric, &RECEIVE), number(&format!("geyserite.{attribute}.received")), "{metric}");
             assert_eq!(sum(&metric, &TRANSMIT), number(&format!("geyserite.{attribute}.sent")), "{metric}");
         }
-        assert_eq!((sum("geyserite.chunks.sent", &[]), sum("geyserite.players", &[])), (81, 0));
+        assert_eq!((sum("geyserite.chunks.translated", &[]), sum("geyserite.players", &[])), (81, 0));
+        assert_eq!(sum("geyserite.clients", &labels), 0);
         for measured in ["tick", "translation", "session"] {
             let name = format!("geyserite.{measured}.duration");
             assert!(collected.point(&name, &[]).unwrap().count.unwrap() > 0, "{name}");

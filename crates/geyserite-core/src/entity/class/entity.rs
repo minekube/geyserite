@@ -101,19 +101,20 @@ pub fn stop_riding(cx: Cx, previous_vehicle: &dyn Entity) {
 
 pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
     // The client moves the vehicle it controls by itself
-    if cx.session.should_simulate_vehicle(cx.entity.geyser_id()) {
+    if cx.is_simulated() {
         return;
     }
     let base = cx.base();
     let landed_or_left = base.is_on_ground() != on_ground;
     cx.session.move_client_vehicle(cx.entity, delta.to_f64());
-    let previous = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
+    let moved = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
     if !base.is_valid() {
         return;
     }
 
-    let position = cx.entity.bedrock_position();
+    let position = cx.entity.bedrock_position_from(moved.position, moved.offset);
+    let previous = moved.previous_rotation;
     let mut packet = MoveEntityDeltaPacket {
         runtime_entity_id: base.geyser_id(),
         x: position.x,

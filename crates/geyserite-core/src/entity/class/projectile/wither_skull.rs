@@ -35,6 +35,7 @@ impl WitherSkullEntity {
             if let Some(entity) = cx.entity.as_network_entity() {
                 entity.set_bedrock_definition(vanilla_definition(identifier));
                 cx.class().despawn(cx);
+                // On purpose with all of its metadata. Java only sends what changed, so there it loses its size and name.
                 cx.class().spawn(cx);
                 cx.session.camera_view().on_entity_respawned(cx.entity);
             }

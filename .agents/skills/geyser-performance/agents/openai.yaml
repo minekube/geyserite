@@ -1,0 +1,4 @@
+interface:
+  display_name: "Geyser Performance"
+  short_description: "Measure and reduce memory, processor time and latency"
+  default_prompt: "Measure where the memory or time goes in the real program, change the largest part without changing behavior, and prove it before and after."

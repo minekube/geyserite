@@ -266,6 +266,67 @@ fn waits_for_a_gap_however_long_it_stays() {
 }
 
 #[test]
+fn but_not_for_longer_than_a_peer_sends_it_again() {
+    let mut held = session();
+    // It gets on now and then, but one message never does
+    let receive = |session: &mut Session, now, index: u32, order| {
+        session.last_received = now;
+        session.receive(now, datagram(index, vec![ordered(index, order, vec![0x42])])).unwrap();
+    };
+    receive(&mut held, 0, 0, 1);
+    receive(&mut held, 5000, 1, 9);
+    for now in (5000..30_000).step_by(1000) {
+        held.last_received = now;
+        held.tick(now);
+    }
+    receive(&mut held, 29_000, 2, 0);
+    held.tick(30_000);
+    assert_eq!(held.closed(), None, "the first one is delivered");
+    held.last_received = 34_999;
+    held.tick(34_999);
+    assert_eq!(held.closed(), None);
+    held.tick(35_000);
+    assert_eq!(held.closed(), Some(DisconnectReason::OrderingQueueTooLong));
+}
+
+#[test]
+fn what_is_counted_is_what_it_costs() {
+    let mut held = session();
+    // Of each message one part with a single byte, and an index as far ahead as possible
+    for id in 0..200u16 {
+        let part = Part { count: 2, id, index: 0 };
+        let index = u32::from(id);
+        held.receive(0, datagram(index, vec![Frame { part: Some(part), ..frame(index, vec![0x42]) }])).unwrap();
+    }
+    assert!(held.unfinished_size() > 200 * 600, "{}", held.unfinished_size());
+    let before = held.unfinished_size();
+    held.receive(0, datagram(200, vec![frame(32_900, vec![0x42])])).unwrap();
+    assert!((4000..=4096).contains(&(held.unfinished_size() - before)));
+
+    // A few lost datagrams are nothing
+    let mut lossy = session();
+    lossy.receive(0, datagram(500, vec![frame(500, vec![0x42])])).unwrap();
+    assert_eq!(lossy.unfinished_size(), 0);
+}
+
+#[test]
+fn counts_what_is_kept_until_the_peer_has_it() {
+    let mut pair = Pair::new();
+    pair.send(vec![0x42; 100_000]);
+    pair.run(400, |_, _| true);
+    assert_eq!((pair.received.len(), pair.server.unacknowledged_bytes()), (1, 0));
+
+    pair.send(vec![0x43; 10_000]);
+    pair.run(50, |from_server, _| from_server);
+    let datagrams = pair.server.sent.len();
+    assert!(datagrams >= 10_000 / MAXIMUM_MTU as usize, "{datagrams}");
+    let kept = pair.server.unacknowledged_bytes();
+    assert!(kept > 10_000 + datagrams * DATAGRAM_OVERHEAD, "{kept}");
+    pair.run(3000, |_, _| true);
+    assert_eq!((pair.received.len(), pair.server.unacknowledged_bytes()), (2, 0));
+}
+
+#[test]
 fn holds_only_so_much_out_of_order() {
     let mut session = session();
     for index in 1..=4096 {

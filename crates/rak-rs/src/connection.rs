@@ -109,6 +109,8 @@ struct Unsent {
     /// Of messages the session did not take yet
     handed_over: AtomicUsize,
     in_session: AtomicUsize,
+    /// These don't wait anymore, but still need their memory
+    unacknowledged: AtomicUsize,
 }
 
 /// Dropping it disconnects.
@@ -163,6 +165,11 @@ impl Connection {
     pub fn unsent_bytes(&self) -> usize {
         // In the order they move, so that none are missed
         self.unsent.handed_over.load(Ordering::Acquire) + self.unsent.in_session.load(Ordering::Acquire)
+    }
+
+    /// How many bytes are on their way, and are kept in case they get lost.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.unsent.unacknowledged.load(Ordering::Relaxed)
     }
 
     /// The next message, or `None` once the connection is closed and everything was read.
@@ -421,6 +428,7 @@ impl Runner {
                 },
             }
             self.transmit().await;
+            self.unsent.unacknowledged.store(self.session.unacknowledged_bytes(), Ordering::Relaxed);
             let next = instant(ticks.next());
             if tick.deadline() != next {
                 tick.as_mut().reset(next);

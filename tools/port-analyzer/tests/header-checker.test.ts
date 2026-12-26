@@ -19,7 +19,7 @@ describe("checkForPortedHeader", () => {
     expect(check("#[cfg(test)]\nmod tests { fn a() {} }", "src/mod.rs")).toBeNull();
     expect(check("fn a() {}", "src/mod.rs")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/bedrock-protocol-rs/src/a.rs", "/repo")).not.toBeNull();
-    expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/geyserite-test-harness/src/a.rs", "/repo")).toBeNull();
   });
 });
@@ -32,7 +32,7 @@ test("findRustOnlyReason reads the whole paragraph", () => {
 
 test("findTestFiles follows the declarations of the modules", () => {
   const files = findTestFiles(new Map([
-    [`${core}/src/lib.rs`, "#[cfg(test)]\nmod world_tests;\nmod skin;"],
+    [`${core}/src/lib.rs`, "#[cfg(test)]\nmod world_tests;\n#[cfg(test)]\nmod item_table;\nmod skin;"],
     [`${core}/src/world_tests.rs`, ""],
     [`${core}/src/skin.rs`, "#[cfg(test)] mod testing;"],
     [`${core}/src/skin/testing.rs`, ""],
@@ -41,6 +41,7 @@ test("findTestFiles follows the declarations of the modules", () => {
     [`${core}/src/mount_tests.rs`, ""],
     [`${core}/examples/one.rs`, ""],
     [`${core}/src/contests.rs`, ""],
+    [`${core}/src/item_table.rs`, "fn read_items() {}\n#[test]\nfn items_table_fits() {}"],
     [`${core}/benches/load/main.rs`, ""],
     [`${core}/build.rs`, ""],
   ]));

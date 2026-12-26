@@ -32,7 +32,7 @@ const fn counter(
     Counter { metric: Metric { name, unit, description }, labels, attribute }
 }
 
-pub const COUNT: usize = 21;
+pub const COUNT: usize = 20;
 
 /// In the order of [`Counts`]. The points of a metric are next to each other.
 pub const COUNTERS: [Counter; COUNT] = [
@@ -54,8 +54,7 @@ pub const COUNTERS: [Counter; COUNT] = [
     counter("geyserite.bedrock.network.datagrams", "{datagram}", SENT, "geyserite.bedrock.network.sent.datagrams", ""),
     counter("geyserite.raknet.resends", "{datagram}", &[], "geyserite.raknet.resent", "Datagrams of RakNet that were sent again, as the client missed them or didn't confirm them in time"),
     counter("geyserite.raknet.missing", "{datagram}", &[], "geyserite.raknet.missing", "Datagrams of RakNet clients that never arrived"),
-    counter("geyserite.chunks.sent", "{chunk}", &[], "geyserite.chunks.sent", "Chunks for clients"),
-    counter("geyserite.chunks.cache.hits", "{chunk}", &[], "geyserite.chunks.cache.hits", "Those of them that didn't have to be translated, as another player just got the same"),
+    counter("geyserite.chunks.translated", "{chunk}", &[], "geyserite.chunks.translated", "Chunks for clients. A slow one doesn't get those that it doesn't need anymore"),
     counter("geyserite.server.switches", "{switch}", &[], "geyserite.server.switches", "How often a proxy sent a player to another Java server"),
 ];
 
@@ -67,7 +66,6 @@ pub struct Counts(pub [u64; COUNT]);
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GameCounts {
     pub chunks: u64,
-    pub known_chunks: u64,
     pub switches: u64,
 }
 
@@ -89,7 +87,7 @@ impl Counts {
             sides(from_client, to_client),
             sides(from_server, to_server),
             network.into(),
-            vec![raknet.resent, raknet.missing, game.chunks, game.known_chunks, game.switches],
+            vec![raknet.resent, raknet.missing, game.chunks, game.switches],
         ];
         Self(numbers.concat().try_into().expect("as many as there are counters"))
     }

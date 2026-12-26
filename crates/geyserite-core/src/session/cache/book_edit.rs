@@ -5,10 +5,11 @@
 //!
 //! Bedrock sends far more updates than Java, and servers such as Spigot kick for that.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use geyserite_protocol_java::packets::serverbound::ServerboundEditBookPacket;
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use crate::session::GeyserSession;
 use crate::translator::inventory::RequestInfo;

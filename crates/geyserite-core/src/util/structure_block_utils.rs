@@ -12,7 +12,7 @@ use geyserite_protocol_java::packets::serverbound::{
     JavaStructureMirror, JavaStructureRotation, ServerboundSetStructureBlockPacket,
     UpdateStructureBlockAction, UpdateStructureBlockMode,
 };
-use nbtx::Value;
+use nbtx::{FieldType, Value};
 
 use crate::session::GeyserSession;
 use crate::util::nbt_map::Compound;
@@ -30,7 +30,7 @@ pub fn send_structure_data(session: &GeyserSession, size: Vector3i, name: &str) 
     let list = |values: [i32; 3]| Value::List(values.map(Value::Int).to_vec());
     let structure = Compound::from([
         ("block_indices".to_string(), Value::List(vec![Value::List(vec![]), Value::List(vec![])])),
-        ("entities".to_string(), Value::List(vec![])),
+        ("entities".to_string(), Value::EmptyList(FieldType::Compound)),
         ("palette".to_string(), Value::Compound(Compound::new())),
     ]);
     let tag = Value::Compound(Compound::from([

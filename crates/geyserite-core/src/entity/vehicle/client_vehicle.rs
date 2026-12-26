@@ -19,15 +19,13 @@ pub enum VehicleKind {
 }
 
 impl VehicleKind {
-    /// Classify a live entity from its canonical Java type. This intentionally
-    /// does not classify llamas: Java's `AbstractHorseEntity` input code excludes
-    /// them from client prediction.
+    /// Classify a live entity from its canonical Java type.
     pub fn from_java_type(kind: JavaEntityType) -> Option<Self> {
         use JavaEntityType as T;
         Some(match kind {
             T::Pig => Self::Pig,
             T::Strider => Self::Strider,
-            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse => Self::Horse,
+            T::Horse | T::Donkey | T::Mule | T::SkeletonHorse | T::ZombieHorse | T::Llama | T::TraderLlama => Self::Horse,
             T::Camel | T::CamelHusk => Self::Camel,
             T::Nautilus | T::ZombieNautilus => Self::Nautilus,
             T::HappyGhast => Self::HappyGhast,
@@ -63,7 +61,7 @@ mod tests {
     fn classifies_only_java_client_vehicle_types() {
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::BambooRaft), Some(VehicleKind::Boat));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Strider), Some(VehicleKind::Strider));
-        assert_eq!(VehicleKind::from_java_type(JavaEntityType::Llama), None);
+        assert_eq!(VehicleKind::from_java_type(JavaEntityType::Llama), Some(VehicleKind::Horse));
         assert_eq!(VehicleKind::from_java_type(JavaEntityType::Zombie), None);
     }
 }

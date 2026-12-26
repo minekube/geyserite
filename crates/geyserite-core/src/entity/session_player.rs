@@ -4,7 +4,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/player/AvatarEntity.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
     MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause,
@@ -14,6 +14,7 @@ use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;

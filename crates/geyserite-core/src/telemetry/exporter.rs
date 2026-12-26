@@ -319,7 +319,8 @@ impl Telemetry {
         const FAILED: Metric = metric("geyserite.joins.failed", "{player}", "Connections that ended before that, by why and in which step");
         const DISCONNECTS: Metric = metric("geyserite.disconnects", "{player}", "Players who left the game, by why");
 
-        let mut players = BTreeMap::<Client, u64>::new();
+        // A collector goes on with the last number for minutes if there is none anymore, so those that left count as 0
+        let mut players: BTreeMap<Client, u64> = self.state.lock().joins.keys().map(|client| (*client, 0)).collect();
         for (client, _) in clients.iter().filter(|(_, has_joined)| *has_joined) {
             *players.entry(*client).or_default() += 1;
         }
@@ -412,8 +413,11 @@ fn write_process(metrics: &mut Metrics, process: &ProcessStatistics) {
         (metric("geyserite.memory.limit", "By", "What it may have, usually as the limit of its container"), memory.map(|it| it.limit)),
         (metric("geyserite.memory.limited", "By", "What counts for that limit"), memory.map(|it| it.used)),
         (metric("geyserite.chunks.cached", "{chunk}", "Chunks that sessions remember"), Some(process.chunks as u64)),
-        (metric("geyserite.chunks.memory", "By", "Memory for their blocks"), Some(process.chunk_bytes as u64)),
-        (metric("geyserite.chunks.file", "By", "The file with the ones that nobody reads"), Some(process.chunk_file_bytes.into())),
+        (metric("geyserite.chunks.memory", "By", "Memory for their blocks"), Some(process.chunk_bytes.in_memory as u64)),
+        (metric("geyserite.chunks.file", "By", "Their blocks that are in the file, as nobody reads them"), Some(process.chunk_bytes.in_file as u64)),
+        (metric("geyserite.stored.memory", "By", "Memory for what else is stored, mostly batches that wait for slow clients"), Some(process.other_bytes.in_memory as u64)),
+        (metric("geyserite.stored.file", "By", "The same in the file"), Some(process.other_bytes.in_file as u64)),
+        (metric("geyserite.file.size", "By", "The length of the file with both. It can have holes"), Some(process.file_bytes.into())),
         (metric("geyserite.entities", "{entity}", "Entities that sessions know"), Some(process.entities as u64)),
         (metric("geyserite.bedrock.waiting", "By", "What waits for the clients"), Some(process.queued_bytes_to_clients as u64)),
         (metric("geyserite.bedrock.waiting.packets", "{packet}", "The same in packets"), Some(process.queued_to_clients as u64)),
