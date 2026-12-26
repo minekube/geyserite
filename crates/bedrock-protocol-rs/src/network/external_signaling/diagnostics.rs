@@ -595,7 +595,7 @@ mod tests {
     #[tokio::test]
     async fn a_check_gets_its_message_echoed_and_never_becomes_a_player() {
         for bind in ["127.0.0.1:0", "[::1]:0"] {
-            let arrivals = Arrivals::open(bind).await;
+            let arrivals = Arrivals::open(bind);
             let key = TestKey::installed(&arrivals.host);
             let (own, _) = allow(&arrivals);
             let mut prober = prober(&arrivals, &key, (own, CANDIDATES), [5; 16]).await;
@@ -612,7 +612,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_what_was_allowed_gets_checked() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let own = arrivals.host.mux.hosts()[0];
         let elsewhere = Target::Endpoint(SocketAddr::new(own.ip(), 1));
@@ -639,7 +639,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_check_ends_when_it_is_withdrawn_or_says_something_else() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let (own, _) = allow(&arrivals);
         let talking = prober(&arrivals, &key, (own, CANDIDATES), [1; 16]).await;
@@ -655,7 +655,7 @@ mod tests {
 
     #[tokio::test]
     async fn checks_never_take_more_than_their_share() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let (own, _) = allow(&arrivals);
         let mut probers = Vec::new();
@@ -669,7 +669,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_way_of_players_with_help_is_checked_as_well() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let host = &arrivals.host;
         allow(&arrivals);

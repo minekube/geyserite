@@ -56,7 +56,7 @@ impl Handler {
             },
             Self::Upstream(upstream) => {
                 if let Some((id, data)) = session.bedrock_packet_received(id, data) {
-                    return upstream.handle_packet_raw(id, data).await;
+                    return upstream.handle_packet_raw(id, data);
                 }
             }
         }
@@ -71,11 +71,10 @@ impl Handler {
         }
     }
 
-    async fn send_next_chunk(&mut self) -> PacketResult {
+    fn send_next_chunk(&mut self) {
         if let Self::Upstream(upstream) = self {
             upstream.packs.send_next_chunk();
         }
-        PacketResult::Handled
     }
 }
 
@@ -162,7 +161,11 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
             packet = session.network().next_from_client() => Ok(Received::Packet(packet)),
             () = handler.next_chunk_is_due() => {
-                handle(session, handler.send_next_chunk(), privacy_policy).await;
+                let send = async {
+                    handler.send_next_chunk();
+                    PacketResult::Handled
+                };
+                handle(session, send, privacy_policy).await;
                 continue;
             }
             () = sleep_until(login_over), if logs_in => continue,
@@ -193,7 +196,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         login_over = latest.min(login_over + started.elapsed());
         match handled {
             Ok(()) => {}
-            Err(_) if connection.is_closed_async().await => break,
+            Err(_) if connection.is_exhausted() => break,
             // One report per connection is enough
             Err(_) if session.is_closed() => {}
             Err(error) => {
@@ -210,7 +213,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell
 async fn closed(connection: &Connection) {
-    while !connection.is_closed_async().await {
+    while !connection.is_exhausted() {
         tokio::time::sleep(CLOSED_CHECK_INTERVAL).await;
     }
 }

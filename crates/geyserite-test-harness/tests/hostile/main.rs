@@ -171,14 +171,14 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
     if phase >= 1 {
         connection.send(&RequestNetworkSettingsPacket { protocol_version }).await?;
         connection.recv().await?;
-        connection.enable_compression(512, 1).await;
+        connection.enable_compression(512, 1);
     }
     if phase >= 2 {
         connection.send(&player.login_packet(NEWEST)?).await?;
         let handshake = connection.recv().await?;
         let mut handshake = handshake[0].1.clone();
         let handshake = ServerToClientHandshakePacket::deserialize(&mut handshake, protocol_version)?;
-        connection.enable_encryption(player.encryption_key(&handshake.jwt)?).await?;
+        connection.enable_encryption(player.encryption_key(&handshake.jwt)?)?;
     }
     if phase >= 3 {
         connection.send(&ClientToServerHandshakePacket {}).await?;
@@ -270,7 +270,7 @@ async fn clients_that_flood() -> Result<()> {
 
     // Frames that are none, right at the start
     let connection = hostile.connect().await?;
-    connection.enable_compression(0, 1).await;
+    connection.enable_compression(0, 1);
     for _ in 0..20_000 {
         if connection.send_raw(nonsense(200, 5)).await.is_err() {
             break;

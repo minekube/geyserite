@@ -312,7 +312,7 @@ impl Player {
     async fn connect(listener: &mut Listener, peers: &Peers, index: usize, place: Place, options: &Options) -> Self {
         peers.connect(place);
         let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
+        peer::secure(&connection);
         Self::join(connection, peers, index, place, options).await
     }
 
@@ -355,7 +355,7 @@ async fn receive(session: Arc<GeyserSession>) {
     let mut handler = PacketHandler::new(session);
     while let Ok(packets) = connection.recv().await {
         for (id, data) in packets {
-            handler.handle_packet_raw(id, data).await;
+            handler.handle_packet_raw(id, data);
         }
     }
 }
@@ -400,7 +400,7 @@ async fn input_cost(player: &Player) {
     let before = heap::usage();
     let start = Instant::now();
     for input in inputs {
-        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input).await;
+        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input);
     }
     player.session.wait_for_event_loop().await;
     print_cost("player input", start.elapsed(), heap::usage().allocations - before.allocations, INPUTS as usize);

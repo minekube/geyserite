@@ -109,7 +109,7 @@ async fn send_packets(
 
     // The client closes the connection when it read why
     let left = async {
-        while !connection.is_closed_async().await {
+        while !connection.is_exhausted() {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     };

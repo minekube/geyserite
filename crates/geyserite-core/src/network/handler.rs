@@ -172,7 +172,7 @@ impl PacketHandler {
     /// Handle a raw packet by ID and data
     ///
     /// This deserializes packets by their ID and dispatches to the appropriate handler.
-    pub async fn handle_packet_raw(&mut self, packet_id: u32, data: Bytes) -> PacketResult {
+    pub fn handle_packet_raw(&mut self, packet_id: u32, data: Bytes) -> PacketResult {
         log_client_packet(&self.session, packet_id, &data, "Playing");
         match codec_processor::check(packet_id, self.protocol_version) {
             ClientPacket::Readable => {}
@@ -182,7 +182,7 @@ impl PacketHandler {
         }
         let len = data.len();
         self.packet_size = len * READ_SIZE;
-        match self.read_packet(packet_id, data).await {
+        match self.read_packet(packet_id, data) {
             Ok(()) => PacketResult::Handled,
             Err(_) => {
                 log_packet_decode_failure(packet_name(packet_id), self.protocol_version, len);
@@ -191,7 +191,7 @@ impl PacketHandler {
         }
     }
 
-    async fn read_packet(&mut self, packet_id: u32, mut data: Bytes) -> ProtocolResult<()> {
+    fn read_packet(&mut self, packet_id: u32, mut data: Bytes) -> ProtocolResult<()> {
         let version = self.protocol_version;
         match packet_id {
             packet_ids::RESOURCE_PACK_CLIENT_RESPONSE => {

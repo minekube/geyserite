@@ -478,8 +478,8 @@ async fn scenes(topic: &'static str) {
                 JavaPacketHandler::new(session.clone()).handle_packet(packet.clone());
                 return String::new();
             }
-            match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {
-                Some(PacketResult::Handled) => String::new(),
+            match client.handle_packet_raw(packet.id as u32, packet.data.clone()) {
+                PacketResult::Handled => String::new(),
                 result => format!("{result:?}"),
             }
         });

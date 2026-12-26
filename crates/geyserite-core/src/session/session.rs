@@ -3650,17 +3650,14 @@ impl GeyserSession {
         if let Some(packet) = self.before_bedrock_send(packet.freeze())? {
             connection.send_raw(packet).await?;
         }
-        connection.enable_compression(settings.compression_threshold as usize, level).await;
+        connection.enable_compression(settings.compression_threshold as usize, level);
         Ok(())
     }
 
     /// Enable Bedrock AES-CTR batch encryption after the plaintext handshake packet.
-    pub async fn enable_upstream_encryption(&self, key: [u8; 32]) -> anyhow::Result<()> {
-        let conn = {
-            let upstream = self.upstream.read();
-            upstream.connection()
-        };
-        conn.enable_encryption(key).await?;
+    pub fn enable_upstream_encryption(&self, key: [u8; 32]) -> anyhow::Result<()> {
+        let connection = self.upstream.read().connection();
+        connection.enable_encryption(key)?;
         Ok(())
     }
 
@@ -3676,7 +3673,7 @@ impl GeyserSession {
         let mut buf = BytesMut::new();
         buf.write_unsigned_var_int(bedrock_protocol_rs::packet::ServerToClientHandshakePacket::packet_id());
         packet.serialize(&mut buf, self.upstream.read().protocol_version())?;
-        let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key).await };
+        let Some(data) = self.before_bedrock_send(buf.freeze())? else { return self.enable_upstream_encryption(key) };
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.packet_recorder() {
             let (packet_id, packet_name) = atomic_handshake_capture_metadata();

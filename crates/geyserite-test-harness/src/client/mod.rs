@@ -170,7 +170,7 @@ impl Client {
         let Some(settings) = packet.as_ref().and_then(|it| it.as_any().downcast_ref::<NetworkSettingsPacket>()) else {
             bail!("the first packet has the id {id} instead of the network settings: {}", ended(&state));
         };
-        connection.enable_compression(usize::from(settings.compression_threshold), 1).await;
+        connection.enable_compression(usize::from(settings.compression_threshold), 1);
         connection.send(&player.login_packet(options.version)?).await?;
 
         let shared = Arc::new(Shared {
@@ -619,7 +619,7 @@ impl Session {
     async fn answer(&mut self, packet: &dyn BedrockPacket) -> Result<()> {
         let connection = &self.shared.connection;
         if let Some(packet) = as_packet::<ServerToClientHandshakePacket>(packet) {
-            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?).await?;
+            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?)?;
             connection.send(&ClientToServerHandshakePacket {}).await?;
         } else if let Some(packet) = as_packet::<ResourcePacksInfoPacket>(packet) {
             if self.packs.downloads {

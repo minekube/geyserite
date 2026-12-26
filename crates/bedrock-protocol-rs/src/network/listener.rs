@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(server.recv_raw().await.unwrap(), std::slice::from_ref(&packet));
         assert!(!server.has_received_encrypted());
 
-        server.enable_encryption([7; 32]).await.unwrap();
+        server.enable_encryption([7; 32]).unwrap();
         client.send_raw(packet.clone()).await.unwrap();
         assert!(server.recv_raw().await.is_err(), "it isn't encrypted");
         assert!(!server.has_received_encrypted());
@@ -143,7 +143,7 @@ mod tests {
         let (client, server) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, server) = (Connection::from_rak(client.unwrap()), server.unwrap());
         for connection in [&client, &server] {
-            connection.enable_encryption([7; 32]).await.unwrap();
+            connection.enable_encryption([7; 32]).unwrap();
         }
         client.send_raw(packet.clone()).await.unwrap();
         assert_eq!(server.recv_raw().await.unwrap(), [packet]);

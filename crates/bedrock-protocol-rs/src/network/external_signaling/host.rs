@@ -362,7 +362,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_player_joins_with_a_token_and_nothing_else() {
-        let mut arrivals = Arrivals::open("127.0.0.1:0").await;
+        let mut arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let login = OperatorIdentity::generate("player").public_key();
         let mut dialer = Dialer::new("127.0.0.1:0").await;
@@ -402,7 +402,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_token_only_carries_the_login_it_was_made_for() {
-        let mut arrivals = Arrivals::open("127.0.0.1:0").await;
+        let mut arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let login = OperatorIdentity::generate("player").public_key();
         let other = OperatorIdentity::generate("other").public_key();
@@ -418,7 +418,7 @@ mod tests {
 
     #[tokio::test]
     async fn whoever_does_not_log_in_before_the_token_is_over_has_to_go() {
-        let mut arrivals = Arrivals::open("127.0.0.1:0").await;
+        let mut arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let login = OperatorIdentity::generate("player").public_key();
         let dialers = [Dialer::new("127.0.0.1:0").await, Dialer::new("127.0.0.1:0").await];
@@ -437,7 +437,7 @@ mod tests {
 
     #[tokio::test]
     async fn only_a_signed_first_packet_of_the_right_client_counts() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let key = TestKey::installed(&arrivals.host);
         let login = OperatorIdentity::generate("player").public_key();
         let dialer = Dialer::new("127.0.0.1:0").await;
@@ -486,7 +486,7 @@ mod tests {
 
     #[tokio::test]
     async fn full_and_stopping_hosts_let_nobody_in() {
-        let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let arrivals = Arrivals::open("127.0.0.1:0");
         let host = &arrivals.host;
         let source = |port| SocketAddr::from(([198, 51, 100, 1], port));
         let reserve = |id: usize, expires_at| host.reserve(id.to_string().into(), expires_at, source(id as u16), 1000);
@@ -505,7 +505,7 @@ mod tests {
 
     #[tokio::test]
     async fn reports_nobody_fetches_are_counted() {
-        let host = Arrivals::open("127.0.0.1:0").await.host.clone();
+        let host = Arrivals::open("127.0.0.1:0").host.clone();
         for _ in 0..MAX_EVENTS + 3 {
             host.report(&"ticket".into(), Event::SEEN, "token_and_stun_validated", None);
         }
