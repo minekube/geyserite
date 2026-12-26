@@ -28,7 +28,7 @@ use tracing::{debug, error, info, warn};
 
 use super::external_signaling::ExternalSignaling;
 use super::server::own_port;
-use super::{bedrock_ping_handler, secret_value, trusted_proxies};
+use super::{bedrock_ping_handler, raknet_server, secret_value, trusted_proxies};
 use crate::auth::{prefetch_full_token_keys, validate_full_token};
 use crate::config::GeyserConfig;
 use crate::constants::NAME;
@@ -220,6 +220,9 @@ async fn listen(
         proxy_protocol_proxies: trusted_proxies::parse(&advanced.haproxy_protocol_whitelisted_ips).await,
         media_relays: trusted_proxies::parse(&advanced.webrtc_proxy_protocol_relays).await,
         prefer_proxied_address: advanced.prefer_signaling_proxy_address,
+        // Java never sets it for NetherNet, so that one player can open any number of connections there. Players
+        // of the external service aren't limited, as many can have the address of one TURN server
+        throttle: raknet_server::throttle(config, property),
         identity,
         trust,
         status,
@@ -409,6 +412,9 @@ impl TokenTrust for MinecraftAuth {
 
 #[cfg(test)]
 mod tests {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+
     use super::*;
 
     fn config(yaml: &str) -> GeyserConfig {
@@ -556,6 +562,36 @@ mod tests {
         config.bedrock.signaling.builtin.https.private_key.clear();
         let refused = listen_in(folder.path(), &config).await.err().unwrap();
         assert!(format!("{refused:#}").contains("Cannot read the TLS keystore"), "{refused:#}");
+    }
+
+    #[tokio::test]
+    async fn an_address_can_only_join_as_often_as_over_raknet() {
+        use bedrock_protocol_rs::network::Connection;
+        use p384::pkcs8::EncodePublicKey;
+
+        for shared in [false, true] {
+            let folder = tempfile::tempdir().unwrap();
+            let mut config = config("bedrock: { signaling: { stun-discovery: false } }");
+            config.advanced.bedrock.validate_bedrock_login = false;
+            config.advanced.bedrock.use_waterdogpe_forwarding = shared;
+            let (listener, _) = listen_in(folder.path(), &config).await.unwrap();
+            let mut joined = Vec::new();
+            for _ in 0..4 {
+                let key = p384::ecdsa::SigningKey::random(&mut rand::rngs::OsRng);
+                let public_key = key.verifying_key().to_public_key_der().unwrap();
+                let claims = serde_json::json!({
+                    "xname": "Alex",
+                    "xid": "2535400000000001",
+                    "cpk": STANDARD.encode(public_key.as_bytes()),
+                    "exp": u32::MAX,
+                });
+                let claims = claims.as_object().unwrap();
+                joined.push(Connection::connect_nethernet(listener.signaling_address(), &key, claims).await);
+            }
+            let refused = joined.pop().unwrap();
+            assert!(joined.iter().all(Result::is_ok));
+            assert_eq!(refused.is_ok(), shared, "{:?}", refused.err());
+        }
     }
 
     #[test]

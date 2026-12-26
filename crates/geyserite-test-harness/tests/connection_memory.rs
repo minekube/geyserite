@@ -86,6 +86,7 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
             proxy_protocol_proxies: IpRangeSet::default(),
             media_relays: IpRangeSet::default(),
             prefer_proxied_address: false,
+            throttle: None,
             identity: OperatorIdentity::generate("Test"),
             trust: Arc::new(AnyToken),
             status: Box::new(|_| status()),

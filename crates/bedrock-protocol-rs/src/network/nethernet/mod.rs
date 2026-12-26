@@ -26,6 +26,7 @@ mod status;
 mod stun;
 #[cfg(test)]
 pub(super) mod tests;
+mod throttle;
 mod tls;
 mod transport;
 

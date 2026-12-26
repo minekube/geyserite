@@ -26,6 +26,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
         log_addresses: Box::new(|| true),
         identity: OperatorIdentity::generate("Geyser-Echo"),
         trust: Arc::new(AnyToken),

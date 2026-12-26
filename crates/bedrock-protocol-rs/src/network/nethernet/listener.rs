@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rak_rs::Throttle;
 use str0m::config::Fingerprint;
 use str0m::{Candidate, IceCreds};
 use tokio::net::TcpListener;
@@ -24,6 +25,7 @@ use super::sdp::{self, Answer, Offer};
 use super::signaling::{self, ResponseHeaders, Signaling};
 use super::status::ServerStatus;
 use super::stun::{self, Discovered, StunServers};
+use super::throttle::Place;
 use super::tls::Https;
 use super::transport::{answering, Parties};
 use crate::network::{Connection, ConnectionError, IpRangeSet};
@@ -58,6 +60,8 @@ pub struct NetherNetConfig {
     pub media_relays: IpRangeSet,
     /// Report the address a signaling proxy declared rather than where the traffic comes from.
     pub prefer_proxied_address: bool,
+    /// Limits the connections of one address, if set. The proxies above are no such address.
+    pub throttle: Option<Throttle>,
     pub identity: OperatorIdentity,
     /// Whose tokens may join.
     pub trust: Arc<dyn TokenTrust>,
@@ -210,6 +214,7 @@ impl NetherNetListener {
                 response_headers: config.response_headers.0,
                 forwarded_for_proxies: config.forwarded_for_proxies,
                 proxy_protocol_proxies: config.proxy_protocol_proxies,
+                throttle: config.throttle,
                 log_addresses: config.log_addresses,
             },
         ));
@@ -298,13 +303,15 @@ pub(super) struct Answerer {
 impl Answerer {
     /// The answer to an offer. The connection waits for the client from then on.
     ///
-    /// `typed` is the endpoint the client reached signaling at, if it is worth announcing.
+    /// `typed` is the endpoint the client reached signaling at, if it is worth announcing. The client
+    /// keeps `place` until its connection is over.
     pub fn answer(
         &self,
         offer_sdp: &str,
         player: PlayerIdentity,
         client: SourcedAddress,
         typed: Option<SocketAddr>,
+        place: Option<Place>,
     ) -> Result<String, String> {
         let offer = Offer::parse(offer_sdp)?;
         let hosts = self.mux.hosts();
@@ -369,6 +376,7 @@ impl Answerer {
         let port = self.mux.port();
         let on_join_failed = self.on_join_failed.clone();
         tokio::spawn(async move {
+            let _place = place;
             if let Some(failure) = peer.run(port).await {
                 on_join_failed(failure);
             }

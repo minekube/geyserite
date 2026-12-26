@@ -314,6 +314,7 @@ fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
         log_addresses: Box::new(|| false),
         identity: OperatorIdentity::generate("Geyser-Bench"),
         trust: Arc::new(AnyToken),
