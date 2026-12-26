@@ -2,7 +2,7 @@
 name = "geyserite-test-harness"
 version.workspace = true
 edition.workspace = true
-description = "E2E testing infrastructure for Geyserite with packet replay"
+description = "Players, servers and processes for the end-to-end tests of Geyserite"
 
 [dependencies]
 # Async runtime
@@ -14,7 +14,6 @@ serde_json = { workspace = true }
 base64 = "0.22"
 
 # Error handling
-thiserror = { workspace = true }
 anyhow = { workspace = true }
 
 # Logging
@@ -33,15 +32,8 @@ p384 = { workspace = true, features = ["ecdsa"] }
 rand = { workspace = true }
 sha2 = { workspace = true }
 
-# Compression (for Bedrock packet compression)
 flate2 = { workspace = true }
-snap = "1.1"
 
-# RakNet client for mock Bedrock connections - our maintained fork
-rak-rs = { path = "../rak-rs" }
-
-# Internal crates - reuse geyserite-debug types
-geyserite-debug = { workspace = true }
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 

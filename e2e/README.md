@@ -73,8 +73,9 @@ The players use Bedrock 26.66 unless told otherwise. The Java Geyser gives every
 26.70 and newer, which is a mistake that Geyserite doesn't copy (see `registry/populator/item.rs`), so
 there every packet with an item differs.
 
-The packets are only kept in memory and the players are made up, as `CAPTURE_ARTIFACT_POLICY.md`
-wants it. The report has values of single fields, so don't commit it.
+The packets are only kept in memory and the players are made up, see
+[what a trace may contain](../crates/geyserite-debug/README.md#what-a-trace-may-contain). The report has
+values of single fields, so don't commit it.
 
 | Variable | Description |
 |----------|-------------|

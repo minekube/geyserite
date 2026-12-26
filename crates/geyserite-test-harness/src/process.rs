@@ -13,84 +13,9 @@ use tokio::process::Command;
 use tokio::time::{sleep, timeout, Instant};
 use tracing::info;
 
-use crate::error::{HarnessError, HarnessResult};
-
 /// The root of the repository
 fn repository() -> &'static Path {
     Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-}
-
-/// Java Geyser process with instrumentation
-pub struct JavaGeyserProcess {
-    process: Child,
-    port: u16,
-    capture_dir: PathBuf,
-}
-
-impl JavaGeyserProcess {
-    /// Raw Java instrumentation is disabled until it has a reviewed trace-v2 writer.
-    pub async fn start(_bedrock_port: u16, _java_server_port: u16) -> HarnessResult<Self> {
-        Err(HarnessError::ProcessStart(
-            "legacy Java packet capture is disabled by CAPTURE_ARTIFACT_POLICY.md".into(),
-        ))
-    }
-
-    /// Get the Bedrock port
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
-    /// Get the capture directory
-    pub fn capture_dir(&self) -> &Path {
-        &self.capture_dir
-    }
-
-    /// Get the latest capture file
-    pub fn latest_capture(&self) -> Option<PathBuf> {
-        let mut files: Vec<_> = std::fs::read_dir(&self.capture_dir)
-            .ok()?
-            .filter_map(|e| e.ok())
-            .filter(|e| {
-                e.file_name().to_string_lossy().ends_with(".jsonl")
-            })
-            .collect();
-
-        files.sort_by(|a, b| {
-            let a_time = a.metadata().and_then(|m| m.modified()).ok();
-            let b_time = b.metadata().and_then(|m| m.modified()).ok();
-            b_time.cmp(&a_time)
-        });
-
-        files.first().map(|e| e.path())
-    }
-
-    /// Stop the process
-    pub fn stop(&mut self) -> HarnessResult<()> {
-        info!("Stopping Java Geyser...");
-        self.process.kill()
-            .map_err(|e| HarnessError::ProcessStop(format!("Failed to stop Java Geyser: {}", e)))?;
-        Ok(())
-    }
-}
-
-#[cfg(test)]
-mod java_capture_policy_tests {
-    use super::JavaGeyserProcess;
-
-    #[tokio::test]
-    async fn java_capture_process_fails_before_startup() {
-        let error = match JavaGeyserProcess::start(19132, 25565).await {
-            Ok(_) => panic!("legacy raw capture must be disabled"),
-            Err(error) => error,
-        };
-        assert!(error.to_string().contains("CAPTURE_ARTIFACT_POLICY.md"));
-    }
-}
-
-impl Drop for JavaGeyserProcess {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-    }
 }
 
 /// One of the Paper servers of `e2e/docker-compose.yml`. With another name and other ports, several
