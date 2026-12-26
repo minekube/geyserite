@@ -122,7 +122,7 @@ eighth of the memory limit, at least 2 MiB:
   the memory is short it is a quarter of the budget, and 8 KiB for everybody.
 - What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
   processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
-  wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  wait for 5 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
   the budget. Without a memory limit this kind does not count.
 - Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
   alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a

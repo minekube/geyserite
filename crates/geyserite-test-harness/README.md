@@ -1,32 +1,13 @@
 # Geyserite test harness
 
-This crate contains capture parsing, comparison, mock Bedrock/Java peers, and
-replay orchestration. Its legacy replay tests and fixtures are not a current
-equivalence gate.
+Players, servers and processes for the end-to-end tests. [`e2e/README.md`](../../e2e/README.md) says what each test
+proves and how to run it.
 
-## M0 capture safety boundary
+- `src/client` is a Bedrock client over RakNet and NetherNet that keeps track of the world it is told about.
+- `src/process.rs` starts the proxy and a Paper server.
+- `src/compare` compares what the original Geyser and ours send in the same scene.
+- `tests/hostile/server.rs` is a small Java server for tests that need no Paper.
+- `examples/swarm` lets many of these clients play at once.
 
-Only metadata-only `geyserite.trace-v2` JSONL may be persisted or uploaded by
-automated tests. Packet payloads and decoded fields are removed before the
-writer boundary. See [`CAPTURE_ARTIFACT_POLICY.md`](../../CAPTURE_ARTIFACT_POLICY.md)
-and the shared
-[`trace-v2.schema.json`](../geyserite-debug/trace-v2.schema.json).
-
-The former protocol-898 goldens contained raw packet bytes, did not carry enough
-provenance, and do not match the current Bedrock protocol. They were removed
-from the active tree. Their manifest is in `tests/quarantine/protocol-898/`; they
-must not be used as CI references.
-
-M0 metadata traces are useful for packet order, IDs, directions, sizes, timing,
-and bounded codec verdicts. They cannot prove byte-exact Java Geyser parity or
-drive byte replay. A future replay corpus must be current, provenance-pinned,
-secret-scanned, and based on an explicit safe-field allowlist.
-
-## Active tests
-
-```bash
-cargo test -p geyserite-test-harness
-```
-
-The active policy test fails if the raw protocol-898 fixtures return or if their
-quarantine is misrepresented as current/CI-eligible.
+Recordings of real packets are not allowed here, see
+[what a trace may contain](../geyserite-debug/README.md#what-a-trace-may-contain).

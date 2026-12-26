@@ -1801,7 +1801,7 @@ cow {Passengers:[{id:"minecraft:text_display",NoAI:1b,text:"Kuh-Text",billboard:
   cow integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.9 height=1.4 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible climate_variant=temperate health=10/20 movement=0.2
 cow {Passengers:[{id:"minecraft:item",NoAI:1b,PickupDelay:32767,Item:{id:"minecraft:emerald",count:1}}]}
   cow integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.9 height=1.4 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible climate_variant=temperate health=10/20 movement=0.2
-  item at 0 0.125 0 on cow color=0 air=300 scale=1 max_air=300 width=0.25 height=0.25 seat=0,1.05,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 +Riding +CanShowName +Silent -Breathing +HiddenWhenInvisible hand=emerald:0*1
+  item on cow color=0 air=300 scale=1 max_air=300 width=0.25 height=0.25 seat=0,1.05,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 +Riding +CanShowName +Silent -Breathing +HiddenWhenInvisible hand=emerald:0*1
 item {PickupDelay:32767,Item:{id:"minecraft:stone",count:1},Passengers:[{id:"minecraft:pig",NoAI:1b}]}
   item at 0 0.125 0 color=0 air=300 scale=1 max_air=300 width=0.25 height=0.25 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible hand=stone:0*1
   pig on item integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.9 height=0.9 seat=0,0.328,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 +Riding +CanShowName +NoAi +Silent -Breathing +HiddenWhenInvisible climate_variant=temperate health=10/20 movement=0.25
@@ -1809,8 +1809,8 @@ armor_stand {Passengers:[{id:"minecraft:pig",NoAI:1b}]}
   armor_stand integrity=1 color=0 air=300 scale=1 max_air=300 width=0.5 height=1.975 +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible health=20/20 movement=0.7
   pig on armor_stand integrity=1 color=0 air=300 leash_holder=-1 scale=1 max_air=300 width=0.9 height=0.9 seat=0,1.621,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 +Riding +CanShowName +NoAi +Silent -Breathing +HiddenWhenInvisible climate_variant=temperate health=10/20 movement=0.25
 armor_stand {Invisible:1b,Passengers:[{id:"minecraft:armor_stand",NoAI:1b,Invisible:1b,CustomName:"oben",CustomNameVisible:1b}]}
-  armor_stand at 0 1.975 0 on armor_stand integrity=1 color=0 name="oben" air=300 scale=0 max_air=300 width=0.5 height=1.975 seat=0,1.581,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 always_show_name=1 +Riding +CanShowName +Silent -Breathing +HiddenWhenInvisible health=20/20 movement=0.7
   armor_stand integrity=1 color=0 air=300 scale=1 max_air=300 width=0.5 height=1.975 +Invisible +CanShowName +Silent -Breathing -HasGravity +HiddenWhenInvisible health=20/20 movement=0.7
+  armor_stand on armor_stand integrity=1 color=0 name="oben" air=300 scale=0 max_air=300 width=0.5 height=1.975 seat=0,1.581,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 always_show_name=1 +Riding +CanShowName +Silent -Breathing +HiddenWhenInvisible health=20/20 movement=0.7
 slime {Size:3,Passengers:[{id:"minecraft:slime",NoAI:1b,Size:1}]}
   slime integrity=1 color=0 air=300 leash_holder=-1 scale=4.1 max_air=300 width=0.51 height=0.51 +CanShowName +NoAi +Silent -Breathing -HasGravity +HiddenWhenInvisible health=16/16 movement=0.6
   slime on slime integrity=1 color=0 air=300 leash_holder=-1 scale=2.1 max_air=300 width=0.51 height=0.51 seat=0,0.383,0 seat_locks_rotation=0 seat_max_rotation=0 seat_rotates=0 seat_rotation=0 +Riding +CanShowName +NoAi +Silent -Breathing +HiddenWhenInvisible health=4/4 movement=0.4

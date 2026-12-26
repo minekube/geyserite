@@ -388,6 +388,13 @@ impl Outbox {
         self.bytes().saturating_sub(in_file)
     }
 
+    /// The stored ones that need memory. Only these get more and more while more is read from the server: the transport
+    /// and the last batch have limits of their own.
+    pub fn stored_in_memory(&self) -> usize {
+        let stored = self.stored.load(Ordering::Relaxed);
+        if stored > 0 && byte_store::frees_memory() { 0 } else { stored }
+    }
+
     /// Compresses and stores what waits, as the client can't get it yet. Only for the task that sends the batches.
     pub async fn store_waiting(&self) {
         let mut index = 0;
