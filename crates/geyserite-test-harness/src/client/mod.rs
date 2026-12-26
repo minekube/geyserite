@@ -263,6 +263,11 @@ impl Client {
 
     /// Leaves the game, as with the button in the menu.
     pub async fn leave(self) {
+        self.end().await;
+    }
+
+    /// The same for somebody who shares the client
+    pub async fn end(&self) {
         self.shared.connection.close().await;
     }
 }
@@ -384,6 +389,8 @@ impl Shared {
                     continue;
                 }
                 tick += 1;
+                state.ticks = tick;
+                state.last_tick = Some(std::time::Instant::now());
                 self.next_input(&mut state, tick)
             };
             if self.connection.send(&input).await.is_err() {

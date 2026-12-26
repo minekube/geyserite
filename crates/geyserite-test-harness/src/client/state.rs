@@ -55,6 +55,12 @@ pub struct ClientState {
     pub yaw: f32,
     /// Not answered yet
     pub teleported: bool,
+    /// How often the server has put the player somewhere
+    pub teleports: u64,
+    /// How many inputs the client has made
+    pub ticks: u64,
+    /// When it made the last one
+    pub last_tick: Option<std::time::Instant>,
     pub game_type: i32,
     pub attributes: HashMap<String, f32>,
     pub abilities: Option<UpdateAbilitiesPacket>,
@@ -208,6 +214,7 @@ impl ClientState {
                 self.position = p.position;
                 self.yaw = p.rotation.y;
                 self.teleported = true;
+                self.teleports += 1;
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);
                 entity.yaw = p.rotation.y;
