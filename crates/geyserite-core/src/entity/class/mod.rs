@@ -27,7 +27,7 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
 use super::definitions::vanilla_identifier;
-use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
+use super::{send_dirty_entity_properties, BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::registry::java::RegistryUnit;
 use crate::session::cache::tags::Tag;
@@ -309,8 +309,15 @@ impl<'a> Cx<'a> {
         self.put(id, EntityDataValue::Vector3f(value.x, value.y, value.z));
     }
 
-    /// Sets a property of Bedrock, which the definition of the entity has to declare.
+    /// Sets a property of Bedrock and tells the client, before anything else that has changed.
     pub fn set_property(self, name: &str, value: EntityPropertyValue) {
+        self.prepare_property(name, value);
+        send_dirty_entity_properties(self.session, self.entity);
+    }
+
+    /// Sets a property of Bedrock, which the definition of the entity has to declare. It is sent with
+    /// the next data of the entity.
+    pub fn prepare_property(self, name: &str, value: EntityPropertyValue) {
         if let Err(error) = self.base().update_entity_property(&vanilla_identifier(name), Some(value)) {
             tracing::debug!("Can't set the property {name} of {}: {error}", self.java_type().name());
         }

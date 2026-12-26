@@ -38,7 +38,8 @@ methods did not run, or if something about it differs.
 
 `--store` keeps the answers in the repository, so `cargo test` compares them everywhere. They are in
 `crates/geyserite-core/tests/oracle/`, `crates/bedrock-protocol-rs/tests/fixtures/` and
-`crates/geyserite-protocol-java/tests/data/`. All values are made up. Nothing in them is from a player or from Mojang.
+`crates/geyserite-protocol-java/tests/data/`. Nothing is from a player. What is from
+the game is what Geyser publishes, as in `resources/`.
 
 ## After the pin moves
 
@@ -50,9 +51,16 @@ methods did not run, or if something about it differs.
 
 A failing test groups what is alike and shows the shortest example of each group. The whole list is in
 `target/oracle/<topic>.txt`. Java is right, unless the difference is meant and listed with its reason in
-`crates/geyserite-core/tests/oracle/known.tsv`.
+`crates/geyserite-core/tests/oracle/known.tsv`. Each line there also names the packet or field that may differ, and
+everything else in the same answer still has to be equal. Its number and checksum are those of the stored answers that
+differ, so another difference in the same place is seen, and so is a line that nothing needs any more. The failing test
+says the new ones.
 
-Not compared: questions that Java answers with an exception, and numbers that Java makes up. Each scene runs four times in Java, and
+Packets are compared by their bytes. Where these have another order, they are read, and only the entries of maps may have
+another one: `UNORDERED` in `canonical.rs` names the few lists that are a map in Java.
+
+Not compared: questions that Java answers with an exception, and numbers that Java makes up. The first line of a report
+says how many these are. Each scene runs four times in Java, and
 a number that changes has dots instead of digits.
 
 The two codec topics read what Java wrote and write it again. A number that Java rounds while it writes is round already,

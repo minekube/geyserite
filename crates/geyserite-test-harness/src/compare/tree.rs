@@ -215,7 +215,6 @@ impl std::fmt::Display for Tree {
     }
 }
 
-/// The name of a field and what follows it. A key of a map can be a text with a colon in it.
 /// What `Bytes` shows as text
 fn escaped_bytes(text: &str) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -240,6 +239,7 @@ fn escaped_bytes(text: &str) -> Vec<u8> {
     bytes
 }
 
+/// The name of a field and what follows it. A key of a map can be a text with a colon in it.
 fn split_key(line: &str) -> (&str, Option<&str>) {
     let mut quoted = false;
     let mut escaped = false;

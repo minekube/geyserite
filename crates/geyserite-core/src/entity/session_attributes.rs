@@ -63,9 +63,10 @@ impl SessionPlayerEntity {
         Cx::new(session, self).send_attributes(attributes);
     }
 
+    /// All that the client was told, even if that is nothing yet
     pub fn resend_attributes(&self, session: &GeyserSession) {
         let attributes: Vec<_> = self.attributes.lock().of_client.values().copied().collect();
-        self.send_attributes(session, &attributes);
+        Cx::new(session, self).send_attribute_list(&attributes);
     }
 
     /// The value of an attribute, or its default if the server never sent it

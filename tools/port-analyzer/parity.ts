@@ -6,7 +6,7 @@
 import { basename, join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
-import { NOTHING, readCoverage } from "./src/parity/coverage.js";
+import { NOTHING, readEvidence } from "./src/parity/coverage.js";
 import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { compareChange, measure, type Shares } from "./src/parity/changes.js";
 import { MISTAKES } from "./src/parity/mutations.js";
@@ -45,8 +45,8 @@ const { values: options, positionals: classes } = parseArgs({
 
 const compare = Effect.gen(function* () {
   const commit = yield* findGeyserCommit(options.to);
-  const [java, rust, explanations, revisions, unread, coverage] = yield* Effect.all([
-    readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread, readCoverage,
+  const [java, rust, explanations, revisions, unread, evidence] = yield* Effect.all([
+    readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread, readEvidence,
   ], { concurrency: 6 });
   const { ported, ...report } = compareMembers(java, rust, explanations);
   const registrations = yield* compareRegistrations(java, rust, revisions, options.rust);
@@ -64,7 +64,7 @@ const compare = Effect.gen(function* () {
     const unknown = classes.filter((name) => ![...java.keys()].some((path) => basename(path, ".java") === name));
     if (unknown.length > 0) return yield* new UsageError({ message: `Geyser ${commit} has no class ${unknown.join(", ")}` });
     const unported = [...java.keys()].filter((path) => isWanted(path) && !ported.has(path));
-    for (const path of [...java.keys()].filter(isWanted)) yield* Console.log(`${path}: ${coverage.proofOf(path) ?? "nobody has looked how it is proven"}`);
+    for (const path of [...java.keys()].filter(isWanted)) yield* Console.log(`${path}: ${evidence.all.proofOf(path) ?? "nobody has looked how it is proven"}`);
     const findings = [...report.open, ...report.gaps].filter((it) => isWanted(it.javaPath));
     for (const it of findings) yield* Console.log(`${basename(it.javaPath)}:${it.line} ${it.member}: ${it.kind} ${it.owner ? `${it.owner}.` : ""}${it.value} is ${it.distance === "nowhere" ? "nowhere in Rust" : "only in Rust files of other classes"}`);
     if (options.map) for (const it of report.members.filter((member) => isWanted(member.javaPath))) {
@@ -94,9 +94,10 @@ ${registrations.length} differences of registered packets, ${report.gaps.length}
   const gaps = Map.groupBy(report.gaps, (it) => it.reason);
   for (const [reason, [first]] of gaps) yield* Console.log(`  ${first!.javaPath}:${first!.line} ${first!.member}: ${reason}`);
   for (const it of fresh.slice(0, 60)) yield* Console.log(`  ${it.javaPath}:${it.line} ${describe(it)}`);
-  const proofs = Map.groupBy(java.keys(), (path) => coverage.proofOf(path));
+  const proofs = Map.groupBy(java.keys(), (path) => evidence.all.proofOf(path));
   yield* Console.log(`Proven by unit tests only: ${proofs.get("unit")?.length ?? 0} classes, by nothing: ${(proofs.get(NOTHING) ?? []).map((it) => basename(it, ".java")).join(", ")}`);
-  const unknown = coverage.unknown(java.keys());
+  // oracle.json also has classes that only the build of Geyser makes
+  const unknown = evidence.scenes.unknown(java.keys());
   if (unknown.length > 0) yield* Console.log(`Java has no class ${unknown.join(", ")} of data/coverage.json any more`);
   if (gone > 0) yield* Console.log(`${gone} findings of data/unread.json are gone, --accept takes them out`);
   for (const it of explanations.stale()) yield* Console.log(`  ${it.java ? "Java has changed, is this still right?" : "new reason, --confirm it:"} ${[it.class].flat().join(", ")} ${it.member ?? ""}: ${it.reason}`);

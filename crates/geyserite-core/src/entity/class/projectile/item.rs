@@ -39,7 +39,7 @@ impl EntityClass for ItemEntity {
         cx.session.send_packet(&AddItemEntityPacket {
             unique_entity_id: base.geyser_id() as i64,
             runtime_entity_id: base.geyser_id(),
-            item_in_hand: cx.translate_item(&item).to_item_data(),
+            item_in_hand: cx.item_data(&(&item).into()),
             position: (position.x, position.y, position.z),
             motion: (motion.x, motion.y, motion.z),
             metadata: base.take_entity_data(),

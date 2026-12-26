@@ -26,6 +26,8 @@ pub struct BlockTranslator {
     /// The type of that slot, or of the last one
     pub output_type: SlotType,
     pub grid_size: i32,
+    /// See [`SlotTranslator::numbered_slots`]
+    pub numbered_slots: &'static [ContainerSlotType],
     /// See [`InventoryTranslator::closes_with_packet`]
     pub closes_with_packet: bool,
     /// See [`SlotTranslator::consumes_inputs`]
@@ -50,6 +52,7 @@ impl BlockTranslator {
             output: None,
             output_type: SlotType::Normal,
             grid_size: -1,
+            numbered_slots: &[],
             closes_with_packet: false,
             consumes_inputs: false,
             rejects_item_place: |_| false,
@@ -80,6 +83,10 @@ impl SlotTranslator for BlockTranslator {
 
     fn own_slots(&self) -> &[BedrockContainerSlot] {
         &self.slots
+    }
+
+    fn numbered_slots(&self) -> &[ContainerSlotType] {
+        self.numbered_slots
     }
 
     fn output_slot(&self) -> Option<i32> {

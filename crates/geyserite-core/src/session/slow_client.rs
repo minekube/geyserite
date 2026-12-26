@@ -205,8 +205,8 @@ mod tests {
         // On a busy machine the client may take nothing for so long that a batch is answered anyway
         let answered_anyway = (start.elapsed().as_secs() / LONGEST_WAIT.as_secs()) as usize;
         let batches = 10 + answered_anyway;
-        // Lengths, the compression and the transport add about 50 bytes to each chunk
-        assert!(most_unsent < batches * 20 * (CHUNK + 100) + MAX_UNSENT, "{most_unsent} with {batches} batches");
+        // What moves from our queue to that of the transport is in both for a moment. That was 3.3 MB on a busy machine
+        assert!(most_unsent < 2 * (batches * 20 * CHUNK + MAX_UNSENT), "{most_unsent} with {batches} batches");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that

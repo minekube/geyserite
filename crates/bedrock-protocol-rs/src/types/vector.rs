@@ -379,149 +379,62 @@ impl Vector2i {
     }
 }
 
-/// Trigonometric math utilities
+/// Sines and cosines with the digits of Java, which looks them up in a table of 2^22 values. Close
+/// to a zero they are up to 1.5e-6 away from the real ones.
 ///
-/// Mirrors the CloudburstMC TrigMath utility class.
-/// Most functions delegate to Rust's std f32/f64 methods.
+/// The table would need 16 MB, so this calculates its entries instead.
 pub mod trig_math {
-    use std::f64::consts::PI;
+    use std::f64::consts::TAU;
 
-    /// Degrees to radians conversion factor
-    pub const DEG_TO_RAD: f64 = PI / 180.0;
+    use super::generic_math::floor;
 
-    /// Radians to degrees conversion factor
-    pub const RAD_TO_DEG: f64 = 180.0 / PI;
+    const SIN_SIZE: i32 = 1 << 22;
+    const SIN_CONVERSION_FACTOR: f64 = SIN_SIZE as f64 / TAU;
+    /// A quarter of the circle
+    const COS_OFFSET: i32 = SIN_SIZE / 4;
 
-    /// Convert degrees to radians
-    #[inline]
-    pub fn to_radians(degrees: f64) -> f64 {
-        degrees * DEG_TO_RAD
+    /// The entry of the table
+    fn sin_raw(index: i32) -> f32 {
+        (f64::from(index & (SIN_SIZE - 1)) * TAU / f64::from(SIN_SIZE)).sin() as f32
     }
 
-    /// Convert radians to degrees
-    #[inline]
-    pub fn to_degrees(radians: f64) -> f64 {
-        radians * RAD_TO_DEG
+    pub fn sin(angle: f64) -> f32 {
+        sin_raw(floor(angle * SIN_CONVERSION_FACTOR))
     }
 
-    /// Compute the arc tangent of y/x (f32 version)
-    #[inline]
-    pub fn atan2_f32(y: f32, x: f32) -> f32 {
-        y.atan2(x)
+    pub fn cos(angle: f64) -> f32 {
+        sin_raw(floor(angle * SIN_CONVERSION_FACTOR).wrapping_add(COS_OFFSET))
     }
 
-    /// Compute the arc tangent of y/x (f64 version)
-    #[inline]
-    pub fn atan2(y: f64, x: f64) -> f64 {
-        y.atan2(x)
-    }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
 
-    /// Compute the sine (f32 version)
-    #[inline]
-    pub fn sin_f32(angle: f32) -> f32 {
-        angle.sin()
-    }
+        /// The checksum is the one of `TrigMath.SIN_TABLE` in Geyser's jar.
+        #[test]
+        fn every_entry_is_the_one_of_java() {
+            let checksum = (0..SIN_SIZE).fold(0xCBF2_9CE4_8422_2325_u64, |hash, index| {
+                (hash ^ u64::from(sin_raw(index).to_bits())).wrapping_mul(0x100_0000_01B3)
+            });
+            assert_eq!(checksum, 0xB091_8EB7_CF73_D407);
+        }
 
-    /// Compute the sine (f64 version)
-    #[inline]
-    pub fn sin(angle: f64) -> f64 {
-        angle.sin()
-    }
-
-    /// Compute the cosine (f32 version)
-    #[inline]
-    pub fn cos_f32(angle: f32) -> f32 {
-        angle.cos()
-    }
-
-    /// Compute the cosine (f64 version)
-    #[inline]
-    pub fn cos(angle: f64) -> f64 {
-        angle.cos()
-    }
-
-    /// Compute the tangent (f32 version)
-    #[inline]
-    pub fn tan_f32(angle: f32) -> f32 {
-        angle.tan()
-    }
-
-    /// Compute the tangent (f64 version)
-    #[inline]
-    pub fn tan(angle: f64) -> f64 {
-        angle.tan()
-    }
-
-    /// Compute the arc sine (f64 version)
-    #[inline]
-    pub fn asin(value: f64) -> f64 {
-        value.asin()
-    }
-
-    /// Compute the arc cosine (f64 version)
-    #[inline]
-    pub fn acos(value: f64) -> f64 {
-        value.acos()
-    }
-
-    /// Compute the square root (f32 version)
-    #[inline]
-    pub fn sqrt_f32(value: f32) -> f32 {
-        value.sqrt()
-    }
-
-    /// Compute the square root (f64 version)
-    #[inline]
-    pub fn sqrt(value: f64) -> f64 {
-        value.sqrt()
-    }
-
-    /// Floor a value (f32 version)
-    #[inline]
-    pub fn floor_f32(value: f32) -> f32 {
-        value.floor()
-    }
-
-    /// Floor a value (f64 version)
-    #[inline]
-    pub fn floor(value: f64) -> f64 {
-        value.floor()
-    }
-
-    /// Ceil a value (f32 version)
-    #[inline]
-    pub fn ceil_f32(value: f32) -> f32 {
-        value.ceil()
-    }
-
-    /// Ceil a value (f64 version)
-    #[inline]
-    pub fn ceil(value: f64) -> f64 {
-        value.ceil()
-    }
-
-    /// Round a value (f32 version)
-    #[inline]
-    pub fn round_f32(value: f32) -> f32 {
-        value.round()
-    }
-
-    /// Round a value (f64 version)
-    #[inline]
-    pub fn round(value: f64) -> f64 {
-        value.round()
-    }
-
-    /// Absolute value (f32 version)
-    #[inline]
-    pub fn abs_f32(value: f32) -> f32 {
-        value.abs()
-    }
-
-    /// Absolute value (f64 version)
-    #[inline]
-    pub fn abs(value: f64) -> f64 {
-        value.abs()
+        #[test]
+        fn angles_find_the_entry_of_java() {
+            for (angle, sine, cosine) in [
+                (0.0, 0x0000_0000, 0x3F80_0000),
+                (1.0, 0x3F57_6AA2, 0x3F0A_5145),
+                (-1.0, 0xBF57_6AAF, 0x3F0A_5130),
+                (std::f64::consts::FRAC_PI_2, 0x3F80_0000, 0x250D_3132),
+                (-std::f64::consts::PI, 0x250D_3132, 0xBF80_0000),
+                (100.0, 0xBF01_A137, 0x3F5C_C0E8),
+                (-12345.678, 0xB5C9_0FDB, 0x3F80_0000),
+                (1.0e10, 0xB5C9_0FDB, 0x3F80_0000),
+                (f64::NAN, 0x0000_0000, 0x3F80_0000),
+            ] {
+                assert_eq!((sin(angle).to_bits(), cos(angle).to_bits()), (sine, cosine), "{angle}");
+            }
+        }
     }
 }
 
@@ -539,7 +452,7 @@ pub mod generic_math {
     pub fn floor(value: f64) -> i32 {
         let i = value as i32;
         if value < i as f64 {
-            i - 1
+            i.wrapping_sub(1)
         } else {
             i
         }

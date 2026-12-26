@@ -27,11 +27,11 @@ impl EntityClass for CopperGolemEntity {
     inherit!();
 
     fn set_equipment(&self, cx: Cx, slot: EquipmentSlot, item: GeyserItemStack) {
-        if slot == EquipmentSlot::Saddle {
-            cx.set_property(HAS_FLOWER, EntityPropertyValue::Boolean(cx.is(&item, "poppy")));
-        }
-        // This also sends the property
+        let has_flower = cx.is(&item, "poppy");
         self.parent.set_equipment(cx, slot, item);
+        if slot == EquipmentSlot::Saddle {
+            cx.set_property(HAS_FLOWER, EntityPropertyValue::Boolean(has_flower));
+        }
     }
 
     fn test_mob_interaction(&self, cx: Cx, hand: Hand, item: &GeyserItemStack) -> InteractiveTag {

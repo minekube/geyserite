@@ -629,6 +629,7 @@ fn to_json(tag: &Nbt) -> Result<Json> {
             let values = list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag)));
             Json::Array(values.collect::<Result<_>>()?)
         }
+        Nbt::EmptyList(_) => Json::Array(Vec::new()),
         Nbt::String(value) => value.clone().into(),
         Nbt::Byte(value) => (*value).into(),
         Nbt::Short(value) => (*value).into(),

@@ -127,8 +127,8 @@ impl<'a> std::ops::Deref for EntityRef<'a> {
     }
 }
 
-/// The client wants this before the start of the game. Java's jigsaws aren't sent, so all
-/// the lists are empty.
+/// Clients since 26.50 need this before the start of the game. Java's jigsaws aren't sent, so all the
+/// lists are empty.
 fn no_jigsaw_structures() -> Vec<u8> {
     use valence_nbt::{Compound, List, Value};
 
@@ -554,7 +554,7 @@ pub struct GeyserSession {
     last_interaction_player_position: RwLock<(f32, f32, f32)>,
     /// Time of the last interaction (used to fix right-click spam bug)
     /// Based on Java's `private long lastInteractionTime;`
-    last_interaction_time: AtomicU64,
+    last_interaction_time: Mutex<Option<tokio::time::Instant>>,
     /// Whether the player intended to place a bucket
     /// Based on Java's `private boolean placedBucket;`
     placed_bucket: AtomicBool,
@@ -741,7 +741,7 @@ impl GeyserSession {
             last_interaction_block_position: RwLock::new((0, 0, 0)),
             last_interaction_block_face: AtomicI32::new(-1),
             last_interaction_player_position: RwLock::new((0.0, 0.0, 0.0)),
-            last_interaction_time: AtomicU64::new(0),
+            last_interaction_time: Mutex::new(None),
             placed_bucket: AtomicBool::new(false),
             dropping_lectern_book: AtomicBool::new(false),
             last_lower_door_position: RwLock::new(None),
@@ -760,6 +760,15 @@ impl GeyserSession {
     #[cfg(test)]
     pub(crate) async fn for_test() -> Self {
         Self::on_connection_for_test(Connection::for_test().await)
+    }
+
+    /// A session of a client with this version, which packets are written and read for
+    #[cfg(test)]
+    pub(crate) async fn for_test_with(protocol: i32, game_version: &str) -> Self {
+        let session = Self::for_test().await;
+        session.upstream().write().set_protocol_version(protocol);
+        session.upstream().write().update_codec(game_version);
+        session
     }
 
     /// A session of a client that really is connected
@@ -1761,13 +1770,13 @@ impl GeyserSession {
     }
 
     /// Get the time of the last interaction
-    pub fn last_interaction_time(&self) -> u64 {
-        self.last_interaction_time.load(Ordering::Acquire)
+    pub fn last_interaction_time(&self) -> Option<tokio::time::Instant> {
+        *self.last_interaction_time.lock()
     }
 
     /// Set the time of the last interaction
-    pub fn set_last_interaction_time(&self, time: u64) {
-        self.last_interaction_time.store(time, Ordering::Release);
+    pub fn set_last_interaction_time(&self, time: Option<tokio::time::Instant>) {
+        *self.last_interaction_time.lock() = time;
     }
 
     /// Check if the player intended to place a bucket
@@ -4103,49 +4112,6 @@ impl GeyserSession {
     // ==================== Dimension/World State ====================
 
     // ==================== Resource Pack Response ====================
-
-    /// Send a resource pack response to the Java server
-    ///
-    /// Used to respond to Java resource pack push requests.
-    /// Since Bedrock uses a different pack system, we fake responses to avoid timeouts.
-    ///
-    /// Based on Java's ServerboundResourcePackPacket.
-    pub fn send_resource_pack_response(
-        &self,
-        pack_id: uuid::Uuid,
-        status: crate::translator::protocol::java::resource_pack_push::ResourcePackStatus,
-    ) {
-        use geyserite_protocol_java::packets::serverbound::{
-            ResourcePackResponseStatus, ServerboundResourcePackResponsePacket,
-        };
-
-        use crate::translator::protocol::java::resource_pack_push::ResourcePackStatus;
-
-        // Convert our status enum to protocol status
-        let proto_status = match status {
-            ResourcePackStatus::SuccessfullyDownloaded => {
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-            ResourcePackStatus::Declined => ResourcePackResponseStatus::Declined,
-            ResourcePackStatus::FailedDownload => {
-                ResourcePackResponseStatus::FailedDownload
-            }
-            ResourcePackStatus::Accepted => ResourcePackResponseStatus::Accepted,
-            ResourcePackStatus::Downloaded => ResourcePackResponseStatus::Downloaded,
-            ResourcePackStatus::InvalidUrl => ResourcePackResponseStatus::InvalidUrl,
-            ResourcePackStatus::FailedReload => {
-                ResourcePackResponseStatus::FailedReload
-            }
-            ResourcePackStatus::Discarded => ResourcePackResponseStatus::Discarded,
-            ResourcePackStatus::SuccessfullyLoaded => {
-                // Java doesn't have SuccessfullyLoaded, use SuccessfullyDownloaded
-                ResourcePackResponseStatus::SuccessfullyDownloaded
-            }
-        };
-
-        let packet = ServerboundResourcePackResponsePacket::new(pack_id, proto_status);
-        self.send_java_packet(&packet);
-    }
 
     /// Send a command block update to the Java server
     ///

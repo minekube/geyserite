@@ -8195,21 +8195,7 @@ mod update_advancements_tests {
     }
 
     fn write_nbt_named(buf: &mut BytesMut, name: &str, value: &NbtValue) {
-        let tag_type: u8 = match value {
-            NbtValue::Byte(_) => 1,
-            NbtValue::Short(_) => 2,
-            NbtValue::Int(_) => 3,
-            NbtValue::Long(_) => 4,
-            NbtValue::Float(_) => 5,
-            NbtValue::Double(_) => 6,
-            NbtValue::ByteArray(_) => 7,
-            NbtValue::String(_) => 8,
-            NbtValue::List(_) => 9,
-            NbtValue::Compound(_) => 10,
-            NbtValue::IntArray(_) => 11,
-            NbtValue::LongArray(_) => 12,
-        };
-        buf.put_u8(tag_type);
+        buf.put_u8(value.discriminant());
         buf.put_u16(name.len() as u16);
         buf.extend_from_slice(name.as_bytes());
         match value {

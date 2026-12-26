@@ -1,6 +1,6 @@
 //! Ported from: org/geysermc/geyser/translator/level/block/entity/BannerBlockEntityTranslator.java
 
-use nbtx::Value;
+use nbtx::{FieldType, Value};
 
 use super::BlockEntityTranslator;
 use crate::inventory::{convert_banner_patterns_from_nbt, is_ominous_banner_nbt};
@@ -29,7 +29,7 @@ impl BlockEntityTranslator for BannerBlockEntityTranslator {
                 bedrock.insert("Type".into(), Value::Int(1));
             } else {
                 let patterns = convert_banner_patterns_from_nbt(patterns);
-                bedrock.insert("Patterns".into(), Value::List(patterns));
+                bedrock.insert("Patterns".into(), Value::list(FieldType::Compound, patterns));
             }
         }
         if let Some(name) = java.get("CustomName") {

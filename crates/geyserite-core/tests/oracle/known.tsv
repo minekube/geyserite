@@ -1,31 +1,14 @@
-# Differences that somebody looked at: the topic, the start of the group in the report, the Java class, and why it is there
-texts	wrap	MessageTranslator	Java repeats formats after a line break that Bedrock doesn't have, like §& (see translator/text.rs)
-effects	events event 2001	JavaLevelEventTranslator	bug of Java: it only knows 2014, the old number of the particles of a broken block, so there are none
-items	Container	ShulkerBoxItem	items with numbers that don't exist in Java are written as air by Java and left out by us
-packets	ClientboundKeepAlivePacket		Java answers in MCProtocolLib, which has no connection here
-packets	ClientboundMountScreenOpenPacket	JavaMountScreenOpenTranslator	Java always says a size of 0, and ours how many slots the mount has
-packets	ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	last digits: Java has a table of sines (TrigMath)
-packets	ClientboundRotateHeadPacket	Entity	the head is turned to where it is already: Java sends a movement with nothing in it, ours sends none (see entity/class/entity.rs)
-packets	ClientboundTrackedWaypointPacket	GeyserWaypoint	last digits: Java has a table of sines (TrigMath)
-packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	an earlier packet has an item with the number -2, and Java leaves out the rest of it
-client	PlayerActionPacket	BedrockPlayerActionTranslator	Java sends an empty list of attributes after a respawn
-client	StructureTemplateDataRequestPacket	StructureBlockUtils	an empty list has the type of its entries in Java, and none in ours
-world	world block entities ClientboundBlockEntityDataPacket	VaultBlockEntityTranslator	an empty list has the type of its entries in Java, and none in ours
-world	world dig ClientboundSetPlayerInventoryPacket	BannerItem	an empty list has the type of its entries in Java, and none in ours
-entities	BEE value 18	BeeEntity	a property and a flag are two packets in Java and one in ours
-entities	CREAKING value 16	CreakingEntity	a property and a flag are two packets in Java and one in ours
-entities	EGG event 3	ThrowableEggEntity	only with an item number that doesn't exist
-entities	ITEM value 8	ItemEntity	Java forgets the name and size of a dropped item that changes, ours sends them again
-entities	PANDA value 20	PandaEntity	particles of eating with an empty hand, where both show nothing
-entities	TEXT_DISPLAY	TextDisplayEntity	last digits: Java has a table of sines (TrigMath). Near 90 degrees the same rotation has other angles.
-slots	bedrock BLAST_FURNACE		only slot numbers that no client sends: Java passes them on
-slots	bedrock BREWING_STAND		only slot numbers that no client sends: Java passes them on
-slots	bedrock FURNACE		only slot numbers that no client sends: Java passes them on
-slots	bedrock SMOKER		only slot numbers that no client sends: Java passes them on
-slots	bedrock CRAFTING CraftingInput		only slot numbers that no client sends: Java passes them on
-slots	bedrock LECTERN		only slot numbers that no client sends: Java passes them on
-world	world block entities ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world dig ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world login ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world states ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world walk ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	ours tells the flags again at the spawn, or the client stays on the loading screen
+# Differences that somebody looked at: the topic, the group in the report, the Java class, what may differ (see `Known` in oracle.rs), how many of the stored answers do with the checksum of ours, and why
+effects	events event 2001	JavaLevelEventTranslator	LevelEventPacket	9 7d4c72c5	bug of Java: 2001 is the old number of the particles of a broken block and it only knows the new one, 2014, so there are none
+packets	ClientboundKeepAlivePacket		server	25 d8ee2a80	Java answers in MCProtocolLib, which has no connection here
+packets	ClientboundRotateHeadPacket	JavaRotateHeadTranslator	MoveEntityDeltaPacket	1 00000000	the head is turned to where it is already: Java sends a movement with nothing in it, ours sends none
+packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	MobArmorEquipmentPacket.chestplate	2 5b26a3b0	an earlier packet has an item with the number -2, and Java leaves out the rest of it
+packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	SetEntityDataPacket	1 16b3760d	the packet has a slot twice: Java sends the same values of an armor stand for each, ours only looks at the last item
+entities	TEXT_DISPLAY value 15	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
+entities	TEXT_DISPLAY value 27	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
+entities	ITEM value 8	ItemEntity	AddItemEntityPacket.metadata	1 f16e14f2	Java forgets the name and size of a dropped item that changes, ours sends them again
+world	world block entities ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
+world	world dig ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
+world	world login ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	6 e8e66bd1	ours tells the flags again at the spawn, or the client stays on the loading screen
+world	world states ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
+world	world walk ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen

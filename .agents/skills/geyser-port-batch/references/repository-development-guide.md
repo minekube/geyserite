@@ -21,5 +21,7 @@
   looks something up by its class or annotation.
 - `GeyserSession` is shared: keep a lock only as long as you need it, and never across a packet that you send.
 - Port a class that others need before them, however large it is. Don't pick files because they are easy.
+- Test one thing at a time while you work: `cargo test -p geyserite-core --lib some_test`. `docs/building.md` says
+  how builds stay fast.
 
 If a Java file is missing, the submodules are: `git submodule update --init --recursive`.
