@@ -392,7 +392,11 @@ mod tests {
     #[test]
     fn clients_learn_about_the_data_driven_blocks_of_bedrock() {
         assert_eq!([2168, 2193, 2225, 2259].map(|version| blocks(version).block_properties().count()), [0, 98, 98, 125]);
-        for (name, nbt) in blocks(2259).block_properties() {
+        // The order of the file, as Java sends them
+        let blocks = blocks(2259);
+        let names: Vec<_> = blocks.block_properties().map(|(name, _)| name).collect();
+        assert_eq!(names[..2], ["minecraft:white_concrete_slab", "minecraft:white_wool_double_slab"]);
+        for (name, nbt) in blocks.block_properties() {
             assert!(name.starts_with("minecraft:"), "{name}");
             assert_eq!(nbt[..2], [10, 0]);
         }
