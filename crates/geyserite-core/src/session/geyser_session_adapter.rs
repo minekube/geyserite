@@ -23,6 +23,7 @@ use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
 use tokio::sync::{Semaphore, SemaphorePermit};
+use tokio::task::JoinHandle;
 
 use super::event_loop::{self, AnswersFrom};
 use super::GeyserSession;
@@ -294,7 +295,7 @@ fn needs_place(size: usize) -> bool {
 
 /// Gives the place back once everything is translated and compressed that waits now, or if that takes too long, as
 /// something else must hold it up then
-fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'static>) {
+fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'static>) -> JoinHandle<()> {
     tokio::spawn(async move {
         let is_done = async {
             session.wait_for_event_loop().await;
@@ -303,7 +304,7 @@ fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'stat
         };
         let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
         drop(place);
-    });
+    })
 }
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
@@ -316,6 +317,7 @@ async fn receive(
     let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
     let configuration = Arc::new(JavaConfigHandler::new(session.clone()));
     let game = Arc::new(JavaPacketHandler::new(session.clone()));
+    let mut place_before = None;
     loop {
         // The packet before is done, or its task waits for an answer. Either way the others don't wait for us.
         reader.let_others_go_on();
@@ -386,48 +388,73 @@ async fn receive(
                 session.wait_until_done(AnswersFrom::Server).await;
             }
             (_, packet) => {
-                // An extension wants to see each packet before the next one
-                let is_alone = by_extension || session.network().has_packet_handlers();
-                let (packets, last) = match packet {
-                    ReceivedPacket::Whole(packet) if !is_translated(&packet) => (vec![], Some(packet)),
-                    packet if is_alone => (vec![packet], None),
-                    packet => read_together(packet, &mut reader),
-                };
-                let not_read_since = Instant::now();
-                let is_large = packets.iter().any(|packet| needs_place(packet.decompressed_size()));
-                // With Erosion a task may wait for the next packet
-                let place = if is_large && !session.erosion().is_active() {
-                    LARGE_IN_WORK.acquire().await.ok()
-                } else {
-                    None
-                };
-                if !packets.is_empty() {
-                    session.translate_in_event_loop(&game, packets);
-                }
-                if let Some(place) = place {
-                    give_back_when_done(session.clone(), place);
-                }
-                match last {
-                    Some(packet) => handle_game_packet(session, &game, packet).await,
-                    None => session.wait_for_room().await,
-                }
-                // The packet is done, and everybody else with a large one would wait for this client as well
-                reader.let_others_go_on();
-                // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
-                // a task may wait for the next packet.
-                if !session.erosion().is_active() {
-                    if session.upstream().read().is_full() {
-                        session.wait_until_done(AnswersFrom::Server).await;
-                    }
-                    // As long as `slow_client` makes a server wait at most
-                    let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
-                    let share = session.upstream().read().wait_for_share(longest);
-                    share.await;
-                }
-                session.wait_for_client(reader.caught_up().last()).await;
-                reader.caught_up().paused(not_read_since.elapsed());
+                receive_game_packet(session, &game, packet, by_extension, &mut reader, &mut place_before).await;
             }
         }
+    }
+}
+
+/// Handles a packet of the game with what arrived together with it, and waits until the next one may be read. The place
+/// is the one that the large packets before have.
+async fn receive_game_packet(
+    session: &Arc<GeyserSession>,
+    game: &Arc<JavaPacketHandler>,
+    packet: ReceivedPacket,
+    by_extension: bool,
+    reader: &mut DownstreamReader,
+    place_before: &mut Option<JoinHandle<()>>,
+) {
+    // An extension wants to see each packet before the next one
+    let is_alone = by_extension || session.network().has_packet_handlers();
+    let (packets, last) = match packet {
+        ReceivedPacket::Whole(packet) if !is_translated(&packet) => (vec![], Some(packet)),
+        packet if is_alone => (vec![packet], None),
+        packet => read_together(packet, reader),
+    };
+    let is_large = packets.iter().any(|packet| needs_place(packet.decompressed_size()));
+    // With Erosion a task may wait for the next packet
+    let place = if is_large && !session.erosion().is_active() {
+        // With many small chunks one player would have the places of all others
+        if let Some(before) = place_before.take() {
+            let _ = before.await;
+        }
+        let waits_since = Instant::now();
+        let place = LARGE_IN_WORK.acquire().await.ok();
+        reader.caught_up().paused(waits_since.elapsed());
+        place
+    } else {
+        None
+    };
+    if !packets.is_empty() {
+        session.translate_in_event_loop(game, packets);
+    }
+    if let Some(place) = place {
+        *place_before = Some(give_back_when_done(session.clone(), place));
+    }
+    match last {
+        Some(packet) => handle_game_packet(session, game, packet).await,
+        None => session.wait_for_room().await,
+    }
+    // The packet is done, and everybody else with a large one would wait for this client as well
+    reader.let_others_go_on();
+    // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion a task may
+    // wait for the next packet.
+    if !session.erosion().is_active() {
+        if session.upstream().read().is_full() {
+            session.wait_until_done(AnswersFrom::Server).await;
+        }
+        // As long as `slow_client` makes a server wait at most
+        let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
+        let waits_since = Instant::now();
+        let share = session.upstream().read().wait_for_share(longest);
+        if share.await {
+            reader.caught_up().paused(waits_since.elapsed());
+        }
+    }
+    // Only what we wait for because of others or the client counts. Who is busy with their own packets isn't behind.
+    let waits_since = Instant::now();
+    if session.wait_for_client(reader.caught_up().last()).await {
+        reader.caught_up().paused(waits_since.elapsed());
     }
 }
 
@@ -564,6 +591,8 @@ mod tests {
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
         SessionLoginEvent,
     };
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::data::EntityType;
     use geyserite_protocol_java::packets::clientbound::{
@@ -1023,6 +1052,57 @@ mod tests {
         let _next = tokio::time::timeout(3 * LONGEST_IN_WORK, PLACE.acquire()).await.expect("it is kept");
         assert!(started.elapsed() >= LONGEST_IN_WORK);
         drop(free);
+    }
+
+    /// A connection in the game of which the test reads the packets
+    async fn receiving() -> (Arc<GeyserSession>, Arc<JavaPacketHandler>, DownstreamReader, TcpStream) {
+        let (session, listener) = player(AuthType::Offline).await;
+        let address = listener.local_addr().unwrap();
+        let (connection, server) = tokio::join!(DownstreamSession::connect(address, None), listener.accept());
+        let (downstream, reader) = connection.unwrap();
+        session.set_downstream(downstream);
+        session.start_event_loop();
+        let game = Arc::new(JavaPacketHandler::new(session.clone()));
+        (session, game, reader, server.unwrap().0)
+    }
+
+    #[tokio::test]
+    async fn who_is_busy_is_not_behind_the_server() {
+        let (session, game, mut reader, mut server) = receiving().await;
+        let small = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 10].into())).unwrap();
+        let start = reader.caught_up().last();
+        while start.elapsed() < Duration::from_millis(2500) {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            server.write_all(&small).await.unwrap();
+            let packet = reader.read().await.unwrap();
+            // So much waits that nothing is read until it is done
+            let is_done = Arc::new(AtomicBool::new(false));
+            let done = is_done.clone();
+            session.execute_packet_in_event_loop(100_000, move |_| {
+                std::thread::sleep(Duration::from_millis(10));
+                done.store(true, Ordering::Relaxed);
+            });
+            receive_game_packet(&session, &game, packet, false, &mut reader, &mut None).await;
+            assert!(is_done.load(Ordering::Relaxed), "it reads on");
+        }
+        assert!(reader.caught_up().last() > start);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn nobody_has_two_places() {
+        let (session, game, mut reader, _server) = receiving().await;
+        let (free, stuck) = std::sync::mpsc::channel::<()>();
+        session.execute_in_event_loop(move |_| _ = stuck.recv());
+        let mut place = None;
+        let mut large = async || {
+            let packet = RawPacket::new(5000, vec![0; 5000].into()).into();
+            let receive = receive_game_packet(&session, &game, packet, false, &mut reader, &mut place);
+            tokio::time::timeout(LONGEST_IN_WORK / 2, receive).await.is_ok()
+        };
+        assert!(large().await);
+        assert!(!large().await, "it has one already");
+        drop(free);
+        assert!(large().await);
     }
 
     #[tokio::test]
