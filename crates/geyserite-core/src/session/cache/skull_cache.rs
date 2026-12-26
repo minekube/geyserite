@@ -303,7 +303,7 @@ pub(crate) mod tests {
     /// A session that has the head with this skin as a block of its own
     pub(crate) async fn session_with_defined_head(skin_hash: &str) -> Arc<GeyserSession> {
         let skull = CustomSkull::new(skin_hash).unwrap();
-        let mappings = mappings_with_blocks(std::slice::from_ref(&skull.block));
+        let mappings = mappings_with_blocks(&[skull.block.clone()]);
         BlockRegistries::custom_skulls().insert(skin_hash.to_string(), Arc::new(skull));
         let protocol = NEXT_PROTOCOL.fetch_add(1, Ordering::Relaxed);
         BlockRegistries::blocks().register(protocol, Arc::new(mappings));

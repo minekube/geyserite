@@ -289,7 +289,7 @@ mod optional_text {
     }
 
     pub fn write(json: &Option<String>, buf: &mut BytesMut) {
-        write_nullable(json, buf, text::write);
+        write_nullable(json, buf, |json, buf| text::write(json, buf));
     }
 }
 
@@ -1010,7 +1010,7 @@ fn write_value(buf: &mut BytesMut, component: DataComponentType, value: &DataCom
         Bool(value) => value.write(buf),
         String(value) => value.write(buf),
         TextComponent(json) => text::write(json, buf),
-        StringList(lines) => write_list(lines, buf, text::write),
+        StringList(lines) => write_list(lines, buf, |line, buf| text::write(line, buf)),
         PotDecorations(value) => value.write(buf),
         Nbt(value) => value.write(buf),
         Sound(value) => Wire::write(value, buf),

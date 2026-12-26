@@ -331,7 +331,7 @@ mod tests {
 
     /// All of them, as reading them one by one unpacks the section every time
     fn blocks(chunk: &PackedChunk, section: usize) -> Vec<i32> {
-        let section = chunk.section(section);
+        let section = chunk.section(section).unwrap_or(Err(AIR));
         let block = |index| section.as_ref().map_or_else(|uniform| *uniform, |section| section.get(index));
         (0..BLOCK_STORAGE_SIZE).map(block).collect()
     }
