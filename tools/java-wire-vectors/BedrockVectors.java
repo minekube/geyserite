@@ -85,23 +85,11 @@ public class BedrockVectors {
     public static void main(String[] args) throws Exception {
         int count = Integer.parseInt(args[2]);
         Set<String> only = args.length > 4 ? Set.of(args[4].split(",")) : Set.of();
-        try (var jar = FileSystems.newFileSystem(Path.of(args[0])); var files = Files.walk(jar.getPath("/"))) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
-                String name = file.toString().substring(1).replace('/', '.').replace(".class", "");
-                if (name.contains(".bedrock.data.") && !name.contains("package-info")) CLASSES.add(Class.forName(name));
-            }
-        }
-        for (Field field : EntityDataTypes.class.getFields()) {
-            ENTITY_DATA.put((EntityDataType<?>) field.get(null), ((ParameterizedType) field.getGenericType()).getActualTypeArguments()[0]);
-        }
+        load(Path.of(args[0]));
         try (PrintWriter out = new PrintWriter(args[1])) {
             for (String version : args[3].split(",")) {
                 BedrockCodec codec = (BedrockCodec) Class.forName("org.cloudburstmc.protocol.bedrock.codec.v" + version.split("_")[0] + ".Bedrock_v" + version).getField("CODEC").get(null);
-                BedrockCodecHelper helper = codec.createHelper();
-                helper.setItemDefinitions(registry(id -> new SimpleItemDefinition("minecraft:i" + id, id, false)));
-                helper.setBlockDefinitions(registry(id -> new SimpleBlockDefinition("minecraft:b" + id, id, NbtMap.EMPTY)));
-                helper.setCameraPresetDefinitions(registry(id -> new SimpleNamedDefinition("minecraft:c" + id, id)));
-                helper.setEncodingSettings(EncodingSettings.UNLIMITED);
+                BedrockCodecHelper helper = helper(codec);
                 for (int id = 0; id < 512; id++) {
                     var definition = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(id);
                     if (definition == null) continue;
@@ -110,6 +98,29 @@ public class BedrockVectors {
                 }
             }
         }
+    }
+
+    /** Finds the classes to make values of */
+    static void load(Path protocol) throws Exception {
+        try (var jar = FileSystems.newFileSystem(protocol); var files = Files.walk(jar.getPath("/"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".class")).sorted().toList()) {
+                String name = file.toString().substring(1).replace('/', '.').replace(".class", "");
+                if (name.contains(".bedrock.data.") && !name.contains("package-info")) CLASSES.add(Class.forName(name));
+            }
+        }
+        for (Field field : EntityDataTypes.class.getFields()) {
+            ENTITY_DATA.put((EntityDataType<?>) field.get(null), ((ParameterizedType) field.getGenericType()).getActualTypeArguments()[0]);
+        }
+    }
+
+    /** One that knows every number */
+    static BedrockCodecHelper helper(BedrockCodec codec) {
+        BedrockCodecHelper helper = codec.createHelper();
+        helper.setItemDefinitions(registry(id -> new SimpleItemDefinition("minecraft:i" + id, id, false)));
+        helper.setBlockDefinitions(registry(id -> new SimpleBlockDefinition("minecraft:b" + id, id, NbtMap.EMPTY)));
+        helper.setCameraPresetDefinitions(registry(id -> new SimpleNamedDefinition("minecraft:c" + id, id)));
+        helper.setEncodingSettings(EncodingSettings.UNLIMITED);
+        return helper;
     }
 
     static <D extends Definition> DefinitionRegistry<D> registry(IntFunction<D> byId) {

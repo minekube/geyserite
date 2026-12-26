@@ -4,6 +4,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.PrintWriter;
 import java.lang.reflect.Field;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,17 +22,33 @@ import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
 import org.cloudburstmc.protocol.bedrock.codec.BedrockCodec;
+import org.cloudburstmc.protocol.bedrock.codec.BedrockPacketDefinition;
+import org.cloudburstmc.protocol.bedrock.data.ClientPlayMode;
+import org.cloudburstmc.protocol.bedrock.data.InputInteractionModel;
+import org.cloudburstmc.protocol.bedrock.data.InputMode;
+import org.cloudburstmc.protocol.bedrock.data.PlayerAuthInputData;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ContainerSlotType;
 import org.cloudburstmc.protocol.bedrock.data.inventory.FullContainerName;
 import org.cloudburstmc.protocol.bedrock.data.inventory.ItemData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequest;
 import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.ItemStackRequestSlotData;
+import org.cloudburstmc.protocol.bedrock.data.inventory.itemstack.request.action.*;
 import org.cloudburstmc.protocol.bedrock.netty.codec.packet.BedrockPacketCodec_v3;
 import org.cloudburstmc.protocol.bedrock.packet.BedrockPacket;
+import org.cloudburstmc.protocol.bedrock.packet.BedrockPacketHandler;
+import org.cloudburstmc.protocol.bedrock.packet.InteractPacket;
+import org.cloudburstmc.protocol.bedrock.packet.ItemStackRequestPacket;
+import org.cloudburstmc.protocol.bedrock.packet.NetworkStackLatencyPacket;
+import org.cloudburstmc.protocol.bedrock.packet.PlayerAuthInputPacket;
+import org.cloudburstmc.protocol.bedrock.packet.SetLocalPlayerAsInitializedPacket;
+import org.cloudburstmc.math.vector.Vector2f;
 import org.cloudburstmc.math.vector.Vector3d;
+import org.cloudburstmc.math.vector.Vector3f;
 import org.geysermc.geyser.GeyserImpl;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomBlocksEvent;
 import org.geysermc.geyser.api.event.lifecycle.GeyserDefineCustomItemsEvent;
 import org.geysermc.geyser.entity.GeyserEntityType;
+import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.impl.camera.CameraDefinitions;
 import org.geysermc.geyser.platform.standalone.GeyserStandaloneLogger;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
@@ -44,6 +61,7 @@ import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.mappings.BuiltInMappings;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
+import org.geysermc.geyser.session.DownstreamSession;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
 import org.geysermc.geyser.text.GeyserLocale;
@@ -53,6 +71,7 @@ import org.geysermc.geyser.translator.text.MessageTranslator;
 import org.geysermc.mcprotocollib.network.codec.PacketDefinition;
 import org.geysermc.mcprotocollib.network.packet.Packet;
 import org.geysermc.mcprotocollib.network.packet.PacketRegistry;
+import org.geysermc.mcprotocollib.network.session.ClientNetworkSession;
 import org.geysermc.mcprotocollib.protocol.MinecraftProtocol;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftCodec;
 import org.geysermc.mcprotocollib.protocol.data.ProtocolState;
@@ -66,6 +85,8 @@ import org.geysermc.mcprotocollib.protocol.data.game.level.particle.*;
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.BuiltinSound;
 import org.geysermc.mcprotocollib.protocol.data.game.level.sound.SoundCategory;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.*;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.entity.player.ClientboundPlayerPositionPacket;
+import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.ClientboundContainerSetContentPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.level.*;
 import org.geysermc.mcprotocollib.protocol.codec.MinecraftTypes;
 import org.geysermc.mcprotocollib.protocol.data.game.RegistryEntry;
@@ -85,9 +106,11 @@ public class Oracle {
     /** How many times the usual number of random questions */
     static final int MANY = Integer.getInteger("many", 1);
     static Path directory;
+    static String jar;
     static final StringBuilder NOTES = new StringBuilder();
 
     public static void main(String[] args) throws Exception {
+        jar = args[0];
         directory = Path.of(args[1]);
         List<String> only = Arrays.asList(args).subList(2, args.length);
         Vectors.load(Path.of(args[0]));
@@ -98,6 +121,7 @@ public class Oracle {
         if (wanted(only, "items")) items();
         if (wanted(only, "entities")) entities();
         if (wanted(only, "packets")) packets();
+        if (wanted(only, "client")) client();
         if (wanted(only, "effects")) effects();
         if (wanted(only, "blocks")) blocks();
         if (wanted(only, "slots")) slots();
@@ -183,9 +207,10 @@ public class Oracle {
         /** Often enough that a random number is another one at least once */
         static final int TIMES = 4;
 
-        /** What came in, and per time what went out */
-        record Step(int id, String name, String bytes, List<List<Sent>> answers) { }
-        record Sent(int id, String name, String bytes) { }
+        /** `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java server */
+        record Step(String way, int id, String name, String bytes, List<List<Sent>> answers) { }
+        /** Without a packet if something failed */
+        record Sent(String way, int id, String name, String bytes) { }
 
         final PrintWriter out;
         final String name;
@@ -208,9 +233,20 @@ public class Oracle {
         }
 
         void receive(int id, ByteBuf bytes) {
-            Step step = new Step(id, GAME.getClientboundClass(id).getSimpleName(), ByteBufUtil.hexDump(bytes), new ArrayList<>());
-            steps.add(step);
+            receive(new Step(">", id, GAME.getClientboundClass(id).getSimpleName(), ByteBufUtil.hexDump(bytes), new ArrayList<>()));
+        }
+
+        /** A packet of the client */
+        void receive(BedrockPacket packet) {
+            var definition = player.codec.getPacketDefinition((Class<BedrockPacket>) packet.getClass());
+            ByteBuf bytes = Unpooled.buffer();
+            definition.getSerializer().serialize(bytes, BedrockVectors.helper(player.codec), packet);
+            receive(new Step("^", definition.getId(), packet.getClass().getSimpleName(), ByteBufUtil.hexDump(bytes), new ArrayList<>()));
+        }
+
+        private void receive(Step step) {
             step.answers.add(player.receive(step));
+            steps.add(step);
         }
 
         /** Does all of it again a few times: Geyser has random numbers in some packets, such as the pitch of sounds */
@@ -221,8 +257,8 @@ public class Oracle {
             }
             line(out, "scene", String.valueOf(version), name);
             for (Step step : steps) {
-                line(out, ">", String.valueOf(step.id), step.name, step.bytes);
-                var kinds = step.answers.stream().map(it -> it.stream().map(Sent::id).toList()).distinct().count();
+                line(out, step.way, String.valueOf(step.id), step.name, step.bytes);
+                var kinds = step.answers.stream().map(it -> it.stream().map(sent -> sent.way + sent.id).toList()).distinct().count();
                 if (kinds > 1) {
                     line(out, "!", "-1", "random", "");
                     continue;
@@ -230,7 +266,7 @@ public class Oracle {
                 for (int i = 0; i < step.answers.getFirst().size(); i++) {
                     int at = i;
                     Sent sent = step.answers.getFirst().get(i);
-                    line(out, sent.id < 0 ? "!" : "<", String.valueOf(sent.id), sent.name, common(step.answers.stream().map(it -> it.get(at).bytes).toList()));
+                    line(out, sent.way, String.valueOf(sent.id), sent.name, common(step.answers.stream().map(it -> it.get(at).bytes).toList()));
                 }
             }
         }
@@ -260,6 +296,7 @@ public class Oracle {
         final BedrockCodec codec;
         final GeyserSession session;
         final List<Scene.Sent> sent = new ArrayList<>();
+        final BedrockPacketHandler client;
         int received = PLAYERS.incrementAndGet() % Scene.TIMES << 20;
 
         Player(int version) throws Exception {
@@ -270,6 +307,38 @@ public class Oracle {
                 @Override public int size() { return 0; }
             });
             session.setSpawned(true);
+            var protocol = new MinecraftProtocol("Steve");
+            protocol.setInboundState(ProtocolState.GAME);
+            protocol.setOutboundState(ProtocolState.GAME);
+            set(session, "protocol", protocol);
+            set(session, "loggedIn", true);
+            var channel = session.getUpstream().getSession().getPeer().getChannel();
+            set(session, "downstream", new DownstreamSession(session, new ClientNetworkSession(new InetSocketAddress("127.0.0.1", 1), protocol, Runnable::run, null, null) {
+                @Override public io.netty.channel.Channel getChannel() { return channel; }
+                @Override public boolean isConnected() { return true; }
+                @Override public void send(Packet packet, Runnable afterwards) { write(packet); }
+            }));
+            var handler = Class.forName("org.geysermc.geyser.network.bedrock.UpstreamPacketHandler").getDeclaredConstructor(GeyserImpl.class, GeyserSession.class);
+            handler.setAccessible(true);
+            client = (BedrockPacketHandler) handler.newInstance(GeyserImpl.getInstance(), session);
+        }
+
+        static void set(GeyserSession session, String name, Object value) throws Exception {
+            Field field = GeyserSession.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(session, value);
+        }
+
+        void write(Packet packet) {
+            String name = packet.getClass().getSimpleName();
+            try {
+                ByteBuf bytes = Unpooled.buffer();
+                int id = Scene.GAME.getServerboundId(packet);
+                ((PacketDefinition<Packet>) Scene.GAME.getServerboundDefinition(id)).getSerializer().serialize(bytes, packet);
+                sent.add(new Scene.Sent("v", id, name, ByteBufUtil.hexDump(bytes)));
+            } catch (Throwable error) {
+                sent.add(new Scene.Sent("!", -1, name, error.getClass().getSimpleName()));
+            }
         }
 
         /** At once, as Java may change the packet after it is sent */
@@ -281,21 +350,29 @@ public class Oracle {
             try {
                 ByteBuf bytes = Unpooled.buffer();
                 definition.getSerializer().serialize(bytes, session.getUpstream().getCodecHelper(), packet);
-                sent.add(new Scene.Sent(definition.getId(), name, Scene.withoutHash(ByteBufUtil.hexDump(bytes))));
+                sent.add(new Scene.Sent("<", definition.getId(), name, Scene.withoutHash(ByteBufUtil.hexDump(bytes))));
             } catch (Throwable error) {
-                sent.add(new Scene.Sent(-1, name, error.getClass().getSimpleName()));
+                sent.add(new Scene.Sent("!", -1, name, error.getClass().getSimpleName()));
             }
             return true;
         }
 
         List<Scene.Sent> receive(Scene.Step step) {
             // Java sees what it reads, not what this made up
-            Packet read = Scene.GAME.getClientboundDefinition(step.id).newInstance(Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(step.bytes)));
+            ByteBuf bytes = Unpooled.wrappedBuffer(ByteBufUtil.decodeHexDump(step.bytes));
             FAILURES.clear();
             sent.clear();
             randomNumbers(++received);
-            Registries.JAVA_PACKET_TRANSLATORS.translate(read.getClass(), read, session, true);
-            FAILURES.forEach(failure -> sent.add(new Scene.Sent(-1, "throws", failure)));
+            if (step.way.equals("^")) {
+                var definition = (BedrockPacketDefinition<BedrockPacket>) codec.getPacketDefinition(step.id);
+                BedrockPacket read = definition.getFactory().get();
+                definition.getSerializer().deserialize(bytes, session.getUpstream().getCodecHelper(), read);
+                read.handle(client);
+            } else {
+                Packet read = Scene.GAME.getClientboundDefinition(step.id).newInstance(bytes);
+                Registries.JAVA_PACKET_TRANSLATORS.translate(read.getClass(), read, session, true);
+            }
+            FAILURES.forEach(failure -> sent.add(new Scene.Sent("!", -1, "throws", failure)));
             return List.copyOf(sent);
         }
     }
@@ -417,6 +494,145 @@ public class Oracle {
                 }
             }
         }
+    }
+
+    /** Every packet that the client may send, with random values, and somebody who walks around */
+    static void client() throws Exception {
+        BedrockVectors.load(Path.of(jar));
+        var types = new TreeMap<String, Class<?>>();
+        for (Class<?> type : Registries.BEDROCK_PACKET_TRANSLATORS.get().keySet()) types.put(type.getSimpleName(), type);
+        try (PrintWriter out = file("client")) {
+            for (int version : GameProtocol.SUPPORTED_BEDROCK_PROTOCOLS) {
+                for (Class<?> type : types.values()) {
+                    try (Scene scene = clientScene(out, type.getSimpleName(), version)) {
+                        for (int made = 0, attempt = 0; attempt < 400 * MANY && made < 25 * MANY; attempt++) {
+                            BedrockPacket packet = (BedrockPacket) type.getConstructor().newInstance();
+                            try {
+                                BedrockVectors.fill(packet, 0);
+                                for (Field it : type.getDeclaredFields()) {
+                                    if (!it.getName().equals("runtimeEntityId")) continue;
+                                    it.setAccessible(true);
+                                    it.setLong(packet, 1 + BedrockVectors.random.nextInt(6));
+                                }
+                                scene.receive(packet);
+                                made++;
+                            } catch (Throwable ignored) {
+                                // Not every random value can be written, and Java reads only what a client may send
+                            }
+                        }
+                    }
+                }
+                try (Scene scene = clientScene(out, "inventory", version)) { clicks(scene); }
+                try (Scene scene = clientScene(out, "walk", version)) {
+                    float x = 0.5f, y = 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, z = 0.5f;
+                    for (int tick = 0; tick < 200 * MANY; tick++) {
+                        x += BedrockVectors.random.nextInt(-3, 4) / 16f;
+                        y += BedrockVectors.random.nextInt(-2, 3) / 8f;
+                        z += BedrockVectors.random.nextInt(-3, 4) / 16f;
+                        PlayerAuthInputPacket packet = at(x, y, z);
+                        packet.setRotation(Vector3f.from(BedrockVectors.random.nextInt(-90, 91), BedrockVectors.random.nextInt(-180, 181), BedrockVectors.random.nextInt(-180, 181)));
+                        packet.setDelta(Vector3f.from(0, BedrockVectors.random.nextInt(-2, 3) / 8f, 0));
+                        packet.setMotion(Vector2f.from(BedrockVectors.random.nextInt(-1, 2), BedrockVectors.random.nextInt(-1, 2)));
+                        packet.setTick(tick);
+                        for (PlayerAuthInputData input : PlayerAuthInputData.values()) {
+                            // These come with more data
+                            if (input.name().startsWith("PERFORM_") || input == PlayerAuthInputData.IN_CLIENT_PREDICTED_IN_VEHICLE) continue;
+                            if (BedrockVectors.random.nextInt(12) == 0) packet.getInputData().add(input);
+                        }
+                        scene.receive(packet);
+                    }
+                }
+            }
+        }
+    }
+
+    /** Somebody moves the items of the own inventory around, as the client does it */
+    static void clicks(Scene scene) throws Exception {
+        var random = Vectors.random;
+        InteractPacket open = new InteractPacket();
+        open.setAction(InteractPacket.Action.OPEN_INVENTORY);
+        open.setRuntimeEntityId(scene.player.session.getPlayerEntity().geyserId());
+        scene.receive(open);
+        List<ContainerSlotType> containers = List.of(ContainerSlotType.HOTBAR_AND_INVENTORY, ContainerSlotType.HOTBAR_AND_INVENTORY, ContainerSlotType.HOTBAR_AND_INVENTORY,
+            ContainerSlotType.CURSOR, ContainerSlotType.CURSOR, ContainerSlotType.ARMOR, ContainerSlotType.OFFHAND, ContainerSlotType.CRAFTING_INPUT);
+        for (int request = 0; request < 400 * MANY; request++) {
+            var inventory = scene.player.session.getPlayerInventory();
+            if (request % 50 == 0) {
+                // The server knows better, and there are new items to move
+                ItemStack[] items = new ItemStack[46];
+                for (int slot = 0; slot < items.length; slot++) {
+                    // A few kinds, so that some can be put together
+                    int item = new int[] {1, 1, 2, 35, 900, 1000}[random.nextInt(6)];
+                    boolean armor = slot >= 5 && slot < 9;
+                    items[slot] = slot < 5 || armor || random.nextInt(3) == 0 ? null : new ItemStack(item, 1 + random.nextInt(BuiltInJavaRegistries.ITEM.getOrThrow(item).defaultMaxStackSize()), new DataComponents(new java.util.HashMap<>()));
+                }
+                scene.receive(new ClientboundContainerSetContentPacket(0, request, items, null));
+            }
+            var slots = new ItemStackRequestSlotData[2];
+            int count = 0;
+            for (int i = 0; i < 2; i++) {
+                ContainerSlotType container = containers.get(random.nextInt(containers.size()));
+                int slot = switch (container) {
+                    case ARMOR -> random.nextInt(4);
+                    case OFFHAND -> 1;
+                    case CRAFTING_INPUT -> 28 + random.nextInt(4);
+                    case CURSOR -> 0;
+                    default -> random.nextInt(36);
+                };
+                var data = new ItemStackRequestSlotData(container, slot, 0, new FullContainerName(container, null));
+                var item = container == ContainerSlotType.CURSOR ? inventory.getCursor() : inventory.getItem(InventoryTranslator.PLAYER_INVENTORY_TRANSLATOR.bedrockSlotToJava(data));
+                // Nobody takes something from an empty slot
+                if (i == 0 && item.isEmpty() && random.nextInt(20) > 0) {
+                    i--;
+                    continue;
+                }
+                if (i == 0) count = random.nextInt(3) == 0 ? 1 + random.nextInt(Math.max(1, item.getAmount())) : Math.max(1, item.getAmount());
+                slots[i] = new ItemStackRequestSlotData(container, slot, item.isEmpty() ? 0 : item.getNetId(), new FullContainerName(container, null));
+            }
+            ItemStackRequestAction action = switch (random.nextInt(8)) {
+                case 0 -> new DropAction(count, slots[0], random.nextBoolean());
+                case 1, 2 -> new SwapAction(slots[0], slots[1]);
+                case 3, 4 -> new TakeAction(count, slots[0], slots[1]);
+                default -> new PlaceAction(count, slots[0], slots[1]);
+            };
+            ItemStackRequestPacket packet = new ItemStackRequestPacket();
+            packet.getRequests().add(new ItemStackRequest(-1 - 2 * request, new ItemStackRequestAction[] {action}, new String[0]));
+            scene.receive(packet);
+        }
+    }
+
+    /** With somebody who is in the world */
+    static Scene clientScene(PrintWriter out, String name, int version) throws Exception {
+        Vectors.random = Vectors.random(name);
+        BedrockVectors.random = Vectors.random(name);
+        Scene scene = new Scene(out, name, version);
+        int id = 1;
+        for (EntityType entity : List.of(EntityType.COW, EntityType.ZOMBIE, EntityType.ARMOR_STAND)) scene.receive(spawn(id++, entity));
+        scene.receive(new ClientboundPlayerPositionPacket(1, 0.5, 64, 0.5, 0, 0, 0, 0, 0));
+        // The client says that it is there
+        scene.receive(new NetworkStackLatencyPacket());
+        scene.receive(at(0.5f, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, 0.5f));
+        SetLocalPlayerAsInitializedPacket initialized = new SetLocalPlayerAsInitializedPacket();
+        initialized.setRuntimeEntityId(scene.player.session.getPlayerEntity().geyserId());
+        scene.receive(initialized);
+        return scene;
+    }
+
+    /** What the client says all the time, here from a player who only stands there */
+    static PlayerAuthInputPacket at(float x, float y, float z) {
+        PlayerAuthInputPacket packet = new PlayerAuthInputPacket();
+        packet.setPosition(Vector3f.from(x, y, z));
+        packet.setRotation(Vector3f.ZERO);
+        packet.setDelta(Vector3f.ZERO);
+        packet.setMotion(Vector2f.ZERO);
+        packet.setAnalogMoveVector(Vector2f.ZERO);
+        packet.setRawMoveVector(Vector2f.ZERO);
+        packet.setInteractRotation(Vector2f.ZERO);
+        packet.setCameraOrientation(Vector3f.ZERO);
+        packet.setInputMode(InputMode.TOUCH);
+        packet.setPlayMode(ClientPlayMode.SCREEN);
+        packet.setInputInteractionModel(InputInteractionModel.TOUCH);
+        return packet;
     }
 
     static void texts() throws Exception {

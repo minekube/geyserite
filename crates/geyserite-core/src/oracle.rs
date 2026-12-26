@@ -23,6 +23,7 @@ use crate::inventory::GeyserItemStack;
 use crate::level::block::block_state_values::is_waterlogged;
 use crate::level::block::BlockState;
 use crate::level::physics::BoundingBox;
+use crate::network::handler::{PacketHandler, PacketResult};
 use crate::network::java_handler::JavaPacketHandler;
 use crate::registry::java::JavaRegistries;
 use crate::registry::BlockRegistries;
@@ -39,6 +40,10 @@ fn read(topic: &str) -> String {
     let mut answers = String::new();
     flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_string(&mut answers).unwrap();
     answers
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn hex(text: &str) -> Bytes {
@@ -142,6 +147,7 @@ async fn session(protocol: i32) -> Arc<GeyserSession> {
     session.java_registry_cache().set_for_test(&registries);
     session.component_cache().write().resolve_components(&session.java_registries());
     session.set_spawned(true);
+    session.set_logged_in(true);
     session.sent_packets.lock().clear();
     session
 }
@@ -270,7 +276,10 @@ fn same(name: &str, java: &str, rust: &[u8]) -> bool {
     *java == *rust || UNORDERED.contains(&name) && sorted(&java) == sorted(&rust)
 }
 
-/// Gives a session the packets of the Java server, and compares what it sends because of each.
+/// Gives a session the packets of the Java server and of the client, and compares what it sends because of each.
+///
+/// `>` and `<` are the packets of the Java server and to Bedrock, `^` and `v` those of the client and to the Java
+/// server. The order between the last two isn't compared, as they have nothing to do with each other.
 async fn scenes(topic: &'static str) {
     let mut report = Report::new(topic);
     let answers = read(topic);
@@ -281,54 +290,72 @@ async fn scenes(topic: &'static str) {
         let fields: Vec<_> = line.split('\t').collect();
         if let ["scene", number, name] = fields[..] {
             (scene, version) = (name, number.parse().unwrap());
-            current = Some(session(version).await);
+            let session = session(version).await;
+            let client = PacketHandler::new(session.clone());
+            // Nobody asked for the resource packs
+            session.sent_packets.lock().clear();
+            current = Some((session, client));
             before = 0;
             continue;
         }
-        let [">", id, name, bytes] = fields[..] else { panic!("{line}") };
-        let session: &Arc<GeyserSession> = current.as_ref().unwrap();
+        let [way @ (">" | "^"), id, name, bytes] = fields[..] else { panic!("{line}") };
+        let (session, client) = current.as_mut().unwrap();
         let packet = RawPacket::new(id.parse().unwrap(), hex(bytes));
         let result = answer(|| {
-            JavaPacketHandler::new(session.clone()).handle_packet(&packet);
-            String::new()
+            if way == ">" {
+                JavaPacketHandler::new(session.clone()).handle_packet(&packet);
+                return String::new();
+            }
+            match futures::FutureExt::now_or_never(client.handle_packet_raw(packet.id as u32, packet.data.clone())) {
+                Some(PacketResult::Handled) => String::new(),
+                result => format!("{result:?}"),
+            }
         });
-        let mut java = Vec::new();
+        let (mut java, mut java_to_server) = (Vec::new(), Vec::new());
         let mut fails = false;
-        while let Some(line) = lines.next_if(|line| line.starts_with(['<', '!'])) {
+        while let Some(line) = lines.next_if(|line| line.starts_with(['<', 'v', '!'])) {
             let fields: Vec<_> = line.split('\t').collect();
+            let packets = if fields[0] == "v" { &mut java_to_server } else { &mut java };
             fails |= fields[0] == "!";
-            java.push((fields[1].parse::<i64>().unwrap(), fields[2], fields[3]));
+            packets.push((fields[1].parse::<i32>().unwrap(), fields[2], fields[3]));
         }
         let rust: Vec<_> = std::mem::take(&mut *session.sent_packets.lock())
             .into_iter()
-            .map(|mut packet| (packet.read_unsigned_var_int().unwrap(), packet))
+            .map(|mut packet| (packet.read_unsigned_var_int().unwrap() as i32, packet))
             .collect();
+        let rust_to_server = std::mem::take(&mut *session.sent_java_packets.lock());
         before += 1;
         if fails {
             continue;
         }
         report.compared += 1;
-        let equal = result.is_empty()
-            && java.len() == rust.len()
-            && java.iter().zip(&rust).all(|((id, name, java), (other, rust))| *id == i64::from(*other) && same(name, java, rust));
-        if equal {
+        let equal = |java: &[(i32, &str, &str)], rust: &[(i32, Bytes)]| {
+            java.len() == rust.len()
+                && java.iter().zip(rust).all(|((id, name, java), (other, rust))| id == other && same(name, java, rust))
+        };
+        if result.is_empty() && equal(&java, &rust) && equal(&java_to_server, &rust_to_server) {
             continue;
         }
         let codec = bedrock_protocol_rs::codec::codec(version).unwrap();
-        let show = |id: u32, bytes: &Bytes| match codec.try_decode(&mut bytes.clone(), id) {
+        let show = |id: i32, bytes: &Bytes| match codec.try_decode(&mut bytes.clone(), id as u32) {
             Ok(packet) => format!("\n      {packet:?}"),
-            Err(error) => format!("\n      {} {bytes:02x?} {error}", packet_name(id).unwrap_or("?")),
+            Err(error) => format!("\n      {} {bytes:02x?} {error}", packet_name(id as u32).unwrap_or("?")),
         };
-        let java: String = java.iter().map(|(id, _, bytes)| show(*id as u32, &hex(&bytes.replace('?', "").replace('.', "0")))).collect();
-        let rust: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
-        let kind = if topic == "entities" { format!("{scene} {}", describe(&packet)) } else { scene.to_string() };
-        report.differs(kind, format!("{version} after {} packets {name} {bytes} {}\n    Java {java}\n    Rust {rust}{result}", before - 1, describe(&packet)));
+        let mut java_shown: String = java.iter().map(|(id, _, bytes)| show(*id, &hex(&bytes.replace('?', "").replace('.', "0")))).collect();
+        java_shown.extend(java_to_server.iter().map(|(_, name, bytes)| format!("\n      {name} {bytes}")));
+        let mut rust_shown: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
+        rust_shown.extend(rust_to_server.iter().map(|(id, bytes)| format!("\n      {id} {}", to_hex(bytes))));
+        let kind = if topic == "entities" { format!("{scene} {}", describe(way, &packet)) } else { scene.to_string() };
+        report.differs(kind, format!("{version} after {} packets {name} {bytes} {}\n    Java {java_shown}\n    Rust {rust_shown}{result}", before - 1, describe(way, &packet)));
     }
     report.finish();
 }
 
 /// Which value of an entity a packet changes
-fn describe(packet: &RawPacket) -> String {
+fn describe(way: &str, packet: &RawPacket) -> String {
+    if way != ">" {
+        return String::new();
+    }
     use geyserite_protocol_java::packets::ClientboundSetEntityDataPacket;
     use geyserite_protocol_java::packets::clientbound::ClientboundEntityEventPacket;
     use geyserite_protocol_java::state::ProtocolState;
@@ -352,6 +379,11 @@ async fn entities() {
 #[tokio::test]
 async fn packets() {
     scenes("packets").await;
+}
+
+#[tokio::test]
+async fn client() {
+    scenes("client").await;
 }
 
 #[tokio::test]
