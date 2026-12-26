@@ -16,7 +16,10 @@
 //! dimension, leaves and comes back. With `--distance 100` a round trip to the clients takes 100 ms then.
 //!
 //! `--chunks folder` takes the overworld of a real server, the folder with its `.mca` files. The made up chunks need three
-//! to four times as much memory as those, as they can't be packed.
+//! to four times as much memory as those, as they can't be packed, and they come without light.
+//!
+//! `--walk yes` lets the players start one after the other, `--walk together` all in the same moment. Results from before
+//! `together` existed compare with it, even if they say `yes`.
 //!
 //! `--waits yes` prints `loaded` once everything is ready and lets the players join after a line on the standard input, so
 //! that somebody else can start the proxy then. With `--answers at-once` the clients don't wait 50 to 100 ms with an answer
