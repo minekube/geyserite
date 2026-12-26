@@ -19,7 +19,10 @@ impl Client {
         let packet = {
             let mut state = self.state();
             state.hotbar_slot = slot;
-            let item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
+            let mut item = state.item(INVENTORY, slot.into()).cloned().unwrap_or_default();
+            // Both proxies skip the item, but Java Geyser still expects the number as before 26.40
+            // and closes the connection
+            item.using_net_id = false;
             MobEquipmentPacket::new(state.runtime_id, item).with_inventory_slot(slot).with_hotbar_slot(slot)
         };
         self.send(&packet).await
