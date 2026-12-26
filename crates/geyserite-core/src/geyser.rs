@@ -35,7 +35,7 @@ use crate::event::GeyserEventBus;
 use crate::extension::GeyserExtensionManager;
 use crate::item::GeyserCustomItemDefinitionProvider;
 use crate::level::bedrock_dimension::change_bedrock_nether_id;
-use crate::network::{server_status, NetherNetInfo, RunningServer};
+use crate::network::{health, server_status, NetherNetInfo, RunningServer};
 use crate::ping::{GeyserLegacyPingPassthrough, GeyserPingInfo};
 use crate::privacy::{install_panic_hook, PrivacyPolicy};
 use crate::registry::loader::ResourcePackLoader;
@@ -344,6 +344,7 @@ impl Geyser {
         if validates_logins {
             tokio::spawn(prefetch_full_token_keys());
         }
+        let probe = server.probe();
         let news = NewsHandler::start(build_data::branch(), build_data::build_number());
         news.handle_news(NewsItemAction::OnServerStarted);
         *self.running.lock() = Some(Running {
@@ -357,6 +358,7 @@ impl Geyser {
             }),
             skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
+        health::announce(self.config_folder(), probe);
         self.started.store(true, Ordering::Release);
         self.shutting_down.store(false, Ordering::Release);
 
@@ -376,11 +378,11 @@ impl Geyser {
             Arc::new(PendingMicrosoftAuthentication::new(config.pending_authentication_timeout));
         // Without online mode nobody needs the file
         *self.saved_auth_chains.write() = (config.remote.auth_type == AuthType::Online)
-            .then(|| SavedAuthChains::load(&self.config_folder, &config.saved_user_logins));
+            .then(|| SavedAuthChains::load(&self.bootstrap.saved_user_logins_folder(), &config.saved_user_logins));
     }
 
-    /// Disconnects everyone and frees the ports.
-    async fn disable(&self) {
+    /// Disconnects everyone and frees the ports, unless that takes too long `for_good`.
+    async fn disable(&self, for_good: bool) {
         self.shutting_down.store(true, Ordering::Release);
         info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown"));
         let players = self.session_manager.size();
@@ -390,6 +392,7 @@ impl Geyser {
             info!("{}", GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.done"));
         }
 
+        health::announce(self.config_folder(), None);
         let running = self.running.lock().take();
         if let Some(running) = running {
             running.housekeeping.abort();
@@ -397,7 +400,11 @@ impl Geyser {
             if let Some(uploader) = running.skin_uploader {
                 uploader.close();
             }
-            running.server.shutdown().await;
+            if for_good {
+                running.server.shutdown_for_good().await;
+            } else {
+                running.server.shutdown().await;
+            }
         }
         ResourcePackLoader::clear();
         Registries::clear_waypoint_styles();
@@ -409,7 +416,7 @@ impl Geyser {
     pub async fn shutdown(&self) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.is_started() {
-            self.disable().await;
+            self.disable(true).await;
         }
         self.event_bus.fire(&mut GeyserShutdownEvent);
         self.extension_manager.disable_extensions(&self.event_bus);
@@ -421,7 +428,7 @@ impl Geyser {
         let _lifecycle = self.lifecycle.lock().await;
         let config = self.bootstrap.load_config()?;
         self.event_bus.fire(&mut GeyserPreReloadEvent);
-        self.disable().await;
+        self.disable(false).await;
         self.bootstrap.set_debug(config.debug_mode, config.advanced.bedrock.nethernet_debug);
         self.set_config(config);
         self.start_instance(true).await
@@ -492,7 +499,7 @@ impl Geyser {
         *self.config.write() = Arc::new(config);
     }
 
-    /// The folder of the config, which also has the packs, the extensions and the caches.
+    /// The folder with the packs, the extensions, the caches and everything else that is no config.
     pub fn config_folder(&self) -> &Path {
         &self.config_folder
     }
