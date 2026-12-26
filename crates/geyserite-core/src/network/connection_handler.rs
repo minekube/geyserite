@@ -438,7 +438,7 @@ mod tests {
         }
         let start = std::time::Instant::now();
         while share.bytes(Place::Reading) < BATCH || share.bytes(Place::ToServer) < BATCH {
-            assert!(start.elapsed() < LONGEST_WAIT - Duration::from_secs(1), "it does not count");
+            assert!(start.elapsed() < LONGEST_WAIT.saturating_sub(Duration::from_secs(1)), "it does not count");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         drop(places);

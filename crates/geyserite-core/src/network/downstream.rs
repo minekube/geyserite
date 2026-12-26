@@ -794,7 +794,7 @@ mod tests {
             caught_up.last() > start
         };
         // However much time they take together
-        for pause in [Duration::from_millis(1), QUIET_TIME / 10, LONG_PAUSE - Duration::from_millis(1)] {
+        for pause in [Duration::from_millis(1), QUIET_TIME / 10, LONG_PAUSE.saturating_sub(Duration::from_millis(1))] {
             assert!(caught_up(pause, 100), "{pause:?}");
             // As much as is read then can have waited at the server
             assert!(!caught_up(pause, QUIET_BYTES / 5), "{pause:?}");

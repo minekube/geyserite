@@ -4656,7 +4656,7 @@ mod connect_tests {
         let (client, connection) = tokio::join!(client.connect(listener.address()), listener.accept());
         let (client, session) = (client.unwrap(), GeyserSession::on_connection_for_test(connection.unwrap()));
         // Another place for each, or only the last one would be sent
-        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size].into(), ..Default::default() };
+        let chunk = |size: usize| LevelChunkPacket { chunk_x: size as i32, data: vec![7; size], ..Default::default() };
         // Around the size from which one gets memory of its own, and more than a thread keeps
         let chunks: Vec<_> = [1, 1000, 1010, 1020, 1030, 5000, 60_000].map(chunk).into();
         assert!(session.send_packet(&SetTimePacket { time: 5 }));

@@ -415,7 +415,8 @@ mod tests {
         }
 
         fn tick(&mut self, session: &GeyserSession) {
-            for (_, mut answer) in std::mem::take(&mut *session.sent_java_packets.lock()) {
+            let answers = std::mem::take(&mut *session.sent_java_packets.lock());
+            for (_, mut answer) in answers {
                 self.quota.answered(ServerboundChunkBatchReceivedPacket::deserialize(&mut answer).unwrap().desired_chunks_per_tick);
             }
             let batch = self.quota.next(self.chunks - self.sent);
