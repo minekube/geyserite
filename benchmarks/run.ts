@@ -5,6 +5,7 @@ import { existsSync } from "node:fs"
 import { cpus, platform, release, totalmem } from "node:os"
 import { parseArgs } from "node:util"
 import { join, resolve } from "node:path"
+import { alone } from "./alone.ts"
 import { docker } from "./docker.ts"
 import { folder, read, rounded, smallestLimit, summarize, write, type LimitRun, type Machine, type Results, type Run, type Scene, type Summary, type Transport } from "./results.ts"
 import { playScene, playStart, type Play } from "./scene.ts"
@@ -31,6 +32,7 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --chunks <folder>      the region files (.mca) of an overworld, instead of generating one with a fixed seed
   --chunks-name <text>   what they are
   --not-with <pattern>   waits before each run until no container with such a name is up
+  --stops-for <pattern>  stops a run if such a container appears in the middle of it, and repeats it later
   --hold <file>          waits before each run while this file exists`
 
 const { values: options, positionals } = parseArgs({
@@ -41,7 +43,7 @@ const { values: options, positionals } = parseArgs({
     systems: { type: "string", default: DEFAULT.join(",") }, transports: { type: "string", default: "raknet" },
     players: { type: "string", default: "10,50,100" }, rounds: { type: "string", default: "3" }, seconds: { type: "string", default: "30" },
     mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "2" }, final: { type: "boolean", default: false },
-    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "not-with": { type: "string" }
+    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "stops-for": { type: "string" }, "not-with": { type: "string" }
   }
 })
 const PARTS = ["scene", "start", "limits"]
@@ -89,12 +91,16 @@ const machine = Effect.gen(function*() {
   return found
 })
 
+const runs = (pattern: string | undefined) =>
+  pattern ? docker("ps", "-q", "--filter", `name=${pattern}`).pipe(Effect.map((ids) => ids.trim() !== "")) : Effect.succeed(false)
 const isQuiet = Effect.gen(function*() {
-  const others = options["not-with"] ? yield* docker("ps", "-q", "--filter", `name=${options["not-with"]}`) : ""
+  const others = (yield* runs(options["not-with"])) || (yield* runs(options["stops-for"]))
   const held = options.hold !== undefined && existsSync(options.hold)
-  return !others.trim() && !held
+  return !others && !held
 })
 const untilQuiet = isQuiet.pipe(Effect.repeat({ until: (quiet) => quiet, schedule: Schedule.spaced("2 seconds") }))
+const undisturbed = <A, E>(run: Effect.Effect<A, E>) =>
+  alone(run, { mayStart: isQuiet, mustStop: runs(options["stops-for"]), onStop: Console.log("  stopped, as somebody else measures. It is repeated.") })
 
 const volume = (name: string) =>
   Effect.acquireRelease(
@@ -161,7 +167,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   for (const variant of variants) {
     folders.set(variant.id, yield* volume(variant.id))
     yield* untilQuiet
-    const { problem } = yield* playStart({ ...options_(variant, { ...onePlayer("raknet"), seconds: 40 }), warmsUp: false }, "first", 0)
+    const { problem } = yield* undisturbed(playStart({ ...options_(variant, { ...onePlayer("raknet"), seconds: 40 }), warmsUp: false }, "first", 0))
     if (problem) return yield* Effect.fail(new Error(`${variant.name} doesn't work: ${problem}`))
   }
 
@@ -170,9 +176,9 @@ const main = Effect.scoped(Effect.gen(function*() {
       Effect.scoped(Effect.gen(function*() {
         for (const start of ["first", "later"] as const) {
           const play = { ...options_(variant, onePlayer(transport)), warmsUp: false }
-          const { run, problem } = yield* playStart(
-            start === "first" ? { ...play, volume: yield* volume("empty") } : play, start, round
-          )
+          const { run, problem } = yield* undisturbed(Effect.scoped(Effect.gen(function*() {
+            return yield* playStart(start === "first" ? { ...play, volume: yield* volume("empty") } : play, start, round)
+          })))
           if (!run) { yield* Console.log(`  ${start}: ${problem}`); continue }
           yield* Console.log(`  ${start}: answers after ${run.ready_ms} ms, the first player plays after ${run.first_player_ms} ms`)
           yield* keep(run)
@@ -183,7 +189,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   if (parts.includes("scene")) {
     yield* inRounds("scene", (variant, transport, round) =>
       Effect.gen(function*() {
-        const { run, counted, log } = yield* playScene(options_(variant, scene(transport)), round)
+        const { run, counted, log } = yield* undisturbed(playScene(options_(variant, scene(transport)), round))
         results = { ...results, machine: { ...results.machine, kernel_memory_is_counted: counted } }
         for (const { phase, players, container_mb, cpu_ms_per_player_second: cpu, round_trip_ms: trip, join_ms: join } of run.steps) {
           yield* Console.log(`  ${phase} ${players}: ${container_mb} MB${cpu === undefined ? "" : `, ${cpu} ms per player and second`}${trip ? `, trip ${trip.median}/${trip.p99} ms` : ""}${join ? `, join ${join.median} ms` : ""}`)
@@ -199,7 +205,7 @@ const main = Effect.scoped(Effect.gen(function*() {
     const survives = Effect.fn("survives")(function*(variant: Variant, transport: Transport, count: number, memory_mb: number, flags: ReadonlyArray<string>, round: number) {
       yield* untilQuiet
       const small = scene(transport, { players: [count], seconds: 20, rest_seconds: 2, memory_mb })
-      const { run, refaults } = yield* playScene(options_(variant, small, flags), round)
+      const { run, refaults } = yield* undisturbed(playScene(options_(variant, small, flags), round))
       const { system, started, load } = run
       const trip = run.steps.find(({ phase }) => phase === "playing")?.round_trip_ms
       const usual = needed("round_trip_median", variant, transport, count)
