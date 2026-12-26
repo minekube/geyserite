@@ -29,7 +29,7 @@ use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
 use crate::item::Rarity;
 use crate::level::FireworkColor;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
-use crate::translator::item::ItemMappings;
+use crate::registry::ItemMappings;
 
 type Compound = HashMap<String, Value>;
 
@@ -50,7 +50,7 @@ pub fn item_data_to_java(
     let mut components = DataComponents::new();
     let damage = data.damage;
 
-    match mapping.java_identifier.as_str() {
+    match mapping.java_identifier {
         "minecraft:arrow" => {
             if let Some(potion) = Potion::from_tipped_arrow_damage(damage as i16) {
                 if let Some(tipped) = mappings.get_by_identifier("minecraft:tipped_arrow") {
@@ -77,7 +77,7 @@ pub fn item_data_to_java(
     }
 
     if let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut data.nbt_data.as_slice()) {
-        translate_nbt(registries, &mapping.java_identifier, &tag, &mut components);
+        translate_nbt(registries, mapping.java_identifier, &tag, &mut components);
     }
 
     let count = i32::from(data.count);
@@ -249,10 +249,9 @@ mod tests {
     #[test]
     fn every_creative_item_is_one_of_java() {
         let mappings = item_mappings();
-        assert!(!mappings.creative_items().is_empty());
+        assert!(mappings.creative_items().next().is_some());
         let missing: Vec<_> = mappings
             .creative_items()
-            .iter()
             .filter(|creative| {
                 item_data_to_java(&mappings, &JavaRegistryProvider::default(), &creative.item).is_empty()
             })
@@ -343,7 +342,7 @@ mod tests {
             let mut components = banner.component_patch().unwrap().clone();
             components
                 .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
-            custom_name(Some(&components), &components, mapping, "en_us").unwrap()
+            custom_name(Some(&components), &components, &mapping, "en_us").unwrap()
         };
         assert_eq!(named(r#"{"text":"Ominous Banner"}"#), "§r§eOminous Banner");
         assert_eq!(named(r#"{"text":"Named Banner","color":"red"}"#), "§r§cNamed Banner");

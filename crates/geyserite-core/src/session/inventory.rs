@@ -762,7 +762,7 @@ impl RequestInfo for GeyserSession {
     fn identifier(&self, item: &GeyserItemStack) -> Option<String> {
         self.item_mappings()
             .get_mapping(item.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
     }
 
     fn max_stack_size(&self, item: &GeyserItemStack) -> i32 {
@@ -775,14 +775,14 @@ impl RequestInfo for GeyserSession {
 
     fn display_item(&self, display: &SlotDisplay) -> GeyserItemStack {
         let mut item =
-            GeyserItemStack::from_slot_display(&self.java_registries(), self.item_mappings(), display);
+            GeyserItemStack::from_slot_display(&self.java_registries(), display);
         self.initialize_bundle(&mut item);
         item
     }
 
     fn creative_item(&self, index: usize) -> Option<GeyserItemStack> {
-        let item = &self.item_mappings().creative_items().get(index)?.item;
-        let mut item = ItemTranslator::item_data_to_java(self, item);
+        let item = self.item_mappings().creative_item(index)?.item;
+        let mut item = ItemTranslator::item_data_to_java(self, &item);
         self.initialize_bundle(&mut item);
         Some(item)
     }

@@ -5,22 +5,19 @@
 //!
 //! The blocks of both games are in a table, see `block_table`. What comes on top are the custom blocks.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use valence_nbt as vnbt;
 
-use super::network_nbt::{read_gzip_nbt, to_network_nbt};
+use super::network_nbt::to_network_nbt;
 use super::{read_resource, PALETTES};
 use crate::level::block::BlockState;
-use crate::level::physics::BoundingBox;
 use crate::registry::block::BlockRegistries;
 use crate::registry::populator::custom_block_registry_populator::{
     CustomBlockRegistryPopulator, START_OFFSET, Stage as CustomBlockStage,
 };
 use crate::registry::bedrock_blocks::CustomBlockDefinition;
 use crate::registry::{BedrockBlockState, BedrockBlockStateValue, BlockMappings, CustomBlockStates};
-use crate::translator::collision::BlockCollision;
 use geyserite_api::block::custom::{CustomBlockData, CustomBlockState};
 
 pub struct BlockRegistryPopulator;
@@ -28,8 +25,6 @@ pub struct BlockRegistryPopulator;
 impl BlockRegistryPopulator {
     pub fn load_all() {
         CustomBlockRegistryPopulator::populate(CustomBlockStage::Definition);
-        Self::load_collisions();
-        Self::load_shapes();
         Self::register_interactions();
         CustomBlockRegistryPopulator::populate(CustomBlockStage::NonVanillaRegistration);
         CustomBlockRegistryPopulator::populate(CustomBlockStage::VanillaRegistration);
@@ -38,80 +33,6 @@ impl BlockRegistryPopulator {
         if let Err(error) = Self::register_bedrock_blocks() {
             panic!("{error}");
         }
-    }
-
-    /// The boxes every block state has in a file of the mappings, and at which place in it they are
-    fn load_boxes(name: &str) -> Result<Vec<(i32, Arc<[BoundingBox]>)>, String> {
-        let file = read_gzip_nbt(&format!("resources/mappings/{name}"))?;
-        let (indices, shapes) = Self::parse_shapes(&file)?;
-        indices
-            .into_iter()
-            .map(|index| match shapes.get(index as usize) {
-                Some(boxes) => Ok((index, boxes.clone())),
-                None => Err(format!("there is no shape {index}")),
-            })
-            .collect()
-    }
-
-    /// Ported from: org/geysermc/geyser/registry/loader/CollisionRegistryLoader.java
-    fn load_collisions() {
-        let states = match Self::load_boxes("collisions.nbt") {
-            Ok(states) => states,
-            Err(error) => return tracing::error!("Failed to load collisions.nbt: {error}"),
-        };
-        let collisions: HashMap<_, _> = (0..)
-            .zip(&states)
-            .filter_map(|(java_id, (index, boxes))| {
-                // The mappings put the full block there
-                let is_solid = *index == 1;
-                let state = BlockState::from_java_id(java_id);
-                Some((java_id, BlockCollision::for_state(state, boxes, is_solid)?))
-            })
-            .collect();
-        tracing::debug!("Loaded {} Java block collision mappings", collisions.len());
-        BlockRegistries::collisions().set_data(collisions);
-    }
-
-    /// Ported from: org/geysermc/geyser/registry/loader/BlockShapeRegistryLoader.java
-    fn load_shapes() {
-        match Self::load_boxes("block_shapes.nbt") {
-            Ok(states) => {
-                let shapes = states.into_iter().map(|(_, boxes)| boxes).collect();
-                let _ = BlockRegistries::shapes().set(shapes);
-            }
-            Err(error) => tracing::error!("Failed to load block_shapes.nbt: {error}"),
-        }
-    }
-
-    fn parse_shapes(file: &vnbt::Compound) -> Result<(Vec<i32>, Vec<Arc<[BoundingBox]>>), String> {
-        let Some(vnbt::Value::IntArray(indices)) = file.get("indices") else {
-            return Err("missing indices int array".to_string());
-        };
-        let Some(vnbt::Value::List(vnbt::List::List(shapes))) = file.get("shapes") else {
-            return Err("missing shapes list".to_string());
-        };
-        let parse_box = |values: &vnbt::List| match values {
-            vnbt::List::Double(values) => match values[..] {
-                [x, y, z, width, height, depth] => {
-                    Some(BoundingBox::new(x, y, z, width, height, depth))
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        let shapes = shapes.iter().enumerate().map(|(index, shape)| {
-            let boxes: Option<Vec<_>> = match shape {
-                vnbt::List::List(boxes) => boxes.iter().map(parse_box).collect(),
-                // Blocks without a box have a list without a type
-                vnbt::List::End => Some(Vec::new()),
-                _ => None,
-            };
-            let mut boxes = boxes.ok_or_else(|| format!("shape {index} is not a list of boxes"))?;
-            // Java sorts by the lowest middle Y to keep correction deterministic.
-            boxes.sort_by(|left, right| left.middle_y().total_cmp(&right.middle_y()));
-            Ok(boxes.into())
-        });
-        Ok((indices.clone(), shapes.collect::<Result<_, String>>()?))
     }
 
     /// Loads which blocks do something when they are clicked
@@ -358,34 +279,6 @@ mod tests {
                 assert!(ids.binary_search(&id).is_ok(), "{state}");
             }
         }
-    }
-
-    #[test]
-    fn collisions_know_that_chests_are_taller_in_bedrock() {
-        Registries::load();
-        let push_up = |block| {
-            BlockRegistries::get_collision(state(block, &[]).java_id()).unwrap().push_up_for_teleport()
-        };
-        assert_eq!(push_up("chest"), 0.075);
-        assert_eq!(push_up("trapped_chest"), 0.0);
-    }
-
-    #[test]
-    fn every_block_state_has_its_boxes() {
-        for file in ["collisions.nbt", "block_shapes.nbt"] {
-            let boxes = BlockRegistryPopulator::load_boxes(file).unwrap();
-            assert_eq!(boxes.len(), JavaBlock::vanilla_states(), "{file}");
-        }
-        Registries::load();
-        let shape = |block| {
-            let id = state(block, &[]).java_id();
-            BlockRegistries::shapes().get().unwrap()[id as usize].clone()
-        };
-        // Tall grass can be clicked but not be stood on
-        assert!(!shape("short_grass").is_empty() && shape("air").is_empty());
-        assert!(BlockRegistries::get_collision(state("short_grass", &[]).java_id()).is_none());
-        let collision = |block| BlockRegistries::get_collision(state(block, &[]).java_id()).unwrap();
-        assert!(collision("stone").is_solid() && !collision("oak_slab").is_solid());
     }
 
     #[test]

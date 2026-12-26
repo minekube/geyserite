@@ -115,7 +115,7 @@ fn use_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
     let item = session
         .item_mappings()
         .mapping_of(&packet.item_in_hand)
-        .map_or("minecraft:air", |mapping| mapping.java_identifier.as_str());
+        .map_or("minecraft:air", |mapping| mapping.java_identifier);
     if packet.action_type <= 1 && item == "minecraft:fishing_rod" {
         // The client reels its own bobber in right away
         session.mark_fishing_hooks_retrieved_by_client();
@@ -514,7 +514,7 @@ fn held_item(session: &GeyserSession) -> (GeyserItemStack, &str) {
     let identifier = session
         .item_mappings()
         .get_mapping(stack.java_id())
-        .map_or("minecraft:air", |mapping| mapping.java_identifier.as_str());
+        .map_or("minecraft:air", |mapping| mapping.java_identifier);
     (stack, identifier)
 }
 

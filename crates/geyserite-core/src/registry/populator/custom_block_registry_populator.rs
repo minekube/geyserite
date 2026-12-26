@@ -139,12 +139,6 @@ pub(crate) const START_OFFSET: i32 = 10000;
 pub struct CustomBlockRegistryPopulator;
 
 impl CustomBlockRegistryPopulator {
-    /// Forgets the blocks. Once the items are loaded too, `BlockMappings` has everything that is
-    /// needed while players are online.
-    pub fn clear() {
-        *registry().write() = CustomBlockRegistry::default();
-    }
-
     /// Runs one Java-equivalent population stage.
     pub fn populate(stage: Stage) {
         if !GeyserImpl::instance().config().gameplay.enable_custom_content {

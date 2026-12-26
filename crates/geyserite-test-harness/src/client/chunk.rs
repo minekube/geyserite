@@ -224,7 +224,7 @@ mod tests {
         let sorted = vanilla.names.windows(2).all(|pair| hash(&pair[0]) <= hash(&pair[1]));
         assert!(sorted);
         // An empty compound in network NBT
-        let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0] };
+        let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0].into() };
         let grass = BlockPropertyData { name: "minecraft:grass_block".to_owned(), ..block.clone() };
         let palette = vanilla.with(&[block, grass]).unwrap();
         assert_eq!(palette.names.len(), count + 1);

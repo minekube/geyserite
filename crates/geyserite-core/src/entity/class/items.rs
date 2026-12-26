@@ -44,7 +44,7 @@ impl<'a> Cx<'a> {
 
     pub fn identifier(self, item: &GeyserItemStack) -> &'a str {
         let mapping = self.session.item_mappings().get_mapping(item.java_id());
-        mapping.map_or("minecraft:air", |mapping| &mapping.java_identifier)
+        mapping.map_or("minecraft:air", |mapping| mapping.java_identifier)
     }
 
     /// Compares with the name of a vanilla item, without `minecraft:`.

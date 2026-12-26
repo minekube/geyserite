@@ -12,6 +12,7 @@ use std::fmt;
 use std::iter;
 use std::sync::Arc;
 
+use bytes::Bytes;
 use geyserite_protocol_java::packets::clientbound::Direction;
 
 use super::types::{BedrockBlockState, BedrockBlockStateValue};
@@ -213,7 +214,7 @@ struct Place {
 }
 
 /// The identifier of a custom block and what the client needs to know about it as network NBT
-pub type CustomBlockDefinition = (Box<str>, Box<[u8]>);
+pub type CustomBlockDefinition = (Box<str>, Bytes);
 
 /// How a Bedrock version shows the blocks of Java
 #[derive(Debug, Clone)]
@@ -334,10 +335,10 @@ impl BlockMappings {
 
     /// The blocks that the client gets from us at the start of the game, with their network NBT.
     /// Those of Bedrock itself come first, then the custom ones.
-    pub fn block_properties(&self) -> impl Iterator<Item = (&str, &[u8])> {
+    pub fn block_properties(&self) -> impl Iterator<Item = (&str, Bytes)> {
         let own = self.data_driven_blocks;
-        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), own.at(2 * block + 1)));
-        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, &**nbt)))
+        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), Bytes::from_static(own.at(2 * block + 1))));
+        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, nbt.clone())))
     }
 
     pub fn custom_block_count(&self) -> usize {
