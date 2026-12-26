@@ -7,10 +7,11 @@ players need 12.1 MB in pages of 4 KB, and 19.9 MB in blocks of 64 KB. If the li
 - `build.sh` builds the release, for the Dockerfile and the published programs. It warns if the order wasn't used, or if less than two
   thirds of the names were found.
 - `ordering-cc.sh` takes the place of the linker and gives lld the order.
-- `check.sh` fails unless the functions lie next to each other in a finished program. A release is only published if they do.
+- `check.sh` fails unless the functions lie next to each other in a finished program. The nightly memory test runs it, and a release
+  is only published if it passes. If names are missing, it only warns.
 - `functions.txt` has the names, without the hashes that change with every build. **An old list never breaks a build**: names that are
   gone do nothing, and new functions lie behind the others. Update it after that warning, and after an update of Rust, as names can look
-  different then.
+  different then. Run `release.yml` by hand without a tag after such an update, which publishes nothing.
 
 ## Making the list
 
