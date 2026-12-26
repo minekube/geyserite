@@ -109,9 +109,29 @@ impl StoredBytes {
         STORE.read(self.0)
     }
 
+    /// Whether they can be read without waiting for the disk
+    pub fn is_in_memory(&self) -> bool {
+        STORE.table.lock().is_loaded(self.0)
+    }
+
     /// No other bytes have this number as long as these have an owner
     pub fn number(&self) -> u32 {
         self.0
+    }
+}
+
+#[cfg(test)]
+impl StoredBytes {
+    /// As if nobody had read them for a while in a small container
+    pub(crate) fn move_to_file(&self) {
+        static FILE: std::sync::Once = std::sync::Once::new();
+
+        FILE.call_once(|| {
+            let (file, _) = disk::open(&[std::env::temp_dir()]).unwrap();
+            assert!(STORE.use_file(ByteFile::new(usize::MAX, Box::new(file)).0, u32::MAX));
+        });
+        STORE.file.get().unwrap().move_one(&STORE.table, self.0);
+        assert!(!self.is_in_memory());
     }
 }
 

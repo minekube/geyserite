@@ -195,6 +195,10 @@ impl Table {
         Some(loaded.bytes)
     }
 
+    pub fn is_loaded(&self, number: u32) -> bool {
+        self.entry(number).loaded != NOWHERE
+    }
+
     /// The file doesn't have them anymore, or something else instead. Nothing else gets this place.
     pub fn lose(&mut self, number: u32) {
         self.entries[number as usize].position = NOWHERE;
@@ -229,6 +233,20 @@ impl Table {
             self.hand += 1;
         }
         chosen
+    }
+
+    /// Like [`Self::choose`], but only these and even if they were just read
+    #[cfg(test)]
+    pub fn choose_one(&mut self, number: u32) -> Vec<(u32, Arc<[u8]>)> {
+        let entry = &mut self.entries[number as usize];
+        if entry.position != NOWHERE {
+            self.unload(number);
+            return Vec::new();
+        }
+        entry.owners += 1;
+        let loaded = &mut self.loaded[entry.loaded as usize];
+        loaded.is_being_written = true;
+        vec![(number, loaded.bytes.clone())]
     }
 
     /// `None` if there was no space for them

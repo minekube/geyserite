@@ -128,6 +128,15 @@ impl ByteFile {
         }
     }
 
+    #[cfg(test)]
+    pub fn move_one(&self, table: &Mutex<Table>, number: u32) {
+        let batch = table.lock().choose_one(number);
+        let places = self.write(table, &batch).unwrap();
+        for ((number, _), place) in batch.iter().zip(places) {
+            table.lock().set_written(*number, Some(place));
+        }
+    }
+
     /// Gives the end of the file back to the disk if much of it is free
     fn cut(&self, table: &Mutex<Table>) {
         if self.has_failed() {
