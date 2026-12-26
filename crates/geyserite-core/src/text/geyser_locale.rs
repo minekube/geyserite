@@ -6,6 +6,7 @@
 //! They are Java `.properties` files. A file of the same name in the `languages` folder next to the
 //! config overrides some or all of its texts.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -63,14 +64,15 @@ impl GeyserLocale {
     /// Loads a locale. Returns its formatted name, None if there are no translations for it.
     pub fn load(locale: &str) -> Option<String> {
         let locale = Self::format_locale(locale);
-        if LOCALE_MAPPINGS.read().contains_key(&locale) {
-            return Some(locale);
+        if LOCALE_MAPPINGS.read().contains_key(&*locale) {
+            return Some(locale.into_owned());
         }
         let translations = read_translations(&locale);
         if translations.is_empty() {
             tracing::debug!("Missing locale: {locale}");
             return None;
         }
+        let locale = locale.into_owned();
         LOCALE_MAPPINGS.write().insert(locale.clone(), translations);
         Some(locale)
     }
@@ -87,30 +89,38 @@ impl GeyserLocale {
 
     /// Get a formatted language string. A text that doesn't exist in any of the locales is its key.
     pub fn get_player_locale_string(key: &str, locale: &str, args: &[&str]) -> String {
-        let locales = [&Self::format_locale(locale), &Self::get_default_locale(), ENGLISH];
-        let text = locales.iter().find_map(|locale| {
-            let translations = LOCALE_MAPPINGS.read().get(*locale).cloned();
+        let text = |locale: &str| {
+            let translations = LOCALE_MAPPINGS.read().get(locale).cloned();
             translations?.get(key)
-        });
+        };
+        let text = text(&Self::format_locale(locale))
+            .or_else(|| text(&Self::get_default_locale()))
+            .or_else(|| text(ENGLISH));
         match text {
             Some(text) => insert_arguments(&text.replace('&', "§"), args),
             None => key.to_string(),
         }
     }
 
-    /// Format a locale like `ll_CC`, where ll is the language and CC the country
-    pub fn format_locale(locale: &str) -> String {
+    /// Format a locale like `ll_CC`, where ll is the language and CC the country. Clients send it like that, so
+    /// it is only copied if it has to be changed.
+    pub fn format_locale(locale: &str) -> Cow<'_, str> {
         match locale.split_once('_') {
             Some((language, country)) if language.len() == 2 && country.len() == 2 => {
+                let is_formatted = language.bytes().all(|byte| byte.is_ascii_lowercase())
+                    && country.bytes().all(|byte| byte.is_ascii_uppercase());
+                if is_formatted && country != "NO" {
+                    return locale.into();
+                }
                 let language = language.to_lowercase();
                 let country = country.to_uppercase();
                 // See https://en.wikipedia.org/wiki/List_of_ISO_639_language_codes - covers the special case that is norwegian
                 if country == "NO" && (language == "nn" || language == "no") {
-                    return "nb_NO".to_string();
+                    return "nb_NO".into();
                 }
-                format!("{language}_{country}")
+                format!("{language}_{country}").into()
             }
-            _ => locale.to_string(),
+            _ => locale.into(),
         }
     }
 }
@@ -327,6 +337,23 @@ mod tests {
         ] {
             assert_eq!(GeyserLocale::format_locale(locale), formatted);
         }
+        assert_eq!(GeyserLocale::format_locale("nb_NO"), "nb_NO");
+    }
+
+    #[test]
+    fn a_language_is_found_without_copying_its_name() {
+        use crate::test_allocator::allocations;
+
+        for locale in ["en_US", "xx", "en"] {
+            assert_eq!(allocations(|| _ = GeyserLocale::format_locale(locale)), 0, "{locale}");
+        }
+        GeyserLocale::load("en_US").unwrap();
+        let key = "geyser.commands.ping.desc";
+        let translations = LOCALE_MAPPINGS.read()[ENGLISH].clone();
+        // Reading the text, and then the one with the right formats
+        let reading = allocations(|| _ = translations.get(key));
+        let all = allocations(|| _ = GeyserLocale::get_player_locale_string(key, "en_US", &[]));
+        assert!(all <= reading + 2, "{all} instead of {reading}");
     }
 
     #[test]
