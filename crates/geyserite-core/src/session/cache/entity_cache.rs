@@ -7,7 +7,7 @@
 //! be visible to that player (e.g., vanished players).
 
 use std::collections::hash_map::Entry;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -27,6 +27,18 @@ struct Entities {
     by_geyser_id: HashMap<u64, Arc<dyn Entity>>,
     /// Java ID -> Geyser ID
     geyser_ids: HashMap<i32, u64>,
+}
+
+impl Entities {
+    /// Gives back the space after most entities are gone, like those of a lobby or a farm.
+    fn shrink(&mut self) {
+        const MIN_CAPACITY: usize = 256;
+        let capacity = self.by_geyser_id.capacity();
+        if capacity > MIN_CAPACITY && self.by_geyser_id.len() < capacity / 8 {
+            self.by_geyser_id.shrink_to(capacity / 4);
+            self.geyser_ids.shrink_to(capacity / 4);
+        }
+    }
 }
 
 /// A player of the player list. Most of them are never spawned, and an entity is 20 times as large.
@@ -145,18 +157,25 @@ impl EntityCache {
     ///
     /// Ported from: Java's EntityCache.removeEntity(Entity).
     pub fn remove_entity_by_geyser_id(&self, geyser_id: u64) -> Option<Arc<dyn Entity>> {
-        let entity = {
+        let (entity, java_id) = {
             let mut entities = self.entities.write();
             let entity = entities.by_geyser_id.remove(&geyser_id)?;
-            entities.geyser_ids.remove(&entity.entity_id());
-            entity
+            let mut java_id = entity.entity_id();
+            if entities.geyser_ids.get(&java_id) != Some(&geyser_id) {
+                // The server spawned a player again with the id of another entity. That didn't work, but the
+                // player has the id since then, and is still found by the one from before.
+                java_id = entities.geyser_ids.iter().find(|(_, id)| **id == geyser_id).map(|(java_id, _)| *java_id)?;
+            }
+            entities.geyser_ids.remove(&java_id);
+            entities.shrink();
+            (entity, java_id)
         };
         if !entity.uuid().is_nil() {
             self.custom_heads.write().remove(&entity.uuid());
         }
         entity.base().set_ticked(false);
         self.dirty_entities.lock().remove(&geyser_id);
-        self.delayed_leash_holders.lock().remove(&entity.entity_id());
+        self.delayed_leash_holders.lock().remove(&java_id);
 
         Some(entity)
     }
@@ -188,6 +207,11 @@ impl EntityCache {
         let entities = self.entities.read();
         let same = entities.by_geyser_id.iter().filter(|(_, entity)| entity.uuid() == *uuid);
         same.max_by_key(|(geyser_id, _)| **geyser_id).map(|(_, entity)| entity.clone())
+    }
+
+    /// The UUIDs of all spawned entities, for who has to look for many of them
+    pub fn uuids(&self) -> HashSet<Uuid> {
+        self.entities.read().by_geyser_id.values().map(|entity| entity.uuid()).collect()
     }
 
     /// Get Geyser ID from Java ID
@@ -443,6 +467,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_space_of_many_entities_is_given_back() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let ids = 1..=3000;
+        for java_id in ids.clone() {
+            assert!(cache.cache_entity(create(&session, JavaEntityType::Pig, java_id, Uuid::nil())));
+        }
+        let capacity = || {
+            let entities = cache.entities.read();
+            (entities.by_geyser_id.capacity(), entities.geyser_ids.capacity())
+        };
+        assert!(capacity().0 >= 3000);
+        for java_id in ids.skip(1) {
+            cache.remove_entity_by_java_id(java_id).unwrap();
+        }
+        assert!(capacity().0 <= 300 && capacity().1 <= 300, "{:?}", capacity());
+        assert_eq!(cache.get_entity_by_java_id(1).unwrap().entity_id(), 1);
+    }
+
+    #[tokio::test]
     async fn entities_without_java_uuid_do_not_collide() {
         let session = GeyserSession::for_test().await;
         let cache = session.entity_cache().read();
@@ -451,6 +495,25 @@ mod tests {
         }
         assert!(cache.get_entity_by_uuid(&Uuid::nil()).is_none());
         assert_eq!(cache.len(), 2);
+    }
+
+    /// A player that the server spawns again with the id of another entity stays the one from before.
+    #[tokio::test]
+    async fn a_refused_id_belongs_to_the_other_entity() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let alex = create(&session, JavaEntityType::Mannequin, 7, Uuid::new_v4());
+        let pig = create(&session, JavaEntityType::Pig, 9, Uuid::new_v4());
+        assert!(cache.cache_entity(alex.clone()) && cache.cache_entity(pig.clone()));
+        cache.set_delayed_leash_holder(9, 20);
+        alex.base().set_entity_id(9);
+        assert!(!cache.cache_entity(alex.clone()));
+
+        assert_eq!(cache.remove_entity_by_java_id(7).unwrap().geyser_id(), alex.geyser_id());
+        assert!(cache.get_entity_by_java_id(7).is_none());
+        assert_eq!(cache.get_entity_by_java_id(9).unwrap().geyser_id(), pig.geyser_id());
+        assert_eq!(cache.take_leashed_by(20), [9]);
+        assert!(cache.remove_entity_by_java_id(9).is_some() && cache.is_empty());
     }
 
     /// The client never shows an entity again that it removed, so a fishing hook that it reeled in

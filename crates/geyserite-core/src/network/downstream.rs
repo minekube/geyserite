@@ -426,6 +426,12 @@ impl DownstreamSession {
         !*self.connected.borrow()
     }
 
+    /// Waits until the connection is closed on this side
+    pub async fn closed(&self) {
+        // It can't fail, as this has the sender
+        let _ = self.connected.subscribe().wait_for(|connected| !connected).await;
+    }
+
     pub fn state_sync(&self) -> ProtocolState {
         u8_to_state(self.state.load(Ordering::Acquire))
     }
