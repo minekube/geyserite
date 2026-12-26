@@ -729,7 +729,8 @@ mod tests {
         assert!(bytes < 1000, "{bytes} bytes for the values of 1000 equal entities");
 
         let list = 12 * size_of::<Entry>() + size_of::<Vec<LargeEntry>>() + 2 * size_of::<LargeEntry>() + 31;
-        let bytes = kept(|| all.write().extend((0..1000).map(zombie)));
+        // Other tests have some of the values below 1000
+        let bytes = kept(|| all.write().extend((1000..2000).map(zombie)));
         assert_eq!(bytes, 1000 * list, "for the values of 1000 different entities");
         assert!(all.read().iter().all(|manager| shared(manager).is_none()));
         // The size matters, as every entity has one
