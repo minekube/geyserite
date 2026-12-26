@@ -29,7 +29,7 @@ const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 
 /// The transport only gets more once it has no more than this to send. With much more it would keep it in memory.
-pub(super) const MAX_IN_TRANSPORT: usize = 128 * 1024;
+const MAX_IN_TRANSPORT: usize = 128 * 1024;
 
 /// If too much waits for all clients, this is the least that one can always have in the transport, with what is on its
 /// way. A client who is 100 ms away still gets 300 KB a second, and usually twice of it.
@@ -223,6 +223,11 @@ impl UpstreamSession {
     /// How many bytes wait to be sent, here and in the transport
     pub fn unsent_bytes(&self) -> usize {
         self.outbox.bytes() + self.connection.unsent_bytes()
+    }
+
+    /// Whether the client gets more right away, so that it doesn't wait in memory here
+    pub fn has_room(&self) -> bool {
+        self.outbox.bytes() == 0 && !transport_is_full(&self.outbox, &self.connection())
     }
 
     /// Whether so much has to be compressed for all players that nobody may translate ahead

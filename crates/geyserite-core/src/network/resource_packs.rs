@@ -17,7 +17,6 @@ use geyserite_api::AuthType;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use super::upstream::MAX_IN_TRANSPORT;
 use crate::erosion::off_workers;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::geyser::Geyser;
@@ -261,13 +260,12 @@ impl PackTransfer {
 
     /// Waits until the next chunk can be sent. Java sends them right away and stops reading what the client asks for
     /// while it is busy with that. Here a client could have all packs in memory at once, so the next chunk is only
-    /// read when the transport takes it right away. That is less than the budget for everything that waits ever allows,
-    /// so it doesn't have to be asked.
+    /// read when the transport takes it right away, which it does later if too much waits for all players.
     pub(super) async fn next_chunk_is_due(&self) {
         if self.chunks.is_empty() {
             return std::future::pending().await;
         }
-        while self.session.upstream().read().unsent_bytes() > MAX_IN_TRANSPORT {
+        while !self.session.upstream().read().has_room() {
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
     }
