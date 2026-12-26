@@ -344,7 +344,7 @@ impl Player {
     /// A packet of the Java server, which waits for its turn
     fn receive(&self, packet: RawPacket) {
         let java = self.java.clone();
-        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
+        self.session.execute_in_event_loop(move |_| java.handle_packet(packet));
     }
 }
 
@@ -367,7 +367,7 @@ async fn costs(player: &Player, options: &Options) {
             let rounds = (0..3).map(|_| {
                 let before = heap::usage();
                 let start = test_time::thread_time();
-                packets.iter().for_each(|packet| java.handle_packet(packet));
+                packets.iter().for_each(|packet| java.handle_packet(packet.clone()));
                 (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
