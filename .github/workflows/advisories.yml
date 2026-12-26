@@ -12,12 +12,16 @@ permissions:
 jobs:
   audit:
     name: Audit
-    runs-on: ubuntu-slim
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
 
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # cargo-deny asks Cargo what the packages are
+      - name: Install Rust
+        run: rustup toolchain install --no-self-update
 
       - name: Install cargo-deny
         uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9

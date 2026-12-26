@@ -14,6 +14,9 @@
 An exception stands where it is needed, as `#[expect(some_lint, reason = "...")]`. It is an error too once it isn't
 needed any more. `crates/sctp-proto` and `crates/str0m-rust-crypto` belong to others and stay as they are.
 
+A pull request with newer packages is red if one of them brings a second version of another package. That isn't a
+broken update: somebody decides whether it is worth it, and adds the older version to `skip` in `deny.toml`.
+
 Unused functions are only found if nothing outside of the crate could use them. So modules are private, and `lib.rs`
 names what other crates need. `geyserite-api` and the two protocol crates are complete on purpose, as their Java
 originals are.

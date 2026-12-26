@@ -46,7 +46,7 @@ wildcards = "deny"
 # Our own crates have no versions among each other
 allow-wildcard-paths = true
 multiple-versions = "deny"
-# The older versions that packages still ask for. Who adds one says for whom, and one that is gone fails as well
+# The older versions that packages still ask for. Who adds one says for whom. One that is gone is only a warning
 skip = [
     { crate = "base64@0.22", reason = "ours, jsonwebtoken and reqwest. Only pem 4 has the newer one" },
     { crate = "bitflags@1", reason = "nix 0.26 of pprof" },

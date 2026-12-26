@@ -5,7 +5,6 @@ edition.workspace = true
 description = "A queue between tasks that only has room for what waits in it."
 license = "Apache-2.0"
 repository.workspace = true
-rust-version.workspace = true
 publish = false
 
 [lints]

@@ -5,7 +5,6 @@ edition.workspace = true
 description = "Rust port of CloudburstMC/Protocol - Bedrock Edition protocol with version inheritance"
 license = "Apache-2.0"
 repository.workspace = true
-rust-version.workspace = true
 publish = false
 
 [lints]

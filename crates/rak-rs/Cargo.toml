@@ -6,7 +6,6 @@ edition.workspace = true
 description = "The RakNet transport of CloudburstMC/Network, for Bedrock servers and clients."
 license = "Apache-2.0"
 repository.workspace = true
-rust-version.workspace = true
 publish = false
 
 [lints]

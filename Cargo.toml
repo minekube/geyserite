@@ -31,8 +31,6 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/minekube/geyserite"
-# The one of rust-toolchain.toml. Nobody else builds these crates, so there is no older one to look after
-rust-version = "1.101"
 
 [workspace.dependencies]
 # Async runtime

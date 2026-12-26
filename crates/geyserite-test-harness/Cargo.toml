@@ -5,7 +5,6 @@ edition.workspace = true
 description = "Players, servers and processes for the end-to-end tests of Geyserite"
 license.workspace = true
 repository.workspace = true
-rust-version.workspace = true
 publish = false
 
 [lints]
