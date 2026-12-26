@@ -92,6 +92,11 @@ in Kubernetes). Keep that volume: it has the config and the key that players tru
 Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port. SIGTERM tells the players that the
 server stops, and ends the process after about a second.
 
+On ARM Linux, the program is for kernels with pages of 4 KiB, which nearly all have; `getconf PAGESIZE` tells it. On one with larger
+pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported system page size`. Build it with
+`--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
+that as an environment variable.
+
 ### Little memory
 
 If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
