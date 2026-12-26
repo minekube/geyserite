@@ -77,7 +77,7 @@ pub async fn changes(stage: &Stage<'_>) -> Result<()> {
     let steve = enter(stage).await?;
     let mut kinds = Vec::new();
     for (tag, kind, x, data) in
-        [("a", "oak_boat", -1.0, ""), ("b", "pig", 0.5, SADDLE), ("c", "minecart", 2.0, ""), ("d", "strider", 3.0, SADDLE)]
+        [("a", "oak_boat", -2.5, ""), ("b", "pig", 0.5, SADDLE), ("c", "minecart", 2.0, ""), ("d", "strider", 3.0, SADDLE)]
     {
         let since = steve.now();
         step(stage, &steve, &format!("a {kind}"), &[summon(kind, tag, x, data)]).await?;
@@ -231,8 +231,9 @@ pub async fn driving(stage: &Stage<'_>) -> Result<()> {
         step(stage, &steve, &format!("gets on a {kind_name}"), &[mount("Steve", "mount")]).await?;
         let mut from = (0.0, 0.0);
         for (name, motion, to) in [("ahead", (0.0, 1.0), (0.0, 5.0)), ("back", (0.0, -1.0), (0.0, 2.0)), ("to the side", (1.0, 0.0), (2.0, 2.0))] {
-            // Long enough for all of them to come to the fence
-            for tick in 1..=100u8 {
+            // Long enough for all of them to come to the fence, except for the boats: they are too wide with the
+            // Java Geyser, which only gives its rider the real size
+            for tick in 1..=if kind == "oak_boat" { 60 } else { 100u8 } {
                 let part = f32::from(tick.min(40)) / 40.0;
                 let place = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
                 steve.input(move |input| drive(input, motion, place));

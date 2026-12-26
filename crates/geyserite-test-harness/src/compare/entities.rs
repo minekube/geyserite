@@ -92,6 +92,11 @@ impl Entities {
             "MoveEntityDelta" => {
                 use MoveEntityDeltaFlag as Flag;
                 let flags: u16 = tree.get("flags").and_then(Tree::as_leaf).and_then(|it| it.parse().ok()).unwrap_or_default();
+                // Whether it moves smoothly to its new place, which only this packet decides
+                if flags & (Flag::HasX.bit() | Flag::HasY.bit() | Flag::HasZ.bit()) != 0 {
+                    let snaps = flags & Flag::Teleporting.bit() != 0 || tree.get("force_move").and_then(Tree::as_leaf) == Some("true");
+                    fields.insert((if snaps { "snaps" } else { "glides" }).to_owned(), Tree::leaf(true));
+                }
                 let names = [
                     (Flag::HasX, "x"),
                     (Flag::HasY, "y"),
