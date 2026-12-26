@@ -17,6 +17,7 @@ use super::GeyserResourcePackManifest;
 use crate::constants::MINECRAFT_SKIN_SERVER_URL;
 use crate::registry::custom_types::CustomSkull;
 use crate::skin::provider::request_image;
+use crate::util::background::in_background;
 
 const RESOURCE_PACK_VERSION: u64 = 8;
 const MANIFEST: &str = "manifest.json";
@@ -80,8 +81,12 @@ pub async fn cache_skull_skin(config_folder: &Path, skin_hash: &str) -> Result<(
         return Ok(());
     }
     let skin = request_image(&format!("{MINECRAFT_SKIN_SERVER_URL}{skin_hash}"), false).await?;
-    std::fs::create_dir_all(skin_folder(config_folder)).map_err(|error| error.to_string())?;
-    head_texture(&skin).save(file).map_err(|error| error.to_string())
+    let folder = skin_folder(config_folder);
+    let save = move || {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+        head_texture(&skin).save(file).map_err(|error| error.to_string())
+    };
+    in_background(save).await.map_err(|error| error.to_string())?
 }
 
 /// Only 48x16, which saves space and memory

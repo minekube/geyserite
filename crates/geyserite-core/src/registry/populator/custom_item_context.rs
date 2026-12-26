@@ -33,8 +33,7 @@ impl CustomItemContext {
         protocol_version: i32,
     ) -> Result<Self, String> {
         let java_identifier = vanilla_mapping.java_identifier.to_string();
-        let defaults = default_components_for_item(&java_identifier);
-        let mut components = defaults.cloned().unwrap_or_default();
+        let mut components = default_components_for_item(&java_identifier).unwrap_or_default();
         convert_component_patch(definition.components(), definition.removed_components())?
             .apply_patch_to(&mut components);
         Self {

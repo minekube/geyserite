@@ -7,7 +7,7 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/packet/BedrockPacketType.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/packet/BedrockPacketType.java
 
-use super::{PacketDefinition, PacketRecipient::*};
+use super::{PacketDefinition, PacketRecipient, PacketRecipient::*};
 use crate::packet::*;
 
 macro_rules! packets {
@@ -18,6 +18,14 @@ macro_rules! packets {
                 packets.push(PacketDefinition::new::<$packet>($id, stringify!($packet), $recipient));
             })*
             packets
+        }
+
+        /// Who receives the packet with this id in a version. Nothing has to be made for it, unlike for the codec.
+        pub fn packet_recipient(id: u32, version: i32) -> Option<PacketRecipient> {
+            match id {
+                $($id if version >= $since $(&& version < $until)? => Some($recipient),)*
+                _ => None,
+            }
         }
 
         /// The name of a packet id for logs. The ids 124 and 125 are the ones since 1.12.
@@ -297,6 +305,16 @@ packets! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packet_has_the_recipient_of_its_codec() {
+        for codec in crate::codec::codecs() {
+            for id in 0..500 {
+                let recipient = packet_recipient(id, codec.protocol_version);
+                assert_eq!(recipient, codec.definition(id).map(|it| it.recipient), "{id} of {}", codec.protocol_version);
+            }
+        }
+    }
 
     #[test]
     fn every_packet_writes_the_id_it_is_registered_with() {

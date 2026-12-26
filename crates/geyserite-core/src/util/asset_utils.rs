@@ -19,6 +19,7 @@ use sha1::{Digest, Sha1};
 use tokio::sync::OnceCell;
 
 use crate::text::MinecraftLocale;
+use crate::util::background::in_background;
 use crate::util::{remote_zip, WebUtils};
 
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
@@ -104,23 +105,32 @@ pub async fn prepare_locales(config_folder: &Path) -> anyhow::Result<()> {
     });
     let files: Vec<_> =
         locales.into_iter().chain(crate::skin::provided::files(config_folder)).collect();
-    let current = std::fs::read_to_string(&hash_file).is_ok_and(|hash| hash.trim() == client.sha1);
-    if !current || files.iter().any(|(_, path)| !path.exists()) {
+    let (sha1, paths) = (client.sha1.clone(), files.iter().map(|(_, path)| path.clone()).collect::<Vec<_>>());
+    let read_hash = hash_file.clone();
+    let current = in_background(move || {
+        std::fs::read_to_string(read_hash).is_ok_and(|hash| hash.trim() == sha1) && paths.iter().all(|path| path.exists())
+    });
+    if !current.await? {
         tracing::info!("Downloading the English translations and default skins of Minecraft {MINECRAFT_VERSION}");
         let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
         let contents = remote_zip::read_files(&client.url, &names).await?;
-        for ((_, path), content) in files.iter().zip(contents) {
-            if let Some(folder) = path.parent() {
-                std::fs::create_dir_all(folder)?;
-            }
-            std::fs::write(path, content)?;
-        }
-        std::fs::create_dir_all(config_folder.join("cache"))?;
-        std::fs::write(hash_file, &client.sha1)?;
+        let sha1 = client.sha1.clone();
+        // The hash comes last, as it tells that the others are there
+        let files = files.into_iter().map(|(_, path)| path).zip(contents).chain([(hash_file, sha1.into_bytes())]);
+        in_background(move || files.into_iter().try_for_each(|(path, content)| write(&path, &content))).await??;
     }
-    crate::skin::provided::load(config_folder);
-    MinecraftLocale::ensure_en_us(config_folder)?;
+    let config_folder = config_folder.to_owned();
+    in_background(move || {
+        crate::skin::provided::load(&config_folder);
+        MinecraftLocale::ensure_en_us(&config_folder)
+    })
+    .await??;
     Ok(())
+}
+
+fn write(path: &Path, content: &[u8]) -> io::Result<()> {
+    std::fs::create_dir_all(path.parent().expect("it is in a folder"))?;
+    std::fs::write(path, content)
 }
 
 /// Work that is done once for everybody who needs its result at the same time. Whoever comes after it
@@ -164,18 +174,14 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
             }
         }
         let (folder, name) = (config_folder.to_owned(), java_locale.clone());
-        match on_disk(move || MinecraftLocale::load_locale_from_folder(&folder, &name)).await {
+        let loaded = in_background(move || MinecraftLocale::load_locale_from_folder(&folder, &name)).await;
+        match loaded.unwrap_or_else(|error| Err(error.into())) {
             Ok(true) => {}
             Ok(false) => tracing::warn!("Minecraft has no translations for {java_locale}"),
             Err(error) => tracing::warn!(%error, "Unable to load the translations for {java_locale}"),
         }
     };
     LOADING.run(&java_locale, load).await;
-}
-
-/// Runs in a thread of its own, as the disk can be slow
-async fn on_disk<T: Send + 'static>(work: impl FnOnce() -> io::Result<T> + Send + 'static) -> io::Result<T> {
-    tokio::task::spawn_blocking(work).await?
 }
 
 /// Reads the file in small parts
@@ -187,12 +193,12 @@ fn hash_of(path: &Path) -> io::Result<String> {
 
 async fn download_locale(path: PathBuf, hash: &str) -> anyhow::Result<()> {
     let existing = path.clone();
-    let current = on_disk(move || hash_of(&existing)).await.is_ok_and(|existing| existing == hash);
+    let current = in_background(move || hash_of(&existing)).await?.is_ok_and(|existing| existing == hash);
     if !current {
         let url = format!("https://resources.download.minecraft.net/{}/{hash}", &hash[..2]);
         // The player waits for it
         let content = tokio::time::timeout(DOWNLOAD_TIMEOUT, get(&url)).await??;
-        on_disk(move || std::fs::write(path, content)).await?;
+        in_background(move || std::fs::write(path, content)).await??;
     }
     Ok(())
 }

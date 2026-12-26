@@ -64,9 +64,14 @@ for (const [group, file] of [["p", "play"], ["h", "health"], ["s", "start"]] as 
   for (const code of used(file)) if (!groups.has(code)) groups.set(code, group);
 }
 const after = (group: string) => [...groups].filter(it => it[1] === group).map(it => it[0].name).join("\n") + "\n";
-/** As `ordering-cc.sh` makes them */
-const readable = (names: string) => Bun.spawnSync(["c++filt"], { stdin: Buffer.from(names) }).stdout.toString()
-  .replace(/::h[0-9a-f]{16}$/gm, "").replace(/\[[0-9a-f]{1,16}\]/g, "").trim().split("\n");
+/** As `ordering-cc.sh` makes them. Needs GNU c++filt, which knows the names of Rust: the one of macOS doesn't. */
+function readable(mangled: string): string[] {
+  const input = Buffer.from(mangled.replace(/\.llvm\.\d+$/gm, ""));
+  const { stdout, success } = Bun.spawnSync(["c++filt"], { stdin: input });
+  const names = stdout.toString().replace(/::h[0-9a-f]{16}$/gm, "").replace(/\[[0-9a-f]{1,16}\]/g, "").trim().split("\n");
+  if (!success || names.some(name => name.startsWith("_R"))) throw new Error("c++filt can't read the names of Rust, use the one of GNU binutils");
+  return names;
+}
 const names = new Set([...readable(after("p")), ...readable(after("h"))]);
 await Bun.write(list, [...names].map(name => `${name}\n`).join(""));
 

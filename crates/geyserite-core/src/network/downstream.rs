@@ -8,10 +8,13 @@
 //! [`DownstreamReader`] belongs to the task that handles the packets of the server.
 
 use std::cell::Cell;
+use std::future::{poll_fn, Future};
 use std::io;
 use std::net::SocketAddr;
+use std::pin::pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::task::ready;
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, BytesMut};
@@ -31,9 +34,8 @@ use tokio::sync::{watch, Semaphore, SemaphorePermit};
 /// How long connecting may take, and how long the server may be silent
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The buffer for what the server sends, and how much may be in it before a new one takes its place
+/// The buffer for what the server sends, unless a packet is larger
 const BUFFER: usize = 4096;
-const LARGE: usize = 16 * 1024;
 
 /// What waits at the server follows within a second, whatever the distance, and it is more than that
 const QUIET_TIME: Duration = Duration::from_secs(1);
@@ -275,13 +277,29 @@ impl CaughtUp {
     }
 }
 
+/// Waits for something to read, and only then makes room for it
+async fn receive(reader: &mut OwnedReadHalf, buffer: &mut BytesMut) -> io::Result<usize> {
+    poll_fn(|cx| {
+        ready!(reader.as_ref().poll_read_ready(cx))?;
+        if buffer.capacity() == 0 {
+            buffer.reserve(BUFFER);
+        }
+        let read = pin!(reader.read_buf(buffer)).poll(cx);
+        // After a read that left no room tokio doesn't know yet that nothing more is there
+        if read.is_pending() && buffer.is_empty() {
+            *buffer = BytesMut::new();
+        }
+        read
+    })
+    .await
+}
+
 /// Reads the packets of the Java server
 pub struct DownstreamReader {
     reader: OwnedReadHalf,
     codec: PacketCodec,
+    /// Without any room as long as nothing comes
     buffer: BytesMut,
-    /// Whether more was in the buffer than it should keep room for
-    is_large: bool,
     connected: watch::Receiver<bool>,
     /// Reading can be cancelled
     listens_since: Option<Instant>,
@@ -319,10 +337,9 @@ impl DownstreamReader {
                 Ok(None) => {}
                 Err(error) => return Err(ReadError::Failed(error.to_string())),
             }
-            if self.is_large && self.buffer.is_empty() {
-                // It would stay as big as the largest packet, like a chunk, until the player leaves
-                self.buffer = BytesMut::with_capacity(BUFFER);
-                self.is_large = false;
+            if self.buffer.is_empty() {
+                // Most players wait most of the time, and it could be as big as the largest packet, like a chunk
+                self.buffer = BytesMut::new();
             }
             // Without this it would double until the packet fits
             let size = frame_size(&self.buffer).map_err(|error| ReadError::Failed(error.to_string()))?;
@@ -332,7 +349,7 @@ impl DownstreamReader {
             let encrypted_from = self.buffer.len();
             let listens_since = *self.listens_since.get_or_insert_with(Instant::now);
             let read = tokio::select! {
-                read = tokio::time::timeout(TIMEOUT, self.reader.read_buf(&mut self.buffer)) => read,
+                read = tokio::time::timeout(TIMEOUT, receive(&mut self.reader, &mut self.buffer)) => read,
                 _ = self.connected.wait_for(|connected| !connected) => return Err(ReadError::Closed),
             };
             self.listens_since = None;
@@ -342,7 +359,6 @@ impl DownstreamReader {
                 Ok(Ok(size)) => {
                     let now = Instant::now();
                     self.caught_up.received(size, now - listens_since, now);
-                    self.is_large |= self.buffer.len() > LARGE;
                     self.codec.decrypt_in_place(&mut self.buffer[encrypted_from..]);
                 }
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
@@ -418,8 +434,7 @@ impl DownstreamSession {
         let reader = DownstreamReader {
             reader,
             codec: reading_codec(std::env::var(VALIDATE_DECOMPRESSION).ok()),
-            buffer: BytesMut::with_capacity(BUFFER),
-            is_large: false,
+            buffer: BytesMut::new(),
             large_packet: None,
             broken: None,
             connected,
@@ -830,10 +845,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_large_packet_does_not_keep_its_buffer() {
+    async fn there_is_no_buffer_while_nothing_comes() {
         let (_session, mut reader, mut server) = connected().await;
         let mut codec = PacketCodec::new();
-        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50] {
+        // The last read of a large packet fills the buffer to its end, that of a small one doesn't
+        for size in [300_000, 10, 20, 30, 1_000_000, 40, 50, 1_000_000] {
             let sent = RawPacket::new(1, vec![7; size].into());
             let encoded = codec.encode(&sent).unwrap().repeat(2);
             // At the same time, as the system doesn't always have room for all of it
@@ -841,10 +857,10 @@ mod tests {
             let (written, received) = tokio::join!(server.write_all(&encoded), read);
             written.unwrap();
             assert_eq!(received, [sent.data.clone(), sent.data]);
+            // Reading on is what finds the buffer empty
+            assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
+            assert_eq!(reader.buffer.capacity(), 0, "after {size} bytes");
         }
-        // Reading on is what finds the buffer empty
-        assert!(tokio::time::timeout(Duration::from_millis(50), reader.read()).await.is_err());
-        assert!(reader.buffer.capacity() <= BUFFER, "{}", reader.buffer.capacity());
     }
 
     #[tokio::test]
@@ -864,10 +880,13 @@ mod tests {
         while server.read(&mut rest).await.is_ok_and(|read| read > 0) {}
     }
 
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn who_makes_us_send_has_to_wait_for_a_server_that_does_not_read() {
-        // Nobody writes what is in this queue
+        // Nobody writes what is in these queues
         let (session, _reader, mut take) = DownstreamSession::with_queue().await;
+        let (other, _other_reader, _take) = DownstreamSession::with_queue().await;
+        // Not before they are connected, as that would end by its timeout at once
+        tokio::time::pause();
         let large = RawPacket::new(1, vec![7; MAX_QUEUED_BYTES / 2].into());
         session.send_packet(&large).unwrap();
         assert!(session.wait_for_server().await.is_ok());
@@ -879,11 +898,10 @@ mod tests {
         assert_eq!(take().len(), 2);
 
         // Many answers to packets that are almost nothing
-        let (session, _reader, _take) = DownstreamSession::with_queue().await;
         for _ in 0..=MAX_QUEUED {
-            session.send_packet(&packet(1, b"")).unwrap();
+            other.send_packet(&packet(1, b"")).unwrap();
         }
-        assert!(session.is_behind());
+        assert!(other.is_behind());
     }
 
     #[tokio::test]

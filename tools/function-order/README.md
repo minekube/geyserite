@@ -1,22 +1,30 @@
 # The functions of the program, sorted by use
 
-Only a small part of the code ever runs, but it is spread over the whole program. The system loads the program in pieces of up to
-64 KiB and more, so most of what is in memory is never used. In the releases, the functions that run lie next to each other.
+Of 24.2 MB of code only about 3 MB of instructions ever run, spread over the whole program. The system keeps whole pages, so six RakNet
+players need 12.1 MB in pages of 4 KB, and 19.9 MB in blocks of 64 KB. If the linker puts the used functions next to each other, it is
+5.5 and 6.2 MB. That is counted in recordings with qemu (arm64, 99db4d547, without LTO), not measured in a container yet.
 
-- `ordering-cc.sh` takes the place of the linker and gives lld the order. The Dockerfile and the releases use it.
-- `functions.txt` has the names, without the hashes that change with every build. **An old list never breaks a build**: names that are gone
-  do nothing, and functions that are new lie behind the others. How many names were found is in `target/release/deps/*.function-order`.
-- Record it again after an update of Rust, as names can look different then, or when less than two thirds are found.
+- `build.sh` builds the release, for the Dockerfile and the published programs. It warns if the order wasn't used, or if less than two
+  thirds of the names were found.
+- `ordering-cc.sh` takes the place of the linker and gives lld the order.
+- `functions.txt` has the names, without the hashes that change with every build. **An old list never breaks a build**: names that are
+  gone do nothing, and new functions lie behind the others. Update it after that warning, and after an update of Rust, as names can look
+  different then.
 
-`record.sh` runs the program under qemu, which logs each block of instructions the first time it runs. It covers players who join,
-walk through real chunks and leave, and the health check. Not covered: forms, books, most inventories, other dimensions,
-extensions, errors and real Xbox accounts. Such code still works, it only lies further away. Build with
-`RUSTFLAGS="-C symbol-mangling-version=v0"` for it, then:
+## Making the list
+
+`record.sh` runs the program under qemu, which logs each block of instructions the first time it runs. It covers six players who join,
+walk through real chunks in two worlds for 25 seconds and leave, once with RakNet and once with NetherNet, and `geyserite --health`. Not
+covered: forms, books, most inventories, other dimensions, extensions, errors, joining again and real Xbox accounts. Such code still
+works, it only lies further away.
+
+It needs Linux, Docker, Bun, GNU c++filt (binutils), and a folder with region files (`.mca`) of a real overworld. The test `memory`
+with `--chunks` is on the branch `agent/memory-harness-chunks` until it is merged. From a clean checkout of that:
 
 ```sh
-tools/function-order/record.sh <program> <harness> <region files> <repository> raknet raknet
-tools/function-order/record.sh <program> <harness> <region files> <repository> nethernet nethernet
-bun tools/function-order/functions.ts <program> tools/function-order/functions.txt raknet nethernet
+tools/function-order/build.sh
+CARGO_PROFILE_RELEASE_LTO=off cargo test --release -p geyserite-test-harness --test memory --no-run  # names the harness at the end
+tools/function-order/record.sh target/release/geyserite <harness> <region files> . raknet raknet
+tools/function-order/record.sh target/release/geyserite <harness> <region files> . nethernet nethernet
+bun tools/function-order/functions.ts target/release/geyserite tools/function-order/functions.txt raknet nethernet
 ```
-
-Cargo doesn't notice a changed list. Without another change, delete `target/release/deps/geyserite-*` first.

@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -16,7 +17,10 @@ struct TestDisk {
     data: Mutex<Vec<u8>>,
     writes: AtomicUsize,
     reads: AtomicUsize,
-    read_time: Mutex<Duration>,
+    /// Reads wait until it isn't anymore
+    is_stuck: AtomicBool,
+    /// Where somebody reads while it is stuck
+    waiting: Mutex<BTreeSet<u64>>,
     is_full: AtomicBool,
     fails_to_write: AtomicBool,
     fails_to_sync: AtomicBool,
@@ -30,8 +34,10 @@ fn fail_if(fails: &AtomicBool) -> io::Result<()> {
 impl Disk for Arc<TestDisk> {
     fn read(&self, buffer: &mut [u8], position: u64) -> io::Result<()> {
         self.reads.fetch_add(1, Ordering::Relaxed);
-        let time = *self.read_time.lock();
-        std::thread::sleep(time);
+        while self.is_stuck.load(Ordering::Acquire) {
+            self.waiting.lock().insert(position);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         fail_if(&self.fails_to_read)?;
         let position = position as usize;
         let data = self.data.lock();
@@ -279,50 +285,51 @@ fn the_file_gets_smaller_when_players_leave() {
     assert!(numbers[..100].iter().all(|(number, seed)| *store.read(*number).unwrap() == bytes(*seed)));
 }
 
-/// One worker thread for all players, and a disk that needs half a second for each read
+/// One worker thread for all players, and a disk that doesn't answer until the test wants it to
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn nobody_else_waits_for_a_slow_disk() {
-    const READ_TIME: Duration = Duration::from_millis(500);
+    const TURNS: usize = 20;
+    /// Only over if somebody waits forever, so a busy machine makes no difference
+    const PATIENCE: Duration = Duration::from_secs(60);
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..200);
     store.sweep();
-    *disk.read_time.lock() = READ_TIME;
     let is_loaded = |number: u32| matches!(store.table.lock().read(number), Found::Loaded(_));
     let slow: Vec<_> = numbers.iter().copied().filter(|(number, _)| !is_loaded(*number)).take(3).collect();
     let fast = *numbers.iter().find(|(number, _)| is_loaded(*number)).unwrap();
     let store = Arc::new(store);
 
     // Two players read the same chunk, and two others each another one
-    let started = Instant::now();
+    disk.is_stuck.store(true, Ordering::Release);
     let readers: Vec<_> = [slow[0], slow[0], slow[1], slow[2]]
         .map(|(number, seed)| {
             let store = store.clone();
             tokio::spawn(async move { assert_eq!(*store.read(number).unwrap(), bytes(seed)) })
         })
         .into();
-    // Everybody else goes on, and can use what is in memory
-    let mut slowest = Duration::ZERO;
-    let mut turns = 0;
-    let other = tokio::spawn({
-        let store = store.clone();
+    // Nobody waits for the read of somebody else to begin their own, and everybody else goes on and can use what is
+    // in memory
+    let others = tokio::spawn({
+        let (store, disk) = (store.clone(), disk.clone());
         async move {
-            while started.elapsed() < READ_TIME * 3 / 4 {
-                let turn = Instant::now();
-                tokio::time::sleep(Duration::from_millis(5)).await;
-                assert_eq!(*store.read(fast.0).unwrap(), bytes(fast.1));
-                slowest = slowest.max(turn.elapsed());
-                turns += 1;
+            while disk.waiting.lock().len() < slow.len() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
-            (slowest, turns)
+            for _ in 0..TURNS {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+                assert_eq!(*store.read(fast.0).unwrap(), bytes(fast.1));
+            }
         }
     });
-    let (slowest, turns) = other.await.unwrap();
-    assert!(readers.iter().all(|reader| !reader.is_finished()));
-    assert!(slowest < READ_TIME / 2 && turns > 10, "{slowest:?}, {turns} turns");
+    let others = tokio::time::timeout(PATIENCE, others).await;
+    let is_somebody_done = readers.iter().any(|reader| reader.is_finished());
+    // Before anything can fail, as the runtime waits for all threads at its end
+    disk.is_stuck.store(false, Ordering::Release);
+    others.expect("somebody waits for the disk of another player").unwrap();
+    assert!(!is_somebody_done);
     for reader in readers {
         reader.await.unwrap();
     }
-    assert!(started.elapsed() < READ_TIME * 2, "one after the other: {:?}", started.elapsed());
 }
 
 /// Players come and go in some threads, while another one writes to a real file

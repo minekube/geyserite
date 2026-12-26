@@ -117,20 +117,10 @@ pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
 pub fn calculate_sha256(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
     use sha2::{Sha256, Digest};
 
-    let contents = fs::read(path)?;
-    let hash = Sha256::digest(&contents);
-    Ok(hash.to_vec())
-}
-
-/// Calculate SHA-1 hash of file contents
-///
-/// Returns the raw 20-byte SHA-1 hash of the file contents.
-pub fn calculate_sha1(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
-    use sha1::{Sha1, Digest};
-
-    let contents = fs::read(path)?;
-    let hash = Sha1::digest(&contents);
-    Ok(hash.to_vec())
+    // Java reads all of it at once, but a pack can be larger than what a small container has
+    let mut hash = Sha256::new();
+    io::copy(&mut File::open(path)?, &mut hash)?;
+    Ok(hash.finalize().to_vec())
 }
 
 /// FileUtils struct for Java-style static method access
@@ -167,20 +157,6 @@ impl FileUtils {
 
     pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
         ensure_dir(path)
-    }
-
-    /// Calculate SHA-256 hash of a file
-    ///
-    /// Returns raw 32-byte SHA-256 hash of file contents, or empty vec on error.
-    pub fn calculate_sha256(path: impl AsRef<Path>) -> Vec<u8> {
-        calculate_sha256(path).unwrap_or_default()
-    }
-
-    /// Calculate SHA-1 hash of a file
-    ///
-    /// Returns raw 20-byte SHA-1 hash of file contents, or empty vec on error.
-    pub fn calculate_sha1(path: impl AsRef<Path>) -> Vec<u8> {
-        calculate_sha1(path).unwrap_or_default()
     }
 }
 

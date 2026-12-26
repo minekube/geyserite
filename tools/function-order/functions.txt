@@ -1,5 +1,5 @@
-# The functions that run while players join, walk and leave. See ordering-cc.sh.
-# Recorded on x86 with the state 53b0175e5: 3 walking players over RakNet for 40 seconds.
+# The functions that run while players join, walk and leave, see README.md
+# Old names from 53b0175e5, to be recorded again
 <&T as core::fmt::Debug>::fmt
 <&T as core::fmt::Display>::fmt
 <&core::net::ip_addr::Ipv4Addr as core::fmt::Display>::fmt
