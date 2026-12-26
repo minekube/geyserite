@@ -50,6 +50,21 @@ impl Hostile {
         }
     }
 
+    /// The files that are open once the downloads after the start don't add connections anymore
+    async fn settled_files(&self) -> Result<usize> {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let (mut files, mut since) = (self.proxy.open_files()?, Instant::now());
+        while since.elapsed() < Duration::from_secs(5) {
+            ensure!(Instant::now() < deadline, "the number of open files keeps changing, now {files}");
+            sleep(Duration::from_millis(500)).await;
+            let now = self.proxy.open_files()?;
+            if now != files {
+                (files, since) = (now, Instant::now());
+            }
+        }
+        Ok(files)
+    }
+
     /// Nothing of those who left may stay, and whoever is still here must not have noticed them.
     async fn check(&mut self, online: usize, other: &Client) -> Result<()> {
         ensure!(self.proxy.is_running()?, "the proxy does not run anymore");
@@ -82,7 +97,7 @@ impl Hostile {
 async fn servers_that_misbehave() -> Result<()> {
     let mut hostile = Hostile::start("servers").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     let names: Vec<String> = ["Hang", "Close", "Kick", "Garbage", "Nonsense"]
         .iter()
         .flat_map(|what| ["Login", "Config", "Game"].map(|state| format!("{what}{state}")))
@@ -147,7 +162,7 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
 async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     let mut hostile = Hostile::start("vanish").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     for round in 0..4 {
         // Their sockets are gone at once with the runtime, so nobody says goodbye
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
@@ -273,7 +288,9 @@ async fn thousands_of_connections() -> Result<()> {
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
     // The first ones may leave something behind that the next ones use again
-    ensure!(memory[8] < memory[4] * 1.1, "the memory grows: {memory:.0?}");
+    // Outside of Linux the proxy may give free memory back later, but uses it again for the next ones
+    let (second, last) = if cfg!(target_os = "linux") { (memory[4], memory[8]) } else { (memory[3], memory[7]) };
+    ensure!(last < second * 1.1, "the memory grows: {memory:.0?}");
     hostile.check(1, &other).await
 }
 
@@ -331,7 +348,7 @@ async fn offers_without_a_connection() -> Result<()> {
     let mut hostile = Hostile::start("offers").await?;
     let other = hostile.join("Alex").await?;
     let mut memory = vec![hostile.proxy.memory().await?];
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.settled_files().await?;
     for _ in 0..3 {
         let answered = join_all((0..8).map(|client| {
             let hostile = &hostile;
