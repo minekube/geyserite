@@ -70,9 +70,12 @@ const REFAULTS = 250
 /** A limit is too small if the median of the round trips is longer than this. The 20 ms are for what differs anyway. */
 const slowest = (usual: number) => usual * 2 + 20
 
+/** So many players are in the same world, however many there are */
+const GROUP = 5
+
 const scene = (transport: Transport, change: Partial<Scene> = {}): Scene => ({
   chunks: options.chunks ? options["chunks-name"] ?? "unknown" : WORLD,
-  transport, players, worlds: 20, mobs: Number(options.mobs), view_distance: 8, seconds: Number(options.seconds), rest_seconds: 30,
+  transport, players, worlds: Math.ceil(Math.max(...change.players ?? players) / GROUP), mobs: Number(options.mobs), view_distance: 8, seconds: Number(options.seconds), rest_seconds: 30,
   processors: Number(options.cpus), memory_mb: Number(options.memory), ...change
 })
 
@@ -155,15 +158,17 @@ const main = Effect.scoped(Effect.gen(function*() {
   }
 
   const folders = new Map<string, string>()
-  const inRounds = <E>(name: string, each: (variant: Variant, transport: Transport, round: number) => Effect.Effect<unknown, E>) =>
+  const inRounds = <E>(name: string, counts: ReadonlyArray<number>, each: (variant: Variant, transport: Transport, round: number, count: number) => Effect.Effect<unknown, E>) =>
     Effect.gen(function*() {
       for (let round = 1; round <= rounds; round++) {
         for (const transport of transports) {
-          for (let i = 0; i < variants.length; i++) {
-            const variant = variants[(i + round - 1) % variants.length]!
-            yield* untilQuiet
-            yield* Console.log(`${new Date().toLocaleTimeString("sv")} ${name} ${round}/${rounds}: ${variant.name}, ${transport}`)
-            yield* each(variant, transport, round)
+          for (const count of counts) {
+            for (let i = 0; i < variants.length; i++) {
+              const variant = variants[(i + round - 1) % variants.length]!
+              yield* untilQuiet
+              yield* Console.log(`${new Date().toLocaleTimeString("sv")} ${name} ${round}/${rounds}: ${variant.name}, ${count} players, ${transport}`)
+              yield* each(variant, transport, round, count)
+            }
           }
         }
       }
@@ -182,7 +187,7 @@ const main = Effect.scoped(Effect.gen(function*() {
   }
 
   if (parts.includes("start")) {
-    yield* inRounds("start", (variant, transport, round) =>
+    yield* inRounds("start", [1], (variant, transport, round) =>
       Effect.scoped(Effect.gen(function*() {
         for (const start of ["first", "later"] as const) {
           const play = { ...options_(variant, onePlayer(transport)), warmsUp: false }
@@ -197,9 +202,10 @@ const main = Effect.scoped(Effect.gen(function*() {
   }
 
   if (parts.includes("scene")) {
-    yield* inRounds("scene", (variant, transport, round) =>
+    // Each number of players for itself, so that a proxy that loses some of 100 keeps its numbers with 10
+    yield* inRounds("scene", players, (variant, transport, round, count) =>
       Effect.gen(function*() {
-        const { run, counted, log } = yield* undisturbed(playScene(options_(variant, scene(transport)), round))
+        const { run, counted, log } = yield* undisturbed(playScene(options_(variant, scene(transport, { players: [count] })), round))
         results = { ...results, machine: { ...results.machine, kernel_memory_is_counted: counted } }
         for (const { phase, players, container_mb, cpu_ms_per_player_second: cpu, round_trip_ms: trip, join_ms: join } of run.steps) {
           yield* Console.log(`  ${phase} ${players}: ${container_mb} MB${cpu === undefined ? "" : `, ${cpu} ms per player and second`}${trip ? `, trip ${trip.median}/${trip.p99} ms` : ""}${join ? `, join ${join.median} ms` : ""}`)

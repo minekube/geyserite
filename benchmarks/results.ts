@@ -145,7 +145,7 @@ export const Summary = Schema.Struct({
   transport: Optional(Transport),
   players: Optional(Schema.Number),
   start: Optional(Schema.Literals(["first", "later"])),
-  /** Of all runs. Of a single run, all three are the same. */
+  /** Of all runs that kept their players. Of a single run, all three are the same. */
   median: Schema.Number,
   min: Schema.Number,
   max: Schema.Number,
@@ -224,7 +224,8 @@ export const summarize = (systems: ReadonlyArray<System>, runs: ReadonlyArray<Ru
       const key = { unit: "ms", system, transport: run.transport, start: run.start } as const
       add({ metric: "ready", ...key }, run.ready_ms)
       add({ metric: "first_player", ...key }, run.first_player_ms)
-    } else if (run.kind === "scene") {
+    } else if (run.kind === "scene" && run.survived) {
+      // A proxy that lost players needed less memory and less time, for the wrong reason. `runs` still has it.
       const { transport } = run.scene
       for (const step of run.steps) {
         const key = { system, transport, players: step.players }
@@ -235,10 +236,7 @@ export const summarize = (systems: ReadonlyArray<System>, runs: ReadonlyArray<Ru
         add({ metric: "round_trip_p99", unit: "ms", ...key }, step.round_trip_ms?.p99)
         add({ metric: "join_median", unit: "ms", ...key }, step.join_ms?.median)
       }
-      // A scene that ended early needed less for the wrong reason
-      if (run.survived) {
-        add({ metric: "cpu_scene", unit: "s", system, transport, players: Math.max(...run.scene.players) }, run.cpu_seconds)
-      }
+      add({ metric: "cpu_scene", unit: "s", system, transport, players: Math.max(...run.scene.players) }, run.cpu_seconds)
     }
   }
   const limits = runs.filter((run) => run.kind === "limit")

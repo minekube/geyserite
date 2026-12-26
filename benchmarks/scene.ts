@@ -20,7 +20,7 @@ export interface Play {
   readonly volume: string
   readonly scene: Scene
   readonly walks: boolean
-  /** The first step happens twice and counts once, as Java compiles a lot when the first players come */
+  /** The step happens twice and counts once, as Java compiles a lot when the first players come */
   readonly warmsUp: boolean
   /** The folder with the region files of the world */
   readonly chunks: string

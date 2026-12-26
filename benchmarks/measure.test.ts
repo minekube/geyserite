@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
-import { smallestLimit, summarize, type LimitRun } from "./results.ts"
+import { smallestLimit, summarize, type LimitRun, type SceneRun } from "./results.ts"
 
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString().replace("Z", "000000Z")
 const harness = `${at(0)} ready ${Date.UTC(2026, 0, 1)}
@@ -47,6 +47,18 @@ test("files that are read again show that the memory is too small", () => {
 
 test("what the kernel counts is not added again", () => {
   expect(stepsOf(samples(watch(2000)), steps(harness), 10)[0]).toMatchObject({ container_mb: 102.4, kernel_mb: 2 })
+})
+
+test("a scene that lost players is not in the numbers", () => {
+  const scene = (survived: boolean, container_mb: number): SceneRun => ({
+    system: "java", round: 1, started: "", load: 1, kind: "scene", survived, peak_container_mb: container_mb, cpu_seconds: 9, throttled_seconds: 0,
+    scene: limit(2048, true).scene,
+    steps: [{ phase: "playing", players: 10, container_mb, rss_mb: 1, kernel_mb: 1, cpu_ms_per_player_second: 5, round_trip_ms: { median: 1, p99: 2, max: 3 }, join_ms: { median: 4, max: 5 } }]
+  })
+  expect(summarize([], [scene(false, 100)])).toEqual([])
+  const summary = summarize([], [scene(true, 300), scene(false, 100), scene(true, 200)])
+  expect(summary.every(({ runs }) => runs === 2)).toBe(true)
+  expect(summary.find(({ metric }) => metric === "memory_playing")).toMatchObject({ median: 250, min: 200, max: 300 })
 })
 
 const limit = (memory_mb: number, survived: boolean, ...flags: Array<string>): LimitRun => ({

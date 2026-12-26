@@ -5,7 +5,7 @@ measured from outside. One command runs all of it:
 
 ```bash
 cd benchmarks && bun install
-bun run.ts                       # builds everything from this checkout, then about three hours on a quiet machine
+bun run.ts                       # builds everything from this checkout, then several hours on a quiet machine
 bun run.ts scene --rounds 1      # one part: scene, start or limits
 bun run.ts --geyserite <image or Linux binary> --commit <hash>     # other sources of Geyserite
 bun show.ts                      # the newest results as a table
@@ -36,13 +36,15 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
   skins as the game makes them, load 289 chunks and walk back and forth, so chunks come and go. They join one after the other.
 - **The chunks** are real: `world.ts` lets the server of Mojang generate 1296 of them once, always with the same seed (with that you accept the
   [EULA of Minecraft](https://aka.ms/MinecraftEULA)). More places are needed than that, so they come again turned and mirrored.
-- **The Java servers** are simulated by the same program, so that both proxies get the same packets: up to 100 players in
-  20 worlds, 40 mobs around each, blocks, scoreboards and a player list of 90 others. Each mob moves in every tick. A real server sends that
+- **The Java servers** are simulated by the same program, so that both proxies get the same packets: five players
+  in each world, 40 mobs around each, blocks, scoreboards and a player list of 90 others. Each mob moves in every tick. A real server sends that
   at most in every third one, so this is the traffic of 120 mobs that all move.
 - **The containers** have the same limits: 2 processors and 2048 MB without swap, if nothing else is said. Before the first
   run each proxy runs once, so that it has its downloads. They have internet as usual: Geyser gets the public keys for logins
   from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
-- **The warm-up:** the first step, with 10 players, happens twice and counts once, as a JVM compiles most of its code when the first players
+- **10, 50 and 100 players** are scenes of their own, each with a new container. If a proxy loses a player, the whole scene is not in the numbers.
+  `runs` still has it, with the reason.
+- **The warm-up:** everybody walks twice as long, and only the second half counts, as a JVM compiles most of its code when the first players
   come. Only `join_median` has these joins in it.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
 
