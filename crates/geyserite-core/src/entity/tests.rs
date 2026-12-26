@@ -756,6 +756,7 @@ async fn an_enderman_holds_its_block() {
         let packets = session.take_sent::<MobEquipmentPacket>();
         assert_eq!(packets.len(), 1);
         assert_eq!((packets[0].container_id, packets[0].item.runtime_id), (0, expected.runtime_id));
+        assert!(!packets[0].item.using_net_id, "only items in an inventory have one");
     }
 }
 
