@@ -201,7 +201,7 @@ impl Body {
         if self.glides {
             self.glide(&mut velocity, state.yaw);
         }
-        let slipperiness = match below {
+        let slipperiness: f32 = match below {
             _ if !self.on_ground => 1.0,
             "minecraft:ice" | "minecraft:packed_ice" => 0.98,
             "minecraft:blue_ice" => 0.989,
