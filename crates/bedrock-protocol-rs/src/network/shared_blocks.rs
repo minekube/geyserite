@@ -64,6 +64,7 @@ struct Known {
     /// Of the packet and the level
     hash: [u8; 32],
     blocks: Blocks,
+    since: Instant,
     last_used: Instant,
 }
 
@@ -152,7 +153,7 @@ impl Table {
     fn blocks(&mut self, hash: [u8; 32], now: Instant) -> Blocks {
         let known = match self.known.iter().rposition(|known| known.hash == hash) {
             Some(index) => Known { last_used: now, ..self.known.remove(index) },
-            None => Known { hash, blocks: Blocks::default(), last_used: now },
+            None => Known { hash, blocks: Blocks::default(), since: now, last_used: now },
         };
         let blocks = known.blocks.clone();
         self.known.push(known);
@@ -161,18 +162,24 @@ impl Table {
     }
 
     fn forget_old(&mut self, now: Instant) {
-        let (mut large, mut small) = (0, 0);
-        // From the last one on, of which nobody knows yet how many bytes it has
-        let mut index = self.known.len();
-        while index > 0 {
-            index -= 1;
-            let known = &self.known[index];
-            let (sum, most) =
-                if known.bytes() > SMALL { (&mut large, MOST_BYTES) } else { (&mut small, MOST_SMALL_BYTES) };
-            *sum += known.bytes();
-            if *sum > most || now.duration_since(known.last_used) >= KEPT {
-                self.known.remove(index);
-            }
+        self.known.retain(|known| now.duration_since(known.last_used) < KEPT);
+        let is_small = |known: &Known| known.bytes() <= SMALL;
+        let bytes = |known: &[Known], small: bool| -> usize {
+            known.iter().filter(|known| is_small(known) == small).map(Known::bytes).sum()
+        };
+        // Players who walk together need the last chunks
+        let mut large = bytes(&self.known, false);
+        while large > MOST_BYTES {
+            let Some(oldest) = self.known.iter().position(|known| !is_small(known)) else { break };
+            large -= self.known.remove(oldest).bytes();
+        }
+        // Everybody who joins needs all skins in the same order, so the one that was used the longest ago is the next.
+        // If there isn't room for all, the ones that came last have to go, and the others are found every time.
+        let mut small = bytes(&self.known, true);
+        while small > MOST_SMALL_BYTES {
+            let small_ones = self.known.iter().enumerate().filter(|(_, known)| is_small(known));
+            let Some((newest, _)) = small_ones.max_by_key(|(_, known)| known.since) else { break };
+            small -= self.known.remove(newest).bytes();
         }
         if self.known.is_empty() {
             self.known = Vec::new();
@@ -415,6 +422,28 @@ mod tests {
         assert!(table.known.iter().map(Known::bytes).sum::<usize>() <= MOST_BYTES + MOST_SMALL_BYTES);
         table.forget_old(now + KEPT);
         assert!(table.known.is_empty());
+    }
+
+    /// With a table that forgets the oldest ones, nobody would find any of them
+    #[test]
+    fn most_skins_are_found_if_there_is_no_room_for_all() {
+        const SKINS: usize = 100;
+        const SIZE: usize = SMALL - OVERHEAD;
+        let start = Instant::now();
+        let mut table = Table::default();
+        let mut found = 0;
+        for step in 0..5 * SKINS {
+            let now = start + Duration::from_millis(step as u64);
+            let blocks = table.blocks([(step % SKINS) as u8; 32], now);
+            if blocks.get().is_some() {
+                found += 1;
+            } else {
+                blocks.set(Some(vec![0; SIZE].into())).unwrap();
+            }
+            assert!(table.known.iter().map(Known::bytes).sum::<usize>() <= MOST_SMALL_BYTES + SMALL);
+        }
+        let fit = MOST_SMALL_BYTES / SMALL;
+        assert!(found >= 4 * (fit - 1), "{found} of {}, {fit} fit", 4 * SKINS);
     }
 
     #[test]
