@@ -289,7 +289,6 @@ fn the_file_gets_smaller_when_players_leave() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
 async fn nobody_else_waits_for_a_slow_disk() {
     const TURNS: usize = 20;
-    /// Only over if somebody waits forever, so a busy machine makes no difference
     const PATIENCE: Duration = Duration::from_secs(60);
     let (store, disk) = store(u32::MAX);
     let numbers = add(&store, 0..200);
@@ -321,12 +320,18 @@ async fn nobody_else_waits_for_a_slow_disk() {
             }
         }
     });
-    let others = tokio::time::timeout(PATIENCE, others).await;
+    // A timeout of the runtime would never come, as the blocked worker is the one that looks at the clock
+    let started = Instant::now();
+    while !others.is_finished() && started.elapsed() < PATIENCE {
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let went_on = others.is_finished();
     let is_somebody_done = readers.iter().any(|reader| reader.is_finished());
     // Before anything can fail, as the runtime waits for all threads at its end
     disk.is_stuck.store(false, Ordering::Release);
-    others.expect("somebody waits for the disk of another player").unwrap();
+    assert!(went_on, "somebody waits for the disk of another player");
     assert!(!is_somebody_done);
+    others.await.unwrap();
     for reader in readers {
         reader.await.unwrap();
     }
