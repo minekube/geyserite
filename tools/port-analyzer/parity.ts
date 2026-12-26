@@ -10,6 +10,7 @@ import { NOTHING, readCoverage } from "./src/parity/coverage.js";
 import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { compareChange, measure, type Shares } from "./src/parity/changes.js";
 import { MISTAKES } from "./src/parity/mutations.js";
+import { writeMeasured } from "./src/report/measured.js";
 import { limited } from "./src/sync/plan.js";
 import { describe, readUnread, writeUnread } from "./src/parity/unread.js";
 import { findRevisions } from "./src/sync/upstreams.js";
@@ -24,7 +25,8 @@ A finding is a place to read. Port what is missing, or say in data/explained.jso
   --rust <commit>   Compare an older commit of this repository instead of the working tree
   --since <commit>  Only what the work since this commit of ours has taken away: what Java has, the port had, and now
                     hasn't. Run it before a commit with HEAD, and for a branch with the commit it started from
-  --measure         Put mistakes into a copy of our code and say which share of them this finds
+  --measure         Put mistakes into a copy of our code and say which share of them this finds.
+                    data/measured.json keeps it for bun run report
   --map             Show which Rust function belongs to each Java method of the classes
   --confirm         The reasons in data/explained.json for the classes are still right, though Java has changed there.
                     Without a class: for all reasons that are new
@@ -125,6 +127,9 @@ ${"".padEnd(52)}${"count".padStart(6)}${"new".padStart(5)}${"later".padStart(5)}
     for (const key of ["all", "compared", "changed"] as const) (total[key] += it.inPorts[key], inMethods[key] += it.inMethods[key]);
   }
   yield* Console.log(`${line("all", total)}\n${line("those in functions of a Java method", inMethods)}`);
+  // Only what is measured on the sources as they are is worth remembering
+  const { all: count, compared, changed } = inMethods;
+  if (!options.rust) yield* writeMeasured({ date: new Date().toISOString().slice(0, 10), count, compared: compared / count, changed: changed / count });
   return true;
 });
 

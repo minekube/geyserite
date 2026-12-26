@@ -15,6 +15,7 @@ bun install
 | `bun run parity --since <commit>` | What has our work since then taken away from the ports? Also for refactorings |
 | `bun run parity --measure` | Which share of mistakes does this find? Puts them into a copy of our code, takes about a minute |
 | `bun run copied <path> <original>` | Writes down what the original of a copied library is, so that only our changes in it count |
+| `bun run report` | How far is the port, and what shows that it is right? One page for people, `output/report.html`, with four steps for each class: ported, compared by text, compared by running, live tested |
 | `bun run sync:status` | How far are we behind? Every upstream commit since our pins, what it touches, what is left of it |
 | `bun run sync:plan` | What changed from our pin to the newest Geyser and its dependencies, in the order to port it |
 | `bun run sync:done <file or batch>` | Remembers that something of the plan is ported |

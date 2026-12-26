@@ -14,6 +14,7 @@
     "extract:verbose": "bun run extract.ts --verbose",
     "copied": "bun run copied.ts",
     "parity": "bun run parity.ts",
+    "report": "bun run report.ts",
     "sync:status": "bun run sync.ts status",
     "sync:plan": "bun run sync.ts plan",
     "sync:done": "bun run sync.ts done",

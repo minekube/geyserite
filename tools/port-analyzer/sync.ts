@@ -6,16 +6,16 @@
 import { join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
-import { readCoverage } from "./src/parity/coverage.js";
 import { readUnread } from "./src/parity/unread.js";
 import { findProblems, type Problem, refuseDone } from "./src/sync/check.js";
-import { readLedger, writeLedger } from "./src/sync/ledger.js";
+import { writeLedger } from "./src/sync/ledger.js";
 import { checkExtract, findMoves, findObstacles, movePins } from "./src/sync/pin.js";
-import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
+import { countStates, formatPlan } from "./src/sync/plan.js";
+import { readPlan, readRange } from "./src/sync/run.js";
 import { compareResources, writeResources } from "./src/sync/resources.js";
 import { formatStatus, readStatus, summarize } from "./src/sync/status.js";
 import { findRevisions, writeKnownVersions } from "./src/sync/upstreams.js";
-import { fetchUpstreams, findGeyserCommit, OUTPUT, readExplanations, readPins, readRustSources, ROOT, runCommand, UsageError, writeTarget } from "./src/workspace.js";
+import { findGeyserCommit, OUTPUT, ROOT, runCommand, UsageError, writeTarget } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run sync:<command> [options]
 
@@ -46,18 +46,10 @@ const { values: options, positionals } = parseArgs({
 });
 const [command, ...targets] = positionals;
 
-const range = Effect.gen(function* () {
-  if (!options["no-fetch"]) yield* fetchUpstreams;
-  const { geyser, pins } = yield* readPins;
-  const [from, to] = yield* Effect.all([findGeyserCommit(options.from ?? geyser), findGeyserCommit(options.to ?? (command === "plan" || command === "status" || options.write ? "newest" : "target"))]);
-  return { from, to, pins };
+const range = readRange({
+  from: options.from, to: options.to ?? (command === "plan" || command === "status" || options.write ? "newest" : "target"), fetch: !options["no-fetch"],
 });
-
-const plan = Effect.gen(function* () {
-  const { from, to, pins } = yield* range;
-  const [rust, ledger, explained, coverage] = yield* Effect.all([readRustSources(options.rust), readLedger, readExplanations, readCoverage], { concurrency: 4 });
-  return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, coverage, pins }), rust, ledger, explained };
-});
+const plan = Effect.flatMap(range, (it) => readPlan(it, options.rust));
 
 const writeReport = (name: string, text: string, data: unknown) =>
   Effect.promise(() => Promise.all([Bun.write(join(OUTPUT, `${name}.md`), text), Bun.write(join(OUTPUT, `${name}.json`), `${JSON.stringify(data, null, 1)}\n`)]));
