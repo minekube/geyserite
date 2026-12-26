@@ -2,6 +2,8 @@
 //!
 //! Java has two lists of names for every player. With many plugins these are 2,000 names, and
 //! players of a server mostly have the same ones. They are only needed when a dialog runs a command.
+//!
+//! No Java counterpart: the lists are part of the session there, one for each player
 
 use std::sync::{Arc, Weak};
 

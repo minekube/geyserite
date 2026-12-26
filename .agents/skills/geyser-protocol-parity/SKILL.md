@@ -68,6 +68,6 @@ For each MCProtocolLib change:
 ## Validation
 
 Run focused protocol tests, `cargo test -p <protocol-crate>`, affected core tests,
-`cargo check --workspace`, and mock convergence when login/runtime packets change.
+`cargo check --workspace`, and the live test when login/runtime packets change.
 Report a boundary matrix containing protocol versions, source serializers, field
 or registration changes, Rust implementation, and tests.

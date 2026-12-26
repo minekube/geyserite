@@ -2,6 +2,8 @@
 //!
 //! Whoever logs never waits for the reader of the terminal or pipe. Otherwise a reader that stopped would
 //! stop every player as well.
+//!
+//! No Java counterpart: Log4j writes to the terminal from the thread that logs
 
 use std::collections::VecDeque;
 use std::sync::Arc;

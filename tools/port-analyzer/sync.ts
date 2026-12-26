@@ -138,7 +138,7 @@ const pin = Effect.gen(function* () {
     return true;
   }
   for (const { name, from, to } of moves) yield* Console.log(`${name.padEnd(14)}${from} -> ${to}`);
-  const all = [...problems, ...(yield* findObstacles(ROOT, moves)), ...(yield* Effect.scoped(checkExtract(ROOT, it.geyser.to)))];
+  const all = [...problems, ...(yield* findObstacles(ROOT, moves)), ...(yield* checkExtract(ROOT, it.geyser.to))];
   yield* showProblems(all);
   if (all.length > 0) {
     yield* Console.log("\nRefused, nothing was changed.");

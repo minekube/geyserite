@@ -14,9 +14,7 @@ Before changing code, read:
 1. `../../../AGENTS.md`
 2. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
 
-Read [the repository development guide](references/repository-development-guide.md)
-when the batch needs the broader repository map, historical porting examples,
-capture setup, or troubleshooting detail. For protocol dependency changes, read
+[Where Java code belongs](references/repository-development-guide.md) has the map of the repository. For protocol dependency changes, read
 only the relevant guide under
 `../geyser-protocol-parity/references/`. For analyzer or E2E details, use those
 skills and their references instead of loading every manual.
@@ -62,23 +60,23 @@ Run validation in this order:
 1. Focused tests for each changed subsystem.
 2. `cargo check --workspace`.
 3. `cargo test --workspace` when the batch changes shared runtime behavior.
-4. `bash e2e/auto-client/converge.sh --mock` for protocol, login, registry,
-   resource-pack, inventory, entity, world, or session changes.
+4. `cargo test -p geyserite-test-harness --test live` for protocol, login, registry, resource-pack, inventory, entity,
+   world, or session changes. It needs Docker.
 5. The comparison with Java Geyser for the scenarios that touch the change, see `$geyser-equivalence-testing`.
-6. From `tools/port-analyzer`: `bun run extract --check -o /tmp/analysis` and `bun run parity`.
+6. From `tools/port-analyzer`: `bun run extract --check` and `bun run parity`.
 7. `bun run sync:done <batch>` for what is ported, committed with the port.
 
 Treat analyzer failures as evidence. Fix missing behavior or analyzer recognition;
-never rename truthful findings to hide them. Commit analyzer snapshots deliberately
-as their own checkpoint or with the completed pin batch, never as incidental churn.
+never rename truthful findings to hide them.
 
-Move an upstream submodule pin only after `bun run sync:check` passes and the range is verified. Commit with `port: <area> - <what>` and keep
+Move the submodule pins only with `bun run sync:pin`, after the range is verified. Commit with `port: <area> - <what>` and keep
 the source changes, required resource changes, dependency pins, and Geyser pin
 reviewable. Never advance the pin past unfinished or excluded core behavior.
 
-## Handoff
+## Report
 
-Report:
+What is open and done is in `tools/port-analyzer/data/`, for whoever goes on: `bun run sync:status` shows it. Don't write
+a second list. Report:
 
 - Pinned and target SHAs
 - Dependency revisions inspected or moved

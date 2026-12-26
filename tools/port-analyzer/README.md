@@ -24,22 +24,20 @@ They all read other commits of the submodules without checking them out. `--help
 [Moving to a newer Geyser](../../.agents/skills/geyser-upstream-audit/references/upstream-source-workflow.md), and how to
 judge what they find in the [guide](../../.agents/skills/geyser-analyzer-triage/references/port-analyzer-guide.md).
 
-What `sync:status`, `sync:plan` and `parity` write to `output/` is not committed. What people decide is in `data/`.
+What the commands write to `output/` is not committed. What people decide is in `data/`.
 
 Options of `extract`:
 
 ```bash
 bun run extract --verbose        # Show each file being scanned
 bun run extract --check          # Exit with code 1 if the port is incomplete
-bun run extract --geyser <dir>   # Compare with another revision of Geyser, such as an extracted one during a sync
+bun run extract --geyser <commit> # Compare with another Geyser than the one in data/target.json
 bun run extract --upload-gist    # Upload SVG progress badge to GitHub Gist
 ```
 
 ## Reports of `extract`
 
-Generated in `output/` and **committed to VCS** for agent/contributor visibility:
-
-> **After porting work, re-run and commit the updated output!**
+In `output/`, each also as text:
 
 | File                             | Description                                             |
 | -------------------------------- | ------------------------------------------------------- |

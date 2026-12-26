@@ -2,8 +2,6 @@
  * Moves the submodules to the commits that belong together
  */
 
-import { mkdtemp, rm } from "fs/promises";
-import { tmpdir } from "os";
 import { join } from "path";
 import { Data, Effect } from "effect";
 import { git } from "../git.js";
@@ -50,24 +48,16 @@ export const findObstacles = Effect.fn("findObstacles")(function* (root: string,
   ].filter((it) => it.items.length > 0) satisfies Problem[];
 });
 
-const run = (command: string[], cwd: string) => Effect.promise(async () => {
-  const child = Bun.spawn(command, { cwd, stdout: "pipe", stderr: "pipe" });
-  const [output, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-  return { code, output: `${output}${error}`.trim() };
-});
-
-/** Whether every Java file of the wanted Geyser has a port. The submodule still is at the old one. */
+/** Whether every Java file of the wanted Geyser has a port */
 export const checkExtract = Effect.fn("checkExtract")(function* (root: string, geyser: string) {
-  const directory = yield* Effect.acquireRelease(
-    Effect.promise(() => mkdtemp(join(tmpdir(), "geyserite-pin-"))),
-    (it) => Effect.promise(() => rm(it, { recursive: true, force: true })),
-  );
-  const archive = join(directory, "geyser.tar");
-  yield* git(join(root, GEYSER.path), "archive", "--output", archive, geyser, "--", "api", "bootstrap", "common", "core/src/main/java");
-  const unpacked = yield* run(["tar", "-xf", archive, "-C", directory], directory);
-  if (unpacked.code !== 0) return yield* new PinError({ message: unpacked.output });
-  const { code, output } = yield* run(["bun", "run", "extract.ts", "--check", "--geyser", directory], join(root, "tools/port-analyzer"));
-  return code === 0 ? [] : [{ title: "extract --check fails", items: output.split("PORT INCOMPLETE:")[1]?.split("\n").map((it) => it.trim()).filter((it) => it.startsWith("❌")) ?? [output.slice(-500)] }] satisfies Problem[];
+  const command = ["bun", "run", "extract.ts", "--check", "--geyser", geyser];
+  const { code, output } = yield* Effect.promise(async () => {
+    const child = Bun.spawn(command, { cwd: join(root, "tools/port-analyzer"), stdout: "pipe", stderr: "pipe" });
+    const [text, error, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+    return { code, output: `${text}${error}` };
+  });
+  const reasons = output.split("PORT INCOMPLETE:")[1]?.split("\n").map((it) => it.trim()).filter((it) => it.startsWith("❌"));
+  return code === 0 ? [] : [{ title: "extract --check fails", items: reasons ?? [output.slice(-500)] }] satisfies Problem[];
 });
 
 /** Moves the submodules, and empties the ledger, which was about the way to them. Everything is staged and nothing committed. */

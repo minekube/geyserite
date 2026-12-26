@@ -1,9 +1,6 @@
 # Geyserite E2E Tests
 
-> **Capture safety:** automated artifacts are restricted to metadata-only
-> `geyserite.trace-v2`. Raw packet payloads, decoded fields, authentication data,
-> and server/client logs must not be published. The protocol-898 goldens are
-> quarantined and are not a CI reference. See `CAPTURE_ARTIFACT_POLICY.md`.
+> **Captures:** never publish the bytes or fields of packets, logins, or logs of servers and clients.
 
 `e2e/README.md` says which tests there are, what each one proves and how to run it:
 
@@ -19,5 +16,4 @@ connected" proves nothing: check what the other side sees, on the Paper server w
 second client.
 
 Don't use a client in JavaScript for that. The newest version that PrismarineJS `bedrock-protocol` knows is
-older than the oldest one the proxy accepts. `e2e/auto-client` patches it and is only for quick looks at a
-join.
+older than the oldest one the proxy accepts.

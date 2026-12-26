@@ -10,13 +10,11 @@ the Java file at the pin and the Rust code.
 cd tools/port-analyzer
 bun install                       # first time only
 bun run extract                   # writes the reports to output/
-bun extract.ts -o /tmp/analysis   # writes them somewhere else
 bun run extract --check           # exits with 1 if work remains
 bun test
 ```
 
-`output/` is committed as a checkpoint. While you work, write to another directory, and commit new
-reports on their own. Never pass `--upload-gist` unless the user asks for it, it publishes the
+`output/` is not committed. Never pass `--upload-gist` unless the user asks for it, it publishes the
 progress badge.
 
 ## What a Rust file says about its origin
