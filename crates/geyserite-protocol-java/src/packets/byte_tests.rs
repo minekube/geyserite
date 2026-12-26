@@ -695,6 +695,7 @@ fn move_minecart_angles() {
     use super::clientbound::{ClientboundMoveMinecartPacket, MinecartStep};
     let step = MinecartStep { y_rot: 200.0, x_rot: -10.0, weight: 1.0, ..Default::default() };
     let mut written = bytes::BytesMut::new();
-    ClientboundMoveMinecartPacket { entity_id: 1, lerp_steps: vec![step] }.serialize(&mut written);
+    let packet = ClientboundMoveMinecartPacket { entity_id: 1, lerp_steps: vec![step] };
+    crate::registry::MinecraftPacket::serialize(&packet, &mut written);
     assert_eq!(written[written.len() - 6..], bytes![[-114i8 as u8, -8i8 as u8], 1f32.to_be_bytes()]);
 }

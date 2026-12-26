@@ -15,7 +15,7 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
         let player = session.player_entity();
         let entity = packet.target_entity_id.and_then(|id| session.get_entity_by_java_id(id));
         let target = match (packet.target_entity_origin, entity) {
-            (Some(origin), Some(entity)) => origin_of(Cx::new(session, entity.as_ref()), origin),
+            (Some(origin), Some(entity)) => origin_of(Cx::new(session, &*entity), origin),
             _ => Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
         };
         let delta = target.sub(origin_of(Cx::new(session, player), packet.origin));
