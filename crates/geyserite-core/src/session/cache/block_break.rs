@@ -887,7 +887,7 @@ impl BlockBreakHandler {
     /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
     fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
         match BlockState::from_java_id(state).block() {
-            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, stack),
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, &stack.loaded()),
             None => 0.0,
         }
     }
@@ -918,7 +918,12 @@ impl BlockBreakHandler {
             return false;
         }
 
-        current.has_same_components(&stack)
+        let is_same = current.has_same_components(&stack);
+        if is_same {
+            // The components of one of them may have been stored since, which takes longer to compare
+            self.current.lock().current_item_stack = Some(stack);
+        }
+        is_same
     }
 
     /// Ported from: `BlockBreakHandler.getCurrentBlockState`.
