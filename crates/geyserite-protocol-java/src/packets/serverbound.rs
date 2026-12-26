@@ -7,7 +7,7 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 
 use crate::error::Result;
 use crate::packet::{
-    by_ordinal, known, read_byte_array, read_count, read_enum, read_list_max,
+    by_ordinal, known, read_byte_array, read_count, read_enum, read_key, read_list_max,
     read_nullable, read_string, read_string_max, read_uuid, read_varint, read_varlong, rest,
     write_bool, write_list, write_nullable, write_string, write_varint, write_varlong,
 };
@@ -3171,7 +3171,7 @@ impl MinecraftPacket for ServerboundCookieResponsePacket {
         self.encode(buf);
     }
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = read_string(buf)?;
+        let key = read_key(buf)?;
         let payload = read_nullable(buf, read_byte_array)?;
         Ok(Self { key, payload })
     }

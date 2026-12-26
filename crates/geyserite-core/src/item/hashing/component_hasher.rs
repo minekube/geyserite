@@ -8,6 +8,7 @@
 //! Ported from: org/geysermc/geyser/item/hashing/data/NbtComponentType.java
 //! Ported from: org/geysermc/geyser/item/hashing/data/ObjectContentsType.java
 
+use geyserite_protocol_java::data::component_from_json;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -24,9 +25,9 @@ const COLORS: [&str; 16] = [
 
 /// `None` if it is no valid component
 pub fn text_component(json: &str) -> Option<HashCode> {
-    match serde_json::from_str(json) {
-        Ok(value) => component(&value),
-        Err(_) => Some(json.hash_code()),
+    match component_from_json(json) {
+        Some(value) => component(&value),
+        None => Some(json.hash_code()),
     }
 }
 
@@ -352,6 +353,9 @@ mod tests {
         assert_eq!(hash(json!({"text": "text", "extra": [""]})), "text".hash_code());
         assert_eq!(hash(json!(5)), "5".hash_code());
         assert_eq!(text_component("no json").unwrap(), "no json".hash_code());
+        // As deep as NBT can be
+        let nested = format!("{}5{}", r#"{"text":"","extra":["#.repeat(256), "]}".repeat(256));
+        assert_ne!(text_component(&nested).unwrap(), nested.hash_code());
     }
 
     #[test]

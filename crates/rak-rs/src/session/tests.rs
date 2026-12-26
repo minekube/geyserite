@@ -651,6 +651,20 @@ fn ticks_that_are_left_out_change_nothing() {
                     network.burst(&vec![size; count], 120_000).unwrap();
                 }
             }
+            // Those that aren't sent again only take up the bandwidth of one tick, and others can wait behind them
+            for reliability in [Reliability::Unreliable, Reliability::ReliableOrdered] {
+                for session in &mut network.sessions {
+                    for _ in 0..60 {
+                        session.send(network.now, vec![0xfe; 1000].into(), reliability, Priority::Normal).unwrap();
+                    }
+                }
+            }
+            for ticks in network.ticks.iter_mut().flatten() {
+                ticks.wake(network.now);
+            }
+            for _ in 0..5000 {
+                network.step();
+            }
             // Then nothing gets through anymore, until both give up
             network.lost = 100;
             while network.sessions.iter().any(|session| session.closed().is_none()) {

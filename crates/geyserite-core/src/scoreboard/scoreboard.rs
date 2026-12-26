@@ -110,21 +110,18 @@ impl Scoreboard {
 
     /// Displays an objective in a slot. Without a name the slot is cleared.
     pub fn display_objective(&mut self, session: &GeyserSession, name: &str, position: ScoreboardPosition) {
-        if name.is_empty() {
-            let Some(slot) = self.objective_slots.remove(&position) else { return };
+        if !name.is_empty() && !self.objectives.contains_key(name) {
+            return;
+        }
+        // Java keeps the old slot in its objective, so the objective has more of them each time. If it
+        // is displayed again in the same slot, the client isn't told that the old one is gone.
+        if let Some(slot) = self.objective_slots.remove(&position) {
             if let Some(objective) = self.objectives.get_mut(slot.objective()) {
                 objective.remove_display_slot(slot.handle());
             }
             self.removed_slots.push(slot.handle().clone());
-            return;
         }
-
         let Some(objective) = self.objectives.get_mut(name) else { return };
-        if let Some(slot) = self.objective_slots.get(&position) {
-            if slot.objective() != name {
-                self.removed_slots.push(slot.handle().clone());
-            }
-        }
         let handle = SlotHandle::new(self.ids.next_display(), position);
         objective.add_display_slot(handle.clone());
         let mut context = SlotContext {

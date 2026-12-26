@@ -1,18 +1,14 @@
 //! Resource key (namespaced identifier)
 //!
-//! No Java counterpart: MCProtocolLib packets read/write namespaced identifiers
-//! as plain `String`s inline (VarInt length + UTF-8, "namespace:path" format, default namespace
-//! "minecraft") rather than through a dedicated wrapper type - see e.g. how
-//! `org/geysermc/mcprotocollib/protocol/data/game/RegistryEntry.java` handles registry keys.
-//! This type exists on the Rust side purely to give that string convention a typed, reusable
-//! home instead of repeating the parse/format logic at every call site.
+//! No Java counterpart: MCProtocolLib reads and writes these as the `Key` of the adventure library
+//! (`MinecraftTypes.readResourceLocation`), which this type stands for.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
 
 use bytes::{Buf, BufMut};
 
-use crate::error::Result;
+use crate::error::{JavaProtocolError, Result};
 use crate::packet::{read_string, write_string};
 
 /// A namespaced resource key in the format "namespace:path"
@@ -38,12 +34,13 @@ impl ResourceKey {
         Self::new("minecraft", path)
     }
 
-    /// Parse a resource key from a string like "namespace:path" or just "path" (uses minecraft namespace)
+    /// Parses "namespace:path". Without a namespace ("path", ":path") it is `minecraft`, as in the
+    /// `Key.key` that MCProtocolLib reads keys with.
     pub fn parse(s: &str) -> Self {
-        if let Some((namespace, path)) = s.split_once(':') {
-            Self::new(namespace, path)
-        } else {
-            Self::minecraft(s)
+        match s.split_once(':') {
+            Some(("", path)) => Self::minecraft(path),
+            Some((namespace, path)) => Self::new(namespace, path),
+            None => Self::minecraft(s),
         }
     }
 
@@ -57,10 +54,20 @@ impl ResourceKey {
         &self.path
     }
 
-    /// Read a resource key from a buffer (VarInt length + UTF-8 string)
+    /// Read a resource key from a buffer (VarInt length + UTF-8 string). As in `Key.key`, one with
+    /// characters that no key has is an error, so its packet is left out and the player stays.
     pub fn read(buf: &mut impl Buf) -> Result<Self> {
-        let s = read_string(buf)?;
-        Ok(Self::parse(&s))
+        let key = Self::parse(&read_string(buf)?);
+        if key.is_valid() {
+            Ok(key)
+        } else {
+            Err(JavaProtocolError::Decoding(format!("\"{key}\" is not a valid key")))
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        let common = |c: char| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-' | '.');
+        self.namespace != ".." && self.namespace.chars().all(common) && self.path.chars().all(|c| common(c) || c == '/')
     }
 
     /// Write a resource key to a buffer
@@ -97,5 +104,39 @@ impl From<&str> for ResourceKey {
 impl From<String> for ResourceKey {
     fn from(s: String) -> Self {
         Self::parse(&s)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bytes::BytesMut;
+
+    use super::*;
+
+    #[test]
+    fn a_key_without_a_namespace_is_one_of_minecraft() {
+        for (text, key) in [
+            ("foo", "minecraft:foo"),
+            (":foo", "minecraft:foo"),
+            ("minecraft:foo", "minecraft:foo"),
+            ("server:foo", "server:foo"),
+        ] {
+            assert_eq!(ResourceKey::parse(text).to_string(), key);
+        }
+    }
+
+    #[test]
+    fn a_key_with_other_characters_is_not_read() {
+        let read = |text: &str| {
+            let mut buf = BytesMut::new();
+            write_string(&mut buf, text);
+            ResourceKey::read(&mut buf.freeze())
+        };
+        for text in ["a-b_c.1:d-e_f.2/g", "foo", "", "...:foo"] {
+            assert!(read(text).is_ok(), "{text}");
+        }
+        for text in ["Foo", "Server:foo", "a/b:foo", "a:b:c", "a b", "ü", "..:foo"] {
+            assert!(read(text).is_err(), "{text}");
+        }
     }
 }

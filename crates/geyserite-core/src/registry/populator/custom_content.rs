@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
-    CreativeItemCategory, CreativeItemData, CreativeItemGroup, ItemData, ItemDefinition, ItemVersion,
+    CreativeItemCategory, ItemDefinition, ItemVersion,
 };
 use geyserite_api::block::custom::CustomBlockData;
 use geyserite_api::event::lifecycle::CustomItemDefinitionRegistrar;
@@ -21,13 +21,13 @@ use geyserite_protocol_java::data::DataComponentType;
 use super::custom_item::CustomItemRegistry;
 use super::custom_item_context::CustomItemContext;
 use super::network_nbt::to_network_nbt;
-use super::{get_bedrock_item_definitions, BlockRegistryPopulator, CustomBlockRegistryPopulator};
+use super::{BlockRegistryPopulator, CustomBlockRegistryPopulator};
 use crate::item::component_converters::resolvable_components;
 use crate::item::{CustomItems, GeyserCustomMappingData, BEDROCK_MAX_STACK_SIZE};
 use crate::item::custom_v2::{GeyserCustomItemBedrockOptionsBuilder, GeyserCustomItemDefinitionBuilder};
 use crate::registry::r#type::NonVanillaItem;
-use crate::registry::{BlockRegistries, ItemMapping, ItemRegistries};
-use crate::translator::item::ItemMappings;
+use crate::registry::bedrock_items::keep;
+use crate::registry::{BlockRegistries, ItemMapping, ItemMappings};
 
 const PLAYER_HEAD: &str = "minecraft:player_head";
 
@@ -47,27 +47,22 @@ pub struct CustomBlockItem {
     pub block_runtime_id: i32,
 }
 
-/// Has to be called after the vanilla items and all blocks were loaded. Problems with an item are the
-/// same for every Bedrock version, so they are only logged for the first one.
-pub fn populate(custom_items: &CustomItemRegistry, protocol: i32, is_first: bool) {
-    let Some(mut mappings) = ItemRegistries::get_mappings(protocol).map(Arc::unwrap_or_clone) else { return };
-    let vanilla = get_bedrock_item_definitions(protocol);
-    let mut next_id = vanilla.iter().map(|item| item.id).max().unwrap_or(0) + 1;
-    let mut creative = CreativeMenu {
-        groups: mappings.creative_item_groups().to_vec(),
-        items: mappings.creative_items().to_vec(),
-    };
-
-    add_items(protocol, &mut next_id, custom_items, &mut mappings, &mut creative, is_first);
-    add_non_vanilla_items(protocol, &mut next_id, custom_items, &mut mappings, &mut creative, is_first);
+/// Adds the custom items and the items of the custom blocks to the ones of a Bedrock version. All blocks
+/// have to be loaded before. Problems with an item are the same for every version, so they are only
+/// logged for the first one.
+pub(in crate::registry) fn add_to(
+    mappings: &mut ItemMappings,
+    custom_items: &CustomItemRegistry,
+    protocol: i32,
+    is_first: bool,
+) {
+    let mut next_id = mappings.highest_vanilla_id() + 1;
+    add_items(protocol, &mut next_id, custom_items, mappings, is_first);
+    add_non_vanilla_items(protocol, &mut next_id, custom_items, mappings, is_first);
     let blocks = CustomBlockRegistryPopulator::registered_blocks();
     let overrides = CustomBlockRegistryPopulator::item_overrides();
-    let block_items =
-        add_blocks(protocol, next_id, &blocks, overrides, &mut mappings, &mut creative);
+    let block_items = add_blocks(protocol, next_id, &blocks, overrides, mappings, is_first);
     mappings.set_custom_block_items(block_items);
-
-    mappings.set_creative_content(creative.groups, creative.items);
-    ItemRegistries::items().register(protocol, Arc::new(mappings));
 }
 
 /// Ported from: the custom items of `ItemRegistryPopulator.populate`
@@ -76,7 +71,6 @@ fn add_items(
     next_id: &mut i32,
     custom_items: &CustomItemRegistry,
     mappings: &mut ItemMappings,
-    creative: &mut CreativeMenu,
     is_first: bool,
 ) {
     let definitions = custom_items.definitions();
@@ -110,7 +104,7 @@ fn add_items(
             if is_first {
                 warn_about_stack_size(&context);
             }
-            creative.add_custom_item(&context);
+            mappings.add_custom_item_to_menu(&context);
             items.insert(GeyserCustomMappingData { definition, runtime_id });
         }
         added.insert(mapping.java_id, items);
@@ -128,7 +122,6 @@ fn add_non_vanilla_items(
     next_id: &mut i32,
     custom_items: &CustomItemRegistry,
     mappings: &mut ItemMappings,
-    creative: &mut CreativeMenu,
     is_first: bool,
 ) {
     let mut definitions: Vec<_> =
@@ -154,20 +147,21 @@ fn add_non_vanilla_items(
         if is_first {
             warn_about_stack_size(&context);
         }
-        creative.add_custom_item(&context);
+        mappings.add_custom_item_to_menu(&context);
 
+        let bedrock_identifier = keep(&definition.bedrock_identifier().to_string());
         let mapping = ItemMapping {
             java_id,
             bedrock_runtime_id: runtime_id,
-            bedrock_identifier: definition.bedrock_identifier().to_string(),
-            vanilla_bedrock_identifier: definition.bedrock_identifier().to_string(),
-            java_identifier: identifier.clone(),
+            bedrock_identifier,
+            vanilla_bedrock_identifier: bedrock_identifier,
+            java_identifier: keep(&identifier),
             is_block: false,
             is_entity_placer: false,
             bedrock_block_runtime_id: None,
             default_block_state_id: 0,
             bedrock_data: 0,
-            translation_string: definition.translation_string().map(str::to_string),
+            translation_string: definition.translation_string().map(keep),
         };
         let resolvable_components = resolvable_components(definition.components());
         NonVanillaItem { identifier, java_id, components: context.components, resolvable_components }
@@ -193,11 +187,11 @@ fn add_blocks(
     blocks: &[Arc<dyn CustomBlockData>],
     overrides: BTreeMap<String, Arc<dyn CustomBlockData>>,
     mappings: &mut ItemMappings,
-    creative: &mut CreativeMenu,
+    is_first: bool,
 ) -> CustomBlockItems {
     let block_mappings = BlockRegistries::blocks().get(protocol);
     let default_block = |block: &dyn CustomBlockData| {
-        let state = BlockRegistryPopulator::custom_state_properties_string(block.default_block_state());
+        let state = BlockRegistryPopulator::custom_state_properties_string(block.default_block_state().as_ref());
         block_mappings.as_ref()?.custom_state_id(block.identifier(), &state).map(|id| id as i32)
     };
     let mut block_items = CustomBlockItems::default();
@@ -208,14 +202,13 @@ fn add_blocks(
         if !block.included_in_creative_inventory() {
             continue;
         }
-        let Some(mapping) = mappings.get_by_identifier(&java_identifier) else { continue };
+        let Some(mut mapping) = mappings.get_by_identifier(&java_identifier) else { continue };
         let Some(block_runtime_id) = default_block(block.as_ref()) else { continue };
         if !mapping.is_block {
             continue;
         }
-        let mut mapping = mapping.clone();
         // It takes the place of the vanilla block in the creative inventory
-        let vanilla = creative.items.iter().position(|entry| {
+        let vanilla = mappings.creative_items().position(|entry| {
             entry.item.runtime_id == mapping.bedrock_runtime_id
                 && entry.item.damage == 0
                 && mapping.bedrock_block_runtime_id.is_none_or(|id| id == entry.item.block_runtime_id)
@@ -223,11 +216,11 @@ fn add_blocks(
         mapping.bedrock_block_runtime_id = Some(block_runtime_id);
         if let Some(index) = vanilla {
             mapping.bedrock_runtime_id = next_id;
-            mapping.bedrock_identifier = identifier.clone();
+            mapping.bedrock_identifier = keep(&identifier);
             // This is what Java does too
             mapping.bedrock_data = next_id;
             let category = creative_category(block.creative_category());
-            creative.replace(index, next_id, block_runtime_id, category, block.creative_group());
+            mappings.replace_creative_item(index, next_id, block_runtime_id, category, block.creative_group());
             let definition = ItemDefinition {
                 identifier: identifier.clone(),
                 runtime_id: next_id as i16,
@@ -238,7 +231,7 @@ fn add_blocks(
             block_items.items.insert(identifier, CustomBlockItem { definition, block_runtime_id });
             next_id += 1;
         }
-        mappings.add(mapping);
+        mappings.replace(mapping);
     }
 
     let skulls = BlockRegistries::sorted_custom_skulls();
@@ -256,13 +249,16 @@ fn add_blocks(
             .then(|| skull_item(identifier, next_id, protocol, mappings))
             .and_then(|item| {
                 item.inspect_err(|error| {
-                    tracing::error!("Failed to register the item form of custom skull {identifier}: {error}");
+                    if is_first {
+                        tracing::error!("Failed to register the item form of custom skull {identifier}: {error}");
+                    }
                 })
                 .ok()
             });
         let block_runtime_id = default_block(block.as_ref());
         if let (Some(id), true) = (block_runtime_id, block.included_in_creative_inventory()) {
-            creative.add(next_id, id, creative_category(block.creative_category()), block.creative_group());
+            let category = creative_category(block.creative_category());
+            mappings.add_creative_item(next_id, id, category, block.creative_group());
         }
         let item = match skull {
             Some(definition) => CustomBlockItem { definition, block_runtime_id: 0 },
@@ -303,60 +299,14 @@ fn skull_item(
     Ok(CustomItemContext::new(definition, mapping, runtime_id, protocol)?.item_definition())
 }
 
-struct CreativeMenu {
-    groups: Vec<CreativeItemGroup>,
-    items: Vec<CreativeItemData>,
-}
-
-impl CreativeMenu {
-    fn add_custom_item(&mut self, context: &CustomItemContext) {
+impl ItemMappings {
+    fn add_custom_item_to_menu(&mut self, context: &CustomItemContext) {
         let options = context.definition.bedrock_options();
         if options.creative_category() != CreativeCategory::None {
             let category = creative_category(Some(options.creative_category()));
-            self.add(context.runtime_id, 0, category, options.creative_group());
+            self.add_creative_item(context.runtime_id, 0, category, options.creative_group());
         }
     }
-
-    fn add(&mut self, item: i32, block: i32, category: CreativeItemCategory, group: Option<&str>) {
-        let net_id = self.items.last().map_or(0, |last| last.net_id) + 1;
-        let group = self.group(category, group);
-        self.items.push(entry(item, block, net_id, group));
-    }
-
-    fn replace(
-        &mut self,
-        index: usize,
-        item: i32,
-        block: i32,
-        category: CreativeItemCategory,
-        group: Option<&str>,
-    ) {
-        let group = self.group(category, group);
-        self.items[index] = entry(item, block, self.items[index].net_id, group);
-    }
-
-    /// The group with this name, otherwise the last one of the category
-    ///
-    /// Ported from: `ItemRegistryPopulator.getCreativeIndex`
-    fn group(&mut self, category: CreativeItemCategory, name: Option<&str>) -> u32 {
-        let named = name
-            .filter(|name| !name.is_empty())
-            .and_then(|name| self.groups.iter().rposition(|group| group.name == name));
-        let index = named
-            .or_else(|| self.groups.iter().rposition(|group| group.category == category))
-            .unwrap_or_else(|| {
-                // Only added when it's needed, as a group without items crashes the client
-                self.groups.push(CreativeItemGroup::new(category, "", ItemData::air()));
-                self.groups.len() - 1
-            });
-        index as u32
-    }
-}
-
-fn entry(item: i32, block: i32, net_id: u32, group: u32) -> CreativeItemData {
-    let item =
-        ItemData { block_runtime_id: block, net_id: net_id as i32, ..ItemData::new(item, 1, 0) };
-    CreativeItemData::with_group(item, net_id, group)
 }
 
 fn creative_category(category: Option<CreativeCategory>) -> CreativeItemCategory {
@@ -385,17 +335,10 @@ pub(crate) fn mappings_with(files: &[serde_json::Value], protocol: i32) -> ItemM
 
 #[cfg(test)]
 pub(crate) fn mappings_with_items_of(registry: &CustomItemRegistry, protocol: i32) -> ItemMappings {
-    crate::registry::Registries::load();
-    let mappings = ItemRegistries::get_mappings(crate::registry::DEFAULT_BEDROCK_PROTOCOL);
-    let mut mappings = Arc::unwrap_or_clone(mappings.unwrap());
-    let mut creative = CreativeMenu {
-        groups: mappings.creative_item_groups().to_vec(),
-        items: mappings.creative_items().to_vec(),
-    };
+    let mut mappings = crate::registry::ItemRegistries::vanilla(crate::registry::DEFAULT_BEDROCK_PROTOCOL);
     let mut next_id = 20_000;
-    add_items(protocol, &mut next_id, registry, &mut mappings, &mut creative, true);
-    add_non_vanilla_items(protocol, &mut next_id, registry, &mut mappings, &mut creative, true);
-    mappings.set_creative_content(creative.groups, creative.items);
+    add_items(protocol, &mut next_id, registry, &mut mappings, true);
+    add_non_vanilla_items(protocol, &mut next_id, registry, &mut mappings, true);
     mappings
 }
 
@@ -409,6 +352,7 @@ mod tests {
         CustomItemBedrockOptionsBuilder, CustomItemDefinitionBuilder, Identifier,
         NonVanillaCustomItemDefinitionBuilder,
     };
+    use bedrock_protocol_rs::packet::ItemData;
     use geyserite_protocol_java::data::component::{ProfileProperty, ResolvableProfile};
     use geyserite_protocol_java::data::{DataComponentType, DataComponentValue, DataComponents, HolderSet};
 
@@ -419,7 +363,7 @@ mod tests {
     use crate::level::block::{GeyserCustomBlockData, GeyserCustomBlockDataBuilder};
     use crate::registry::custom_types::CustomSkull;
     use crate::registry::populator::block::mappings_with_blocks;
-    use crate::registry::DEFAULT_BEDROCK_PROTOCOL;
+    use crate::registry::{ItemRegistries, DEFAULT_BEDROCK_PROTOCOL};
     use crate::session::GeyserSession;
     use crate::translator::item::{BedrockItemData, ItemTranslator};
     use crate::util::nbt_map::NbtMapExt;
@@ -467,9 +411,10 @@ mod tests {
             }
         });
         let mappings = mappings_with(&[file], DEFAULT_BEDROCK_PROTOCOL);
+        let groups: Vec<_> = mappings.creative_item_groups().collect();
         let entries = mappings.creative_items();
-        let custom = entries.iter().filter(|entry| entry.item.runtime_id >= 20_000).map(|entry| {
-            let group = &mappings.creative_item_groups()[entry.group_id as usize];
+        let custom = entries.filter(|entry| entry.item.runtime_id >= 20_000).map(|entry| {
+            let group = &groups[entry.group_id as usize];
             (entry.item.runtime_id, group.category, group.name.clone())
         });
         // In the order of the Java items. The invalid one has an id too.
@@ -548,8 +493,8 @@ mod tests {
         assert!(mappings.get_mapping(COIN + 1).is_none());
 
         // In the creative menu
-        let groups = mappings.creative_item_groups();
-        let shown = mappings.creative_items().iter().filter(|it| it.item.runtime_id >= 20_000);
+        let groups: Vec<_> = mappings.creative_item_groups().collect();
+        let shown = mappings.creative_items().filter(|it| it.item.runtime_id >= 20_000);
         let shown = shown.map(|it| {
             let group = &groups[it.group_id as usize];
             (it.item.runtime_id, it.item.count, group.category, group.name.as_str())
@@ -647,14 +592,8 @@ mod tests {
         ];
         const PROTOCOL: i32 = 912_346;
         BlockRegistries::blocks().register(PROTOCOL, Arc::new(mappings_with_blocks(&blocks)));
-        let mappings = ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap();
-        let mut mappings = Arc::unwrap_or_clone(mappings);
-        let mut creative = CreativeMenu {
-            groups: mappings.creative_item_groups().to_vec(),
-            items: mappings.creative_items().to_vec(),
-        };
-        let items =
-            add_blocks(PROTOCOL, 20_000, &blocks, BTreeMap::new(), &mut mappings, &mut creative);
+        let mut mappings = ItemRegistries::vanilla(DEFAULT_BEDROCK_PROTOCOL);
+        let items = add_blocks(PROTOCOL, 20_000, &blocks, BTreeMap::new(), &mut mappings, true);
         assert_eq!(items.items.keys().collect::<Vec<_>>(), ["geyser_custom:crate"]);
     }
 
@@ -680,15 +619,12 @@ mod tests {
         let (lamp_id, stone_id) = (block_id("geyser_custom:lamp"), block_id("geyser_custom:stone"));
         BlockRegistries::blocks().register(PROTOCOL, Arc::new(block_mappings));
 
-        let mut mappings = Arc::unwrap_or_clone(ItemRegistries::get_mappings(DEFAULT_BEDROCK_PROTOCOL).unwrap());
-        let vanilla_stone = mappings.get_by_identifier("minecraft:stone").unwrap().clone();
-        let mut creative = CreativeMenu {
-            groups: mappings.creative_item_groups().to_vec(),
-            items: mappings.creative_items().to_vec(),
-        };
-        let (groups, count) = (creative.groups.clone(), creative.items.len());
+        let mut mappings = ItemRegistries::vanilla(DEFAULT_BEDROCK_PROTOCOL);
+        let vanilla_stone = mappings.get_by_identifier("minecraft:stone").unwrap();
+        let groups: Vec<_> = mappings.creative_item_groups().collect();
+        let count = mappings.creative_items().count();
         let overrides = BTreeMap::from([("minecraft:stone".to_string(), stone)]);
-        let items = add_blocks(PROTOCOL, 20_000, &blocks, overrides, &mut mappings, &mut creative);
+        let items = add_blocks(PROTOCOL, 20_000, &blocks, overrides, &mut mappings, true);
         mappings.set_custom_block_items(items);
 
         // A custom item for stone still places the vanilla one
@@ -704,18 +640,16 @@ mod tests {
         assert!(!has(b"geyser_custom:stone"));
 
         // The stone took the place of the vanilla one, the lamp comes last
-        let stone_entry = |runtime_id| {
-            creative.items.iter().position(|entry| entry.item.runtime_id == runtime_id)
-        };
-        assert_eq!(creative.items.len(), count + 1);
-        let replaced = &creative.items[stone_entry(20_000).unwrap()];
+        let entries: Vec<_> = mappings.creative_items().collect();
+        assert_eq!(entries.len(), count + 1);
+        let replaced = entries.iter().find(|entry| entry.item.runtime_id == 20_000).unwrap();
         assert_eq!(replaced.item.block_runtime_id, stone_id);
         assert_eq!(groups[replaced.group_id as usize].category, CreativeItemCategory::Nature);
-        assert!(creative.items.iter().all(|entry| {
+        assert!(entries.iter().all(|entry| {
             entry.item.runtime_id != vanilla_stone.bedrock_runtime_id
                 || Some(entry.item.block_runtime_id) != vanilla_stone.bedrock_block_runtime_id
         }));
-        let last = creative.items.last().unwrap();
+        let last = entries.last().unwrap();
         assert_eq!((last.item.runtime_id, last.item.block_runtime_id), (20_002, lamp_id));
         assert_eq!((last.net_id, last.item.net_id), (count as u32 + 1, count as i32 + 1));
         assert_eq!(groups[last.group_id as usize].category, CreativeItemCategory::Items);

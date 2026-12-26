@@ -16,6 +16,7 @@ pub mod level;
 pub mod protocol;
 pub mod sound;
 pub mod text;
+pub mod text_budget;
 
 use std::any::TypeId;
 use std::collections::HashMap;

@@ -601,6 +601,8 @@ impl Connection {
 
     /// Close the connection
     pub async fn close(&self) {
+        // Also if the client left on its own
+        super::shared_blocks::forget_old();
         if self.closed.swap(true, Ordering::Relaxed) {
             return; // Already closed
         }

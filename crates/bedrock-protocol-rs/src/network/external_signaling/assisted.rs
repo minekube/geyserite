@@ -274,21 +274,25 @@ mod tests {
     #[tokio::test]
     async fn players_who_never_come_make_room_again() {
         let arrivals = Arrivals::open("127.0.0.1:0").await;
+        let host = &arrivals.host;
         let help = at_home(&arrivals);
         let login = OperatorIdentity::generate("player").public_key();
-        // Each needs a new key, which can take longer than the first ones wait
-        let mut offers = Vec::new();
-        for _ in 0..33 {
-            offers.push(Dialer::new("127.0.0.1:0").await.offer("typ host"));
-        }
-        for (index, offer) in offers.iter().enumerate() {
-            let join = join(&arrivals, &format!("{index:032x}"), offer, login, 1500);
-            assert_eq!(assist(&arrivals.host, &join, &help, always()).await.is_ok(), index < 32, "{index}");
-        }
-        let all = timeout(SOON, arrivals.host.assisted.acquire_many(32)).await.unwrap();
-        drop(all);
-        let failed = arrivals.host.take_events(99);
-        assert!(failed.iter().all(|event| (event.stage, event.reason) == ("ticket.failed", "timeout")), "{failed:?}");
-        assert!(failed.len() > 30, "{}", failed.len());
+        // A player has little time, and what is needed for 32 of them can take longer than that. So the
+        // others only have their places.
+        assert_eq!(host.assisted.available_permits(), 32);
+        let others = host.assisted.acquire_many(31).await.unwrap();
+        let offers = [Dialer::new("127.0.0.1:0").await.offer("typ host"), Dialer::new("127.0.0.1:0").await.offer("typ host")];
+
+        assist(host, &join(&arrivals, ID, &offers[0], login, 1500), &help, always()).await.unwrap();
+        assert_eq!(host.assisted.available_permits(), 0);
+        let one_more = join(&arrivals, &ID.replace('0', "1"), &offers[1], login, 20_000);
+        assert!(assist(host, &one_more, &help, always()).await.is_err());
+
+        // The one who never came has left its place, and the next one gets it
+        let place = timeout(SOON, host.assisted.acquire()).await.unwrap();
+        let failed = host.take_events(9);
+        assert_eq!(failed.iter().map(|it| (it.stage, it.reason)).collect::<Vec<_>>(), [("ticket.failed", "timeout")]);
+        drop((place, others));
+        assist(host, &one_more, &help, always()).await.unwrap();
     }
 }

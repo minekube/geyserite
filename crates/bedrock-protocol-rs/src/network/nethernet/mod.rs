@@ -12,6 +12,7 @@ mod address;
 mod bind;
 #[cfg(any(test, feature = "test-utils"))]
 pub(super) mod client;
+mod dtls;
 mod endpoint;
 mod framing;
 mod identity;

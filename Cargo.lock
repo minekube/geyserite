@@ -365,6 +365,7 @@ version = "0.1.0"
 dependencies = [
  "aes",
  "aes-gcm",
+ "backtrace",
  "base64 0.22.1",
  "bedrock-protocol-macros",
  "bytes",
@@ -379,7 +380,6 @@ dependencies = [
  "if-addrs",
  "indexmap",
  "nbtx",
- "once_cell",
  "p12-keystore",
  "p384 0.13.1",
  "pkcs8 0.11.0",
@@ -1643,11 +1643,13 @@ dependencies = [
  "futures",
  "geyserite-api",
  "geyserite-debug",
+ "geyserite-health",
  "geyserite-protocol-java",
  "hashbrown 0.15.5",
  "hickory-resolver",
  "httpdate",
  "iana-time-zone",
+ "idna",
  "image",
  "indexmap",
  "jsonwebtoken",
@@ -1700,6 +1702,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "geyserite-health"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "geyserite-protocol-java"
 version = "0.1.0"
 dependencies = [
@@ -1713,10 +1722,10 @@ dependencies = [
  "once_cell",
  "parking_lot",
  "rand 0.8.8",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 1.0.69",
- "tokio",
  "tracing",
  "uuid",
  "x25519-dalek",
@@ -1734,6 +1743,7 @@ dependencies = [
  "flate2",
  "geyserite-api",
  "geyserite-core",
+ "geyserite-health",
  "libc",
  "parking_lot",
  "pprof",

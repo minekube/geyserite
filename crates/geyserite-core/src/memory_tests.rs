@@ -22,10 +22,12 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 use nbtx::Value;
 
+use crate::entity::{Entity, NetworkEntity, SpawnContext, Vec3f, ENTITY_DEFINITIONS};
 use crate::inventory::Inventory;
 use crate::network::java_handler::JavaPacketHandler;
+use crate::session::cache::EntityCache;
 use crate::session::GeyserSession;
-use crate::test_allocator::{allocations, heap_bytes, kept, usually_kept};
+use crate::test_allocator::{allocations, heap_bytes, is_alone, kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -76,6 +78,28 @@ async fn an_entity_is_small() {
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
+/// Everybody in a world sees the same mobs.
+#[tokio::test]
+async fn the_name_of_a_mob_is_there_once() {
+    let session = session().await;
+    let set_names = |name: Option<&str>| {
+        for entity_id in 1..=102 {
+            let name = EntityMetadataValue::OptionalComponent(name.map(|name| format!("\"{name}\"")));
+            let metadata = vec![EntityMetadataEntry { id: 2, value: name }];
+            JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id, metadata }));
+            forget_sent(&session);
+        }
+    };
+    (1..=102).for_each(|id| {
+        spawn(&session, id, EntityType::Zombie, (8.5, 64.0, 8.5));
+    });
+    // Twice, as the second of two equal mobs is the first one that shares
+    set_names(Some("A mob with a name"));
+    set_names(None);
+    let bytes = usually_kept(|| set_names(Some("A mob with a name")), || set_names(None));
+    assert_at_most("the name of one of 100 mobs", bytes / 100, 8);
+}
+
 /// A lobby has hundreds of these.
 #[tokio::test]
 async fn a_text_display_is_small() {
@@ -96,6 +120,9 @@ async fn a_text_display_is_small() {
 /// Pictures are made of hundreds of these.
 #[tokio::test]
 async fn a_frame_with_a_map_is_small() {
+    if !is_alone("memory_tests::a_frame_with_a_map_is_small") {
+        return;
+    }
     let session = session().await;
     let set_item = |id: i32, item: ItemStackJava| {
         let metadata = vec![EntityMetadataEntry { id: 9, value: EntityMetadataValue::ItemStack(item) }];
@@ -216,6 +243,9 @@ async fn an_inventory_is_small() {
 /// The table of shared components only knows them weakly. That must not keep what is in them.
 #[test]
 fn items_that_nobody_has_leave_nothing_behind() {
+    if !is_alone("memory_tests::items_that_nobody_has_leave_nothing_behind") {
+        return;
+    }
     let next = std::cell::Cell::new(10_000);
     // Other ones each time, as a table that keeps them only grows with those that it doesn't know
     let drop_items = || (0..1000).for_each(|_| drop(received_item(next.replace(next.get() + 1))));
@@ -330,4 +360,23 @@ async fn a_mob_that_comes_and_goes_allocates_little() {
     // About 25 of them are the copies of the packets that only tests keep
     let all = steps.values().sum::<usize>() / 100;
     assert!(all <= 85, "{all} allocations for a mob");
+}
+
+/// What of an entity isn't data that others can have as well
+#[tokio::test]
+async fn the_object_of_an_entity_and_its_place_are_small() {
+    let network = size_of::<NetworkEntity>() + 16;
+    let class = kept(|| std::mem::forget((ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap().class)()));
+    println!("a zombie: {network} bytes and {class} for its class");
+    // The next smaller size of the allocator is 224, which needs the shared entity data
+    assert!(network <= 256 && class <= 64, "{network} and {class}");
+
+    let session = session().await;
+    let entities: Vec<Arc<dyn Entity>> = (0..129).map(|java_id| {
+        let context = SpawnContext::new(ENTITY_DEFINITIONS.get(EntityType::Zombie).unwrap(), Vec3f::zero());
+        NetworkEntity::new(&session, SpawnContext { java_id, ..context }) as Arc<dyn Entity>
+    }).collect();
+    let cache = EntityCache::new();
+    let bytes = kept(|| entities.iter().for_each(|entity| assert!(cache.cache_entity(entity.clone()))));
+    assert_at_most("the place of an entity among 129", bytes / 129, 55);
 }

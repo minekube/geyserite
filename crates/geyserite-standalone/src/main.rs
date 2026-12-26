@@ -29,6 +29,11 @@ use console::TerminalState;
 use geyser_standalone_logger::GeyserStandaloneLogger;
 
 fn main() -> ExitCode {
+    // Before everything that needs memory. Nothing of it is logged, as the log belongs to the one that runs.
+    // Containers ask with the smaller geyserite-health.
+    if std::env::args_os().any(|argument| argument == "--health") {
+        return geyserite_health::run(Path::new(bootstrap::FOLDER));
+    }
     build_data::set(BuildData {
         branch: env!("GEYSERITE_BRANCH"),
         commit: env!("GEYSERITE_COMMIT"),
@@ -47,18 +52,15 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if arguments.health {
-        return check_health(&arguments);
-    }
-    let folder = bootstrap::folder(&arguments.config);
-    let logger = match GeyserStandaloneLogger::install(&folder) {
+    let logger = match GeyserStandaloneLogger::install(Path::new(bootstrap::FOLDER)) {
         Ok(logger) => logger,
         Err(error) => {
             eprintln!("Could not start: {error}");
             return ExitCode::FAILURE;
         }
     };
-    GeyserLocale::init(&folder.join("languages"), Some(&folder));
+    GeyserLocale::init(Path::new("languages"), Some(Path::new(bootstrap::FOLDER)));
+    bootstrap::report_folders(&arguments.config);
     oom_score::apply();
 
     let terminal = TerminalState::save();
@@ -80,23 +82,6 @@ fn main() -> ExitCode {
     terminal.restore();
     // Without waiting for tasks, such as one that still downloads something
     std::process::exit(result.is_err().into())
-}
-
-/// Nothing of it is logged, as the log belongs to the one that runs.
-fn check_health(arguments: &Arguments) -> ExitCode {
-    let checked = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from).and_then(
-        |runtime| {
-            let config = bootstrap::config_loader(arguments).load_without_saving()?;
-            runtime.block_on(geyserite_core::network::health::check(&config))
-        },
-    );
-    match checked {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error:#}");
-            ExitCode::FAILURE
-        }
-    }
 }
 
 /// Returns once Geyser has stopped.

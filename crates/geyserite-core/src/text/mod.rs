@@ -15,7 +15,6 @@ pub mod chat_decoration;
 pub mod geyser_locale;
 pub mod limited;
 pub mod minecraft_locale;
-pub mod minecraft_translation_registry;
 mod translations;
 
 pub use chat_color::{
@@ -26,4 +25,3 @@ pub use chat_color::{
 pub use geyser_locale::GeyserLocale;
 pub use limited::Limited;
 pub use minecraft_locale::{LanguageOfPlayer, MinecraftLocale};
-pub use minecraft_translation_registry::MinecraftTranslationRegistry;

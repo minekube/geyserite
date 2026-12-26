@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Once};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bedrock_protocol_rs::codec::{codec, PacketRecipient};
 use bedrock_protocol_rs::packet::{AuthPayload, AuthType, LoginPacket};
@@ -21,6 +21,7 @@ use crate::network::java_handler::JavaPacketHandler;
 use crate::network::login_packet_handler::LoginPacketHandler;
 use crate::network::DEFAULT_BEDROCK_PROTOCOL;
 use crate::session::{event_loop, GeyserSession};
+use crate::test_time::thread_time;
 
 thread_local! {
     /// Where something panicked in this thread, if it wants to know
@@ -101,10 +102,11 @@ async fn handle_all(
         }
         let (name, data, id) = &packets[random.gen_range(0..packets.len())];
         *handled.entry(name).or_default() += 1;
-        let started = Instant::now();
+        let before = thread_time();
         handle(&session, *id, data.clone()).await;
-        if started.elapsed() > Duration::from_secs(1) {
-            problems.insert(format!("{name} took {:?}", started.elapsed()), format!("{data:02x?}"));
+        let time = thread_time() - before;
+        if time > Duration::from_secs(1) {
+            problems.insert(format!("{name} took {time:?}"), format!("{data:02x?}"));
         }
         for panic in PANICS.with_borrow_mut(|panics| panics.replace(Vec::new())).unwrap_or_default() {
             problems.entry(panic).or_insert_with(|| format!("{name} {data:02x?}"));

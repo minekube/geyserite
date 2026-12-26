@@ -490,7 +490,7 @@ impl Drop for ConnectionGuard<'_> {
 mod tests {
     use super::super::mux::UdpMux;
     use super::super::tests::{config, exchange, localhost, offer, post, proxy_header, SOON};
-    use super::super::tls::tests::self_signed;
+    use super::super::tls::tests::{rsa_signed, self_signed};
     use super::super::{AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity};
     use super::*;
     use rustls::pki_types::ServerName;
@@ -596,7 +596,12 @@ mod tests {
 
     #[tokio::test]
     async fn serves_https_on_the_same_port_and_nothing_without_it() {
-        let (https, certificate) = self_signed();
+        for (https, certificate) in [self_signed(), rsa_signed()] {
+            serves_https(https, certificate).await;
+        }
+    }
+
+    async fn serves_https(https: Https, certificate: rustls::pki_types::CertificateDer<'static>) {
         let server = bind(NetherNetConfig {
             https: Some(https),
             response_headers: supports_proxies(),
@@ -796,9 +801,17 @@ mod tests {
         }
 
         // One forward carries both when they share a port
-        let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
-        let server =
-            bind(NetherNetConfig { signaling_address: shared, webrtc_port: shared.port(), ..config() }).await;
+        let mut tries = 0;
+        let server = loop {
+            tries += 1;
+            assert!(tries < 100, "there is no port that is free for both");
+            let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
+            let config = NetherNetConfig { signaling_address: shared, webrtc_port: shared.port(), ..config() };
+            // Something else can have the same port over TCP
+            if let Ok(server) = NetherNetListener::bind(config).await {
+                break server;
+            }
+        };
         let typed = answer(&server, "11.22.33.44:40000").await;
         assert!(typed.contains(" 11.22.33.44 40000 typ srflx"), "{typed}");
 
