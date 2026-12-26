@@ -309,7 +309,7 @@ fn write_auth_jwt_v291(payload: &AuthPayload) -> Result<String, ProtocolError> {
         AuthPayload::CertificateChain { chain, .. } => {
             let json = serde_json::json!({ "chain": chain });
             serde_json::to_string(&json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize auth chain: {}", e))
+                ProtocolError::SerializeError(format!("Failed to serialize auth chain: {e}"))
             })
         }
         AuthPayload::Token { .. } => Err(ProtocolError::SerializeError(
@@ -371,7 +371,7 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
         AuthPayload::CertificateChain { chain, .. } => {
             let cert_json = serde_json::json!({ "chain": chain });
             let cert_str = serde_json::to_string(&cert_json).map_err(|e| {
-                ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {}", e))
+                ProtocolError::SerializeError(format!("Failed to serialize certificate chain: {e}"))
             })?;
             serde_json::json!({
                 "AuthenticationType": auth_type_ordinal,
@@ -389,7 +389,7 @@ fn write_auth_jwt_v818(payload: &AuthPayload) -> Result<String, ProtocolError> {
     };
 
     serde_json::to_string(&json).map_err(|e| {
-        ProtocolError::SerializeError(format!("Failed to serialize auth payload: {}", e))
+        ProtocolError::SerializeError(format!("Failed to serialize auth payload: {e}"))
     })
 }
 
@@ -416,8 +416,7 @@ fn read_auth_jwt_v818(auth_json: &str) -> Result<AuthPayload, ProtocolError> {
 
     let auth_type = AuthType::from_wire_ordinal(auth_type_ordinal).ok_or_else(|| {
         ProtocolError::DeserializeError(format!(
-            "Invalid AuthenticationType ordinal: {}",
-            auth_type_ordinal
+            "Invalid AuthenticationType ordinal: {auth_type_ordinal}"
         ))
     })?;
 

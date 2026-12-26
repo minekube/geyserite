@@ -164,7 +164,7 @@ pub fn parse_login_chain(connection_request: &str) -> Result<AuthChainData, Auth
     let (chain_data, client_jwt) = split_connection_request(connection_request)?;
 
     let conn_req: ConnectionRequest = serde_json::from_str(&chain_data)
-        .map_err(|e| AuthError::InvalidJson(format!("Failed to parse chain: {}", e)))?;
+        .map_err(|e| AuthError::InvalidJson(format!("Failed to parse chain: {e}")))?;
 
     if conn_req.chain.is_empty() {
         return Err(AuthError::EmptyChain);
@@ -378,13 +378,13 @@ fn decode_jwt_claims<T: DeserializeOwned>(jwt: &str) -> Result<T, AuthError> {
     // Decode payload (second part)
     let payload_bytes = URL_SAFE_NO_PAD
         .decode(parts[1])
-        .map_err(|e| AuthError::InvalidJwt(format!("Base64 decode failed: {}", e)))?;
+        .map_err(|e| AuthError::InvalidJwt(format!("Base64 decode failed: {e}")))?;
 
     let payload_str = String::from_utf8(payload_bytes)
-        .map_err(|e| AuthError::InvalidJwt(format!("UTF8 decode failed: {}", e)))?;
+        .map_err(|e| AuthError::InvalidJwt(format!("UTF8 decode failed: {e}")))?;
 
     serde_json::from_str(&payload_str)
-        .map_err(|e| AuthError::InvalidJwt(format!("JSON parse failed: {}", e)))
+        .map_err(|e| AuthError::InvalidJwt(format!("JSON parse failed: {e}")))
 }
 
 /// Replicates Java's `UUID.nameUUIDFromBytes(bytes)` exactly: a raw MD5 hash of `input`'s UTF-8
@@ -415,7 +415,7 @@ pub(crate) fn name_uuid_from_bytes(input: &str) -> Uuid {
 /// Generate offline-mode UUID from username, matching Minecraft's offline UUID generation:
 /// Java's `UUID.nameUUIDFromBytes("OfflinePlayer:<name>".getBytes(StandardCharsets.UTF_8))`.
 pub(crate) fn offline_uuid(name: &str) -> Uuid {
-    name_uuid_from_bytes(&format!("OfflinePlayer:{}", name))
+    name_uuid_from_bytes(&format!("OfflinePlayer:{name}"))
 }
 
 /// Authentication errors
@@ -672,11 +672,11 @@ fn verify_jwt_signature(jwt: &str, public_key: &VerifyingKey) -> Result<bool, Au
     // Decode the signature (base64url)
     let signature_bytes = URL_SAFE_NO_PAD
         .decode(parts[2])
-        .map_err(|e| AuthError::InvalidJwt(format!("Signature base64 decode failed: {}", e)))?;
+        .map_err(|e| AuthError::InvalidJwt(format!("Signature base64 decode failed: {e}")))?;
 
     // Parse as ECDSA signature (P-384 uses 96 bytes: r=48, s=48)
     let signature = Signature::from_slice(&signature_bytes)
-        .map_err(|e| AuthError::SignatureInvalid(format!("Invalid signature format: {}", e)))?;
+        .map_err(|e| AuthError::SignatureInvalid(format!("Invalid signature format: {e}")))?;
 
     // Verify the signature
     match public_key.verify(signed_data.as_bytes(), &signature) {
@@ -707,7 +707,7 @@ fn parse_ec_public_key(key_b64: &str) -> Result<p384::PublicKey, AuthError> {
     let key_der = STANDARD_NO_PAD
         .decode(key_b64)
         .or_else(|_| STANDARD_NO_PAD.decode(key_b64.trim()))
-        .map_err(|e| AuthError::InvalidJwt(format!("Public key base64 decode failed: {}", e)))?;
+        .map_err(|e| AuthError::InvalidJwt(format!("Public key base64 decode failed: {e}")))?;
 
     p384::PublicKey::from_public_key_der(&key_der)
         .map_err(|_| AuthError::InvalidJwt("Invalid P-384 SubjectPublicKeyInfo key".to_string()))
@@ -968,7 +968,7 @@ mod tests {
             serde_json::json!({"alg": "ES384"}),
             serde_json::json!({"DeviceOS": 1}),
         );
-        let tampered = format!("{}A", jwt);
+        let tampered = format!("{jwt}A");
         assert!(verify_client_data_jwt(&tampered, &public_key_b64(&key)).is_err());
     }
 

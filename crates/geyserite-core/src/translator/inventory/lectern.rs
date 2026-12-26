@@ -385,7 +385,7 @@ mod tests {
                         Some(&nbtx::Value::String("minecraft:writable_book".to_string()))
                     );
                 }
-                other => panic!("Expected book compound, got {:?}", other),
+                other => panic!("Expected book compound, got {other:?}"),
             }
             // The fix commit removed the standalone `isMovable` field lecterns used to add.
             assert!(!compound.contains_key("isMovable"));

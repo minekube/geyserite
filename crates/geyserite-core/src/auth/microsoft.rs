@@ -510,15 +510,13 @@ impl MicrosoftAuthClient {
 
     fn device_code_url(&self) -> String {
         format!(
-            "https://login.microsoftonline.com/{}/oauth2/v2.0/devicecode",
-            MS_TENANT
+            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/devicecode"
         )
     }
 
     fn token_url(&self) -> String {
         format!(
-            "https://login.microsoftonline.com/{}/oauth2/v2.0/token",
-            MS_TENANT
+            "https://login.microsoftonline.com/{MS_TENANT}/oauth2/v2.0/token"
         )
     }
 

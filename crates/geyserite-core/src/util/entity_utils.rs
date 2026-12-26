@@ -48,7 +48,7 @@ pub fn translated_entity_name(entity_type: JavaEntityType, locale: &str) -> Stri
         // the player's name is always shown instead
         return "Player".to_string();
     }
-    let type_name = pascal_to_snake_case(&format!("{:?}", entity_type));
+    let type_name = pascal_to_snake_case(&format!("{entity_type:?}"));
     MinecraftLocale::get_locale_string(&format!("entity.minecraft.{type_name}"), locale)
 }
 

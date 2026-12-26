@@ -197,7 +197,7 @@ impl MinecraftLocale {
     /// `util::asset_utils` downloads the file.
     pub fn load_deprecations_from_str(json: &str) -> io::Result<()> {
         let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
+            io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {e}"))
         })?;
 
         if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {

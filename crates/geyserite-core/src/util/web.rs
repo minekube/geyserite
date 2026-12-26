@@ -30,12 +30,12 @@ pub enum WebError {
 impl std::fmt::Display for WebError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            WebError::Connection(msg) => write!(f, "Connection error: {}", msg),
-            WebError::Timeout(msg) => write!(f, "Timeout: {}", msg),
-            WebError::HttpError(code, msg) => write!(f, "HTTP error {}: {}", code, msg),
-            WebError::Io(e) => write!(f, "IO error: {}", e),
-            WebError::Parse(msg) => write!(f, "Parse error: {}", msg),
-            WebError::InvalidUrl(url) => write!(f, "Invalid URL: {}", url),
+            WebError::Connection(msg) => write!(f, "Connection error: {msg}"),
+            WebError::Timeout(msg) => write!(f, "Timeout: {msg}"),
+            WebError::HttpError(code, msg) => write!(f, "HTTP error {code}: {msg}"),
+            WebError::Io(e) => write!(f, "IO error: {e}"),
+            WebError::Parse(msg) => write!(f, "Parse error: {msg}"),
+            WebError::InvalidUrl(url) => write!(f, "Invalid URL: {url}"),
         }
     }
 }
@@ -118,7 +118,7 @@ pub fn url_encode(s: &str) -> String {
             'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' => result.push(c),
             _ => {
                 for b in c.to_string().as_bytes() {
-                    result.push_str(&format!("%{:02X}", b));
+                    result.push_str(&format!("%{b:02X}"));
                 }
             }
         }

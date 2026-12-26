@@ -50,7 +50,7 @@ mod tests {
     #[test]
     fn test_exception_display() {
         let err = InvalidCustomMappingsFileException::new("Test error");
-        let display = format!("{}", err);
+        let display = format!("{err}");
         assert_eq!(display, "Test error");
     }
 

@@ -71,7 +71,7 @@ impl GeyserPathPackCodec {
                 }
             }
             Err(e) => {
-                panic!("Could not check last modified time: {}", e);
+                panic!("Could not check last modified time: {e}");
             }
         }
     }

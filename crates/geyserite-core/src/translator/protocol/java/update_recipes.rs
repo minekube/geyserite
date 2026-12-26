@@ -252,7 +252,7 @@ fn add_smithing_transform_recipes(
 
         let mut recipe = BedrockRecipeData {
             recipe_type: CraftingDataType::SmithingTransform,
-            recipe_id: format!("{}_smithing", identifier),
+            recipe_id: format!("{identifier}_smithing"),
             tag: "smithing_table".to_string(),
             net_id: *net_id as u32,
             inputs: vec![template.clone(), base, addition],

@@ -492,7 +492,7 @@ pub fn is_ominous_banner(patterns: &[(&str, &str)]) -> bool {
         let full_pattern_id = if pattern_key.contains(':') {
             pattern_id.to_string()
         } else {
-            format!("minecraft:{}", pattern_key)
+            format!("minecraft:{pattern_key}")
         };
 
         if let Some(pattern) = BannerPattern::from_java_identifier(&full_pattern_id) {
@@ -559,7 +559,7 @@ pub fn is_ominous_banner_nbt(patterns: &[nbtx::Value]) -> bool {
                 let full_pattern_id = if pattern_key.contains(':') {
                     pattern.to_string()
                 } else {
-                    format!("minecraft:{}", pattern_key)
+                    format!("minecraft:{pattern_key}")
                 };
 
                 if let Some(bp) = BannerPattern::from_java_identifier(&full_pattern_id) {
