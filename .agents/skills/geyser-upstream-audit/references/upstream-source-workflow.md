@@ -1,7 +1,8 @@
 # Moving to a newer Geyser
 
 The submodules in `upstream/` are read-only. Fetch them, and read other commits with
-`git show <commit>:<path>` and `git diff <old> <new> -- <path>`. Never pull, check out or edit them.
+`git show <commit>:<path>` and `git diff <old> <new> -- <path>`. Never pull, check out or edit them,
+`sync:pin` moves them.
 
 **The pin of `upstream/GeyserMC/Geyser` says what is ported completely.** It moves at the end, together with the
 pins of the dependencies. Geyser decides which version of a dependency we need: a newer Protocol,
@@ -13,13 +14,14 @@ All commands run in `tools/port-analyzer`, after `bun install`.
 
 | Step | Command | What you do |
 |---|---|---|
+| 0. Look | `bun run sync:status` | Says how far we are behind each upstream, commit by commit |
 | 1. Plan | `bun run sync:plan` | Fetches, and writes the work into `output/sync-plan.md` and `.json`. `--to <commit>` for another target than the newest commit |
 | 2. Resources | `bun run sync:resources --write` | Copies and generates palettes, items, mappings, languages, codecs and tables again, and sets `data/target.json`, which the other commands go by |
 | 3. Port | | The batches from top to bottom, see `$geyser-port-batch` |
 | 4. Mark | `bun run sync:done <file or batch>` | Only what is ported or needs nothing. If Java changes the file again, it is open again |
 | 5. Compare | `bun run parity` and the comparison with Java Geyser | See `$geyser-analyzer-triage` and `$geyser-equivalence-testing` |
-| 6. Check | `bun run sync:check` | Fails while anything of the range is left, and names the pins that belong together |
-| 7. Pin | | Move all pins that `sync:check` names in one commit, and write `{}` to `data/ported.json` |
+| 6. Check | `bun run sync:check` | Fails while anything of the range is left |
+| 7. Pin | `bun run sync:pin --write` | Refuses while `sync:check` or `extract --check` fail. Else it moves all pins and stages them, for one commit |
 
 Commit `data/ported.json` with the port, so that others see what is done.
 

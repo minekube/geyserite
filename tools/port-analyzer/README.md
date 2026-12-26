@@ -17,6 +17,7 @@ bun install
 | `bun run sync:done <file or batch>` | Remembers that something of the plan is ported |
 | `bun run sync:resources [--write]` | Which copied and generated files are outdated? |
 | `bun run sync:check` | Is anything of the range left before the pin moves? |
+| `bun run sync:pin [--write]` | Can all pins move now, and if not, why? Moves and stages them |
 
 They all read other commits of the submodules without checking them out. `--help` lists the options, such as
 `--no-fetch` and `--rust <commit>`, which looks at an older state of our code. How to use them together is in

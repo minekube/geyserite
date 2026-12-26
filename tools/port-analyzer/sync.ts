@@ -7,8 +7,10 @@ import { join, relative } from "path";
 import { parseArgs } from "util";
 import { Console, Effect } from "effect";
 import { readCoverage } from "./src/parity/coverage.js";
-import { compareRegistrations, readGeyserSources } from "./src/parity/run.js";
-import { GONE, readLedger, writeLedger } from "./src/sync/ledger.js";
+import { readUnread } from "./src/parity/unread.js";
+import { findProblems, type Problem } from "./src/sync/check.js";
+import { readLedger, writeLedger } from "./src/sync/ledger.js";
+import { checkExtract, findMoves, findObstacles, movePins } from "./src/sync/pin.js";
 import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
 import { compareResources, writeResources } from "./src/sync/resources.js";
 import { formatStatus, readStatus, summarize } from "./src/sync/status.js";
@@ -22,7 +24,8 @@ const USAGE = `Usage: bun run sync:<command> [options]
   sync:plan                 What changed from the pin to the newest Geyser, as a list of work in output/sync-plan.{md,json}
   sync:done <what>...       Remembers in data/ported.json that files are ported as they are in the target:
                             files, batches like Geyser/session, upstreams like Protocol, or --all
-  sync:check                Fails if anything of the range is open, not mentioned in Rust, or not generated again
+  sync:check                Fails if anything of the range is open, not mentioned in Rust, not generated again, or if parity fails
+  sync:pin                  Says whether all pins can move to the target, and why not. --write moves and stages them
   sync:resources            Lists copied and generated files that differ from the target, --write updates them
 
   --from <commit>   Geyser commit to start from (default: our pin)
@@ -51,7 +54,7 @@ const range = Effect.gen(function* () {
 const plan = Effect.gen(function* () {
   const { from, to, pins } = yield* range;
   const [rust, ledger, explained, coverage] = yield* Effect.all([readRustSources(options.rust), readLedger, readExplanations, readCoverage], { concurrency: 4 });
-  return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, coverage, pins }), rust, ledger };
+  return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, coverage, pins }), rust, ledger, explained };
 });
 
 const writeReport = (name: string, text: string, data: unknown) =>
@@ -106,44 +109,51 @@ GeyserIntegratedPack.mcpack has no pinned source, resources/GeyserIntegratedPack
   return true;
 });
 
-const check = Effect.gen(function* () {
-  const { plan: it, rust } = yield* plan;
-  const revisions = it.revisions.map(({ after }) => after);
-  const [java, differences] = yield* Effect.all([readGeyserSources(it.geyser.to), compareResources(ROOT, it.geyser.to, revisions)], { concurrency: 2 });
-  const registrations = yield* compareRegistrations(java, rust, revisions);
-  const problems: { title: string; items: string[] }[] = [];
-  const add = (title: string, items: string[]) => items.length > 0 && problems.push({ title, items });
-
-  const files = it.batches.flatMap((batch) => batch.files);
-  add("files of the range are open (bun run sync:done <file> after porting one)", files.filter((file) => file.state === "open").map((file) => `${file.upstream}: ${file.path}`));
-  add("new things in files that are done aren't mentioned in Rust (port them, or explain them in data/explained.json)", files.filter((file) => file.state === "done")
-    .flatMap((file) => file.missing.map((it) => ({ file, ...it })))
-    // First what no Rust file has at all
-    .sort((a, b) => Number(a.distance === "elsewhere") - Number(b.distance === "elsewhere"))
-    .map(({ file, line, kind, value, distance }) => `${file.path}:${line} ${kind} ${value}${distance === "elsewhere" ? " (only in Rust files of other classes)" : ""}`));
-  add("files that Java has deleted are still named by Rust files", files.filter((file) => file.blob === GONE && file.rust.length > 0).map((file) => `${file.path}: ${file.rust.join(", ")}`));
-  add("copied or generated files differ (bun run sync:resources --write)", differences.map((file) => `${file.problem}: ${file.path}`));
-  add("registrations differ", registrations.map((finding) => `${finding.subject}: ${finding.problem} (${finding.rust})`));
-  add("dependencies have a version whose commit wasn't found, look them up", it.revisions
-    .filter(({ before, after }) => !after.commit && before.version !== after.version).map(({ name, after }) => `${name} ${after.version}`));
+const showProblems = Effect.fnUntraced(function* (problems: Problem[]) {
   for (const { title, items } of problems) {
     yield* Console.log(`\n${items.length} ${title}:`);
     for (const item of items.slice(0, 40)) yield* Console.log(`  ${item}`);
-    if (items.length > 40) yield* Console.log(`  and ${items.length - 40} more, see bun run sync:plan`);
+    if (items.length > 40) yield* Console.log(`  and ${items.length - 40} more`);
   }
-  if (problems.length > 0) {
-    yield* Console.log(`\nThe pin can't move to ${it.geyser.to} yet.`);
+});
+
+const inspect = Effect.gen(function* () {
+  const { plan: it, rust, explained } = yield* plan;
+  return { plan: it, problems: yield* findProblems({ root: ROOT, plan: it, rust, explained, unread: yield* readUnread }) };
+});
+
+const check = Effect.gen(function* () {
+  const { plan: it, problems } = yield* inspect;
+  yield* showProblems(problems);
+  yield* Console.log(problems.length > 0 ? `\nThe pin can't move to ${it.geyser.to} yet.`
+    : `Nothing of the range is left, bun run sync:pin moves the pins to ${it.geyser.to}.`);
+  return problems.length === 0;
+});
+
+const pin = Effect.gen(function* () {
+  const { plan: it, problems } = yield* inspect;
+  const moves = findMoves(it);
+  if (moves.length === 0) {
+    yield* Console.log(`The pins are at ${it.geyser.to} and what belongs to it`);
+    return true;
+  }
+  for (const { name, from, to } of moves) yield* Console.log(`${name.padEnd(14)}${from} -> ${to}`);
+  const all = [...problems, ...(yield* findObstacles(ROOT, moves)), ...(yield* Effect.scoped(checkExtract(ROOT, it.geyser.to)))];
+  yield* showProblems(all);
+  if (all.length > 0) {
+    yield* Console.log("\nRefused, nothing was changed.");
     return false;
   }
-  yield* Console.log(`Nothing of the range is left. The pins that belong together:\n  Geyser ${it.geyser.to}`);
-  for (const { name, after, pinned } of it.revisions) {
-    if (after.commit && name !== "languages") yield* Console.log(`  ${name} ${after.commit}${after.commit === pinned ? "" : `  (is ${pinned})`}`);
+  if (!options.write) {
+    yield* Console.log("\nNothing stands in the way, and nothing was changed. --write moves them.");
+    return true;
   }
-  yield* Console.log("After moving them, write {} to data/ported.json. The tests of the skill geyser-equivalence-testing still have to pass.");
+  yield* movePins(ROOT, it.geyser.to, moves);
+  yield* Console.log("\nThe pins and data/ are staged. The tests of the skill geyser-equivalence-testing have to pass before the commit.");
   return true;
 });
 
-const commands: Record<string, Effect.Effect<boolean, { message: string }>> = { status: showStatus, plan: writePlan, done: markDone, check, resources };
+const commands: Record<string, Effect.Effect<boolean, { message: string }>> = { status: showStatus, plan: writePlan, done: markDone, check, pin, resources };
 if (options.help || !command || !(command in commands)) {
   console.log(USAGE);
   process.exitCode = options.help ? 0 : 1;
