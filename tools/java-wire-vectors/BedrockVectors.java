@@ -122,7 +122,7 @@ public class BedrockVectors {
 
     static void vectors(PrintWriter out, String version, String name, BedrockPacketDefinition<BedrockPacket> definition, BedrockCodecHelper helper, int count) {
         // Every packet has its own numbers, so a change elsewhere does not move them
-        random = new Random(name.hashCode());
+        random = Vectors.random(name);
         BedrockPacketSerializer<BedrockPacket> serializer = definition.getSerializer();
         Set<String> found = new LinkedHashSet<>();
         Throwable last = null;
@@ -185,6 +185,8 @@ public class BedrockVectors {
 
     static Object construct(Class<?> type, int depth) throws Exception {
         if (type.isEnum()) return pick(type.getEnumConstants());
+        // Not with any size, that Java multiplies until it is something else
+        if (type == ShapedRecipeData.class) return shaped(depth);
         for (Field field : type.getDeclaredFields()) {
             // Values that exist only once
             if (Modifier.isStatic(field.getModifiers()) && field.getName().equals("INSTANCE") && type.isAssignableFrom(field.getType())) {
@@ -192,7 +194,8 @@ public class BedrockVectors {
                 return field.get(null);
             }
         }
-        Constructor<?>[] all = Arrays.stream(type.getDeclaredConstructors()).filter(c -> !c.isSynthetic()).toArray(Constructor[]::new);
+        Constructor<?>[] all = Arrays.stream(type.getDeclaredConstructors()).filter(c -> !c.isSynthetic())
+            .sorted(java.util.Comparator.comparing(Constructor::toString)).toArray(Constructor[]::new);
         for (Constructor<?> constructor : all) {
             if (constructor.getParameterCount() > 0) continue;
             constructor.setAccessible(true);
