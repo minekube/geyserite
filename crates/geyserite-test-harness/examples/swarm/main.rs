@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release -p geyserite-test-harness --example swarm -- <address of the proxy>
 //! <RCON address of the server> <RCON password> [players] [seconds] [--walk] [--raknet] [--nether] [--village]
-//! [--tap <address> <server>]`
+//! [--together] [--tap <address> <server>]`
 //!
 //! Groups of 1 to 10 players are in places far apart from each other, as if they were on different
 //! servers. They fly in creative mode, so that no wall is in their way. It says when everybody is
@@ -34,6 +34,7 @@ async fn main() -> Result<()> {
     let walks = flag("--walk");
     let transport = if flag("--raknet") { Transport::RakNet } else { Transport::NetherNet };
     let (nether, village) = (flag("--nether"), flag("--village"));
+    let together = flag("--together");
     let tapped = arguments.iter().position(|it| it == "--tap").map(|index| arguments.drain(index..index + 3).collect::<Vec<_>>());
     let tap = match &tapped {
         Some(tapped) => Some(tap::listen(tapped[1].parse()?, tapped[2].parse()?).await?),
@@ -44,14 +45,15 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
     let count: usize = arguments.get(3).map_or(Ok(100), |it| it.parse())?;
     let seconds: u64 = arguments.get(4).map_or(Ok(30), |it| it.parse())?;
-    let options = Options { server, transport, version: NEWEST, keeps_history: false, downloads_packs: false };
+    let options = Options { server, transport, version: NEWEST, keeps_history: false, keeps_blocks: false, downloads_packs: false };
 
     console.run("defaultgamemode creative").await?;
     let dimension = if nether { "minecraft:the_nether" } else { "minecraft:overworld" };
     // Everybody starts from there
     let center = if village { console.village().await? } else { (0, 0) };
     let place = move |player| {
-        let (x, z) = place(player);
+        // 10 rows of 10
+        let (x, z) = if together { (player as i32 % 10, player as i32 / 10) } else { place(player) };
         (center.0 + x, center.1 + z)
     };
     let mut clients: Vec<Client> = Vec::new();
