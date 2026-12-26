@@ -12,6 +12,9 @@
 //! `auth-type: offline` and `validate-bedrock-login: false`, and its environment
 //! `GEYSER_RAK_RATE_LIMITING_DISABLED=true`, as everybody comes from the same address.
 //!
+//! `--peaks 60` measures the peaks instead, see `peaks`: everybody joins within 60 seconds, changes the
+//! dimension, leaves and comes back.
+//!
 //! If the proxy ends before, a line tells how many players were in the game by then. `e2e/memory.sh` does all of
 //! it with the image of this checkout.
 //!
@@ -32,6 +35,7 @@
 #[allow(dead_code)]
 mod login;
 mod numbers;
+mod peaks;
 #[path = "../../../geyserite-core/benches/session_load/peer.rs"]
 #[allow(dead_code)]
 mod peer;
@@ -61,16 +65,18 @@ use geyserite_protocol_java::packets::serverbound::{
     ServerboundKeepAlivePacket, ServerboundMovePlayerPosPacket, ServerboundMovePlayerPosRotPacket,
 };
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState, MINECRAFT_CODEC};
-use geyserite_test_harness::client::{Client, Options, Player, Skin, Transport, NEWEST};
+use geyserite_test_harness::client::{Client, Options, Player, ClientState, Skin, Transport, NEWEST};
 use geyserite_test_harness::{proxy_binary, Geyserite, Program};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::lookup_host;
+use tokio::sync::watch;
 use tokio::time::{interval, sleep, Instant};
 use uuid::Uuid;
 
 use numbers::{at, Numbers};
 use server::Server;
-use traffic::{Place, Terrain};
+use peer::Place;
+use traffic::Terrain;
 
 const VIEW_DISTANCE: i32 = 8;
 /// That a player knows, as in the benchmark
@@ -106,12 +112,14 @@ struct Settings {
     /// Where a proxy is that was not started by this
     proxy: Option<String>,
     java_port: u16,
+    /// Within how many seconds everybody joins, to measure the peaks instead
+    peaks: Option<Duration>,
 }
 
 impl Settings {
     fn from_args() -> Result<Self> {
         let args: Vec<String> = std::env::args().skip(1).collect();
-        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk"];
+        let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks"];
         ensure!(
             args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
@@ -144,6 +152,7 @@ impl Settings {
                 Some(_) => bail!("--walk takes yes or no"),
             },
             proxy: value("--proxy"),
+            peaks: value("--peaks").map(|_| number("--peaks", 0)).transpose()?.map(|seconds| Duration::from_secs(seconds.into())),
             java_port: number("--java-port", 25565)?.try_into().context("--java-port takes a port")?,
         };
         ensure!(settings.mobs > 0, "--mobs takes at least 1");
@@ -156,15 +165,17 @@ impl Settings {
 async fn main() -> Result<()> {
     let settings = Settings::from_args()?;
     let trips = Trips::default();
+    let traffic = Arc::new(Traffic::new(&settings));
+    let (moves, moved) = watch::channel(0);
     let server = {
-        let (trips, worlds, traffic) = (trips.clone(), settings.worlds, Arc::new(Traffic::new(&settings)));
+        let (trips, worlds, traffic) = (trips.clone(), settings.worlds, traffic.clone());
         let players = settings.players.last().copied().unwrap_or(0);
         // Somebody else's proxy can be on another machine
         let address = match settings.proxy {
             Some(_) => SocketAddr::from((Ipv4Addr::UNSPECIFIED, settings.java_port)),
             None => SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         };
-        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone())).await?
+        Server::with_game(address, move |player| play(player, players, worlds, traffic.clone(), trips.clone(), moved.clone())).await?
     };
 
     if let Some(proxy) = &settings.proxy {
@@ -187,6 +198,9 @@ async fn main() -> Result<()> {
         }
     };
     let mut proxy = Geyserite::start_program(program, directory.path(), server.address.port()).await?;
+    if let Some(within) = settings.peaks {
+        return peaks::measure(&settings, within, &proxy, &moves, &traffic).await;
+    }
     let mut joined = 0;
     let address = proxy.address;
     let survived = measure(&settings, &server, Some(&mut proxy), address, &trips, &mut joined).await;
@@ -435,8 +449,27 @@ fn world(player: usize, players: usize, worlds: usize) -> i32 {
     world as i32
 }
 
+/// As many chunks in each tick as a vanilla server
+async fn send_world(player: &mut server::Player, traffic: &Traffic, place: Place) -> Result<()> {
+    let world = traffic.join(place, &mut player.codec)?;
+    let mut ticks = interval(TICK);
+    for part in world.chunks(world.len() / (CHUNKS / CHUNKS_PER_TICK)) {
+        ticks.tick().await;
+        player.stream.write_all(part).await?;
+    }
+    Ok(())
+}
+
 /// The game of a Java server for one player
-async fn play(mut player: server::Player, players: usize, worlds: usize, traffic: Arc<Traffic>, trips: Trips) -> Result<()> {
+async fn play(
+    mut player: server::Player,
+    players: usize,
+    worlds: usize,
+    traffic: Arc<Traffic>,
+    trips: Trips,
+    mut moves: watch::Receiver<i32>,
+) -> Result<()> {
+    moves.mark_unchanged();
     if !player.log_in().await? {
         return Ok(());
     }
@@ -446,19 +479,13 @@ async fn play(mut player: server::Player, players: usize, worlds: usize, traffic
         player.stream.write_all(&player.codec.encode(packet)?).await?;
     }
     player.until_configured().await?;
-    for packet in login::game(index, place, RECIPES) {
+    for packet in login::game(index, place, RECIPES, false) {
         player.stream.write_all(&player.codec.encode(&packet)?).await?;
     }
     player.send(ProtocolState::Game, &crowd()).await?;
     player.send(ProtocolState::Game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 }).await?;
     player.send(ProtocolState::Game, &ClientboundSetChunkCacheCenterPacket { chunk_x: place.0, chunk_z: 0 }).await?;
-    let world = traffic.join(place, &mut player.codec)?;
-    let mut ticks = interval(TICK);
-    for part in world.chunks(world.len() / (CHUNKS / CHUNKS_PER_TICK)) {
-        ticks.tick().await;
-        player.stream.write_all(part).await?;
-    }
-    drop(world);
+    send_world(&mut player, &traffic, place).await?;
 
     let game = MINECRAFT_CODEC.get_registry(ProtocolState::Game).context("the game has packets")?;
     let keep_alive = game.get_serverbound_id::<ServerboundKeepAlivePacket>().context("a packet of the game")?;
@@ -500,6 +527,13 @@ async fn play(mut player: server::Player, players: usize, worlds: usize, traffic
                         player.stream.write_all(&column).await?;
                     }
                 }
+            }
+            Ok(()) = moves.changed() => {
+                let count = *moves.borrow_and_update();
+                for packet in peaks::other_dimension(place, count) {
+                    player.stream.write_all(&player.codec.encode(&packet)?).await?;
+                }
+                send_world(&mut player, &traffic, peaks::away(place)).await?;
             }
             _ = ticks.tick() => {
                 tick += 1;

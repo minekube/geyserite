@@ -142,11 +142,15 @@ pub async fn log_in(session: &Arc<GeyserSession>, downstream: DownstreamSession,
     session.wait_for_event_loop().await;
 }
 
+/// The number of a dimension type
+pub fn dimension(name: &str) -> i32 {
+    let (_, dimensions) = REGISTRIES.iter().find(|(name, _)| *name == "minecraft:dimension_type").expect("a registry");
+    dimensions.iter().position(|dimension| dimension == name).expect("a dimension") as i32
+}
+
 /// What the server sends right after the configuration, before the world
 /// With `own_recipes` no two players know the same ones
 pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec<RawPacket> {
-    let (_, dimensions) = REGISTRIES.iter().find(|(name, _)| *name == "minecraft:dimension_type").expect("a registry");
-    let overworld = dimensions.iter().position(|name| name == "minecraft:overworld").expect("a dimension") as i32;
     let worlds = ["overworld", "the_nether", "the_end"].map(|name| format!("minecraft:{name}"));
     let login = ClientboundLoginPacket {
         entity_id: 1,
@@ -159,7 +163,7 @@ pub fn game(player: usize, place: Place, recipes: i32, own_recipes: bool) -> Vec
         enable_respawn_screen: true,
         do_limited_crafting: false,
         spawn_info: PlayerSpawnInfo {
-            dimension: overworld,
+            dimension: dimension("minecraft:overworld"),
             world_name: worlds[0].clone(),
             game_mode: GameMode::Survival,
             previous_gamemode: None,
