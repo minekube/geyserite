@@ -478,7 +478,8 @@ impl JavaBuild {
 
     fn is(&self, jar: &Path) -> bool {
         use sha2::{Digest, Sha256};
-        std::fs::read(jar).is_ok_and(|jar| format!("{:x}", Sha256::digest(jar)) == self.sha256)
+        let hash = |jar| Sha256::digest(jar).iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        std::fs::read(jar).is_ok_and(|jar| hash(jar) == self.sha256)
     }
 }
 
