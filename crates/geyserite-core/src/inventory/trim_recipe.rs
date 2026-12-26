@@ -72,7 +72,7 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
     let patterns = patterns.map(|(_, key, _)| {
         // Java has a description for this, but the client wants the template
         let template = format!("{key}{TEMPLATE_SUFFIX}");
-        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier.as_str());
+        let item = items.get_by_identifier(&template).map_or(AIR, |item| item.bedrock_identifier);
         bedrock::TrimPattern::new(item.to_string(), minimal_key(key))
     });
     let (materials, patterns) = (materials.collect(), patterns.collect());
@@ -84,19 +84,18 @@ pub fn trim_data(session: &GeyserSession) -> TrimDataPacket {
 /// Ported from: `TrimRecipes.getTrimMaterialProviders`
 fn material_providers(session: &GeyserSession) -> Vec<(TrimMaterialHolder, String)> {
     let components = session.component_cache().read();
-    let mut mappings: Vec<_> = session.item_mappings().iter().collect();
-    mappings.sort_unstable_by_key(|mapping| mapping.java_id);
+    let mappings = session.item_mappings();
     mappings
-        .into_iter()
+        .iter()
         .filter_map(|mapping| {
             let material = GeyserItemStack::new(mapping.java_id, 1).get_component(
-                &mapping.java_identifier,
+                mapping.java_identifier,
                 &components,
                 DataComponentType::ProvidesTrimMaterial,
             )?;
             match material {
                 DataComponentValue::ProvidesTrimMaterial(holder) => {
-                    Some((*holder, mapping.bedrock_identifier.clone()))
+                    Some((*holder, mapping.bedrock_identifier.to_string()))
                 }
                 _ => None,
             }

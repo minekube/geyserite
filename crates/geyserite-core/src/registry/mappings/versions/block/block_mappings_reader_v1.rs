@@ -11,7 +11,7 @@ use crate::level::block::geyser_custom_block_data::CreativeCategory;
 use crate::registry::mappings::mappings_reader::{Context, MappingsReader};
 use crate::registry::mappings::CustomBlockMapping;
 use crate::level::physics::BoundingBox;
-use crate::registry::BlockRegistries;
+use crate::registry::loader::block_boxes;
 use crate::util::block_utils::BlockUtils;
 use crate::GeyserImpl;
 use geyserite_api::block::custom::component::{
@@ -86,7 +86,7 @@ impl BlockMappingsReaderV1 {
                 .build()
                 .map_err(InvalidCustomMappingsFileException::new)?;
             return Ok(CustomBlockMapping {
-                states: HashMap::from([(identifier.to_owned(), data.default_block_state().clone())]),
+                states: HashMap::from([(identifier.to_owned(), data.default_block_state())]),
                 data,
                 java_identifier: identifier.to_owned(),
                 override_item: !only_override_states,
@@ -265,10 +265,9 @@ impl BlockMappingsReaderV1 {
 
     /// One box around the outline of the block. Blocks such as plants have one but no collision.
     fn create_selection_box(java_id: i32) -> BoxComponent {
-        let shapes = BlockRegistries::shapes().get();
-        let boxes = shapes.and_then(|shapes| shapes.get(usize::try_from(java_id).ok()?));
-        let corners = boxes.into_iter().flat_map(|boxes| boxes.iter()).map(corners);
-        corners
+        block_boxes::outline(java_id)
+            .iter()
+            .map(corners)
             .reduce(|(min, max), (other_min, other_max)| {
                 let each = |f: fn(f32, f32) -> f32, a: [f32; 3], b: [f32; 3]| [0, 1, 2].map(|i| f(a[i], b[i]));
                 (each(f32::min, min, other_min), each(f32::max, max, other_max))
