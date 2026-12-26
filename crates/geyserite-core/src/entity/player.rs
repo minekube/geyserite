@@ -218,7 +218,7 @@ impl SessionPlayerEntity {
     }
 
     /// Tells the client its size again, which it needs after a respawn since 1.19.40
-    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+    pub fn update_bounding_box(&self, session: &GeyserSession) {
         self.base.set_bounding_box_width(self.base.bounding_box_width());
         self.base.set_bounding_box_height(self.base.bounding_box_height());
         self.update_bedrock_metadata(session);
@@ -659,7 +659,7 @@ mod player_nametag_tests {
 
     #[test]
     fn session_player_entity_sets_nametag_always_show() {
-        let player = super::SessionPlayerEntity::new(1);
+        let player = SessionPlayerEntity::new(1);
         assert!(player.base().custom_name_visible());
         assert!(player.base().is_nametag_always_show());
     }

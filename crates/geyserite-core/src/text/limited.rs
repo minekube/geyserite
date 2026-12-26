@@ -33,7 +33,7 @@ impl Limited {
 }
 
 impl Write for Limited {
-    fn write_str(&mut self, text: &str) -> std::fmt::Result {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
         let mut end = if self.missing > 0 { 0 } else { text.len().min(Self::LIMIT - self.text.len()) };
         while !text.is_char_boundary(end) {
             end -= 1;

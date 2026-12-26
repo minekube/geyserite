@@ -438,7 +438,7 @@ fn finds_the_variable_of_a_system_property() {
         ("geyserTransport", None),
         ("io.netty.eventLoopThreads", None),
     ] {
-        assert_eq!(super::variable_of_property(property), variable, "{property}");
+        assert_eq!(variable_of_property(property), variable, "{property}");
     }
 }
 

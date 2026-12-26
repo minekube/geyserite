@@ -35,7 +35,7 @@ impl Codec<CreativeItemCategory> for Category {
 /// Items that are folded together under an icon
 #[derive(Wire, Debug, Clone, Default)]
 pub struct CreativeItemGroup {
-    #[wire(super::creative_content::Category)]
+    #[wire(Category)]
     pub category: CreativeItemCategory,
     pub name: String,
     #[wire(ItemInstance)]

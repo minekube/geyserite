@@ -824,7 +824,7 @@ impl EntityBase {
     /// validates subsequent updates against the registered value domains.
     pub fn register_entity_properties(
         &self,
-        properties: std::sync::Arc<[geyserite_api::EntityPropertyDescriptor]>,
+        properties: Arc<[geyserite_api::EntityPropertyDescriptor]>,
     ) {
         self.extra_entity_data.register_properties(properties);
     }
@@ -1098,12 +1098,12 @@ pub trait Entity: Send + Sync {
         None
     }
 
-    fn as_player_arc(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<super::PlayerEntity>> {
+    fn as_player_arc(self: Arc<Self>) -> Option<Arc<super::PlayerEntity>> {
         None
     }
 
     /// The entity it is on Bedrock. Plugins can choose another one than that of vanilla.
-    fn bedrock_definition(&self) -> std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition> {
+    fn bedrock_definition(&self) -> Arc<dyn GeyserEntityDefinition> {
         super::network_entity::vanilla_definition(self.definition().identifier)
     }
 

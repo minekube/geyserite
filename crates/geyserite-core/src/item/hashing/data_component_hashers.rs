@@ -706,7 +706,7 @@ mod tests {
         assert_eq!(tool(rules, 1.0, 1, true), 2103678261);
 
         let weapon = |item_damage_per_attack, disable_blocking_for_seconds| {
-            let weapon = super::Weapon { item_damage_per_attack, disable_blocking_for_seconds };
+            let weapon = Weapon { item_damage_per_attack, disable_blocking_for_seconds };
             hash(Type::Weapon, Value::Weapon(weapon))
         };
         assert_eq!(weapon(5, 2.0), -154556976);

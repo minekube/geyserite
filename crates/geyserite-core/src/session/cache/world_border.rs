@@ -741,7 +741,7 @@ mod collision_tests {
         border.spawn_or_move_border_collision(&session, Vec3f::new(10.0, 64.0, 0.0));
 
         let packet = session.take_sent::<AddEntityPacket>().remove(0);
-        assert!(packet.metadata.has_flag(bedrock_protocol_rs::types::EntityFlag::Collidable));
+        assert!(packet.metadata.has_flag(EntityFlag::Collidable));
         let hitbox = packet.metadata.get(entity_data_id::HITBOX);
         assert_eq!(hitbox, Some(&EntityDataValue::Nbt(vec![10, 0, 0])));
     }

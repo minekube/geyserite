@@ -195,9 +195,9 @@ impl MinecraftLocale {
     /// used by [`Self::load_locale`].
     ///
     /// `util::asset_utils` downloads the file.
-    pub fn load_deprecations_from_str(json: &str) -> std::io::Result<()> {
+    pub fn load_deprecations_from_str(json: &str) -> io::Result<()> {
         let parsed: serde_json::Value = serde_json::from_str(json).map_err(|e| {
-            std::io::Error::new(std::io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
+            io::Error::new(io::ErrorKind::InvalidData, format!("Invalid JSON: {}", e))
         })?;
 
         if let Some(removed) = parsed.get("removed").and_then(|v| v.as_array()) {
@@ -228,7 +228,7 @@ impl MinecraftLocale {
     /// just means the caller should fall back to downloading it).
     ///
     /// Ported from: `MinecraftLocale.loadDeprecations()` (the file-existence-checking half).
-    pub fn load_deprecations_from_path<P: AsRef<Path>>(path: P) -> std::io::Result<bool> {
+    pub fn load_deprecations_from_path<P: AsRef<Path>>(path: P) -> io::Result<bool> {
         let path = path.as_ref();
         if path.exists() {
             let content = fs::read_to_string(path)?;
@@ -312,7 +312,7 @@ impl MinecraftLocale {
     /// it from the Minecraft client JAR; standalone Rust deployments use the same local locale
     /// cache path, so this method creates that cache layout and loads its `en_us.json` regardless
     /// of the configured default locale.
-    pub fn ensure_en_us(config_folder: &Path) -> std::io::Result<bool> {
+    pub fn ensure_en_us(config_folder: &Path) -> io::Result<bool> {
         fs::create_dir_all(Self::get_locale_folder(config_folder).join("overrides"))?;
         // Every language is read with the renamed and removed keys. Without internet, those of an
         // earlier start are still there.

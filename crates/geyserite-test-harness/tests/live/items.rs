@@ -221,7 +221,7 @@ pub async fn crossbow(live: &Live) -> Result<()> {
     steve.hold(0).await?;
     let is_loaded = |state: &ClientState| {
         let crossbow = state.item_in(own(0));
-        let nbt = nbtx::from_le_bytes::<nbtx::Value, _>(&mut crossbow.nbt_data.as_slice());
+        let nbt = nbtx::from_le_bytes::<Value, _>(&mut crossbow.nbt_data.as_slice());
         nbt.is_ok_and(|nbt| format!("{nbt:?}").contains("chargedItem"))
     };
     for left in [2, 1] {

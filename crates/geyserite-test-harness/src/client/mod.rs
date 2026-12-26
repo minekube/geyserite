@@ -572,7 +572,7 @@ impl Shared {
 /// The resource packs a client still has to get
 struct Packs {
     downloads: bool,
-    waiting: std::collections::VecDeque<String>,
+    waiting: VecDeque<String>,
     /// Bytes that are still missing of the current one
     missing: i64,
 }

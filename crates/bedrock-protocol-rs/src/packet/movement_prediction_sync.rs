@@ -13,7 +13,7 @@ use crate::wire::{prelude::*, read_big_flags, write_big_flags, Codec};
 #[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
 #[packet(id = 322, internal = true)]
 pub struct MovementPredictionSyncPacket {
-    #[wire(super::movement_prediction_sync::Flags)]
+    #[wire(Flags)]
     pub flags: BTreeSet<EntityFlag>,
     pub bounding_box: Vector3f,
     pub speed: f32,

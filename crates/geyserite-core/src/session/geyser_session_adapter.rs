@@ -536,7 +536,7 @@ mod tests {
         for state in [ProtocolState::Configuration, ProtocolState::Game] {
             let id = MINECRAFT_CODEC.get_registry(state).unwrap().get_clientbound_id::<ClientboundCustomPayloadPacket>();
             for (channel, expected) in [(PLUGIN_MESSAGE, true), ("minecraft:brand", false)] {
-                let mut data = bytes::BytesMut::new();
+                let mut data = BytesMut::new();
                 ClientboundCustomPayloadPacket { channel: channel.to_owned(), data: vec![1] }.serialize(&mut data);
                 assert_eq!(runs_on_network_thread(state, &RawPacket::new(id.unwrap(), data.freeze())), expected);
             }
@@ -607,7 +607,7 @@ mod tests {
                 let reading = tokio::time::timeout(Duration::from_secs(5), self.stream.read(&mut bytes));
                 let count = match reading.await.expect("the player says nothing") {
                     // They left before they read everything
-                    Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset => 0,
+                    Err(error) if error.kind() == io::ErrorKind::ConnectionReset => 0,
                     result => result.unwrap(),
                 };
                 if count == 0 {
@@ -1134,14 +1134,14 @@ mod tests {
     #[tokio::test]
     async fn the_task_of_a_connection_has_its_reader_once() {
         let (session, _listener) = player(AuthType::Offline).await;
-        let (connection, reader) = (std::mem::size_of_val(&run_connection(session)), std::mem::size_of::<DownstreamReader>());
+        let (connection, reader) = (size_of_val(&run_connection(session)), size_of::<DownstreamReader>());
         assert!(connection < 2 * reader + 512, "{connection} bytes with a reader of {reader}");
     }
 
     #[tokio::test]
     async fn waiting_for_the_connection_needs_no_room_for_it() {
         let (session, _listener) = player(AuthType::Offline).await;
-        let (waiting, connection) = (std::mem::size_of_val(&run(session.clone())), std::mem::size_of_val(&run_connection(session)));
+        let (waiting, connection) = (size_of_val(&run(session.clone())), size_of_val(&run_connection(session)));
         assert!(waiting <= 64, "{waiting} of {connection} bytes");
     }
 

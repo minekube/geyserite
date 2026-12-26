@@ -165,7 +165,7 @@ mod tests {
     /// UUID of the Java server, so the client keeps the entry.
     #[tokio::test]
     async fn the_own_player_gets_into_the_list_with_its_skin() {
-        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         let uuid = Uuid::from_u128(4);
         session.player_entity().base().set_uuid(uuid);
@@ -269,7 +269,7 @@ mod tests {
         assert_eq!(added.iter().map(Vec::len).collect::<Vec<_>>(), [16, 16, 8]);
         for (sent, entry) in added.concat().iter().zip(&entries) {
             assert_eq!((sent.uuid, Some(&sent.name)), (entry.profile_id, entry.name.as_ref()));
-            let looks = crate::skin::provider::determine_fallback_skin_data(entry.profile_id);
+            let looks = provider::determine_fallback_skin_data(entry.profile_id);
             assert_eq!((&sent.skin.skin_data, &*sent.skin.skin_id), (&looks.skin.skin_data(), looks.skin.texture_url()));
             assert_eq!(sent.skin.skin_resource_patch, *looks.geometry.geometry_name);
             assert!(sent.skin.geometry_data.contains("geometry.humanoid"));

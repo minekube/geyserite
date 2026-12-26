@@ -46,7 +46,7 @@ enum Handler {
 }
 
 impl Handler {
-    async fn handle(&mut self, session: &GeyserSession, id: u32, data: bytes::Bytes) -> PacketResult {
+    async fn handle(&mut self, session: &GeyserSession, id: u32, data: Bytes) -> PacketResult {
         match self {
             // In a box, or the task would have room for the login during the whole game
             Self::Login(login) => match Box::pin(login.handle_packet(id, data)).await {
@@ -239,7 +239,7 @@ async fn handle_packet(
     session: &GeyserSession,
     handler: &mut Handler,
     id: u32,
-    data: bytes::Bytes,
+    data: Bytes,
     privacy_policy: &Arc<PrivacyPolicy>,
 ) {
     handle(session, handler.handle(session, id, data), privacy_policy).await;
@@ -400,7 +400,7 @@ mod tests {
     }
 
     /// A player, a packet that an extension sends in their place, and whether the extension also got it
-    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, bytes::Bytes), Arc<AtomicBool>) {
+    async fn with_packet_of_extension() -> (Arc<GeyserSession>, (u32, Bytes), Arc<AtomicBool>) {
         let session = GeyserSession::shared_for_test().await;
         let handled = Arc::new(AtomicBool::new(false));
         let event = define_event(&session, DefineNetworkChannelsState::Created);
@@ -438,7 +438,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_large_batch_keeps_its_place_only_for_a_while() {
         let places = Semaphore::new(1);
-        let (started, place) = (tokio::time::Instant::now(), || places.try_acquire().ok());
+        let (started, place) = (Instant::now(), || places.try_acquire().ok());
         assert_eq!(in_place(place(), async { places.available_permits() }).await, 0);
         assert_eq!(places.available_permits(), 1);
 
@@ -462,7 +462,7 @@ mod tests {
             let packet = geyserite_protocol_java::packet::RawPacket::new(1, vec![0; 1024 * 1024].into());
             downstream.send_packet(&packet).unwrap();
         }
-        let wait = || tokio::time::timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
+        let wait = || timeout(Duration::from_millis(200), wait_for_server(&session, &connection));
         assert!(wait().await.is_err());
         // Not if one of them is gone
         downstream.close();
@@ -486,7 +486,7 @@ mod tests {
 
             let mut handler = upstream(&session);
             let policy = Arc::new(PrivacyPolicy::new(false));
-            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+            handle_packet(&session, &mut handler, id, Bytes::from_static(&[0]), &policy).await;
             assert!(session.is_closed(), "{id}");
             assert!(downstream.is_closed(), "{id}");
             let kick = session.take_sent::<DisconnectPacket>();
@@ -501,7 +501,7 @@ mod tests {
         let policy = Arc::new(PrivacyPolicy::new(false));
         // The skin of a player, one that belongs to the login, and one that doesn't exist
         for id in [93, packet_ids::LOGIN, 9999] {
-            handle_packet(&session, &mut handler, id, bytes::Bytes::from_static(&[0]), &policy).await;
+            handle_packet(&session, &mut handler, id, Bytes::from_static(&[0]), &policy).await;
         }
         assert!(!session.is_closed());
     }

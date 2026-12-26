@@ -160,7 +160,7 @@ async fn an_immediate_packet_gets_a_batch_of_its_own() {
 async fn packets_that_wait_for_the_game_pass_the_handlers() {
     let session = GeyserSession::shared_for_test().await;
     let sender = Arc::downgrade(&session);
-    let handler = move |message: &mut geyserite_api::network::message::PacketMessage<SetTimePacket>| {
+    let handler = move |message: &mut PacketMessage<SetTimePacket>| {
         // Doesn't have to wait for the queue
         if message.packet().time == 1 {
             sender.upgrade().unwrap().queue_post_start_game_packet(&SetTimePacket { time: 10 });

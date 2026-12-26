@@ -595,7 +595,7 @@ fn is_god_bridging(yaw: f32, face: i32) -> bool {
 /// Ported from: `BedrockInventoryTransactionTranslator.canInteractWithBlock`.
 pub fn can_interact_with_block(
     session: &GeyserSession,
-    player_position: crate::entity::Vec3f,
+    player_position: Vec3f,
     block_position: (i32, i32, i32),
 ) -> bool {
     use crate::entity::GeyserAttributeType;
@@ -611,7 +611,7 @@ pub fn can_interact_with_block(
 
 /// Pure geometry underlying [`can_interact_with_block`], split out for direct testing.
 fn is_within_interaction_range(
-    player_position: crate::entity::Vec3f,
+    player_position: Vec3f,
     block_position: (i32, i32, i32),
     block_interaction_range: f64,
 ) -> bool {
@@ -690,7 +690,7 @@ fn interact_with_entity(
 
 fn relative_entity_click(
     click: (f32, f32, f32),
-    bedrock_position: crate::entity::Vec3f,
+    bedrock_position: Vec3f,
 ) -> (f64, f64, f64) {
     (
         f64::from(click.0 - bedrock_position.x),
@@ -725,21 +725,21 @@ mod tests {
     #[test]
     fn interaction_range_accepts_adjacent_block_at_default_reach() {
         // Vanilla default block interaction range is 4.5.
-        let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
+        let player = Vec3f::new(0.0, 1.62, 0.0);
         assert!(is_within_interaction_range(player, (1, 0, 0), 4.5));
     }
 
     #[test]
     fn nothing_is_in_reach_of_nan() {
         for (x, y, z) in [(f32::NAN, 1.62, 0.0), (0.0, f32::NAN, 0.0), (0.0, 1.62, f32::NAN)] {
-            let player = crate::entity::Vec3f::new(x, y, z);
+            let player = Vec3f::new(x, y, z);
             assert!(!is_within_interaction_range(player, (0, 0, 0), 4.5), "{player:?}");
         }
     }
 
     #[test]
     fn interaction_range_rejects_block_far_outside_reach() {
-        let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
+        let player = Vec3f::new(0.0, 1.62, 0.0);
         assert!(!is_within_interaction_range(player, (20, 0, 0), 4.5));
     }
 
@@ -749,8 +749,8 @@ mod tests {
         // block's own 1x1x1 volume, so the true edge sits at roughly range + 2 blocks away
         // from the player for a block directly ahead.
         let range = 4.5_f64;
-        let just_inside = crate::entity::Vec3f::new((range + 1.9) as f32, 0.5, 0.5);
-        let just_outside = crate::entity::Vec3f::new((range + 2.1) as f32, 0.5, 0.5);
+        let just_inside = Vec3f::new((range + 1.9) as f32, 0.5, 0.5);
+        let just_outside = Vec3f::new((range + 2.1) as f32, 0.5, 0.5);
         assert!(is_within_interaction_range(just_inside, (0, 0, 0), range));
         assert!(!is_within_interaction_range(just_outside, (0, 0, 0), range));
     }
@@ -1171,7 +1171,7 @@ mod tests {
     fn entity_click_is_relative_to_bedrock_offset_position() {
         let relative = relative_entity_click(
             (10.0, 65.0, -3.0),
-            crate::entity::Vec3f::new(8.5, 64.25, -5.0),
+            Vec3f::new(8.5, 64.25, -5.0),
         );
         assert_eq!(relative, (1.5, 0.75, 2.0));
     }

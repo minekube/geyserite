@@ -114,7 +114,7 @@ pub struct ClientState {
     /// How many inputs the client has made
     pub ticks: u64,
     /// When it made the last one
-    pub last_tick: Option<std::time::Instant>,
+    pub last_tick: Option<Instant>,
     pub game_type: i32,
     pub screen: Screen,
     pub attributes: HashMap<String, f32>,
@@ -718,7 +718,7 @@ fn merge(known: &mut EntityDataMap, update: &EntityDataMap) {
 
 impl SeenEntity {
     pub fn name_tag(&self) -> &str {
-        match self.metadata.get(bedrock_protocol_rs::types::entity_data_id::NAME) {
+        match self.metadata.get(entity_data_id::NAME) {
             Some(EntityDataValue::String(name)) => name,
             _ => "",
         }

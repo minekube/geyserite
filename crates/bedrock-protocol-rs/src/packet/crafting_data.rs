@@ -315,7 +315,7 @@ pub struct ReducedItem {
 #[derive(BedrockPacket, Debug, Clone, Default)]
 #[packet(id = 52, internal = true)]
 pub struct CraftingDataPacket {
-    #[wire(super::crafting_data::Recipes)]
+    #[wire(Recipes)]
     pub crafting_data: Vec<RecipeData>,
     #[wire(List<Own, { limits::CLIENTBOUND_LIST }>)]
     pub potion_mix_data: Vec<PotionMixData>,

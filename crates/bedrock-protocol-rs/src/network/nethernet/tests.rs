@@ -678,7 +678,7 @@ fn no_datagram_or_offer_panics() {
     use str0m::IceCreds;
 
     let creds = |ufrag: usize| IceCreds { ufrag: "a".repeat(ufrag), pass: "password".to_owned() };
-    let (_, _, names) = super::names::LongNames::shorten(creds(200), creds(20));
+    let (_, _, names) = LongNames::shorten(creds(200), creds(20));
     let names = names.unwrap();
     let offer = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\na=ice-ufrag:abcd\r\na=ice-pwd:secret\r\n\
                  a=fingerprint:sha-256 AB:CD\r\na=setup:actpass\r\na=candidate:1 1 UDP 5 192.0.2.1 5000 typ relay\r\n";
@@ -714,8 +714,8 @@ fn no_datagram_or_offer_panics() {
                 broken[index] = random.gen_range(b' '..=b'~');
             }
             let broken = String::from_utf8(broken).unwrap();
-            if let Ok(offer) = super::sdp::Offer::parse(&broken) {
-                offer.candidates.iter().for_each(|candidate| _ = str0m::Candidate::from_sdp_string(candidate));
+            if let Ok(offer) = Offer::parse(&broken) {
+                offer.candidates.iter().for_each(|candidate| _ = Candidate::from_sdp_string(candidate));
             }
             let from = "192.0.2.1".parse().unwrap();
             super::sdp::inferred_peer_candidates(&broken, from);

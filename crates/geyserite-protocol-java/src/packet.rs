@@ -93,7 +93,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "Incomplete VarInt".to_string(),
             ));
         }
@@ -107,7 +107,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
         shift += 7;
         if shift >= 32 {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "VarInt too large".to_string(),
             ));
         }
@@ -339,7 +339,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "Incomplete VarLong".to_string(),
             ));
         }
@@ -353,7 +353,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
         shift += 7;
         if shift >= 64 {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "VarLong too large".to_string(),
             ));
         }

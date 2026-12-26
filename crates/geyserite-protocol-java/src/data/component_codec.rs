@@ -965,7 +965,7 @@ fn read_flat_value(buf: &mut Bytes, component: DataComponentType) -> Result<Data
         Trim => Value::Trim(Wire::read(buf)?),
         EntityData => Value::TypedEntityData(Box::new(entity_data::read(buf)?)),
         BlockEntityData => {
-            let data = super::component::TypedEntityData::read(buf)?;
+            let data = TypedEntityData::read(buf)?;
             if super::level::BlockEntityType::from_id(data.type_id).is_none() {
                 return Err(invalid(format!("unknown block entity {}", data.type_id)));
             }
@@ -1411,7 +1411,7 @@ mod tests {
         known.extend(b"\x05Notch\x01\x08textures\x02ab\x01\x01c\0\0\0\x01\x01");
         let known = profile(&known);
         assert!(!known.dynamic);
-        assert_eq!(known.uuid, Some(uuid::Uuid::from_bytes([7; 16])));
+        assert_eq!(known.uuid, Some(Uuid::from_bytes([7; 16])));
         assert_eq!(known.properties[0].value, "ab");
     }
 
@@ -1518,7 +1518,7 @@ mod tests {
             InstrumentHolder::Custom(instrument) => {
                 assert!(matches!(
                     instrument.sound_event,
-                    crate::data::Sound::Builtin(2)
+                    Sound::Builtin(2)
                 ));
                 assert_eq!(instrument.use_duration, 4.0);
                 assert_eq!(instrument.range, 16.0);
@@ -1552,7 +1552,7 @@ mod tests {
         let holder = JukeboxSongHolder::read(&mut buf).expect("parse jukebox song holder");
         match holder {
             JukeboxSongHolder::Custom(song) => {
-                assert!(matches!(song.sound_event, crate::data::Sound::Builtin(0)));
+                assert!(matches!(song.sound_event, Sound::Builtin(0)));
                 assert_eq!(song.length_in_seconds, 123.5);
                 assert_eq!(song.comparator_output, 15);
             }
@@ -1657,7 +1657,7 @@ mod tests {
             InstrumentHolder::Custom(instrument) => {
                 assert!(matches!(
                     instrument.sound_event,
-                    crate::data::Sound::Builtin(4)
+                    Sound::Builtin(4)
                 ));
                 assert_eq!(instrument.range, 32.0);
             }

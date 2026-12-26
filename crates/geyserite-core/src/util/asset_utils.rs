@@ -233,7 +233,7 @@ mod tests {
     async fn a_server_that_says_nothing_is_not_waited_for_forever() {
         let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", silent.local_addr().unwrap());
-        let answer = tokio::time::timeout(std::time::Duration::from_secs(600), get(&url)).await;
+        let answer = tokio::time::timeout(Duration::from_secs(600), get(&url)).await;
         assert!(answer.expect("it still waits").is_err());
     }
 

@@ -517,7 +517,7 @@ mod tests {
         // Two boolean properties -> 4 permutations/overrides, sorted alphabetically (down, up).
         let overrides = registrar.state_overrides.lock().unwrap();
         assert_eq!(overrides.len(), 4);
-        let identifiers: std::collections::HashSet<_> = overrides.iter().map(|(id, _)| id.clone()).collect();
+        let identifiers: HashSet<_> = overrides.iter().map(|(id, _)| id.clone()).collect();
         assert!(identifiers.contains("minecraft:brown_mushroom_block[down=false,up=false]"));
         assert!(identifiers.contains("minecraft:brown_mushroom_block[down=false,up=true]"));
         assert!(identifiers.contains("minecraft:brown_mushroom_block[down=true,up=false]"));

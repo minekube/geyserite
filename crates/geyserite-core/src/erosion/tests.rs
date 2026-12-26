@@ -584,7 +584,7 @@ async fn packets_of_erosion_wait_as_the_bytes_they_are() {
     let (go_on, blocked) = channel::<()>();
     session.execute_in_event_loop(move |_| _ = blocked.recv());
     // Many empty compounds, which take far more memory once they are read
-    let list = nbtx::Value::List(vec![nbtx::Value::Compound(Default::default()); 300_000]);
+    let list = Value::List(vec![Value::Compound(Default::default()); 300_000]);
     let packet = GeyserboundPacket::BlockEntity(Value::Compound([("a".to_owned(), list)].into())).encode();
     for count in 1..=4 {
         receive(&session, packet.clone());

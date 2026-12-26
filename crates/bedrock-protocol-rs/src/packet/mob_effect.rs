@@ -45,7 +45,7 @@ impl MobEffectEvent {
 }
 
 impl TryFrom<u8> for MobEffectEvent {
-    type Error = crate::types::ProtocolError;
+    type Error = ProtocolError;
 
     fn try_from(value: u8) -> Result<Self, Self::Error> {
         match value {
@@ -53,7 +53,7 @@ impl TryFrom<u8> for MobEffectEvent {
             1 => Ok(Self::Add),
             2 => Ok(Self::Modify),
             3 => Ok(Self::Remove),
-            _ => Err(crate::types::ProtocolError::InvalidEnumValue(value as i32)),
+            _ => Err(ProtocolError::InvalidEnumValue(value as i32)),
         }
     }
 }
