@@ -49,8 +49,8 @@ methods did not run, or if something about it differs.
 ## When something differs
 
 A failing test groups what is alike and shows the shortest example of each group. The whole list is in
-`target/oracle/<topic>.txt`. Java is right, unless the difference is meant and listed with its reason in `KNOWN` in
-`crates/geyserite-core/src/oracle.rs`.
+`target/oracle/<topic>.txt`. Java is right, unless the difference is meant and listed with its reason in
+`crates/geyserite-core/tests/oracle/known.tsv`.
 
 Not compared: questions that Java answers with an exception, and numbers that Java makes up. Each scene runs four times in Java, and
 a number that changes has dots instead of digits.

@@ -59,14 +59,14 @@ struct Known {
     reason: &'static str,
 }
 
-/// Reads `tests/oracle/known.tsv`, where each line has a topic, the start of a group, and the reason
+/// Reads `tests/oracle/known.tsv`, where each line has a topic, the start of a group, the Java class, and the reason
 fn known(topic: &str) -> Vec<Known> {
     include_str!("../tests/oracle/known.tsv")
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split('\t').collect::<Vec<_>>())
         .filter(|fields| fields[0] == topic)
-        .map(|fields| Known { group: fields[1], reason: fields[2] })
+        .map(|fields| Known { group: fields[1], reason: fields[3] })
         .collect()
 }
 

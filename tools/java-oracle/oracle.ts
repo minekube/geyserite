@@ -150,18 +150,20 @@ const TOPICS: Record<string, Topic> = {
 
 /**
  * The classes whose methods ran in Java while it answered, in the format of `coverage.json` of the port analyzer.
- * A class counts as `partly` if one of its methods did not run, or if a topic that it is part of differs.
+ * A class counts as `partly` if one of its methods did not run, if a topic that it is part of differs, or if `known.tsv` names it.
  */
 const writeCoverage = (equal: Map<string, boolean>) => attempt("coverage", async () => {
   const classes: Record<string, { ran: number; all: number; equal: boolean }> = {};
+  const known = (await Bun.file(join(CORE, "known.tsv")).text()).split("\n").filter((line) => line && !line.startsWith("#"));
+  const differing = new Set(known.map((line) => line.split("\t")[2]!));
   for (const [topic, isEqual] of equal) {
     const file = Bun.file(join(ANSWERS, `${topic}.covered`));
     if (!(await file.exists())) continue;
     for (const line of (await file.text()).split("\n").filter(Boolean)) {
       const [name, ran, all] = line.split("\t") as [string, string, string];
-      const known = classes[name] ?? { ran: 0, all: 0, equal: true };
+      const before = classes[name] ?? { ran: 0, all: 0, equal: !differing.has(name.split("/").at(-1)!.replace(".java", "")) };
       // Nobody knows if two topics ran the same methods, so the better one counts
-      classes[name] = { ran: Math.max(known.ran, Number(ran)), all: Number(all), equal: known.equal && isEqual };
+      classes[name] = { ran: Math.max(before.ran, Number(ran)), all: Number(all), equal: before.equal && isEqual };
     }
   }
   const lines = Object.entries(classes).sort(([a], [b]) => (a < b ? -1 : 1))
