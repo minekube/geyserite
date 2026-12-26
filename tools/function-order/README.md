@@ -1,8 +1,8 @@
 # The functions of the program, sorted by use
 
-Of 24.2 MB of code only about 3 MB of instructions ever run, spread over the whole program. The system keeps whole pages, so six RakNet
-players need 12.1 MB in pages of 4 KB, and 19.9 MB in blocks of 64 KB. If the linker puts the used functions next to each other, it is
-5.5 and 6.2 MB. That is counted in recordings with qemu (arm64, 99db4d547, without LTO), not measured in a container yet.
+Of 25.6 MB of code, the functions that ran for our test players have 4.9 MB, spread over the whole program. The system keeps whole
+pages, so that is 8.5 MB in pages of 4 KB, and 18.3 MB in blocks of 64 KB. If the linker puts these functions next to each other, it is
+5.2 and 5.4 MB. That is calculated from their places in the release for amd64 (baa359f1, with LTO), not measured in a container yet.
 
 - `build.sh` builds the release, for the Dockerfile and the published programs. It warns if the order wasn't used, or if less than two
   thirds of the names were found.
@@ -20,7 +20,10 @@ walk through real chunks in two worlds for 25 seconds and leave, once with RakNe
 covered: forms, books, most inventories, other dimensions, extensions, errors, joining again and real Xbox accounts. Such code still
 works, it only lies further away.
 
-It needs Linux, Docker, Bun, GNU c++filt (binutils), and a folder with region files (`.mca`) of a real overworld. The test `memory`
+The list of today was made differently, from baa359f1 on amd64: 3966 names are functions that a debugger saw running, with ten walking
+players over RakNet and five over NetherNet. The other 322 are from an older recording with `record.sh` on arm64.
+
+`record.sh` needs Linux, Docker, Bun, GNU c++filt (binutils), and a folder with region files (`.mca`) of a real overworld. The test `memory`
 with `--chunks` is on the branch `agent/memory-harness-chunks` until it is merged. From a clean checkout of that:
 
 ```sh
