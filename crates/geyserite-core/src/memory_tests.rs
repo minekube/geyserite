@@ -10,16 +10,22 @@ use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
     ItemEnchantments,
 };
+use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
+use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
+use geyserite_protocol_java::ProtocolState;
 use geyserite_protocol_java::packets::clientbound::{
-    ClientboundContainerSetContentPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
+    ClientboundAddEntityPacket, ClientboundContainerSetContentPacket, ClientboundMoveEntityPosPacket,
+    ClientboundRemoveEntitiesPacket, ClientboundSetEntityDataPacket, ClientboundSetEquipmentPacket,
+    ClientboundUpdateAttributesPacket, EntityAttribute, EntityDelta, ObjectData,
     EntityMetadataEntry, EntityMetadataValue, EquipmentEntryJava, EquipmentSlotJava, ItemStackJava,
 };
 use nbtx::Value;
 
 use crate::inventory::Inventory;
+use crate::network::java_handler::JavaPacketHandler;
 use crate::session::GeyserSession;
-use crate::test_allocator::{heap_bytes, kept, usually_kept};
+use crate::test_allocator::{allocations, heap_bytes, kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -254,4 +260,72 @@ async fn players_with_different_items_leave_nothing_behind() {
     println!("the items of 100 players: {items} bytes, and {left} once they are gone");
     assert!(items > 4_000_000, "they have different items: {items}");
     assert!(left < 100_000, "{left} bytes of the items are still there");
+}
+
+fn raw<P: MinecraftPacket>(packet: P) -> RawPacket {
+    let codec = MINECRAFT_CODEC.get_registry(ProtocolState::Game).expect("the packets of the game");
+    let id = codec.get_clientbound_id::<P>().expect("a packet of the server");
+    let mut data = BytesMut::new();
+    packet.serialize(&mut data);
+    RawPacket::new(id, data.freeze())
+}
+
+/// What a server sends about a mob that comes into view, walks a bit and goes, by the step
+fn life_of_a_mob(entity_id: i32) -> [(&'static str, Vec<RawPacket>); 6] {
+    let spawn = ClientboundAddEntityPacket {
+        entity_id,
+        uuid: uuid::Uuid::from_u128(entity_id as u128),
+        entity_type: EntityType::Zombie as i32,
+        x: 8.5,
+        y: 64.0,
+        z: 8.5,
+        velocity_x: 0.0,
+        velocity_y: 0.0,
+        velocity_z: 0.0,
+        pitch: 0.0,
+        yaw: 90.0,
+        head_yaw: 90.0,
+        data: ObjectData::None,
+    };
+    let data = |id, value| EntityMetadataEntry { id, value };
+    let metadata = |metadata| raw(ClientboundSetEntityDataPacket { entity_id, metadata });
+    let attributes = [(0, 0.08), (18, 20.0), (21, 0.23)];
+    let attributes = attributes.map(|(attribute_id, value)| EntityAttribute { attribute_id, value, modifiers: Vec::new() });
+    let item = |slot| EquipmentEntryJava { slot, item: ItemStackJava { item_id: 1, count: 1, ..ItemStackJava::empty() } };
+    let equipment = vec![item(EquipmentSlotJava::MainHand), item(EquipmentSlotJava::Helmet)];
+    let delta = || EntityDelta::Move([400, 0, 400]);
+    [
+        ("spawn", vec![raw(spawn)]),
+        ("metadata", vec![
+            metadata(vec![data(9, EntityMetadataValue::Float(20.0)), data(15, EntityMetadataValue::Byte(0))]),
+            metadata(vec![data(0, EntityMetadataValue::Byte(1))]),
+        ]),
+        ("attributes", vec![raw(ClientboundUpdateAttributesPacket { entity_id, attributes: attributes.into() })]),
+        ("equipment", vec![raw(ClientboundSetEquipmentPacket { entity_id, equipment })]),
+        ("ten steps", (0..10).map(|_| raw(ClientboundMoveEntityPosPacket { entity_id, delta: delta(), on_ground: true })).collect()),
+        ("removal", vec![raw(ClientboundRemoveEntitiesPacket { entity_ids: vec![entity_id] })]),
+    ]
+}
+
+/// What is only there for a moment decides how much the allocator keeps around the rest.
+#[tokio::test]
+async fn a_mob_that_comes_and_goes_allocates_little() {
+    let session = session().await;
+    session.player_entity().base().set_valid(true);
+    let java = JavaPacketHandler::new(session.clone());
+    let mut steps = std::collections::BTreeMap::<_, usize>::new();
+    for entity_id in 1..=200 {
+        for (step, packets) in life_of_a_mob(entity_id) {
+            let count = allocations(|| packets.iter().for_each(|packet| java.handle_packet(packet)));
+            // The first ones load what stays
+            if entity_id > 100 {
+                *steps.entry(step).or_default() += count;
+            }
+            forget_sent(&session);
+        }
+    }
+    println!("allocations of a mob: {:?}", steps.iter().map(|(step, count)| (step, count / 100)).collect::<Vec<_>>());
+    // About 25 of them are the copies of the packets that only tests keep
+    let all = steps.values().sum::<usize>() / 100;
+    assert!(all <= 85, "{all} allocations for a mob");
 }

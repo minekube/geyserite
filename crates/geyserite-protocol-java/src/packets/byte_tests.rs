@@ -209,10 +209,7 @@ fn entity_metadata() {
             variant: 3
         }
     ));
-    assert!(matches!(
-        value(24),
-        Value::PaintingVariant(PaintingVariantHolder::Id(1))
-    ));
+    assert_eq!(*value(24), Value::PaintingVariant(Box::new(PaintingVariantHolder::Id(1))));
     fails::<ClientboundSetEntityDataPacket>(&[5, 0, 44, 0, 255]); // no such type
 }
 
