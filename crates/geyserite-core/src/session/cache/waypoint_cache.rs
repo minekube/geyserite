@@ -12,6 +12,7 @@
 //! Manages the markers on the locator bar, which can follow any entity.
 
 use std::collections::HashMap;
+use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use bedrock_protocol_rs::packet::{
@@ -31,7 +32,7 @@ use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
 use crate::translator::protocol::java::tracked_waypoint::{
-    color_to_argb, WaypointData, WaypointPayload,
+    color_to_argb, WaypointData, WaypointIdentity, WaypointPayload,
 };
 
 mod update_flags {
@@ -140,108 +141,108 @@ impl WaypointKind {
 ///
 /// Ported from: `GeyserWaypoint` - the abstract base every concrete waypoint
 /// type (`CoordinatesWaypoint`/`ChunkWaypoint`/`AzimuthWaypoint`) extends.
+///
+/// On a server with a locator bar everybody has one of each other player, so it only has what can't be
+/// told from the rest. `group` is the UUID of the waypoint for the client, see [`Key::group`].
 struct GeyserWaypoint {
     /// Locator bar tint - resolved once via `getWaypointColor()` and never
     /// changed afterwards (matches Java: `color` has no setter).
     color: WaypointColor,
-    /// The locator-bar group UUID. Java string waypoint IDs are UUID strings
-    /// and are parsed into this value by `GeyserWaypoint.create` upstream.
-    group_uuid: Uuid,
-    entity_id: Option<i64>,
-    client_position_authority: bool,
-    style: Arc<dyn CustomWaypointStyle>,
-    style_identifier: Identifier,
+    /// The client moves the waypoint itself if it knows the entity. Ids of entities are never 0.
+    entity_id: Option<NonZeroU64>,
+    style: Arc<NamedStyle>,
     kind: WaypointKind,
     position: Vector3f,
     /// The dimension the player was in when the position was set
     dimension: i32,
-    texture_path: String,
-    icon_size: (f32, f32),
+    /// How far away the player was from it then, which chooses the texture and its size
+    distance: f32,
     last_sent: Option<Vector3f>,
 }
 
+/// The style of a waypoint, which nearly always is the same for all of them
+struct NamedStyle {
+    style: Arc<dyn CustomWaypointStyle>,
+    identifier: Identifier,
+}
+
+impl NamedStyle {
+    /// Ported from: the rest of `GeyserWaypoint.setPosition(Vector3f)`
+    fn texture_and_size(&self, distance: f32) -> (String, (f32, f32)) {
+        let texture = self.style.texture_path(&self.identifier, distance);
+        let mut size = self.style.texture_size(&self.identifier, distance);
+        if size.0 < 0.0 || size.1 < 0.0 {
+            tracing::warn!("Custom waypoint style returned a negative texture size");
+            size = (0.0, 0.0);
+        }
+        (format!("textures/{texture}"), size)
+    }
+}
+
 impl GeyserWaypoint {
+    /// Without a position, which comes with [`Self::track`]
+    ///
     /// Ported from: `GeyserWaypoint(GeyserSession, UUID, CustomWaypointStyle,
     /// Identifier, Color, Optional<Entity>)`.
-    fn new(
-        session: &GeyserSession,
-        group_uuid: Uuid,
-        style: Arc<dyn CustomWaypointStyle>,
-        style_identifier: Identifier,
-        entity: Option<&dyn Entity>,
-        color: WaypointColor,
-        kind: WaypointKind,
-    ) -> Self {
+    fn new(style: Arc<NamedStyle>, entity: Option<&dyn Entity>, color: WaypointColor, kind: WaypointKind) -> Self {
         let mut waypoint = Self {
             color,
-            group_uuid,
             entity_id: None,
-            client_position_authority: false,
             style,
-            style_identifier,
             kind,
             position: Vector3f::ZERO,
             dimension: 0,
-            texture_path: String::new(),
-            icon_size: (0.0, 0.0),
+            distance: 0.0,
             last_sent: None,
         };
         waypoint.initialise_from_entity(entity);
-        waypoint.set_position(session, Vector3f::ZERO);
         waypoint
     }
 
     fn initialise_from_entity(&mut self, entity: Option<&dyn Entity>) {
-        self.client_position_authority = entity.is_some();
-        self.entity_id = entity.map(|entity| entity.geyser_id() as i64);
+        self.entity_id = entity.and_then(|entity| NonZeroU64::new(entity.geyser_id()));
     }
 
     /// Ported from: `GeyserWaypoint.track(WaypointData data)`.
-    fn track(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
-        self.apply_payload(session, waypoint_id, payload);
-        self.send_track_packets(session, true);
+    fn track(&mut self, session: &GeyserSession, group: Uuid, payload: WaypointPayload) {
+        self.apply_payload(session, payload);
+        self.send_track_packets(session, group, true);
     }
 
     /// Ported from: `GeyserWaypoint.update(WaypointData data)`.
-    fn update(&mut self, session: &GeyserSession, waypoint_id: &str, payload: WaypointPayload) {
-        self.apply_payload(session, waypoint_id, payload);
-        self.send_location_packet(session);
+    fn update(&mut self, session: &GeyserSession, group: Uuid, payload: WaypointPayload) {
+        self.apply_payload(session, payload);
+        self.send_location_packet(session, group);
     }
 
     /// Ported from: `GeyserWaypoint.untrack()`.
-    fn untrack(&mut self, session: &GeyserSession) {
-        self.send_track_packets(session, false);
+    fn untrack(&mut self, session: &GeyserSession, group: Uuid) {
+        self.send_track_packets(session, group, false);
         self.last_sent = None;
     }
 
     /// Ported from: `GeyserWaypoint.setEntity(Entity entity)`.
-    fn set_entity(&mut self, session: &GeyserSession, entity: Option<&dyn Entity>) {
-        self.untrack(session);
+    fn set_entity(&mut self, session: &GeyserSession, group: Uuid, entity: Option<&dyn Entity>) {
+        self.untrack(session, group);
         self.initialise_from_entity(entity);
-        self.send_track_packets(session, true);
+        self.send_track_packets(session, group, true);
     }
 
     /// Ported from: `AzimuthWaypoint.tick()` (the only `TickingWaypoint`
     /// implementation) - re-centers the marker on the player's current
     /// position and resends if it moved enough.
-    fn tick(&mut self, session: &GeyserSession) {
+    fn tick(&mut self, session: &GeyserSession, group: Uuid) {
         if let WaypointKind::Azimuth { angle } = self.kind {
             self.set_position(session, azimuth_position(session, angle));
-            self.send_location_packet(session);
+            self.send_location_packet(session, group);
         }
     }
 
     /// Ported from: `CoordinatesWaypoint`/`ChunkWaypoint`/`AzimuthWaypoint`'s
     /// `setData(WaypointData data)` overrides, which each log a warning and
     /// no-op if handed data of the wrong concrete type.
-    fn apply_payload(
-        &mut self,
-        session: &GeyserSession,
-        waypoint_id: &str,
-        payload: WaypointPayload,
-    ) {
+    fn apply_payload(&mut self, session: &GeyserSession, payload: WaypointPayload) {
         if !self.kind.matches(payload) {
-            let _ = waypoint_id;
             tracing::warn!(
                 "Received incorrect waypoint data for {} waypoint (identifier=redacted)",
                 self.kind.name(),
@@ -280,47 +281,40 @@ impl GeyserWaypoint {
         let dx = player_position.x - position.x;
         let dy = player_position.y - position.y;
         let dz = player_position.z - position.z;
-        let distance = (dx * dx + dy * dy + dz * dz).sqrt();
-        let texture = self.style.texture_path(&self.style_identifier, distance);
-        let icon_size = self.style.texture_size(&self.style_identifier, distance);
-        self.texture_path = format!("textures/{texture}");
-        self.icon_size = if icon_size.0 < 0.0 || icon_size.1 < 0.0 {
-            tracing::warn!("Custom waypoint style returned a negative texture size");
-            (0.0, 0.0)
-        } else {
-            icon_size
-        };
+        self.distance = (dx * dx + dy * dy + dz * dz).sqrt();
     }
 
     /// Ported from: `GeyserWaypoint.sendLocationPacket()`.
-    fn send_location_packet(&mut self, session: &GeyserSession) {
+    fn send_location_packet(&mut self, session: &GeyserSession, group: Uuid) {
         let moved_enough = match self.last_sent {
             Some(last) => distance_squared(self.position, last) > 1.0,
             None => true,
         };
         if moved_enough {
             let flags = update_flags::WORLD_POS | update_flags::TEXTURE_PATH | update_flags::ICON_SIZE;
-            self.send_locator_packet(session, LocatorBarAction::Update, flags);
+            self.send_locator_packet(session, group, LocatorBarAction::Update, flags);
             self.last_sent = Some(self.position);
         }
     }
 
     /// Ported from: `GeyserWaypoint.sendTrackPackets(boolean add)`.
-    fn send_track_packets(&self, session: &GeyserSession, add: bool) {
+    fn send_track_packets(&self, session: &GeyserSession, group: Uuid, add: bool) {
         let (action, flags) =
             if add { (LocatorBarAction::Add, update_flags::ALL) } else { (LocatorBarAction::Remove, 0) };
-        self.send_locator_packet(session, action, flags);
+        self.send_locator_packet(session, group, action, flags);
     }
 
     fn send_locator_packet(
         &self,
         session: &GeyserSession,
+        group: Uuid,
         action_flag: LocatorBarAction,
         update_flag: i32,
     ) {
+        let (texture_path, icon_size) = self.style.texture_and_size(self.distance);
         let packet = LocatorBarPacket {
             waypoints: vec![LocatorBarPayload {
-                group_handle: self.group_uuid,
+                group_handle: group,
                 waypoint: LocatorBarWaypoint {
                     update_flag,
                     visible: Some(true),
@@ -329,11 +323,11 @@ impl GeyserWaypoint {
                         dimension: self.dimension,
                     }),
                     texture_id: None,
-                    texture_path: Some(self.texture_path.clone()),
-                    icon_size: Some(self.icon_size),
+                    texture_path: Some(texture_path),
+                    icon_size: Some(icon_size),
                     color: Some(self.color.to_argb()),
-                    client_position_authority: Some(self.client_position_authority),
-                    entity_unique_id: self.entity_id,
+                    client_position_authority: Some(self.entity_id.is_some()),
+                    entity_unique_id: self.entity_id.map(|id| id.get() as i64),
                 },
                 action_flag,
             }],
@@ -350,9 +344,32 @@ fn distance_squared(a: Vector3f, b: Vector3f) -> f32 {
     dx * dx + dy * dy + dz * dz
 }
 
-/// Bedrock needs a UUID, but servers may use any text as the id
-fn waypoint_group_uuid(waypoint: &WaypointData) -> Option<Uuid> {
-    waypoint.identity.uuid().or_else(|| Uuid::parse_str(&waypoint.identity.cache_key()).ok())
+/// What Java knows a waypoint by, which is the text of its id. Nearly all of them are UUIDs, and a text that
+/// is exactly what a UUID looks like is the same key.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Key {
+    Uuid(Uuid),
+    Text(Box<str>),
+}
+
+impl Key {
+    fn new(identity: &WaypointIdentity) -> Self {
+        match identity {
+            WaypointIdentity::Uuid(uuid) => Self::Uuid(*uuid),
+            WaypointIdentity::Id(id) => match Uuid::parse_str(id) {
+                Ok(uuid) if uuid.to_string() == *id => Self::Uuid(uuid),
+                _ => Self::Text(id.as_str().into()),
+            },
+        }
+    }
+
+    /// Bedrock needs a UUID, but servers may use any text as the id
+    fn group(&self) -> Option<Uuid> {
+        match self {
+            Self::Uuid(uuid) => Some(*uuid),
+            Self::Text(id) => Uuid::parse_str(id).ok(),
+        }
+    }
 }
 
 /// Ported from: `AzimuthWaypoint.updatePosition()` - "Unintuitively, the
@@ -407,8 +424,9 @@ fn java_string_hash_code(s: &str) -> i32 {
 /// Based on Java's WaypointCache which stores waypoints by ID
 /// and tracks player-waypoint associations for the locator bar.
 pub struct WaypointCache {
-    /// Waypoints by cache key (`WaypointIdentity::cache_key()`)
-    waypoints: HashMap<String, GeyserWaypoint>,
+    waypoints: HashMap<Key, GeyserWaypoint>,
+    /// The styles of these waypoints
+    used_styles: HashMap<Identifier, Arc<NamedStyle>>,
     waypoint_styles: HashMap<Identifier, Arc<dyn CustomWaypointStyle>>,
     vanilla_default: Arc<dyn CustomWaypointStyle>,
 }
@@ -418,6 +436,7 @@ impl WaypointCache {
     pub fn new() -> Self {
         Self {
             waypoints: HashMap::new(),
+            used_styles: HashMap::new(),
             waypoint_styles: HashMap::new(),
             vanilla_default: Arc::new(VanillaWaypointStyle::vanilla_default()),
         }
@@ -430,7 +449,19 @@ impl WaypointCache {
             SessionDefineCustomWaypointsEvent::new(connection, Registries::waypoint_styles());
         // Extensions can use the session, so its cache must not be locked yet
         event_bus.fire(&mut event);
-        session.waypoint_cache().waypoint_styles = event.into_styles();
+        let mut cache = session.waypoint_cache();
+        cache.waypoint_styles = event.into_styles();
+        // Waypoints that are there already keep theirs
+        cache.used_styles.clear();
+    }
+
+    /// The style with this name, which the vanilla one stands in for if nobody defined it
+    fn style(&mut self, identifier: Identifier) -> Arc<NamedStyle> {
+        let used = self.used_styles.entry(identifier).or_insert_with_key(|identifier| {
+            let style = self.waypoint_styles.get(identifier).unwrap_or(&self.vanilla_default);
+            Arc::new(NamedStyle { style: style.clone(), identifier: identifier.clone() })
+        });
+        used.clone()
     }
 
     /// Handle a tracked waypoint packet
@@ -444,21 +475,22 @@ impl WaypointCache {
     ) {
         match operation {
             WaypointOperation::Track => self.track(session, waypoint),
-            WaypointOperation::Untrack => self.untrack(session, &waypoint),
+            WaypointOperation::Untrack => self.untrack(session, &Key::new(&waypoint.identity)),
             WaypointOperation::Update => self.update(session, &waypoint),
         }
     }
 
     /// Ported from: `WaypointCache.track(TrackedWaypoint waypoint)`.
     fn track(&mut self, session: &GeyserSession, waypoint: WaypointData) {
-        self.untrack(session, &waypoint);
+        let key = Key::new(&waypoint.identity);
+        self.untrack(session, &key);
 
         let uuid = waypoint.identity.uuid();
         let entity: Option<Arc<dyn Entity>> =
             uuid.and_then(|id| session.entity_cache().read().get_entity_by_uuid(&id));
 
         // Java can't show these either
-        let Some(group_uuid) = waypoint_group_uuid(&waypoint) else {
+        let Some(group) = key.group() else {
             tracing::error!("The id of a waypoint isn't a UUID (identifier=redacted)");
             return;
         };
@@ -471,40 +503,27 @@ impl WaypointCache {
             tracing::warn!("Invalid waypoint style identifier (identifier=redacted)");
             Identifier::minecraft("default").expect("the vanilla identifier is valid")
         });
-        let style = self
-            .waypoint_styles
-            .get(&style_identifier)
-            .cloned()
-            .unwrap_or_else(|| self.vanilla_default.clone());
-        let mut tracked = GeyserWaypoint::new(
-            session,
-            group_uuid,
-            style,
-            style_identifier,
-            entity.as_deref(),
-            color,
-            kind,
-        );
-        let waypoint_id = waypoint.identity.cache_key();
-        tracked.track(session, &waypoint_id, payload);
-        self.waypoints.insert(waypoint_id, tracked);
+        let mut tracked = GeyserWaypoint::new(self.style(style_identifier), entity.as_deref(), color, kind);
+        tracked.track(session, group, payload);
+        self.waypoints.insert(key, tracked);
     }
 
     /// Ported from: `WaypointCache.update(TrackedWaypoint waypoint)`.
     fn update(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
-        let waypoint_id = waypoint.identity.cache_key();
-        if let (Some(tracked), Some(payload)) =
-            (self.waypoints.get_mut(&waypoint_id), waypoint.payload)
-        {
-            tracked.update(session, &waypoint_id, payload);
+        let key = Key::new(&waypoint.identity);
+        let tracked = self.waypoints.get_mut(&key);
+        if let (Some(tracked), Some(group), Some(payload)) = (tracked, key.group(), waypoint.payload) {
+            tracked.update(session, group, payload);
         }
     }
 
     /// Ported from: `WaypointCache.untrack(TrackedWaypoint waypoint)`.
-    fn untrack(&mut self, session: &GeyserSession, waypoint: &WaypointData) {
-        let waypoint_id = waypoint.identity.cache_key();
-        if let Some(mut tracked) = self.waypoints.remove(&waypoint_id) {
-            tracked.untrack(session);
+    fn untrack(&mut self, session: &GeyserSession, key: &Key) {
+        let (Some(mut tracked), Some(group)) = (self.waypoints.remove(key), key.group()) else { return };
+        tracked.untrack(session, group);
+        // Only we and the waypoint have it, so nobody else uses it. A server can name any number of styles.
+        if Arc::strong_count(&tracked.style) == 2 {
+            self.used_styles.remove(&tracked.style.identifier);
         }
     }
 
@@ -513,9 +532,8 @@ impl WaypointCache {
         if entity.uuid().is_nil() {
             return;
         }
-        let key = entity.uuid().to_string();
-        if let Some(tracked) = self.waypoints.get_mut(&key) {
-            tracked.set_entity(session, Some(entity));
+        if let Some(tracked) = self.waypoints.get_mut(&Key::Uuid(entity.uuid())) {
+            tracked.set_entity(session, entity.uuid(), Some(entity));
         }
     }
 
@@ -524,9 +542,8 @@ impl WaypointCache {
         if uuid.is_nil() {
             return;
         }
-        let key = uuid.to_string();
-        if let Some(tracked) = self.waypoints.get_mut(&key) {
-            tracked.set_entity(session, None);
+        if let Some(tracked) = self.waypoints.get_mut(&Key::Uuid(uuid)) {
+            tracked.set_entity(session, uuid, None);
         }
     }
 
@@ -537,15 +554,18 @@ impl WaypointCache {
 
     /// Clear all waypoints
     pub fn clear(&mut self) {
-        self.waypoints.clear();
+        self.waypoints = HashMap::new();
+        self.used_styles.clear();
     }
 
     /// Tick the waypoint cache (for animations, updates, etc.)
     ///
     /// Ported from: `WaypointCache.tick()`.
     pub fn tick(&mut self, session: &GeyserSession) {
-        for tracked in self.waypoints.values_mut() {
-            tracked.tick(session);
+        for (key, tracked) in &mut self.waypoints {
+            if let Some(group) = key.group() {
+                tracked.tick(session, group);
+            }
         }
     }
 }
@@ -574,7 +594,6 @@ mod tests {
     use geyserite_api::EventRegistrar;
 
     use super::*;
-    use crate::translator::protocol::java::tracked_waypoint::WaypointIdentity;
 
     #[test]
     fn test_waypoint_color_argb_opaque() {
@@ -705,7 +724,56 @@ mod tests {
             icon: Default::default(),
             payload: Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 }),
         };
-        assert_eq!(waypoint_group_uuid(&waypoint), Some(uuid));
+        assert_eq!(Key::new(&waypoint.identity).group(), Some(uuid));
+    }
+
+    #[tokio::test]
+    async fn ids_that_only_mean_the_same_uuid_are_different_waypoints() {
+        let session = GeyserSession::for_test().await;
+        let uuid = Uuid::from_u128(0xABC);
+        let mut cache = WaypointCache::new();
+        let mut handle = |operation, identity| {
+            let payload = Some(WaypointPayload::Vec3i { x: 0, y: 0, z: 0 });
+            cache.handle_packet(&session, operation, WaypointData { identity, icon: Default::default(), payload });
+            let sent = session.take_sent::<LocatorBarPacket>();
+            assert!(sent.iter().all(|packet| packet.waypoints[0].group_handle == uuid));
+            (cache.waypoints.len(), sent.len())
+        };
+        let upper_case = || WaypointIdentity::Id(uuid.to_string().to_uppercase());
+        assert_eq!(handle(WaypointOperation::Track, WaypointIdentity::Uuid(uuid)), (1, 1));
+        // The same text, so it replaces the one from before
+        assert_eq!(handle(WaypointOperation::Track, WaypointIdentity::Id(uuid.to_string())), (1, 2));
+        assert_eq!(handle(WaypointOperation::Track, upper_case()), (2, 1));
+        assert_eq!(handle(WaypointOperation::Untrack, WaypointIdentity::Uuid(uuid)), (1, 1));
+        assert_eq!(handle(WaypointOperation::Untrack, upper_case()), (0, 1));
+    }
+
+    #[tokio::test]
+    async fn styles_are_only_kept_while_a_waypoint_has_them() {
+        let session = GeyserSession::for_test().await;
+        let mut cache = WaypointCache::new();
+        let mut handle = |operation, id, style: &str| {
+            let icon = crate::translator::protocol::java::tracked_waypoint::WaypointIcon {
+                style: style.to_string(),
+                ..Default::default()
+            };
+            let identity = WaypointIdentity::Uuid(Uuid::from_u128(id));
+            let payload = Some(WaypointPayload::Azimuth { angle: 1.0 });
+            cache.handle_packet(&session, operation, WaypointData { identity, icon, payload });
+            cache.used_styles.len()
+        };
+        for index in 0..10 {
+            assert_eq!(handle(WaypointOperation::Track, 1, &format!("test:style{index}")), 1);
+        }
+        assert_eq!(handle(WaypointOperation::Track, 2, "test:style9"), 1);
+        assert_eq!(handle(WaypointOperation::Untrack, 1, ""), 1);
+        assert_eq!(handle(WaypointOperation::Untrack, 2, ""), 0);
+    }
+
+    /// There is one for each other player on the server
+    #[test]
+    fn a_waypoint_is_small() {
+        assert!(size_of::<(Key, GeyserWaypoint)>() <= 88, "{}", size_of::<(Key, GeyserWaypoint)>());
     }
 
     /// Every version we support has the packet of the locator bar

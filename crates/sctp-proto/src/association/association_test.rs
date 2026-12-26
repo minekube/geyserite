@@ -3511,6 +3511,7 @@ fn the_window_grows_while_lost_data_is_sent_again() -> Result<()> {
     let mut sent = Vec::new();
     while sent.iter().sum::<usize>() < packets as usize {
         sent.push(a.get_data_packets_to_retransmit(now).len());
+        assert!(a.get_data_packets_to_retransmit(now).is_empty());
         a.handle_sack(
             &ChunkSelectiveAck {
                 cumulative_tsn_ack: sent.iter().sum::<usize>() as u32,

@@ -184,13 +184,7 @@ impl PacketCodec {
     /// `decrypt_in_place` on incoming bytes before calling decode.
     pub fn decode(&self, buf: &mut BytesMut) -> Result<Option<RawPacket>> {
         while let Some(frame) = next_frame(buf)? {
-            // A part of the buffer would keep all of it as long as the packet waits, so what isn't decompressed
-            // is copied, as in Java
-            let mut data = if self.is_compression_enabled() {
-                decompress(frame.freeze())?
-            } else {
-                Bytes::copy_from_slice(&frame)
-            };
+            let mut data = if self.is_compression_enabled() { decompress(frame.freeze())? } else { copy(&frame) };
             // Java skips empty packets
             if !data.is_empty() {
                 let id = read_varint(&mut data)?;
@@ -264,6 +258,12 @@ fn frame_length(buf: &[u8]) -> Result<Option<(usize, usize)>> {
     Err(JavaProtocolError::Decoding("The length of a packet is too long".to_string()))
 }
 
+/// A part of the buffer would keep all of it as long as the packet waits, so what isn't decompressed is copied, as
+/// in Java
+fn copy(data: &[u8]) -> Bytes {
+    Bytes::copy_from_slice(data)
+}
+
 /// Ported from: org/geysermc/mcprotocollib/network/netty/PacketCompressionCodec.java
 /// Ported from: org/geysermc/mcprotocollib/network/compression/ZlibCompression.java
 fn decompress(mut frame: Bytes) -> Result<Bytes> {
@@ -272,7 +272,7 @@ fn decompress(mut frame: Bytes) -> Result<Bytes> {
     }
     let claimed = read_varint(&mut frame)?;
     if claimed == 0 {
-        return Ok(Bytes::copy_from_slice(&frame));
+        return Ok(copy(&frame));
     }
     let size = usize::try_from(claimed)
         .ok()

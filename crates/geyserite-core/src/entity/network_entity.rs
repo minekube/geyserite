@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use geyserite_api::{GeyserEntityDefinition, Identifier};
 use geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket;
-use parking_lot::RwLock;
 use uuid::Uuid;
 
 use super::class::living::RabbitEntity;
@@ -19,8 +18,6 @@ use crate::session::GeyserSession;
 pub struct NetworkEntity {
     base: EntityBase,
     definition: &'static EntityDefinition,
-    /// Plugins and some of the classes can show it as another entity
-    bedrock_definition: RwLock<Arc<dyn GeyserEntityDefinition>>,
     class: Box<dyn EntityClass>,
 }
 
@@ -89,19 +86,24 @@ impl NetworkEntity {
         base.set_offset(context.definition.offset);
         base.register_entity_properties(context.bedrock_definition.properties());
 
+        let usual = vanilla_definition(context.definition.identifier);
+        if !Arc::ptr_eq(&usual, &context.bedrock_definition) {
+            base.set_bedrock_definition(Some(context.bedrock_definition));
+        }
+
         let entity = Arc::new(Self {
             base,
             definition: context.definition,
-            bedrock_definition: RwLock::new(context.bedrock_definition),
             class: (context.definition.class)(),
         });
         entity.class.initialize_metadata(Cx::new(session, entity.as_ref()));
         entity
     }
 
-    /// Shows it as another entity of Bedrock the next time it is spawned.
+    /// Shows it as another entity of Bedrock the next time it is spawned. Plugins and some of the classes
+    /// do that.
     pub fn set_bedrock_definition(&self, definition: Arc<dyn GeyserEntityDefinition>) {
-        *self.bedrock_definition.write() = definition;
+        self.base.set_bedrock_definition(Some(definition));
     }
 }
 
@@ -123,7 +125,7 @@ impl Entity for NetworkEntity {
     }
 
     fn bedrock_definition(&self) -> Arc<dyn GeyserEntityDefinition> {
-        self.bedrock_definition.read().clone()
+        self.base.bedrock_definition().unwrap_or_else(|| vanilla_definition(self.definition.identifier))
     }
 
     fn bedrock_position(&self) -> Vec3f {

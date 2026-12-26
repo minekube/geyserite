@@ -7,8 +7,11 @@
 //! contains an EntityBase and implements the Entity trait.
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::Arc;
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
+use geyserite_api::GeyserEntityDefinition;
+use once_cell::race::OnceBox;
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
@@ -164,6 +167,8 @@ pub fn spawn_position(session: &crate::session::GeyserSession, packet_position: 
     )
 }
 
+type ParkedVehicle = Mutex<Option<Box<super::vehicle::VehicleController>>>;
+
 /// Base entity data shared by all entity types
 ///
 /// In Java, Entity is a class with inheritance. In Rust, we use
@@ -212,7 +217,7 @@ pub struct EntityBase {
     extra_entity_data: crate::entity::GeyserEntityDataManager,
 
     /// What is known about this vehicle while the player does not ride it
-    parked_vehicle: Mutex<Option<Box<super::vehicle::VehicleController>>>,
+    parked_vehicle: OnceBox<ParkedVehicle>,
 }
 
 struct State {
@@ -282,6 +287,9 @@ struct Rare {
 
     /// The offset an extension wants instead
     offset_override: Option<f32>,
+
+    /// What it is shown as, if that isn't the usual entity
+    bedrock_definition: Option<Arc<dyn GeyserEntityDefinition>>,
 
     /// Vehicle this entity is riding (Geyser entity ID)
     /// Set when entity mounts another entity.
@@ -378,7 +386,7 @@ impl EntityBase {
             flags_dirty: AtomicBool::new(true),
             nametag_always_show: AtomicBool::new(false),
             extra_entity_data: crate::entity::GeyserEntityDataManager::new(),
-            parked_vehicle: Mutex::default(),
+            parked_vehicle: OnceBox::new(),
         }
     }
 
@@ -480,8 +488,9 @@ impl EntityBase {
         self.state.write().change_rare(vehicle_id.is_none(), |rare| rare.vehicle = vehicle_id);
     }
 
-    pub fn parked_vehicle(&self) -> &Mutex<Option<Box<super::vehicle::VehicleController>>> {
-        &self.parked_vehicle
+    /// Only for entities that can be ridden, as all others have no space for it
+    pub fn parked_vehicle(&self) -> &ParkedVehicle {
+        self.parked_vehicle.get_or_init(Box::default)
     }
 
     /// Get this mob's Bedrock leash-holder runtime ID (`-1` when absent).
@@ -635,6 +644,15 @@ impl EntityBase {
 
     pub fn set_offset_override(&self, offset: Option<f32>) {
         self.state.write().change_rare(offset.is_none(), |rare| rare.offset_override = offset);
+    }
+
+    /// What it is shown as on Bedrock instead of what its type usually is
+    pub fn bedrock_definition(&self) -> Option<Arc<dyn GeyserEntityDefinition>> {
+        self.state.read().rare.as_ref()?.bedrock_definition.clone()
+    }
+
+    pub fn set_bedrock_definition(&self, definition: Option<Arc<dyn GeyserEntityDefinition>>) {
+        self.state.write().change_rare(definition.is_none(), |rare| rare.bedrock_definition = definition);
     }
 
     pub fn set_offset(&self, offset: f32) {

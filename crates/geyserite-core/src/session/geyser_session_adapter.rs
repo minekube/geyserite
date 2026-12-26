@@ -334,7 +334,14 @@ async fn receive(
                 // and then a task can wait for its answer.
                 session.wait_until_done(AnswersFrom::Server).await;
             }
-            _ => handle_game_packet(session, &game, packet).await,
+            _ => {
+                handle_game_packet(session, &game, packet).await;
+                // The packet is done, and everybody else with a large one would wait for this client as well
+                reader.let_others_go_on();
+                if session.wait_for_client(reader.caught_up().last()).await {
+                    reader.caught_up().start_over();
+                }
+            }
         }
     }
 }
@@ -449,7 +456,7 @@ mod tests {
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::packets::clientbound::ClientboundChunkBatchFinishedPacket;
     use geyserite_protocol_java::packets::login::*;
-    use geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket;
+    use geyserite_protocol_java::packets::serverbound::{ServerboundClientInformationPacket, ServerboundKeepAlivePacket};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use uuid::Uuid;
@@ -752,6 +759,44 @@ mod tests {
         server.left().await;
         ended(&session).await;
         assert_eq!(kick_message(&session), "Enough");
+    }
+
+    /// Whether a keep alive packet is answered soon
+    async fn answers(server: &mut Server, id: i64) -> bool {
+        server.send(&ClientboundKeepAlivePacket { id }).await;
+        let keep_alive = MINECRAFT_CODEC.get_registry(server.state).unwrap().get_serverbound_id::<ServerboundKeepAlivePacket>();
+        let answer = async {
+            loop {
+                let mut packet = server.read().await.expect("the player left");
+                if Some(packet.id) == keep_alive {
+                    return ServerboundKeepAlivePacket::deserialize(&mut packet.data).unwrap().id;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(2), answer).await.is_ok_and(|answered| answered == id)
+    }
+
+    #[tokio::test]
+    async fn others_get_large_packets_while_a_slow_client_holds_up_its_server() {
+        let _alone = crate::network::downstream::LARGE_PACKETS_IN_TESTS.lock().await;
+        let (slow, mut its_server) = joined().await;
+        let (other, mut other_server) = joined().await;
+        for (session, server) in [(&slow, &mut its_server), (&other, &mut other_server)] {
+            session.downstream().read().as_ref().unwrap().set_state_sync(ProtocolState::Game);
+            server.state = ProtocolState::Game;
+            assert!(answers(server, 1).await);
+        }
+        // Nobody answers this connection
+        for _ in 0..50 {
+            assert!(slow.upstream().read().send(vec![5; 100_000].into()));
+        }
+        // More than a normal packet has, and nobody knows what it is
+        let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 1_500_000].into())).unwrap();
+        its_server.stream.write_all(&large).await.unwrap();
+        assert!(!answers(&mut its_server, 2).await, "it does not wait for the client");
+        other_server.stream.write_all(&large).await.unwrap();
+        assert!(answers(&mut other_server, 3).await, "it waits for the client of somebody else");
+        assert!(!slow.is_closed() && !other.is_closed());
     }
 
     #[tokio::test]

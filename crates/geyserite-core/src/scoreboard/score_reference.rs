@@ -2,17 +2,14 @@
 //!
 //! Ported from: org/geysermc/geyser/scoreboard/ScoreReference.java
 
-use std::sync::Arc;
-
 use geyserite_protocol_java::packets::clientbound::NumberFormat;
 use parking_lot::RwLock;
 
-use super::{Ids, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
+use super::{Ids, Name, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
 use crate::translator::text::convert_message_raw;
 
 pub struct ScoreReference {
-    /// Shared with the map of the objective
-    name: Arc<str>,
+    name: Name,
     state: RwLock<State>,
 }
 
@@ -26,7 +23,7 @@ struct State {
 
 impl ScoreReference {
     pub fn new(
-        name: Arc<str>,
+        name: Name,
         score: i32,
         display_name: Option<&str>,
         number_format: Option<NumberFormat>,

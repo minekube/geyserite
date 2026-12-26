@@ -561,7 +561,7 @@ pub struct GeyserSession {
     /// a manual update of the lower half (Bedrock client workaround).
     /// Based on Java's `private Vector3i lastLowerDoorPosition;`
     last_lower_door_position: RwLock<Option<(i32, i32, i32)>>,
-    pub(super) chunk_batches: parking_lot::Mutex<super::chunk_batches::ChunkBatches>,
+    pub(super) chunk_batches: parking_lot::Mutex<super::slow_client::ChunkBatches>,
 
     // ==================== Teleport Confirmation ====================
 

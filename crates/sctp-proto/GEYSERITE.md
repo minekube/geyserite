@@ -7,8 +7,8 @@ build does not need. `[patch.crates-io]` in the workspace makes str0m use it.
 Changed here:
 
 - The queues of what is sent give back their room. They kept as much as a join needs until the player left.
-- After a timeout the window grows with each answer (RFC 9260, 7.2.1) while lost data is sent again. It
-  stayed at one packet for each round trip if nothing new was waiting.
+- After a timeout lost data is sent again as the window allows (RFC 9260, 7.2.1 and 7.2.3), which grows with each
+  answer. str0m asks until nothing comes, and each time the whole window was free, so everything went out at once.
 - The shortest time until something is sent again is 400 ms instead of 1000, as in `NetherNetNative` of
   Cloudburst Network and in the client.
 

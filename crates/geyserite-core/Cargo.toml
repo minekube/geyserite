@@ -33,6 +33,7 @@ anyhow.workspace = true
 
 # Concurrency
 parking_lot.workspace = true
+small-queue = { path = "../small-queue" }
 dashmap.workspace = true
 
 # Collections
@@ -86,6 +87,9 @@ hickory-resolver = { version = "0.26.4", default-features = false, features = ["
 # What the system knows about the process
 libc = "0.2"
 
+# For the file with what nobody reads right now
+tempfile = "3.24"
+
 # HTTP utilities
 httpdate.workspace = true
 
@@ -101,7 +105,6 @@ pprof = { version = "0.15", features = ["flamegraph", "prost-codec"] }
 rak-rs = { path = "../rak-rs" }
 rcgen = "0.14"
 serial_test = "3.0"
-tempfile = "3.24"
 tikv-jemallocator = "0.8"
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber.workspace = true

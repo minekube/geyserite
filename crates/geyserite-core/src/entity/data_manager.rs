@@ -21,8 +21,6 @@ use super::data_behavior::TRACKED;
 #[derive(Default)]
 pub struct GeyserEntityDataManager {
     data: RwLock<Data>,
-    /// Most entities have none
-    properties: RwLock<Option<Box<Properties>>>,
 }
 
 #[derive(Default)]
@@ -31,6 +29,8 @@ struct Data {
     values: Entries,
     /// Only extensions set these
     overrides: Option<Box<Entries>>,
+    /// Most entities have none
+    properties: Option<Box<Properties>>,
 }
 
 impl Data {
@@ -44,7 +44,7 @@ impl Data {
 #[derive(Default)]
 struct Entries {
     small: Vec<Entry>,
-    /// Vectors, texts and NBT. Most entities have none, so an empty list has to be as small as possible.
+    /// Vectors, texts and NBT with something in it. Most entities have none, so an empty list has to be as small as possible.
     #[allow(clippy::box_collection)]
     large: Option<Box<Vec<LargeEntry>>>,
 }
@@ -74,7 +74,12 @@ enum Kind {
     /// As long as it isn't larger than an int, like the id of an entity
     Long,
     EmptyText,
+    /// The hitbox of who can't be touched
+    EmptyCompound,
 }
+
+/// In network format, without a name
+const EMPTY_COMPOUND: [u8; 3] = [10, 0, 0];
 
 /// `None` for a value that is large
 fn to_bits(value: &EntityDataValue) -> Option<(Kind, u32)> {
@@ -85,6 +90,7 @@ fn to_bits(value: &EntityDataValue) -> Option<(Kind, u32)> {
         EntityDataValue::Float(value) => (Kind::Float, value.to_bits()),
         EntityDataValue::Long(value) => (Kind::Long, i32::try_from(*value).ok()? as u32),
         EntityDataValue::String(text) if text.is_empty() => (Kind::EmptyText, 0),
+        EntityDataValue::Nbt(bytes) if *bytes == EMPTY_COMPOUND => (Kind::EmptyCompound, 0),
         _ => return None,
     })
 }
@@ -98,6 +104,7 @@ impl Entry {
             Kind::Float => EntityDataValue::Float(f32::from_bits(self.value)),
             Kind::Long => EntityDataValue::Long(i64::from(self.value as i32)),
             Kind::EmptyText => EntityDataValue::String(String::new()),
+            Kind::EmptyCompound => EntityDataValue::Nbt(EMPTY_COMPOUND.into()),
         }
     }
 }
@@ -258,7 +265,7 @@ impl GeyserEntityDataManager {
             return;
         }
         let mut data = self.data.write();
-        let Data { values, overrides } = &mut *data;
+        let Data { values, overrides, .. } = &mut *data;
         values.copy_to(map, true);
         if let Some(overrides) = overrides {
             // An override is sent again if the server changes the value under it
@@ -281,7 +288,7 @@ impl GeyserEntityDataManager {
         let default = |definition: &EntityPropertyDescriptor| {
             PropertyValue { number: PropertyNumber::default_of(definition), dirty: true }
         };
-        *self.properties.write() = (!definitions.is_empty()).then(|| {
+        self.data.write().properties = (!definitions.is_empty()).then(|| {
             let values = definitions.iter().map(default).collect();
             Box::new(Properties { definitions, values })
         });
@@ -299,8 +306,8 @@ impl GeyserEntityDataManager {
 
     /// Does the same with several properties. All of them are validated first.
     pub fn update_properties(&self, updates: Vec<EntityPropertyUpdate>) -> Result<(), EntityDataManagerError> {
-        let mut properties = self.properties.write();
-        let properties = properties.as_deref_mut().ok_or(EntityDataManagerError::NoProperties)?;
+        let mut data = self.data.write();
+        let properties = data.properties.as_deref_mut().ok_or(EntityDataManagerError::NoProperties)?;
         let mut new_values = Vec::with_capacity(updates.len());
         for (identifier, value) in updates {
             let Some(index) = properties.position(&identifier) else {
@@ -320,8 +327,8 @@ impl GeyserEntityDataManager {
     }
 
     pub fn property_value(&self, identifier: &Identifier) -> Option<EntityPropertyValue> {
-        let properties = self.properties.read();
-        let properties = properties.as_deref()?;
+        let data = self.data.read();
+        let properties = data.properties.as_deref()?;
         let index = properties.position(identifier)?;
         Some(properties.values[index].number.value(&properties.definitions[index]))
     }
@@ -332,8 +339,8 @@ impl GeyserEntityDataManager {
     pub fn drain_dirty_properties(&self) -> (Vec<EntityIntProperty>, Vec<EntityFloatProperty>) {
         let mut ints = Vec::new();
         let mut floats = Vec::new();
-        let mut properties = self.properties.write();
-        let values = properties.as_deref_mut().map(|properties| properties.values.iter_mut());
+        let mut data = self.data.write();
+        let values = data.properties.as_deref_mut().map(|properties| properties.values.iter_mut());
         for (index, value) in (0..).zip(values.into_iter().flatten()) {
             if !std::mem::take(&mut value.dirty) {
                 continue;
@@ -507,7 +514,7 @@ mod tests {
         // In no order, one of every kind and an empty text
         let values = [
             (9, Text("name".into())), (3, Byte(1)), (7, Short(300)), (5, Long(-1)), (2, Int(8)), (6, Float(0.5)),
-            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (0, Text(String::new())),
+            (8, Vector3i(1, 2, 3)), (4, Vector3f(1.0, 2.0, 3.0)), (1, Nbt(vec![10, 0, 0])), (10, Nbt(vec![10, 0, 1, 7, 0])), (0, Text(String::new())),
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
@@ -531,7 +538,7 @@ mod tests {
         assert_eq!((manager.get(3), manager.own_value(3)), (Some(Byte(7)), Some(Byte(2))));
         let mut all = EntityDataMap::new();
         manager.apply_all(&mut all);
-        assert_eq!((all.entries.len(), all.get(3)), (10, Some(&Byte(7))));
+        assert_eq!((all.entries.len(), all.get(3)), (11, Some(&Byte(7))));
 
         manager.reset_values();
         assert_eq!(changes(), [(3, Byte(7))]);
