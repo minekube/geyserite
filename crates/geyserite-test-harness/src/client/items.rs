@@ -213,6 +213,12 @@ impl Client {
     /// amounts as the client.
     pub async fn order(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         self.see_all_items().await?;
+        self.order_at_once(build).await
+    }
+
+    /// Like `order`, but without the wait. That is for many clicks in a row where no window opened and
+    /// no result changes, because the waits take minutes together.
+    pub async fn order_at_once(&self, build: impl FnOnce(&mut Order)) -> Result<()> {
         let (request, expected) = self.build(build);
         let response = self.answer_to(&request).await?;
         ensure!(
