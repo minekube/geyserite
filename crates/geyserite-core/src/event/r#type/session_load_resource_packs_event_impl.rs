@@ -16,7 +16,7 @@ use geyserite_api::pack::{ResourcePack, ResourcePackException, ResourcePackExcep
 use indexmap::IndexMap;
 use uuid::Uuid;
 
-use crate::pack::{GeyserResourcePack, OptionHolder, ResourcePackHolder};
+use crate::pack::{GeyserResourcePack, OptionHolder, ResourcePackHolder, ResourcePacks};
 use crate::registry::Registries;
 use crate::session::lifecycle::SessionConnection;
 use crate::session::GeyserSession;
@@ -30,8 +30,8 @@ pub struct SessionLoadResourcePacksEventImpl {
     /// The connection as extensions see it, `None` in tests
     connection: Option<SessionConnection>,
     session: Option<Arc<GeyserSession>>,
-    /// In the order they were registered in
-    packs: IndexMap<Uuid, ResourcePackHolder>,
+    /// Those of the registry in its order, and then those of the player in the order they were registered in
+    packs: IndexMap<Uuid, Arc<ResourcePackHolder>>,
     session_pack_option_overrides: HashMap<Uuid, OptionHolder>,
 }
 
@@ -40,28 +40,28 @@ impl SessionLoadResourcePacksEventImpl {
         Self {
             connection: Some(SessionConnection::new(session.clone())),
             session: Some(session),
-            packs: sorted(Registries::resource_packs().get().clone()),
+            packs: by_uuid(&Registries::resource_packs().get()),
             session_pack_option_overrides: HashMap::new(),
         }
     }
 
-    pub fn packs(&self) -> &IndexMap<Uuid, ResourcePackHolder> {
+    pub fn packs(&self) -> &IndexMap<Uuid, Arc<ResourcePackHolder>> {
         &self.packs
     }
 
     #[cfg(test)]
-    pub(crate) fn from_packs_for_test(packs: HashMap<Uuid, ResourcePackHolder>) -> Self {
+    pub(crate) fn from_packs_for_test(packs: ResourcePacks) -> Self {
         Self {
             connection: None,
             session: None,
-            packs: sorted(packs),
+            packs: by_uuid(&packs),
             session_pack_option_overrides: HashMap::new(),
         }
     }
 
     pub fn ordered_packs(&self) -> Vec<ResourcePackStackEntry> {
         let mut holders: Vec<_> = self.packs.values().collect();
-        // Those of the same priority stay in the order they were registered in
+        // Those of the same priority stay in the order of `packs`
         holders.sort_by_key(|holder| {
             Reverse(self.value(holder.uuid(), ResourcePackOptionType::Priority, PriorityOption::NORMAL))
         });
@@ -124,7 +124,7 @@ impl SessionLoadResourcePacksEventImpl {
             return Err(ResourcePackException::from_cause(ResourcePackExceptionCause::Duplicate));
         }
         self.register_options_for_pack(&pack, options)?;
-        self.packs.insert(uuid, ResourcePackHolder::of(pack));
+        self.packs.insert(uuid, Arc::new(ResourcePackHolder::of(pack)));
         Ok(())
     }
 
@@ -137,11 +137,8 @@ impl SessionLoadResourcePacksEventImpl {
     }
 }
 
-/// The registry has no order. Every player gets its packs in the same one.
-fn sorted(packs: HashMap<Uuid, ResourcePackHolder>) -> IndexMap<Uuid, ResourcePackHolder> {
-    let mut packs: IndexMap<_, _> = packs.into_iter().collect();
-    packs.sort_unstable_keys();
-    packs
+fn by_uuid(packs: &ResourcePacks) -> IndexMap<Uuid, Arc<ResourcePackHolder>> {
+    packs.iter().map(|pack| (pack.uuid(), pack.clone())).collect()
 }
 
 fn not_found() -> ResourcePackException {
@@ -177,7 +174,7 @@ impl SessionLoadResourcePacksEvent for SessionLoadResourcePacksEventImpl {
         uuid: Uuid,
         options: Vec<Box<dyn ResourcePackOption>>,
     ) -> Result<(), ResourcePackException> {
-        let pack = self.packs.get(&uuid).map(ResourcePackHolder::pack).cloned().ok_or_else(not_found)?;
+        let pack = self.packs.get(&uuid).map(|holder| holder.pack().clone()).ok_or_else(not_found)?;
         self.register_options_for_pack(&pack, options)
     }
 
@@ -244,8 +241,7 @@ mod tests {
         let first = pack("11111111-1111-1111-1111-111111111111", [1, 0, 0]);
         let first_uuid = first.uuid();
         let second = pack("22222222-2222-2222-2222-222222222222", [2, 0, 0]);
-        let mut packs = HashMap::new();
-        packs.insert(first_uuid, ResourcePackHolder::of(first));
+        let packs = ResourcePacks::from_iter([ResourcePackHolder::of(first)]);
         let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(packs);
 
         event.register(
@@ -276,7 +272,7 @@ mod tests {
     #[test]
     fn packs_of_the_same_priority_stay_in_the_order_they_were_registered_in() {
         let uuids = ["33333333", "22222222", "11111111"].map(|start| format!("{start}-1111-1111-1111-111111111111"));
-        let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(HashMap::new());
+        let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(ResourcePacks::default());
         for uuid in &uuids {
             event.register(Box::new(pack(uuid, [1, 0, 0])), Vec::new()).unwrap();
         }
@@ -284,5 +280,32 @@ mod tests {
         assert_eq!(event.ordered_packs().into_iter().map(|entry| entry.pack_id).collect::<Vec<_>>(), uuids);
         let info: Vec<_> = event.info_packet_entries().into_iter().map(|entry| entry.pack_id.to_string()).collect();
         assert_eq!(info, uuids);
+    }
+
+    #[test]
+    fn all_players_share_the_packs() {
+        let shared = pack("11111111-1111-1111-1111-111111111111", [1, 0, 0]);
+        let uuid = shared.uuid();
+        let packs = ResourcePacks::from_iter([ResourcePackHolder::of(shared)]);
+        let events = [(); 2].map(|()| SessionLoadResourcePacksEventImpl::from_packs_for_test(packs.clone()));
+        assert!(events.iter().all(|event| Arc::ptr_eq(&event.packs()[&uuid], packs.get(&uuid).unwrap())));
+    }
+
+    /// The first case of the fixture of `ResourcePacks` that isn't in the order of the UUIDs
+    #[test]
+    fn packs_of_the_same_priority_are_in_the_order_of_java() {
+        let case = include_str!("../../pack/resource_packs_orders.txt").split("case ").nth(1).unwrap();
+        let (registered, offered) = case.split_once("offered\n").unwrap();
+        let packs = registered.lines().skip(1).map(|uuid| ResourcePackHolder::of(pack(uuid, [1, 0, 0]))).collect();
+        let mut event = SessionLoadResourcePacksEventImpl::from_packs_for_test(packs);
+        // Whatever comes for this player alone comes last
+        let own = "00000000-1111-1111-1111-111111111111";
+        event.register(Box::new(pack(own, [1, 0, 0])), Vec::new()).unwrap();
+
+        let offered: Vec<_> = offered.lines().chain([own]).collect();
+        assert_eq!(event.ordered_packs().into_iter().map(|entry| entry.pack_id).collect::<Vec<_>>(), offered);
+        let info: Vec<_> = event.info_packet_entries().into_iter().map(|entry| entry.pack_id.to_string()).collect();
+        assert_eq!(info, offered);
+        assert!(!offered.is_sorted());
     }
 }

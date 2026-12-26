@@ -9,6 +9,7 @@ pub mod geyser_resource_pack_manifest;
 pub mod option;
 pub mod path;
 pub mod resource_pack_holder;
+mod resource_packs;
 pub mod skull_resource_pack_manager;
 pub mod url;
 
@@ -17,4 +18,5 @@ pub use geyser_resource_pack_manifest::GeyserResourcePackManifest;
 pub use option::OptionHolder;
 pub use path::GeyserPathPackCodec;
 pub use resource_pack_holder::ResourcePackHolder;
+pub use resource_packs::ResourcePacks;
 pub use url::GeyserUrlPackCodec;

@@ -28,7 +28,7 @@ const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
 
 /// The transport only gets more once it has no more than this to send. With much more it would keep it in memory.
-const MAX_IN_TRANSPORT: usize = 128 * 1024;
+pub(super) const MAX_IN_TRANSPORT: usize = 128 * 1024;
 
 /// What may be left uncompressed while a client is behind: a batch that still gets more, and a packet that was too
 /// large for it

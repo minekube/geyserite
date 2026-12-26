@@ -44,7 +44,8 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
     }
     let packs: Vec<Value> = Registries::resource_packs()
         .get()
-        .values()
+        .iter()
+        .rev()
         .map(|holder| {
             let codec = holder.codec();
             json!({

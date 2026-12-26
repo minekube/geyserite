@@ -20,7 +20,7 @@ use super::populator::DataComponentRegistryPopulator;
 use super::{
     BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries,
 };
-use crate::pack::ResourcePackHolder;
+use crate::pack::{ResourcePackHolder, ResourcePacks};
 use crate::registry::loader::WaypointStyleLoader;
 use crate::registry::mappings::MappingsType;
 
@@ -29,31 +29,31 @@ static LOADED: Once = Once::new();
 
 /// The resource packs that every player gets
 pub struct ResourcePackRegistry {
-    packs: RwLock<HashMap<Uuid, ResourcePackHolder>>,
+    packs: RwLock<ResourcePacks>,
     loaded: AtomicBool,
 }
 
 impl ResourcePackRegistry {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
-            packs: RwLock::new(HashMap::new()),
+            packs: RwLock::default(),
             loaded: AtomicBool::new(false),
         }
     }
 
-    pub fn insert(&self, uuid: Uuid, holder: ResourcePackHolder) {
-        self.packs.write().unwrap().insert(uuid, holder);
+    pub fn insert(&self, holder: ResourcePackHolder) {
+        self.packs.write().unwrap().insert(holder);
     }
 
     /// Atomically replaces the global pack set after a load/reload.
-    pub fn replace(&self, packs: HashMap<Uuid, ResourcePackHolder>) {
+    pub fn replace(&self, packs: ResourcePacks) {
         *self.packs.write().unwrap() = packs;
         self.loaded.store(true, Ordering::Release);
     }
 
     /// Clears all packs and marks the registry unloaded.
     pub fn clear(&self) {
-        self.packs.write().unwrap().clear();
+        *self.packs.write().unwrap() = ResourcePacks::default();
         self.loaded.store(false, Ordering::Release);
     }
 
@@ -61,12 +61,8 @@ impl ResourcePackRegistry {
         self.packs.write().unwrap().remove(uuid);
     }
 
-    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
+    pub fn get(&self) -> std::sync::RwLockReadGuard<'_, ResourcePacks> {
         self.packs.read().unwrap()
-    }
-
-    pub fn get_mut(&self) -> std::sync::RwLockWriteGuard<'_, HashMap<Uuid, ResourcePackHolder>> {
-        self.packs.write().unwrap()
     }
 
     pub fn loaded(&self) -> bool {

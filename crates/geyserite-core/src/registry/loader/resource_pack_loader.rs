@@ -15,16 +15,15 @@ use geyserite_api::pack::option::PriorityOption;
 use geyserite_api::EventBus;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
-use uuid::Uuid;
 use zip::ZipArchive;
 
 use crate::event::r#type::GeyserDefineResourcePacksEventImpl;
 use crate::geyser::Geyser;
 use crate::pack::path::GeyserPathPackCodec;
-use crate::pack::url::{test_for_changes, GeyserUrlPackCodec};
+use crate::pack::url::{test_for_changes, GeyserUrlPackCodec, RemotePack};
 use crate::pack::{
     custom_biome_resource_pack_manager, skull_resource_pack_manager, GeyserResourcePack, GeyserResourcePackManifest,
-    ResourcePackHolder,
+    ResourcePackHolder, ResourcePacks,
 };
 use crate::privacy::runtime_detail;
 use crate::registry::{BlockRegistries, Registries};
@@ -50,7 +49,7 @@ impl ResourcePackLoader {
 
     /// Reads the packs in the `packs` folder and from the URLs in the config, and lets extensions
     /// change what is sent to clients
-    pub async fn load(geyser: &Geyser) -> HashMap<Uuid, ResourcePackHolder> {
+    pub async fn load(geyser: &Geyser) -> ResourcePacks {
         let config_folder = geyser.config_folder();
         let mut paths = pack_files(&config_folder.join("packs"));
         let skulls = BlockRegistries::sorted_custom_skulls();
@@ -127,7 +126,7 @@ impl ResourcePackLoader {
 
     /// Called for each piece of a pack that a client asks us for, although it should have
     /// downloaded the pack from the URL
-    pub fn test_remote_pack(session: &GeyserSession, url: &str, holder: &ResourcePackHolder) {
+    pub fn test_remote_pack(session: &GeyserSession, url: &str, holder: &Arc<ResourcePackHolder>) {
         {
             let mut failed = FAILED_PACKS.lock();
             failed.retain(|_, since| since.elapsed() < FAILED_PACK_EXPIRATION);
@@ -149,13 +148,13 @@ impl ResourcePackLoader {
         tokio::spawn(test_for_changes(url.to_owned(), holder.clone()));
     }
 
-    pub async fn download_pack(url: &str, force: bool) -> Result<GeyserPathPackCodec, String> {
-        let path = WebUtils::download_remote_pack(url, force).await?;
-        if !Self::is_pack_file(&path) {
+    pub(crate) async fn download_pack(url: &str, force: bool) -> Result<RemotePack, String> {
+        let pack = WebUtils::download_remote_pack(url, force).await?;
+        if !Self::is_pack_file(pack.path()) {
             return Err(format!("Invalid pack format from url {url}! Not a .zip or .mcpack file."));
         }
         // Whoever downloads a pack reads it next, which checks the manifest
-        Ok(GeyserPathPackCodec::new(path))
+        Ok(pack)
     }
 
     pub fn clear() {
@@ -212,7 +211,7 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
     let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
     file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
     let manifest =
-        GeyserResourcePackManifest::parse(&String::from_utf8_lossy(&bytes)).map_err(|error| error.to_string())?;
+        GeyserResourcePackManifest::parse(&String::from_utf8_lossy(&bytes))?;
     if manifest.header.uuid.is_nil() {
         return Err(format!("{name} in {location} has no header uuid"));
     }
@@ -259,6 +258,7 @@ mod tests {
     use std::io::Write;
 
     use geyserite_api::pack::ResourcePackOptionType;
+    use uuid::Uuid;
     use zip::write::SimpleFileOptions;
 
     use super::*;
@@ -372,7 +372,7 @@ mod tests {
         write_pack(&path, &[("a/manifest.json", &manifest(ours.as_u128(), 1))]);
         let pack = ResourcePackLoader::read_pack(&path).unwrap();
         assert!(event.register(&pack, Vec::new()).is_err());
-        assert!(event.packs()[&ours].codec().url().is_none());
+        assert!(event.packs().get(&ours).unwrap().codec().url().is_none());
 
         // GeyserOptionalPack is older and can't be used together with ours
         write_pack(&path, &[("a/manifest.json", &manifest(crate::util::OPTIONAL_PACK_UUID.as_u128(), 1))]);
@@ -416,6 +416,10 @@ mod tests {
         // The last one counts, and a text may have line breaks and look like the end of a list
         let name = read(", \"name\": \"a\", \"name\": \"b\n,]\"", "").unwrap().header.name;
         assert_eq!(name, "b\n,]");
+        // Nor do they need the quotes and separators of JSON
+        write_pack(&path, &[("manifest.json", "{header = {uuid = eebb4ea8-a701-11eb-95ba-047d7bb283ba; 'name': 'it\\'s \"mine\"'; version => [1; 20; 0]}}")]);
+        let header = read_manifest(&path, "pack.zip").unwrap().header;
+        assert_eq!((header.name.as_str(), header.version), ("it's \"mine\"", Version::new(1, 20, 0)));
 
         // Java refuses these too
         for (header, rest) in [
@@ -431,6 +435,9 @@ mod tests {
             ("", ", \"format_version\": \"two\""),
             ("", ", \"format_version\": true"),
             ("", ", \"format_version\": 2.5"),
+            (", name: my pack", ""),
+            (", 'name': 'a", ""),
+            ("", "} {"),
         ] {
             assert!(read(header, rest).is_err(), "{header}{rest}");
         }
