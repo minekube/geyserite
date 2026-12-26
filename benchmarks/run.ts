@@ -150,7 +150,7 @@ const main = Effect.scoped(Effect.gen(function*() {
     systems: [...(known?.systems.filter(({ id }) => !systems.some((system) => system.id === id)) ?? []), ...systems],
     summary: [],
     runs: known?.runs ?? [],
-    notes: [...new Set([...(known?.notes ?? []), ...options.note])]
+    notes: [...new Set([...(known?.notes ?? []), ...variants.flatMap(({ note }) => note ?? []), ...options.note])]
   }
   const keep = (run: Run) => {
     results = { ...results, runs: [...results.runs, run] }

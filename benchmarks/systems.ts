@@ -20,6 +20,8 @@ export interface Variant {
   readonly command: ReadonlyArray<string>
   /** Flags that are tried with each memory limit, the best one counts. Java has to be told how much of it the heap may have. */
   readonly limits: ReadonlyArray<ReadonlyArray<string>>
+  /** Belongs next to its numbers */
+  readonly note?: string
 }
 
 const JAR = "/opt/geyser.jar"
@@ -41,7 +43,9 @@ export const VARIANTS: ReadonlyArray<Variant> = [
     environment: ["GEYSER_RAK_RATE_LIMITING_DISABLED=true"], command: [], limits: [[]]
   },
   // https://geysermc.org/wiki/geyser/creating-a-startup-script
-  java("java", "Geyser, documented command", ["-Xms1024M"]),
+  java("java", "Geyser, documented command", ["-Xms1024M"], {
+    note: "The smallest limit was not measured for Geyser with the documented command, as -Xms1024M sets its heap to at least 1024 MiB. The limit would show this flag and not what Geyser needs."
+  }),
   java("java-tuned", "Geyser, tuned", ["-XX:+UseSerialGC", COMPACT, "-XX:AOTCache=/opt/geyser.aot"], { image: "geybench-java-tuned", limits: heaps }),
   // Candidates for the tuned one, only if they are named with --systems
   java("java-serial", "Geyser, SerialGC", ["-XX:+UseSerialGC"], { limits: heaps }),
