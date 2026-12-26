@@ -96,7 +96,7 @@ services:
     cpus: 2
 
   gate:
-    image: ghcr.io/minekube/gate:v0.84.17
+    image: ${GEYSERITE_NETWORK_GATE_IMAGE:-ghcr.io/minekube/gate:v0.84.17}
     container_name: geyserite-proxy-gate
     extra_hosts: *nobody_outside
     command: ["--config", "/gate.yml"]

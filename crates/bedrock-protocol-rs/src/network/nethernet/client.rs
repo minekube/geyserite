@@ -55,7 +55,8 @@ pub(in crate::network) async fn connect(
         session_id: rand::random(),
         fingerprint: &fingerprint,
         mid: "0",
-        dtls_active: false,
+        // Whoever opens the association numbers their channels like the active side, so this has to be it
+        dtls_active: true,
         ice_ufrag: &credentials.ufrag,
         ice_pwd: &credentials.pass,
         hosts: &hosts,

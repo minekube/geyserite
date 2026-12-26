@@ -45,14 +45,10 @@ jobs:
         run: tail -n 200 target/tmp/proxy.log
 
   network:
-    name: Bedrock Clients behind ${{ matrix.front }}
+    name: Bedrock Clients behind Velocity
     runs-on: ubuntu-latest
     timeout-minutes: 50
     needs: live  # Only run if basic tests pass
-    strategy:
-      fail-fast: false
-      matrix:
-        front: [velocity, gate]
 
     steps:
       - name: Checkout code
@@ -71,10 +67,9 @@ jobs:
           distribution: temurin
           java-version: 25
 
-      # It builds and starts the proxy and all servers itself, and removes the servers afterwards
+      # It builds and starts the proxy and all servers itself, and removes the servers afterwards.
+      # Not behind Gate, whose newest release v0.84.17 refuses Java 26.4.1
       - name: Run the scenarios
-        env:
-          GEYSERITE_NETWORK_FRONT: ${{ matrix.front }}
         run: cargo test -p geyserite-test-harness --test network
 
       - name: Show the end of the proxy log on failure

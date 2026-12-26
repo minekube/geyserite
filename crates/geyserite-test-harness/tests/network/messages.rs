@@ -29,7 +29,9 @@ pub async fn of_floodgate(stage: &Stage) -> Result<()> {
             let form_data = answer.map(str::to_owned);
             steve.send(&ModalFormResponsePacket { form_id: shown.form_id, form_data, cancel_reason: None }).await?;
             let expected = [&id[..], answer.unwrap_or_default().as_bytes()].concat();
-            stage.says(on, &received(stage, &steve), &format!("{FORM}={}", hex(&expected))).await?;
+            if stage.front.has_uuids_of_floodgate() {
+                stage.says(on, &received(stage, &steve), &format!("{FORM}={}", hex(&expected))).await?;
+            }
         }
 
         let since = steve.now();

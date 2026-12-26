@@ -43,6 +43,13 @@ impl Front {
         format!("{prefix}{player}").replace(' ', "_").chars().take(16).collect()
     }
 
+    /// Gate gives the players UUIDs of its own unless its `backendFloodgate` says otherwise. So they
+    /// look like linked accounts of Java, with the skin from there, and Gate keeps what their
+    /// Floodgate answers from the servers.
+    pub fn has_uuids_of_floodgate(self) -> bool {
+        self == Self::Velocity
+    }
+
     /// For Floodgate, where each connection starts with the address of the player
     pub fn port(self) -> Result<u16> {
         match self {

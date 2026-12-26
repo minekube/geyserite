@@ -66,6 +66,10 @@ cargo test -p geyserite-test-harness --test network -- switch::                 
 
 They need Docker and a JDK 25 or newer, which compiles a small plugin for the servers.
 
+Gate v0.84.17, the newest one, does not pass yet: it refuses Java 26.4.1, says nothing when a server
+that somebody switches to is not there, and passes the answer to a resource pack on twice, for which
+Paper kicks. CI only plays behind Velocity until a release has all three fixed.
+
 The containers are called `geyserite-proxy-*` (`e2e/network/docker-compose.yml`). All of Floodgate's
 keys are made for the run and deleted afterwards. The players come through a load balancer that says
 who they are with the PROXY protocol v2, and the proxy says the same to Velocity and Gate. Nothing is
@@ -75,6 +79,7 @@ login, is not part of this.
 | Variable | Description |
 |----------|-------------|
 | `GEYSERITE_NETWORK_FRONT` | `velocity` or `gate` |
+| `GEYSERITE_NETWORK_GATE_IMAGE` | The image of Gate |
 | `GEYSER_JAR` | With `GEYSERITE_BIN=e2e/network/java-geyser.sh`, the jar of the Java Geyser, which then plays instead of ours. A scenario that fails there, too, asks for more than the original does |
 | `GEYSERITE_BIN`, `GEYSERITE_LIVE_KEEP_PAPER` | As above. The second one keeps the whole network |
 

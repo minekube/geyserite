@@ -231,7 +231,11 @@ advanced:
 
     /// Asks a server until its answer contains something.
     pub async fn says(&self, server: Server, command: &str, expected: &str) -> Result<()> {
-        let deadline = Instant::now() + PATIENCE;
+        self.says_within(PATIENCE, server, command, expected).await
+    }
+
+    pub async fn says_within(&self, patience: Duration, server: Server, command: &str, expected: &str) -> Result<()> {
+        let deadline = Instant::now() + patience;
         loop {
             let answer = self.paper(server).run(command).await?;
             if answer.contains(expected) {

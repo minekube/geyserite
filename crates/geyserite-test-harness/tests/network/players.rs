@@ -13,12 +13,19 @@ pub async fn are_known_by_floodgate(stage: &Stage) -> Result<()> {
     let steve = stage.join("Steve").await?;
     let name = stage.name(&steve);
     let xuid: u64 = steve.player.xuid.parse()?;
-    let uuid = format!("[I; 0, 0, {}, {}]", (xuid >> 32) as i32, xuid as i32);
+    let get_uuid = format!("data get entity {name} UUID");
+    let uuid = if stage.front.has_uuids_of_floodgate() {
+        format!("[I; 0, 0, {}, {}]", (xuid >> 32) as i32, xuid as i32)
+    } else {
+        // Any, but the same everywhere
+        let answer = stage.paper(Server::One).run(&get_uuid).await?;
+        answer[answer.find("[I;").with_context(|| answer.clone())?..].trim().to_owned()
+    };
     for server in [Server::One, Server::Two] {
         if server == Server::Two {
             stage.switch(&steve, server).await?;
         }
-        stage.says(server, &format!("data get entity {name} UUID"), &uuid).await?;
+        stage.says(server, &get_uuid, &uuid).await?;
         let log = stage.network.log(server.name(), 60).await?;
         let [a, b, c] = CLIENTS;
         let line = log.lines().rfind(|line| line.contains(&name) && line.contains("logged in")).context("nobody logged in")?;
@@ -61,7 +68,9 @@ async fn sees(stage: &Stage, client: &Client, other: &Client) -> Result<()> {
     client
         .until(&format!("they see {name} with the right skin"), |state| {
             let uuid = state.player(&name).and_then(|seen| seen.player.as_ref()).map(|(uuid, _)| *uuid);
-            uuid.and_then(|uuid| state.players.get(&uuid)).is_some_and(|listed| listed.skin.skin_data == other.player.skin())
+            uuid.and_then(|uuid| state.players.get(&uuid)).is_some_and(|listed| {
+                !stage.front.has_uuids_of_floodgate() || listed.skin.skin_data == other.player.skin()
+            })
         })
         .await
 }

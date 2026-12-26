@@ -5,7 +5,7 @@ use bedrock_protocol_rs::packet::{
     AbilityCommandPermission, ContainerType, ModalFormCancelReason, ModalFormResponsePacket, TextPacket,
 };
 use geyserite_test_harness::client::{Client, ClientState, EntityClick, Moment, Options, Screen, INVENTORY};
-use tokio::time::{sleep, Duration};
+use tokio::time::{sleep, Duration, Instant};
 
 use crate::stage::{Server, Stage, GROUND, SWITCH_PATIENCE};
 
@@ -312,7 +312,13 @@ pub async fn while_dead(stage: &Stage) -> Result<()> {
     let name = stage.name(&steve);
     let health = |state: &ClientState| state.attributes.get("minecraft:health").copied().unwrap_or_default();
     for on in [Server::One, Server::Two] {
-        stage.command(on, &format!("kill {name}")).await?;
+        // Nobody can die on Paper before their game says that it has loaded
+        for _ in 0..20 {
+            stage.command(on, &format!("kill {name}")).await?;
+            if steve.until_within(Duration::from_millis(500), "they are dead", |state| health(state) == 0.0).await.is_ok() {
+                break;
+            }
+        }
         steve.until("they are dead", |state| health(state) == 0.0).await?;
         stage.switch(&steve, on.other()).await?;
         steve.until("they are alive on the other server", |state| health(state) == 20.0).await?;
@@ -411,8 +417,15 @@ pub async fn quickly(stage: &Stage) -> Result<()> {
     for pause in [0, 100, 250] {
         for _ in 0..5 {
             for to in [Server::Two, Server::One] {
-                steve.run(&format!("/server {}", to.name())).await?;
-                stage.says(to, "list", &name).await?;
+                // A command during the last switch is lost, Java Geyser does not send it either
+                let asked = Instant::now();
+                loop {
+                    steve.run(&format!("/server {}", to.name())).await?;
+                    if stage.says_within(Duration::from_secs(2), to, "list", &name).await.is_ok() {
+                        break;
+                    }
+                    ensure!(asked.elapsed() < SWITCH_PATIENCE, "they do not get to the server {} with pauses of {pause} ms", to.name());
+                }
                 sleep(Duration::from_millis(pause)).await;
             }
         }
