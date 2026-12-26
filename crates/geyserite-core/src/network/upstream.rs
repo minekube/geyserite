@@ -55,8 +55,8 @@ fn transport_is_full(outbox: &Outbox, connection: &Connection) -> bool {
     }
 }
 
-/// With many players a share would get smaller than a chunk
-const LEAST_SHARE: usize = 64 * 1024;
+/// Who has less doesn't wait for the processor. Everybody else only waits until what they have is compressed.
+const LEAST_SHARE: usize = 16 * 1024;
 
 /// How much may wait for a client before its connection is given up, as in the transports. In Java it is 64 MiB.
 const MAX_WAITING: usize = 16 * 1024 * 1024;
@@ -93,7 +93,6 @@ async fn wait_for_room(
         }
         tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
     }
-    outbox.client_has_room();
     Ok(())
 }
 
@@ -267,6 +266,11 @@ impl UpstreamSession {
     /// Those of them that need memory
     pub fn unsent_bytes_in_memory(&self) -> usize {
         self.outbox.bytes_in_memory() + self.connection.unsent_bytes()
+    }
+
+    /// Those of them that wait compressed in the memory, as there is no file for them or it is full
+    pub fn stored_bytes_in_memory(&self) -> usize {
+        self.outbox.stored_in_memory()
     }
 
     /// Why the connection ended, unless this side closed it

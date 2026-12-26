@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use super::waiting_budget::Place;
 use super::GeyserSession;
+use crate::util::byte_store::frees_memory;
 
 /// How much may wait for the client before the server gets no answer
 const MAX_UNSENT: usize = 256 * 1024;
@@ -18,13 +19,20 @@ const MAX_UNSENT: usize = 256 * 1024;
 /// How much may wait for the client before nothing is read from the server, until half of it is gone
 const MAX_UNSENT_TO_READ: usize = 4 * 1024 * 1024;
 
+/// The same if it waits in a file. Whatever else the server sends has to wait behind it for as long as nothing is read,
+/// also the packets that it wants an answer to. A new world has up to 8 MiB, and with 16 the client has to leave.
+const MAX_UNSENT_IN_FILE: usize = 12 * 1024 * 1024;
+
 /// What may wait in memory for each client, however much waits for the others
 const ALWAYS_ALLOWED: usize = 64 * 1024;
 
 /// How far behind the server we may be because of that. What waits there can be a keep alive packet, and servers
 /// send away who doesn't answer it in time. That of Mojang waits for 15 seconds. Paper sends one every second, and
 /// waits for 30 seconds.
-const LONGEST_PAUSE: Duration = Duration::from_secs(10);
+///
+/// What came meanwhile has to be read and translated afterwards, before a keep alive packet behind it is answered. With
+/// many players that takes several seconds as well.
+pub(super) const LONGEST_PAUSE: Duration = Duration::from_secs(5);
 
 const ROOM_CHECK_INTERVAL: Duration = Duration::from_millis(10);
 
@@ -191,18 +199,23 @@ impl GeyserSession {
         }
         let mut waits = false;
         let has_to_wait = |waits, behind| {
-            let unsent = self.upstream().read().unsent_bytes();
-            if reading_waits(waits, unsent, MAX_UNSENT_TO_READ, behind) {
+            let (unsent, stored) = {
+                let upstream = self.upstream().read();
+                (upstream.unsent_bytes(), upstream.stored_bytes_in_memory())
+            };
+            let most = if frees_memory() { MAX_UNSENT_IN_FILE } else { MAX_UNSENT_TO_READ };
+            if reading_waits(waits, unsent, most, behind) {
                 return true;
             }
             // With so little nobody waits because of the others, and this is asked for every packet
-            if unsent <= ALWAYS_ALLOWED / 2 {
+            if stored <= ALWAYS_ALLOWED / 2 {
                 return false;
             }
-            // The share is only about the memory
-            let in_memory = self.count_what_waits();
+            // The share is only about the memory, and about what gets less if nothing is read. What the transport has
+            // stays as much as it may be all the time, so the server would always have to wait for that.
+            self.count_what_waits();
             let most = self.event_loop().share().may_wait(MAX_UNSENT_TO_READ, ALWAYS_ALLOWED);
-            reading_waits(waits, in_memory, most, behind)
+            reading_waits(waits, stored, most, behind)
         };
         while !self.is_closed() && has_to_wait(waits, caught_up.elapsed()) {
             waits = true;
@@ -239,6 +252,7 @@ mod tests {
     use rak_rs::Client;
 
     use super::super::listener_for_test;
+    use super::super::waiting_budget::Budget;
     use super::*;
     use crate::network::outbox::noise;
     use crate::network::downstream::CaughtUp;
@@ -522,7 +536,7 @@ mod tests {
             for (chunks, client) in [(10 * KIB, 100), (6 * KIB, 50), (30 * KIB, 500)] {
                 let latest = latest_answer(chunks * KIB, client * KIB, round_trip);
                 let what = format!("{latest:?} with {round_trip:?} and {client} KiB/s");
-                assert!(latest > Duration::from_secs(5) && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
+                assert!(latest > LONGEST_PAUSE / 2 && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
             }
         }
     }
@@ -573,6 +587,29 @@ mod tests {
             () = session.wait_for_client(Instant::now()) => {}
         }
         assert!(session.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ / 2);
+    }
+
+    /// Or the server would wait as long as it may again and again, as the transport has that much all the time
+    #[tokio::test]
+    async fn the_server_does_not_wait_for_what_is_in_the_transport() {
+        let budget: &Budget = Box::leak(Box::new(Budget::new(Some(64 << 20))));
+        // The others already have more than there may be
+        let others: Vec<_> = (0..100).map(|_| budget.share()).collect();
+        others.iter().for_each(|other| other.set(Place::Transport, 200 * 1024));
+        // Nobody answers this connection
+        let mut session = GeyserSession::for_test().await;
+        session.event_loop.set_share_for_test(budget.share());
+        assert!(session.upstream().read().send(noise(1, 120_000)));
+        assert!(!waits(&session, Instant::now()).await);
+        assert!(session.upstream().read().unsent_bytes() > ALWAYS_ALLOWED);
+        // It does for what is stored in the memory because of it
+        for number in 0..10 {
+            assert!(session.upstream().read().send(noise(number, 120_000)));
+        }
+        while session.upstream().read().stored_bytes_in_memory() <= 2 * ALWAYS_ALLOWED {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        assert!(waits(&session, Instant::now()).await);
     }
 
     #[tokio::test]
