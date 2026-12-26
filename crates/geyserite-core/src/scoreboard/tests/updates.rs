@@ -85,6 +85,7 @@ async fn an_objective_has_a_slot_only_once() {
     assert_eq!([slots("a"), slots("b")], [1, 0]);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn many_names_leave_a_large_team_quickly() {
     let t = Test::new().await;
@@ -95,9 +96,10 @@ async fn many_names_leave_a_large_team_quickly() {
     let names: Vec<_> = names.iter().map(String::as_str).collect();
     t.team("old", EMPTY, EMPTY, Always, None, &names);
     t.team("new", EMPTY, EMPTY, Always, None, &[]);
-    let started = std::time::Instant::now();
+    let before = crate::test_time::thread_time();
     t.join("new", &names[700..]);
-    assert!(started.elapsed() < std::time::Duration::from_secs(3), "{:?}", started.elapsed());
+    let time = crate::test_time::thread_time() - before;
+    assert!(time.as_secs() < 3, "{time:?}");
     while t.next_packet().is_some() {}
 }
 
