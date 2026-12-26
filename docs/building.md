@@ -1,15 +1,19 @@
 # Building fast
 
-`geyserite-core` has about 157,000 lines in one crate, so nearly every change compiles all of it. These settings help on a Mac:
+The fastest loop of editing, building and testing is plain cargo, without a build cache or another build system:
 
 ```bash
-export CARGO_INCREMENTAL=1 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
-cargo test -p geyserite-core --lib some_test
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0   # once per shell
+cargo test -p geyserite-core --lib some_test                  # the first build takes 311 s of processor time
+cargo test -p geyserite-core --lib some_test                  # the next one, with one line changed, 12 to 15 s
 ```
+
+`geyserite-core` has about 157,000 lines in one crate, so nearly every change compiles all of it. That is why these matter:
 
 - **Only the crate you change**, with `-p`. `--workspace` is for the end.
 - **Incremental builds: yes.** They save about 70 % of the processor time after a change. Cargo has them on by default, except for
-  `--release`. Turn them off only where nothing is built twice, as in CI, or if the disk is full.
+  `--release`, and nothing in this repository turns them off. Make sure that `CARGO_INCREMENTAL=0` is not set in your shell. CI has them off,
+  as it builds nothing twice.
 - **No debug information**, unless you use a debugger. The backtrace of a panic has the names of the functions, but no lines.
 - **sccache: no.** It saved nothing here, see below.
 

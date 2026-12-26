@@ -262,6 +262,7 @@ jq '[.allDependencies[].unportedExternalDeps[]] | group_by(.javaPath) | map({fil
 | Build             | `cargo build --workspace` (slow, creates binary)           |
 | Run               | `RUST_LOG=debug cargo run -p geyserite-standalone -- --config config-rust.yml` |
 | Test              | `cargo test --workspace` (when actually running tests)     |
+| Fast loop         | `cargo test -p geyserite-core --lib some_test`, see `docs/building.md` |
 | E2E Tests         | See `$geyser-equivalence-testing` and its E2E reference    |
 | Auto-client       | `bash e2e/auto-client/converge.sh --mock` (automated Bedrock test)|
 | Check port status | `cd tools/port-analyzer && bun run extract`                |
