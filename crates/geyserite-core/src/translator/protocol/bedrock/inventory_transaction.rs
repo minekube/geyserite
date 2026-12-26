@@ -703,7 +703,7 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use crate::session::cache::BundleData;
-    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySource};
+    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySlotPacket, InventorySource};
     use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
@@ -819,6 +819,15 @@ mod tests {
             ..Default::default()
         };
         BedrockInventoryTransactionTranslator.translate(session, packet);
+    }
+
+    #[tokio::test]
+    async fn only_a_pot_with_a_flower_changes_what_the_client_has() {
+        for (pot, slots) in [("minecraft:potted_poppy", 1), ("minecraft:flower_pot", 0)] {
+            let session = session_with(&[(36, STONE, 1)]).await;
+            click_block(&session, pot);
+            assert_eq!(session.take_sent::<InventorySlotPacket>().len(), slots, "{pot}");
+        }
     }
 
     #[tokio::test]
