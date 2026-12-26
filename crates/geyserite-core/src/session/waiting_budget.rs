@@ -131,12 +131,13 @@ impl Budget {
         if !self.counts_slow {
             return if for_processor { self.bytes } else { usize::MAX };
         }
-        let unfinished = (self.unfinished)();
         if for_processor {
-            let slow = self.for_others.load(Ordering::Relaxed).saturating_add(unfinished);
+            let slow = self.for_others.load(Ordering::Relaxed).saturating_add((self.unfinished)());
             self.bytes.saturating_sub(slow.min(self.bytes / 2))
         } else {
-            self.bytes.saturating_sub(self.for_processor().saturating_add(unfinished))
+            // Who doesn't complete their messages must not slow down the servers of others. For the processor there is
+            // always enough so that it has something to do.
+            self.bytes.saturating_sub(self.for_processor())
         }
     }
 
@@ -321,13 +322,13 @@ mod tests {
     }
 
     #[test]
-    fn logins_that_are_not_complete_leave_less_for_the_others() {
+    fn logins_that_are_not_complete_only_leave_less_for_the_processor() {
         let budget: &Budget = Box::leak(Box::new(Budget { unfinished: || 20 * MIB, ..Budget::new(Some(64 << 20)) }));
         let share = budget.share();
         share.set(Place::Uncompressed, 4 * MIB);
         assert!(!share.is_full());
         share.set(Place::Transport, MIB);
-        assert_eq!(share.may_wait(4 * MIB, 64 * KIB), 64 * KIB);
+        assert_eq!(share.may_wait(4 * MIB, 64 * KIB), 4 * MIB);
         share.set(Place::Uncompressed, 4 * MIB + 1);
         assert!(share.is_full());
     }

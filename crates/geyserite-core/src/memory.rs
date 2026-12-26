@@ -30,6 +30,14 @@ const SHORT_NO_MORE: u64 = 70;
 /// How often that happens. The allocator needs the memory again if somebody joins, so not all the time.
 const BETWEEN_RELEASES: Duration = Duration::from_secs(10);
 
+/// The part of the limit that [`room`] leaves free, as everything else goes on meanwhile
+const KEPT_FREE: u64 = 16;
+/// How long that stays the same
+const ROOM_AGE: Duration = Duration::from_millis(20);
+/// Before somebody has to leave, what is free is given back more often. It takes some milliseconds.
+const BETWEEN_RELEASES_FOR_ROOM: Duration = Duration::from_secs(1);
+const RELEASE_TIME: Duration = Duration::from_millis(100);
+
 /// The memory the process may use, `None` if nobody limits it
 pub fn limit() -> Option<u64> {
     WATCH.as_ref().map(|watch| watch.limit)
@@ -44,6 +52,12 @@ pub(crate) fn check() {
     if let Some(used) = watch.used() {
         watch.react(used, Instant::now(), &release);
     }
+}
+
+/// How much there may be at most of something of which there is `now`, so that the rest still fits. Never more than
+/// `most`. First what is free is given back, as that may be enough.
+pub(crate) fn room(now: usize, most: usize) -> usize {
+    WATCH.as_ref().map_or(most, |watch| watch.room(now, most, Instant::now(), &|| watch.used(), &release))
 }
 
 /// How much of the limit is in use, and what is done about it, for the statistics
@@ -92,6 +106,8 @@ struct State {
     is_short: bool,
     /// When memory was given back
     released: Option<Instant>,
+    /// What [`Watch::room`] was, and when
+    room: Option<(usize, Instant)>,
 }
 
 impl Watch {
@@ -125,6 +141,30 @@ impl Watch {
         let all = cgroup.used().unwrap_or(own).max(own);
         // If most of it belongs to somebody else, nothing that we do helps
         Some(if own >= all / 2 { all } else { own })
+    }
+
+    fn room(&self, now: usize, most: usize, time: Instant, used: &dyn Fn() -> Option<u64>, release: &dyn Fn()) -> usize {
+        let mut state = self.state.lock();
+        let is_new = |since: Option<Instant>, age| since.is_some_and(|since| time.duration_since(since) < age);
+        if let Some((room, since)) = state.room {
+            if is_new(Some(since), ROOM_AGE) {
+                return room;
+            }
+        }
+        let Some(used) = used() else { return most };
+        let free = (self.limit - self.limit / KEPT_FREE).saturating_sub(used);
+        let mut room = now.saturating_add(usize::try_from(free).unwrap_or(usize::MAX)).min(most);
+        if room < most {
+            if !is_new(state.released, BETWEEN_RELEASES_FOR_ROOM) {
+                state.released = Some(time);
+                release();
+            }
+            if is_new(state.released, RELEASE_TIME) {
+                room = most;
+            }
+        }
+        state.room = Some((room, time));
+        room
     }
 
     fn react(&self, used: u64, now: Instant, release: &dyn Fn()) {
@@ -317,6 +357,33 @@ mod tests {
         assert_eq!(limit(Some("1g")), Some((1024 * MIB, false)));
         assert_eq!(limit(Some("none")), None);
         assert_eq!(limit(Some("nonsense")), Some((67108864, true)));
+    }
+
+    #[test]
+    fn there_is_only_room_for_what_fits() {
+        const MOST: usize = 24 << 20;
+        let mib = |mib: usize| mib << 20;
+        let watch = Watch::new(64 * MIB, None);
+        let releases = std::cell::Cell::new(0);
+        let start = Instant::now();
+        let room = |now, used, milliseconds| {
+            let time = start + Duration::from_millis(milliseconds);
+            watch.room(now, MOST, time, &|| Some(used * MIB), &|| releases.set(releases.get() + 1))
+        };
+        // 60 may be in use
+        assert_eq!((room(mib(10), 40, 0), releases.get()), (MOST, 0));
+        // What is free is given back first
+        assert_eq!((room(mib(15), 55, 20), releases.get()), (MOST, 1));
+        assert_eq!((room(mib(15), 55, 100), releases.get()), (MOST, 1));
+        assert_eq!((room(mib(15), 55, 120), releases.get()), (mib(20), 1));
+        // It is only looked at now and then
+        assert_eq!(room(mib(19), 60, 139), mib(20));
+        assert_eq!(room(mib(19), 60, 140), mib(19));
+        assert_eq!(room(mib(19), 80, 160), mib(19));
+        assert_eq!((room(mib(19), 50, 180), releases.get()), (MOST, 1));
+        assert_eq!((room(mib(19), 70, 1020), releases.get()), (MOST, 2));
+        // Nobody knows what is in use
+        assert_eq!(watch.room(0, MOST, start + Duration::from_secs(9), &|| None, &|| ()), MOST);
     }
 
     #[test]

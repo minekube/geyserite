@@ -24,4 +24,4 @@ pub use protocol::Reliability;
 pub use server::cookie::{CookieMode, Cookies};
 pub use server::{Listener, ListenerConfig, ServerHandler, Throttle};
 pub use session::{Priority, Session};
-pub use unfinished::{set_max_unfinished_bytes, unfinished_bytes};
+pub use unfinished::{limit_unfinished_bytes, unfinished_bytes};
