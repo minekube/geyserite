@@ -780,6 +780,25 @@ async fn an_enderman_holds_its_block() {
     }
 }
 
+#[tokio::test]
+async fn piglins_and_pillagers_aim_with_every_crossbow() {
+    let session = session().await;
+    for (id, kind) in [(5, EntityType::Piglin), (6, EntityType::Pillager)] {
+        let mob = spawn(&session, id, kind as i32);
+        for (weapon, is_loaded) in [("crossbow", true), ("golden_sword", false)] {
+            wear(&session, id, EquipmentSlotJava::MainHand, item(&session, &format!("minecraft:{weapon}")));
+            if kind == EntityType::Pillager && !is_loaded {
+                // Java only looks at crossbows, so it stays as it was
+                continue;
+            }
+            let flags = [EntityFlag::Charged, EntityFlag::UsingItem].map(|flag| mob.base().get_flag(flag));
+            assert_eq!(flags, [is_loaded; 2], "{kind:?} with {weapon}");
+            let amount = mob.base().get_entity_data(entity_data_id::CHARGE_AMOUNT);
+            assert_eq!(amount, Some(EntityDataValue::Byte(if is_loaded { i8::MAX } else { 0 })));
+        }
+    }
+}
+
 /// Bedrock aims with a loaded crossbow by itself.
 #[tokio::test]
 async fn only_the_crossbow_in_use_stops_its_animation() {

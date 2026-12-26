@@ -4,7 +4,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/living/monster/raid/PillagerEntity.java
 
 use bedrock_protocol_rs::types::entity_data_id;
-use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
+use geyserite_protocol_java::data::DataComponentType;
 
 use super::super::super::Cx;
 use crate::entity::EntityFlag;
@@ -16,9 +16,9 @@ impl Cx<'_> {
         self.put_byte(entity_data_id::CHARGE_AMOUNT, if is_charging { 64 } else { 0 });
     }
 
-    /// Shows if the crossbow is loaded.
+    /// Shows a crossbow as loaded, as Java does, also without an arrow: every crossbow has a list for them.
     pub fn update_crossbow(self, crossbow: &GeyserItemStack) {
-        if self.is_loaded_crossbow(crossbow) {
+        if self.component(crossbow, DataComponentType::ChargedProjectiles).is_some() {
             self.put_byte(entity_data_id::CHARGE_AMOUNT, i8::MAX);
             self.set_flag(EntityFlag::Charging, false);
             self.set_flag(EntityFlag::Charged, true);
@@ -32,12 +32,5 @@ impl Cx<'_> {
         self.put_byte(entity_data_id::CHARGE_AMOUNT, 0);
         self.set_flag(EntityFlag::Charged, false);
         self.set_flag(EntityFlag::UsingItem, false);
-    }
-
-    pub fn is_loaded_crossbow(self, item: &GeyserItemStack) -> bool {
-        match self.component(item, DataComponentType::ChargedProjectiles) {
-            Some(DataComponentValue::ItemStackList(projectiles)) => !projectiles.is_empty(),
-            _ => false,
-        }
     }
 }
