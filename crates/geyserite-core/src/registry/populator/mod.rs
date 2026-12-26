@@ -16,7 +16,8 @@ pub mod custom_item;
 mod custom_item_components;
 pub mod custom_item_context;
 pub mod data_component_registry_populator;
-pub mod item;
+#[cfg(test)]
+mod item_table;
 pub mod item_id_order;
 pub mod network_nbt;
 pub mod tag_registry_populator;
@@ -24,10 +25,6 @@ pub mod tag_registry_populator;
 pub use block::BlockRegistryPopulator;
 pub use custom_block_registry_populator::CustomBlockRegistryPopulator;
 pub use data_component_registry_populator::DataComponentRegistryPopulator;
-pub use item::{
-    get_bedrock_item_definitions, populate_item_mappings_by_protocol, BedrockItemState,
-    ItemMappingsBuilder,
-};
 pub use tag_registry_populator::TagRegistryPopulator;
 
 /// The palettes of Bedrock and the first protocol version that uses each of them

@@ -7,7 +7,7 @@
 //! between Bedrock and Java Edition formats.
 
 use bedrock_protocol_rs::packet::{TextPacket, TextType};
-use geyserite_protocol_java::data::NbtComponentSerializer;
+use geyserite_protocol_java::data::{component_from_json, NbtComponentSerializer};
 use geyserite_protocol_java::packets::ChatTypeHolder;
 use geyserite_protocol_java::JavaProtocolError;
 use serde_json::Value;
@@ -178,9 +178,10 @@ pub fn is_java_blank(text: &str) -> bool {
     text.chars().all(is_java_space)
 }
 
-/// When the wrapped text is this long, the rest of it isn't shown. This limit is ours: the lines get
-/// their formats again, so with a small width they can take far more memory than the text.
-const MAX_WRAPPED_LENGTH: usize = 1 << 20;
+/// When the wrapped text would become longer than this, the rest of it isn't shown. This limit is
+/// ours: the lines get their formats again, so with a small width they can take far more memory than
+/// the text.
+const MAX_WRAPPED_LENGTH: usize = 512 * 1024;
 
 /// Breaks the lines of a text in Bedrock's legacy format where Java would, `width` is in pixels.
 ///
@@ -193,10 +194,8 @@ pub fn wrap_lines(text: &str, width: i32) -> String {
     // Bedrock only keeps colors across new lines, so every line gets the formats that are active
     let mut formatting = String::new();
     for line in text.split('\n') {
-        if lines.len() >= MAX_WRAPPED_LENGTH {
-            break;
-        }
-        formatting = wrap_line(formatting, line, width, &mut lines);
+        let Some(formatting_at_end) = wrap_line(formatting, line, width, &mut lines) else { break };
+        formatting = formatting_at_end;
     }
     lines
 }
@@ -213,8 +212,8 @@ fn add_format(formatting: &mut String, code: char) {
     }
 }
 
-/// Returns the formats that are active at the end of the line
-fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> String {
+/// Returns the formats that are active at the end of the line, or nothing if there is no more room
+fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> Option<String> {
     let mut formatting = prefix.clone();
     let mut bold = prefix.contains(chat_color::BOLD);
     let mut start = 0;
@@ -250,18 +249,15 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> 
             match last_space.take().filter(|(space, ..)| *space > start) {
                 Some((space, formatting_at_space, bold_at_space)) => {
                     // The space isn't shown
-                    add_line(prefix + &line[start..space], lines);
+                    add_line(prefix + &line[start..space], lines)?;
                     start = space + 1;
                     formatting = formatting_at_space;
                     bold = bold_at_space;
                 }
                 None => {
-                    add_line(prefix + &line[start..position], lines);
+                    add_line(prefix + &line[start..position], lines)?;
                     start = position;
                 }
-            }
-            if lines.len() >= MAX_WRAPPED_LENGTH {
-                return formatting;
             }
             prefix = formatting.clone();
             line_width = 0;
@@ -271,11 +267,15 @@ fn wrap_line(mut prefix: String, line: &str, width: i32, lines: &mut String) -> 
         line_width += char_width;
         position = next;
     }
-    add_line(prefix + &line[start..], lines);
-    formatting
+    add_line(prefix + &line[start..], lines)?;
+    Some(formatting)
 }
 
-fn add_line(line: String, lines: &mut String) {
+/// Returns nothing if there is no room for the line
+fn add_line(line: String, lines: &mut String) -> Option<()> {
+    if lines.len() + line.len() > MAX_WRAPPED_LENGTH {
+        return None;
+    }
     if !lines.is_empty() {
         lines.push('\n');
     }
@@ -292,6 +292,7 @@ fn add_line(line: String, lines: &mut String) {
     if !has_text {
         lines.push('\u{a0}');
     }
+    Some(())
 }
 
 /// Converts a Java message to its text, without any formats.
@@ -304,7 +305,7 @@ pub fn convert_component_to_plain_text(message: &str, locale: &str) -> String {
 /// Parses a component. A text that isn't JSON is the text of the component: components that are
 /// just a string in NBT arrive here without quotes.
 pub(crate) fn parse_component(message: &str) -> serde_json::Value {
-    let parsed = if message.starts_with(['{', '[', '"']) { serde_json::from_str(message).ok() } else { None };
+    let parsed = if message.starts_with(['{', '[', '"']) { component_from_json(message) } else { None };
     parsed.unwrap_or_else(|| message.into())
 }
 
@@ -478,7 +479,7 @@ pub(crate) fn is_named_color(color: &str) -> bool {
 /// Ported from: `MessageTranslator.convertToPlainTextLenient(String, String)`
 pub fn convert_to_plain_text_lenient(message: &str, locale: &str) -> String {
     let is_object = message.starts_with('{') && message.ends_with('}');
-    let component = if is_object { serde_json::from_str::<Node>(message).ok() } else { None };
+    let component = if is_object { component_from_json::<Node>(message) } else { None };
     match component {
         Some(component) => component::to_plain_text(&component, locale),
         None => component::legacy_to_plain_text(message),
@@ -720,6 +721,27 @@ impl MessageTranslator {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn components_nest_as_deep_as_in_nbt() {
+        let nest = |count: usize| {
+            let open = r#"{"text":"","extra":["#.repeat(count);
+            format!(r#"{open}"[a\\\"[["{}"#, "]}".repeat(count))
+        };
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                assert_eq!(convert_message_raw(&nest(1), "en_us"), "[a\\\"[[");
+                assert_eq!(convert_message_raw(&nest(256), "en_us"), "[a\\\"[[");
+                assert_eq!(convert_component_to_plain_text(&nest(256), "en_us"), "[a\\\"[[");
+                assert_eq!(component_from_json::<Node>(&nest(257)), None);
+                assert_eq!(component_from_json::<Node>(&nest(100_000)), None);
+                assert_eq!(component_from_json::<Value>("[] []"), None);
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
 
     #[test]
     fn chat_types_decorate_the_message() {
@@ -1017,8 +1039,14 @@ mod tests {
         // What was active last stays the last one
         assert_eq!(wrap_lines("§g§h§gab", 1), "§g§h§ga\n§h§gb");
 
-        let long = wrap_lines(&"§c§l§oa".repeat(100_000), 1);
-        assert!(long.len() < MAX_WRAPPED_LENGTH + 100, "{}", long.len());
+        // Every format that a client could know
+        let formats: String = ('!'..='~').filter(|code| !code.is_ascii_hexdigit() && *code != 'r').flat_map(|code| ['§', code]).collect();
+        for text in ["§c§l§oa".repeat(100_000), format!("{formats}{}", "\n".repeat(8000)), formats + &"a".repeat(8000)] {
+            for width in [1, i32::MAX] {
+                let long = wrap_lines(&text, width).len();
+                assert!(long < MAX_WRAPPED_LENGTH + 10, "{} became {long}", text.len());
+            }
+        }
         let unknown = (0..20_000).filter_map(|code| char::from_u32(0x4e00 + code)).flat_map(|code| ['§', code, 'a']);
         let unknown = wrap_lines(&unknown.collect::<String>(), 1);
         assert!(unknown.ends_with("\na§鰟\na"), "{}", unknown.len());

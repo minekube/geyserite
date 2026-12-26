@@ -1,6 +1,7 @@
 //! The processes the tests need: the proxy under test and the Paper server behind it
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -209,6 +210,15 @@ pub fn proxy_binary() -> Result<PathBuf> {
     binary.context("the tests are not in a target directory")
 }
 
+/// What runs as the proxy
+pub enum Program<'a> {
+    Binary(&'a Path),
+    /// An image of Docker on this machine. The limits are written as for `docker run`. The one of the
+    /// memory is hard: there is no swap, and the system ends the container if it needs more. Its health check
+    /// runs as usual. It can only write to the directory.
+    Image { name: &'a str, memory: &'a str, processors: &'a str },
+}
+
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
@@ -216,18 +226,34 @@ pub struct Geyserite {
     config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
+    /// If it runs in one
+    container: Option<String>,
 }
 
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        // Whatever else runs in the same container must not keep the players of a test away
-        Self::start_with(binary, directory, java_port, &[("GEYSER_MEMORY_LIMIT", "none")]).await
+        Self::start_program(Program::Binary(binary), directory, java_port).await
     }
 
     /// Like [`Self::start`], with these environment variables
     pub async fn start_with(
         binary: &Path,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        Self::start_program_with(Program::Binary(binary), directory, java_port, variables).await
+    }
+
+    pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
+        // Whatever else runs in the same container must not keep a binary from its memory. An image has its own limit.
+        let variables: &[_] = if matches!(program, Program::Binary(_)) { &[("GEYSER_MEMORY_LIMIT", "none")] } else { &[] };
+        Self::start_program_with(program, directory, java_port, variables).await
+    }
+
+    async fn start_program_with(
+        program: Program<'_>,
         directory: &Path,
         java_port: u16,
         variables: &[(&str, &str)],
@@ -252,33 +278,58 @@ advanced:
 "
             ),
         )?;
-        let mut process = std::process::Command::new(binary)
-            .arg("--config")
-            .arg(&config)
-            .current_dir(directory)
-            .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
-            .env("NO_COLOR", "1")
+        let environment = [
+            ("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned())),
+            ("NO_COLOR", "1".to_owned()),
             // Nobody outside has to know about the tests
-            .env("GEYSER_STUN_SERVERS", "")
+            ("GEYSER_STUN_SERVERS", String::new()),
             // All players come from the same address, and only three may do so within four seconds
-            .env("GEYSER_RAK_RATE_LIMITING_DISABLED", "true")
-            .envs(variables.iter().copied())
+            ("GEYSER_RAK_RATE_LIMITING_DISABLED", "true".to_owned()),
+        ];
+        let variables = variables.iter().map(|(name, value)| (*name, (*value).to_owned()));
+        let environment: Vec<_> = environment.into_iter().chain(variables).collect();
+        let mut container = None;
+        let mut command = match program {
+            Program::Binary(binary) => {
+                let mut command = std::process::Command::new(binary);
+                command.arg("--config").arg(&config).envs(environment);
+                command
+            }
+            Program::Image { name, memory, processors } => {
+                let container = container.insert(format!("geyserite-test-{port}"));
+                let owner = std::fs::metadata(directory)?;
+                let mut command = std::process::Command::new("docker");
+                command.args(["run", "--name", container, "--network", "host", "--read-only"]);
+                command.args(["--memory", memory, "--memory-swap", memory, "--cpus", processors]);
+                command.arg("--user").arg(format!("{}:{}", owner.uid(), owner.gid()));
+                command.arg("--volume").arg(format!("{}:/data", directory.canonicalize()?.display()));
+                for (name, value) in environment {
+                    command.arg("--env").arg(format!("{name}={value}"));
+                }
+                command.args([name, "--config", "/data/config.yml"]);
+                command
+            }
+        };
+        let mut process = command
+            .current_dir(directory)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .with_context(|| format!("{} can not be started", binary.display()))?;
+            .with_context(|| format!("{} can not be started", command.get_program().to_string_lossy()))?;
         let log = Arc::new(Mutex::new(Vec::new()));
         let output = tokio::process::ChildStdout::from_std(process.stdout.take().context("no output")?)?;
         let errors = tokio::process::ChildStderr::from_std(process.stderr.take().context("no errors")?)?;
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, binary: binary.to_owned(), config, process, log };
+        let mut proxy =
+            Self { address, binary: command.get_program().into(), config, process, log, container };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {
             if let Some(status) = proxy.process.try_wait()? {
-                bail!("the proxy stops with {status} at the start:\n{}", proxy.log_since(0).join("\n"));
+                let why = if proxy.ran_out_of_memory()? { ", as it needed more memory than it may have" } else { "" };
+                bail!("the proxy stops with {status} at the start{why}:\n{}", proxy.log_since(0).join("\n"));
             }
             ensure!(
                 Instant::now() < deadline,
@@ -322,6 +373,24 @@ advanced:
         Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
     }
 
+    /// The process on this machine, also of a container
+    pub fn process_id(&self) -> Result<u32> {
+        let Some(container) = &self.container else { return Ok(self.process.id()) };
+        inspect(container, "{{.State.Pid}}")?.parse().context("docker does not know the process")
+    }
+
+    /// The size of the image in bytes, if it runs from one
+    pub fn image_size(&self) -> Result<Option<u64>> {
+        let Some(container) = &self.container else { return Ok(None) };
+        let image = inspect(container, "{{.Image}}")?;
+        Ok(Some(inspect(&image, "{{.Size}}")?.parse()?))
+    }
+
+    /// Whether the system ended the container because it needed too much memory
+    pub fn ran_out_of_memory(&self) -> Result<bool> {
+        self.container.as_ref().map_or(Ok(false), |container| Ok(inspect(container, "{{.State.OOMKilled}}")? == "true"))
+    }
+
     /// Files and sockets that are open, where the system tells it
     pub fn open_files(&self) -> Result<usize> {
         Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
@@ -351,9 +420,18 @@ advanced:
 
 impl Drop for Geyserite {
     fn drop(&mut self) {
+        if let Some(container) = &self.container {
+            let _ = std::process::Command::new("docker").args(["rm", "-f", container]).output();
+        }
         let _ = self.process.kill();
         let _ = self.process.wait();
     }
+}
+
+fn inspect(container: &str, format: &str) -> Result<String> {
+    let output = std::process::Command::new("docker").args(["inspect", "--format", format, container]).output()?;
+    ensure!(output.status.success(), "docker does not know {container}");
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
 }
 
 async fn keep_lines(output: impl tokio::io::AsyncRead + Unpin, log: Arc<Mutex<Vec<String>>>) {

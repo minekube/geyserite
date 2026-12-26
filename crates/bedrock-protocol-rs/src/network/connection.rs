@@ -587,6 +587,7 @@ impl Connection {
 
         debug!("Closing Bedrock connection");
         self.transport.close().await;
+        super::shared_blocks::forget_old();
     }
 
     /// Close the connection with a disconnect reason

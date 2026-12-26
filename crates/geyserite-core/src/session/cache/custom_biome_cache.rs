@@ -18,7 +18,7 @@ use crate::level::JavaBiome;
 use crate::registry::java::{JavaRegistries, JavaRegistry};
 use crate::registry::{vanilla_biomes, Registries};
 use crate::session::GeyserSession;
-use crate::translator::item::item_translator::write_packet;
+use crate::registry::bedrock_items::write_packet;
 use crate::util::written_packets::WrittenPackets;
 
 /// The client only takes ids from here to `LAST_ID`

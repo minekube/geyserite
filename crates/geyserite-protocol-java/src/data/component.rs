@@ -1430,6 +1430,10 @@ pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError>
     packet::read_string(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
 }
 
+pub(super) fn read_key(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    packet::read_key(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
+}
+
 /// The values that may be around another one in NBT, and the bytes of all of it, as in Java
 const MAX_NBT_DEPTH: usize = 512;
 const MAX_NBT_LENGTH: usize = 2_097_152;

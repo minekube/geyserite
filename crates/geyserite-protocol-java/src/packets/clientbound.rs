@@ -12,14 +12,13 @@ use bytes::{Buf, BufMut, Bytes, BytesMut};
 use nbtx::Value as NbtValue;
 
 use crate::data::{
-    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, ResourceKey, Sound,
-    SwingAnimation,
+    BlockParticleInfo, DataComponents, EntityType, ItemStackTemplate, Particle, ResolvableProfile, Sound, SwingAnimation,
 };
 use crate::data::level::{BlockEntityInfo, BlockEntityType, HeightmapTypes, LightUpdateData};
 use crate::error::{JavaProtocolError, Result};
 use crate::memory;
 use crate::packet::{
-    by_ordinal, known, read_bool, read_byte_array, read_byte_array_max, read_count, read_enum, read_list, read_list_max, read_nullable, read_string,
+    by_ordinal, known, read_bool, read_byte_array, read_byte_array_max, read_count, read_enum, read_key, read_list, read_list_max, read_nullable, read_string,
     read_string_max, read_uuid, read_varint, read_varlong, write_bool, write_byte_array,
     write_list, write_nullable, write_string, write_uuid, write_varint, write_varlong,
 };
@@ -1331,7 +1330,7 @@ pub struct GlobalPos {
 impl GlobalPos {
     /// Ported from: `MinecraftTypes.readGlobalPos`
     pub(crate) fn read(buf: &mut Bytes) -> Result<Self> {
-        Ok(Self { dimension: read_string(buf)?, position: BlockPos::read(buf)? })
+        Ok(Self { dimension: read_key(buf)?, position: BlockPos::read(buf)? })
     }
 
     pub(crate) fn write(&self, buf: &mut BytesMut) {
@@ -1409,7 +1408,7 @@ impl PlayerSpawnInfo {
     pub fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
             dimension: read_varint(buf)?,
-            world_name: read_string(buf)?,
+            world_name: read_key(buf)?,
             game_mode: GameMode::by_id(buf.try_get_i8()?.into()),
             previous_gamemode: GameMode::from_nullable_id(buf.try_get_i8()?),
             is_flat: read_bool(buf)?,
@@ -1502,7 +1501,7 @@ impl MinecraftPacket for ClientboundLoginPacket {
         let world_count = read_count(buf)?;
         let mut world_names = memory::list(world_count)?;
         for _ in 0..world_count {
-            world_names.push(read_string(buf)?);
+            world_names.push(read_key(buf)?);
         }
 
         let max_players = read_varint(buf)?;
@@ -1952,7 +1951,7 @@ impl MinecraftPacket for ClientboundSetDefaultSpawnPositionPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         // Read dimension as resource location
-        let dimension = read_string(buf)?;
+        let dimension = read_key(buf)?;
         // Read position as packed long
         if buf.remaining() < 16 {
             return Err(crate::error::JavaProtocolError::Decoding(
@@ -4026,7 +4025,7 @@ impl ClientboundCommandsPacket {
             CommandParser::Resource
             | CommandParser::ResourceOrTag
             | CommandParser::ResourceSelector => CommandProperties::Resource {
-                registry_key: read_string(buf)?,
+                registry_key: read_key(buf)?,
             },
             CommandParser::ScoreHolder => CommandProperties::ScoreHolder {
                 allow_multiple: read_bool(buf)?,
@@ -4157,7 +4156,7 @@ impl PaintingVariantHolder {
             0 => Self::Custom {
                 width: read_varint(buf)?,
                 height: read_varint(buf)?,
-                asset_id: read_string(buf)?,
+                asset_id: read_key(buf)?,
                 title: read_nullable(buf, read_component)?,
                 author: read_nullable(buf, read_component)?,
             },
@@ -5594,7 +5593,7 @@ impl MinecraftPacket for ClientboundCooldownPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let cooldown_group = read_string(buf)?;
+        let cooldown_group = read_key(buf)?;
         let cooldown_ticks = read_varint(buf)?;
         Ok(Self {
             cooldown_group,
@@ -5774,7 +5773,7 @@ impl MinecraftPacket for ClientboundUpdateAttributesPacket {
             let mut modifiers = memory::list(modifier_count)?;
 
             for _ in 0..modifier_count {
-                let id = read_string(buf)?;
+                let id = read_key(buf)?;
 
                 if buf.remaining() < 8 {
                     return Err(crate::error::JavaProtocolError::Decoding(
@@ -6555,7 +6554,7 @@ impl MinecraftPacket for ClientboundCustomPayloadPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let channel = read_string(buf)?;
+        let channel = read_key(buf)?;
         // Remaining bytes are the data
         let data = buf.to_vec();
         buf.advance(data.len());
@@ -7485,7 +7484,7 @@ impl MinecraftPacket for ClientboundTrackedWaypointPacket {
             (None, Some(read_string(buf)?))
         };
 
-        let style = read_string(buf)?;
+        let style = read_key(buf)?;
 
         if buf.remaining() < 1 {
             return Err(crate::error::JavaProtocolError::Decoding(
@@ -7627,7 +7626,7 @@ impl MinecraftPacket for ClientboundCookieRequestPacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = ResourceKey::read(buf)?.to_string();
+        let key = read_key(buf)?;
         Ok(Self { key })
     }
 }
@@ -7748,10 +7747,10 @@ impl MinecraftPacket for ClientboundRegistryDataPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            registry_id: read_string(buf)?,
+            registry_id: read_key(buf)?,
             entries: read_list(buf, |buf| {
                 Ok(RegistryEntry {
-                    id: read_string(buf)?,
+                    id: read_key(buf)?,
                     data: read_nullable(buf, |buf| Ok(crate::data::read_nbt(buf)?))?,
                 })
             })?,
@@ -7780,7 +7779,7 @@ impl MinecraftPacket for ClientboundUpdateEnabledFeaturesPacket {
         let count = read_count(buf)?;
         let mut features = memory::list(count)?;
         for _ in 0..count {
-            features.push(read_string(buf)?);
+            features.push(read_key(buf)?);
         }
         Ok(Self { features })
     }
@@ -7805,7 +7804,7 @@ impl MinecraftPacket for ClientboundStoreCookiePacket {
     }
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
-        let key = ResourceKey::read(buf)?.to_string();
+        let key = read_key(buf)?;
         let len = read_count(buf)?;
         if buf.remaining() < len {
             return Err(crate::error::JavaProtocolError::Decoding(
@@ -8368,7 +8367,7 @@ impl MinecraftPacket for ClientboundUpdateRecipesPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         Ok(Self {
-            item_sets: read_list(buf, |buf| Ok((read_string(buf)?, read_list(buf, read_varint)?)))?,
+            item_sets: read_list(buf, |buf| Ok((read_key(buf)?, read_list(buf, read_varint)?)))?,
             stonecutter_recipes: read_list(buf, |buf| {
                 Ok(StonecutterRecipeEntry {
                     input: HolderSet::read(buf)?,

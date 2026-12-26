@@ -78,8 +78,14 @@ impl DisplayBaseEntity {
     }
 
     fn change(&self, change: impl FnOnce(&mut Transformation)) {
-        self.transformation.with(change);
-        self.mark_dirty();
+        let has_changed = self.transformation.with(|it| {
+            let before = *it;
+            change(it);
+            *it != before
+        });
+        if has_changed {
+            self.mark_dirty();
+        }
     }
 
     pub fn set_translation(&self, cx: Cx, translation: Vec3f) {

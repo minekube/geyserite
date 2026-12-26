@@ -9,6 +9,7 @@
 
 use std::any::Any;
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
@@ -16,7 +17,9 @@ use std::time::{Duration, Instant};
 
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::ProtocolState;
+use parking_lot::Mutex;
 use tokio::sync::{oneshot, watch};
+use tokio::time::Instant as Time;
 
 use super::GeyserSession;
 use crate::erosion::{self, ErosionCancellation};
@@ -68,6 +71,14 @@ pub struct EventLoop {
     all: OnceLock<&'static AllWaiting>,
     /// Whether a task waits for an answer, and who reads that
     looks_up: watch::Sender<Option<AnswersFrom>>,
+    /// What runs later, by its time and then in the order of the calls
+    scheduled: Mutex<Scheduled>,
+}
+
+#[derive(Default)]
+struct Scheduled {
+    tasks: BTreeMap<(Time, u64), Box<dyn FnOnce(Arc<GeyserSession>) + Send>>,
+    count: u64,
 }
 
 /// The connection over which the answer to a lookup of Erosion comes
@@ -240,6 +251,37 @@ impl GeyserSession {
         let _ = tasks.send(Task { work, size });
     }
 
+    /// Runs something later, if the session is still open then
+    ///
+    /// Ported from: `GeyserSession.scheduleInEventLoop`
+    pub fn schedule_in_event_loop(&self, delay: Duration, task: impl FnOnce(Arc<GeyserSession>) + Send + 'static) {
+        let Some(session) = self.get_arc() else {
+            tracing::warn!("Cannot schedule task: session Arc not available");
+            return;
+        };
+        if self.is_closed() {
+            return;
+        }
+        let time = Time::now() + delay;
+        {
+            let mut scheduled = self.event_loop.scheduled.lock();
+            let number = scheduled.count;
+            scheduled.count += 1;
+            scheduled.tasks.insert((time, number), Box::new(task));
+        }
+        tokio::spawn(async move {
+            tokio::time::sleep_until(time).await;
+            session.clone().execute_in_event_loop(move |_| {
+                // Timers of the same moment come in any order. As each runs the first task, and not its
+                // own, the order of the tasks is right, and it is time for all of them.
+                let next = session.event_loop.scheduled.lock().tasks.pop_first();
+                if let Some((_, task)) = next.filter(|_| !session.is_closed()) {
+                    task(session);
+                }
+            });
+        });
+    }
+
     /// Runs something at once if this is already the turn of a task of this session
     ///
     /// Ported from: `GeyserSession.ensureInEventLoop`
@@ -339,7 +381,8 @@ fn translate_java(session: &GeyserSession, handler: &JavaPacketHandler, packet: 
     translate_named(session, name, || handler.handle_packet(packet));
 }
 
-fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
+/// Runs something for a session. If it fails, that ends in the log.
+pub(crate) fn run_task(session: &GeyserSession, task: impl FnOnce(&GeyserSession)) {
     let Err(panic) = catch_unwind(AssertUnwindSafe(|| erosion::run(session, || task(session)))) else { return };
     tracing::error!(
         "Error thrown in session of {}: {}",
@@ -395,8 +438,6 @@ pub(crate) fn panic_message(panic: &(dyn Any + Send)) -> &str {
 mod tests {
     use std::sync::mpsc::channel;
 
-    use parking_lot::Mutex;
-
     use super::*;
 
     async fn session() -> Arc<GeyserSession> {
@@ -451,6 +492,22 @@ mod tests {
         assert_eq!(of(0), (0..200).collect::<Vec<_>>());
         assert_eq!(of(1), (0..200).collect::<Vec<_>>());
         assert!(session.ticks() > 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn tasks_for_later_keep_their_order() {
+        let session = session().await;
+        let order = Arc::new(Mutex::new(vec![]));
+        for index in 0..500 {
+            let order = order.clone();
+            // Later calls for an earlier time go first
+            let (delay, index) = if index < 250 { (1000, index + 250) } else { (50, index - 250) };
+            session.schedule_in_event_loop(Duration::from_millis(delay), move |_| order.lock().push(index));
+        }
+        while order.lock().len() < 500 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        assert_eq!(*order.lock(), (0..500).collect::<Vec<_>>());
     }
 
     #[tokio::test]

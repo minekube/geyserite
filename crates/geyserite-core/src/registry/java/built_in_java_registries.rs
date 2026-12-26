@@ -30,7 +30,7 @@ pub(super) static ITEM: LazyLock<JavaRegistry<RegistryUnit>> = LazyLock::new(|| 
     let mut items: JavaRegistry<_> =
         JAVA_ITEM_ID_ORDER.iter().map(|item| (*item, RegistryUnit)).collect();
     for item in NonVanillaItem::all() {
-        items.insert(item.java_id, &item.identifier, RegistryUnit);
+        items.insert(item.java_id, item.identifier.clone(), RegistryUnit);
     }
     items
 });

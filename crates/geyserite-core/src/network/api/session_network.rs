@@ -271,7 +271,7 @@ impl GeyserSession {
         }
         let mut packet = PacketData { id: id as i32, data };
         let context = self.packet_context(MessageDirection::Serverbound, ProtocolState::Game);
-        match self.network().handle_packet(false, &mut packet, &context) {
+        match self.run_handlers(|| self.network().handle_packet(false, &mut packet, &context)) {
             Ok(Outcome::Handled) => None,
             Ok(_) => Some((packet.id as u32, packet.data)),
             Err(error) => {
@@ -331,7 +331,8 @@ impl GeyserSession {
         if !self.network().has_packet_handlers() {
             return Some(packet);
         }
-        match self.hand_to_java_handlers(&mut packet, MessageDirection::Clientbound, downstream.state_sync()) {
+        let state = downstream.state_sync();
+        match self.run_handlers(|| self.hand_to_java_handlers(&mut packet, MessageDirection::Clientbound, state)) {
             Ok(goes_on) => goes_on.then_some(packet),
             Err(error) => {
                 log_failure(&error);

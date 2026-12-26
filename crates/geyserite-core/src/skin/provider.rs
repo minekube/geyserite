@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
+use std::panic::{resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -16,7 +17,6 @@ use futures::FutureExt;
 use geyserite_api::{AuthType, EventBus};
 use image::RgbaImage;
 use parking_lot::{Mutex, RwLock};
-use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::avatar::Avatar;
@@ -26,6 +26,7 @@ use crate::auth::name_uuid_from_bytes;
 use crate::event::SessionSkinApplyEvent;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
+use crate::util::background::in_background;
 use crate::util::expiring_cache::ExpiringCache;
 use crate::util::interner::{Interned, Interner};
 
@@ -83,14 +84,19 @@ where
         let task = tokio::spawn(super::web::for_session(super::web::session_id(), {
             let key = key.clone();
             async move {
-                let value = load.await;
+                let value = AssertUnwindSafe(load).catch_unwind().await;
                 let mut loading = self.loading.lock();
-                self.loaded.insert(key.clone(), value.clone());
+                if let Ok(value) = &value {
+                    self.loaded.insert(key.clone(), value.clone());
+                }
                 loading.remove(&key);
-                value
+                drop(loading);
+                // Who waits for it fails as well, but the next one who asks starts again
+                value.unwrap_or_else(|panic| resume_unwind(panic))
             }
         }));
-        let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
+        let running = async move { task.await.unwrap_or_else(|error| resume_unwind(error.into_panic())) };
+        let running = running.boxed().shared();
         loading.insert(key, running.clone());
         running
     }
@@ -206,7 +212,8 @@ pub async fn clean_image_cache(config_folder: &Path, days: i32) {
     let folder = image_folder(config_folder);
     tokio::time::sleep(10 * DAY).await;
     loop {
-        let count = delete_unused_images(&folder, days * DAY);
+        let folder = folder.clone();
+        let count = in_background(move || delete_unused_images(&folder, days * DAY)).await.unwrap_or_default();
         if count > 0 {
             tracing::debug!("Removed {count} cached image files as they have expired");
         }
@@ -387,17 +394,9 @@ pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage,
         None => (None, 0),
     };
     let image = load_image(url, folder.as_deref(), days > 0).await?;
-    in_background(move || if is_cape { Ok(fit_cape(image)) } else { make_base_layer_opaque(image) }).await?
-}
-
-/// Works with files and images, which can take a while and would hold up the players in the same thread.
-/// The images come from strangers: if one of them makes this panic, it couldn't be loaded, and that is all.
-///
-/// Ported from: `SkinProvider.getExecutorService`, for how many it does at once
-async fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
-    static THREADS: Semaphore = Semaphore::const_new(14);
-    let _thread = THREADS.acquire().await.expect("it is never closed");
-    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())
+    in_background(move || if is_cape { Ok(fit_cape(image)) } else { make_base_layer_opaque(image) })
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<RgbaImage, String> {
@@ -423,7 +422,8 @@ async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<Rgba
         }
         Ok(image)
     })
-    .await?
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn save_image(image: &RgbaImage, file: &Path) {
@@ -559,6 +559,14 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn what_failed_can_be_loaded_again() {
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
+        let failed = tokio::spawn(LOADER.get("key", async { panic!("this is meant to happen") }));
+        assert!(failed.await.is_err());
+        assert_eq!(LOADER.get("key", async { 1 }).await, 1);
+    }
+
+    #[tokio::test]
     async fn images_are_kept_in_the_cache_folder() {
         let folder = tempfile::tempdir().unwrap();
         let folder = folder.path().join("images");
@@ -585,19 +593,6 @@ mod tests {
         make_old(&file);
         assert_eq!(delete_unused_images(&folder, DAY), 1);
         assert!(!file.exists());
-    }
-
-    #[tokio::test]
-    async fn images_hold_up_nobody_and_a_panic_is_only_an_error() {
-        // There is only one thread, so this would wait forever in there
-        let (go_on, blocked) = std::sync::mpsc::channel();
-        let slow = in_background(move || blocked.recv_timeout(Duration::from_secs(10)).is_ok());
-        let other = async { go_on.send(()).unwrap() };
-        assert_eq!(tokio::join!(slow, other).0, Ok(true));
-
-        let failed = in_background(|| panic!("this is meant to happen")).await;
-        assert!(failed.is_err());
-        assert_eq!(in_background(|| 5).await, Ok(5));
     }
 
     #[tokio::test]

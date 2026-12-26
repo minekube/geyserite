@@ -5,7 +5,6 @@
 //!
 //! Ported from: org/geysermc/geyser/scoreboard/ScoreboardUpdater.java
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
@@ -14,8 +13,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 use crate::geyser::Geyser;
-use crate::privacy::runtime_detail;
-use crate::session::event_loop::panic_message;
+use crate::session::event_loop::run_task;
 use crate::session::{GeyserSession, SessionManager};
 use crate::text::GeyserLocale;
 
@@ -161,15 +159,11 @@ impl Schedule {
     }
 }
 
-/// There is one thread for all players, so what fails for one of them must not end it.
+/// There is one thread for all players, so what fails for one of them must not end it. In Java the rest of
+/// them waits for the next time.
 fn for_each(sessions: &[Arc<GeyserSession>], action: impl Fn(&GeyserSession)) {
     for session in sessions {
-        if let Err(panic) = catch_unwind(AssertUnwindSafe(|| action(session))) {
-            tracing::error!(
-                "Error while translating scoreboard information! {}",
-                runtime_detail(panic_message(&*panic))
-            );
-        }
+        run_task(session, &action);
     }
 }
 
@@ -214,24 +208,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_scoreboard_that_fails_does_not_stop_the_others() {
+        let sessions = [GeyserSession::shared_for_test().await, GeyserSession::shared_for_test().await];
+        for_each(&sessions, |session| {
+            assert_ne!(session.session_id(), sessions[0].session_id(), "this is meant to happen");
+            session.set_world_name("updated".into());
+        });
+        assert_eq!(sessions[1].world_name(), "updated");
+    }
+
+    #[tokio::test]
     async fn busy_sessions_are_updated_in_intervals() {
         // Calm sessions update on their own
         assert_eq!(sent_at(19, &[250, 500, 750]).await, [false, false, false]);
         assert_eq!(sent_at(20, &[249, 250, 400, 500, 750]).await, [false, true, false, true, true]);
         // Even more packets, even fewer updates
         assert_eq!(sent_at(250, &[250, 500, 750]).await, [true, false, false]);
-    }
-
-    #[tokio::test]
-    async fn a_session_that_fails_does_not_stop_the_others() {
-        let broken = Arc::new(GeyserSession::for_test().await);
-        let other = Arc::new(GeyserSession::for_test().await);
-        for_each(&[broken.clone(), other.clone()], |session| {
-            session.set_world_name("updated".into());
-            assert!(!std::ptr::eq(session, &*broken), "this is meant to happen");
-            session.set_world_name("done".into());
-        });
-        assert_eq!((broken.world_name(), other.world_name()), ("updated".into(), "done".into()));
     }
 
     #[tokio::test]

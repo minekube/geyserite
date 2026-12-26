@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::wire::{packet, Bool, Long, Text, VarInt, Wire};
 use crate::error::{JavaProtocolError, Result};
 use crate::packet::{
-    read_byte_array_max, read_list, read_nullable, read_string, read_string_max, read_uuid,
+    read_byte_array_max, read_key, read_list, read_nullable, read_string, read_string_max, read_uuid,
     read_varint, rest, write_byte_array, write_list, write_nullable, write_string, write_uuid,
     write_varint,
 };
@@ -338,7 +338,7 @@ impl MinecraftPacket for ClientboundCustomQueryPacket {
 
     fn deserialize(buf: &mut Bytes) -> Result<Self> {
         let transaction_id = read_varint(buf)?;
-        let channel = read_string(buf)?;
+        let channel = read_key(buf)?;
         let data = rest(buf);
         Ok(Self { transaction_id, channel, data })
     }

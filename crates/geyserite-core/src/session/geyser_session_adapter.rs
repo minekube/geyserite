@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 
 use geyserite_api::{AuthType, RemoteServer};
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
-use geyserite_protocol_java::packet::{read_string, RawPacket};
+use geyserite_protocol_java::packet::{read_key, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundChunkBatchStartPacket, ClientboundCustomPayloadPacket,
     ClientboundDisconnectPacket, ClientboundKeepAlivePacket, ClientboundLowDiskSpaceWarningPacket,
@@ -34,7 +34,7 @@ use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
 use crate::network::unhandled_packets::{brief, java_packet_name};
 use crate::privacy::runtime_detail;
-use crate::text::GeyserLocale;
+use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
 use crate::util::web_utils::resolve_server;
@@ -201,6 +201,17 @@ fn connected(session: &GeyserSession, server: &RemoteServer, name: &str) {
         session.set_username(profile.name.clone());
         session.player_entity().base().set_uuid(profile.id);
     }
+    tell_about_loading(session, MinecraftLocale::is_locale_loaded("en_us"));
+}
+
+/// Until the English texts were downloaded for the first time, joining can take a while
+fn tell_about_loading(session: &GeyserSession, is_english_loaded: bool) {
+    if session.locale().eq_ignore_ascii_case("en_us") && !is_english_loaded {
+        // Only players with this language see it
+        session.send_message(
+            "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
+        );
+    }
 }
 
 /// Ported from: `GeyserSessionAdapter.disconnected`
@@ -346,6 +357,12 @@ async fn receive(
                 }
                 // The packet is done, and everybody else with a large one would wait for this client as well
                 reader.let_others_go_on();
+                // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
+                // a task may wait for the next packet.
+                if !session.erosion().is_active() {
+                    let share = session.upstream().read().wait_for_share();
+                    share.await;
+                }
                 if session.wait_for_client(reader.caught_up().last()).await {
                     reader.caught_up().start_over();
                 }
@@ -444,7 +461,7 @@ fn runs_on_network_thread(state: ProtocolState, packet: &RawPacket) -> bool {
     let is_game = state == ProtocolState::Game;
     if CUSTOM_PAYLOAD[usize::from(is_game)] == Some(packet.id) {
         // Java puts the other channels into the event loop later
-        return read_string(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
+        return read_key(&mut packet.data.clone()).is_ok_and(|channel| channel == PLUGIN_MESSAGE);
     }
     is_game && OF_THE_CONNECTION.contains(&Some(packet.id))
 }
@@ -484,7 +501,7 @@ mod tests {
 
     use std::time::Duration;
 
-    use bedrock_protocol_rs::packet::DisconnectPacket;
+    use bedrock_protocol_rs::packet::{DisconnectPacket, TextPacket};
     use bytes::BytesMut;
     use geyserite_api::network::message::HandlerState;
     use geyserite_api::{
@@ -649,6 +666,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_player_hears_that_the_english_texts_are_downloaded() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        for (language, is_loaded, messages) in
+            [("en_US", false, 1), ("en_us", false, 1), ("en_US", true, 0), ("en_GB", false, 0), ("de_DE", false, 0)]
+        {
+            session.set_language_for_test(language);
+            tell_about_loading(&session, is_loaded);
+            let sent = session.take_sent::<TextPacket>();
+            assert_eq!(sent.len(), messages, "{language} {is_loaded}");
+            let expected = "Loading your locale (en_us); if this isn't already downloaded, this may take some time";
+            assert!(sent.iter().all(|packet| packet.message == expected));
+        }
+    }
+
+    #[tokio::test]
     async fn the_server_waits_for_the_language_of_a_player_who_can_leave_meanwhile() {
         for leaves in [false, true] {
             let (session, listener) = player(AuthType::Offline).await;
@@ -771,7 +803,7 @@ mod tests {
         server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::ENCRYPTION) }).await;
         server.left().await;
         ended(&session).await;
-        assert!(!kick_message(&session).is_empty());
+        assert!(kick_message(&session).contains("the server sent something invalid during the login"));
     }
 
     #[tokio::test]
