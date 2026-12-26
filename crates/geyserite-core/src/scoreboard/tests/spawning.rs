@@ -56,7 +56,8 @@ async fn a_player_that_comes_back_has_the_current_name_and_score() {
     t.expect_none();
 
     t.spawn_listed_player(2);
-    assert_eq!(t.expect_spawn(2), (Some(string("player1")), score));
+    // Its name is only in the packet itself, as nobody changed it since
+    assert_eq!(t.expect_spawn(2), (None, score));
 
     // Hidden, so the text below the name goes with it
     t.team("hidden", EMPTY, EMPTY, Never, None, &["player1"]);
@@ -85,7 +86,7 @@ async fn nothing_is_left_after_the_configuration_starts_again() {
     t.display(Sidebar, "sidebar");
     t.expect(show("sidebar", "0", "sidebar", 1));
     t.spawn_player("player1", 2);
-    assert_eq!(t.expect_spawn(2).0, Some(string("player1")));
+    assert_eq!(t.expect_spawn(2).0, None);
 }
 
 #[tokio::test]

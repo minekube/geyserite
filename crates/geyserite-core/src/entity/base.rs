@@ -957,11 +957,6 @@ impl EntityBase {
         ] {
             data.entries.insert(id, value);
         }
-        // Java says nothing about the name before somebody sets it
-        let nametag = self.nametag();
-        if !nametag.is_empty() {
-            data.entries.insert(entity_data_id::NAME, EntityDataValue::String(nametag));
-        }
         self.extra_entity_data.apply_all(&mut data);
         data.flags = self.flags();
         data
@@ -1405,6 +1400,26 @@ pub fn refresh_nametag_after_passengers_change(
     let scoreboard = session.scoreboard();
     let team = entity.team_identifier().and_then(|identifier| scoreboard.team_for(&identifier));
     entity.update_nametag(team.map(|team| team.as_ref()), &owned_ctx.as_context(&scoreboard));
+}
+
+/// Sends the properties that changed since the last packet, if the client knows the entity.
+///
+/// Ported from: Java's `Entity.updateBedrockEntityProperties()`.
+pub fn send_dirty_entity_properties(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
+
+    if !entity.is_valid() {
+        return;
+    }
+    let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
+    if !int_properties.is_empty() || !float_properties.is_empty() {
+        session.send_packet(&SetEntityDataPacket {
+            runtime_entity_id: entity.geyser_id(),
+            metadata: EntityDataMap::new(),
+            tick: 0,
+            properties: EntityProperties { int_properties, float_properties },
+        });
+    }
 }
 
 /// Sends the entity data that changed since the last packet, if the client knows the entity.
