@@ -18,14 +18,19 @@ It needs Docker and nothing else. It builds the proxy, starts it on free ports, 
 Paper server as the container `geyserite-e2e-paper` (`paper-live` in `docker-compose.yml`), which it
 removes at the end. The logins are not checked, so nobody needs a Microsoft account.
 
+The server has Floodgate and a small plugin of our own (`e2e/live`), for what no command can do. The
+console tells it with `/e2e` what to show to a player, and `/e2e answers` says what came back.
+
 | Scenarios | What they prove |
 |-----------|-----------------|
 | `join::` | Joining over both transports, leaving, joining again at once and ten times in a row, resource packs, a client that vanishes |
+| `configuration::` | What comes before the game: resource packs of the Java server, its code of conduct, a dialog |
 | `versions::` | A client of every supported version of the game does everything once: chunks, a chest, breaking and placing, walking, chat, the scoreboard, being kicked. Blocks, items and mobs its version lacks are something else for it. Clients that are too old or too new read which versions work |
 | `players::` | Several players see each other with skin, name, equipment and movement. Abilities, operator level, inventory, health and position belong to the right one |
 | `world::` | Chunks, block changes, breaking and placing, a chest, death and respawn, the Nether and the End, long teleports |
 | `entities::` | Mobs, dropped items, item frames, armor stands, riding a horse, trading with a villager |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
+| `forms::` | Statistics, advancements, settings and game rules on every page, forms and packets of a plugin through Floodgate |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
 In every scenario each packet of the proxy has to be known, to decode completely, and to be written
@@ -39,9 +44,10 @@ the server.
 | `GEYSERITE_LIVE_KEEP_PAPER` | Lets the Paper server run at the end and uses it again, which saves its start |
 | `GEYSERITE_LIVE_PAPER_NAME` | The container of the Paper server, `geyserite-e2e-paper` |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
+| `GEYSERITE_LIVE_PAPER_CPUS` | How many processors the Paper server may use, 4 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
-| `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log` |
+| `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log`, that of the second one of `forms::` in `second-proxy.log` |
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 

@@ -3,7 +3,9 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod configuration;
 mod entities;
+mod forms;
 mod join;
 mod live;
 mod load;
@@ -42,6 +44,9 @@ async fn main() -> Result<ExitCode> {
         join::with_resource_packs,
         join::ten_in_a_row,
         join::lost_client,
+        configuration::resource_packs,
+        configuration::code_of_conduct,
+        configuration::dialog,
         versions::play_with_each,
         versions::too_old_or_too_new,
         players::keep_what_is_theirs,
@@ -64,6 +69,11 @@ async fn main() -> Result<ExitCode> {
         talk::commands,
         talk::dialogs,
         talk::transfer,
+        forms::statistics,
+        forms::advancements,
+        forms::settings,
+        forms::gamerules,
+        forms::floodgate,
         load::twenty_at_once,
     ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));

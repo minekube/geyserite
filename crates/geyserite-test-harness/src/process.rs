@@ -118,7 +118,7 @@ impl Paper {
             Self::remove().await?;
         }
         let compose = repository().join("e2e/docker-compose.yml");
-        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "paper-live"]).await?;
+        docker(&["compose", "-p", &paper_container(), "-f", &compose.to_string_lossy(), "up", "-d", "--build", "paper-live"]).await?;
         let deadline = Instant::now() + PAPER_PATIENCE;
         loop {
             // The console opens after the world is loaded
@@ -134,6 +134,12 @@ impl Paper {
 
     pub async fn remove() -> Result<()> {
         docker(&["rm", "-f", &paper_container()]).await
+    }
+
+    /// Copies the key with which Floodgate on the server knows its proxy.
+    pub async fn copy_floodgate_key(&self, to: &Path) -> Result<()> {
+        let from = format!("{}:/data/plugins/floodgate/key.pem", paper_container());
+        docker(&["cp", &from, &to.to_string_lossy()]).await
     }
 
     /// Runs a command in the console and returns what it says.
@@ -212,7 +218,7 @@ pub fn proxy_binary() -> Result<PathBuf> {
 /// The proxy under test, in a process of its own
 pub struct Geyserite {
     pub address: SocketAddr,
-    binary: PathBuf,
+    pub binary: PathBuf,
     config: PathBuf,
     process: Child,
     log: Arc<Mutex<Vec<String>>>,
@@ -221,17 +227,8 @@ pub struct Geyserite {
 impl Geyserite {
     /// The directory keeps what the proxy downloads for the next time.
     pub async fn start(binary: &Path, directory: &Path, java_port: u16) -> Result<Self> {
-        let (port, webrtc_port) = (free_port()?, free_port()?);
-        std::fs::create_dir_all(directory)?;
-        let config = directory.join("config.yml");
-        std::fs::write(
-            &config,
-            format!(
-                "bedrock:
-  address: 0.0.0.0:{port}
-  transport: both
-  webrtc-port: {webrtc_port}
-remote:
+        Self::start_with(binary, directory, &format!(
+            "remote:
   address: 127.0.0.1
   port: {java_port}
   auth-type: offline
@@ -239,11 +236,20 @@ advanced:
   bedrock:
     validate-bedrock-login: false
 "
-            ),
-        )?;
+        ))
+        .await
+    }
+
+    /// Starts it with a config that says everything but its own ports.
+    pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+        let (port, webrtc_port) = (free_port()?, free_port()?);
+        std::fs::create_dir_all(directory)?;
+        let bedrock = format!("bedrock:\n  address: 0.0.0.0:{port}\n  transport: both\n  webrtc-port: {webrtc_port}\n");
+        let file = directory.join("config.yml");
+        std::fs::write(&file, bedrock + config)?;
         let mut process = std::process::Command::new(binary)
             .arg("--config")
-            .arg(&config)
+            .arg(&file)
             .current_dir(directory)
             .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "info".to_owned()))
             .env("NO_COLOR", "1")
@@ -261,7 +267,7 @@ advanced:
         tokio::spawn(keep_lines(output, log.clone()));
         tokio::spawn(keep_lines(errors, log.clone()));
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut proxy = Self { address, binary: binary.to_owned(), config, process, log };
+        let mut proxy = Self { address, binary: binary.to_owned(), config: file, process, log };
 
         let deadline = Instant::now() + PROXY_PATIENCE;
         while !proxy.log_since(0).iter().any(|line| line.contains("INFO] Done (")) {

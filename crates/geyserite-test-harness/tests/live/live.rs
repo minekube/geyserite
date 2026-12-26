@@ -55,8 +55,7 @@ impl Live {
         for watch in joined {
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
-        let log = self.proxy.log_since(log_start);
-        problems.extend(log.into_iter().filter(|line| is_error(line)).map(|line| format!("proxy: {line}")));
+        problems.extend(errors(&self.proxy, log_start).into_iter().map(|line| format!("proxy: {line}")));
         if !matches!(self.proxy.is_running(), Ok(true)) {
             problems.push("the proxy does not run anymore".to_owned());
         }
@@ -131,6 +130,7 @@ impl Live {
             "No entity was found",
             "No player was found",
             "is not loaded",
+            "An unexpected error",
         ] {
             ensure!(!answer.contains(failure), "the server does not run \"{command}\": {answer}");
         }
@@ -157,6 +157,8 @@ impl Live {
     }
 }
 
-fn is_error(line: &str) -> bool {
-    line.contains(" ERROR] ") || line.contains("panicked at")
+/// The errors in the log of a proxy after the first lines
+pub fn errors(proxy: &Geyserite, line: usize) -> Vec<String> {
+    let is_error = |line: &String| line.contains(" ERROR] ") || line.contains("panicked at");
+    proxy.log_since(line).into_iter().filter(is_error).collect()
 }
