@@ -12,6 +12,7 @@ ARG AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
     if [ -z "$CARGO_BUILD_JOBS" ]; then unset CARGO_BUILD_JOBS; fi \
     # The functions that run lie next to each other, see tools/function-order/ordering-cc.sh
+    && export RUSTFLAGS="-C symbol-mangling-version=v0" \
     && export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=/build/tools/function-order/ordering-cc.sh \
     && export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=/build/tools/function-order/ordering-cc.sh \
     && cargo build --locked --release -p geyserite-standalone \

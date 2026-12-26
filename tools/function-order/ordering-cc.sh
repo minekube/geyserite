@@ -5,7 +5,10 @@
 # rustc calls this instead of `cc`, if the environment says so (`AARCH64` in the same way). It takes the name for the
 # one of a compiler that links, because it ends with `-cc`:
 #
+#   RUSTFLAGS="-C symbol-mangling-version=v0" \
 #   CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$PWD/tools/function-order/ordering-cc.sh cargo build --release ...
+#
+# `v0` puts the types into the names. Otherwise one name stands for all copies of a generic function.
 #
 # The names are in functions.txt, without the hashes that change with every build. A name that isn't in the program
 # anymore does nothing. If something here doesn't work, the program is linked in the usual order.
