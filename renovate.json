@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
   "description": "Only what is built and shipped. Everything in upstream/, e2e/ and tools/ belongs to the version of Geyser that is ported, and moves with it by hand",
   "enabledManagers": ["cargo", "custom.regex", "dockerfile", "github-actions", "rust-toolchain"],
   "git-submodules": { "enabled": false },
