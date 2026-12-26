@@ -257,7 +257,7 @@ impl ClientState {
         macro_rules! on {
             ($($type:ty => |$packet:ident| $body:expr;)*) => {
                 /// Only the first arm for a packet would run, so a second one does not compile.
-                #[expect(dead_code)]
+                #[allow(dead_code)]
                 trait HasOneArm {}
                 $(impl HasOneArm for $type {})*
                 $(if let Some($packet) = any.downcast_ref::<$type>() {
