@@ -466,6 +466,14 @@ impl Connection {
         }
     }
 
+    /// How many bytes the transport keeps because the peer didn't confirm them yet
+    pub fn unacknowledged_bytes(&self) -> usize {
+        match &self.transport {
+            Transport::RakNet(connection) => connection.unacknowledged_bytes(),
+            Transport::NetherNet(channel) => channel.unacknowledged_bytes(),
+        }
+    }
+
     /// How many bytes of the peer nobody has read yet
     pub fn unread_bytes(&self) -> usize {
         match &self.transport {

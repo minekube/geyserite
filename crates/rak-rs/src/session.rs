@@ -28,6 +28,9 @@ use crate::unfinished;
 const MAX_RECEIVE_GAP: i64 = 32_768;
 /// Charged per queued ordered message on top of its payload.
 const ORDERING_ENTRY_OVERHEAD: usize = 2048;
+
+/// What a sent datagram needs besides its bytes. A list with a frame has room for four.
+const DATAGRAM_OVERHEAD: usize = size_of::<Datagram>() + 4 * size_of::<Frame>();
 /// How long a message may wait for an earlier one. The peer sends that again until it arrives, so after this time
 /// it lost it, or never had it. In Java it waits as long as the session lasts.
 const LONGEST_ORDERING_WAIT: i64 = 30_000;
@@ -215,6 +218,11 @@ impl Session {
             self.queued_frames += 1;
         }
         Ok(())
+    }
+
+    /// What the datagrams need that are kept until the peer has them.
+    pub fn unacknowledged_bytes(&self) -> usize {
+        self.window.unacknowledged_bytes() + self.sent.len() * DATAGRAM_OVERHEAD
     }
 
     /// Bytes that wait to be sent for the first time.

@@ -310,6 +310,23 @@ fn what_is_counted_is_what_it_costs() {
 }
 
 #[test]
+fn counts_what_is_kept_until_the_peer_has_it() {
+    let mut pair = Pair::new();
+    pair.send(vec![0x42; 100_000]);
+    pair.run(400, |_, _| true);
+    assert_eq!((pair.received.len(), pair.server.unacknowledged_bytes()), (1, 0));
+
+    pair.send(vec![0x43; 10_000]);
+    pair.run(50, |from_server, _| from_server);
+    let datagrams = pair.server.sent.len();
+    assert!(datagrams >= 10_000 / MAXIMUM_MTU as usize, "{datagrams}");
+    let kept = pair.server.unacknowledged_bytes();
+    assert!(kept > 10_000 + datagrams * DATAGRAM_OVERHEAD, "{kept}");
+    pair.run(3000, |_, _| true);
+    assert_eq!((pair.received.len(), pair.server.unacknowledged_bytes()), (2, 0));
+}
+
+#[test]
 fn holds_only_so_much_out_of_order() {
     let mut session = session();
     for index in 1..=4096 {
