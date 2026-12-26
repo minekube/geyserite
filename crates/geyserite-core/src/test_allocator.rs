@@ -76,3 +76,8 @@ fn difference(code: impl FnOnce()) -> isize {
     code();
     BYTES.get() - before
 }
+
+/// What this thread allocated and didn't free, for code that has to wait in between
+pub fn heap_bytes() -> isize {
+    BYTES.get()
+}

@@ -19,7 +19,7 @@ use nbtx::Value;
 
 use crate::inventory::Inventory;
 use crate::session::GeyserSession;
-use crate::test_allocator::{kept, usually_kept};
+use crate::test_allocator::{heap_bytes, kept, usually_kept};
 use crate::translator::protocol::bedrock::player_auth_input::tests::spawn;
 use crate::translator::protocol::java::inventory::container_set_content::JavaContainerSetContentTranslator;
 use crate::translator::protocol::java::set_entity_data::JavaSetEntityDataTranslator;
@@ -211,4 +211,54 @@ async fn an_inventory_is_small() {
     let mut chest = None;
     let bytes = kept(|| chest = Some(Inventory::new(1, 54, None)));
     assert_at_most("an empty inventory of 54 slots", bytes + size_of::<Inventory>(), 3_200);
+}
+
+/// The table of shared components only knows them weakly. That must not keep what is in them.
+#[test]
+fn items_that_nobody_has_leave_nothing_behind() {
+    let drop_items = || (0..1000).for_each(|number| drop(received_item(10_000 + number)));
+    // Until the next cleaning there is a place in the table for each, and the head of the list
+    let bytes = usually_kept(drop_items, forget_unused_components);
+    assert_at_most("1000 different items that are gone", bytes, 150_000);
+}
+
+fn received_item(number: usize) -> ItemStackJava {
+    let equipment = vec![EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item: plugin_item(number, true) }];
+    received(ClientboundSetEquipmentPacket { entity_id: 1, equipment }).equipment.remove(0).item
+}
+
+#[tokio::test]
+async fn players_with_different_items_leave_nothing_behind() {
+    const PLAYERS: usize = 100;
+    drop(session().await);
+    let (mut with_players, mut without) = ([0; 2], [0; 2]);
+    // First with empty inventories, to know what the sessions themselves need and leave
+    for (round, items) in [0, 36].into_iter().enumerate() {
+        let before = heap_bytes();
+        let mut sessions = Vec::new();
+        for player in 0..PLAYERS {
+            let session = session().await;
+            for slot in 0..items {
+                let item = session.item_from_java(&received_item(100_000 + player * 100 + slot));
+                session.player_inventory().write().set_item(9 + slot, item);
+            }
+            sessions.push(session);
+        }
+        with_players[round] = heap_bytes() - before;
+        let living: Vec<_> = sessions.iter().map(Arc::downgrade).collect();
+        drop(sessions);
+        for _ in 0..200 {
+            if living.iter().all(|session| session.strong_count() == 0) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(living.iter().all(|session| session.strong_count() == 0));
+        drop(living);
+        without[round] = heap_bytes() - before;
+    }
+    let (items, left) = (with_players[1] - with_players[0], without[1] - without[0]);
+    println!("the items of 100 players: {items} bytes, and {left} once they are gone");
+    assert!(items > 4_000_000, "they have different items: {items}");
+    assert!(left < 100_000, "{left} bytes of the items are still there");
 }
