@@ -1036,6 +1036,13 @@ impl DataComponents {
         self.set(component_type, Some(value));
     }
 
+    /// How many bytes the list needs, without what its values have on their own
+    pub(super) fn list_size(&self) -> usize {
+        // The two numbers are those of the `Arc`
+        let list = 2 * size_of::<usize>() + size_of::<Vec<Entry>>();
+        self.entries.as_ref().map_or(0, |entries| list + entries.capacity() * size_of::<Entry>())
+    }
+
     /// Remove a component. One that is explicitly removed stays so.
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
         let index = self.position(component_type).ok()?;
@@ -1369,6 +1376,12 @@ impl From<crate::nesting::TooDeep> for ComponentReadError {
     }
 }
 
+impl From<crate::memory::TooLarge> for ComponentReadError {
+    fn from(error: crate::memory::TooLarge) -> Self {
+        Self::InvalidData(error.to_string())
+    }
+}
+
 impl From<ComponentReadError> for crate::error::JavaProtocolError {
     fn from(error: ComponentReadError) -> Self {
         Self::Decoding(error.to_string())
@@ -1417,13 +1430,13 @@ pub(super) fn read_string(buf: &mut Bytes) -> Result<String, ComponentReadError>
     packet::read_string(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
 }
 
+pub(super) fn read_key(buf: &mut Bytes) -> Result<String, ComponentReadError> {
+    packet::read_key(buf).map_err(|e| ComponentReadError::InvalidData(e.to_string()))
+}
+
 /// The values that may be around another one in NBT, and the bytes of all of it, as in Java
 const MAX_NBT_DEPTH: usize = 512;
 const MAX_NBT_LENGTH: usize = 2_097_152;
-
-/// How much memory the values of one tag may take. This limit is ours: Java only counts bytes, but
-/// the smallest values take one byte there and [`nbtx::Value`] 56 here.
-const MAX_NBT_MEMORY: usize = 16 * 1024 * 1024;
 
 /// NBT that is kept as its bytes, which takes far less memory than its values. The entries of
 /// compounds are sorted, so that the same data has the same bytes.
@@ -1468,14 +1481,15 @@ impl std::fmt::Debug for RawNbt {
     }
 }
 
-/// Read network NBT, which has no name, from the buffer.
+/// Read network NBT, which has no name, from the buffer. Its values count for the memory of the packet: Java only
+/// limits their bytes, but the smallest ones take one byte there and [`nbtx::Value`] 56 here.
 ///
 /// Ported from: `MinecraftTypes.readAnyTag`
 pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
     let tag_type = buf.try_get_u8()?;
     let mut limited = buf.slice(..buf.len().min(MAX_NBT_LENGTH));
     let length = limited.len();
-    let value = read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH, &mut Memory(MAX_NBT_MEMORY))?;
+    let value = crate::memory::of_a_packet(|| read_nbt_payload(&mut limited, tag_type, MAX_NBT_DEPTH))?;
     buf.advance(length - limited.len());
     Ok(value)
 }
@@ -1622,15 +1636,10 @@ fn read_nbt_array<T>(
 /// Every level of the NBT needs the stack of this once more, so what isn't nested is read elsewhere.
 ///
 /// Ported from: `NBTInputStream.deserialize`
-fn read_nbt_payload(
-    buf: &mut Bytes,
-    tag_type: u8,
-    depth: usize,
-    memory: &mut Memory,
-) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     match tag_type {
-        9 => read_nbt_list(buf, depth, memory),
-        10 => read_nbt_compound(buf, depth, memory),
+        9 => read_nbt_list(buf, depth),
+        10 => read_nbt_compound(buf, depth),
         _ => read_flat_nbt(buf, tag_type),
     }
 }
@@ -1639,37 +1648,23 @@ fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
     depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
 }
 
-/// What is left of [`MAX_NBT_MEMORY`]
-struct Memory(usize);
-
-impl Memory {
-    /// Counts the room for more values. What a value has itself besides others isn't bigger than its
-    /// bytes in the NBT, which are limited already.
-    fn grow<T>(&mut self, old_capacity: usize, new_capacity: usize) -> Result<(), ComponentReadError> {
-        let size = (new_capacity - old_capacity) * size_of::<T>();
-        self.0 = self.0.checked_sub(size).ok_or_else(|| {
-            ComponentReadError::InvalidData(format!("NBT needs more than {MAX_NBT_MEMORY} bytes of memory"))
-        })?;
-        Ok(())
-    }
-}
-
-fn read_nbt_list(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let element_type = buf.try_get_u8()?;
-    let length = buf.try_get_i32()?;
-    let mut list = Vec::new();
+    let length = usize::try_from(buf.try_get_i32()?).unwrap_or(0);
     // Without a type there is nothing in it, whatever the length says
-    if element_type != 0 {
-        for _ in 0..length {
-            let capacity = list.capacity();
-            list.push(read_nbt_payload(buf, element_type, deeper(depth)?, memory)?);
-            memory.grow::<nbtx::Value>(capacity, list.capacity())?;
-        }
+    let length = if element_type == 0 { 0 } else { length };
+    // Every value has at least one byte
+    if length > buf.len() {
+        return Err(ComponentReadError::BufferTooShort);
+    }
+    let mut list = crate::memory::list(length)?;
+    for _ in 0..length {
+        list.push(read_nbt_payload(buf, element_type, deeper(depth)?)?);
     }
     Ok(nbtx::Value::List(list))
 }
 
-fn read_nbt_compound(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Result<nbtx::Value, ComponentReadError> {
+fn read_nbt_compound(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let mut map = HashMap::new();
     loop {
         let tag_type = buf.try_get_u8()?;
@@ -1677,10 +1672,12 @@ fn read_nbt_compound(buf: &mut Bytes, depth: usize, memory: &mut Memory) -> Resu
             return Ok(nbtx::Value::Compound(map));
         }
         let name = read_nbt_string(buf)?;
-        let value = read_nbt_payload(buf, tag_type, deeper(depth)?, memory)?;
-        let capacity = map.capacity();
+        let value = read_nbt_payload(buf, tag_type, deeper(depth)?)?;
+        if map.len() == map.capacity() {
+            // It starts with four places, and then has twice as many each time
+            crate::memory::spend(map.capacity().max(4) * size_of::<(String, nbtx::Value)>())?;
+        }
         map.insert(name, value);
-        memory.grow::<(String, nbtx::Value)>(capacity, map.capacity())?;
     }
 }
 

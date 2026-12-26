@@ -14,6 +14,8 @@ mod log;
 mod login;
 mod peer;
 mod profiling;
+#[path = "../../src/test_time.rs"]
+mod test_time;
 mod traffic;
 
 use std::collections::HashMap;
@@ -354,9 +356,9 @@ async fn costs(player: &Player, options: &Options) {
         player.session.execute_in_event_loop(move |_| {
             let rounds = (0..3).map(|_| {
                 let before = heap::usage();
-                let start = heap::thread_time();
+                let start = test_time::thread_time();
                 packets.iter().for_each(|packet| java.handle_packet(packet));
-                (heap::thread_time() - start, heap::usage().allocations - before.allocations)
+                (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
             print_cost(name, time, allocations, packets.len());

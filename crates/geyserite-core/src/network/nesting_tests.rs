@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use geyserite_protocol_java::data::DataComponentType::{self, *};
-use geyserite_protocol_java::data::{EntityType, ParticleType};
+use geyserite_protocol_java::data::{BlockEntityType, EntityType, ParticleType};
 use geyserite_protocol_java::nesting::MAX_NESTING;
 use geyserite_protocol_java::packet::RawPacket;
 use geyserite_protocol_java::packets::clientbound::*;
@@ -14,8 +14,10 @@ use geyserite_protocol_java::MINECRAFT_CODEC;
 
 use super::java_handler::JavaPacketHandler;
 use crate::item::hashing::data_component_hashers::hash_stack;
+use crate::level::block::java_block::state;
 use crate::session::dialog::Dialog;
 use crate::session::GeyserSession;
+use crate::translator::level::block::entity::update_test_chunk;
 
 /// What tokio gives to the threads that handle packets
 const STACK: usize = 2 * 1024 * 1024;
@@ -243,4 +245,32 @@ fn a_page_with_many_decorations_is_only_empty() {
         assert!(server.send::<ClientboundContainerSetSlotPacket>(packet));
         assert!(!server.session.player_inventory().read().get_item(36).is_empty());
     });
+}
+
+#[test]
+fn items_in_nbt_end_before_the_stack_does() {
+    let name = |tag: u8, name: &str| [&[tag, 0, name.len() as u8], name.as_bytes()].concat();
+    // Without its end. The components are {charged_projectiles: [item]} or {pot_decorations: {back: item}}.
+    let item = |id: &str| [name(8, "id"), name(0, id)[1..].to_vec(), name(3, "count"), vec![0, 0, 0, 1]].concat();
+    let crossbow = [item("crossbow"), name(10, "components"), name(9, "charged_projectiles"), vec![10, 0, 0, 0, 1]];
+    let pot = [item("decorated_pot"), name(10, "components"), name(10, "pot_decorations"), name(10, "back")];
+    for (start, end) in [(crossbow.concat(), 2), (pot.concat(), 3)] {
+        // As many levels as NBT may have, except for the ones around the item
+        for depth in [2, (MAX_NBT - 4) / 3] {
+            let items = [start.repeat(depth), item("arrow"), vec![0; depth * end + 1]].concat();
+            on_a_small_stack(move |server| {
+                let shelf = [&[10][..], &name(9, "Items"), &[10, 0, 0, 0, 1], &items, &[0]].concat();
+                let vault = [&[10][..], &name(10, "shared_data"), &name(10, "display_item"), &items, &[0, 0]].concat();
+                for (kind, block, nbt) in
+                    [(BlockEntityType::Shelf, "oak_shelf", shelf), (BlockEntityType::Vault, "vault", vault)]
+                {
+                    update_test_chunk(&server.session, state(block, &[]), (0, 0, 0));
+                    let packet = [&[0; 8][..], &[kind as u8], &nbt].concat();
+                    server.session.sent_packets.lock().clear();
+                    assert!(server.send::<ClientboundBlockEntityDataPacket>(packet));
+                    assert_eq!(server.session.sent_packets.lock().len(), 1, "{kind:?} {depth}");
+                }
+            });
+        }
+    }
 }

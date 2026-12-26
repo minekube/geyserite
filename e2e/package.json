@@ -15,7 +15,7 @@
     "paper:status": "./scripts/native-paper.sh status",
     "paper:clean": "./scripts/native-paper.sh clean",
     "paper:logs": "tail -f /tmp/geyserite-e2e-paper/server.log",
-    "geyserite:run": "cargo run -p geyserite-standalone --manifest-path ../Cargo.toml -- --config fixtures/config/test-config.yml"
+    "geyserite:run": "cd fixtures/config && cargo run -p geyserite-standalone --manifest-path ../../../Cargo.toml -- --config test-config.yml"
   },
   "devDependencies": {
     "@types/bun": "latest"

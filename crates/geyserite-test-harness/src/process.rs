@@ -281,11 +281,13 @@ advanced:
             // All players come from the same address, and only three may do so within four seconds
             ("GEYSER_RAK_RATE_LIMITING_DISABLED", "true".to_owned()),
         ];
+        let variables = variables.iter().map(|(name, value)| (*name, (*value).to_owned()));
+        let environment: Vec<_> = environment.into_iter().chain(variables).collect();
         let mut container = None;
         let mut command = match program {
             Program::Binary(binary) => {
                 let mut command = std::process::Command::new(binary);
-                command.arg("--config").arg(&config).envs(environment).envs(variables.iter().copied());
+                command.arg("--config").arg(&config).envs(environment);
                 command
             }
             Program::Image { name, memory, processors } => {

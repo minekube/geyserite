@@ -14,6 +14,7 @@ use crate::session::GeyserSession;
 use crate::text::chat_decoration::chat_style;
 use crate::text::RESET;
 use crate::translator::text::{convert_message, convert_message_raw};
+use crate::translator::text_budget::TextBudget;
 
 /// Shows a text below the name of every player, even of those without a score. A change of the
 /// objective affects all of them, a change of a score only one. Java also knows the text of those who
@@ -107,7 +108,7 @@ fn below_name_text(objective: &Objective, reference: Option<&Arc<ScoreReference>
     let number = match number_format.as_ref().or(objective.number_format()) {
         None => score.to_string(),
         Some(NumberFormat::Blank) => String::new(),
-        Some(NumberFormat::Fixed(text)) => convert_message_raw(text, locale),
+        Some(NumberFormat::Fixed(text)) => TextBudget::NAME.run(|| convert_message_raw(text, locale)),
         Some(NumberFormat::Styled(style)) => {
             let mut component = chat_style(style);
             component.insert("text".to_string(), score.to_string().into());

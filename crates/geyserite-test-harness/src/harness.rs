@@ -147,14 +147,11 @@ advanced:
 
         // Build Geyserite with test configuration (use debug for faster compile)
         let process = Command::new(&self.config.geyserite_binary)
-            .args([
-                "run",
-                "-p",
-                "geyserite-standalone",
-                "--",
-                "--config",
-            ])
+            .args(["run", "--manifest-path", concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml")])
+            .args(["-p", "geyserite-standalone", "--", "--config"])
             .arg(&config_path)
+            // Where it keeps its data
+            .current_dir(&config_dir)
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn()

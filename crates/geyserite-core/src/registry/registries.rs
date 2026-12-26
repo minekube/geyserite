@@ -16,10 +16,9 @@ use indexmap::IndexMap;
 use once_cell::sync::Lazy;
 use uuid::Uuid;
 
-use super::populator::{DataComponentRegistryPopulator, TagRegistryPopulator};
+use super::populator::DataComponentRegistryPopulator;
 use super::{
     BiomeIdentifiers, BlockRegistries, BlockRegistryPopulator, ItemRegistries, SoundRegistries,
-    VersionedRegistry,
 };
 use crate::pack::ResourcePackHolder;
 use crate::registry::loader::WaypointStyleLoader;
@@ -78,17 +77,6 @@ impl ResourcePackRegistry {
 static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> =
     Lazy::new(|| ResourcePackRegistry::new());
 
-/// Bedrock-tag-name lookup by sorted Java item ID set, keyed by Bedrock protocol version.
-///
-/// Based on Java's `Registries.TAGS` (`VersionedRegistry<Object2ObjectMap<int[], String>>`),
-/// populated by [`TagRegistryPopulator::populate`] and consumed by
-/// `inventory::recipe_util::lookup_bedrock_tag`. The value is `Arc`-wrapped (rather than the
-/// `Vec`/`HashMap` clone-per-lookup pattern `VersionedRegistry::get` otherwise implies) since
-/// this map is looked up on the hot crafting-recipe-translation path and is only ever written
-/// once at startup.
-static TAG_REGISTRY: Lazy<VersionedRegistry<Arc<HashMap<Vec<i32>, String>>>> =
-    Lazy::new(VersionedRegistry::new);
-
 /// Standalone custom waypoint styles loaded from `custom_mappings`.
 static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =
     Lazy::new(|| RwLock::new(HashMap::new()));
@@ -136,8 +124,6 @@ impl Registries {
 
         // Load other sub-registries
         ItemRegistries::load();
-        // The tags are looked up in the item mappings
-        TagRegistryPopulator::populate();
         SoundRegistries::load();
         super::particle::load_particles();
         crate::level::BedrockMapIcon::load();
@@ -193,13 +179,6 @@ impl Registries {
         &RESOURCE_PACK_REGISTRY
     }
 
-    /// Get the Bedrock tag registry (`Registries.TAGS` in Java): sorted Java item ID set ->
-    /// Bedrock tag name, keyed by Bedrock protocol version. Populated by
-    /// [`TagRegistryPopulator::populate`].
-    pub fn tags() -> &'static VersionedRegistry<Arc<HashMap<Vec<i32>, String>>> {
-        &TAG_REGISTRY
-    }
-
     /// Custom waypoint styles from standalone mapping files.
     pub fn waypoint_styles() -> HashMap<Identifier, Arc<dyn CustomWaypointStyle>> {
         WAYPOINT_STYLE_MAPPINGS
@@ -212,38 +191,5 @@ impl Registries {
     pub fn instance() -> &'static Self {
         static INSTANCE: Registries = Registries;
         &INSTANCE
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tags_of_several_items_are_loaded() {
-        Registries::load();
-
-        let tags = Registries::tags()
-            .get(super::super::DEFAULT_BEDROCK_PROTOCOL)
-            .expect("tag registry must be populated for the default Bedrock protocol version");
-        assert!(
-            !tags.is_empty(),
-            "tag registry should contain at least one Bedrock tag"
-        );
-
-        // Every value in the map must be a real Bedrock tag name, and every key a sorted,
-        // non-empty, deduplication-consistent Java item ID array (mirrors the invariants
-        // `TagRegistryPopulator.populate()` establishes in Java: `Arrays.sort`, skip
-        // empty/single-value tag entries).
-        for (java_ids, tag_name) in tags.iter() {
-            assert!(
-                java_ids.len() > 1,
-                "tag {tag_name:?} should have more than one item, got {java_ids:?}"
-            );
-            assert!(
-                java_ids.windows(2).all(|w| w[0] <= w[1]),
-                "tag {tag_name:?}'s item IDs must be sorted, got {java_ids:?}"
-            );
-        }
     }
 }

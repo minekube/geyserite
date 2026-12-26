@@ -113,7 +113,8 @@ async fn a_frame_with_a_map_is_small() {
     }
     set_map(101);
     let bytes = usually_kept(|| (1..=100).for_each(set_map), clear);
-    assert_at_most("a map in a frame", bytes / 100, 110);
+    // Up to 7 bytes more if other tests have made the table for components larger
+    assert_at_most("a map in a frame", bytes / 100, 120);
 }
 
 fn compound<const N: usize>(entries: [(&str, Value); N]) -> Value {

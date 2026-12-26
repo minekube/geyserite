@@ -314,6 +314,11 @@ impl MinecraftLocale {
     /// of the configured default locale.
     pub fn ensure_en_us(config_folder: &Path) -> std::io::Result<bool> {
         fs::create_dir_all(Self::get_locale_folder(config_folder).join("overrides"))?;
+        // Every language is read with the renamed and removed keys. Without internet, those of an
+        // earlier start are still there.
+        if let Err(error) = Self::load_deprecations_from_path(Self::get_locale_path(config_folder, "deprecated")) {
+            tracing::warn!("Unable to load the renamed translations: {error}");
+        }
         Self::load_locale_from_folder(config_folder, DEFAULT_LOCALE)
     }
 
@@ -507,6 +512,22 @@ mod tests {
             "Renamed value"
         );
 
+        MinecraftLocale::clear_deprecations();
+    }
+
+    #[test]
+    #[serial]
+    fn renamed_keys_need_no_internet() {
+        MinecraftLocale::unload("en_us");
+        MinecraftLocale::clear_deprecations();
+        let folder = tempfile::tempdir().unwrap();
+        fs::create_dir_all(MinecraftLocale::get_locale_folder(folder.path())).unwrap();
+        for (name, content) in [("en_us", r#"{"old": "Stone"}"#), ("deprecated", r#"{"removed": [], "renamed": {"old": "new"}}"#)] {
+            fs::write(MinecraftLocale::get_locale_path(folder.path(), name), content).unwrap();
+        }
+        assert!(MinecraftLocale::ensure_en_us(folder.path()).unwrap());
+        assert_eq!(MinecraftLocale::get_locale_string("new", "en_us"), "Stone");
+        MinecraftLocale::unload("en_us");
         MinecraftLocale::clear_deprecations();
     }
 

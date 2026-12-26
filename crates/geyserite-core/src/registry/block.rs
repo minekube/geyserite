@@ -4,12 +4,12 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java
 
 use once_cell::sync::Lazy;
-use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
+use super::loader::block_boxes;
 use super::{BlockMappings, MappedRegistry, VersionedRegistry};
-use crate::level::physics::BoundingBox;
+use crate::level::block::JavaBlock;
 use crate::translator::collision::block_collision::BlockCollision;
 
 pub use crate::network::DEFAULT_BEDROCK_PROTOCOL;
@@ -42,19 +42,20 @@ impl BlockRegistries {
         hashes.iter().filter_map(|hash| Self::custom_skulls().get(hash)).collect()
     }
 
-    /// The Java block states a click always does something with, so the item in the hand isn't used
+    /// The Java block states a click always does something with, so the item in the hand isn't used.
+    /// Sorted.
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE`
-    pub fn interactive() -> &'static OnceLock<HashSet<i32>> {
-        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+    pub fn interactive() -> &'static OnceLock<Box<[i32]>> {
+        static REGISTRY: OnceLock<Box<[i32]>> = OnceLock::new();
         &REGISTRY
     }
 
     /// Like [`Self::interactive`], but only for players who may build
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE_MAY_BUILD`
-    pub fn interactive_may_build() -> &'static OnceLock<HashSet<i32>> {
-        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+    pub fn interactive_may_build() -> &'static OnceLock<Box<[i32]>> {
+        static REGISTRY: OnceLock<Box<[i32]>> = OnceLock::new();
         &REGISTRY
     }
 
@@ -71,9 +72,7 @@ impl BlockRegistries {
         Self::get_mappings(DEFAULT_BEDROCK_PROTOCOL)
     }
 
-    /// Block collision data indexed by Java block state ID
-    ///
-    /// Based on COLLISIONS in Java
+    /// The collisions of the blocks that vanilla doesn't have, by Java block state ID
     pub fn collisions() -> &'static MappedRegistry<i32, BlockCollision> {
         static REGISTRY: Lazy<MappedRegistry<i32, BlockCollision>> = Lazy::new(MappedRegistry::new);
         &REGISTRY
@@ -82,16 +81,12 @@ impl BlockRegistries {
     /// Get collision for a Java block state ID
     ///
     /// Returns None if the block has no collision (air, passthrough blocks)
-    pub fn get_collision(block_id: i32) -> Option<BlockCollision> {
-        Self::collisions().get(&block_id)
-    }
-
-    /// The outline of every Java block state, which is what the player can click. The boxes inside
-    /// it are different from the ones of [`Self::collisions`] for many blocks.
     ///
-    /// Ported from: `BlockRegistries.SHAPES`
-    pub fn shapes() -> &'static OnceLock<Vec<Arc<[BoundingBox]>>> {
-        static REGISTRY: OnceLock<Vec<Arc<[BoundingBox]>>> = OnceLock::new();
-        &REGISTRY
+    /// Ported from: `BlockRegistries.COLLISIONS`
+    pub fn get_collision(block_id: i32) -> Option<BlockCollision> {
+        if block_id < JavaBlock::vanilla_states() as i32 {
+            return block_boxes::collision(block_id);
+        }
+        Self::collisions().get(&block_id)
     }
 }

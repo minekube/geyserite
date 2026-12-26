@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket};
+use bedrock_protocol_rs::packet::{ModalFormRequestPacket, ModalFormResponsePacket, VersionedPacket};
+use bedrock_protocol_rs::types::VarIntRead;
 use geyserite_protocol_java::data::ResourceKey;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundClearDialogPacket, ClientboundServerLinksPacket, ClientboundShowDialogGamePacket, DialogHolder,
@@ -191,6 +192,35 @@ async fn a_dialog_without_inputs_is_a_text_with_buttons() {
     assert_eq!(button_texts(&form), ["one", "two", "exit"]);
     player.click(2);
     assert_eq!(player.action_ids(), ["minecraft:exit"]);
+}
+
+#[tokio::test]
+async fn the_texts_of_a_form_are_limited_together() {
+    use crate::translator::text_budget::growing_text;
+
+    let mut player = Player::new().await;
+    let text = growing_text(2);
+    let body = json!({ "type": "plain_message", "contents": text });
+    let button = json!({ "label": text });
+    let option = json!({ "id": "a", "display": text });
+    let input = json!({ "type": "single_option", "key": "key", "label": text, "options": vec![option; 10] });
+    let dialog = json!({
+        "type": "multi_action", "title": text, "body": vec![body; 20], "actions": vec![button; 20],
+    });
+    let mut with_inputs = dialog.clone();
+    with_inputs["inputs"] = json!(vec![input; 10]);
+    for dialog in [dialog, with_inputs] {
+        let dialog = DialogHolder::Custom(nbt(&dialog));
+        JavaShowDialogGameTranslator.translate(&player.session, ClientboundShowDialogGamePacket { dialog });
+        // Our own codec doesn't read texts that are as long
+        let mut packet = player.session.sent_packets.lock().pop().unwrap();
+        assert_eq!(packet.read_unsigned_var_int().unwrap(), ModalFormRequestPacket::packet_id());
+        player.form_id = packet.read_unsigned_var_int().unwrap();
+        // Without what JSON needs for the line breaks
+        let length = String::from_utf8_lossy(&packet).replace("\\n", " ").len();
+        assert!((10_000..500_000).contains(&length), "{length}");
+        player.answer(None);
+    }
 }
 
 #[tokio::test]

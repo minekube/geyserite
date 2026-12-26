@@ -13,6 +13,7 @@ use crate::pack::{GeyserResourcePack, ResourcePackHolder};
 use crate::registry::loader::ResourcePackLoader;
 use crate::registry::Registries;
 use crate::text::GeyserLocale;
+use crate::util::background::in_background;
 
 /// Clients that can't reach the URL get the copy that Geyserite downloaded
 #[derive(Clone)]
@@ -50,7 +51,9 @@ pub async fn test_for_changes(url: String, holder: ResourcePackHolder) {
 
 async fn update(url: &str, holder: &ResourcePackHolder) -> Result<(), String> {
     let fallback = ResourcePackLoader::download_pack(url, true).await?;
-    let pack = ResourcePackLoader::read_pack(fallback.path())?.with_content_key(holder.pack().content_key().to_owned());
+    let path = fallback.path().to_owned();
+    let pack = in_background(move || ResourcePackLoader::read_pack(&path)).await.map_err(|error| error.to_string())??;
+    let pack = pack.with_content_key(holder.pack().content_key().to_owned());
     if pack.uuid() == holder.uuid() {
         let (old, new) = (holder.version(), pack.manifest().header.version);
         if *old == new {

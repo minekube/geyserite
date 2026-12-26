@@ -23,6 +23,7 @@ use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
 };
 use crate::translator::level::BiomeTranslator;
+use crate::translator::text_budget::TextBudget;
 use crate::translator::PacketTranslator;
 use crate::util::chunk::{index_xzy_to_yzx, update_chunk_position, EMPTY_BIOME_DATA};
 use crate::util::nbt_map::{as_compound, Compound};
@@ -69,6 +70,9 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
     }
 }
 
+/// The most sections that a chunk has in Java, where a dimension is at most 4064 blocks high
+const MAX_CHUNK_SIZE: usize = 4064 >> 4;
+
 /// Stores a chunk in the cache and builds the packet with it
 fn translate_chunk(
     session: &GeyserSession,
@@ -87,6 +91,8 @@ fn translate_chunk(
     let biomes = registries.registry(JavaRegistries::BIOME);
     let biome_registry_size = biomes.len();
 
+    // The server may have claimed any height
+    let chunk_size = chunk_size.min(MAX_CHUNK_SIZE);
     let mut java_blocks = Vec::with_capacity(chunk_size);
     let mut java_biomes = Vec::with_capacity(chunk_size);
     // Sections outside the bounds accepted by the Bedrock client are left out
@@ -115,22 +121,24 @@ fn translate_chunk(
         java_biomes.push(biomes);
     }
 
-    for block_entity in &packet.block_entities {
-        let y = i32::from(block_entity.y);
-        let java_section = usize::try_from((y >> 4) - y_offset).ok();
-        let state = java_section.and_then(|index| java_blocks.get(index)).map_or(0, |blocks| {
-            blocks.get(block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into())
-        });
-        let state = BlockState::from_java_id(state);
-        let Some(custom_block) = block_entities.add_java(session, block_entity, state) else {
-            continue;
-        };
-        let section = usize::try_from((y >> 4) - bedrock_y_offset).ok();
-        if let Some(Some(section)) = section.and_then(|index| sections.get_mut(index)) {
-            let [x, y, z] = [i32::from(block_entity.x), y & 0xF, i32::from(block_entity.z)];
-            section.set_full_block(x as usize, y as usize, z as usize, 0, custom_block as i32);
+    TextBudget::CHUNK.run(|| {
+        for block_entity in &packet.block_entities {
+            let y = i32::from(block_entity.y);
+            let java_section = usize::try_from((y >> 4) - y_offset).ok();
+            let state = java_section.and_then(|index| java_blocks.get(index)).map_or(0, |blocks| {
+                blocks.get(block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into())
+            });
+            let state = BlockState::from_java_id(state);
+            let Some(custom_block) = block_entities.add_java(session, block_entity, state) else {
+                continue;
+            };
+            let section = usize::try_from((y >> 4) - bedrock_y_offset).ok();
+            if let Some(Some(section)) = section.and_then(|index| sections.get_mut(index)) {
+                let [x, y, z] = [i32::from(block_entity.x), y & 0xF, i32::from(block_entity.z)];
+                section.set_full_block(x as usize, y as usize, z as usize, 0, custom_block as i32);
+            }
         }
-    }
+    });
 
     // With Erosion we ask the server for blocks instead
     if !session.erosion().is_active() {
@@ -450,6 +458,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_height_that_no_chunk_has_needs_no_memory() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::for_test().await;
+        // Shifted these are -1 and 134217727 sections
+        for height in [-16, 2147483632] {
+            session.chunk_cache().write().set_height_y(height);
+            JavaLevelChunkWithLightTranslator.translate(&session, chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]));
+            assert!(session.take_sent::<LevelChunkPacket>().is_empty());
+        }
+        session.chunk_cache().write().set_height_y(384);
+        JavaLevelChunkWithLightTranslator.translate(&session, chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]));
+        assert_eq!(session.take_sent::<LevelChunkPacket>().len(), 1);
+    }
+
+    #[tokio::test]
     async fn block_entities_need_the_right_block() {
         let session = GeyserSession::for_test().await;
         let chest = state("chest", &[]).java_id();
@@ -468,6 +491,38 @@ mod tests {
         let ends = (0..bedrock.data.len()).rev().filter(|index| bedrock.data[*index] == 10);
         let tag = ends.map(|index| tags(&bedrock.data[index..])).next().unwrap();
         assert_eq!(tag.iter().map(summary).collect::<Vec<_>>(), [("Chest".into(), [33, 64, -48])]);
+    }
+
+    #[tokio::test]
+    async fn the_texts_of_a_chunk_are_limited_together() {
+        use std::collections::HashMap;
+
+        use crate::translator::text_budget::growing_text;
+
+        let session = GeyserSession::for_test().await;
+        let command_block = state("command_block", &[]).java_id();
+        let text = growing_text(2).to_string();
+        let text = geyserite_protocol_java::data::NbtComponentSerializer::json_component_to_tag(&text);
+        let mut nbt = HashMap::from([("CustomName".to_string(), text)]);
+        // Without these the server hides what is in the block
+        nbt.extend(["auto", "powered", "conditionMet", "TrackOutput"].map(|key| (key.to_string(), nbtx::Value::Byte(0))));
+        let nbt = nbtx::Value::Compound(nbt);
+        let entity = |x, z| BlockEntityInfo {
+            x,
+            z,
+            y: 64,
+            block_entity_type: Some(BlockEntityType::CommandBlock),
+            nbt: Some(nbt.clone()),
+        };
+        let size = |count| {
+            let positions = (0..count).map(|index| (index % 16, index / 16));
+            let blocks: Vec<_> = positions.clone().map(|(x, z)| ((x, 0, z), 1)).collect();
+            let entities = positions.map(|(x, z)| entity(x as u8, z as u8)).collect();
+            let packet = chunk(section(&[0, command_block], &blocks), entities);
+            translate_chunk(&session, &BlockMappings::default(), packet).unwrap().data.len()
+        };
+        let (one, hundred) = (size(1), size(100));
+        assert!((100_000..2_000_000).contains(&hundred) && one * 100 > 2_000_000, "{one} and {hundred}");
     }
 
     #[tokio::test]

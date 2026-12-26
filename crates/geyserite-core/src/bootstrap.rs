@@ -8,9 +8,14 @@ use crate::config::GeyserConfig;
 
 /// What runs Geyser: the standalone program, or a test.
 pub trait GeyserBootstrap: Send + Sync {
-    /// The folder of the config, which also has the packs, the extensions and the caches.
+    /// The folder with the packs, the extensions, the caches and everything else that is no config.
     fn config_folder(&self) -> PathBuf {
         PathBuf::from(".")
+    }
+
+    /// The folder with the Microsoft logins that are kept between restarts.
+    fn saved_user_logins_folder(&self) -> PathBuf {
+        self.config_folder()
     }
 
     /// Reads the config, on every reload.

@@ -254,9 +254,10 @@ fi
 echo "--- Starting Geyserite ---"
 > "$SCRIPT_DIR/geyserite-stdout.log"
 > "$SCRIPT_DIR/geyserite-stderr.log"
-RUST_LOG=debug cargo run -p geyserite-standalone --manifest-path "$PROJECT_ROOT/Cargo.toml" \
+# It keeps its data where it is started
+( cd "$PROJECT_ROOT" && RUST_LOG=debug exec cargo run -p geyserite-standalone \
   -- --config "$PROJECT_ROOT/config-rust.yml" \
-  > "$SCRIPT_DIR/geyserite-stdout.log" 2> "$SCRIPT_DIR/geyserite-stderr.log" &
+  > "$SCRIPT_DIR/geyserite-stdout.log" 2> "$SCRIPT_DIR/geyserite-stderr.log" ) &
 GEYSERITE_PID=$!
 
 # Cleanup on exit (Geyserite + mock server; Docker/Paper persist across runs)

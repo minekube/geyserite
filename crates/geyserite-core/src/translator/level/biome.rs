@@ -104,10 +104,10 @@ mod tests {
     const UNKNOWN: i32 = BiomeIdentifiers::UNKNOWN_BIOME;
 
     fn registry(bedrock_ids: &[i32]) -> JavaRegistry<JavaBiome> {
-        let keys: Vec<_> = (0..bedrock_ids.len()).map(|id| format!("test:{id}")).collect();
+        let keys = (0..).map(|id| &*format!("test:{id}").leak());
         let biome =
             |bedrock_id: &i32| JavaBiome { bedrock_id: *bedrock_id, temperature: 0.0, downfall: 0.0, has_precipitation: false };
-        keys.iter().map(String::as_str).zip(bedrock_ids.iter().map(biome)).collect()
+        keys.zip(bedrock_ids.iter().map(biome)).collect()
     }
 
     fn section(palette: Palette, bits: u8, biomes: &[((usize, usize, usize), i32)]) -> DataPalette {

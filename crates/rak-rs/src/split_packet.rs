@@ -14,6 +14,9 @@ use crate::protocol::{Malformed, MAXIMUM_RECEIVED_SPLIT_COUNT};
 const EXPIRES_AFTER: i64 = 30_000;
 /// Charged per part on top of its payload, or empty ones would cost a peer nothing.
 const PART_OVERHEAD: usize = 64;
+/// Charged per message, however small its parts are. Measured are about 590 bytes for this, its place in the session
+/// and the first node of the parts.
+pub(crate) const MESSAGE_OVERHEAD: usize = 600;
 
 #[derive(Debug)]
 pub(crate) struct SplitPacket {
@@ -61,7 +64,7 @@ impl SplitPacket {
 
     /// Bytes held so far.
     pub fn size(&self) -> usize {
-        self.payload_size + self.parts.len() * PART_OVERHEAD
+        MESSAGE_OVERHEAD + self.payload_size + self.parts.len() * PART_OVERHEAD
     }
 
     pub fn expired(&self, now: i64) -> bool {
@@ -84,17 +87,17 @@ mod tests {
     #[test]
     fn size_tracks_the_bytes_held() {
         let mut split = SplitPacket::new(part(3, 0), 0).unwrap();
-        assert_eq!(split.size(), 0);
+        assert_eq!(split.size(), MESSAGE_OVERHEAD);
         assert_eq!(split.add(part(3, 0), &Bytes::from(vec![1; 100])), Ok(None));
-        assert_eq!(split.size(), 100 + PART_OVERHEAD);
+        assert_eq!(split.size(), MESSAGE_OVERHEAD + 100 + PART_OVERHEAD);
         // A duplicate must not be counted twice
         assert_eq!(split.add(part(3, 0), &Bytes::from(vec![9; 100])), Ok(None));
-        assert_eq!(split.size(), 100 + PART_OVERHEAD);
+        assert_eq!(split.size(), MESSAGE_OVERHEAD + 100 + PART_OVERHEAD);
         assert_eq!(split.add(part(3, 2), &Bytes::from(vec![3; 25])), Ok(None));
-        assert_eq!(split.size(), 125 + 2 * PART_OVERHEAD);
+        assert_eq!(split.size(), MESSAGE_OVERHEAD + 125 + 2 * PART_OVERHEAD);
         let message = split.add(part(3, 1), &Bytes::from(vec![2; 50])).unwrap().unwrap();
         assert_eq!(message[..], [vec![1; 100], vec![2; 50], vec![3; 25]].concat());
-        assert_eq!(split.size(), 175 + 3 * PART_OVERHEAD);
+        assert_eq!(split.size(), MESSAGE_OVERHEAD + 175 + 3 * PART_OVERHEAD);
     }
 
     #[test]

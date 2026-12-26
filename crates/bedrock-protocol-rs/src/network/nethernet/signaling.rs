@@ -490,7 +490,7 @@ impl Drop for ConnectionGuard<'_> {
 mod tests {
     use super::super::mux::UdpMux;
     use super::super::tests::{config, exchange, localhost, offer, post, proxy_header, SOON};
-    use super::super::tls::tests::self_signed;
+    use super::super::tls::tests::{rsa_signed, self_signed};
     use super::super::{AnyToken, NetherNetConfig, NetherNetListener, OperatorIdentity};
     use super::*;
     use rustls::pki_types::ServerName;
@@ -596,7 +596,12 @@ mod tests {
 
     #[tokio::test]
     async fn serves_https_on_the_same_port_and_nothing_without_it() {
-        let (https, certificate) = self_signed();
+        for (https, certificate) in [self_signed(), rsa_signed()] {
+            serves_https(https, certificate).await;
+        }
+    }
+
+    async fn serves_https(https: Https, certificate: rustls::pki_types::CertificateDer<'static>) {
         let server = bind(NetherNetConfig {
             https: Some(https),
             response_headers: supports_proxies(),
