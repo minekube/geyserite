@@ -183,7 +183,9 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
         }
     }
-    session.disconnect(&end_message(session.upstream().read().disconnect_reason()));
+    // Not in the call, as the upstream would be locked until the session has ended
+    let reason = session.upstream().read().disconnect_reason();
+    session.disconnect(&end_message(reason));
 }
 
 /// Waits until the connection is closed, which a client that is gone doesn't tell
@@ -290,6 +292,27 @@ mod tests {
         handling.await.unwrap();
         assert!(session.is_closed());
         assert!(downstream.is_closed());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn the_upstream_is_not_locked_while_the_session_ends() {
+        let session = Arc::new(GeyserSession::for_test().await);
+        session.set_self_ref(&session);
+        let connection = session.upstream().read().connection();
+        connection.close().await;
+        // The end of the session waits for this
+        let downstream = session.downstream().write();
+        let handling = tokio::spawn({
+            let session = session.clone();
+            async move { handle_client(&session, &Arc::new(PrivacyPolicy::new(false))).await }
+        });
+        while !session.is_disconnecting() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let is_free = session.upstream().try_write_for(Duration::from_secs(5)).is_some();
+        drop(downstream);
+        handling.await.unwrap();
+        assert!(is_free && session.is_closed());
     }
 
     /// The handler of a client that logged in
