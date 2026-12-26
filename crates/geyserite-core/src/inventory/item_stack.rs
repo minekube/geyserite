@@ -234,7 +234,7 @@ impl GeyserItemStack {
         component_type: DataComponentType,
     ) -> Option<&'a DataComponentValue> {
         let resolved = component_cache.get_resolved_components(java_identifier);
-        for patch in [self.components.as_deref(), resolved].into_iter().flatten() {
+        for patch in [self.components.as_ref(), resolved].into_iter().flatten() {
             if patch.is_removed(component_type) {
                 return None;
             }
