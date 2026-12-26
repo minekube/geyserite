@@ -10,6 +10,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use geyserite_api::{AuthType, RemoteServer};
+use geyserite_protocol_java::codec::ReceivedPacket;
 use geyserite_protocol_java::minecraft_codec::{MINECRAFT_CODEC, PROTOCOL_VERSION};
 use geyserite_protocol_java::packet::{read_key, RawPacket};
 use geyserite_protocol_java::packets::clientbound::{
@@ -21,7 +22,7 @@ use geyserite_protocol_java::packets::handshake::{ClientIntentionPacket, Handsha
 use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, SemaphorePermit};
 
 use super::event_loop::{self, AnswersFrom};
 use super::GeyserSession;
@@ -30,11 +31,11 @@ use crate::downstream_lifecycle_diagnostic::{
 };
 use crate::erosion::packet::PLUGIN_MESSAGE;
 use crate::geyser::Geyser;
-use crate::network::downstream::{proxy_protocol_header, DownstreamReader, DownstreamSession, ReadError};
+use crate::network::downstream::{self, proxy_protocol_header, DownstreamReader, DownstreamSession, ReadError};
 use crate::network::java_config_handler::JavaConfigHandler;
 use crate::network::java_handler::JavaPacketHandler;
 use crate::network::java_login_handler::JavaLoginHandler;
-use crate::network::place::{in_place, LONGEST_IN_WORK};
+use crate::network::place::LONGEST_IN_WORK;
 use crate::network::unhandled_packets::{brief, java_packet_name};
 use crate::privacy::runtime_detail;
 use crate::text::{GeyserLocale, MinecraftLocale};
@@ -279,15 +280,31 @@ pub fn generic_reason(error: &dyn std::fmt::Display) -> Value {
     json!({"translate": "disconnect.genericReason", "with": [format!("Internal Exception: {error}")]})
 }
 
-/// A packet with more bytes needs a place in [`LARGE_IN_WORK`], unless it is so large that only one player at a time
-/// has one anyway. Everybody else with such a packet would wait as well.
-const LARGE_PACKET: usize = 4 * 1024;
-
-/// How many large packets, which are chunks nearly always, are translated and compressed at the same time for all
-/// players. Everybody gets a place in the order in which they asked. As long as there are some left nobody
-/// holds one longer than it takes to queue the packet.
+/// How many players have large packets, which are chunks nearly always, translated and compressed at the same time.
+/// Everybody gets a place in the order in which they asked, and what waits for one stays as the server sent it.
 static LARGE_IN_WORK: Semaphore = Semaphore::const_new(PLACES);
 const PLACES: usize = 16;
+
+/// Whether a packet with so many bytes needs one of these places. The largest don't, as only one player at a time has
+/// one anyway, and everybody else with such a packet would wait as well.
+fn needs_place(size: usize) -> bool {
+    const LARGE_PACKET: usize = 4 * 1024;
+    size > LARGE_PACKET && size <= downstream::LARGE_PACKET
+}
+
+/// Gives the place back once everything is translated and compressed that waits now, or if that takes too long, as
+/// something else must hold it up then
+fn give_back_when_done(session: Arc<GeyserSession>, place: SemaphorePermit<'static>) {
+    tokio::spawn(async move {
+        let is_done = async {
+            session.wait_for_event_loop().await;
+            let compressed = session.upstream().read().wait_until_compressed();
+            compressed.await;
+        };
+        let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
+        drop(place);
+    });
+}
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
 async fn receive(
@@ -314,15 +331,23 @@ async fn receive(
                     tracing::debug!("The server left the state {state:?} before packet {:#x} of an extension", packet.id);
                     continue;
                 }
-                (Ok(packet), true)
+                (Ok(packet.into()), true)
             }
         };
+        // Only what waits for its turn stays compressed, and extensions want to see every packet
+        let state = downstream.state_sync();
+        let received = received.and_then(|packet| match packet {
+            ReceivedPacket::Compressed(_) if state == ProtocolState::Game && !session.network().has_packet_handlers() => {
+                Ok(packet)
+            }
+            _ => packet.decompress().map(Into::into).map_err(|error| ReadError::Failed(error.to_string())),
+        });
         let packet = match received {
-            Ok(packet) if by_extension => packet,
-            Ok(packet) => match session.java_packet_received(downstream, packet) {
-                Some(packet) => packet,
+            Ok(ReceivedPacket::Whole(packet)) if !by_extension => match session.java_packet_received(downstream, packet) {
+                Some(packet) => packet.into(),
                 None => continue,
             },
+            Ok(packet) => packet,
             Err(ReadError::Closed) => return,
             Err(error) => {
                 record(Lifecycle::DownstreamReceiveFailed);
@@ -342,13 +367,13 @@ async fn receive(
                 return;
             }
         };
-        match downstream.state_sync() {
-            ProtocolState::Login => {
+        match (downstream.state_sync(), packet) {
+            (ProtocolState::Login, ReceivedPacket::Whole(packet)) => {
                 // Mojang can be asked who the player is
                 reader.let_others_go_on();
                 login.handle_packet(packet, &mut reader).await;
             }
-            state @ ProtocolState::Configuration => {
+            (state @ ProtocolState::Configuration, ReceivedPacket::Whole(packet)) => {
                 if runs_on_network_thread(state, &packet) {
                     let name = packet_name(state, packet.id);
                     event_loop::translate(session, name, || configuration.handle_packet(packet.id, packet.data));
@@ -360,56 +385,47 @@ async fn receive(
                 // and then a task can wait for its answer.
                 session.wait_until_done(AnswersFrom::Server).await;
             }
-            _ => {
-                // With Erosion a task may wait for the next packet
-                let is_large =
-                    packet.data.len() > LARGE_PACKET && !reader.has_large_packet() && !session.erosion().is_active();
-                let waits_since = Instant::now();
-                let in_work = if is_large { LARGE_IN_WORK.acquire().await.ok() } else { None };
-                reader.caught_up().paused(waits_since.elapsed());
-                let work = async {
-                    // An extension wants to see each packet before the next one
-                    let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
-                    let last =
-                        if is_alone { Some(packet) } else { translate_together(session, &game, packet, &mut reader) };
-                    match last {
-                        Some(packet) => handle_game_packet(session, &game, packet).await,
-                        None => session.wait_for_room().await,
-                    }
-                    // The packet is done, and everybody else with a large one would wait for this client as well
-                    reader.let_others_go_on();
-                    if session.erosion().is_active() {
-                        return;
-                    }
-                    // What waits to be translated would otherwise all be there before we look at the share. A
-                    // translated chunk needs much more than the one of the server.
-                    let others_wait = is_large && LARGE_IN_WORK.available_permits() == 0;
-                    let is_done = async {
-                        if others_wait || session.upstream().read().is_full() {
-                            session.wait_until_done(AnswersFrom::Server).await;
-                        }
-                        if others_wait {
-                            let compressed = session.upstream().read().wait_until_compressed();
-                            compressed.await;
-                        }
-                    };
-                    let _ = tokio::time::timeout(LONGEST_IN_WORK, is_done).await;
+            (_, packet) => {
+                // An extension wants to see each packet before the next one
+                let is_alone = by_extension || session.network().has_packet_handlers();
+                let (packets, last) = match packet {
+                    ReceivedPacket::Whole(packet) if !is_translated(&packet) => (vec![], Some(packet)),
+                    packet if is_alone => (vec![packet], None),
+                    packet => read_together(packet, &mut reader),
                 };
-                in_place(in_work, work).await;
-                // The server gets no answer for its chunks either, as nobody reads the end of the batch
+                let not_read_since = Instant::now();
+                let is_large = packets.iter().any(|packet| needs_place(packet.decompressed_size()));
+                // With Erosion a task may wait for the next packet
+                let place = if is_large && !session.erosion().is_active() {
+                    LARGE_IN_WORK.acquire().await.ok()
+                } else {
+                    None
+                };
+                if !packets.is_empty() {
+                    session.translate_in_event_loop(&game, packets);
+                }
+                if let Some(place) = place {
+                    give_back_when_done(session.clone(), place);
+                }
+                match last {
+                    Some(packet) => handle_game_packet(session, &game, packet).await,
+                    None => session.wait_for_room().await,
+                }
+                // The packet is done, and everybody else with a large one would wait for this client as well
+                reader.let_others_go_on();
+                // The server gets no answer for its chunks either, as nobody reads the end of the batch. With Erosion
+                // a task may wait for the next packet.
                 if !session.erosion().is_active() {
+                    if session.upstream().read().is_full() {
+                        session.wait_until_done(AnswersFrom::Server).await;
+                    }
                     // As long as `slow_client` makes a server wait at most
                     let longest = Duration::from_secs(10).saturating_sub(reader.caught_up().last().elapsed());
-                    let waits_since = Instant::now();
                     let share = session.upstream().read().wait_for_share(longest);
-                    if share.await {
-                        reader.caught_up().paused(waits_since.elapsed());
-                    }
+                    share.await;
                 }
-                let waits_since = Instant::now();
-                if session.wait_for_client(reader.caught_up().last()).await {
-                    reader.caught_up().paused(waits_since.elapsed());
-                }
+                session.wait_for_client(reader.caught_up().last()).await;
+                reader.caught_up().paused(not_read_since.elapsed());
             }
         }
     }
@@ -424,24 +440,21 @@ fn is_translated(packet: &RawPacket) -> bool {
     !runs_on_network_thread(ProtocolState::Game, packet) && !LAST_OF_GAME.contains(&Some(packet.id))
 }
 
-/// Translates a packet and what arrived together with it as one task. Gives back the packet after them if that one
-/// can't be in it.
-fn translate_together(
-    session: &GeyserSession,
-    game: &Arc<JavaPacketHandler>,
-    packet: RawPacket,
-    reader: &mut DownstreamReader,
-) -> Option<RawPacket> {
-    let mut size = packet.data.len();
+/// Reads what arrived together with a packet and can be translated as one task with it. The packet after them is
+/// separate if it can't be in it.
+fn read_together(packet: ReceivedPacket, reader: &mut DownstreamReader) -> (Vec<ReceivedPacket>, Option<RawPacket>) {
+    let mut size = packet.waiting_size();
     let mut packets = vec![packet];
     let mut other = None;
     while packets.len() < MAX_TOGETHER && size < MAX_BYTES_TOGETHER && other.is_none() {
         let Some(packet) = reader.read_waiting() else { break };
-        size += packet.data.len();
-        if is_translated(&packet) { packets.push(packet) } else { other = Some(packet) }
+        size += packet.waiting_size();
+        match packet {
+            ReceivedPacket::Whole(packet) if !is_translated(&packet) => other = Some(packet),
+            packet => packets.push(packet),
+        }
     }
-    session.translate_in_event_loop(game, packets);
-    other
+    (packets, other)
 }
 
 /// Handles a packet of the game after what came before it. Only what the connection needs is
@@ -457,7 +470,7 @@ pub(crate) async fn handle_game_packet(session: &GeyserSession, game: &Arc<JavaP
         // The server doesn't answer anymore, so nothing may keep the others waiting
         session.erosion().reset();
     }
-    session.translate_in_event_loop(game, vec![packet]);
+    session.translate_in_event_loop(game, vec![packet.into()]);
     if is_last {
         // The next packet may have to be read in another state
         session.wait_for_event_loop().await;
@@ -554,11 +567,13 @@ mod tests {
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::data::EntityType;
     use geyserite_protocol_java::packets::clientbound::{
-        ClientboundAddEntityPacket, ClientboundChunkBatchFinishedPacket, ClientboundMoveEntityPosRotPacket, ClientboundPingPacket,
-        ClientboundRemoveEntitiesPacket, EntityDelta, ObjectData,
+        ClientboundAddEntityPacket, ClientboundChunkBatchFinishedPacket, ClientboundLevelChunkWithLightPacket,
+        ClientboundMoveEntityPosRotPacket, ClientboundPingPacket, ClientboundRemoveEntitiesPacket, EntityDelta, ObjectData,
     };
     use geyserite_protocol_java::packets::login::*;
-    use geyserite_protocol_java::packets::serverbound::{ServerboundClientInformationPacket, ServerboundKeepAlivePacket};
+    use geyserite_protocol_java::packets::serverbound::{
+        ServerboundChunkBatchReceivedPacket, ServerboundClientInformationPacket, ServerboundKeepAlivePacket,
+    };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
     use uuid::Uuid;
@@ -940,42 +955,91 @@ mod tests {
         assert!(!slow.is_closed() && !other.is_closed());
     }
 
-    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-    async fn a_large_packet_waits_for_a_place_that_nobody_keeps() {
-        let _alone = crate::network::downstream::LARGE_PACKETS_IN_TESTS.lock().await;
-        let (stuck, mut its_server) = joined().await;
-        let (other, mut other_server) = joined().await;
-        for (session, server) in [(&stuck, &mut its_server), (&other, &mut other_server)] {
-            session.start_event_loop();
-            session.downstream().read().as_ref().unwrap().set_state_sync(ProtocolState::Game);
-            server.state = ProtocolState::Game;
-            assert!(answers(server, 1).await);
+    /// A player whose tasks wait for their turn, as in the game
+    async fn playing(compression: Option<i32>) -> (Arc<GeyserSession>, Server) {
+        let (session, listener) = player(AuthType::Offline).await;
+        session.authenticate("Some Name");
+        let (mut server, ..) = Server::accept(&listener).await;
+        if let Some(threshold) = compression {
+            server.send(&ClientboundSetupCompressionPacket { threshold }).await;
+            server.send(&ClientboundApplyOptionsPacket { options: ConnectionOptions(ConnectionOptions::COMPRESSION) }).await;
+            server.expect::<ServerboundOptionsAppliedPacket>().await;
+            server.codec.enable_compression(threshold);
         }
-        let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; LARGE_PACKET + 1].into())).unwrap();
+        server.let_in(ConnectionOptions::default()).await;
+        session.start_event_loop();
+        session.downstream().read().as_ref().unwrap().set_state_sync(ProtocolState::Game);
+        server.state = ProtocolState::Game;
+        assert!(answers(&mut server, 1).await);
+        (session, server)
+    }
+
+    /// Waits until the server hears that a batch of chunks was handled, which is after everything before it
+    async fn is_translated_within(server: &mut Server, longest: Duration) -> bool {
+        server.send(&ClientboundChunkBatchFinishedPacket { batch_size: 1 }).await;
+        let received = game_serverbound_id::<ServerboundChunkBatchReceivedPacket>();
+        let answer = async { while server.read().await.expect("the player left").id != received {} };
+        tokio::time::timeout(longest, answer).await.is_ok()
+    }
+
+    fn game_serverbound_id<P: 'static>() -> i32 {
+        MINECRAFT_CODEC.get_registry(ProtocolState::Game).unwrap().get_serverbound_id::<P>().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_large_packet_waits_for_a_place_but_the_player_does_not() {
+        let _alone = downstream::LARGE_PACKETS_IN_TESTS.lock().await;
+        let (session, mut server) = playing(None).await;
+        // Nobody knows what it is
+        let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 20_000].into())).unwrap();
 
         // Other tests can have some for a moment
         let places = LARGE_IN_WORK.acquire_many(PLACES as u32).await.unwrap();
-        other_server.stream.write_all(&large).await.unwrap();
-        other_server.send(&ClientboundKeepAlivePacket { id: 2 }).await;
-        let answer = next_answer(&mut other_server, Duration::from_millis(300)).await;
-        assert_eq!(answer, None, "it does not wait for a place");
+        server.stream.write_all(&large).await.unwrap();
+        assert!(!is_translated_within(&mut server, Duration::from_millis(300)).await, "it does not wait for a place");
+        let turn = tokio::time::timeout(Duration::from_secs(1), session.wait_for_event_loop());
+        turn.await.expect("what the client does waits for the place as well");
         drop(places);
-        assert_eq!(next_answer(&mut other_server, Duration::from_secs(2)).await, Some(2));
+        assert!(is_translated_within(&mut server, Duration::from_secs(2)).await);
 
-        // All places but one are taken, and who has that one never gets done
-        let _others = LARGE_IN_WORK.acquire_many(PLACES as u32 - 1).await.unwrap();
-        let (go_on, waits) = std::sync::mpsc::channel::<()>();
-        stuck.execute_in_event_loop(move |_| {
-            let _ = waits.recv();
-        });
-        its_server.stream.write_all(&large).await.unwrap();
-        while LARGE_IN_WORK.available_permits() > 0 {
-            tokio::time::sleep(Duration::from_millis(1)).await;
+        // Everybody gives theirs back
+        for _ in 0..2 * PLACES {
+            server.stream.write_all(&large).await.unwrap();
         }
-        other_server.stream.write_all(&large).await.unwrap();
-        assert!(answers(&mut other_server, 3).await, "it waits for somebody who is stuck");
-        drop(go_on);
-        assert!(!stuck.is_closed() && !other.is_closed());
+        assert!(is_translated_within(&mut server, Duration::from_secs(5)).await);
+        assert!(!session.is_closed());
+        let _all = tokio::time::timeout(Duration::from_secs(5), LARGE_IN_WORK.acquire_many(PLACES as u32)).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn who_is_stuck_does_not_keep_the_place() {
+        static PLACE: Semaphore = Semaphore::const_new(1);
+        let (session, _server) = playing(None).await;
+        let (free, stuck) = std::sync::mpsc::channel::<()>();
+        session.execute_in_event_loop(move |_| _ = stuck.recv());
+        let started = Instant::now();
+        give_back_when_done(session.clone(), PLACE.acquire().await.unwrap());
+        let _next = tokio::time::timeout(3 * LONGEST_IN_WORK, PLACE.acquire()).await.expect("it is kept");
+        assert!(started.elapsed() >= LONGEST_IN_WORK);
+        drop(free);
+    }
+
+    #[tokio::test]
+    async fn a_chunk_that_cannot_be_decompressed_ends_the_connection_in_its_turn() {
+        let (session, mut server) = playing(Some(256)).await;
+        let chunk = game_id::<ClientboundLevelChunkWithLightPacket>().unwrap();
+        let mut broken = server.codec.encode(&RawPacket::new(chunk, vec![7; 50_000].into())).unwrap().to_vec();
+        *broken.last_mut().unwrap() ^= 1;
+        let order = Arc::new(parking_lot::Mutex::new(vec![]));
+        let (before, after) = (order.clone(), order.clone());
+        session.execute_in_event_loop(move |session| before.lock().push(session.is_closed()));
+        server.stream.write_all(&broken).await.unwrap();
+        ended(&session).await;
+        session.execute_in_event_loop(move |session| after.lock().push(session.is_closed()));
+        session.wait_for_event_loop().await;
+        assert_eq!(*order.lock(), [false, true]);
+        let expected = convert_component_to_plain_text(&generic_reason(&"").to_string(), &session.locale());
+        assert!(kick_message(&session).starts_with(&expected));
     }
 
     #[tokio::test]

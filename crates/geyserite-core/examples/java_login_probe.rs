@@ -69,7 +69,7 @@ async fn main() -> Result<()> {
     while Instant::now() < end {
         let packet = match tokio::time::timeout_at(end.into(), reader.read()).await {
             Err(_) => break,
-            Ok(Ok(packet)) => packet,
+            Ok(Ok(packet)) => packet.decompress()?,
             Ok(Err(ReadError::EndOfStream)) => break,
             Ok(Err(error)) => bail!("reading from the server failed: {error:?}"),
         };
