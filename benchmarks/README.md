@@ -89,6 +89,8 @@ A `trial` has too few runs or a busy machine.
 
 ## What this doesn't tell
 
+- Two processors are little for a JVM with many players, as it needs them for compiling and for garbage as well. If it doesn't reach a step with
+  them, that is a result for two processors only. `--cpus 4 --out results/<name>.json` measures the same with four, in a file of its own.
 - The players are simulated. They walk, but don't fight, build, open chests or use forms, and nobody uses Floodgate.
 - The servers are simulated too. A real server sends more kinds of packets, and its chunks repeat less.
 - Everything runs on one machine, so there is no real network with its delay and losses.
