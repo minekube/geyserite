@@ -8,8 +8,3 @@ packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	SetEntityDataPa
 entities	TEXT_DISPLAY value 15	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
 entities	TEXT_DISPLAY value 27	TextDisplayEntity	DebugDrawerPacket	1 00000000	the text is still the same: Java sends it again, ours doesn't
 entities	ITEM value 8	ItemEntity	AddItemEntityPacket.metadata	1 f16e14f2	Java forgets the name and size of a dropped item that changes, ours sends them again
-world	world block entities ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world dig ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world login ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	6 e8e66bd1	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world states ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
-world	world walk ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	SetEntityDataPacket	1 e5c0d253	ours tells the flags again at the spawn, or the client stays on the loading screen
