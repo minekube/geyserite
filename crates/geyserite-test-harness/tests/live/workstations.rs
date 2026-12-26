@@ -469,10 +469,10 @@ pub async fn enchanting(live: &Live) -> Result<()> {
     let since = steve.now();
     steve.move_stack(own(0), ITEM).await?;
     steve.move_stack(own(1), LAPIS).await?;
-    // Each option comes in a packet of its own
+    // Without bookshelves the others are missing at times, but never the first one
     let offered = steve
-        .packet::<PlayerEnchantOptionsPacket>(since, "there are three options", |it| {
-            it.options.iter().filter(|option| option.cost > 0 && option.enchant_net_id != 0).count() == 3
+        .packet::<PlayerEnchantOptionsPacket>(since, "there is an option", |it| {
+            it.options.first().is_some_and(|option| option.cost > 0 && option.enchant_net_id != 0)
         })
         .await?;
     let option = offered.options.first().context("no option")?;
