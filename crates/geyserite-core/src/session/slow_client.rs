@@ -112,12 +112,16 @@ impl GeyserSession {
 
     /// Tells the budget what waits for the client and the server, besides what the outbox tells itself. Returns how
     /// much of that is for the client. Called every tick, as neither of them has to do anything for it to change.
-    pub(super) fn count_what_waits(&self) -> usize {
+    pub(crate) fn count_what_waits(&self) -> usize {
         let share = self.event_loop().share();
-        let for_client = self.upstream().read().unsent_bytes_in_memory().saturating_sub(share.bytes(Place::Uncompressed));
+        let (unsent, unread) = {
+            let upstream = self.upstream().read();
+            (upstream.unsent_bytes_in_memory(), upstream.connection().unread_bytes())
+        };
+        let for_client = unsent.saturating_sub(share.bytes(Place::Uncompressed));
         share.set(Place::Transport, for_client.saturating_sub(share.bytes(Place::Stored)));
         let for_server = self.downstream().read().as_ref().map_or(0, |downstream| downstream.queued_bytes());
-        share.set(Place::ToServer, for_server);
+        share.set(Place::ToServer, for_server + unread);
         for_client
     }
 

@@ -43,7 +43,7 @@ pub(crate) enum Place {
     Stored,
     /// What the client did not acknowledge yet
     Transport,
-    /// Packets for the Java server
+    /// What the client sent, until the Java server has it
     ToServer,
 }
 
@@ -62,7 +62,7 @@ pub(crate) struct Budget {
     counts_slow: bool,
     for_processor: AtomicUsize,
     for_others: AtomicUsize,
-    /// What the transport of RakNet has of messages that are not complete, which may belong to nobody yet
+    /// What the transports have of messages that are not complete, which may belong to nobody yet
     unfinished: fn() -> usize,
     shares: Mutex<Vec<Weak<Own>>>,
     started: Instant,
