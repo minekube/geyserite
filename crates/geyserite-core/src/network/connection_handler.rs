@@ -183,7 +183,8 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
             }
         }
     }
-    // Not in the call, as the upstream would be locked until the session has ended
+    // Not in one line, as the connection would stay locked until the session has ended. That reads it again, and waits
+    // for ever if somebody wants to write to it in between.
     let reason = session.upstream().read().disconnect_reason();
     session.disconnect(&end_message(reason));
 }
