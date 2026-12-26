@@ -86,7 +86,7 @@ packet! {
         transaction_id: VarInt,
         start: VarInt,
         length: VarInt,
-        matches: List<CommandSuggestion>,
+        suggestions: List<CommandSuggestion>,
     }
 }
 ```

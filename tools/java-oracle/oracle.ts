@@ -36,6 +36,7 @@ const JAR = join(WORK, "geyser.jar");
 const COVERAGE = join(ROOT, "tools/port-analyzer/data/oracle.json");
 const CORE = join(ROOT, "crates/geyserite-core/tests/oracle");
 const BEDROCK = join(ROOT, "crates/bedrock-protocol-rs/tests/fixtures/cloudburst.tsv");
+const TYPE_MAPS = join(ROOT, "crates/bedrock-protocol-rs/tests/fixtures/type_maps.tsv");
 const JAVA = join(ROOT, `crates/geyserite-protocol-java/tests/data/java_${geyser.java}.txt`);
 /** How many random values of each packet are stored */
 const STORED_PER_PACKET = 3;
@@ -79,7 +80,7 @@ const findJar = Effect.gen(function* () {
 const compile = Effect.gen(function* () {
   const vectors = join(ROOT, "tools/java-wire-vectors");
   const sources = [...readdirSync(import.meta.dir).filter((it) => it.endsWith(".java")).map((it) => join(import.meta.dir, it)),
-    join(vectors, "Vectors.java"), join(vectors, "BedrockVectors.java")];
+    join(vectors, "Vectors.java"), join(vectors, "BedrockVectors.java"), join(vectors, "TypeMaps.java")];
   yield* mustRun("javac", ["javac", "-nowarn", "-cp", JAR, "-d", CLASSES, ...sources], WORK);
   const manifest = join(WORK, "manifest");
   yield* attempt("manifest", () => Bun.write(manifest, "Premain-Class: Covered\n"));
@@ -123,14 +124,20 @@ const core = (name: string): Topic => ({
 });
 
 /** Packets of every version, which our codecs read and write again */
-const codec = (name: string, fixture: string, ask: (file: string, count: number) => Effect.Effect<unknown, OracleError>, crate: string, test: string[], variable: string): Topic => {
+const codec = (name: string, fixture: string, ask: (file: string, count: number) => Effect.Effect<unknown, OracleError>, crate: string, test: string[], environment: Record<string, string>, variable: string): Topic => {
   const file = join(ANSWERS, `${name}.txt`);
   return {
     ask: ask(file, 40 * Number(options.many)),
     store: ask(fixture, STORED_PER_PACKET),
-    compare: cargo(crate, test, { [variable]: file }),
+    compare: cargo(crate, test, { ...environment, [variable]: file }),
   };
 };
+
+const bedrock = codec("bedrock-codec", BEDROCK, (file, count) => java("bedrock-codec", "BedrockVectors", JAR, file, String(count), geyser.bedrock.join(",")),
+  "bedrock-protocol-rs", ["--test", "cloudburst", "--test", "type_maps"], { CLOUDBURST_TYPE_MAPS: join(ANSWERS, "type-maps.tsv") }, "CLOUDBURST_VECTORS");
+
+/** The ids of sounds, particles, entity data and so on in every version */
+const typeMaps = (file: string) => java("type-maps", "TypeMaps", file, geyser.bedrock.join(","));
 
 const TOPICS: Record<string, Topic> = {
   texts: core("texts"),
@@ -142,10 +149,13 @@ const TOPICS: Record<string, Topic> = {
   packets: core("packets"),
   client: core("client"),
   world: core("world"),
-  "bedrock-codec": codec("bedrock-codec", BEDROCK, (file, count) => java("bedrock-codec", "BedrockVectors", JAR, file, String(count), geyser.bedrock.join(",")),
-    "bedrock-protocol-rs", ["--test", "cloudburst"], "CLOUDBURST_VECTORS"),
+  "bedrock-codec": {
+    ask: Effect.all([bedrock.ask, typeMaps(join(ANSWERS, "type-maps.tsv"))]),
+    store: Effect.all([bedrock.store, typeMaps(TYPE_MAPS)]),
+    compare: bedrock.compare,
+  },
   "java-codec": codec("java-codec", JAVA, (file, count) => java("java-codec", "Vectors", JAR, file, String(count)),
-    "geyserite-protocol-java", ["--lib", "java_vectors"], "JAVA_VECTORS"),
+    "geyserite-protocol-java", ["--lib", "java_vectors"], {}, "JAVA_VECTORS"),
 };
 
 /**

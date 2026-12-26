@@ -25,7 +25,7 @@ per Bedrock version is made, whose packets are kept instead of sent.
 | `client` | every packet of the client with random values, clicks in the inventory, somebody who walks | the same |
 | `world` | a login, chunks with every block state, all block entities, walking against blocks, digging and placing, other dimensions | the same |
 | `slots` | every slot of every window | its number and container in Bedrock, and back |
-| `bedrock-codec` | random packets of every Bedrock version, written by Cloudburst | our codec reads them and writes the same bytes |
+| `bedrock-codec` | random packets of every Bedrock version, written by Cloudburst, and its type maps | our codec reads them and writes the same bytes, and has the same ids |
 | `java-codec` | random packets, components and metadata, written by MCProtocolLib | the same for our Java codec |
 
 ## What is covered
@@ -37,7 +37,7 @@ methods did not run, or if something about it differs.
 ## Without Java
 
 `--store` keeps the answers in the repository, so `cargo test` compares them everywhere. They are in
-`crates/geyserite-core/tests/oracle/`, `crates/bedrock-protocol-rs/tests/fixtures/cloudburst.tsv` and
+`crates/geyserite-core/tests/oracle/`, `crates/bedrock-protocol-rs/tests/fixtures/` and
 `crates/geyserite-protocol-java/tests/data/`. All values are made up. Nothing in them is from a player or from Mojang.
 
 ## After the pin moves

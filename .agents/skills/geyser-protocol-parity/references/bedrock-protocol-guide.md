@@ -50,7 +50,9 @@ pub struct SetTitlePacket {
 
 - `internal = true` is for the packets of this crate.
 - `#[since(N)]` is a field from version N on, `#[until(N)]` one up to the version before N. A version without the field
-  reads its default.
+  reads its default. **2168 is two codecs in Java:** 26.44 uses `Bedrock_v2168_hotfix4`, 26.40 to 26.43 the plain one. An
+  attribute only sees the number, so 2168 is the hotfix in this crate. Only a removed score differs, and in that the plain
+  one is like 2169, so `update_codec` in `crates/geyserite-core/src/network/upstream.rs` gives 2169 to the older ones.
 - `#[wire(X)]` names a codec of `wire.rs` if the one of the type is wrong. Without it an `i32` is `VarInts.writeInt`, and
   the other numbers are little-endian with a fixed width. **Compare each number with the call in Java.** `VarInt` and
   `VarUint` are different, and small numbers in a test can look right with the wrong width.
@@ -70,8 +72,9 @@ Take the first that fits:
 1. **One field is written in a special way:** a type with `impl Codec<T>`, next to the packet. `SourceName` in `animate.rs`
    writes an enum as a text that can be missing. If several packets need it, it belongs into `wire.rs`.
 2. **What follows depends on a number in front of it:** an enum with `#[derive(Wire)]` and `#[tag(...)]`.
-3. **Fields depend on others that aren't next to them:** `impl VersionedPacket` by hand, as in `packet/set_score.rs`. Check
-   the length before each read with `need`, or read with the methods that do it. The `get_*` of `bytes` panic.
+3. **Fields depend on others that aren't next to them:** `impl VersionedPacket` by hand, as in `packet/set_score.rs`. Read
+   with methods that check the length. The `get_*` of `bytes` panic, so there you call `need` first, as `packet/sub_chunk.rs`
+   does.
 4. **A version shares nothing with the ones before:** `#[serializer_override(since = N, module = "...")]` sends it to a
    module with `serialize` and `deserialize`. No packet needs it right now.
 
@@ -93,8 +96,9 @@ Many older packets have an `impl VersionedPacket` though attributes would do. Do
    `SUPPORTED_PROTOCOLS` in `crates/geyserite-core/src/network/protocol.rs`.
 2. Go through its `Bedrock_v*.java` line by line: packets that come and go, serializers, type maps.
 3. Ids of flags, sounds, particles, level events and entity data move between versions as well. `tests/type_maps.rs` compares
-   them with `tests/fixtures/type_maps.tsv`, which needs lines for the new version.
-4. Add the version to `tools/java-oracle/geyser.json`, and make the bytes again.
+   them with `tests/fixtures/type_maps.tsv`, and fails if a version of `CODECS` isn't in there.
+4. Add the version to `tools/java-oracle/geyser.json`, whose build of Geyser has to know it, and make both fixtures again
+   with the command below.
 
 ## Tests
 
@@ -107,7 +111,7 @@ cargo test -p bedrock-protocol-rs
 
 cd tools/java-oracle && bun install
 bun run oracle bedrock-codec --many 10  # new random packets, needs Java
-bun run oracle bedrock-codec --store    # keeps some of them in the fixture
+bun run oracle bedrock-codec --store    # writes both fixtures, the packets and the ids
 ```
 
 `tools/java-wire-vectors/BedrockVectors.java` makes the packets. Its head says how to run it for a single packet. Look at
