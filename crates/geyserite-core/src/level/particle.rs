@@ -44,7 +44,7 @@ impl ParticleMapping {
                 let (_, name) = identifier.split_once(':')?;
                 BedrockParticle::value_of(&name.to_uppercase())
             }
-            Self::Event(ParticleEventType::Particle(particle)) => Some(particle.clone()),
+            Self::Event(ParticleEventType::Particle(particle)) => Some(*particle),
             Self::Event(ParticleEventType::LevelEvent(_)) | Self::BuiltIn => None,
         }
     }
