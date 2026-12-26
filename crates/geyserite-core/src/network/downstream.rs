@@ -824,9 +824,12 @@ mod tests {
         // Nobody can keep it for ever
         let kept = LARGE_PACKETS.acquire().await.unwrap();
         let (_session, mut reader, mut server) = connected().await;
-        server.write_all(&PacketCodec::new().encode(&RawPacket::new(1, vec![0; 2_000_000].into())).unwrap()).await.unwrap();
+        let large = PacketCodec::new().encode(&RawPacket::new(1, vec![0; 2_000_000].into())).unwrap();
         let started = tokio::time::Instant::now();
-        assert_eq!(reader.read().await.unwrap().data.len(), 2_000_000);
+        // Not every system has room for all of it before somebody reads
+        let (written, packet) = tokio::join!(server.write_all(&large), reader.read());
+        written.unwrap();
+        assert_eq!(packet.unwrap().data.len(), 2_000_000);
         assert!(started.elapsed() >= LARGE_PACKET_TIMEOUT);
         drop(kept);
     }

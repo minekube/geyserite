@@ -449,6 +449,7 @@ mod tests {
     use bedrock_protocol_rs::network::PacketCodec;
 
     use super::*;
+    use crate::test_allocator::is_alone;
 
     fn packet(bytes: &'static [u8]) -> Packet<'static> {
         Packet::Borrowed(bytes)
@@ -579,6 +580,9 @@ mod tests {
 
     #[tokio::test]
     async fn only_much_is_stored_and_the_end_comes_last() {
+        if !is_alone("network::outbox::tests::only_much_is_stored_and_the_end_comes_last") {
+            return;
+        }
         let outbox = Outbox::new(1_000_000);
         (0..10).for_each(|_| outbox.push(Packet::Owned(vec![5; 5000].into())));
         outbox.store_waiting();
@@ -588,7 +592,7 @@ mod tests {
         outbox.close();
         outbox.store_waiting();
         assert!(outbox.bytes() < 200_000 && outbox.waiting.lock().len() < 60, "{}", outbox.bytes());
-        // There is no file in tests
+        // There is no file here, unlike in other tests
         assert_eq!(outbox.bytes_in_memory(), outbox.bytes());
         assert_eq!(batches(&outbox).await.concat(), vec![vec![5; 5000]; 1010]);
         assert_eq!(outbox.bytes(), 0);

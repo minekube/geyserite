@@ -383,6 +383,7 @@ mod tests {
 
     use super::super::outbox::noise as noise_of;
     use super::*;
+    use crate::test_allocator::is_alone;
 
     /// More than the transport should have
     fn noise(number: u8) -> Bytes {
@@ -430,6 +431,9 @@ mod tests {
 
     #[tokio::test]
     async fn the_transport_gets_no_more_than_it_can_send() {
+        if !is_alone("network::upstream::tests::the_transport_gets_no_more_than_it_can_send") {
+            return;
+        }
         let upstream = stuck_client().await;
         let in_transport = upstream.connection.unsent_bytes();
         let written = Arc::new(AtomicUsize::new(0));
@@ -448,7 +452,7 @@ mod tests {
         // Nobody else has to wait with their large packets for this client
         assert_eq!(written.load(Ordering::Relaxed), 0);
         assert!(upstream.unsent_bytes() > 1_000_000);
-        // There is no file in tests
+        // There is no file here, unlike in other tests
         assert_eq!(upstream.unsent_bytes_in_memory(), upstream.unsent_bytes());
         assert!(!upstream.is_closed());
     }
