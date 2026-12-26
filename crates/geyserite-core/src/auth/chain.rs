@@ -19,6 +19,7 @@ use p384::ecdsa::{
     signature::{Signer, Verifier},
     Signature, SigningKey, VerifyingKey,
 };
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::{DecodePublicKey, EncodePublicKey};
 use rand::{rngs::OsRng, RngCore};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -455,7 +456,7 @@ pub fn create_encryption_handshake(
     identity_public_key: &str,
 ) -> Result<BedrockHandshake, AuthError> {
     let identity_key = parse_ec_public_key(identity_public_key)?;
-    let server_secret = p384::SecretKey::random(&mut OsRng);
+    let server_secret = p384::SecretKey::generate();
     let server_public = server_secret.public_key();
     let public_der = server_public.to_public_key_der().map_err(|e| {
         AuthError::InvalidJwt(format!("server public key DER encoding failed: {e}"))
@@ -611,8 +612,8 @@ fn verify_jwt_chain_with_root(
             .ok_or_else(|| AuthError::InvalidJwt("certificate JWT is missing x5u".to_owned()))?;
         let header_key = parse_public_key(&x5u)?;
         if let Some(previous) = &current_key {
-            if previous.to_encoded_point(false).as_bytes()
-                != header_key.to_encoded_point(false).as_bytes()
+            if previous.to_sec1_point(false).as_bytes()
+                != header_key.to_sec1_point(false).as_bytes()
             {
                 return Err(AuthError::SignatureInvalid(format!(
                     "certificate JWT {index} x5u does not continue the chain"
@@ -627,8 +628,8 @@ fn verify_jwt_chain_with_root(
         // Cloudburst verifies the second certificate's signing key against Mojang's pinned
         // root. The JWT's identityPublicKey is the key for the *next* certificate/client data.
         if index == 1
-            && header_key.to_encoded_point(false).as_bytes()
-                != mojang_root.to_encoded_point(false).as_bytes()
+            && header_key.to_sec1_point(false).as_bytes()
+                != mojang_root.to_sec1_point(false).as_bytes()
         {
             return Err(AuthError::SignatureInvalid(
                 "certificate chain does not terminate at Mojang's root key".to_owned(),
@@ -725,7 +726,7 @@ mod tests {
 
     fn public_key_b64(key: &SigningKey) -> String {
         let public = p384::PublicKey::from_sec1_bytes(
-            key.verifying_key().to_encoded_point(false).as_bytes(),
+            key.verifying_key().to_sec1_point(false).as_bytes(),
         )
         .unwrap();
         STANDARD.encode(public.to_public_key_der().unwrap().as_bytes())
@@ -745,7 +746,7 @@ mod tests {
 
     #[test]
     fn compact_claims_keep_the_client_data_verification_key() {
-        let client = SigningKey::random(&mut OsRng);
+        let client = SigningKey::generate();
         let client_key = public_key_b64(&client);
         let certificate = signed_jwt(
             &client,
@@ -777,7 +778,7 @@ mod tests {
 
     #[test]
     fn identity_is_taken_only_from_the_final_certificate_payload() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let first = signed_jwt(
             &key,
             serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
@@ -795,7 +796,7 @@ mod tests {
 
     #[test]
     fn unverified_certificate_authority_claim_does_not_mark_xbox_authenticated() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let certificate = signed_jwt(
             &key,
             serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
@@ -824,7 +825,7 @@ mod tests {
 
     #[test]
     fn legacy_identity_uuid_is_required_and_strict() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         for identity in [serde_json::Value::Null, serde_json::json!("not-a-uuid")] {
             let mut extra = serde_json::json!({"XUID": "1", "displayName": "legacy"});
             if !identity.is_null() {
@@ -841,7 +842,7 @@ mod tests {
 
     #[test]
     fn legacy_lowercase_identity_uuid_is_preserved() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let uuid = "adfcf5ca-206c-404a-aec4-f59fff264c9b";
         let certificate = signed_jwt(
             &key,
@@ -854,7 +855,7 @@ mod tests {
 
     #[test]
     fn payload_kind_rejects_cross_family_identity_claims() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let compact = signed_jwt(
             &key,
             serde_json::json!({"alg": "ES384", "x5u": public_key_b64(&key)}),
@@ -950,7 +951,7 @@ mod tests {
 
     #[test]
     fn rejects_non_es384_jwt_even_if_the_signature_is_well_formed() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let jwt = signed_jwt(
             &key,
             serde_json::json!({"alg": "ES256"}),
@@ -961,7 +962,7 @@ mod tests {
 
     #[test]
     fn tampered_client_data_jwt_is_rejected_at_the_wire_boundary() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = SigningKey::generate();
         let jwt = signed_jwt(
             &key,
             serde_json::json!({"alg": "ES384"}),
@@ -1004,7 +1005,7 @@ mod tests {
         second: serde_json::Value,
         third: serde_json::Value,
     ) -> (Vec<String>, VerifyingKey) {
-        let keys: [_; 4] = std::array::from_fn(|_| SigningKey::random(&mut OsRng));
+        let keys: [_; 4] = std::array::from_fn(|_| SigningKey::generate());
         let entries = [first, second, third].into_iter().enumerate().map(|(index, mut claims)| {
             claims["identityPublicKey"] = public_key_b64(&keys[index + 1]).into();
             signed_jwt(&keys[index], json!({"alg": "ES384", "x5u": public_key_b64(&keys[index])}), claims)
@@ -1017,10 +1018,10 @@ mod tests {
         // A full certificate chain can contain plausible but conflicting claims in each hop.
         // Cloudburst creates identity from the final verified certificate only; accepting an
         // earlier name/XUID/key would let an intermediary claim another player's identity.
-        let first = SigningKey::random(&mut OsRng);
-        let mojang_root = SigningKey::random(&mut OsRng);
-        let third = SigningKey::random(&mut OsRng);
-        let client = SigningKey::random(&mut OsRng);
+        let first = SigningKey::generate();
+        let mojang_root = SigningKey::generate();
+        let third = SigningKey::generate();
+        let client = SigningKey::generate();
         let client_key = public_key_b64(&client);
         let first_jwt = signed_jwt(
             &first,
@@ -1105,29 +1106,58 @@ mod tests {
         }
     }
 
+    /// What a public key starts with in its X.509 form, the point follows
+    const KEY_START: &[u8] = b"\x30\x76\x30\x10\x06\x07\x2a\x86\x48\xce\x3d\x02\x01\x06\x05\x2b\x81\x04\x00\x22\x03\x62\x00";
+
+    /// The client is ring here, so that an error of our library can't cancel itself out
     #[test]
-    fn handshake_jwt_and_ecdh_key_match_the_client_derivation() {
-        let client_secret = p384::SecretKey::random(&mut OsRng);
-        let client_public = client_secret.public_key();
-        let client_b64 = STANDARD.encode(client_public.to_public_key_der().unwrap().as_bytes());
-        let handshake = create_encryption_handshake(&client_b64).unwrap();
+    fn a_client_with_another_library_gets_the_same_key() {
+        use ring::agreement::{agree_ephemeral, EphemeralPrivateKey, UnparsedPublicKey, ECDH_P384};
+        use ring::signature::{self, ECDSA_P384_SHA384_FIXED};
+
+        let client = EphemeralPrivateKey::generate(&ECDH_P384, &ring::rand::SystemRandom::new()).unwrap();
+        let point = client.compute_public_key().unwrap();
+        let handshake =
+            create_encryption_handshake(&STANDARD.encode([KEY_START, point.as_ref()].concat())).unwrap();
+
         let header = decode_jwt_header(&handshake.jwt).unwrap();
-        let server_key = parse_ec_public_key(header.x5u.as_deref().unwrap()).unwrap();
-        assert!(verify_jwt_signature(&handshake.jwt, &VerifyingKey::from(server_key)).unwrap());
-        let payload = decode_jwt_payload(&handshake.jwt).unwrap();
-        // Handshake payload has only a salt, so inspect it as a generic JSON value.
-        let body = handshake.jwt.split('.').nth(1).unwrap();
-        let body: serde_json::Value =
-            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body).unwrap()).unwrap();
+        let server = STANDARD.decode(header.x5u.unwrap()).unwrap();
+        let server = server.strip_prefix(KEY_START).unwrap();
+        let (signed, signature) = handshake.jwt.rsplit_once('.').unwrap();
+        signature::UnparsedPublicKey::new(&ECDSA_P384_SHA384_FIXED, server)
+            .verify(signed.as_bytes(), &URL_SAFE_NO_PAD.decode(signature).unwrap())
+            .unwrap();
+
+        let body = URL_SAFE_NO_PAD.decode(signed.split_once('.').unwrap().1).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
         let salt = STANDARD.decode(body["salt"].as_str().unwrap()).unwrap();
         assert_eq!(salt.len(), 16);
-        let shared = diffie_hellman(client_secret.to_nonzero_scalar(), server_key.as_affine());
-        let mut digest = Sha256::new();
-        digest.update(salt);
-        digest.update(shared.raw_secret_bytes());
-        let expected: [u8; 32] = digest.finalize().into();
-        assert_eq!(handshake.encryption_key, expected);
-        let _ = payload; // verifies the compact JWT payload parser accepts the signed envelope.
+        let shared = UnparsedPublicKey::new(&ECDH_P384, server);
+        let key = agree_ephemeral(client, &shared, |secret| {
+            ring::digest::digest(&ring::digest::SHA256, &[&salt, secret].concat())
+        });
+        assert_eq!(key.unwrap().as_ref(), handshake.encryption_key);
+    }
+
+    #[test]
+    fn a_login_signed_by_another_library_counts() {
+        use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P384_SHA384_FIXED_SIGNING};
+
+        let random = ring::rand::SystemRandom::new();
+        let new_key = || {
+            let key = EcdsaKeyPair::generate_pkcs8(&ECDSA_P384_SHA384_FIXED_SIGNING, &random).unwrap();
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P384_SHA384_FIXED_SIGNING, key.as_ref(), &random).unwrap()
+        };
+        let (client, stranger) = (new_key(), new_key());
+        let public = parse_public_key(
+            &STANDARD.encode([KEY_START, client.public_key().as_ref()].concat()),
+        )
+        .unwrap();
+        for (key, counts) in [(client, true), (stranger, false)] {
+            let signed = format!("{}.e30", URL_SAFE_NO_PAD.encode(r#"{"alg":"ES384"}"#));
+            let signature = URL_SAFE_NO_PAD.encode(key.sign(&random, signed.as_bytes()).unwrap());
+            assert_eq!(verify_jwt_signature(&format!("{signed}.{signature}"), &public).unwrap(), counts);
+        }
     }
 
     #[test]

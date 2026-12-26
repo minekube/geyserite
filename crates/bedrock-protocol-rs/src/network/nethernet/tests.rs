@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use p384::ecdsa::SigningKey;
+use p384::elliptic_curve::Generate;
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::config::Fingerprint;
 use str0m::ice::IceCreds;
@@ -116,7 +117,7 @@ pub(super) fn proxy_header(client: &str, protocol: u8) -> Vec<u8> {
 
 /// What a client sends to open a connection, signed by a player.
 pub(super) fn offer(rtc: &mut Rtc, candidate: &str) -> String {
-    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let key = SigningKey::generate();
     player_offer(&description(rtc, candidate), &key, claims_of(&key))
 }
 
@@ -335,7 +336,7 @@ async fn a_client_joins_talks_and_leaves() {
 async fn a_client_that_sends_more_than_is_read_has_to_wait() {
     const MESSAGES: usize = 1000;
     let mut server = NetherNetListener::bind(config()).await.unwrap();
-    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let key = SigningKey::generate();
     let client = super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap()).await.unwrap();
     let connection = accept(&mut server).await;
     let send = || async {
