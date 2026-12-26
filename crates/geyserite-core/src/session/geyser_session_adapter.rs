@@ -71,7 +71,8 @@ async fn watch(session: Arc<GeyserSession>, connection: JoinHandle<()>) {
 
 async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
-    let (downstream, reader) = match connect(&session, &server).await {
+    // In a box, as the task would keep the room for connecting as long as the player stays
+    let (downstream, mut reader) = match Box::pin(connect(&session, &server)).await {
         Ok(connection) => connection,
         Err(error) => {
             record(Lifecycle::TcpConnectFailed);
@@ -119,7 +120,7 @@ async fn run_connection(session: Arc<GeyserSession>) {
         () = session.wait_for_language() => {}
         () = downstream.closed() => {}
     }
-    receive(&session, &downstream, reader, profile.name.clone()).await;
+    receive(&session, &downstream, &mut reader, profile.name.clone()).await;
     record(Lifecycle::DownstreamClosed);
 }
 
@@ -294,10 +295,13 @@ const PLACES: usize = 16;
 const LONGEST_IN_WORK: Duration = Duration::from_secs(1);
 
 /// Handles the packets of the server until the connection ends. The name is the one it was told.
+///
+/// The reader is only borrowed. A task has room for what it was called with and for what it is moved to, and this
+/// one stays as long as the player.
 async fn receive(
     session: &Arc<GeyserSession>,
     downstream: &DownstreamSession,
-    mut reader: DownstreamReader,
+    reader: &mut DownstreamReader,
     name: String,
 ) {
     let mut login = JavaLoginHandler::new(session.clone(), downstream.clone(), name);
@@ -350,7 +354,8 @@ async fn receive(
             ProtocolState::Login => {
                 // Mojang can be asked who the player is
                 reader.let_others_go_on();
-                login.handle_packet(packet, &mut reader).await;
+                // In a box, as only a few packets need the room for it
+                Box::pin(login.handle_packet(packet, reader)).await;
             }
             state @ ProtocolState::Configuration => {
                 if runs_on_network_thread(state, &packet) {
@@ -372,7 +377,7 @@ async fn receive(
                 reader.caught_up().paused(waits_since.elapsed());
                 // An extension wants to see each packet before the next one
                 let is_alone = by_extension || !is_translated(&packet) || session.network().has_packet_handlers();
-                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, &mut reader) };
+                let last = if is_alone { Some(packet) } else { translate_together(session, &game, packet, reader) };
                 match last {
                     Some(packet) => handle_game_packet(session, &game, packet).await,
                     None => session.wait_for_room().await,
@@ -1123,6 +1128,13 @@ mod tests {
         let (mut stream, _) = listener.accept().await.unwrap();
         assert_eq!(stream.read(&mut [0; 64]).await.unwrap(), 0);
         assert_eq!(kick_message(&session), "bye");
+    }
+
+    #[tokio::test]
+    async fn the_task_of_a_connection_has_its_reader_once() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        let (connection, reader) = (std::mem::size_of_val(&run_connection(session)), std::mem::size_of::<DownstreamReader>());
+        assert!(connection < 2 * reader + 512, "{connection} bytes with a reader of {reader}");
     }
 
     #[tokio::test]
