@@ -39,7 +39,9 @@ impl Entities {
         self.by_geyser_id.find(self.hasher.hash_one(geyser_id), |entity| entity.geyser_id() == geyser_id)
     }
 
+    /// Replaces the one from before. A player that the server spawns again without a removal is there already.
     fn insert(&mut self, entity: Arc<dyn Entity>) {
+        self.remove(entity.geyser_id());
         let hasher = &self.hasher;
         let hash = hasher.hash_one(entity.geyser_id());
         self.by_geyser_id.insert_unique(hash, entity, |entity| hasher.hash_one(entity.geyser_id()));
@@ -590,6 +592,24 @@ mod tests {
         assert_eq!(cache.get_entity_by_java_id(9).unwrap().geyser_id(), pig.geyser_id());
         assert_eq!(cache.take_leashed_by(20), [9]);
         assert!(cache.remove_entity_by_java_id(9).is_some() && cache.is_empty());
+    }
+
+    /// The server can spawn a player again with a free id, without a removal before.
+    #[tokio::test]
+    async fn a_player_who_is_spawned_again_is_there_once() {
+        let session = GeyserSession::for_test().await;
+        let cache = session.entity_cache().read();
+        let uuid = Uuid::new_v4();
+        let alex = create(&session, JavaEntityType::Mannequin, 7, uuid);
+        assert!(cache.cache_entity(alex.clone()));
+        alex.base().set_entity_id(9);
+        assert!(cache.cache_entity(alex.clone()));
+        alex.base().set_ticked(true);
+        assert_eq!((cache.len(), cache.tickable_entities().len()), (1, 1));
+
+        assert_eq!(cache.remove_entity_by_java_id(9).unwrap().geyser_id(), alex.geyser_id());
+        assert_eq!((cache.len(), cache.tickable_count()), (0, 0));
+        assert!(cache.get_entity_by_java_id(7).is_none() && cache.get_entity_by_uuid(&uuid).is_none());
     }
 
     /// The client never shows an entity again that it removed, so a fishing hook that it reeled in
