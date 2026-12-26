@@ -308,11 +308,14 @@ advanced:
         Ok(output.status.success())
     }
 
-    /// The most memory that was in use at once, in MiB, where the system tells it
-    pub fn peak_memory(&self) -> Result<f64> {
+    /// The most memory that was in use at once, in MiB. Only Linux tells it.
+    pub fn peak_memory(&self) -> Result<Option<f64>> {
+        if !cfg!(target_os = "linux") {
+            return Ok(None);
+        }
         let status = std::fs::read_to_string(format!("/proc/{}/status", self.process.id()))?;
         let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
-        Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+        Ok(Some(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0))
     }
 
     /// The process on this machine, also of a container
@@ -333,9 +336,17 @@ advanced:
         self.container.as_ref().map_or(Ok(false), |container| Ok(inspect(container, "{{.State.OOMKilled}}")? == "true"))
     }
 
-    /// Files and sockets that are open, where the system tells it
+    /// Files and sockets that are open
     pub fn open_files(&self) -> Result<usize> {
-        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
+        let process = self.process.id().to_string();
+        if cfg!(target_os = "linux") {
+            return Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count());
+        }
+        // A line that starts with an f for each of them, without the program and its libraries
+        let output = std::process::Command::new("lsof").args(["-nP", "-a", "-p", &process, "-d", "0-1048576", "-Ff"]).output()?;
+        let files = String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count();
+        ensure!(files > 0, "lsof does not know the proxy");
+        Ok(files)
     }
 
     /// The memory in use, in MiB

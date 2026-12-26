@@ -139,7 +139,7 @@ impl<'a> Stage<'a> {
         sleep(TICKS).await;
         let since = client.now();
         self.paper.run(&format!("tellraw {} \"{MARK}\"", client.name())).await?;
-        client.packet::<TextPacket>(since, "the server says that the step is over", |it| is_mark(it)).await?;
+        client.packet::<TextPacket>(since, "the server says that the step is over", is_mark).await?;
         sleep(LATE).await;
         Ok(())
     }

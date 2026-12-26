@@ -121,7 +121,7 @@ impl Settings {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let names = ["--image", "--memory", "--cpus", "--players", "--worlds", "--transport", "--mobs", "--seconds", "--rest", "--proxy", "--java-port", "--walk", "--peaks"];
         ensure!(
-            args.len() % 2 == 0 && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
+            args.len().is_multiple_of(2) && args.iter().step_by(2).all(|name| names.contains(&name.as_str())),
             "each of {names:?} takes a value"
         );
         let value = |name: &str| args.chunks_exact(2).find(|pair| pair[0] == name).map(|pair| pair[1].clone());

@@ -293,7 +293,7 @@ async fn players_come_and_go() -> Result<()> {
         async move {
             let mut rounds = 0;
             while Instant::now() < end {
-                let transport = if index % 2 == 0 { Transport::RakNet } else { Transport::NetherNet };
+                let transport = if index.is_multiple_of(2) { Transport::RakNet } else { Transport::NetherNet };
                 let options = Options { transport, ..hostile.options() };
                 // Always somebody else, as whoever is kept forever shows then
                 let player = Player::new(&format!("Bot{index}x{rounds}"));
@@ -378,7 +378,10 @@ async fn one_player_and_the_health_check() -> Result<()> {
     client.leave().await;
     sleep(Duration::from_secs(2)).await;
     ensure!(hostile.server.online() == 0, "still {}", hostile.server.online());
-    println!("{:.0} MiB at most, {:.0} MiB at the end", hostile.proxy.peak_memory()?, hostile.proxy.memory().await?);
+    if let Some(peak) = hostile.proxy.peak_memory()? {
+        println!("{peak:.0} MiB at most");
+    }
+    println!("{:.0} MiB at the end", hostile.proxy.memory().await?);
     hostile.proxy.stop().await?;
     ensure!(!hostile.proxy.is_healthy().await?, "healthy without a proxy");
     Ok(())
