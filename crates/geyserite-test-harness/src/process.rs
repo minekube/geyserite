@@ -233,6 +233,7 @@ pub fn proxy_binary() -> Result<PathBuf> {
 }
 
 /// What runs as the proxy
+#[derive(Clone, Copy)]
 pub enum Program<'a> {
     Binary(&'a Path),
     /// An image of Docker on this machine. The limits are written as for `docker run`. The one of the
@@ -258,7 +259,26 @@ impl Geyserite {
         Self::start_program(Program::Binary(binary), directory, java_port).await
     }
 
+    /// Like [`Self::start`], with these environment variables
+    pub async fn start_with(
+        binary: &Path,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
+        Self::start_program_with(Program::Binary(binary), directory, java_port, variables).await
+    }
+
     pub async fn start_program(program: Program<'_>, directory: &Path, java_port: u16) -> Result<Self> {
+        Self::start_program_with(program, directory, java_port, own_limit(&program)).await
+    }
+
+    async fn start_program_with(
+        program: Program<'_>,
+        directory: &Path,
+        java_port: u16,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
         let config = format!(
             "remote:
   address: 127.0.0.1
@@ -269,15 +289,21 @@ advanced:
     validate-bedrock-login: false
 "
         );
-        Self::run(program, directory, &config).await
+        Self::run(program, directory, &config, variables).await
     }
 
     /// Starts it with a config that says everything but its own ports.
-    pub async fn start_with(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
-        Self::run(Program::Binary(binary), directory, config).await
+    pub async fn start_with_config(binary: &Path, directory: &Path, config: &str) -> Result<Self> {
+        let program = Program::Binary(binary);
+        Self::run(program, directory, config, own_limit(&program)).await
     }
 
-    async fn run(program: Program<'_>, directory: &Path, settings: &str) -> Result<Self> {
+    async fn run(
+        program: Program<'_>,
+        directory: &Path,
+        settings: &str,
+        variables: &[(&str, &str)],
+    ) -> Result<Self> {
         let (port, webrtc_port) = (free_port()?, free_port()?);
         std::fs::create_dir_all(directory)?;
         let bedrock = format!(
@@ -300,6 +326,8 @@ advanced:
             // All players come from the same address, and only three may do so within four seconds
             ("GEYSER_RAK_RATE_LIMITING_DISABLED", "true".to_owned()),
         ];
+        let variables = variables.iter().map(|(name, value)| (*name, (*value).to_owned()));
+        let environment: Vec<_> = environment.into_iter().chain(variables).collect();
         let mut container = None;
         let mut command = match program {
             Program::Binary(binary) => {
@@ -438,6 +466,14 @@ impl Drop for Geyserite {
         }
         let _ = self.process.kill();
         let _ = self.process.wait();
+    }
+}
+
+/// Whatever else runs in the same container must not keep a binary from its memory. An image has its own limit.
+fn own_limit(program: &Program) -> &'static [(&'static str, &'static str)] {
+    match program {
+        Program::Binary(_) => &[("GEYSER_MEMORY_LIMIT", "none")],
+        Program::Image { .. } => &[],
     }
 }
 

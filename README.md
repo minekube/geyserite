@@ -111,9 +111,33 @@ pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported syste
 `--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
 that as an environment variable.
 
+### Memory
+
+Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
+together are about 39 MiB over NetherNet and 63 MiB over RakNet. With a memory limit, a quarter of it is the budget for what waits
+for the clients and servers of all players. Above that, the servers of the players with the most have to wait earlier, so that this
+gets less. They only wait for 10 seconds at a time, or players would lose their connection, so a server that never stops to send
+can still get above the budget. Messages of RakNet clients that are not complete have an eighth of the limit, at least 8 MiB:
+if all of them together have more, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB. Whoever has been waiting for the longest
+has to leave then.
+
+Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
+system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
+ends, and `geyser profile stats` shows it.
+Files that the system can read again do not count. Without a limit nothing of this happens.
+
+`GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something
+else runs in the same container, as the limit of the container is for both of them. Then only the memory of Geyserite counts.
+
+A program that runs Geyserite as its child and wants the kernel to end Geyserite before itself sets `GEYSER_OOM_SCORE_ADJ`, for
+example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` when it starts, from -1000 (never) to 1000 (first).
+It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
+`CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
+
 ### Little memory
 
-If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+If there is a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
 than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
 
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to

@@ -22,6 +22,10 @@ use super::protocol::is_supported;
 /// How long a client has to leave after it was told to. Like in Cloudburst's `BedrockPeer`.
 const LEAVE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// How much may wait for the game to start. Normally these are only the recipes that Geyser itself always sends, with
+/// far less than 1 MiB. Those of the server come after the start.
+const MAX_BEFORE_GAME: usize = 4 * 1024 * 1024;
+
 /// A large packet is only written once the transport has no more than this to send
 const MAX_UNSENT_BEFORE_LARGE: usize = 256 * 1024;
 
@@ -84,6 +88,8 @@ pub struct UpstreamSession {
     initialized: bool,
     /// Packets the client only understands once it knows the game. `None` as soon as it does.
     post_start_game_packets: Option<VecDeque<Bytes>>,
+    /// The bytes that were queued there
+    before_game: usize,
     protocol_version: i32,
     /// What packets are written with, if it isn't the version of the protocol
     codec_version: Option<i32>,
@@ -105,6 +111,7 @@ impl UpstreamSession {
             address,
             initialized: false,
             post_start_game_packets: Some(VecDeque::new()),
+            before_game: 0,
             protocol_version,
             codec_version: None,
             closed,
@@ -165,10 +172,17 @@ impl UpstreamSession {
         self.queue(|outbox| outbox.push_large(Box::new(write)))
     }
 
+    /// Whether more waits for the game to start than any server needs
+    pub fn has_too_much_before_game(&self) -> bool {
+        self.before_game > MAX_BEFORE_GAME
+    }
+
     /// Queues a packet for when the client knows the game. Gives it back if it does already.
     pub fn queue_post_start_game_packet(&mut self, packet: Bytes) -> Option<Bytes> {
         match &mut self.post_start_game_packets {
             Some(queue) => {
+                // Tiny packets would cost nothing without the constant
+                self.before_game += packet.len() + 64;
                 queue.push_back(packet);
                 None
             }
@@ -199,6 +213,7 @@ impl UpstreamSession {
         let next = self.post_start_game_packets.as_mut()?.pop_front();
         if next.is_none() {
             self.post_start_game_packets = None;
+            self.before_game = 0;
         }
         next
     }

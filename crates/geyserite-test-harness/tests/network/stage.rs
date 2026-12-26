@@ -77,7 +77,7 @@ advanced:
         );
         std::fs::create_dir_all(directory)?;
         std::fs::copy(&network.key, directory.join("key.pem"))?;
-        let proxy = Geyserite::start_with(binary, directory, &config).await?;
+        let proxy = Geyserite::start_with_config(binary, directory, &config).await?;
         let relay = Relay::start(proxy.address).await?;
         let other = (binary.to_owned(), directory.with_file_name("other-key"), config);
         let stage = Self { network, front, proxy, relay, other, joined: Mutex::default(), packets: directory.with_file_name("packets") };
@@ -146,7 +146,7 @@ advanced:
         std::fs::create_dir_all(directory)?;
         std::fs::write(directory.join("key.pem"), rand::random::<[u8; 16]>())?;
         // Players come to this one without a load balancer
-        Geyserite::start_with(binary, directory, &config.replace("[\"127.0.0.1\"]", "[]")).await
+        Geyserite::start_with_config(binary, directory, &config.replace("[\"127.0.0.1\"]", "[]")).await
     }
 
     pub fn save_log(&self, file: &Path) -> Result<()> {

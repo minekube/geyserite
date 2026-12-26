@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bedrock_protocol_rs::network::{
-    ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig, RakNetConfig, Throttle,
+    set_max_unfinished_bytes, ConnectionError, CookieMode, IpRangeSet, Listener, ListenerConfig, RakNetConfig, Throttle,
 };
 use tracing::{debug, warn};
 
@@ -28,6 +28,11 @@ const MAX_CONNECTIONS_PER_ADDRESS: u32 = 10;
 const MAX_CONNECTS: u32 = 3;
 const CONNECT_WINDOW: Duration = Duration::from_secs(4);
 
+/// How much of messages that are not complete yet all clients together may have. The largest message has 8 MiB.
+fn max_unfinished_bytes(memory_limit: u64) -> usize {
+    usize::try_from(memory_limit / 8).unwrap_or(usize::MAX).max(8 * 1024 * 1024)
+}
+
 /// Starts listening. Counts every client that asks to connect in `attempts`.
 pub(super) async fn bind(
     geyser: &'static Geyser,
@@ -36,6 +41,9 @@ pub(super) async fn bind(
     attempts: Arc<AtomicU32>,
 ) -> Result<Listener, ConnectionError> {
     let bedrock = &config.advanced.bedrock;
+    if let Some(limit) = crate::memory::limit() {
+        set_max_unfinished_bytes(max_unfinished_bytes(limit));
+    }
     let senders = Senders::read(&bedrock.haproxy_protocol_whitelisted_ips).await;
     let transport = ListenerConfig {
         proxy_protocol: senders.proxied(),
@@ -145,6 +153,12 @@ fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_largest_message_always_fits() {
+        const MIB: u64 = 1024 * 1024;
+        assert_eq!([16, 64, 1024].map(|limit| max_unfinished_bytes(limit * MIB) >> 20), [8, 8, 128]);
+    }
+
     use super::*;
 
     const PROXY: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));

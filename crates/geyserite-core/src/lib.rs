@@ -27,6 +27,7 @@ pub mod input;
 pub mod inventory;
 pub mod item;
 pub mod level;
+pub mod memory;
 #[cfg(test)]
 mod memory_tests;
 pub mod network;

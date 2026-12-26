@@ -10,7 +10,6 @@
 
 mod disk;
 mod file;
-mod limit;
 mod space;
 mod table;
 #[cfg(test)]
@@ -45,7 +44,7 @@ pub fn start_file(config_folder: &Path) {
         info!("{SWITCH} is false, so rarely used data stays in memory");
         return;
     }
-    let Some(limit) = limit::memory_limit() else { return };
+    let Some(limit) = crate::memory::limit() else { return };
     let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
         Ok(opened) => opened,
         Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
