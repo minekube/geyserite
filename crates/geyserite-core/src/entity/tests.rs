@@ -745,7 +745,10 @@ async fn the_inventory_of_a_mount_has_room_for_its_chest() {
         let tag = compound(nbtx::from_net_bytes(&mut sent.tag.as_slice()).unwrap());
         let Value::List(slots) = &tag["slots"] else { panic!("{tag:?}") };
         let slots: Vec<_> = slots.iter().map(|slot| compound(slot.clone())["slotNumber"].clone()).collect();
-        (sent.size, slots)
+        // Java never tells the client how many slots there are
+        assert_eq!(sent.size, 0);
+        let size = session.open_inventory().unwrap().inventory().size() as i32;
+        (size, slots)
     };
     let (saddle, armor) = (Value::Int(0), Value::Int(1));
     assert_eq!(open(5, EntityType::Horse), (2, vec![saddle.clone(), armor]));
