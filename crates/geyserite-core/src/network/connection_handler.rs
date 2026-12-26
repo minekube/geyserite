@@ -36,6 +36,9 @@ const CLOSED_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 /// How long a client has to log in. Java waits forever, and anybody could fill the memory with such connections.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// It may take so many times as long if we are the ones who are slow, but not forever: a client could keep us busy
+const LONGEST_LOGIN: u32 = 2;
+
 /// Who handles the packets of a client
 enum Handler {
     Login(LoginPacketHandler),
@@ -138,8 +141,15 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
     let mut handler = Handler::Login(LoginPacketHandler::new(session.clone()));
     // Packets could get lost if this stopped to receive because an extension has one
     let mut receiving = pin!(connection.recv_batch());
+    let latest = Instant::now() + login_timeout * LONGEST_LOGIN;
     let mut login_over = Instant::now() + login_timeout;
     loop {
+        let logs_in = matches!(handler, Handler::Login(_)) && !session.is_closed();
+        if logs_in && Instant::now() >= login_over {
+            tracing::debug!("Disconnecting a client that didn't log in");
+            session.disconnect(&end_message(Some(DisconnectReason::TimedOut)));
+            continue;
+        }
         let received = tokio::select! {
             received = receiving.as_mut() => {
                 receiving.set(connection.recv_batch());
@@ -155,11 +165,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
                 handle(session, handler.send_next_chunk(), privacy_policy).await;
                 continue;
             }
-            () = sleep_until(login_over), if matches!(handler, Handler::Login(_)) && !session.is_closed() => {
-                tracing::debug!("Disconnecting a client that didn't log in");
-                session.disconnect(&end_message(Some(DisconnectReason::TimedOut)));
-                continue;
-            }
+            () = sleep_until(login_over), if logs_in => continue,
             () = closed(&connection) => break,
         };
         let started = Instant::now();
@@ -184,7 +190,7 @@ async fn handle_client(session: &Arc<GeyserSession>, privacy_policy: &Arc<Privac
         });
         let handled = handled.await;
         // The client can't help it if this took long
-        login_over += started.elapsed();
+        login_over = latest.min(login_over + started.elapsed());
         match handled {
             Ok(()) => {}
             Err(_) if connection.is_closed_async().await => break,
@@ -336,6 +342,35 @@ mod tests {
             timeout(Duration::from_secs(10), handling).await.expect("the client is gone").unwrap();
             assert_eq!(session.take_sent::<DisconnectPacket>().len(), 1);
         }
+    }
+
+    #[tokio::test]
+    async fn who_keeps_us_busy_has_to_leave_too() {
+        // So that every large batch has to wait for a place
+        let _taken = LARGE_IN_WORK.acquire_many(PLACES as u32).await.unwrap();
+        let mut listener = crate::session::listener_for_test().await;
+        let (client, accepted) = tokio::join!(Connection::connect_raknet(listener.address()), listener.accept());
+        let (client, session) = (client.unwrap(), GeyserSession::shared_for_test_on(accepted.unwrap()));
+        session.start_event_loop();
+        // A packet for another player of a split screen, which is ignored
+        let mut ignored = vec![0; LARGE_BATCH * 2];
+        ignored[..2].copy_from_slice(&[0x81, 0x20]);
+        for _ in 0..4 {
+            client.send_raw(ignored.clone().into()).await.unwrap();
+        }
+        let started = Instant::now();
+        let policy = Arc::new(PrivacyPolicy::new(false));
+        let handling = tokio::spawn({
+            let session = session.clone();
+            async move { handle_client(&session, &policy, Duration::from_millis(500)).await }
+        });
+        while !session.is_closed() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let stayed = started.elapsed();
+        assert!((LONGEST_WAIT..LONGEST_WAIT * 3).contains(&stayed), "{stayed:?}");
+        client.close().await;
+        handling.await.unwrap();
     }
 
     /// The handler of a client that logged in
