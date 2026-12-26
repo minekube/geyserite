@@ -240,7 +240,7 @@ mod text {
     use super::*;
 
     pub fn read(buf: &mut Bytes) -> Result<String> {
-        let json = memory::temporary(|| {
+        let json = memory::temporary(|| -> Result<String> {
             let mut json = NbtComponentSerializer::tag_component_to_json(&read_any_tag(buf, read_nbt)?).map_err(invalid)?;
             json.shrink_to_fit();
             Ok(json)
