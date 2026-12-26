@@ -1,9 +1,10 @@
 //! How long the texts of the server can become.
 //!
-//! These limits are ours. A small component can be a text of any length: translations show an
-//! argument more than once, so nested ones double it at every level, and every line gets its formats
-//! again. Java works on that until its memory is full, and then loses the packet. What doesn't fit
-//! here is cut off.
+//! A small component can be a text of any length: translations show an argument more than once, so
+//! nested ones double it at every level, and every line gets its formats again. What doesn't fit here
+//! is cut off.
+//!
+//! No Java counterpart: Java works on that until its memory is full, and then loses the packet.
 
 use std::cell::Cell;
 

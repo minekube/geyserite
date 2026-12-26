@@ -1,4 +1,6 @@
 //! What is known about all stored bytes
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;

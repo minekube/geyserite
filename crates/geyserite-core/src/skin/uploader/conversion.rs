@@ -343,10 +343,17 @@ mod tests {
         // Not in the world yet, and has the same skin as the other
         let joining = player(Some("t"), &[]).await;
         joining.set_spawned(false);
+        assert_eq!(Arc::weak_count(&joining), 0);
         uploader.upload_skin(&joining, &SkinUploadData::from(&joining).unwrap());
         api.answer("202 Accepted", &pending(Value::Null)).await;
-        // Gives the watcher the time to hear of it
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        // The watcher is the only one who doesn't keep the player from leaving
+        let is_watched = async {
+            while Arc::weak_count(&joining) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(20), is_watched).await.expect("nobody waits for the skin");
+        tokio::task::yield_now().await;
 
         let state = json!({ "type": "state", "skins": [{ "skinId": 5, "status": "pending" }] });
         socket.send(state).await;

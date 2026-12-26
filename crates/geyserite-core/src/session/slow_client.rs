@@ -1,8 +1,9 @@
-//! Makes the Java server wait for a slow client, as it does for a slow Java client. In Java everything the
-//! server sends then waits in memory.
+//! Makes the Java server wait for a slow client, as it does for a slow Java client
 //!
 //! Batches of chunks are answered once the client has most of them. A server may send without waiting for
 //! that, so nothing more is read from it either while far too much waits.
+//!
+//! No Java counterpart: in Java everything the server sends then waits in memory.
 
 use std::time::{Duration, Instant};
 
@@ -185,6 +186,7 @@ mod tests {
     async fn a_client_gets_all_chunks_and_every_batch_is_answered() {
         let (_listener, client, session) = joined().await;
         let mut server = Server::with_chunks(600);
+        let start = Instant::now();
         let mut arrived = 0;
         let mut most_unsent = 0;
         while arrived < 600 * CHUNK {
@@ -200,7 +202,10 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
-        assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
+        // On a busy machine the client may take nothing for so long that a batch is answered anyway
+        let answered_anyway = (start.elapsed().as_secs() / LONGEST_WAIT.as_secs()) as usize;
+        let batches = 10 + answered_anyway;
+        assert!(most_unsent < batches * 20 * CHUNK + MAX_UNSENT, "{most_unsent} with {batches} batches");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that

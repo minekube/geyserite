@@ -198,6 +198,12 @@ record order across tasks. The artifact intentionally contains no timestamps, er
 IDs or names, addresses, identities, names, UUIDs, XUIDs, locales, or payloads.
 An event ending in `_seen` means the corresponding lifecycle packet was decoded successfully.
 
+## Known problems
+
+- With custom biomes from a mapping, clients of Bedrock 26.45 leave by themselves about 10 seconds after they joined, with the
+  word "Block" as the error code. The Java Geyser has the same problem (checked with the real client at its commit `c1372cf`),
+  so Geyserite does the same on purpose and has no workaround.
+
 ## Architecture
 
 ```

@@ -29,8 +29,8 @@ sctp-proto = { path = "crates/sctp-proto" }
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/example/geyserite"
-rust-version = "1.75"
+repository = "https://github.com/minekube/geyserite"
+rust-version = "1.89"
 
 [workspace.dependencies]
 # Async runtime

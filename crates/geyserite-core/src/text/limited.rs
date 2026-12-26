@@ -1,4 +1,6 @@
 //! Texts for the log that cannot become too long.
+//!
+//! No Java counterpart: Java writes messages of any length to its log.
 
 use std::fmt::Write;
 

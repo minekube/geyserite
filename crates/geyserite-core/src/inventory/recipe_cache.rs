@@ -52,7 +52,7 @@ struct Exact(Box<RecipeDisplayData>);
 
 impl Hash for Exact {
     fn hash<H: Hasher>(&self, _: &mut H) {
-        // The bytes next to it differ as well, except for what is lost
+        // Java has no such type. The bytes next to it differ as well, except for what is lost
     }
 }
 

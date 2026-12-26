@@ -1,8 +1,9 @@
 //! The blocks of the chunks that players see, which are nearly all of what they need memory for
 //!
-//! Java keeps every chunk as the server has sent it, once for each player. But blocks are only read
-//! one by one and nearly always in the same few sections, so here they are packed. Whoever gets the
-//! same chunk shares it, and a section is only unpacked while somebody reads it.
+//! Blocks are only read one by one and nearly always in the same few sections, so they are packed.
+//! Whoever gets the same chunk shares it, and a section is only unpacked while somebody reads it.
+//!
+//! No Java counterpart: Java keeps every chunk as the server has sent it, once for each player.
 
 use std::sync::{Arc, LazyLock, Weak};
 

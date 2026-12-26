@@ -1,4 +1,6 @@
 //! Which parts of the file are free
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::collections::{BTreeMap, BTreeSet};
 
