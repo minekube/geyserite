@@ -28,6 +28,7 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rak_rs::proxy_protocol::{self, HeaderError};
+use rak_rs::Throttle;
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -42,6 +43,7 @@ use super::endpoint::parse_ip;
 use super::identity::{validate_offer, TokenTrust};
 use super::listener::Answerer;
 use super::status::ServerStatus;
+use super::throttle::JoinThrottle;
 use super::tls::Https;
 use crate::network::IpRangeSet;
 
@@ -63,6 +65,8 @@ pub(super) struct Settings {
     pub response_headers: HeaderMap,
     pub forwarded_for_proxies: IpRangeSet,
     pub proxy_protocol_proxies: IpRangeSet,
+    pub throttle: Option<Throttle>,
+    pub on_join_throttled: Box<dyn Fn(SocketAddr) + Send + Sync>,
     pub log_addresses: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
@@ -74,6 +78,7 @@ pub(super) struct Signaling {
     validating: tokio::sync::Mutex<()>,
     /// Open connections by address. A single peer could otherwise hold as many as the host has.
     connections: Mutex<HashMap<IpAddr, usize>>,
+    joins: Arc<JoinThrottle>,
 }
 
 /// Headers to send with every response, none by default.
@@ -127,6 +132,7 @@ impl Signaling {
     pub fn new(answerer: Answerer, settings: Settings) -> Self {
         Self {
             answerer,
+            joins: JoinThrottle::new(settings.throttle),
             settings,
             pending_joins: Semaphore::new(MAX_PENDING_JOINS),
             validating: tokio::sync::Mutex::default(),
@@ -343,7 +349,17 @@ impl Signaling {
             debug!("Refused an offer: {reason}");
             StatusCode::UNAUTHORIZED
         })?;
-        self.answerer.answer(offer, player, client, typed).map_err(|reason| {
+        // Many players can have the address of a proxy that doesn't tell theirs
+        let place = if self.is_proxy(client.address.ip()) {
+            None
+        } else {
+            let Some(place) = self.joins.enter(client.address.ip()) else {
+                (self.settings.on_join_throttled)(client.address);
+                return Err(StatusCode::INTERNAL_SERVER_ERROR);
+            };
+            Some(place)
+        };
+        self.answerer.answer(offer, player, client, typed, place).map_err(|reason| {
             warn!("No SDP answer for an offer: {reason}");
             StatusCode::INTERNAL_SERVER_ERROR
         })
@@ -868,6 +884,8 @@ mod tests {
             response_headers: HeaderMap::new(),
             forwarded_for_proxies: IpRangeSet::default(),
             proxy_protocol_proxies: IpRangeSet::default(),
+            throttle: None,
+            on_join_throttled: Box::new(|_| {}),
             log_addresses: Box::new(move || log_addresses),
         };
         Signaling::new(answerer, settings)

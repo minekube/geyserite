@@ -407,6 +407,32 @@ async fn offers_without_a_connection() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn connections_without_a_login() -> Result<()> {
+    let mut hostile = Hostile::start("silent").await?;
+    let other = hostile.join("Alex").await?;
+    let nethernet = Options { transport: Transport::NetherNet, ..hostile.options() };
+    let another = Client::join(Player::new("Efe"), &nethernet).await?;
+
+    let started = Instant::now();
+    let mut silent = Vec::new();
+    for index in 0..4 {
+        silent.push(hostile.connect().await?);
+        let player = Player::new(&format!("Silent{index}"));
+        silent.push(Connection::connect_nethernet(hostile.proxy.address, &player.key, &player.claims()?).await?);
+    }
+    let ended = join_all(silent.iter().map(|connection| async {
+        while connection.recv_batch().await.is_ok() {}
+        started.elapsed().as_secs()
+    }));
+    let ended = timeout(Duration::from_secs(60), ended).await?;
+    println!("they had to leave after {ended:?} seconds");
+    // 30 seconds for the login, and 10 more to read why they have to leave
+    ensure!(ended.iter().all(|seconds| (39..45).contains(seconds)), "{ended:?}");
+    ensure!(!another.has_ended(), "a player had to leave, too");
+    hostile.check(2, &other).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn one_player_and_the_health_check() -> Result<()> {
     let mut hostile = Hostile::start("play").await?;
     ensure!(hostile.proxy.is_healthy().await?, "nobody can join");
@@ -420,7 +446,9 @@ async fn one_player_and_the_health_check() -> Result<()> {
     client.leave().await;
     sleep(Duration::from_secs(2)).await;
     ensure!(hostile.server.online() == 0, "still {}", hostile.server.online());
-    println!("{:.0} MiB at most, {:.0} MiB at the end", hostile.proxy.peak_memory()?, hostile.proxy.memory().await?);
+    // Only Linux tells the most
+    let most = hostile.proxy.peak_memory().ok();
+    println!("{most:.0?} MiB at most, {:.0} MiB at the end", hostile.proxy.memory().await?);
     hostile.proxy.stop().await?;
     ensure!(!hostile.proxy.is_healthy().await?, "healthy without a proxy");
     Ok(())

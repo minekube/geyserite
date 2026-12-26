@@ -112,28 +112,39 @@ fn limits(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> L
     let bedrock = &config.advanced.bedrock;
     let defaults = ListenerConfig::default();
     let positive = |name: &str, default: u32| positive_or_default(name, property(name), default);
-    // Java reads everything but "true" as false
-    let enabled = |name: &str, default: bool| {
-        property(name).map_or(default, |value| value.eq_ignore_ascii_case("true"))
-    };
 
     let packet_limit = positive("GEYSER_RAK_PACKET_LIMIT", defaults.packet_limit);
-    let max_connections = positive("GEYSER_MAX_CONNECTIONS_PER_ADDRESS", MAX_CONNECTIONS_PER_ADDRESS);
-    // Behind WaterdogPE all players share its address
-    let unlimited = enabled("GEYSER_RAK_RATE_LIMITING_DISABLED", bedrock.use_waterdogpe_forwarding);
+    let throttle = throttle(config, &property);
     ListenerConfig {
         // No client fits in a negative one
         max_mtu: bedrock.mtu.clamp(0, u16::MAX.into()) as u16,
-        packet_limit: if unlimited { 0 } else { packet_limit },
+        packet_limit: if throttle.is_none() { 0 } else { packet_limit },
         global_packet_limit: positive("GEYSER_RAK_GLOBAL_PACKET_LIMIT", defaults.global_packet_limit),
-        cookie_mode: if enabled("GEYSER_RAK_SEND_COOKIE", true) { CookieMode::Active } else { CookieMode::Invalid },
-        throttle: (!unlimited).then_some(Throttle {
-            max_connections,
-            max_connects: MAX_CONNECTS,
-            window: CONNECT_WINDOW,
-        }),
+        cookie_mode: if is_true(property("GEYSER_RAK_SEND_COOKIE"), true) { CookieMode::Active } else { CookieMode::Invalid },
+        throttle,
         ..defaults
     }
+}
+
+/// How many connections one address may have, over RakNet and as many again over NetherNet. `None` if there is no
+/// limit. `property` looks up an environment variable.
+pub(super) fn throttle(config: &GeyserConfig, property: impl Fn(&str) -> Option<String>) -> Option<Throttle> {
+    // Behind WaterdogPE all players share its address
+    let shared = config.advanced.bedrock.use_waterdogpe_forwarding;
+    if is_true(property("GEYSER_RAK_RATE_LIMITING_DISABLED"), shared) {
+        return None;
+    }
+    let name = "GEYSER_MAX_CONNECTIONS_PER_ADDRESS";
+    Some(Throttle {
+        max_connections: positive_or_default(name, property(name), MAX_CONNECTIONS_PER_ADDRESS),
+        max_connects: MAX_CONNECTS,
+        window: CONNECT_WINDOW,
+    })
+}
+
+/// Java reads everything but "true" as false.
+fn is_true(value: Option<String>, default: bool) -> bool {
+    value.map_or(default, |value| value.eq_ignore_ascii_case("true"))
 }
 
 fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {

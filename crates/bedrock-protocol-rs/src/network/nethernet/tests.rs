@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use bytes::Bytes;
 use p384::ecdsa::SigningKey;
 use p384::elliptic_curve::Generate;
+use rak_rs::Throttle;
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::config::Fingerprint;
 use str0m::ice::IceCreds;
@@ -53,6 +54,8 @@ pub(super) fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         identity: OperatorIdentity::generate("Test"),
         trust: Arc::new(AnyToken),
         status: Box::new(|_| ServerStatus {
@@ -228,13 +231,24 @@ impl Player {
 impl Dialer {
     /// The answer to its offer.
     async fn ask(&mut self, server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> String {
+        let (status, answer) = self.try_to_ask(server, proxied, headers, kind).await;
+        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
+        answer
+    }
+
+    /// The headers and the body of the response to its offer.
+    async fn try_to_ask(
+        &mut self,
+        server: &NetherNetListener,
+        proxied: &[u8],
+        headers: &str,
+        kind: &str,
+    ) -> (String, String) {
         let candidate = self.candidate(kind);
         let offer = offer(&mut self.rtc, &candidate);
         let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
         signaling.write_all(proxied).await.unwrap();
-        let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
-        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
-        answer
+        exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await
     }
 }
 
@@ -400,6 +414,47 @@ async fn a_declared_address_stands_only_when_told() {
             assert_eq!((reported.address, reported.source), (player.address, AddressSource::Ice));
         }
     }
+}
+
+/// Ported from: `NetherNetServerOwnershipTest.refusedJoinCreatesNoPeerAndAnAcceptedOneIsReleasedOnClose`
+#[tokio::test]
+async fn an_address_has_only_so_many_connections() {
+    let (told, mut throttled) = mpsc::unbounded_channel();
+    let mut server = NetherNetListener::bind(NetherNetConfig {
+        forwarded_for_proxies: localhost().await,
+        on_join_throttled: Box::new(move |client| told.send(client.ip().to_string()).unwrap()),
+        throttle: Some(Throttle { max_connections: 2, max_connects: 100, window: Duration::from_secs(60) }),
+        ..config()
+    })
+    .await
+    .unwrap();
+    let from = |address: &str| format!("X-Forwarded-For: {address}\r\n");
+    let first = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let connection = accept(&mut server).await;
+    let _second = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let _stays = accept(&mut server).await;
+
+    let refused = async || {
+        let mut dialer = Dialer::new("127.0.0.1:0").await;
+        dialer.try_to_ask(&server, b"", &from("198.51.100.1"), "typ host").await.0.starts_with("HTTP/1.1 500 ")
+    };
+    assert!(refused().await);
+    assert_eq!(throttled.try_recv().unwrap(), "198.51.100.1");
+    // Neither does that keep others out, nor those of whom the proxy says nothing
+    for headers in [&from("198.51.100.2"), "", "", ""] {
+        Dialer::new("127.0.0.1:0").await.ask(&server, b"", headers, "typ host").await;
+    }
+    assert!(throttled.try_recv().is_err());
+
+    drop(first.sender);
+    assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
+    let started = Instant::now();
+    while refused().await {
+        assert!(started.elapsed() < SOON, "the place stays taken");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The offer that got in counts until its handshake is over
+    assert!(refused().await);
 }
 
 #[tokio::test]
