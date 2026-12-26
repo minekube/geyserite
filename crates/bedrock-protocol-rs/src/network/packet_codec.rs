@@ -13,8 +13,9 @@
 
 use bytes::{Buf, Bytes, BytesMut};
 
-use super::deflate::{deflate, inflate};
+use super::deflate::deflate;
 use super::encryption::CHECKSUM_SIZE;
+use super::inflate::inflate;
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch

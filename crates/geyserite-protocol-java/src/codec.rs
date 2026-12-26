@@ -7,13 +7,13 @@ use aes::Aes128;
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use cfb8::cipher::KeyIvInit;
 use cfb8::{Decryptor, Encryptor};
-use flate2::bufread::ZlibDecoder;
 use flate2::read::ZlibEncoder;
 use flate2::Compression;
 use std::io::Read;
 
 use crate::crypt::{ConnectionSettings, Encryption};
 use crate::error::{JavaProtocolError, Result};
+use crate::inflate::inflate;
 use crate::packet::{read_varint, write_varint, varint_size, RawPacket};
 
 /// Type aliases for AES-128/CFB8 ciphers
@@ -280,10 +280,7 @@ fn decompress(mut frame: Bytes) -> Result<Bytes> {
         .ok_or_else(|| JavaProtocolError::Decoding(format!("Compressed packet claims {claimed} bytes")))?;
 
     // Never more than it claims, no matter how much is in it
-    let mut data = Vec::with_capacity(size);
-    ZlibDecoder::new(frame.as_ref())
-        .take(size as u64)
-        .read_to_end(&mut data)
+    let data = inflate(&frame, size)
         .map_err(|e| JavaProtocolError::Decoding(format!("Failed to decompress packet: {e}")))?;
     if data.len() != size {
         return Err(JavaProtocolError::Decoding(format!(

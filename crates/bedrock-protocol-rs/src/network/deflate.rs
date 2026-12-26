@@ -1,4 +1,4 @@
-//! Compresses batches without a new state for each of them, which takes about 400 KB, and decompresses them
+//! Compresses batches without a new state for each of them, which takes about 400 KB
 //!
 //! Ported from: org/cloudburstmc/protocol/common/util/Zlib.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/common/src/main/java/org/cloudburstmc/protocol/common/util/Zlib.java
@@ -6,7 +6,7 @@
 use std::io;
 use std::sync::{Mutex, PoisonError};
 
-use flate2::{Compress, Compression, Decompress, FlushCompress, FlushDecompress, Status};
+use flate2::{Compress, Compression, FlushCompress, Status};
 
 /// How many states wait for the next batch. Whoever finds none makes one, so nobody waits.
 const MOST_IDLE: usize = 2;
@@ -52,26 +52,6 @@ pub(super) fn deflate<'a>(
     }
     idle.push((level, state));
     Ok(())
-}
-
-/// The decompressed data, or `None` if it is more than `most`. Of a stream that ends too early it is what could be
-/// read, as in Java. The readers of flate2 refuse such a stream since 1.1.11.
-pub(super) fn inflate(data: &[u8], most: usize) -> io::Result<Option<Vec<u8>>> {
-    let mut state = Decompress::new(false);
-    let mut output = Vec::with_capacity((data.len() * 4).clamp(256, most));
-    loop {
-        let (read, written) = (state.total_in() as usize, output.len());
-        let status = state.decompress_vec(&data[read..], &mut output, FlushDecompress::None)?;
-        if output.len() > most {
-            return Ok(None);
-        }
-        if status == Status::StreamEnd || output.len() == written {
-            return Ok(Some(output));
-        }
-        if output.len() == output.capacity() {
-            output.reserve(output.len().min(most + 1 - output.len()));
-        }
-    }
 }
 
 #[cfg(test)]
