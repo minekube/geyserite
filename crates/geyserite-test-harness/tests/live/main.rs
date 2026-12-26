@@ -54,7 +54,7 @@ const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
-    let mut scenarios = Vec::from(scenarios![
+    let scenarios = scenarios![
         join::raknet,
         join::nethernet,
         join::with_resource_packs,
@@ -94,6 +94,7 @@ async fn main() -> Result<ExitCode> {
         entities::mob,
         entities::dropped_item,
         entities::item_frame,
+        entities::first_painting,
         entities::armor_stand,
         entities::horse,
         entities::villager,
@@ -148,6 +149,8 @@ async fn main() -> Result<ExitCode> {
         adventures::dragon,
         adventures::spectator,
         adventures::interaction,
+        looks::every_entity,
+        events::every_event,
         items::chest_above_the_nether,
         items::eat_and_drink,
         items::craft_without_a_table,
@@ -169,11 +172,7 @@ async fn main() -> Result<ExitCode> {
         forms::gamerules,
         forms::floodgate,
         load::twenty_at_once,
-    ]);
-    // What they expect is not recorded yet, so they would only find mistakes that are none
-    if std::env::var_os("GEYSERITE_LIVE_RECORD").is_some() {
-        scenarios.extend(scenarios![looks::every_entity, events::every_event]);
-    }
+    ];
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
         bail!("unknown option {option}\n{USAGE}");
