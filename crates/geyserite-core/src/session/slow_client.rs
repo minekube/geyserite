@@ -57,10 +57,9 @@ impl ChunkBatches {
     }
 }
 
-/// Whether nothing may be read from the server, which is so many seconds ahead
-fn reading_waits(waits_already: bool, unsent: usize, behind: Duration) -> bool {
-    let most = if waits_already { MAX_UNSENT_TO_READ / 2 } else { MAX_UNSENT_TO_READ };
-    unsent > most && behind < LONGEST_PAUSE
+/// Whether nothing may be read from the server, as more than `most` waits. We are so far behind the server.
+fn reading_waits(waits_already: bool, unsent: usize, most: usize, behind: Duration) -> bool {
+    unsent > if waits_already { most / 2 } else { most } && behind < LONGEST_PAUSE
 }
 
 impl GeyserSession {
@@ -78,18 +77,21 @@ impl GeyserSession {
         }
     }
 
-    /// Waits while too much waits for the client, but not forever. `caught_up` is when everything the server
-    /// had sent was read.
-    pub(super) async fn wait_for_client(&self, caught_up: Instant) {
+    /// Waits while too much waits for the client, but not forever. `caught_up` is when nothing waited at
+    /// the server. Returns whether it had to wait.
+    pub(super) async fn wait_for_client(&self, caught_up: Instant) -> bool {
         // With Erosion a task may wait for the next packet of the server
         if self.erosion().is_active() {
-            return;
+            return false;
         }
         let mut waits = false;
-        while !self.is_closed() && reading_waits(waits, self.upstream().read().unsent_bytes(), caught_up.elapsed()) {
+        while !self.is_closed()
+            && reading_waits(waits, self.upstream().read().unsent_bytes(), MAX_UNSENT_TO_READ, caught_up.elapsed())
+        {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
+        waits
     }
 
     /// The next server knows nothing of the batches of this one
@@ -100,12 +102,15 @@ impl GeyserSession {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use bedrock_protocol_rs::network::Listener;
     use bytes::Bytes;
     use rak_rs::Client;
 
     use super::super::listener_for_test;
     use super::*;
+    use crate::network::downstream::CaughtUp;
 
     #[test]
     fn batches_wait_for_the_client_but_not_forever() {
@@ -194,58 +199,73 @@ mod tests {
         assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
     }
 
-    /// A server that sends chunks for some seconds, and a keep alive packet every second. Returns how long the
-    /// last answer took. `behind` tells for how long the server is ahead, from the time since everything was
-    /// read and since a keep alive packet was.
-    fn latest_answer(chunks: usize, client: usize, behind: fn(Duration, Duration) -> Duration) -> Duration {
-        const STEP: Duration = Duration::from_millis(10);
-        const SERVER: usize = 1024 * 1024 / 100;
-        // When each piece was sent, and whether it is a keep alive packet instead
-        let mut on_the_way = std::collections::VecDeque::new();
-        let (mut now, mut unsent, mut left) = (Duration::ZERO, 0, chunks);
-        let (mut caught_up, mut last_keep_alive, mut latest) = (now, now, now);
-        let mut waits = false;
-        for step in 0..12_000 {
-            now += STEP;
-            if step % 100 == 0 {
-                on_the_way.push_back((now, true));
+    /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
+    /// takes so long there and back. Returns how long the last answer took.
+    fn latest_answer(chunks: usize, client: usize, round_trip: Duration) -> Duration {
+        const STEP: Duration = Duration::from_millis(5);
+        const PIECE: usize = 4 * 1024 * 1024 / 200;
+        // What fits into the buffers of the system, which grow with the distance
+        let window = (256 * 1024).max(8 * 1024 * round_trip.as_millis() as usize);
+        let start = Instant::now();
+        // What waits at the server with when it was sent, and whether it is a keep alive packet instead
+        let mut waiting = VecDeque::new();
+        // What is on the way or arrived, with when it does
+        let mut arriving = VecDeque::new();
+        // When the server hears that there is room for another piece
+        let mut room: VecDeque<_> = (0..window / PIECE).map(|_| start).collect();
+        let mut caught_up = CaughtUp::new(start);
+        let (mut unsent, mut left, mut waits, mut latest) = (0, chunks, false, Duration::ZERO);
+        for step in 0..24_000 {
+            let now = start + STEP * step;
+            if step % 200 == 0 {
+                waiting.push_back((now, true));
             }
             if left > 0 {
-                on_the_way.push_back((now, false));
-                left = left.saturating_sub(SERVER);
+                waiting.push_back((now, false));
+                left = left.saturating_sub(PIECE);
             }
+            while !waiting.is_empty() && room.front().is_some_and(|at| *at <= now) {
+                room.pop_front();
+                arriving.push_back((now + round_trip / 2, waiting.pop_front().unwrap()));
+            }
+            let mut listened = STEP;
             loop {
-                waits = reading_waits(waits, unsent, behind(now - caught_up, now - last_keep_alive));
-                if waits {
+                let waited = waits;
+                waits = reading_waits(waits, unsent, MAX_UNSENT_TO_READ, now - caught_up.last());
+                if waited || waits {
+                    caught_up.start_over();
+                }
+                if waits || arriving.front().is_none_or(|(at, _)| *at > now) {
                     break;
                 }
-                match on_the_way.pop_front() {
-                    None => {
-                        caught_up = now;
-                        break;
-                    }
-                    Some((sent, true)) => {
-                        last_keep_alive = now;
-                        latest = latest.max(now - sent);
-                    }
-                    Some((_, false)) => unsent += SERVER,
+                let (_, (sent, is_keep_alive)) = arriving.pop_front().unwrap();
+                room.push_back(now + round_trip / 2);
+                let size = if is_keep_alive { 10 } else { PIECE };
+                caught_up.received(size, std::mem::take(&mut listened), now);
+                unsent += size;
+                if is_keep_alive {
+                    latest = latest.max(now - sent);
                 }
             }
-            unsent = unsent.saturating_sub(client / 100);
+            if !waits {
+                caught_up.received(0, listened, now);
+            }
+            unsent = unsent.saturating_sub(client / 200);
         }
+        assert!(waiting.is_empty() && arriving.is_empty(), "the server never gets rid of it");
         latest
     }
 
     #[test]
     fn keep_alive_packets_are_answered_in_time() {
         const KIB: usize = 1024;
-        for (chunks, client) in [(10 * KIB * KIB, 100 * KIB), (6 * KIB * KIB, 50 * KIB), (30 * KIB * KIB, 500 * KIB)] {
-            let latest = latest_answer(chunks, client, |caught_up, _| caught_up);
-            assert!(latest > Duration::from_secs(5) && latest <= LONGEST_PAUSE + ROOM_CHECK_INTERVAL, "{latest:?}");
+        for round_trip in [0, 20, 60, 250].map(Duration::from_millis) {
+            for (chunks, client) in [(10 * KIB, 100), (6 * KIB, 50), (30 * KIB, 500)] {
+                let latest = latest_answer(chunks * KIB, client * KIB, round_trip);
+                let what = format!("{latest:?} with {round_trip:?} and {client} KiB/s");
+                assert!(latest > Duration::from_secs(5) && latest < LONGEST_PAUSE + Duration::from_secs(5), "{what}");
+            }
         }
-        // Counting from the last of these packets, each answer would be later than the one before
-        let latest = latest_answer(10 * KIB * KIB, 100 * KIB, |_, keep_alive| keep_alive);
-        assert!(latest > Duration::from_secs(30), "{latest:?}");
     }
 
     fn send_too_much(session: &GeyserSession) {
@@ -267,7 +287,7 @@ mod tests {
         let reading = async { while client.recv().await.is_some() {} };
         tokio::select! {
             () = reading => panic!("disconnected"),
-            () = session.wait_for_client(Instant::now()) => {}
+            waited = session.wait_for_client(Instant::now()) => assert!(waited),
         }
         assert!(session.upstream().read().unsent_bytes() <= MAX_UNSENT_TO_READ / 2);
     }

@@ -1,3 +1,4 @@
+use super::capacity_to_shrink_to;
 use crate::StreamId;
 use crate::chunk::chunk_payload_data::{ChunkPayloadData, PayloadProtocolIdentifier};
 use crate::error::{Error, Result};
@@ -445,7 +446,11 @@ impl ReassemblyQueue {
             if chunks.ssn == self.next_ssn {
                 self.next_ssn = self.next_ssn.wrapping_add(1);
             }
-            self.ordered.pop_front()?
+            let popped = self.ordered.pop_front()?;
+            if let Some(capacity) = capacity_to_shrink_to(self.ordered.len(), self.ordered.capacity()) {
+                self.ordered.shrink_to(capacity);
+            }
+            popped
         } else {
             return None;
         };
