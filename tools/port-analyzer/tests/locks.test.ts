@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { checkLocks, isChecked } from "../src/locks/check.js";
-import { EXCEPTIONS, type Exception } from "../src/locks/exceptions.js";
+import { EXCEPTIONS, OTHER_LOCKS, type Exception } from "../src/locks/exceptions.js";
 import { expandMacros } from "../src/locks/syntax.js";
 
 const TYPES = `
@@ -24,8 +24,9 @@ impl Beta {
 `;
 
 async function check(source: string, exceptions: Exception[] = []) {
-  const { problems, unused } = await checkLocks([{ path: "example/src/lib.rs", source: TYPES + source }], exceptions);
-  return { titles: problems.map((it) => it.title), problems, unused };
+  const files = [{ path: "example/src/lib.rs", source: TYPES + source }];
+  const { problems, unused, unknown } = await checkLocks(files, exceptions);
+  return { titles: problems.map((it) => it.title), problems, unused, unknown };
 }
 
 const titlesOf = async (methods: string) => (await check(`impl Alpha { ${methods} }`)).titles;
@@ -103,6 +104,56 @@ describe("a lock that is taken twice", () => {
   });
 });
 
+describe("the type of a variable", () => {
+  test("is that of its block", async () => {
+    // Each time another variable with the same name comes later
+    for (const body of [
+      "let one = self.one.write(); let run = |it: &Beta| 1; it.value();",
+      "let one = self.one.write(); it.value(); { let it = 5; }",
+      "let one = self.one.write(); it.value(); let it = it.value();",
+      "let one = self.one.write(); if let Some(it) = unknown() {} it.value();",
+      "let one = self.one.write(); match unknown() { Some(it) => {} _ => { it.value(); } }",
+      "let one = self.one.write(); for it in unknown() {} it.value();",
+    ]) {
+      expect({ body, titles: await titlesOf(`fn a(&self, it: &Alpha) { ${body} }`) }).toEqual({ body, titles: ONE_TWICE });
+    }
+    expect(await titlesOf("fn a(&self) { let one = &self.one; let one = one.write(); self.value(); }")).toHaveLength(0);
+  });
+
+  test("comes out of a tuple, a slice or an arm of select", async () => {
+    for (const body of [
+      "if let (0, Some(it)) = (count(), self.beta.alpha.upgrade()) { let one = self.one.write(); it.value(); }",
+      "for it in all { let one = self.one.write(); it.value(); }",
+      "tokio::select! { it = async { &all[0] } => { let one = self.one.write(); it.value(); } }",
+      "let it = &all[1]; let one = self.one.write(); it.value();",
+    ]) {
+      expect({ body, titles: await titlesOf(`fn a(&self, all: &[Arc<Alpha>]) { ${body} }`) }).toEqual({ body, titles: ONE_TWICE });
+    }
+  });
+
+  test("is that of the closure, or of the method that everybody has", async () => {
+    const source = `
+      pub struct Form;
+      impl Form { fn on_values(self, run: impl FnOnce(&Alpha, u32) + 'static) -> Self { self } }
+      pub struct Entity { alpha: Arc<Alpha> }
+      impl Entity { fn base(&self) -> &Alpha { &self.alpha } }`;
+    for (const body of [
+      "unknown().on_values(|it, _| { let one = it.one.write(); it.value(); });",
+      "let one = self.one.write(); unknown().base().value();",
+    ]) {
+      const { titles } = await check(`${source} impl Alpha { fn a(&self) { ${body} } }`);
+      expect({ body, titles }).toEqual({ body, titles: ONE_TWICE });
+    }
+  });
+
+  test("is asked for if something looks like a lock", async () => {
+    const { unknown } = await check("fn a(socket: &Socket) { unknown().lock(); socket.read(); socket.read(&mut buffer); }");
+    expect(unknown.locks.map(({ id }) => id)).toEqual(["a"]);
+    const calls = await check("fn a(it: &Alpha) { unknown().value(); it.value(); unknown().foreign(); }");
+    expect([calls.unknown.calls, calls.unknown.allCalls]).toEqual([1, 2]);
+  });
+});
+
 describe("two locks", () => {
   const FORWARDS = "impl Alpha { fn forwards(&self) { let one = self.one.write(); self.beta.bump(*one); } }";
   const BACKWARDS = `impl Beta { fn backwards(&self) {
@@ -147,6 +198,9 @@ describe("nothing is wrong", () => {
     expect(await titlesOf("fn a(&self) { let state = self.state.lock(); self.state.lock(); }")).toEqual([]);
     const spawned = "fn a(self: &Arc<Self>) { let one = self.one.read(); tokio::spawn(async move { self.value(); }); }";
     expect(await titlesOf(spawned)).toEqual([]);
+    // That runs at once if it is the turn of the session already
+    expect(await titlesOf("fn a(&self) { let one = self.one.read(); self.ensure_in_event_loop(|| self.value()); }"))
+      .toEqual(ONE_TWICE);
   });
 
   test("if only a test does it", async () => {
@@ -187,5 +241,6 @@ test("tests and the libraries of others are left out", () => {
 });
 
 test("every exception has a reason", () => {
-  expect(EXCEPTIONS.filter((it) => it.reason.length < 20)).toEqual([]);
+  const reasons = [...EXCEPTIONS.map((it) => it.reason), ...OTHER_LOCKS.values()];
+  expect(reasons.filter((it) => it.length < 20)).toEqual([]);
 });

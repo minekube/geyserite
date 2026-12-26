@@ -1,7 +1,7 @@
 /** The whole check, from the source to what is wrong with its locks */
 
-import { EXCEPTIONS, Exceptions, type Exception } from "./exceptions.js";
-import { findNestings } from "./nesting.js";
+import { EXCEPTIONS, Exceptions, OTHER_LOCKS, type Exception } from "./exceptions.js";
+import { findNestings, type Unknown } from "./nesting.js";
 import { findProblems, type Problem } from "./problems.js";
 import { Program } from "./program.js";
 import { createRustParser } from "./syntax.js";
@@ -16,6 +16,7 @@ export interface Checked {
   problems: Problem[];
   /** Exceptions that explain nothing anymore */
   unused: Exception[];
+  unknown: Unknown;
 }
 
 export function isChecked(path: string): boolean {
@@ -26,11 +27,12 @@ export async function checkLocks(files: { path: string; source: string }[], know
   const parse = await createRustParser();
   const program = new Program(files.map(({ path, source }) => ({ path, root: parse(source) })));
   const exceptions = new Exceptions(known);
-  const nestings = findNestings(program, exceptions);
+  const { nestings, unknown } = findNestings(program, exceptions);
   return {
     functions: program.functions.length,
     nestings: nestings.length,
     problems: findProblems(nestings),
     unused: exceptions.findUnused(),
+    unknown: { ...unknown, locks: unknown.locks.filter(({ id }) => !OTHER_LOCKS.has(id)) },
   };
 }

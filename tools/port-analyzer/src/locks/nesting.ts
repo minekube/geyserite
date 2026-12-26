@@ -1,10 +1,10 @@
 /** Finds the locks that a function takes, itself or through the functions it calls, while it has another one */
 
 import type { Exceptions } from "./exceptions.js";
-import { readLife, readLock, type Life, type Lock } from "./guards.js";
-import { Scope, withoutGuards } from "./inference.js";
+import { readLife, readLock, type Lock } from "./guards.js";
+import { COMMON_METHODS, Scope, withoutGuards } from "./inference.js";
 import { getOrInsert, headOf, type Fn, type Program } from "./program.js";
-import { argumentsOf, calledBy, calledName, descendantsOf, lastName, readMethodCall, type Node } from "./syntax.js";
+import { argumentsOf, calledBy, calledName, descendantsOf, lastName, readMethodCall, type Life, type Node } from "./syntax.js";
 
 export interface Nesting {
   held: Lock;
@@ -12,6 +12,15 @@ export interface Nesting {
   taken: Lock;
   /** From the function that has the lock to where the other one is taken */
   path: Step[];
+}
+
+/** What the check sees, but does not understand */
+export interface Unknown {
+  /** What looks like taking a lock */
+  locks: Step[];
+  /** How many calls could mean a method of ours, but it doesn't know the type */
+  calls: number;
+  allCalls: number;
 }
 
 export interface Step {
@@ -22,27 +31,12 @@ export interface Step {
 
 /** Functions that run a closure later, in another task or after the caller has gone on */
 const RUNS_LATER =
-  /^(?:ensure_in_event_loop|(?:schedule|execute|execute_packet)_in_event_loop|spawn(?:_blocking|_blocking_with|_local)?|defer)$/;
+  /^(?:(?:schedule|execute|execute_packet)_in_event_loop|spawn(?:_blocking|_blocking_with|_local)?|defer)$/;
 
 const STANDARD_TYPE = /^(?:Option|Result|Vec|HashMap|HashSet|VecDeque|BTreeMap|String|str|[ui]\d+|[ui]size|f\d+|bool|Instant|Duration|Atomic\w+)$/;
 
 /** How many types may have a method for a call on a value of unknown type to mean all of them */
 const MAX_GUESSES = 2;
-
-/** Methods of the standard library and others. A value of unknown type isn't one of ours because it has them. */
-const COMMON_METHODS = new Set(
-  `abs action add all and_then any append apply as_bytes as_index as_millis as_slice as_str body build bytes ceil chars
-   checked_add chunks clear clone close cloned cmp collect concat contains contains_key context copied cos count data decode
-   dedup default deserialize drain drop elapsed encode end entry eq error exists exp extend extend_from_slice file_name
-   fill filter filter_map find find_map finish first flat_map flatten floor flush fmt fold for_each freeze from get
-   get_mut get_or_insert_with handle hash id index init insert into is_closed is_empty is_none_or is_some_and iter iter_mut
-   join key keys kind last len level lines load lock log map map_err map_or map_or_else mask matches max message metadata
-   min mode name new next notify nth ok_or_else or_insert or_insert_with parse partition path poll pop position pow
-   properties property push put_slice put_u8 read read_to_end recv remove replace reserve reset resize retain rev round
-   run saturating_sub seek send serialize set set_position shutdown sin size skip_while sort sort_by source split sqrt
-   start state status step_by store success sum swap take take_while target text then then_some to_lowercase to_string
-   to_vec translate trim truncate update url value values wait windows with with_context write write_all zip`.split(/\s+/),
-);
 
 interface Action {
   node: Node;
@@ -85,10 +79,11 @@ interface Way {
   path: Step[];
 }
 
-export function findNestings(program: Program, exceptions: Exceptions): Nesting[] {
+export function findNestings(program: Program, exceptions: Exceptions): { nestings: Nesting[]; unknown: Unknown } {
   const bodies = new Map<Fn, Body>();
+  const unknown: Unknown = { locks: [], calls: 0, allCalls: 0 };
   for (const fn of program.functions) {
-    if (fn.body) bodies.set(fn, readBody(program, fn, fn.body));
+    if (fn.body) bodies.set(fn, readBody(program, fn, fn.body, unknown));
   }
   nameReturnedGuards(bodies);
   const taken = findTakenLocks(bodies, exceptions);
@@ -130,19 +125,23 @@ export function findNestings(program: Program, exceptions: Exceptions): Nesting[
       }
     }
   }
-  return [...nestings.values()];
+  return { nestings: [...nestings.values()], unknown };
 }
 
 function stepOf(fn: Fn, node: Node): Step {
   return { id: fn.id, place: `${fn.file}:${node.startPosition.row + 1} (${fn.id})` };
 }
 
-function readBody(program: Program, fn: Fn, body: Node): Body {
+function readBody(program: Program, fn: Fn, body: Node, unknown: Unknown): Body {
   const scope = new Scope(program, fn);
   const result: Body = { fn, body, locks: [], guards: [], calls: [], parameterCalls: [] };
   for (const node of descendantsOf(body, "call_expression")) {
     const later = findLater(node, body);
     const lock = readLock(node, scope, program);
+    if (lock === "unknown") {
+      unknown.locks.push(stepOf(fn, node));
+      continue;
+    }
     if (lock) {
       result.locks.push({ node, later, lock });
       result.guards.push({ node, later, lock, life: readLife(node, body) });
@@ -153,6 +152,10 @@ function readBody(program: Program, fn: Fn, body: Node): Body {
       result.parameterCalls.push({ node, name: called.text });
     }
     const targets = findTargets(node, scope, program);
+    if (couldBeOurs(node, program)) {
+      unknown.allCalls++;
+      if (targets.length === 0 && !scope.typeOf(readMethodCall(node)!.receiver)) unknown.calls++;
+    }
     if (targets.length === 0) continue;
     result.calls.push({ node, later, targets });
     const source = targets.find((it) => /Guard\b/.test(it.returns));
@@ -178,7 +181,7 @@ function findTargets(call: Node, scope: Scope, program: Program): Fn[] {
     return new Set(guesses.map((it) => it.trait ?? it.owner)).size <= MAX_GUESSES ? guesses : [];
   }
   // A closure in a variable or a field
-  if (!name || (!method && scope.hasVariable(name))) return [];
+  if (!name || (!method && scope.isVariable(calledBy(call)))) return [];
   const path = calledBy(call).text;
   if (!path.includes("::")) return program.findFree(name, scope.fn.file);
   const parent = path.slice(0, path.lastIndexOf("::"));
@@ -189,6 +192,12 @@ function findTargets(call: Node, scope: Scope, program: Program): Fn[] {
   const inModule = free.filter((it) => it.file.endsWith(`/${module}.rs`) || it.file.endsWith(`/${module}/mod.rs`));
   if (inModule.length > 0) return inModule;
   return free.length === 1 && /^(?:super|crate|self)\b/.test(path) ? free : [];
+}
+
+/** Whether one of our types has a method with the name */
+function couldBeOurs(call: Node, program: Program): boolean {
+  const method = readMethodCall(call);
+  return method !== null && program.withName(method.name).some((it) => it.parameters.has("self") && it.body);
 }
 
 function returnedBy(fn: Fn): string {

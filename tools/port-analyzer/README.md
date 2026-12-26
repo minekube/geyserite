@@ -87,11 +87,19 @@ lock to the second. A lock is a field of a type, so it can't tell two sessions a
 
 The usual repair is a variable of its own for the value, so that the guard is gone before the next call. If a way
 can't happen, it goes into `src/locks/exceptions.ts` with the reason. An exception that explains nothing
-anymore fails, too.
+anymore fails, too, and so does a `read()`, `write()` or `lock()` whose type isn't known.
 
-It is no proof. It doesn't see calls through a stored `Box<dyn Fn>` or a channel, macros that aren't
-usual code, and a few calls whose type it can't tell. What waits for a channel or an answer isn't checked either. The
-tests of `e2e/README.md` with `deadlock-detection` find what really happens there.
+It is no proof. It doesn't see
+
+- calls through a stored `Box<dyn Fn>`, a closure in a variable, a method as a value (`map(Self::value)`) or a channel
+- macros that aren't usual code
+- what a `Drop` does, and the locks in a `DashMap`
+- a guard that comes out of an `if`, a `match`, a block or a tuple, or that is assigned later
+- calls whose type it can't tell. It prints how many of them have the name of a method of ours. Most are methods of the
+  standard library, such as `clone`.
+
+What waits for a channel or an answer isn't checked either. The tests of `e2e/README.md` with `deadlock-detection`
+find what really happens there.
 
 ## Integration with Upstream Workflow
 

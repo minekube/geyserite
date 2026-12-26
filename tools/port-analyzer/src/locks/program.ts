@@ -67,7 +67,8 @@ export class Program {
     }
     // Before the alias, as one can have the name of what it stands for
     this.plainTypes.set(type, plain);
-    const alias = this.aliases.get(plain);
+    // A type of ours can have the name of an alias in another file
+    const alias = this.fields.has(plain) ? undefined : this.aliases.get(plain);
     if (alias) plain = this.plainType(alias);
     this.plainTypes.set(type, plain);
     return plain;
@@ -259,7 +260,7 @@ function typesIn(list: Node): string[] {
   return childrenOf(list).filter((it) => it.type !== "visibility_modifier" && it.type !== "attribute_item").map((it) => it.text);
 }
 
-function isTest(node: Node): boolean {
+export function isTest(node: Node): boolean {
   for (let it = node.previousNamedSibling; it?.type === "attribute_item"; it = it.previousNamedSibling) {
     if (TEST_ATTRIBUTE.test(it.text) && !it.text.includes("not(test)")) return true;
   }

@@ -8,6 +8,12 @@ import { readTokens } from "../utils/rust-parser.js";
 
 export type { Node };
 
+/** From where to where in the source something is there */
+export interface Life {
+  from: number;
+  to: number;
+}
+
 /** Macros whose arguments aren't expressions */
 const NOT_CODE =
   /^(?:macro_rules|include_str|include_bytes|env|concat|stringify|quote|thread_local|cfg|inherit|json|nbt|compound|packet)$/;

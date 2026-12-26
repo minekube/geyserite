@@ -2,7 +2,7 @@
 
 import { LOCK_METHODS, type Scope } from "./inference.js";
 import { headOf, type Program } from "./program.js";
-import { argumentsOf, calledBy, calledName, childrenOf, descendantsOf, lastChildOf, lastName, readMethodCall, type Node } from "./syntax.js";
+import { argumentsOf, calledBy, calledName, childrenOf, descendantsOf, lastChildOf, lastName, readMethodCall, type Life, type Node } from "./syntax.js";
 
 export interface Lock {
   /** The type and its field, such as `GeyserSession.upstream`. All values of the type share it. */
@@ -12,13 +12,8 @@ export interface Lock {
   waits: boolean;
 }
 
-export interface Life {
-  from: number;
-  to: number;
-}
-
-/** The lock that a call takes itself */
-export function readLock(call: Node, scope: Scope, program: Program): Lock | null {
+/** The lock that a call takes itself, or `unknown` if it can't be told whether that is one */
+export function readLock(call: Node, scope: Scope, program: Program): Lock | "unknown" | null {
   const method = readMethodCall(call);
   if (!method) return readHelper(call, scope, program);
   if (!LOCK_METHODS.test(method.name)) return null;
@@ -27,7 +22,7 @@ export function readLock(call: Node, scope: Scope, program: Program): Lock | nul
   const type = headOf(scope.typeOf(method.receiver));
   if (type && !/^(?:RwLock|Mutex|ReentrantMutex)$/.test(type)) return null;
   const name = nameLock(method.receiver, type !== "", scope, program);
-  if (!name) return null;
+  if (!name) return "unknown";
   const kind = type === "ReentrantMutex" ? "reentrant"
     : method.name.includes("read") ? "read"
     : method.name.includes("write") ? "write"
@@ -39,7 +34,7 @@ export function readLock(call: Node, scope: Scope, program: Program): Lock | nul
 function readHelper(call: Node, scope: Scope, program: Program): Lock | null {
   const [lock, ...others] = argumentsOf(call);
   const called = calledBy(call);
-  if (!lock || others.length > 0 || called.type !== "identifier" || scope.hasVariable(called.text)) return null;
+  if (!lock || others.length > 0 || called.type !== "identifier" || scope.isVariable(called)) return null;
   const helper = program.findFree(called.text, scope.fn.file)[0];
   if (!helper || !/Guard\b/.test(helper.returns)) return null;
   const name = nameLock(lock, true, scope, program);
@@ -50,13 +45,15 @@ function readHelper(call: Node, scope: Scope, program: Program): Lock | null {
 function nameLock(receiver: Node, isKnown: boolean, scope: Scope, program: Program): string | null {
   let node = receiver;
   while (/^(?:reference|parenthesized|unary)_expression$/.test(node.type)) node = lastChildOf(node)!;
+  // All locks of a list share its name
+  if (node.type === "index_expression") node = childrenOf(node)[0]!;
   if (node.type === "field_expression") {
     const field = node.childForFieldName("field")!.text;
     return `${program.findField(scope.typeOf(node.childForFieldName("value")), field)?.owner ?? "?"}.${field}`;
   }
   if (node.type === "identifier" || node.type === "scoped_identifier") {
     const name = lastName(node.text);
-    if (!scope.hasVariable(name) && program.findStatic(name, scope.fn.file) !== undefined) return `static ${name}`;
+    if (!scope.isVariable(node) && program.findStatic(name, scope.fn.file) !== undefined) return `static ${name}`;
     return isKnown ? `${scope.fn.file}: ${name}` : null;
   }
   if (node.type === "call_expression") {
