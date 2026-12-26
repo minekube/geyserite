@@ -12,6 +12,7 @@ bun install
 | `bun run extract` | Which Java files have no port? Which code is unfinished? `--check` fails if there is any |
 | `bun run parity` | What do Java methods mention that their port doesn't? Which packets aren't handled? Fails on new findings |
 | `bun run parity <Class> --map` | The same for one class, with the Rust function of each Java method |
+| `bun run sync:status` | How far are we behind? Every upstream commit since our pins, what it touches, what is left of it |
 | `bun run sync:plan` | What changed from our pin to the newest Geyser and its dependencies, in the order to port it |
 | `bun run sync:done <file or batch>` | Remembers that something of the plan is ported |
 | `bun run sync:resources [--write]` | Which copied and generated files are outdated? |
@@ -22,7 +23,7 @@ They all read other commits of the submodules without checking them out. `--help
 [Moving to a newer Geyser](../../.agents/skills/geyser-upstream-audit/references/upstream-source-workflow.md), and how to
 judge what they find in the [guide](../../.agents/skills/geyser-analyzer-triage/references/port-analyzer-guide.md).
 
-What `sync:plan` and `parity` write to `output/` is not committed. What people decide is in `data/`.
+What `sync:status`, `sync:plan` and `parity` write to `output/` is not committed. What people decide is in `data/`.
 
 Options of `extract`:
 

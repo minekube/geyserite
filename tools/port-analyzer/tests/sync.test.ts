@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "fs/promises";
+import { tmpdir } from "os";
 import { join } from "path";
 import { Effect } from "effect";
+import { type Commit, listCommits } from "../src/git.js";
 import { compareSources } from "../src/sync/members.js";
 import { areaOf, findUses, orderBatches } from "../src/sync/order.js";
 import { blobId, compareResources } from "../src/sync/resources.js";
+import type { PlannedFile } from "../src/sync/plan.js";
+import { classify, type CommitState } from "../src/sync/status.js";
 import { buildTime, DEPENDENCIES, findRevisions, GEYSER, outOfScope, readVersions } from "../src/sync/upstreams.js";
 import { findGeyserCommit, ROOT } from "../src/workspace.js";
 
@@ -82,3 +87,52 @@ test.skipIf(!hasUpstreams)("the copied and generated files are those of the Geys
   }));
   expect(differences.map((it) => `${it.problem}: ${it.path}`)).toEqual([]);
 }, 60_000);
+
+describe("commits since a pin", () => {
+  const file = (path: string, state: PlannedFile["state"]) => [path, { state } as PlannedFile] as const;
+  const source = (name: string) => `core/src/main/java/org/geysermc/geyser/${name}.java`;
+  const planned = new Map([file(source("Open"), "open"), file(source("Done"), "done"), file(source("Comment"), "nothing")]);
+  const commit = (...paths: string[]): Commit => ({ id: "a", date: "", subject: "", files: paths.map((path) => ({ path, before: null, after: "b" })) });
+
+  test.each([
+    ["open", [source("Done"), source("Open")]],
+    ["done", [source("Done"), "README.md"]],
+    ["replaced", [source("AddedAndDeleted")]],
+    ["resources", ["core/src/main/resources/bedrock/a.json", "bootstrap/spigot/src/main/java/A.java"]],
+    ["platforms", ["bootstrap/spigot/src/main/java/A.java"]],
+    ["nothing", [source("Comment"), "build.gradle.kts", "core/src/test/java/org/A.java"]],
+  ])("a commit is %s", (state, paths) => {
+    expect(classify(GEYSER, commit(...paths), planned)).toBe(state as CommitState);
+  });
+
+  test("files of the mappings are resources", () => {
+    const mappings = DEPENDENCIES.find((it) => it.name === "mappings")!;
+    expect(classify(mappings, commit("items.json"), new Map())).toBe("resources");
+  });
+
+  test("a merge is one commit with everything it brings in", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "geyserite-commits-"));
+    try {
+      const run = async (...args: string[]) => (await Bun.$`git -C ${directory} -c user.name=a -c user.email=a@example.com ${args}`.quiet()).text();
+      const save = async (path: string, text: string, message: string) => {
+        await Bun.write(join(directory, path), text);
+        await run("add", ".");
+        await run("commit", "-qm", message);
+      };
+      await run("init", "-qb", "main");
+      await save("a", "1", "first");
+      await run("checkout", "-qb", "side");
+      await save("ä", "1", "side 1");
+      await save("ä", "2", "side 2");
+      await run("checkout", "-q", "main");
+      await save("a", "2", "second\tpart");
+      await run("merge", "-q", "--no-ff", "-m", "merged", "side");
+      const commits = await Effect.runPromise(listCommits(directory, "main~2", "main"));
+      expect(commits.map((it) => [it.subject, it.files.map(({ path, before, after }) => [path, before === null, after === blobId(new TextEncoder().encode("2"))])])).toEqual([
+        ["merged", [["ä", true, true]]], ["second\tpart", [["a", false, true]]],
+      ]);
+    } finally {
+      await rm(directory, { recursive: true });
+    }
+  });
+});

@@ -11,11 +11,14 @@ import { compareRegistrations, readGeyserSources } from "./src/parity/run.js";
 import { GONE, readLedger, writeLedger } from "./src/sync/ledger.js";
 import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
 import { compareResources, writeResources } from "./src/sync/resources.js";
+import { formatStatus, readStatus, summarize } from "./src/sync/status.js";
 import { findRevisions } from "./src/sync/upstreams.js";
 import { fetchUpstreams, findGeyserCommit, OUTPUT, readExplanations, readPins, readRustSources, ROOT, runCommand, UsageError, writeTarget } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run sync:<command> [options]
 
+  sync:status               How far we are behind: every upstream commit since our pins, what it touches and what is left,
+                            in output/sync-status.{md,json}. Writes the plan as well
   sync:plan                 What changed from the pin to the newest Geyser, as a list of work in output/sync-plan.{md,json}
   sync:done <what>...       Remembers in data/ported.json that files are ported as they are in the target:
                             files, batches like Geyser/session, upstreams like Protocol, or --all
@@ -23,7 +26,7 @@ const USAGE = `Usage: bun run sync:<command> [options]
   sync:resources            Lists copied and generated files that differ from the target, --write updates them
 
   --from <commit>   Geyser commit to start from (default: our pin)
-  --to <commit>     Geyser commit to move to (default: the newest one for sync:plan and sync:resources --write,
+  --to <commit>     Geyser commit to move to (default: the newest one for sync:status, sync:plan and sync:resources --write,
                     for the others the one in data/target.json, which sync:resources --write sets)
   --no-fetch        Take the commits that are already there
   --rust <commit>   Compare with an older commit of this repository instead of the working tree`;
@@ -41,7 +44,7 @@ const [command, ...targets] = positionals;
 const range = Effect.gen(function* () {
   if (!options["no-fetch"]) yield* fetchUpstreams;
   const { geyser, pins } = yield* readPins;
-  const [from, to] = yield* Effect.all([findGeyserCommit(options.from ?? geyser), findGeyserCommit(options.to ?? (command === "plan" || options.write ? "newest" : "target"))]);
+  const [from, to] = yield* Effect.all([findGeyserCommit(options.from ?? geyser), findGeyserCommit(options.to ?? (command === "plan" || command === "status" || options.write ? "newest" : "target"))]);
   return { from, to, pins };
 });
 
@@ -51,10 +54,23 @@ const plan = Effect.gen(function* () {
   return { plan: yield* makePlan({ root: ROOT, from, to, rust, ledger, explained, coverage, pins }), rust, ledger };
 });
 
+const writeReport = (name: string, text: string, data: unknown) =>
+  Effect.promise(() => Promise.all([Bun.write(join(OUTPUT, `${name}.md`), text), Bun.write(join(OUTPUT, `${name}.json`), `${JSON.stringify(data, null, 1)}\n`)]));
+
+const showStatus = Effect.gen(function* () {
+  const { plan: it } = yield* plan;
+  const status = yield* readStatus(ROOT, it, yield* findGeyserCommit("target"));
+  yield* writeReport("sync-plan", formatPlan(it), it);
+  yield* writeReport("sync-status", formatStatus(status, it), status);
+  yield* Console.log(summarize(status, it));
+  yield* Console.log(`\nEvery commit is in ${relative(process.cwd(), join(OUTPUT, "sync-status.md"))}, every file in sync-plan.md`);
+  return true;
+});
+
 const writePlan = Effect.gen(function* () {
   const { plan: it } = yield* plan;
   const file = join(OUTPUT, "sync-plan");
-  yield* Effect.promise(() => Promise.all([Bun.write(`${file}.md`, formatPlan(it)), Bun.write(`${file}.json`, `${JSON.stringify(it, null, 1)}\n`)]));
+  yield* writeReport("sync-plan", formatPlan(it), it);
   const { open, done } = countStates(it);
   yield* Console.log(formatPlan(it).split("\n## 1. ")[0]);
   yield* Console.log(`${open} open, ${done} done. Written to ${relative(process.cwd(), file)}.md and .json`);
@@ -127,7 +143,7 @@ const check = Effect.gen(function* () {
   return true;
 });
 
-const commands: Record<string, Effect.Effect<boolean, { message: string }>> = { plan: writePlan, done: markDone, check, resources };
+const commands: Record<string, Effect.Effect<boolean, { message: string }>> = { status: showStatus, plan: writePlan, done: markDone, check, resources };
 if (options.help || !command || !(command in commands)) {
   console.log(USAGE);
   process.exitCode = options.help ? 0 : 1;

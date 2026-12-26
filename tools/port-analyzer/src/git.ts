@@ -89,3 +89,29 @@ export const listChanges = Effect.fn("listChanges")(function* (repository: strin
   }
   return changes;
 });
+
+export interface Commit {
+  id: string;
+  date: string;
+  subject: string;
+  /** Path with the ids of its content, null where the file doesn't exist */
+  files: { path: string; before: string | null; after: string | null }[];
+}
+
+const NO_CONTENT = /^0+$/;
+
+/** The commits after `from` up to `to`, newest first. What a merge brings in counts as one commit. */
+export const listCommits = Effect.fn("listCommits")(function* (repository: string, from: string, to: string) {
+  const output = yield* git(repository, "-c", "core.quotePath=false", "log", "--first-parent", "--diff-merges=first-parent", "--raw", "--no-abbrev", "--no-renames",
+    "--format=%x01%H%x09%cs%x09%s", `${from}..${to}`);
+  return output.split("\x01").slice(1).map((text): Commit => {
+    const [head, ...lines] = text.split("\n").filter(Boolean) as [string, ...string[]];
+    const [id, date, ...subject] = head.split("\t") as [string, string, ...string[]];
+    const files = lines.map((line) => {
+      const [info, path] = line.split("\t") as [string, string];
+      const [, , before, after] = info.split(" ") as [string, string, string, string];
+      return { path, before: NO_CONTENT.test(before) ? null : before, after: NO_CONTENT.test(after) ? null : after };
+    });
+    return { id, date, subject: subject.join("\t"), files };
+  });
+});

@@ -13,6 +13,7 @@
     "extract": "bun run extract.ts",
     "extract:verbose": "bun run extract.ts --verbose",
     "parity": "bun run parity.ts",
+    "sync:status": "bun run sync.ts status",
     "sync:plan": "bun run sync.ts plan",
     "sync:done": "bun run sync.ts done",
     "sync:check": "bun run sync.ts check",

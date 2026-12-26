@@ -182,9 +182,9 @@ export const makePlan = Effect.fn("makePlan")(function* (input: PlanInput) {
   return { geyser: { from, to }, revisions, batches, leftOut } satisfies Plan;
 });
 
-const short = (commit: string | null) => commit?.slice(0, 9) ?? "-";
+export const short = (commit: string | null) => commit?.slice(0, 9) ?? "-";
 const cell = (text: string) => text.replace(/\|/g, "\\|").replace(/\n/g, "\\n");
-const limited = (items: string[], count: number) => items.slice(0, count).join(", ") + (items.length > count ? ` and ${items.length - count} more` : "");
+export const limited = (items: string[], count: number) => items.slice(0, count).join(", ") + (items.length > count ? ` and ${items.length - count} more` : "");
 
 export function countStates(plan: Plan): Record<Exclude<State, "nothing">, number> {
   const files = plan.batches.flatMap((it) => it.files);

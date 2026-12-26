@@ -34,6 +34,7 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # Finder (MacOS) folder config
 .DS_Store
 
-# work lists of sync:plan and parity
+# work lists of sync:status, sync:plan and parity
+output/sync-status.*
 output/sync-plan.*
 output/parity.json
