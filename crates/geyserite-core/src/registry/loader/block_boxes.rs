@@ -39,7 +39,7 @@ pub fn collision(java_id: i32) -> Option<BlockCollision> {
     let collision = states.get(usize::try_from(java_id).ok()?).filter(|it| *it != NO_COLLISION)?;
     let differs = collision & DIFFERS_IN_BEDROCK != 0;
     let state = differs.then(|| BlockState::from_java_id(java_id));
-    Some(BlockCollision::of_vanilla(&LISTS[collision / 4], state, collision & IS_SOLID != 0))
+    Some(BlockCollision::known(&LISTS[collision / 4], state, collision & IS_SOLID != 0))
 }
 
 /// The outline of a block state of vanilla, which is what the player can click. For many blocks it is
