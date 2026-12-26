@@ -1,0 +1,19 @@
+# The lints themselves are in Cargo.toml, why others are missing is in docs/lints.md
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+
+# While one of them is held, everybody else who needs that part of the map waits, and the lock of dashmap blocks the
+# thread instead of the task
+await-holding-invalid-types = [
+    { path = "dashmap::mapref::one::Ref", reason = "it locks a part of the map" },
+    { path = "dashmap::mapref::one::RefMut", reason = "it locks a part of the map" },
+    { path = "dashmap::mapref::entry::Entry", reason = "it locks a part of the map" },
+]
+
+disallowed-methods = [
+    { path = "std::time::Duration::from_secs_f32", reason = "panics if it is negative or no number", replacement = "std::time::Duration::try_from_secs_f32" },
+    { path = "std::time::Duration::from_secs_f64", reason = "panics if it is negative or no number", replacement = "std::time::Duration::try_from_secs_f64" },
+    { path = "std::time::Duration::mul_f32", reason = "panics if the result is negative or no number" },
+    { path = "std::time::Duration::mul_f64", reason = "panics if the result is negative or no number" },
+    { path = "tokio::sync::mpsc::unbounded_channel", reason = "a client or server that sends faster than we read fills the memory" },
+]
