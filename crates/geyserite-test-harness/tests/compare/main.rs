@@ -159,7 +159,7 @@ async fn main() -> Result<ExitCode> {
         // The Java Geyser sends other things to the first player: the ids of its recipes start at one, and it
         // tells that it loads the language. And everybody has died before, so all players know where.
         for proxy in [java.address, rust.address] {
-            let stage = Stage::new(&paper, version, proxy, proxy);
+            let stage = Stage::new(&paper, version, [proxy, proxy], java.address);
             let steve = stage.join_over(proxy, "Steve").await?;
             stage.command(&format!("execute in minecraft:overworld run tp Steve 0.5 {GROUND} 0.5 0 0")).await?;
             // A run before this one may have left another
@@ -175,11 +175,11 @@ async fn main() -> Result<ExitCode> {
             // Some scenarios stop the time, so that both proxies see the same
             paper.run("tick unfreeze").await?;
             if let Some(set) = scenario.set {
-                set(&Stage::new(&paper, version, rust.address, java.address)).await.with_context(|| scenario.name)?;
+                set(&Stage::new(&paper, version, [rust.address, java.address], java.address)).await.with_context(|| scenario.name)?;
             }
-            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, java.address, rust.address)).await;
+            let (of_java, mut java_problems) = play(scenario, Stage::new(&paper, version, [java.address, rust.address], java.address)).await;
             let log_start = rust.log_length();
-            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, rust.address, java.address)).await;
+            let (of_rust, mut rust_problems) = play(scenario, Stage::new(&paper, version, [rust.address, java.address], java.address)).await;
             let log = rust.log_since(log_start);
             // What our codec makes of a packet is no difference if both proxies send the packet
             let of_both: Vec<_> = java_problems.iter().filter(|it| rust_problems.contains(it)).cloned().collect();
@@ -241,8 +241,7 @@ async fn play(scenario: &Scenario, stage: Stage<'_>) -> (Recording, Vec<String>)
         Err(_) => problems.push(format!("{FAILED}: not done after {LONGEST:?}")),
     }
     if !problems.is_empty() {
-        // Whoever is still there keeps nothing for the next scenario. Nobody has to be there.
-        if let Err(error) = stage.reset("@a").await {
+        if let Err(error) = stage.reset_all().await {
             problems.push(format!("{FAILED}: the players keep what they have: {error:#}"));
         }
     }

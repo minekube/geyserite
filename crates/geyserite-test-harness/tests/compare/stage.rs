@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -30,6 +31,8 @@ pub struct Stage<'a> {
     pub proxy: SocketAddr,
     /// Players who join here are players of a Java server for the proxy that is recorded
     pub elsewhere: SocketAddr,
+    /// The Java Geyser, one of the two
+    original: SocketAddr,
     /// Of all players
     version: Version,
     recording: Mutex<Recording>,
@@ -37,8 +40,8 @@ pub struct Stage<'a> {
 }
 
 impl<'a> Stage<'a> {
-    pub fn new(paper: &'a Paper, version: Version, proxy: SocketAddr, elsewhere: SocketAddr) -> Self {
-        Self { paper, proxy, elsewhere, version, recording: Mutex::default(), joined: Mutex::default() }
+    pub fn new(paper: &'a Paper, version: Version, [proxy, elsewhere]: [SocketAddr; 2], original: SocketAddr) -> Self {
+        Self { paper, proxy, elsewhere, original, version, recording: Mutex::default(), joined: Mutex::default() }
     }
 
     pub fn finish(self) -> (Recording, Vec<Watch>) {
@@ -69,6 +72,7 @@ impl<'a> Stage<'a> {
             keeps: Keeps::Everything,
             keeps_blocks: true,
             downloads_packs: false,
+            is_original: proxy == self.original,
         };
         let client = Client::join(Player::new(name), &options).await?;
         // If the scenario before ended while they were dead, they still are
@@ -167,6 +171,22 @@ impl<'a> Stage<'a> {
                 break;
             }
             sleep(Duration::from_millis(100)).await;
+        }
+        Ok(())
+    }
+
+    /// Takes everything from all who were here. The server keeps what those have who lost the connection.
+    pub async fn reset_all(&self) -> Result<()> {
+        let joined = self.joined.lock().unwrap_or_else(PoisonError::into_inner);
+        let names: BTreeSet<String> = joined.iter().map(|it| it.name().to_owned()).collect();
+        drop(joined);
+        for name in names {
+            let is_there = self.paper.run("list").await?.contains(&name);
+            let client = if is_there { None } else { Some(self.join_over(self.proxy, &name).await?) };
+            self.reset(&name).await?;
+            if let Some(client) = client {
+                self.log_out(client).await?;
+            }
         }
         Ok(())
     }

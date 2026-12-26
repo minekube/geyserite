@@ -75,6 +75,7 @@ impl Live {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            is_original: false,
         }
     }
 

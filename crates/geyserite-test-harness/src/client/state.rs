@@ -87,6 +87,7 @@ pub struct ClientState {
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
     pub keeps: Keeps,
     keeps_blocks: bool,
+    pub(super) is_original: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
     pub ended: Option<String>,
@@ -95,8 +96,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
-        Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool, is_original: bool) -> Self {
+        Self { version, keeps, keeps_blocks, is_original, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {

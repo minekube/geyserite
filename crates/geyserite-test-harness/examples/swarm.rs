@@ -41,6 +41,7 @@ async fn main() -> Result<()> {
         keeps: Keeps::Nothing,
         keeps_blocks: false,
         downloads_packs: false,
+        is_original: false,
     };
 
     console.run("defaultgamemode creative").await?;

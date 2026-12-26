@@ -5,6 +5,7 @@ use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{EntityFlag, Vector3f};
 use bedrock_protocol_rs::BedrockPacket;
 
+use super::blocks::Blocks;
 use super::entities::{rounded, Entities};
 use super::{diff, Difference, Tree};
 use crate::client::{Client, ClientState, Palette};
@@ -50,6 +51,7 @@ struct Player {
     /// The names of entities by their ids
     entities: HashMap<String, String>,
     states: Entities,
+    changes: Blocks,
     blocks: Option<Arc<Palette>>,
     items: HashMap<String, String>,
     /// The scores and objectives in the order in which they came, by their fields and ids
@@ -95,6 +97,7 @@ impl Recording {
             }
         }
         keep_last_weather(&mut step.packets);
+        player.changes.fold(&mut step.packets);
         step.entities = player.states.tree();
         player.until = state.history.len();
         self.steps.push(step);
@@ -220,7 +223,7 @@ impl Player {
                 let name = if is_entity {
                     let known = |id: &str| self.entities.get(id).cloned();
                     known(value).or_else(|| (!matches!(&**value, "0" | "-1")).then(|| "<unknown>".to_owned()))
-                } else if field.ends_with("block_runtime_id") || field == "definition_runtime_id" {
+                } else if field.ends_with("block_runtime_id") || matches!(field, "definition_runtime_id" | "changed_block") {
                     value.parse().ok().and_then(|id| Some(self.blocks.as_ref()?.describe(id)))
                 } else {
                     None
@@ -232,6 +235,12 @@ impl Player {
             Tree::List(values) => values.iter_mut().for_each(|value| self.name_things(value, field)),
             Tree::Map(name, fields) => {
                 match &**name {
+                    "SubChunkBlockChangeEntry" => {
+                        for (_, block) in fields.iter_mut().filter(|(field, _)| field == "runtime_id") {
+                            self.name_things(block, "changed_block");
+                        }
+                        return;
+                    }
                     "ItemData" => {
                         for (_, id) in fields.iter_mut().filter(|(field, _)| field == "runtime_id") {
                             if let Some(item) = id.as_leaf().and_then(|id| self.items.get(id)) {
