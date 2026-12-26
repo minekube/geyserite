@@ -189,7 +189,9 @@ const main = Effect.gen(function* () {
     const { code, output, errors } = yield* TOPICS[name]!.compare;
     equal.set(name, code === 0);
     if (code === 0) {
-      yield* Console.log(`${name}: the same`);
+      const report = Bun.file(join(WORK, `${name}.txt`));
+      const summary = yield* attempt("report", async () => ((await report.exists()) ? (await report.text()).split("\n")[0]! : name));
+      yield* Console.log(`${summary}: the same`);
       continue;
     }
     const start = output.indexOf("panicked at");

@@ -36,6 +36,7 @@ import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.inventory.C
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundRespawnPacket;
 import org.geysermc.mcprotocollib.protocol.packet.ingame.clientbound.ClientboundLoginPacket;
 import net.kyori.adventure.text.Component;
+import org.cloudburstmc.nbt.NbtList;
 import org.cloudburstmc.nbt.NbtMap;
 import org.cloudburstmc.nbt.NbtType;
 import org.cloudburstmc.protocol.bedrock.BedrockServerSession;
@@ -987,13 +988,14 @@ public class Oracle {
             Arrays.toString(item.getCanPlace()).replace(" ", ""), Arrays.toString(item.getCanBreak()).replace(" ", ""), nbt(item.getTag()));
     }
 
-    /** A tag as text, with sorted keys and the exact types */
+    /** A tag as text, with sorted keys and the exact types, also that of an empty list */
     static String nbt(Object tag) {
         return switch (tag) {
             case null -> "-";
             case NbtMap map -> "{" + String.join(",", new TreeMap<>(map).entrySet().stream()
                 // The same item has another hash after each start
                 .map(it -> quote(it.getKey()) + ":" + (it.getKey().equals("GeyserHash") ? "hash" : nbt(it.getValue()))).toList()) + "}";
+            case NbtList<?> list when list.isEmpty() -> "[]" + list.getType().getId();
             case List<?> list -> "[" + String.join(",", list.stream().map(Oracle::nbt).toList()) + "]";
             case String text -> quote(text);
             case Byte number -> number + "b";
