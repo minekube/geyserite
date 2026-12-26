@@ -36,7 +36,7 @@ export const prepareWorld = Effect.gen(function*() {
       return answers.filter((answer) => !answer.includes("passed")).length
     })
     yield* missing().pipe(Effect.repeat({ until: (count) => count === 0, schedule: Schedule.spaced("5 seconds") }))
-    yield* run("save-all flush")
+    // It saves everything when it stops
     yield* docker("stop", "-t", "120", server)
     yield* Effect.promise(() => mkdir(folder, { recursive: true }))
     const copy = join(folder, "copy")
