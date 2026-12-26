@@ -2,7 +2,7 @@
 //!
 //! `cargo run --release -p geyserite-test-harness --example slow_lines -- <address of the proxy> <its process id>
 //! <RCON address of the server> <RCON password> [players] [bytes per second, 0 only visits all places]
-//! [seconds between the teleports]`
+//! [seconds between the teleports] [number of the first player]`
 //!
 //! The server needs a command `slow one <round> <player>` and `slow all <round>` that teleports them. It prints a
 //! line every second: the memory of the proxy, what the kernel keeps for its connections, the chunks of the clients.
@@ -38,9 +38,10 @@ async fn main() -> Result<()> {
 
     let pause = Duration::from_secs(arguments.get(6).map_or(Ok(75), |it| it.parse())?);
 
+    let first: usize = arguments.get(7).map_or(Ok(0), |it| it.parse())?;
     let speed = Arc::new(AtomicUsize::new(FAST));
     let mut clients = Vec::new();
-    for index in 0..count {
+    for index in first..first + count {
         let server = line(proxy, speed.clone()).await?;
         let options = Options {
             server,
@@ -101,12 +102,13 @@ async fn main() -> Result<()> {
 
 /// How many chunks around the place of the round each client has, the least first
 fn new_chunks(clients: &[Client], round: usize) -> Vec<usize> {
-    let count = |(player, client): (usize, &Client)| {
+    let count = |client: &Client| {
+        let player: usize = client.name().trim_start_matches("slow").parse().unwrap_or(0);
         // As the command of the server places them
         let (x, z) = ((player % 10 * 1000) as i32 >> 4, (player / 10 * 1000 + round * 20000) as i32 >> 4);
         client.state().chunks.keys().filter(|(at_x, at_z)| (at_x - x).abs().max((at_z - z).abs()) <= 12).count()
     };
-    let mut chunks: Vec<_> = clients.iter().enumerate().map(count).collect();
+    let mut chunks: Vec<_> = clients.iter().map(count).collect();
     chunks.sort();
     chunks
 }
