@@ -152,8 +152,10 @@ impl Watch {
             }
         }
         let Some(used) = used() else { return most };
-        let free = (self.limit - self.limit / KEPT_FREE).saturating_sub(used);
-        let mut room = now.saturating_add(usize::try_from(free).unwrap_or(usize::MAX)).min(most);
+        // If too much is in use already, it is less than there is now
+        let allowed = self.limit - self.limit / KEPT_FREE;
+        let room = (now as u64).saturating_add(allowed).saturating_sub(used);
+        let mut room = usize::try_from(room).unwrap_or(usize::MAX).min(most);
         if room < most {
             if !is_new(state.released, BETWEEN_RELEASES_FOR_ROOM) {
                 state.released = Some(time);
@@ -379,8 +381,9 @@ mod tests {
         // It is only looked at now and then
         assert_eq!(room(mib(19), 60, 139), mib(20));
         assert_eq!(room(mib(19), 60, 140), mib(19));
-        assert_eq!(room(mib(19), 80, 160), mib(19));
-        assert_eq!((room(mib(19), 50, 180), releases.get()), (MOST, 1));
+        assert_eq!(room(mib(19), 70, 160), mib(9));
+        assert_eq!(room(mib(19), 80, 180), 0);
+        assert_eq!((room(mib(19), 50, 200), releases.get()), (MOST, 1));
         assert_eq!((room(mib(19), 70, 1020), releases.get()), (MOST, 2));
         // Nobody knows what is in use
         assert_eq!(watch.room(0, MOST, start + Duration::from_secs(9), &|| None, &|| ()), MOST);
