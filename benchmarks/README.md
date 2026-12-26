@@ -44,6 +44,8 @@ players are simulated and share an address, and `forward-player-ping`, as the ro
   from Microsoft at its start and lets nobody in without them. Only the server for skins is cut off, as the skins are invented.
 - **10, 50 and 100 players** are scenes of their own, each with a new container. If a proxy loses a player, the whole scene is not in the numbers.
   `runs` still has it, with the reason.
+- **The page cache:** before each scene, the files of the image and of the folder are taken out of the memory of the machine. Otherwise what an
+  earlier container has read would be missing in the numbers and in the limits, for Geyserite up to 28 MB.
 - **The warm-up:** everybody walks twice as long, and only the second half counts, as a JVM compiles most of its code when the first players
   come. Only `join_median` has these joins in it.
 - **The order** changes with every round. There are at least three, and all results have the median, the lowest and the highest.
@@ -60,7 +62,7 @@ MB are 1,000,000 bytes everywhere, also in the limits.
 | `cpu_scene` | Processor time from the start of the container until everybody has left again |
 | `round_trip_median`, `round_trip_p99` | From the Java server through the proxy to the client and back again: a keep-alive packet, twice a second for each player. It goes through the proxy twice, and the simulated client is in it as well |
 | `join_median` | From the first packet of a client until it stands in the world. It includes the work of the client |
-| `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run |
+| `ready`, `first_player` | From the start of the container until the proxy answers to a ping, and until the first player stands in the world. `first` starts with an empty folder and internet, `later` has the downloads of an earlier run and its files in memory, as after a restart |
 | `program`, `image`, `image_download` | The binary or the jar, the files of the whole image, and these with gzip |
 
 **When a limit is enough.** That nothing crashes is not a proof: with too little memory Linux drops pages of the program and reads them from

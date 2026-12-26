@@ -4,7 +4,7 @@ import { loadavg, tmpdir } from "node:os"
 import { mkdtemp, chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { CLIENTS, container, docker, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
+import { CLIENTS, container, docker, DockerError, inspect, network, NO_SKINS, PROXY } from "./docker.ts"
 import { ready, refaults, samples, steps, stepsOf, warm } from "./measure.ts"
 import type { Scene, SceneRun, StartRun } from "./results.ts"
 import { images, type Variant } from "./systems.ts"
@@ -22,6 +22,8 @@ export interface Play {
   readonly walks: boolean
   /** The step happens twice and counts once, as Java compiles a lot when the first players come */
   readonly warmsUp: boolean
+  /** What it reads from the disk counts for it, and not for a container that ran before. See images/cold.sh. */
+  readonly cold: boolean
   /** The folder with the region files of the world */
   readonly chunks: string
 }
@@ -34,10 +36,24 @@ const config = Effect.runSync(Effect.cached(Effect.promise(async () => {
   return file
 })))
 
+/** In MB. More than this would make a limit look better than it is. */
+const STILL_CACHED = 2
+
+const forget = Effect.fn("forget")(function*({ variant, volume }: Play) {
+  const cold = yield* container("cold", [
+    "--network", "none", "--mount", `type=image,source=${variant.image},target=/image`, "-v", `${volume}:/folder:ro,volume-nocopy`,
+    "-v", `${images}cold.sh:/cold.sh:ro`, "--entrypoint", "bash"
+  ], "geybench-harness", ["/cold.sh"])
+  const said = yield* docker("start", "--attach", cold)
+  const left = Number(said.match(/^cached [\d.]+ ([\d.]+)$/m)?.[1] ?? NaN)
+  if (!(left <= STILL_CACHED)) return yield* new DockerError({ command: "cold.sh", output: `the files of ${variant.image} stay in the page cache: ${said}` })
+})
+
 /** Everything that was written, nothing is judged yet */
 const play = (options: Play) =>
   Effect.scoped(Effect.gen(function*() {
     const { variant, scene } = options
+    if (options.cold) yield* Effect.scoped(forget(options))
     const net = ["--network", yield* network]
     const memory = `${scene.memory_mb * 1e6}b`
     const proxy = yield* container("proxy", [
