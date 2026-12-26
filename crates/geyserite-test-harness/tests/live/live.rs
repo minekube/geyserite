@@ -1,8 +1,11 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use anyhow::{bail, ensure, Result};
-use geyserite_test_harness::client::{Client, LostClient, Options, Player, Transport, Watch, NEWEST, PATIENCE};
+use anyhow::{anyhow, bail, ensure, Result};
+use bedrock_protocol_rs::packet::{ContainerType, MovePlayerPacket};
+use geyserite_test_harness::client::{
+    own, Client, ClientState, Keeps, LostClient, Options, Player, Transport, Watch, INVENTORY, NEWEST, PATIENCE,
+};
 use geyserite_test_harness::{Geyserite, Paper};
 use tokio::time::{sleep, Instant};
 
@@ -27,6 +30,7 @@ impl Live {
             "gamerule minecraft:advance_time false",
             "gamerule minecraft:advance_weather false",
             "gamerule minecraft:random_tick_speed 0",
+            "gamerule minecraft:natural_health_regeneration false",
             "time set noon",
         ] {
             live.command(command).await?;
@@ -43,6 +47,8 @@ impl Live {
             Ok(Err(error)) => problems.push(format!("{error:#}")),
             Err(_) => problems.push(format!("not done after {longest:?}")),
         }
+        // Scenarios may stop the time
+        let _ = self.paper.run("tick unfreeze").await;
         // A scenario that fails leaves its clients behind
         let failed = !problems.is_empty();
         let joined = std::mem::take(self.joined.get_mut().unwrap());
@@ -52,13 +58,15 @@ impl Live {
         if let Err(error) = self.nobody_is_online().await {
             problems.push(format!("{error:#}"));
         }
+        if let Err(error) = self.proxy.only_has(0).await {
+            problems.push(format!("{error:#}"));
+        }
         for watch in joined {
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
-        let log = self.proxy.log_since(log_start);
-        problems.extend(log.into_iter().filter(|line| is_error(line)).map(|line| format!("proxy: {line}")));
-        if !matches!(self.proxy.is_running(), Ok(true)) {
-            problems.push("the proxy does not run anymore".to_owned());
+        problems.extend(errors(&self.proxy, log_start).into_iter().map(|line| format!("proxy: {line}")));
+        if let Err(error) = self.proxy.ensure_running() {
+            problems.push(format!("{error:#}"));
         }
         problems
     }
@@ -72,7 +80,7 @@ impl Live {
             server: self.proxy.address,
             transport: Transport::RakNet,
             version: NEWEST,
-            keeps_history: true,
+            keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
         }
@@ -99,19 +107,102 @@ impl Live {
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
+        for attribute in ["max_health", "attack_damage", "attack_speed", "knockback_resistance"] {
+            self.command(&format!("attribute {name} minecraft:{attribute} base reset")).await?;
+        }
+        let health = format!("data get entity {name} Health");
+        if !self.command(&health).await?.ends_with(": 20.0f") {
+            self.command(&format!("effect give {name} minecraft:instant_health 1 10 true")).await?;
+            self.server_says(&health, ": 20.0f").await?;
+        }
+        // The server remembers which slot they had
+        if client.state().hotbar_slot != 0 {
+            client.hold(0).await?;
+        }
         self.teleport(&client, x, GROUND, z).await?;
+        // What they had before may leave a moment later, and would take new items with it
+        let has_nothing = |state: &ClientState| (0..36).all(|slot| state.slot(INVENTORY, slot).1 == 0);
+        client.until("they have nothing from before", has_nothing).await?;
         Ok(client)
     }
 
     /// Lets the server teleport somebody into the middle of a block, and waits until they are there.
     pub async fn teleport(&self, client: &Client, x: i32, y: i32, z: i32) -> Result<()> {
         let (to_x, to_z) = (x as f32 + 0.5, z as f32 + 0.5);
-        self.command(&format!("tp {} {to_x} {y} {to_z}", client.name())).await?;
+        self.teleport_in(client, (to_x, y as f32, to_z)).await?;
         client
             .until(&format!("they are teleported to {x} {y} {z} and see the ground"), |state| {
                 let at = state.feet();
                 (at.x - to_x).abs() < 0.1 && (at.y - y as f32).abs() < 0.1 && (at.z - to_z).abs() < 0.1
                     && state.block(x, y - 1, z).is_some()
+            })
+            .await
+    }
+
+    /// The same for any point, also in the air or in water.
+    pub async fn teleport_in(&self, client: &Client, (x, y, z): (f32, f32, f32)) -> Result<()> {
+        let since = client.now();
+        self.command(&format!("tp {} {x} {y} {z}", client.name())).await?;
+        let own_id = client.state().runtime_id;
+        client.packet::<MovePlayerPacket>(since, "they are teleported", |it| it.runtime_entity_id == own_id).await?;
+        // The server ignores what they click before it knows that they are there
+        client.answered(since).await
+    }
+
+    /// Where somebody is for the server
+    pub async fn position(&self, selector: &str) -> Result<[f64; 3]> {
+        position_in(&self.command(&format!("data get entity {selector} Pos")).await?)
+    }
+
+    /// Gives somebody an item into an empty slot. The hotbar comes first.
+    pub async fn give(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        let name = if slot < 9 { format!("hotbar.{slot}") } else { format!("inventory.{}", slot - 9) };
+        self.command(&format!("item replace entity {} {name} with {item}", client.name())).await?;
+        client.until(&format!("they have {item}"), |state| state.has(own(slot)).1 > 0).await
+    }
+
+    /// Waits until somebody has an item on the server, which is named by its data.
+    pub async fn has(&self, client: &Client, slot: u8, item: &str) -> Result<()> {
+        self.has_data(&format!("entity {} Inventory[{{Slot:{slot}b,{item}}}]", client.name())).await
+    }
+
+    pub async fn has_nothing(&self, client: &Client, slot: u8) -> Result<()> {
+        self.has_no_data(&format!("entity {} Inventory[{{Slot:{slot}b}}]", client.name())).await
+    }
+
+    pub async fn has_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute if data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    pub async fn has_no_data(&self, data: &str) -> Result<()> {
+        let held = self.server_says(&format!("execute unless data {data}"), "Test passed").await;
+        self.explain(held, data).await
+    }
+
+    /// Adds what the server has instead to an error.
+    async fn explain(&self, result: Result<()>, data: &str) -> Result<()> {
+        let Err(error) = result else { return Ok(()) };
+        let whole = data.split_once('[').map_or(data, |(whole, _)| whole);
+        let actual = self.paper.run(&format!("data get {whole}")).await?;
+        Err(error.context(actual))
+    }
+
+    /// Places a block in front of somebody who stands at `x`, and opens it.
+    pub async fn open(&self, client: &Client, x: i32, block: &str, window: ContainerType) -> Result<()> {
+        self.command(&format!("setblock {x} {GROUND} 2 minecraft:{block}")).await?;
+        client.until(&format!("there is {block}"), |state| {
+            state.block(x, GROUND, 2).is_some_and(|it| it != "minecraft:air")
+        })
+        .await?;
+        self.open_again(client, x, window).await
+    }
+
+    pub async fn open_again(&self, client: &Client, x: i32, window: ContainerType) -> Result<()> {
+        client.click_block(x, GROUND, 2).await?;
+        client
+            .until(&format!("the {window:?} is open"), |state| {
+                state.open_container.as_ref().is_some_and(|open| open.container_type == window)
             })
             .await
     }
@@ -132,6 +223,7 @@ impl Live {
             "No entity was found",
             "No player was found",
             "is not loaded",
+            "An unexpected error",
         ] {
             ensure!(!answer.contains(failure), "the server does not run \"{command}\": {answer}");
         }
@@ -158,6 +250,19 @@ impl Live {
     }
 }
 
-fn is_error(line: &str) -> bool {
-    line.contains(" ERROR] ") || line.contains("panicked at")
+/// Reads the answer to `data get entity .. Pos`.
+pub fn position_in(answer: &str) -> Result<[f64; 3]> {
+    let numbers = answer.split_once('[').and_then(|(_, rest)| rest.split_once(']')).map(|(numbers, _)| numbers);
+    let numbers: Vec<f64> = numbers
+        .into_iter()
+        .flat_map(|it| it.split(", "))
+        .filter_map(|it| it.trim_end_matches('d').parse().ok())
+        .collect();
+    <[f64; 3]>::try_from(numbers).map_err(|_| anyhow!("the server says {answer}"))
+}
+
+/// The errors in the log of a proxy after the first lines
+pub fn errors(proxy: &Geyserite, line: usize) -> Vec<String> {
+    let is_error = |line: &String| line.contains(" ERROR] ") || line.contains("panicked at");
+    proxy.log_since(line).into_iter().filter(is_error).collect()
 }

@@ -15,6 +15,7 @@ use crate::entity::class::Cx;
 use crate::entity::{Entity, EntityFlag};
 use crate::session::camera::SPECTATOR;
 use crate::session::GeyserSession;
+use crate::util::math::RADIANS_PER_DEGREE;
 
 /// Third-person camera distance from the spectated entity, in blocks.
 ///
@@ -168,12 +169,6 @@ fn set_self_hidden(session: &GeyserSession, hidden: bool) {
 /// current position/rotation for the given `mode`.
 ///
 /// Ported from: Java's `EntitySpectateHelper.sendCamera(GeyserSession, Entity, SpectateMode)`.
-/// Java computes the final position in `double` precision (`Vector3f.from(double, double,
-/// double)` truncates to `float` on construction, since CloudburstMC's `Vector3f` is
-/// float-backed and the wire format is `f32` regardless); this port does the same arithmetic
-/// directly in `f32`, matching the wire precision the value ends up at either way - see
-/// `bedrock_protocol_rs::types::trig_math`'s module doc for the same float/double simplification
-/// already established for this port's other trig usage.
 fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: SpectateMode) {
     // An extension or an animation replaces the view for now
     if !session.camera_view().is_spectator_view_active() {
@@ -184,7 +179,7 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
     let (forward_x, forward_y, forward_z) = calculate_view_vector(pitch, yaw);
 
     let pos = entity.position();
-    let eye_y = pos.y + eye_height(entity.as_ref());
+    let eye_y = pos.y + eye_height(Cx::new(session, entity.as_ref()));
 
     // First-person sits at the eye. Third-person offsets along the view vector (behind, or in
     // front looking back).
@@ -194,9 +189,9 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
         SpectateMode::ThirdPersonFront => (DISTANCE, -pitch, yaw + 180.0),
     };
 
-    let cx = pos.x + forward_x * distance;
-    let cy = eye_y + forward_y * distance;
-    let cz = pos.z + forward_z * distance;
+    // With the digits of a double, as in Java
+    let along = |from: f32, forward: f32| (f64::from(from) + f64::from(forward) * f64::from(distance)) as f32;
+    let (cx, cy, cz) = (along(pos.x, forward_x), along(eye_y, forward_y), along(pos.z, forward_z));
 
     let packet = CameraInstructionPacket {
         set_instruction: Some(CameraSetInstruction {
@@ -221,10 +216,10 @@ fn send_camera(session: &GeyserSession, entity: &Arc<dyn Entity>, mode: Spectate
 /// Extensions can change how high an entity is.
 ///
 /// Ported from: Java's `EntitySpectateHelper.eyeHeight(Entity)`.
-fn eye_height(entity: &dyn Entity) -> f32 {
-    let height = match entity.base().entity_data_override(entity_data_id::HEIGHT) {
+fn eye_height(cx: Cx) -> f32 {
+    let height = match cx.base().entity_data_override(entity_data_id::HEIGHT) {
         Ok(Some(EntityDataValue::Float(height))) => height,
-        _ => entity.base().bounding_box_height(),
+        _ => cx.class().bounding_box_height(cx),
     };
     height * EYE_HEIGHT_RATIO
 }
@@ -232,17 +227,12 @@ fn eye_height(entity: &dyn Entity) -> f32 {
 /// Computes the normalized view (forward) vector for the given pitch/yaw, in degrees.
 ///
 /// Ported from: `org.cloudburstmc.math.TrigMath`-backed `MathUtils.calculateViewVector(float,
-/// float)`. `TrigMath.sin`/`cos` are a fixed lookup-table approximation in Java
-/// (`org/cloudburstmc/math/TrigMath.java`); this port uses `f32::sin`/`cos` via
-/// `bedrock_protocol_rs::types::trig_math`, the same simplification already established there
-/// for this port's other camera/trig-adjacent code.
+/// float)`.
 pub(crate) fn calculate_view_vector(pitch: f32, yaw: f32) -> (f32, f32, f32) {
-    let pitch_rad = pitch * 0.017_453_292_f32;
-    let neg_yaw_rad = -yaw * 0.017_453_292_f32;
-    let cos_yaw = trig_math::cos_f32(neg_yaw_rad);
-    let sin_yaw = trig_math::sin_f32(neg_yaw_rad);
-    let cos_pitch = trig_math::cos_f32(pitch_rad);
-    let sin_pitch = trig_math::sin_f32(pitch_rad);
+    let pitch = f64::from(pitch * RADIANS_PER_DEGREE);
+    let yaw = f64::from(-yaw * RADIANS_PER_DEGREE);
+    let (sin_yaw, cos_yaw) = (trig_math::sin(yaw), trig_math::cos(yaw));
+    let (sin_pitch, cos_pitch) = (trig_math::sin(pitch), trig_math::cos(pitch));
     (sin_yaw * cos_pitch, -sin_pitch, cos_yaw * cos_pitch)
 }
 

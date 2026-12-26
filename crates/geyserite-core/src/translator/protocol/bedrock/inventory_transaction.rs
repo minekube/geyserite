@@ -4,6 +4,8 @@
 //! Ported from: org/geysermc/geyser/item/type/BoatItem.java
 //! Ported from: org/geysermc/geyser/item/type/SpawnEggItem.java
 
+use std::time::Duration;
+
 use bedrock_protocol_rs::packet::{
     sound_events, ContainerOpenPacket, ContainerType, InventorySourceFlag, InventorySourceType,
     InventoryTransactionPacket, InventoryTransactionType, ItemData, LevelSoundEventPacket,
@@ -12,6 +14,7 @@ use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
 use geyserite_protocol_java::packets::serverbound::{
     Direction, GameMode, Hand, PlayerActionStatus, ServerboundUseItemOnPacket,
 };
+use tokio::time::Instant;
 
 use crate::entity::class::living::EnderDragonEntity;
 use crate::entity::class::{item_frame_at, Cx};
@@ -32,7 +35,7 @@ use crate::translator::PacketTranslator;
 use crate::util::block_utils::{self, get_block_position_on_face, restore_correct_block_and_item};
 
 /// Clicks on the same block that follow faster than this are one click for Java
-const REPEATED_CLICK_MILLIS: u64 = 110;
+const REPEATED_CLICK: Duration = Duration::from_millis(110);
 const HOTBAR_SIZE: usize = 9;
 
 pub struct BedrockInventoryTransactionTranslator;
@@ -130,7 +133,7 @@ fn use_item(session: &GeyserSession, packet: &InventoryTransactionPacket) {
 
 fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacket, item: &str) {
     let block = &packet.block_position;
-    let clicked: BlockPos = (block.x, block.y as i32, block.z);
+    let clicked: BlockPos = (block.x, block.y, block.z);
     let (x, y, z) = clicked;
     let face = block_utils::Direction::from_ordinal(packet.block_face)
         .unwrap_or(block_utils::Direction::Down);
@@ -147,8 +150,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         return;
     }
 
-    let now = current_time_millis();
-    let is_repeated = now.saturating_sub(session.last_interaction_time()) < REPEATED_CLICK_MILLIS
+    let is_repeated = session.last_interaction_time().is_some_and(|last| last.elapsed() < REPEATED_CLICK)
         && clicked == session.last_interaction_block_position()
         && packet.block_face == session.last_interaction_block_face();
     let position = player.base().position();
@@ -160,7 +162,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         return;
     }
     // Only for clicks that count, so that a pressed button keeps on clicking
-    session.set_last_interaction_time(now);
+    session.set_last_interaction_time(Some(Instant::now()));
 
     if !holds_expected_item(session, packet) {
         undo();
@@ -233,7 +235,7 @@ fn use_item_on_block(session: &GeyserSession, packet: &InventoryTransactionPacke
         && session.op_permission_level() >= 2
         && session.game_mode() == GameMode::Creative.id() as u32
     {
-        let editor = match &*bedrock_block {
+        let editor = match bedrock_block {
             "minecraft:jigsaw" => Some(ContainerType::JigsawEditor),
             "minecraft:structure_block" => Some(ContainerType::StructureEditor),
             _ => None,
@@ -586,12 +588,6 @@ fn is_god_bridging(yaw: f32, face: i32) -> bool {
     }
 }
 
-fn current_time_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis() as u64)
-}
-
 /// Whether the player (at `player_position`, already raised to eye height by the caller - see
 /// `BlockBreakHandler.canBreak`'s `session.getPlayerEntity().position().up(session.getEyeHeight())`
 /// call site) is within block-interaction range of the block at `block_position`.
@@ -629,6 +625,11 @@ fn is_within_interaction_range(
     let max_x = block_position.0 as f32 + 1.0;
     let max_y = block_position.1 as f32 + 1.0;
     let max_z = block_position.2 as f32 + 1.0;
+
+    // Nothing is in reach of NaN. `Math.max` keeps it in Java, `f32::max` would take the other number.
+    if player_position.x.is_nan() || player_position.y.is_nan() || player_position.z.is_nan() {
+        return false;
+    }
 
     // AABB#distanceToSqr
     let diff_x = (min_x - player_position.x).max(player_position.x - max_x).max(0.0);
@@ -703,7 +704,7 @@ mod tests {
     use super::*;
     use crate::inventory::holder::block::block_state_id;
     use crate::session::cache::BundleData;
-    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySource};
+    use bedrock_protocol_rs::packet::{InventoryActionData, InventoryContentPacket, InventorySlotPacket, InventorySource};
     use bedrock_protocol_rs::types::{Vector3f, Vector3i};
     use bytes::{Bytes, BytesMut};
     use geyserite_protocol_java::packets::serverbound::{
@@ -726,6 +727,14 @@ mod tests {
         // Vanilla default block interaction range is 4.5.
         let player = crate::entity::Vec3f::new(0.0, 1.62, 0.0);
         assert!(is_within_interaction_range(player, (1, 0, 0), 4.5));
+    }
+
+    #[test]
+    fn nothing_is_in_reach_of_nan() {
+        for (x, y, z) in [(f32::NAN, 1.62, 0.0), (0.0, f32::NAN, 0.0), (0.0, 1.62, f32::NAN)] {
+            let player = crate::entity::Vec3f::new(x, y, z);
+            assert!(!is_within_interaction_range(player, (0, 0, 0), 4.5), "{player:?}");
+        }
     }
 
     #[test]
@@ -778,7 +787,11 @@ mod tests {
     /// Clicks on the top of the block at 1, 0, 1, which is the state
     fn click_block(session: &GeyserSession, state: &str) {
         session.chunk_cache().write().update_block(1, 0, 1, block_state_id(state));
-        session.set_last_interaction_time(0);
+        session.set_last_interaction_time(None);
+        click_again(session);
+    }
+
+    fn click_again(session: &GeyserSession) {
         let packet = InventoryTransactionPacket {
             block_position: Vector3i { x: 1, y: 0, z: 1 },
             block_face: 1,
@@ -819,6 +832,29 @@ mod tests {
             ..Default::default()
         };
         BedrockInventoryTransactionTranslator.translate(session, packet);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn clicks_on_the_same_block_are_one_if_they_are_close_together() {
+        let session = session_with(&[]).await;
+        click_block(&session, DISPENSER);
+        assert!(sent(&session).contains(&USE_ON));
+        tokio::time::advance(REPEATED_CLICK - Duration::from_millis(1)).await;
+        click_again(&session);
+        assert!(!sent(&session).contains(&USE_ON));
+        // Only the clicks that count start the time again, so a pressed button keeps on clicking
+        tokio::time::advance(Duration::from_millis(1)).await;
+        click_again(&session);
+        assert!(sent(&session).contains(&USE_ON));
+    }
+
+    #[tokio::test]
+    async fn only_a_pot_with_a_flower_changes_what_the_client_has() {
+        for (pot, slots) in [("minecraft:potted_poppy", 1), ("minecraft:flower_pot", 0)] {
+            let session = session_with(&[(36, STONE, 1)]).await;
+            click_block(&session, pot);
+            assert_eq!(session.take_sent::<InventorySlotPacket>().len(), slots, "{pot}");
+        }
     }
 
     #[tokio::test]
@@ -895,7 +931,7 @@ mod tests {
                 ..held(&session, InventoryTransactionType::ItemUse)
             };
             change(&mut packet);
-            session.set_last_interaction_time(0);
+            session.set_last_interaction_time(None);
             BedrockInventoryTransactionTranslator.translate(&session, packet);
         }
         assert!(sent(&session).is_empty());

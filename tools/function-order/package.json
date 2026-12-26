@@ -1,0 +1,11 @@
+{
+  "name": "function-order",
+  "version": "1.0.0",
+  "description": "Makes the list of functions that lie next to each other in the release",
+  "private": true,
+  "type": "module",
+  "scripts": { "functions": "bun run functions.ts", "typecheck": "bun run tsc --noEmit" },
+  "dependencies": { "effect": "4.2.2" },
+  "devDependencies": { "@types/bun": "latest" },
+  "peerDependencies": { "typescript": "^5" }
+}

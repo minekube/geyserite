@@ -1498,7 +1498,7 @@ pub fn read_nbt(buf: &mut Bytes) -> Result<nbtx::Value, ComponentReadError> {
 ///
 /// Ported from: `MinecraftTypes.writeAnyTag`
 pub fn write_nbt(buf: &mut BytesMut, value: &nbtx::Value) {
-    buf.put_u8(nbt_type(value));
+    buf.put_u8(value.discriminant());
     write_nbt_payload(buf, value);
 }
 
@@ -1508,24 +1508,7 @@ pub(crate) fn nbt_type_name(value: &nbtx::Value) -> &'static str {
         "nothing", "a byte", "a short", "an int", "a long", "a float", "a double", "a byte array", "a string", "a list",
         "a compound", "an int array", "a long array",
     ];
-    NAMES[usize::from(nbt_type(value))]
-}
-
-fn nbt_type(value: &nbtx::Value) -> u8 {
-    match value {
-        nbtx::Value::Byte(_) => 1,
-        nbtx::Value::Short(_) => 2,
-        nbtx::Value::Int(_) => 3,
-        nbtx::Value::Long(_) => 4,
-        nbtx::Value::Float(_) => 5,
-        nbtx::Value::Double(_) => 6,
-        nbtx::Value::ByteArray(_) => 7,
-        nbtx::Value::String(_) => 8,
-        nbtx::Value::List(_) => 9,
-        nbtx::Value::Compound(_) => 10,
-        nbtx::Value::IntArray(_) => 11,
-        nbtx::Value::LongArray(_) => 12,
-    }
+    NAMES[usize::from(value.discriminant())]
 }
 
 fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
@@ -1542,20 +1525,24 @@ fn write_nbt_payload(buf: &mut BytesMut, value: &nbtx::Value) {
         nbtx::Value::Double(value) => buf.put_f64(*value),
         nbtx::Value::ByteArray(array) => {
             buf.put_i32(array.len() as i32);
-            array.iter().for_each(|value| buf.put_u8(*value as u8));
+            array.iter().for_each(|value| buf.put_u8(*value));
         }
         nbtx::Value::String(string) => write_string(buf, &to_modified_utf8(string)),
         nbtx::Value::List(list) => {
-            buf.put_u8(list.first().map_or(0, nbt_type));
+            buf.put_u8(list.first().map_or(0, nbtx::Value::discriminant));
             buf.put_i32(list.len() as i32);
             list.iter().for_each(|value| write_nbt_payload(buf, value));
+        }
+        nbtx::Value::EmptyList(entries) => {
+            buf.put_u8(*entries as u8);
+            buf.put_i32(0);
         }
         nbtx::Value::Compound(map) => {
             // The same data has the same bytes this way
             let mut entries: Vec<_> = map.iter().map(|(name, value)| (to_modified_utf8(name), value)).collect();
             entries.sort_unstable_by(|(one, _), (other, _)| one.cmp(other));
             for (name, value) in entries {
-                buf.put_u8(nbt_type(value));
+                buf.put_u8(value.discriminant());
                 write_string(buf, &name);
                 write_nbt_payload(buf, value);
             }
@@ -1644,6 +1631,13 @@ fn read_nbt_payload(buf: &mut Bytes, tag_type: u8, depth: usize) -> Result<nbtx:
     }
 }
 
+/// Arrays of longs
+const LAST_NBT_TYPE: u8 = 12;
+
+fn unknown_nbt_type(tag_type: u8) -> ComponentReadError {
+    ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))
+}
+
 fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
     depth.checked_sub(1).ok_or_else(|| ComponentReadError::InvalidData("NBT is nested too deeply".to_string()))
 }
@@ -1651,6 +1645,9 @@ fn deeper(depth: usize) -> Result<usize, ComponentReadError> {
 fn read_nbt_list(buf: &mut Bytes, depth: usize) -> Result<nbtx::Value, ComponentReadError> {
     let element_type = buf.try_get_u8()?;
     let length = usize::try_from(buf.try_get_i32()?).unwrap_or(0);
+    if element_type > LAST_NBT_TYPE {
+        return Err(unknown_nbt_type(element_type));
+    }
     // Without a type there is nothing in it, whatever the length says
     let length = if element_type == 0 { 0 } else { length };
     // Every value has at least one byte
@@ -1765,7 +1762,7 @@ fn read_flat_nbt(buf: &mut Bytes, tag_type: u8) -> Result<nbtx::Value, Component
         8 => Value::String(read_nbt_string(buf)?),
         11 => Value::IntArray(read_nbt_array(buf, Bytes::try_get_i32)?),
         12 => Value::LongArray(read_nbt_array(buf, Bytes::try_get_i64)?),
-        _ => return Err(ComponentReadError::InvalidData(format!("Unknown NBT tag type: {tag_type}"))),
+        _ => return Err(unknown_nbt_type(tag_type)),
     })
 }
 
@@ -1809,6 +1806,9 @@ mod tests {
         let mut nothing = Bytes::from_static(&[9, 0, 0x7F, 0xFF, 0xFF, 0xFF]);
         assert_eq!(read_nbt(&mut nothing).unwrap(), nbtx::Value::List(Vec::new()));
         assert!(nothing.is_empty());
+        // The type has to be one, even if nothing of it follows
+        assert!(read_nbt(&mut Bytes::from_static(&[9, 12, 0, 0, 0, 0])).is_ok());
+        assert!(read_nbt(&mut Bytes::from_static(&[9, 13, 0, 0, 0, 0])).is_err());
         for array in [7, 11, 12] {
             assert!(read_nbt(&mut vec![array, 0xFF, 0xFF, 0xFF, 0xFF].into()).is_err());
         }

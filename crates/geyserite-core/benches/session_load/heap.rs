@@ -100,7 +100,7 @@ fn count(old_size: usize, new_size: usize) {
     let counters = counters();
     counters.live.fetch_add(new_size as isize - old_size as isize, Ordering::Relaxed);
     let index = counters.allocations.fetch_add(1, Ordering::Relaxed);
-    if index % SAMPLE == 0 && WATCHED.load(Ordering::Relaxed) {
+    if index.is_multiple_of(SAMPLE) && WATCHED.load(Ordering::Relaxed) {
         remember_stack();
     }
 }

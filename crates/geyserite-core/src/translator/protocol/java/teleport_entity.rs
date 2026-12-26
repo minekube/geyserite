@@ -13,7 +13,7 @@ use crate::entity::class::Rotation;
 use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
-use crate::util::math::x_y_rot;
+use crate::util::math::{java_radians, x_y_rot};
 
 pub struct JavaTeleportEntityTranslator;
 
@@ -51,10 +51,20 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         let cx = entity.cx(session);
         let rotation = Rotation { yaw: new_yaw, pitch: new_pitch, head_yaw: new_yaw };
         if interpolate {
-            cx.class().move_relative(cx, position.sub(current), rotation, packet.on_ground);
+            let delta = position.sub(current);
+            cx.class().move_relative(cx, delta, rotation, packet.on_ground);
+            if has_relative && !session.should_simulate_vehicle(entity.geyser_id()) {
+                // What the delta lost because it is rounded
+                let ([from_x, from_y, from_z], [dx, dy, dz]) = (current.to_f64(), delta.to_f64());
+                let rest = [x - from_x - dx, y - from_y - dy, z - from_z - dz];
+                session.move_client_vehicle(cx.entity, rest);
+            }
         } else {
-            session.sync_client_vehicle_position(entity.geyser_id(), [x, y, z]);
             cx.class().move_absolute(cx, position, rotation, packet.on_ground, false);
+        }
+        // The Java Geyser forgets this, and the next tick brings a boat back to where it was
+        if !interpolate || !has_relative && !session.should_simulate_vehicle(entity.geyser_id()) {
+            session.sync_client_vehicle_position(cx.entity, [x, y, z]);
         }
 
         let mut motion = Vec3f::new(packet.delta_x as f32, packet.delta_y as f32, packet.delta_z as f32);
@@ -63,11 +73,7 @@ impl PacketTranslator<ClientboundTeleportEntityPacket> for JavaTeleportEntityTra
         if relatives.is_delta_y_relative() { motion.y += old_motion.y; }
         if relatives.is_delta_z_relative() { motion.z += old_motion.z; }
         if relatives.is_rotate_delta() {
-            motion = x_y_rot(
-                motion,
-                (last_pitch - new_pitch).to_radians(),
-                (last_yaw - new_yaw).to_radians(),
-            );
+            motion = x_y_rot(motion, java_radians(last_pitch - new_pitch), java_radians(last_yaw - new_yaw));
         }
         cx.class().set_motion(cx, motion);
         if motion.distance_squared(Vec3f::zero()) > 1.0e-8 {

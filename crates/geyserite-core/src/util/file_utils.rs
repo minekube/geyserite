@@ -115,12 +115,22 @@ pub fn ensure_dir(path: impl AsRef<Path>) -> Result<(), FileError> {
 ///
 /// Returns the raw 32-byte SHA-256 hash of the file contents.
 pub fn calculate_sha256(path: impl AsRef<Path>) -> Result<Vec<u8>, FileError> {
-    use sha2::{Sha256, Digest};
+    Ok(hash_of_file::<sha2::Sha256>(path)?)
+}
 
-    // Java reads all of it at once, but a pack can be larger than what a small container has
-    let mut hash = Sha256::new();
-    io::copy(&mut File::open(path)?, &mut hash)?;
-    Ok(hash.finalize().to_vec())
+/// Java reads all of the file at once, but a pack can be larger than what a small container has
+pub fn hash_of_file<D: sha2::Digest>(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+    let mut file = File::open(path)?;
+    let mut hash = D::new();
+    let mut part = [0; 8192];
+    loop {
+        match file.read(&mut part) {
+            Ok(0) => return Ok(hash.finalize().to_vec()),
+            Ok(length) => hash.update(&part[..length]),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// FileUtils struct for Java-style static method access
@@ -164,6 +174,19 @@ impl FileUtils {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn a_large_file_has_the_hash_of_all_its_parts() {
+        use sha2::{Digest, Sha256};
+
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("file");
+        for length in [0, 1, 8192, 20_000] {
+            let content: Vec<_> = (0..length).map(|index| (index % 251) as u8).collect();
+            fs::write(&file, &content).unwrap();
+            assert_eq!(calculate_sha256(&file).unwrap(), Sha256::digest(&content).to_vec(), "{length}");
+        }
+    }
 
     #[test]
     fn test_load_json() {

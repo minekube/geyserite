@@ -8,17 +8,20 @@
 
 use bedrock_protocol_rs::packet::{ContainerSetDataPacket, ContainerType};
 
-use super::block::{named_slots, BlockTranslator};
+use super::block::BlockTranslator;
 use crate::inventory::holder::BlockInventoryHolder;
 use crate::inventory::updater::Updater;
-use crate::inventory::{ContainerSlotType, SlotType};
+use crate::inventory::ContainerSlotType::{
+    BlastFurnaceIngredient, FurnaceFuel, FurnaceIngredient, FurnaceResult, SmokerIngredient,
+};
+use crate::inventory::{BedrockContainerSlot, ContainerSlotType, SlotType};
 
 pub fn furnace() -> BlockTranslator {
     translator(
         "minecraft:furnace[facing=north,lit=false]",
         &["minecraft:furnace"],
         ContainerType::Furnace,
-        ContainerSlotType::FurnaceIngredient,
+        &[FurnaceIngredient, FurnaceFuel, FurnaceResult],
     )
 }
 
@@ -27,7 +30,7 @@ pub fn blast_furnace() -> BlockTranslator {
         "minecraft:blast_furnace[facing=north,lit=false]",
         &["minecraft:blast_furnace"],
         ContainerType::BlastFurnace,
-        ContainerSlotType::BlastFurnaceIngredient,
+        &[BlastFurnaceIngredient, FurnaceFuel, FurnaceResult],
     )
 }
 
@@ -36,7 +39,7 @@ pub fn smoker() -> BlockTranslator {
         "minecraft:smoker[facing=north,lit=false]",
         &["minecraft:smoker"],
         ContainerType::Smoker,
-        ContainerSlotType::SmokerIngredient,
+        &[SmokerIngredient, FurnaceFuel, FurnaceResult],
     )
 }
 
@@ -44,16 +47,13 @@ fn translator(
     default_state: &'static str,
     valid_blocks: &'static [&'static str],
     container_type: ContainerType,
-    ingredient: ContainerSlotType,
+    containers: &'static [ContainerSlotType; 3],
 ) -> BlockTranslator {
-    let slots = named_slots([
-        (ingredient, 0),
-        (ContainerSlotType::FurnaceFuel, 1),
-        (ContainerSlotType::FurnaceResult, 2),
-    ]);
+    let slots = (0..).zip(containers).map(|(slot, container)| BedrockContainerSlot::new(*container, slot)).collect();
     BlockTranslator {
         closes_with_packet: true,
         output_type: SlotType::FurnaceOutput,
+        numbered_slots: containers,
         update_property: |session, holder, key, value| {
             let id = holder.bedrock_id() as i8;
             let packet = match key {

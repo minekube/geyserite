@@ -153,7 +153,7 @@ async fn the_nearest_cow_changes_and_changes_back() {
     assert_eq!(changed(entity_data_id::WIDTH), Some(EntityDataValue::Float(0.9)));
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn skins_and_emotes_are_for_the_player_and_the_mannequin() {
     let player = Player::join().await;
     assert!(player.types("exttest skin").contains("no mannequin"));

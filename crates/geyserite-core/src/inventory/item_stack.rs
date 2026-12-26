@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/inventory/GeyserItemStack.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/inventory/GeyserItemStack.java
 
+use std::borrow::Cow;
+
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, EquipmentSlot, ItemStackTemplate,
     PotionContents,
@@ -12,13 +14,14 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use crate::inventory::banner::DyeColor;
 use crate::inventory::potion::Potion;
 use crate::inventory::recipe::SlotDisplay;
-use crate::network::unhandled_packets::brief;
+use crate::inventory::stored_components::ItemComponents;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::{
     default_component, default_component_for_item, default_components_for_item, resolvable_components,
 };
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::ComponentCache;
+use crate::text::brief;
 use crate::util::color_utils;
 
 /// A wrapper around a Java ItemStack with additional metadata for Bedrock translation.
@@ -39,7 +42,7 @@ pub struct GeyserItemStack {
     net_id: i32,
     /// The components that the server sent or that were changed since, on top of the default ones
     /// of the item
-    components: Option<DataComponents>,
+    pub(super) components: Option<ItemComponents>,
     /// Bundle data (if this item is a bundle)
     bundle_data: Option<Box<BundleData>>,
 }
@@ -70,7 +73,8 @@ impl GeyserItemStack {
 
     /// Creates a stack with a component patch. Java has none for an empty one.
     pub fn with_data_components(java_id: i32, amount: i32, components: DataComponents) -> Self {
-        Self { components: Some(components).filter(|it| !it.is_empty()), ..Self::new(java_id, amount) }
+        let components = Some(components).filter(|it| !it.is_empty()).map(ItemComponents::from);
+        Self { components, ..Self::new(java_id, amount) }
     }
 
     /// A stack that Java describes in a recipe
@@ -161,11 +165,48 @@ impl GeyserItemStack {
         self.amount <= 0 || self.java_id == Self::AIR_ID
     }
 
-    /// The components that differ from the default ones of the item, if there are any
+    /// The components that differ from the default ones of the item, if there are any. This may have to read
+    /// them from the disk.
     ///
     /// Ported from: `GeyserItemStack.getComponents`
-    pub fn component_patch(&self) -> Option<&DataComponents> {
-        self.components.as_ref().filter(|_| !self.is_empty())
+    pub fn component_patch(&self) -> Option<DataComponents> {
+        self.loaded_components().filter(|_| !self.is_empty())
+    }
+
+    /// The stack with its components in memory, for those who look at them more than once
+    pub fn loaded(&self) -> Cow<'_, Self> {
+        match &self.components {
+            Some(stored @ ItemComponents::Stored(_)) => {
+                Cow::Owned(Self { components: Some(stored.loaded()), ..self.clone() })
+            }
+            _ => Cow::Borrowed(self),
+        }
+    }
+
+    fn loaded_components(&self) -> Option<DataComponents> {
+        self.components.as_ref().map(ItemComponents::get)
+    }
+
+    /// Whether [`Self::component_patch`] is the same, mostly without reading it
+    pub fn has_same_components(&self, other: &Self) -> bool {
+        let patch = |stack: &Self| stack.components.clone().filter(|_| !stack.is_empty());
+        patch(self) == patch(other)
+    }
+
+    /// Whether a broken disk lost the components, also of something inside of a bundle. In creative mode the
+    /// server would believe that the item has none.
+    pub fn has_lost_components(&self) -> bool {
+        self.components.as_ref().is_some_and(ItemComponents::are_lost)
+            || self.bundle_data().is_some_and(|bundle| bundle.contents().iter().any(Self::has_lost_components))
+    }
+
+    /// Large components that didn't change since the last call aren't kept in here
+    pub(super) fn store_old_components(&mut self) {
+        if let Some(components) = &mut self.components {
+            components.store_if_old();
+        }
+        let bundle = self.bundle_data.iter_mut().flat_map(|bundle| bundle.contents_mut());
+        bundle.for_each(Self::store_old_components);
     }
 
     /// Ported from: `GeyserItemStack.getOrCreateComponents`
@@ -174,7 +215,7 @@ impl GeyserItemStack {
             // What is put in here is neither shown nor compared
             self.components = None;
         }
-        self.components.get_or_insert_with(DataComponents::new)
+        self.components.get_or_insert_with(|| DataComponents::new().into()).get_mut()
     }
 
     /// Looks up a component in the patch, which may remove it, and then in the default components
@@ -184,23 +225,31 @@ impl GeyserItemStack {
     /// the instrument of a goat horn.
     ///
     /// Ported from: `GeyserItemStack.getComponent`
-    pub fn component(&self, component: DataComponentType) -> Option<&DataComponentValue> {
+    pub fn component(&self, component: DataComponentType) -> Option<Cow<'_, DataComponentValue>> {
         if self.is_empty() {
             return None;
         }
-        if let Some(patch) = &self.components {
-            if patch.is_removed(component) {
-                return None;
+        let of_stack = match &self.components {
+            Some(ItemComponents::Loaded(patch, _)) => {
+                let value = patch.get(component).map(Cow::Borrowed);
+                value.ok_or_else(|| patch.is_removed(component))
             }
-            if let Some(value) = patch.get(component) {
-                return Some(value);
+            Some(stored) => {
+                let patch = stored.get();
+                let value = patch.get(component).cloned().map(Cow::Owned);
+                value.ok_or_else(|| patch.is_removed(component))
             }
+            None => Err(false),
+        };
+        match of_stack {
+            Ok(value) => Some(value),
+            Err(true) => None,
+            Err(false) => default_component(self.java_id, component).map(Cow::Borrowed),
         }
-        default_component(self.java_id, component)
     }
 
     fn int_component(&self, component: DataComponentType) -> Option<i32> {
-        match self.component(component)? {
+        match &*self.component(component)? {
             DataComponentValue::Int(value) => Some(*value),
             _ => None,
         }
@@ -217,29 +266,10 @@ impl GeyserItemStack {
         if let Some(resolved) = component_cache.get_resolved_components(java_identifier) {
             resolved.apply_patch_to(&mut gathered);
         }
-        if let Some(patch) = &self.components {
+        if let Some(patch) = self.loaded_components() {
             patch.apply_patch_to(&mut gathered);
         }
         gathered
-    }
-
-    /// One component of what [`Self::gather_components`] returns
-    fn gathered_component<'a>(
-        &'a self,
-        java_identifier: &str,
-        component_cache: &'a ComponentCache,
-        component_type: DataComponentType,
-    ) -> Option<&'a DataComponentValue> {
-        let resolved = component_cache.get_resolved_components(java_identifier);
-        for patch in [self.components.as_ref(), resolved].into_iter().flatten() {
-            if patch.is_removed(component_type) {
-                return None;
-            }
-            if let Some(value) = patch.get(component_type) {
-                return Some(value);
-            }
-        }
-        default_component_for_item(java_identifier, component_type)
     }
 
     /// The patch wins over the default components, also if it removes one. The default ones that
@@ -252,7 +282,7 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> Option<DataComponentValue> {
-        if let Some(patch) = &self.components {
+        if let Some(patch) = self.loaded_components() {
             if patch.is_removed(component_type) {
                 return None;
             }
@@ -277,7 +307,14 @@ impl GeyserItemStack {
         component_cache: &ComponentCache,
         component_type: DataComponentType,
     ) -> bool {
-        self.gathered_component(java_identifier, component_cache, component_type).is_some()
+        let own = self.loaded_components();
+        let resolved = component_cache.get_resolved_components(java_identifier);
+        for patch in [own.as_ref(), resolved].into_iter().flatten() {
+            if patch.contains(component_type) || patch.is_removed(component_type) {
+                return patch.contains(component_type);
+            }
+        }
+        default_component_for_item(java_identifier, component_type).is_some()
     }
 
     /// Check if the item has any non-base components
@@ -331,6 +368,7 @@ impl GeyserItemStack {
     /// `RecipeUtil.translateToInput`, which does handle it). A [`SlotDisplay::WithRemainder`]
     /// here falls through to Java's `default` arm (log a warning, return `EMPTY`), matched
     /// below rather than being unwrapped to its `input`.
+    #[allow(clippy::only_used_in_recursion, reason = "Java gets the session, of which both are a part")]
     pub fn from_slot_display(
         registries: &JavaRegistryProvider,
         slot_display: &SlotDisplay,
@@ -403,7 +441,7 @@ impl GeyserItemStack {
             return true;
         }
         // Those that every session looks up in the registries of its server
-        let removed = self.components.as_ref().is_some_and(|patch| patch.is_removed(component));
+        let removed = self.loaded_components().is_some_and(|patch| patch.is_removed(component));
         !self.is_empty() && !removed && has_resolvable_component(self.java_id, component)
     }
 
@@ -421,7 +459,7 @@ impl GeyserItemStack {
         let mut hasher = DefaultHasher::new();
         self.java_id.hash(&mut hasher);
         self.amount.hash(&mut hasher);
-        self.components.as_ref().map(DataComponents::content_hash).hash(&mut hasher);
+        self.loaded_components().as_ref().map(DataComponents::content_hash).hash(&mut hasher);
 
         let hash = hasher.finish() as i32;
         if hash == 0 {
@@ -434,14 +472,14 @@ impl GeyserItemStack {
     /// Check if this item is equippable in a specific slot
     pub fn is_equippable_in(&self, slot: EquipmentSlot) -> bool {
         matches!(
-            self.component(DataComponentType::Equippable),
+            self.component(DataComponentType::Equippable).as_deref(),
             Some(DataComponentValue::Equippable(equippable)) if equippable.slot == slot
         )
     }
 
     /// The custom name of this item as a JSON text component, if any
-    pub fn custom_name(&self) -> Option<&str> {
-        match self.component(DataComponentType::CustomName)? {
+    pub fn custom_name(&self) -> Option<String> {
+        match self.component(DataComponentType::CustomName)?.into_owned() {
             DataComponentValue::TextComponent(name) => Some(name),
             _ => None,
         }
@@ -450,7 +488,7 @@ impl GeyserItemStack {
     /// Whether this is a loaded crossbow
     pub fn has_charged_projectiles(&self) -> bool {
         matches!(
-            self.component(DataComponentType::ChargedProjectiles),
+            self.component(DataComponentType::ChargedProjectiles).as_deref(),
             Some(DataComponentValue::ItemStackList(projectiles)) if !projectiles.is_empty()
         )
     }
@@ -540,7 +578,7 @@ impl GeyserItemStack {
         if bundle.contents().is_empty() {
             // Empty list = no component = should delete
             if let Some(components) = &mut self.components {
-                components.remove(DataComponentType::BundleContents);
+                components.get_mut().remove(DataComponentType::BundleContents);
             }
         } else {
             self.components_mut().put(
@@ -555,7 +593,7 @@ impl GeyserItemStack {
         ItemStackTemplate {
             item_id: self.java_id(),
             count: self.amount(),
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.loaded_components().unwrap_or_default(),
         }
     }
 
@@ -569,7 +607,7 @@ impl GeyserItemStack {
         ItemStackJava {
             item_id: self.java_id,
             count: amount,
-            data_components: self.components.clone().unwrap_or_default(),
+            data_components: self.loaded_components().unwrap_or_default(),
         }
     }
 
@@ -739,7 +777,7 @@ mod tests {
 
         let potion_contents = item
             .component_patch()
-            .and_then(|patch| patch.get_potion_contents())
+            .and_then(|patch| patch.get_potion_contents().cloned())
             .expect("set_potion_contents should store into components");
         assert_eq!(potion_contents.potion_id, 25);
     }
@@ -917,7 +955,7 @@ mod tests {
         let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 9);
         assert_eq!(stack.amount(), 4);
-        assert_eq!(stack.component_patch(), Some(&components));
+        assert_eq!(stack.component_patch(), Some(components));
     }
 
     #[test]
@@ -1062,7 +1100,7 @@ mod tests {
         assert_eq!(stack.java_id(), 42);
         let potion_contents = stack
             .component_patch()
-            .and_then(|patch| patch.get_potion_contents())
+            .and_then(|patch| patch.get_potion_contents().cloned())
             .expect("WithAnyPotion must set potion_contents");
         assert_eq!(
             potion_contents.potion_id,

@@ -24,6 +24,8 @@ use crate::level::block::{GeyserCustomBlockComponents, GeyserCustomBlockData, Ge
 /// Ported from: `BuiltInMappings.REGISTERING`
 static REGISTERING: AtomicBool = AtomicBool::new(false);
 
+type PermutationsMapper = Box<dyn Fn(&GeyserCustomBlockState) -> GeyserCustomBlockComponents>;
+
 /// Geyser's own built-in custom block/item registrations.
 pub struct BuiltInMappings;
 
@@ -198,7 +200,7 @@ impl BuiltInMappings {
         event: &mut GeyserDefineCustomBlocksEvent,
         block: Arc<GeyserCustomBlockData>,
         item: bool,
-        permutations_mapper: Option<Box<dyn Fn(&GeyserCustomBlockState) -> GeyserCustomBlockComponents>>,
+        permutations_mapper: Option<PermutationsMapper>,
     ) {
         let mut properties: Vec<_> = block.properties().iter().map(|(name, property)| (name.clone(), property.clone())).collect();
         properties.sort_by(|(left, _), (right, _)| left.cmp(right));

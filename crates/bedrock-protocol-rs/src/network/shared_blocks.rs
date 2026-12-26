@@ -3,7 +3,7 @@
 //! The data of deflate consists of blocks. Those of such a packet end with a whole byte and refer to nothing before
 //! them, so they can be put into the data of any batch. No client can tell.
 //!
-//! No Java counterpart, it compresses a chunk again for everybody.
+//! No Java counterpart: Java compresses a chunk again for everybody.
 
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -20,6 +20,9 @@ const KEPT: Duration = Duration::from_secs(10);
 /// How many compressed bytes are kept at most
 const MOST_BYTES: usize = 2 * 1024 * 1024;
 
+/// What a packet takes besides its compressed bytes. Many tiny ones would cost nothing without it.
+const OVERHEAD: usize = 160;
+
 /// Whoever gets a packet first compresses it, and the others wait for that. Nothing in it if that failed.
 type Blocks = Arc<OnceLock<Option<Box<[u8]>>>>;
 
@@ -32,7 +35,7 @@ struct Known {
 
 impl Known {
     fn bytes(&self) -> usize {
-        self.blocks.get().and_then(Option::as_ref).map_or(0, |blocks| blocks.len())
+        self.blocks.get().and_then(Option::as_ref).map_or(0, |blocks| blocks.len()) + OVERHEAD
     }
 }
 
@@ -85,23 +88,32 @@ pub(super) fn is_worth_it(packet: &[u8]) -> bool {
     SIZES.contains(&packet.len())
 }
 
-/// Appends the blocks of a large packet, which `compress` makes if nobody did yet. Returns whether that worked.
+/// Appends the blocks of a large packet. `compress` appends them if nobody made them yet.
 pub(super) fn append(
     packet: &[u8],
     level: u32,
     output: &mut Vec<u8>,
-    compress: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
-) -> bool {
+    mut compress: impl FnMut(&mut Vec<u8>) -> io::Result<()>,
+) -> io::Result<()> {
     let hash = Sha256::new().chain_update(level.to_le_bytes()).chain_update(packet).finalize().into();
     let blocks = table().blocks(hash, Instant::now());
-    let blocks = blocks.get_or_init(|| {
-        let mut blocks = Vec::new();
-        compress(&mut blocks).ok().map(|()| blocks.into_boxed_slice())
+    let mut compressed = None;
+    let known = blocks.get_or_init(|| {
+        let start = output.len();
+        let result = compress(output);
+        let blocks = result.is_ok().then(|| output[start..].into());
+        compressed = Some(result);
+        blocks
     });
-    if let Some(blocks) = blocks {
-        output.extend_from_slice(blocks);
+    match (compressed, known) {
+        (Some(result), _) => result,
+        (None, Some(blocks)) => {
+            output.extend_from_slice(blocks);
+            Ok(())
+        }
+        // It failed for somebody else
+        (None, None) => compress(output),
     }
-    blocks.is_some()
 }
 
 #[cfg(test)]
@@ -120,7 +132,7 @@ mod tests {
     #[test]
     fn keeps_what_was_used_last() {
         let now = Instant::now();
-        let mut table = table_with(&[MOST_BYTES / 2, MOST_BYTES / 4, MOST_BYTES / 4], now);
+        let mut table = table_with(&[MOST_BYTES / 2, MOST_BYTES / 4, MOST_BYTES / 4 - 3 * OVERHEAD], now);
         assert_eq!(table.known.len(), 3);
         // The first one is used again, so the second one has to go
         assert!(table.blocks([0; 32], now).get().is_some());
@@ -140,18 +152,41 @@ mod tests {
             for _ in 0..8 {
                 scope.spawn(|| {
                     let mut output = vec![1];
-                    assert!(append(&packet, 77, &mut output, |blocks| {
+                    let result = append(&packet, 77, &mut output, |blocks| {
                         compressed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         std::thread::sleep(Duration::from_millis(20));
                         blocks.push(2);
                         Ok(())
-                    }));
+                    });
+                    result.unwrap();
                     assert_eq!(output, [1, 2]);
                 });
             }
         });
         assert_eq!(compressed.into_inner(), 1);
-        // Another level has other blocks, and a failure is told
-        assert!(!append(&packet, 78, &mut Vec::new(), |_| Err(io::Error::other("failed"))));
+        // Another level has other blocks, and whoever comes after a failure tries it again
+        assert!(append(&packet, 78, &mut Vec::new(), |_| Err(io::Error::other("failed"))).is_err());
+        let mut output = Vec::new();
+        append(&packet, 78, &mut output, |blocks| Ok(blocks.push(3))).unwrap();
+        assert_eq!(output, [3]);
+    }
+
+    #[test]
+    fn only_some_sizes_are_worth_it() {
+        let is_worth_it = |size| is_worth_it(&vec![0; size]);
+        assert!(is_worth_it(8 * 1024) && is_worth_it(512 * 1024));
+        assert!(!is_worth_it(8 * 1024 - 1) && !is_worth_it(512 * 1024 + 1));
+    }
+
+    #[test]
+    fn many_tiny_blocks_have_a_limit_too() {
+        let now = Instant::now();
+        let mut table = Table::default();
+        for number in 0..20_000u32 {
+            let mut hash = [0; 32];
+            hash[..4].copy_from_slice(&number.to_le_bytes());
+            table.blocks(hash, now).set(Some(vec![0; 30].into())).unwrap();
+        }
+        assert!(table.known.len() <= MOST_BYTES / OVERHEAD, "{}", table.known.len());
     }
 }

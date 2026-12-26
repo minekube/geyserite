@@ -75,7 +75,7 @@ impl ResourcePackRegistry {
 }
 
 static RESOURCE_PACK_REGISTRY: Lazy<ResourcePackRegistry> =
-    Lazy::new(|| ResourcePackRegistry::new());
+    Lazy::new(ResourcePackRegistry::new);
 
 /// Standalone custom waypoint styles loaded from `custom_mappings`.
 static WAYPOINT_STYLE_MAPPINGS: Lazy<RwLock<HashMap<Identifier, Arc<dyn CustomWaypointStyle>>>> =

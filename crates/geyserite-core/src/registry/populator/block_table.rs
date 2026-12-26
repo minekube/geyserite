@@ -12,7 +12,7 @@ use valence_nbt::{Compound, Value};
 
 use super::block::bedrock_state;
 use super::conversion::ConversionHelper;
-use super::network_nbt::{read_gzip_nbt, to_network_nbt};
+use super::network_nbt::{read_gzip_nbt, to_network_nbt, unzip};
 use super::{CustomBlockRegistryPopulator, PALETTES};
 use crate::level::block::JavaBlock;
 use crate::registry::bedrock_blocks::hash;
@@ -92,7 +92,16 @@ fn data_driven_blocks(palette: &str) -> Vec<Vec<u8>> {
     if !DATA_DRIVEN_PALETTES.contains(&palette) {
         return Vec::new();
     }
-    let blocks = read_gzip_nbt(&format!("resources/bedrock/data_driven_blocks.{palette}.nbt")).unwrap();
+    let path = format!("resources/bedrock/data_driven_blocks.{palette}.nbt");
+    let mut blocks: Vec<_> = read_gzip_nbt(&path).unwrap().into_iter().collect();
+    // Java sends them in the order of the file, which our maps don't keep
+    let file = unzip(&path).unwrap();
+    blocks.sort_by_cached_key(|(name, _)| {
+        let entry = [&[10][..], &(name.len() as u16).to_be_bytes(), name.as_bytes()].concat();
+        let places: Vec<_> = file.windows(entry.len()).enumerate().filter(|(_, bytes)| *bytes == entry).collect();
+        assert_eq!(places.len(), 1, "{path} should have {name} once");
+        places[0].0
+    });
     let blocks = blocks.into_iter().map(|(name, value)| match value {
         Value::Compound(block) => [name.into_bytes(), to_network_nbt(&block)],
         _ => panic!("{palette} has no definition of {name}"),

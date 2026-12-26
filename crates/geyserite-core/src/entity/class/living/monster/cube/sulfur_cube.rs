@@ -13,21 +13,22 @@ use crate::registry::java::JavaRegistries;
 use crate::session::cache::tags::Tag;
 
 pub const ARCHETYPE: &str = "sulfur_cube_archetype";
-/// All but the first have an item tag of the same name
+/// All but the first have an item tag of the same name. An item in more than one of them gets the first, so this is the
+/// order that the hash map has in Java.
 pub const ARCHETYPES: [&str; 13] = [
     "none",
     "bouncy",
-    "regular",
+    "light",
+    "high_resistance",
+    "hot",
     "slow_bouncy",
     "slow_flat",
-    "fast_flat",
-    "light",
     "fast_sliding",
-    "slow_sliding",
     "sticky",
-    "high_resistance",
+    "fast_flat",
+    "regular",
+    "slow_sliding",
     "explosive",
-    "hot",
 ];
 
 pub struct SulfurCubeEntity {

@@ -9,6 +9,7 @@
 //! Ported from: org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 //! Link: https://github.com/CloudburstMC/Network/blob/develop/transport-nethernet/src/test/java/org/cloudburstmc/netty/channel/nethernet/signaling/StunDiscoveryJoinTest.java
 
+use std::collections::hash_map::Entry;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use p384::ecdsa::SigningKey;
+use p384::elliptic_curve::Generate;
+use rak_rs::Throttle;
 use str0m::channel::{ChannelConfig, ChannelId, Reliability};
 use str0m::config::Fingerprint;
 use str0m::ice::IceCreds;
@@ -43,7 +46,7 @@ pub(in crate::network) const SOON: Duration = Duration::from_secs(10);
 pub(super) fn config() -> NetherNetConfig {
     NetherNetConfig {
         signaling_address: "127.0.0.1:0".parse().unwrap(),
-        webrtc_port: 0,
+        webrtc_address: "127.0.0.1:0".parse().unwrap(),
         advertised_addresses: Vec::new(),
         stun_servers: StunServers::default(),
         https: None,
@@ -52,6 +55,8 @@ pub(super) fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         identity: OperatorIdentity::generate("Test"),
         trust: Arc::new(AnyToken),
         status: Box::new(|_| ServerStatus {
@@ -116,7 +121,7 @@ pub(super) fn proxy_header(client: &str, protocol: u8) -> Vec<u8> {
 
 /// What a client sends to open a connection, signed by a player.
 pub(super) fn offer(rtc: &mut Rtc, candidate: &str) -> String {
-    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let key = SigningKey::generate();
     player_offer(&description(rtc, candidate), &key, claims_of(&key))
 }
 
@@ -227,13 +232,24 @@ impl Player {
 impl Dialer {
     /// The answer to its offer.
     async fn ask(&mut self, server: &NetherNetListener, proxied: &[u8], headers: &str, kind: &str) -> String {
+        let (status, answer) = self.try_to_ask(server, proxied, headers, kind).await;
+        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
+        answer
+    }
+
+    /// The headers and the body of the response to its offer.
+    async fn try_to_ask(
+        &mut self,
+        server: &NetherNetListener,
+        proxied: &[u8],
+        headers: &str,
+        kind: &str,
+    ) -> (String, String) {
         let candidate = self.candidate(kind);
         let offer = offer(&mut self.rtc, &candidate);
         let mut signaling = TcpStream::connect(server.signaling_address()).await.unwrap();
         signaling.write_all(proxied).await.unwrap();
-        let (status, answer) = exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await;
-        assert!(status.starts_with("HTTP/1.1 200 "), "{status}");
-        answer
+        exchange(&mut signaling, &post("/v1/join/1", headers, &offer)).await
     }
 }
 
@@ -335,7 +351,7 @@ async fn a_client_joins_talks_and_leaves() {
 async fn a_client_that_sends_more_than_is_read_has_to_wait() {
     const MESSAGES: usize = 1000;
     let mut server = NetherNetListener::bind(config()).await.unwrap();
-    let key = SigningKey::random(&mut rand::rngs::OsRng);
+    let key = SigningKey::generate();
     let client = super::client::connect(server.signaling_address(), &key, &serde_json::from_value(claims_of(&key)).unwrap()).await.unwrap();
     let connection = accept(&mut server).await;
     let send = || async {
@@ -401,6 +417,47 @@ async fn a_declared_address_stands_only_when_told() {
     }
 }
 
+/// Ported from: `NetherNetServerOwnershipTest.refusedJoinCreatesNoPeerAndAnAcceptedOneIsReleasedOnClose`
+#[tokio::test]
+async fn an_address_has_only_so_many_connections() {
+    let (told, mut throttled) = mpsc::unbounded_channel();
+    let mut server = NetherNetListener::bind(NetherNetConfig {
+        forwarded_for_proxies: localhost().await,
+        on_join_throttled: Box::new(move |client| told.send(client.ip().to_string()).unwrap()),
+        throttle: Some(Throttle { max_connections: 2, max_connects: 100, window: Duration::from_secs(60) }),
+        ..config()
+    })
+    .await
+    .unwrap();
+    let from = |address: &str| format!("X-Forwarded-For: {address}\r\n");
+    let first = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let connection = accept(&mut server).await;
+    let _second = Player::join(&server, b"", &from("198.51.100.1"), "typ host").await;
+    let _stays = accept(&mut server).await;
+
+    let refused = async || {
+        let mut dialer = Dialer::new("127.0.0.1:0").await;
+        dialer.try_to_ask(&server, b"", &from("198.51.100.1"), "typ host").await.0.starts_with("HTTP/1.1 500 ")
+    };
+    assert!(refused().await);
+    assert_eq!(throttled.try_recv().unwrap(), "198.51.100.1");
+    // Neither does that keep others out, nor those of whom the proxy says nothing
+    for headers in [&from("198.51.100.2"), "", "", ""] {
+        Dialer::new("127.0.0.1:0").await.ask(&server, b"", headers, "typ host").await;
+    }
+    assert!(throttled.try_recv().is_err());
+
+    drop(first.sender);
+    assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
+    let started = Instant::now();
+    while refused().await {
+        assert!(started.elapsed() < SOON, "the place stays taken");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The offer that got in counts until its handshake is over
+    assert!(refused().await);
+}
+
 #[tokio::test]
 async fn a_client_may_have_the_longest_name_there_is() {
     let mut server = NetherNetListener::bind(config()).await.unwrap();
@@ -441,12 +498,12 @@ impl Relay {
                 if silent.load(Ordering::Relaxed) {
                     continue;
                 }
-                if !sockets.contains_key(&client) {
+                if let Entry::Vacant(socket) = sockets.entry(client) {
                     let flow = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
                     let server = server.lock().unwrap().unwrap();
                     flow.connect(server).await.unwrap();
                     flows.lock().unwrap().insert(client, flow.local_addr().unwrap());
-                    sockets.insert(client, flow.clone());
+                    socket.insert(flow.clone());
                     let (front, silent) = (front.clone(), silent.clone());
                     tokio::spawn(async move {
                         let mut buffer = [0; 2048];
@@ -604,7 +661,7 @@ async fn refuses_settings_that_leave_players_outside() {
     // The relay it names is this very server
     let port = UdpSocket::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
     let refused = bind(NetherNetConfig {
-        webrtc_port: port,
+        webrtc_address: SocketAddr::from(([127, 0, 0, 1], port)),
         advertised_addresses: vec![format!("127.0.0.1:{port}")],
         media_relays: localhost().await,
         ..config()
@@ -709,6 +766,60 @@ async fn what_waits_for_a_slow_client_is_limited() {
     }
     assert!((14..=20).contains(&sent), "{sent}");
     assert_eq!(connection.disconnect_reason(), Some(DisconnectReason::QueueTooLong));
+}
+
+/// As the session of a player does, which only gives the transport more when little waits there
+async fn send_a_world(connection: &Connection, waits: impl Fn(&Connection) -> usize) {
+    for index in 0..289 {
+        while waits(connection) > 128 * 1024 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        connection.send_raw(vec![index as u8; 14_500].into()).await.unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_on_its_way_does_not_wait_anymore() {
+    let mut server = NetherNetListener::bind(config()).await.unwrap();
+    let (_player, connection) = join_from_afar(&mut server, Duration::from_millis(200)).await;
+    connection.send_raw(vec![7; 20_000].into()).await.unwrap();
+    let held = || connection.nethernet_stats().unwrap().queued_to_send;
+    assert!(held() >= 20_000);
+    eventually("it is on its way", || connection.unsent_bytes() == 0).await;
+    assert!(held() >= 20_000, "the client can't have it yet");
+    eventually("the client has it", || held() == 0).await;
+    // Much more than can be on its way
+    for _ in 0..50 {
+        connection.send_raw(vec![7; 20_000].into()).await.unwrap();
+    }
+    assert!(connection.unsent_bytes() > 500_000 && held() >= connection.unsent_bytes());
+}
+
+/// `cargo test -p bedrock-protocol-rs --release a_world_from_afar -- --ignored --nocapture`
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "measures, and takes a while"]
+async fn a_world_from_afar() {
+    let held: fn(&Connection) -> usize = |connection| connection.nethernet_stats().unwrap().queued_to_send;
+    for delay in [25, 50, 75] {
+        for (what, waits) in [("all", held), ("unsent", Connection::unsent_bytes)] {
+            let mut times = Vec::new();
+            for _ in 0..3 {
+                let mut server = NetherNetListener::bind(config()).await.unwrap();
+                let (mut player, connection) = join_from_afar(&mut server, Duration::from_millis(delay)).await;
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                let started = Instant::now();
+                let receive = async {
+                    let mut left = 289;
+                    while left > 0 {
+                        left -= usize::from(player.received.recv().await.unwrap()[0] == 0);
+                    }
+                };
+                tokio::join!(send_a_world(&connection, waits), receive);
+                times.push(started.elapsed().as_secs_f32());
+            }
+            println!("{} ms there and back, waits for {what}: {times:.2?} s", delay * 2);
+        }
+    }
 }
 
 /// How long the chunks of a join take. `cargo test -p bedrock-protocol-rs --release join_takes -- --ignored --nocapture`

@@ -1,8 +1,8 @@
 # Real-client wire-level debugging (no sudo required)
 
 Use this when a real Xbox-authenticated Bedrock client stalls, disconnects, or
-silently stops receiving packets against Geyserite, and the mock convergence
-harness (`e2e/auto-client/converge.sh --mock`) does not reproduce it. Mock
+silently stops receiving packets against Geyserite, and the live
+test (`cargo test -p geyserite-test-harness --test live`) does not reproduce it. Our own
 clients are synthetic and can miss RakNet-level conditions (MTU negotiation,
 fragment reassembly, ACK/sequencing edge cases) that only a real client's
 stricter implementation trips on.
@@ -73,7 +73,7 @@ between client and server.
 6. Remove all temporary `eprintln!`/`debugPrintf` instrumentation before
    committing - grep for the debug marker string across the touched crates
    to confirm none remain.
-7. Re-run the mock convergence ladder plus a real-client join to confirm the
+7. Re-run the live test plus a real-client join to confirm the
    fix, per the tier list in `SKILL.md`.
 
 ## Known prior finding

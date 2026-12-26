@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/entity/vehicle/BoostableVehicleComponent.java
 
+use bedrock_protocol_rs::types::trig_math;
+
 #[derive(Debug, Clone, Copy)]
 pub struct BoostableVehicleComponent {
     boost_length: i32,
@@ -27,7 +29,8 @@ impl BoostableVehicleComponent {
 
     pub fn boost_multiplier(&self) -> f32 {
         if self.is_boosting() {
-            1.0 + 1.15 * ((self.boost_ticks as f32 / self.boost_length as f32) * std::f32::consts::PI).sin()
+            let progress = self.boost_ticks as f32 / self.boost_length as f32;
+            1.0 + 1.15 * trig_math::sin(f64::from(progress) * std::f64::consts::PI)
         } else {
             1.0
         }

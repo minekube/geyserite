@@ -5,6 +5,7 @@
 //! - org/geysermc/geyser/level/particle/ParticleColor.java
 //! - org/geysermc/geyser/level/particle/ParticleHelper.java
 //! - org/geysermc/geyser/level/particle/ParticleRandomization.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/master/core/src/main/java/org/geysermc/geyser/level/particle
 
 use bedrock_protocol_rs::packet::{
@@ -33,6 +34,21 @@ pub enum ParticleMapping {
     Event(ParticleEventType),
     /// Depends on the data of the particle, see [`particle_sender`]
     BuiltIn,
+}
+
+impl ParticleMapping {
+    /// The particle for those who can only show one of the old numbered ones, such as area effect clouds
+    pub fn particle_type(&self) -> Option<BedrockParticle> {
+        match self {
+            // Most effects have the name of a particle
+            Self::Effect { identifier, .. } => {
+                let (_, name) = identifier.split_once(':')?;
+                BedrockParticle::value_of(&name.to_uppercase())
+            }
+            Self::Event(ParticleEventType::Particle(particle)) => Some(*particle),
+            Self::Event(ParticleEventType::LevelEvent(_)) | Self::BuiltIn => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

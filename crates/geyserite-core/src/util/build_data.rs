@@ -36,6 +36,11 @@ pub fn commit() -> &'static str {
     build().commit
 }
 
+/// The Geyser this is a port of, in the words of the `git.properties` in its jar. Whoever ships the
+/// program can read them from its file, so they have to stay one text.
+pub const GEYSER_GIT_PROPERTIES: &str =
+    "git.commit.id=506f8b179dea920dc7209f99c92d3f1f0262991c\ngit.build.version=2.11.2-SNAPSHOT\n";
+
 /// The version with the commit, such as `git-main-4dd3f2d`.
 pub fn git_version() -> String {
     format!("git-{}-{}", branch(), commit().get(..7).unwrap_or(commit()))
@@ -48,4 +53,21 @@ pub fn build_number() -> i32 {
 /// Whether this comes from a build server, and not from a developer's machine.
 pub fn is_production() -> bool {
     build_number() != 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_geyser_of_the_submodule() {
+        let git = std::process::Command::new("git")
+            .args(["ls-tree", "--object-only", "HEAD", "upstream/GeyserMC/Geyser"])
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
+            .output();
+        // Source without its repository has nothing to compare with
+        let Some(git) = git.ok().filter(|git| git.status.success()) else { return };
+        let pin = String::from_utf8(git.stdout).unwrap();
+        assert!(GEYSER_GIT_PROPERTIES.starts_with(&format!("git.commit.id={}\n", pin.trim())), "the pin is {pin}");
+    }
 }

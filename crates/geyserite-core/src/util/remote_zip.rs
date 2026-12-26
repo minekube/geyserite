@@ -185,7 +185,7 @@ mod tests {
         let mut add = |name: &str, method, content: &[u8]| {
             let mut options = FileOptions::<ExtendedFileOptions>::default().compression_method(method);
             // More between the name and the content
-            options.add_extra_data(0x4242, vec![1; 9].into_boxed_slice(), false).unwrap();
+            options.add_extra_field(0x4242, [1; 9], false).unwrap();
             zip.start_file(name, options).unwrap();
             zip.write_all(content).unwrap();
         };
@@ -195,7 +195,7 @@ mod tests {
         }
         add("large", CompressionMethod::Deflated, &[7; 300_000]);
         add("empty", CompressionMethod::Stored, b"");
-        zip.set_comment("PK at the end");
+        zip.set_comment("PK at the end").unwrap();
         zip.finish().unwrap().into_inner()
     }
 

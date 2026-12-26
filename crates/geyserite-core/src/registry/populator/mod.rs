@@ -28,6 +28,9 @@ pub use data_component_registry_populator::DataComponentRegistryPopulator;
 pub use tag_registry_populator::TagRegistryPopulator;
 
 /// The palettes of Bedrock and the first protocol version that uses each of them
+///
+/// Ported from: org/geysermc/geyser/registry/populator/ItemRegistryPopulator.java,
+/// org/geysermc/geyser/registry/populator/BlockRegistryPopulator.java
 pub const PALETTES: [(&str, i32); 4] = [
     ("26_40", 2168),
     ("26_50", 2193),

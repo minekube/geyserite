@@ -83,7 +83,7 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
     if nethernet {
         let config = NetherNetConfig {
             signaling_address: any,
-            webrtc_port: 0,
+            webrtc_address: any,
             advertised_addresses: Vec::new(),
             stun_servers: StunServers::default(),
             https: None,
@@ -92,6 +92,8 @@ async fn listen(nethernet: bool, address: mpsc::Sender<SocketAddr>, connected: m
             proxy_protocol_proxies: IpRangeSet::default(),
             media_relays: IpRangeSet::default(),
             prefer_proxied_address: false,
+            throttle: None,
+            on_join_throttled: Box::new(|_| {}),
             identity: OperatorIdentity::generate("Test"),
             trust: Arc::new(AnyToken),
             status: Box::new(|_| status()),

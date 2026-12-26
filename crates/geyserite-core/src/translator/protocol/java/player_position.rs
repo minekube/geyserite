@@ -16,7 +16,7 @@ use crate::session::cache::teleport_cache::{TeleportCache, TeleportType};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::chunk::update_chunk_position;
-use crate::util::math::x_y_rot;
+use crate::util::math::{java_radians, x_y_rot};
 
 pub struct JavaPlayerPositionTranslator;
 
@@ -67,8 +67,7 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.delta_movement.z as f32 + relative(relatives.is_delta_z_relative(), motion.z),
         );
         if relatives.is_rotate_delta() {
-            delta =
-                x_y_rot(delta, (old_pitch - pitch).to_radians(), (old_yaw - yaw).to_radians());
+            delta = x_y_rot(delta, java_radians(old_pitch - pitch), java_radians(old_yaw - yaw));
         }
         // The client is in the bed already, and would leave it
         let is_to_bed = pending_bed.is_some_and(|bed| bed.expected_teleport_position() == position);
@@ -91,7 +90,9 @@ impl PacketTranslator<ClientboundPlayerPositionPacket> for JavaPlayerPositionTra
             packet.id,
             teleport_type,
         )));
-        player.move_absolute(session, destination, yaw, pitch, yaw, false, true);
+        // The head stays as it is until the client moves it
+        let head_yaw = player.base().head_yaw();
+        player.move_absolute(session, destination, yaw, pitch, head_yaw, false, true);
 
         // Bedrock ignores teleports to almost the same place, so it would never confirm it
         if old.distance_squared(destination) < 0.001
@@ -254,6 +255,17 @@ mod tests {
         assert_eq!(moves.len(), 1);
         assert_eq!(moves[0].mode, MoveMode::Teleport);
         assert_eq!(moves[0].position, Vector3f::new(10.5, 64.0 + PLAYER_OFFSET, 4.5));
+    }
+
+    /// `Entity.moveAbsolute` without a yaw of the head keeps the one that the player has
+    #[tokio::test]
+    async fn a_teleport_does_not_turn_the_head() {
+        let session = standing_player().await;
+        session.player_entity().set_rotation(20.0, 0.0, 30.0);
+        session.sent_packets.lock().clear();
+        translate(&session, teleport(vector(2.0, 64.0, 4.5), &[])).await;
+        let moves = session.take_sent::<MovePlayerPacket>();
+        assert_eq!(moves[0].rotation, Vector3f::new(10.0, 90.0, 30.0));
     }
 
     #[tokio::test]

@@ -234,7 +234,7 @@ impl Wire for DebugInfo {
 /// New data of a subscription, or none if it was removed
 #[derive(Debug, Clone)]
 pub enum DebugUpdate {
-    Set(DebugInfo),
+    Set(Box<DebugInfo>),
     Removed(DebugSubscription),
 }
 
@@ -246,7 +246,7 @@ impl Wire for DebugUpdate {
         let subscription = DebugSubscription::read(buf)?;
         // The tick time has no data and also no flag for it
         if subscription == DebugSubscription::DedicatedServerTickTime || read_bool(buf)? {
-            DebugInfo::read_data(buf, subscription).map(Self::Set)
+            DebugInfo::read_data(buf, subscription).map(|info| Self::Set(Box::new(info)))
         } else {
             Ok(Self::Removed(subscription))
         }
@@ -296,7 +296,7 @@ mod tests {
         let read: ClientboundDebugEntityValuePacket = packet(&bytes);
         assert_eq!(read.entity_id, 7);
         match read.update {
-            DebugUpdate::Set(info) => info,
+            DebugUpdate::Set(info) => *info,
             DebugUpdate::Removed(subscription) => panic!("{subscription:?} was removed"),
         }
     }
@@ -326,7 +326,7 @@ mod tests {
         assert_eq!(read.chunk, ChunkPosition { x: 1, z: 2 });
         assert!(matches!(
             read.update,
-            DebugUpdate::Set(DebugInfo::VillageSections)
+            DebugUpdate::Set(info) if matches!(*info, DebugInfo::VillageSections)
         ));
     }
 

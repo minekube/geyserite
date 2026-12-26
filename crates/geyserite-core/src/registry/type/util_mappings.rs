@@ -102,20 +102,6 @@ impl UtilMappings {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::UtilMappings;
-
-    #[test]
-    fn loads_exact_26_2_suspicious_effect_holders() {
-        let holders = UtilMappings::get().suspicious_effect_holders();
-        assert_eq!(holders.len(), 17);
-        assert!(holders.iter().any(|id| id.as_string() == "minecraft:golden_dandelion"));
-        assert!(holders.iter().any(|id| id.as_string() == "minecraft:closed_eyeblossom"));
-        assert!(!holders.iter().any(|id| id.as_string() == "minecraft:brown_mushroom"));
-    }
-}
-
 /// Loader for util mappings fields
 ///
 /// Instead of re-opening the util mappings file every time a field is loaded,
@@ -129,5 +115,19 @@ impl UtilMappingsLoader {
         F: FnOnce(&UtilMappings) -> T,
     {
         extractor(UtilMappings::get())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UtilMappings;
+
+    #[test]
+    fn loads_exact_26_2_suspicious_effect_holders() {
+        let holders = UtilMappings::get().suspicious_effect_holders();
+        assert_eq!(holders.len(), 17);
+        assert!(holders.iter().any(|id| id.as_string() == "minecraft:golden_dandelion"));
+        assert!(holders.iter().any(|id| id.as_string() == "minecraft:closed_eyeblossom"));
+        assert!(!holders.iter().any(|id| id.as_string() == "minecraft:brown_mushroom"));
     }
 }

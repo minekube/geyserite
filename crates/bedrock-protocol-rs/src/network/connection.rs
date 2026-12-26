@@ -147,7 +147,7 @@ impl Connection {
     pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
         let connection = rak_rs::Client::default().connect(server).await;
         let connection = connection.map_err(|error| ConnectionError::RakNet(error.to_string()))?;
-        Ok(Self::from_rak(connection).to_server().await)
+        Ok(Self::from_rak(connection).as_server().await)
     }
 
     /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
@@ -157,11 +157,11 @@ impl Connection {
         key: &p384::ecdsa::SigningKey,
         claims: &super::nethernet::Claims,
     ) -> Result<Self, ConnectionError> {
-        Ok(super::nethernet::client::connect(server, key, claims).await?.to_server().await)
+        Ok(super::nethernet::client::connect(server, key, claims).await?.as_server().await)
     }
 
     #[cfg(feature = "test-utils")]
-    async fn to_server(self) -> Self {
+    async fn as_server(self) -> Self {
         lock(&self.codec).expect_server_batches();
         self
     }
@@ -486,6 +486,13 @@ impl Connection {
     ///
     /// Sends can go on while this waits.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
+        let batch = self.recv_batch().await?;
+        self.decode_raw(batch)
+    }
+
+    /// The next batch as it arrived, but decrypted. [`Self::decode`] reads the packets in it, which can need much
+    /// more memory.
+    pub async fn recv_batch(&self) -> Result<Bytes, ConnectionError> {
         // Loop to skip non-game packets
         let max_retries = 100; // Prevent infinite loop
         for _ in 0..max_retries {
@@ -525,21 +532,28 @@ impl Connection {
                 }
                 None => data,
             };
-            let codec = *lock(&self.codec);
-            let packets = codec
-                .decode_batch(batch)
-                .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
-
-            trace!(
-                packet_count = packets.len(),
-                "Received Bedrock game packet batch"
-            );
-            return Ok(packets);
+            return Ok(batch);
         }
 
         // Exhausted retries
-        warn!("recv_raw: exceeded max retries waiting for game packet");
-        Ok(vec![])
+        warn!("recv_batch: exceeded max retries waiting for game packet");
+        Ok(Bytes::new())
+    }
+
+    fn decode_raw(&self, batch: Bytes) -> Result<Vec<Bytes>, ConnectionError> {
+        if batch.is_empty() {
+            return Ok(Vec::new());
+        }
+        let codec = *lock(&self.codec);
+        let packets = codec
+            .decode_batch(batch)
+            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+
+        trace!(
+            packet_count = packets.len(),
+            "Received Bedrock game packet batch"
+        );
+        Ok(packets)
     }
 
     /// Receive and deserialize packets
@@ -550,7 +564,13 @@ impl Connection {
     /// The header also says which player of a split screen sent it, and to which one. Only the first one is known here,
     /// so packets to the others are dropped.
     pub async fn recv(&self) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
-        let raw_packets = self.recv_raw().await?;
+        let batch = self.recv_batch().await?;
+        self.decode(batch)
+    }
+
+    /// The packets in a batch of [`Self::recv_batch`], as [`Self::recv`] returns them
+    pub fn decode(&self, batch: Bytes) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
+        let raw_packets = self.decode_raw(batch)?;
 
         let mut result = Vec::with_capacity(raw_packets.len());
         for mut packet in raw_packets {
@@ -581,13 +601,14 @@ impl Connection {
 
     /// Close the connection
     pub async fn close(&self) {
+        // Also if the client left on its own
+        super::shared_blocks::forget_old();
         if self.closed.swap(true, Ordering::Relaxed) {
             return; // Already closed
         }
 
         debug!("Closing Bedrock connection");
         self.transport.close().await;
-        super::shared_blocks::forget_old();
     }
 
     /// Close the connection with a disconnect reason

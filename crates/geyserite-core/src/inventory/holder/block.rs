@@ -217,13 +217,13 @@ impl BlockInventoryHolder {
         let Some(identifier) = block_identifier(state) else {
             return false;
         };
-        if !self.is_valid_block(session, position, &identifier, state) {
+        if !self.is_valid_block(session, position, identifier, state) {
             return false;
         }
 
         let mut inventory = holder.inventory_mut();
         inventory.set_holder_position(position);
-        inventory.use_real_block(&identifier);
+        inventory.use_real_block(identifier);
         update_block_entity(session, &custom_name_tag(position, inventory.title(), state), position);
         true
     }

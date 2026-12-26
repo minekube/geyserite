@@ -22,7 +22,7 @@ use crate::util::InteractionResult;
 /// Entities further away than this from the player are not moved smoothly.
 const MAX_LERP_DISTANCE_SQUARED: f32 = 64.0 * 64.0;
 /// In how many ticks an entity moves to its new position
-const LERP_STEPS: i32 = 3;
+const LERP_STEPS: u8 = 3;
 
 const INVENTORY: i8 = 0;
 const OFFHAND: i8 = 119;
@@ -45,7 +45,7 @@ struct State {
 #[derive(Clone, Copy, Default)]
 struct Lerp {
     target: Vec3f,
-    steps: i32,
+    steps: u8,
     dirty_yaw: bool,
     dirty_pitch: bool,
     dirty_head_yaw: bool,
@@ -203,24 +203,23 @@ impl EntityClass for LivingEntity {
     }
 
     fn move_relative(&self, cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        if cx.session.should_simulate_vehicle(cx.entity.geyser_id()) {
+        if cx.is_simulated() {
             return;
         }
-        let position = cx.base().position();
+        let (position, previous) = cx.base().position_and_rotation();
         if delta == Vec3f::zero() || !cx.class().should_lerp(cx) || !is_near_player(cx, position) {
             self.parent.move_relative(cx, delta, rotation, on_ground);
             return;
         }
-        let previous = cx.rotation();
         let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
+        cx.session.move_client_vehicle(cx.entity, delta.to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,
-            dirty_yaw: rotation.yaw != previous.yaw,
-            dirty_pitch: rotation.pitch != previous.pitch,
-            dirty_head_yaw: rotation.head_yaw != previous.head_yaw,
+            dirty_yaw: rotation.yaw != previous.y,
+            dirty_pitch: rotation.pitch != previous.x,
+            dirty_head_yaw: rotation.head_yaw != previous.z,
         });
     }
 
@@ -250,7 +249,7 @@ impl EntityClass for LivingEntity {
 
     fn tick(&self, cx: Cx) {
         let lerp = self.state.with(|state| state.lerp);
-        if lerp.steps <= 0 {
+        if lerp.steps == 0 {
             return;
         }
         self.state.with(|state| state.lerp = Lerp { target: lerp.target, steps: lerp.steps - 1, ..Default::default() });
@@ -258,7 +257,7 @@ impl EntityClass for LivingEntity {
         let base = cx.base();
         let previous = base.position();
         let distance = lerp.target.sub(previous);
-        let part = 1.0 / lerp.steps as f32;
+        let part = 1.0 / f32::from(lerp.steps);
         let position = previous.add(Vec3f::new(distance.x * part, distance.y * part, distance.z * part));
         base.set_position(position);
 
@@ -274,6 +273,7 @@ impl EntityClass for LivingEntity {
             head_yaw: rotation.head_yaw,
             ..Default::default()
         };
+        // Without `force_move`, as in Java, clients since 26.40 move it smoothly between the steps
         packet.set_flag(MoveEntityDeltaFlag::Teleporting, true);
         packet.set_flag(MoveEntityDeltaFlag::OnGround, base.is_on_ground());
         packet.set_flag(MoveEntityDeltaFlag::HasX, position.x != previous.x);
@@ -481,9 +481,7 @@ fn vehicle_attribute(attribute: JavaAttributeType) -> Option<VehicleAttribute> {
 
 impl Cx<'_> {
     pub fn set_scale(self, scale: f32) {
-        if scale != self.base().scale() {
-            self.base().set_scale(scale);
-        }
+        self.base().set_scale(scale);
     }
 
     /// Sets how large the entity is, for the client and for where the passengers sit.
@@ -520,6 +518,13 @@ impl Cx<'_> {
         VehicleKind::from_java_type(self.java_type()).is_some()
     }
 
+    /// Whether the session player steers this entity and we move it. For most entities that needs no look at the player.
+    ///
+    /// Ported from: `this instanceof ClientVehicle clientVehicle && clientVehicle.shouldSimulateMovement()`
+    pub fn is_simulated(self) -> bool {
+        self.is_client_vehicle() && self.session.should_simulate_vehicle(self.entity.geyser_id())
+    }
+
     pub fn send_main_hand(self, item: &GeyserItemStack, hotbar_slot: u8) {
         self.send_hand(item, EquipmentSlot::MainHand, hotbar_slot);
     }
@@ -538,9 +543,13 @@ impl Cx<'_> {
     }
 
     pub fn send_attributes(self, attributes: &[BedrockAttribute]) {
-        if !self.base().is_valid() || attributes.is_empty() {
-            return;
+        if self.base().is_valid() && !attributes.is_empty() {
+            self.send_attribute_list(attributes);
         }
+    }
+
+    /// Also sends an empty list
+    pub fn send_attribute_list(self, attributes: &[BedrockAttribute]) {
         let attributes = attributes.iter()
             .map(|attribute| AttributeData {
                 name: attribute.name.to_string(),

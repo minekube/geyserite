@@ -4,11 +4,14 @@
  *
  * The list is in declaration order, because an item's `javaId` is the number of items
  * registered before it (`Items.register(Item)` uses `Registries.JAVA_ITEMS.get().size()`).
+ *
+ * Usage: bun tools/extract_item_ids.ts [directory with the upstream repositories] [output file]
  */
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-const geyser = join(root, "upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser");
+const [upstream = join(root, "upstream"), outputPath] = process.argv.slice(2);
+const geyser = join(upstream, "GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser");
 const items = await Bun.file(join(geyser, "item/Items.java")).text();
 const blocks = await Bun.file(join(geyser, "level/block/Blocks.java")).text();
 
@@ -28,7 +31,7 @@ const declared = items.match(/= register\(/g)!.length;
 if (identifiers.length !== declared) throw new Error(`Read ${identifiers.length} of ${declared} items`);
 if (new Set(identifiers).size !== declared) throw new Error("An identifier appears twice");
 
-const output = join(root, "crates/geyserite-core/src/registry/populator/item_id_order.rs");
+const output = outputPath ?? join(root, "crates/geyserite-core/src/registry/populator/item_id_order.rs");
 await Bun.write(
   output,
   `//! Java item identifiers, each at the index of its Java item ID.

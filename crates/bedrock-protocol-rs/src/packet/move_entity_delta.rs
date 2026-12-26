@@ -36,6 +36,8 @@ pub struct MoveEntityDeltaPacket {
     pub runtime_entity_id: u64,
     /// The bits of [`MoveEntityDeltaFlag`]
     pub flags: u16,
+    /// Whether it is there at once instead of moving there. Before 2168 this is [`Teleporting`].
+    pub force_move: bool,
     pub x: f32,
     pub y: f32,
     pub z: f32,
@@ -104,9 +106,10 @@ impl VersionedPacket for MoveEntityDeltaPacket {
             }
         }
         if version >= 2168 {
-            for flag in [OnGround, Teleporting, ForceMoveLocalEntity, ForceCompletion] {
-                self.has_flag(flag).write(buf, version)?;
-            }
+            self.has_flag(OnGround).write(buf, version)?;
+            self.force_move.write(buf, version)?;
+            self.has_flag(ForceMoveLocalEntity).write(buf, version)?;
+            self.has_flag(ForceCompletion).write(buf, version)?;
         }
         if version >= 2193 {
             VarUlong::write(&self.ticks, buf, version)?;
@@ -138,9 +141,10 @@ impl VersionedPacket for MoveEntityDeltaPacket {
             }
         }
         if version >= 2168 {
-            for flag in [OnGround, Teleporting, ForceMoveLocalEntity, ForceCompletion] {
-                read_flag(&mut packet, buf, flag)?;
-            }
+            read_flag(&mut packet, buf, OnGround)?;
+            packet.force_move = Wire::read(buf, version)?;
+            read_flag(&mut packet, buf, ForceMoveLocalEntity)?;
+            read_flag(&mut packet, buf, ForceCompletion)?;
         }
         [packet.x, packet.y, packet.z] = position;
         [packet.pitch, packet.yaw, packet.head_yaw] = angles;

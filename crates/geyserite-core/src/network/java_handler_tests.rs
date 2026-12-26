@@ -19,7 +19,7 @@ fn receive<P: MinecraftPacket + 'static>(session: &Arc<GeyserSession>, packet: P
     let id = registry.get_clientbound_id::<P>().expect("the packet is in the game state");
     let mut data = BytesMut::new();
     packet.serialize(&mut data);
-    JavaPacketHandler::new(session.clone()).handle_packet(&RawPacket::new(id, data.freeze()));
+    JavaPacketHandler::new(session.clone()).handle_packet(RawPacket::new(id, data.freeze()));
 }
 
 fn cookie_responses(session: &GeyserSession) -> Vec<(String, Option<Vec<u8>>)> {

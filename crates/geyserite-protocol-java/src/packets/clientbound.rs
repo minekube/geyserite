@@ -25,7 +25,8 @@ use crate::packet::{
 use crate::registry::MinecraftPacket;
 use super::serverbound::Hand;
 use super::wire::{
-    fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt, Weighted, Wire,
+    angle_to_byte, fields, ordinal, packet, Angle, Bool, Double, Float, Int, List, LpVec3, Nullable, Text, VarInt,
+    Weighted, Wire,
 };
 
 /// Read a text component as its JSON text.
@@ -128,12 +129,8 @@ pub(crate) fn write_lp_vec3(buf: &mut BytesMut, x: f64, y: f64, z: f64) {
 fn sanitize_lp_vec3_component(d: f64) -> f64 {
     if d.is_nan() {
         0.0
-    } else if d < -1.717_986_918_3E10 {
-        -1.717_986_918_3E10
-    } else if d > 1.717_986_918_3E10 {
-        1.717_986_918_3E10
     } else {
-        d
+        d.clamp(-1.717_986_918_3E10, 1.717_986_918_3E10)
     }
 }
 
@@ -1267,9 +1264,9 @@ impl MinecraftPacket for ClientboundAddEntityPacket {
         buf.put_f64(self.y);
         buf.put_f64(self.z);
         write_lp_vec3(buf, self.velocity_x, self.velocity_y, self.velocity_z);
-        buf.put_i8((self.pitch * 256.0 / 360.0) as i8);
-        buf.put_i8((self.yaw * 256.0 / 360.0) as i8);
-        buf.put_i8((self.head_yaw * 256.0 / 360.0) as i8);
+        buf.put_i8(angle_to_byte(self.pitch));
+        buf.put_i8(angle_to_byte(self.yaw));
+        buf.put_i8(angle_to_byte(self.head_yaw));
 
         write_varint(buf, self.data.value());
     }
@@ -4411,7 +4408,7 @@ pub enum ChatTypeHolder {
     /// Reference to a registry entry by ID
     Id(i32),
     /// Custom inline chat type definition
-    Custom(ChatTypeData),
+    Custom(Box<ChatTypeData>),
 }
 
 /// Chat type decoration data
@@ -4613,10 +4610,10 @@ fn read_chat_type_holder(buf: &mut Bytes) -> Result<ChatTypeHolder> {
     if id != 0 {
         return Ok(ChatTypeHolder::Id(id - 1));
     }
-    Ok(ChatTypeHolder::Custom(ChatTypeData {
+    Ok(ChatTypeHolder::Custom(Box::new(ChatTypeData {
         chat: read_chat_type_decoration(buf)?,
         narration: read_chat_type_decoration(buf)?,
-    }))
+    })))
 }
 
 fn write_chat_type_holder(buf: &mut BytesMut, holder: &ChatTypeHolder) {
@@ -6809,11 +6806,10 @@ impl MinecraftPacket for ClientboundMoveMinecartPacket {
             buf.put_f64(step.mov_x);
             buf.put_f64(step.mov_y);
             buf.put_f64(step.mov_z);
-            // Convert float rotation to byte (0-255 range)
-            let y_rot = (step.y_rot * 256.0 / 360.0) as i8;
-            let x_rot = (step.x_rot * 256.0 / 360.0) as i8;
-            buf.put_i8(y_rot);
-            buf.put_i8(x_rot);
+            // Only this packet rounds down
+            let angle = |degrees: f32| (degrees * 256.0 / 360.0).floor() as i32 as i8;
+            buf.put_i8(angle(step.y_rot));
+            buf.put_i8(angle(step.x_rot));
             buf.put_f32(step.weight);
         }
     }
@@ -8195,21 +8191,7 @@ mod update_advancements_tests {
     }
 
     fn write_nbt_named(buf: &mut BytesMut, name: &str, value: &NbtValue) {
-        let tag_type: u8 = match value {
-            NbtValue::Byte(_) => 1,
-            NbtValue::Short(_) => 2,
-            NbtValue::Int(_) => 3,
-            NbtValue::Long(_) => 4,
-            NbtValue::Float(_) => 5,
-            NbtValue::Double(_) => 6,
-            NbtValue::ByteArray(_) => 7,
-            NbtValue::String(_) => 8,
-            NbtValue::List(_) => 9,
-            NbtValue::Compound(_) => 10,
-            NbtValue::IntArray(_) => 11,
-            NbtValue::LongArray(_) => 12,
-        };
-        buf.put_u8(tag_type);
+        buf.put_u8(value.discriminant());
         buf.put_u16(name.len() as u16);
         buf.extend_from_slice(name.as_bytes());
         match value {
@@ -8645,10 +8627,10 @@ mod recipe_book_add_tests {
         };
         let packet = ClientboundDisguisedChatPacket {
             message: r#""hi""#.to_string(),
-            chat_type: ChatTypeHolder::Custom(ChatTypeData {
+            chat_type: ChatTypeHolder::Custom(Box::new(ChatTypeData {
                 chat: decoration("a"),
                 narration: decoration("b"),
-            }),
+            })),
             sender_name: r#""Steve""#.to_string(),
             target_name: Some(r#""Alex""#.to_string()),
         };

@@ -10,7 +10,7 @@
 //! - v448: Added chaining flag to overloads, flags as u16
 //! - v594: Added param options, subcommand values array (indexed format)
 //! - v898: Permission as string, larger index sizes (i32 for enums/subcommands),
-//!         VarInt for subcommand values
+//!   VarInt for subcommand values
 //!
 //! Packet ID: 76
 //!

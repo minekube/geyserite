@@ -167,7 +167,7 @@ pub fn empty_skin() -> Skin {
 /// Bedrock has no use for that size.
 pub(crate) fn image_size(bytes: usize) -> Option<(u32, u32)> {
     match bytes / 4 {
-        _ if bytes % 4 != 0 => None,
+        _ if !bytes.is_multiple_of(4) => None,
         0 => Some((0, 0)),
         2048 => Some((64, 32)),
         4096 => Some((64, 64)),

@@ -83,8 +83,8 @@ pub fn heap_bytes() -> isize {
 }
 
 /// Runs a test again in a process of its own, for one that measures a table that all tests share. It grows and
-/// shrinks with what the others have in it, and whoever does that counts the bytes. True in that process, and
-/// everywhere else the test is over.
+/// shrinks with what the others have in it, and whoever does that counts the bytes. Also for one that needs the
+/// store of bytes without the file that others open. True in that process, and everywhere else the test is over.
 #[track_caller]
 pub fn is_alone(test: &str) -> bool {
     const VARIABLE: &str = "GEYSERITE_TEST_ALONE";

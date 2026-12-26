@@ -2,19 +2,16 @@
 //!
 //! Ported from: org/geysermc/geyser/registry/PacketTranslatorRegistry.java
 
-use std::fmt::{self, Display, Write};
+use std::fmt::Display;
 
 use geyserite_protocol_java::{ProtocolState, MINECRAFT_CODEC};
 
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
-use crate::text::GeyserLocale;
+use crate::text::{brief, GeyserLocale};
 
 /// A server can make every packet fail, which must not flood the log
 const LOGGED_FAILURES_PER_SESSION: u32 = 5;
-
-/// The most of a text that the log shows if a server decides what is in it
-const LOGGED_BYTES: usize = 1024;
 
 /// We know that nothing happens with these
 const IGNORED_PACKETS: &[&str] = &[
@@ -86,28 +83,6 @@ pub fn log_unhandled_bedrock(id: u32) {
     }
 }
 
-/// The start of a text for the log. The rest isn't even written: a packet with everything in it can have many
-/// megabytes.
-pub fn brief(text: impl Display) -> String {
-    struct Start(String);
-    impl Write for Start {
-        fn write_str(&mut self, text: &str) -> fmt::Result {
-            let left = LOGGED_BYTES - self.0.len();
-            if text.len() <= left {
-                self.0.push_str(text);
-                return Ok(());
-            }
-            self.0.push_str(&text[..text.floor_char_boundary(left)]);
-            Err(fmt::Error)
-        }
-    }
-    let mut start = Start(String::new());
-    if write!(start, "{text}").is_err() {
-        start.0.push_str("...");
-    }
-    start.0
-}
-
 /// Logs that a packet is lost, unless too many of the session were already
 pub fn log_failure(session: &GeyserSession, packet: &str, error: impl Display) {
     let debug_mode = Geyser::try_instance().is_some_and(|geyser| geyser.config().debug_mode);
@@ -128,6 +103,7 @@ mod tests {
 
     use super::*;
     use crate::network::java_handler::JavaPacketHandler;
+    use crate::text::limited::BRIEF;
 
     #[test]
     fn every_ignored_packet_exists() {
@@ -139,17 +115,6 @@ mod tests {
         }
         let diagnostics = (0..512).filter_map(bedrock_protocol_rs::codec::packet_name);
         assert_eq!(diagnostics.filter(|name| is_ignored(&format!("{name}Packet"))).count(), 1);
-    }
-
-    #[test]
-    fn long_texts_are_cut() {
-        assert_eq!(brief("short"), "short");
-        let long = "\u{20ac}".repeat(LOGGED_BYTES);
-        let cut = brief(format_args!("a{long}"));
-        assert!(cut.starts_with("a\u{20ac}") && cut.ends_with("\u{20ac}..."), "{cut}");
-        assert!((LOGGED_BYTES - 3..=LOGGED_BYTES + 3).contains(&cut.len()));
-        // Many short pieces, as from a list
-        assert_eq!(brief(format_args!("{:?}", vec![1; 1_000_000])).len(), LOGGED_BYTES + 3);
     }
 
     /// Counts the bytes of the log
@@ -187,9 +152,9 @@ mod tests {
             .with_max_level(tracing::Level::INFO)
             .with_writer(move || writer.clone())
             .finish();
-        tracing::subscriber::with_default(subscriber, || (0..100).for_each(|_| handler.handle_packet(&packet)));
+        tracing::subscriber::with_default(subscriber, || (0..100).for_each(|_| handler.handle_packet(packet.clone())));
         let logged = log.0.load(Ordering::Relaxed);
-        assert!((1..LOGGED_FAILURES_PER_SESSION as usize * 2 * LOGGED_BYTES).contains(&logged), "{logged} bytes");
+        assert!((1..LOGGED_FAILURES_PER_SESSION as usize * 2 * BRIEF).contains(&logged), "{logged} bytes");
         assert!(!session.is_closed());
         // All of them count, but only the first ones are in the log
         assert_eq!(session.increment_translator_failures(), 101);

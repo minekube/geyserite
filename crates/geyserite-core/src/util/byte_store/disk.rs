@@ -1,8 +1,10 @@
 //! The file itself, which has no name and is gone with the process
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::fs::File;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Everything can be slow, and is called without a lock that others need
 pub(super) trait Disk: Send + Sync {
@@ -76,7 +78,7 @@ pub(super) fn open(folders: &[PathBuf]) -> io::Result<(File, String)> {
     Err(io::Error::other(errors.join(", ")))
 }
 
-fn open_in(folder: &PathBuf) -> io::Result<File> {
+fn open_in(folder: &Path) -> io::Result<File> {
     let file = tempfile::tempfile_in(folder)?;
     // It never had a name that others could open, but the file can still be found through the process
     #[cfg(unix)]

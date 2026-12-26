@@ -37,15 +37,12 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      # The test comes with agent/memory-process. Until that is merged there is nothing to run
       - name: Look whether there is something to do
         id: look
         env:
           NIGHTLY: ${{ github.event_name == 'schedule' }}
         run: |
-          if [[ ! -d crates/geyserite-test-harness/tests/memory ]]; then
-            echo "::notice::Skipped, the memory test is not merged yet"
-          elif [[ "$NIGHTLY" == true && -z "$(git log -1 --since='25 hours ago' --format=%h)" ]]; then
+          if [[ "$NIGHTLY" == true && -z "$(git log -1 --since='25 hours ago' --format=%h)" ]]; then
             echo "::notice::Skipped, nothing has changed since yesterday"
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
@@ -60,6 +57,7 @@ jobs:
           merge-multiple: true
 
       - name: Build the image
+        id: image
         if: steps.look.outputs.run
         run: |
           if [[ -d dist ]]; then
@@ -92,3 +90,11 @@ jobs:
               --memory 64m --players 10,50,100 --worlds 20 --walk yes --transport "$transport"
           done | tee -a "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      # So that it is known before the next release, which has its own check. Nothing to do with the test, so also if
+      # that failed
+      - name: Look whether the functions are in order
+        if: ${{ !cancelled() && steps.image.outcome == 'success' && !inputs.built }}
+        run: |
+          docker build . --target symbols --output symbols
+          tools/function-order/check.sh symbols/geyserite.debug

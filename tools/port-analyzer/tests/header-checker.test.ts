@@ -19,7 +19,7 @@ describe("checkForPortedHeader", () => {
     expect(check("#[cfg(test)]\nmod tests { fn a() {} }", "src/mod.rs")).toBeNull();
     expect(check("fn a() {}", "src/mod.rs")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/bedrock-protocol-rs/src/a.rs", "/repo")).not.toBeNull();
-    expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).toBeNull();
+    expect(checkForPortedHeader("", "/repo/crates/rak-rs/src/a.rs", "/repo")).not.toBeNull();
     expect(checkForPortedHeader("", "/repo/crates/geyserite-test-harness/src/a.rs", "/repo")).toBeNull();
   });
 });

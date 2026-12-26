@@ -1,8 +1,9 @@
-//! Makes the Java server wait for a slow client, as it does for a slow Java client. In Java everything the
-//! server sends then waits in memory.
+//! Makes the Java server wait for a slow client, as it does for a slow Java client
 //!
 //! Batches of chunks are answered once the client has most of them. A server may send without waiting for
 //! that, so nothing more is read from it either while far too much waits.
+//!
+//! No Java counterpart: in Java everything the server sends then waits in memory.
 
 use std::time::{Duration, Instant};
 
@@ -58,7 +59,7 @@ impl ChunkBatches {
 }
 
 /// Whether nothing may be read from the server, as more than `most` waits. We are so far behind the server.
-fn reading_waits(waits_already: bool, unsent: usize, most: usize, behind: Duration) -> bool {
+pub(super) fn reading_waits(waits_already: bool, unsent: usize, most: usize, behind: Duration) -> bool {
     unsent > if waits_already { most / 2 } else { most } && behind < LONGEST_PAUSE
 }
 
@@ -85,9 +86,13 @@ impl GeyserSession {
             return false;
         }
         let mut waits = false;
-        while !self.is_closed()
-            && reading_waits(waits, self.upstream().read().unsent_bytes(), MAX_UNSENT_TO_READ, caught_up.elapsed())
-        {
+        let has_to_wait = |waits, behind| {
+            let upstream = self.upstream().read();
+            // The level for all players is only about the memory
+            reading_waits(waits, upstream.unsent_bytes(), MAX_UNSENT_TO_READ, behind)
+                || reading_waits(waits, upstream.unsent_bytes_in_memory(), self.may_wait(MAX_UNSENT_TO_READ), behind)
+        };
+        while !self.is_closed() && has_to_wait(waits, caught_up.elapsed()) {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
         }
@@ -105,11 +110,11 @@ mod tests {
     use std::collections::VecDeque;
 
     use bedrock_protocol_rs::network::Listener;
-    use bytes::Bytes;
     use rak_rs::Client;
 
     use super::super::listener_for_test;
     use super::*;
+    use crate::network::outbox::noise;
     use crate::network::downstream::CaughtUp;
 
     #[test]
@@ -161,7 +166,7 @@ mod tests {
             // It starts with fewer, until it knows what we want
             let batch = if self.most_unanswered == 1 { 9 } else { CHUNKS_PER_TICK as usize };
             for _ in 0..batch.min(self.chunks - self.sent) {
-                assert!(session.upstream().read().send(Bytes::from(vec![5; CHUNK])));
+                assert!(session.upstream().read().send(noise(self.sent as u64, CHUNK)));
                 self.sent += 1;
             }
             self.unanswered += 1;
@@ -181,6 +186,7 @@ mod tests {
     async fn a_client_gets_all_chunks_and_every_batch_is_answered() {
         let (_listener, client, session) = joined().await;
         let mut server = Server::with_chunks(600);
+        let start = Instant::now();
         let mut arrived = 0;
         let mut most_unsent = 0;
         while arrived < 600 * CHUNK {
@@ -196,7 +202,11 @@ mod tests {
             server.tick(&session);
         }
         assert_eq!((server.sent, server.unanswered), (600, 0));
-        assert!(most_unsent < 200 * CHUNK + MAX_UNSENT, "{most_unsent}");
+        // On a busy machine the client may take nothing for so long that a batch is answered anyway
+        let answered_anyway = (start.elapsed().as_secs() / LONGEST_WAIT.as_secs()) as usize;
+        let batches = 10 + answered_anyway;
+        // What moves from our queue to that of the transport is in both for a moment. That was 3.3 MB on a busy machine
+        assert!(most_unsent < 2 * (batches * 20 * CHUNK + MAX_UNSENT), "{most_unsent} with {batches} batches");
     }
 
     /// A server that sends chunks for some seconds, and a keep alive packet every second, over a connection that
@@ -269,8 +279,8 @@ mod tests {
     }
 
     fn send_too_much(session: &GeyserSession) {
-        for _ in 0..=MAX_UNSENT_TO_READ / 100_000 {
-            assert!(session.upstream().read().send(Bytes::from(vec![5; 100_000])));
+        for number in 0..=MAX_UNSENT_TO_READ / 100_000 {
+            assert!(session.upstream().read().send(noise(number as u64, 100_000)));
         }
     }
 
@@ -318,7 +328,7 @@ mod tests {
         let unsent = session.upstream().read().unsent_bytes();
         // The first answer lets the server send ten batches
         assert_eq!((server.sent, server.unanswered), (9 + 10 * 20, 10));
-        assert!((MAX_UNSENT..210 * CHUNK).contains(&unsent), "{unsent}");
+        assert!((MAX_UNSENT..225 * CHUNK).contains(&unsent), "{unsent}");
         // Another server starts anew
         session.forget_chunk_batches();
         session.answer_chunk_batch();

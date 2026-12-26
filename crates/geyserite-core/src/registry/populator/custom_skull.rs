@@ -104,7 +104,7 @@ async fn skin_hashes(event: &GeyserDefineCustomSkullsEvent) -> Vec<String> {
 
 /// Ported from: `CustomSkullRegistryPopulator.loadHashFromJson`
 fn skin_hash(profile: &str) -> Result<String, String> {
-    let textures = Textures::parse(profile)?.only_from_mojang()?;
+    let textures = Textures::parse_from_mappings(profile)?.only_from_mojang()?;
     Ok(textures.skin.ok_or("the profile contains no skin")?.hash().to_string())
 }
 
@@ -164,6 +164,8 @@ fn migrate_legacy_config(file: &Path, mappings_folder: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
+
     use super::*;
     use crate::skin::web::testing::{answer, textures_property};
 
@@ -221,8 +223,11 @@ mod tests {
         event.register("not a uuid".to_string(), SkullTextureType::Uuid);
         event.register(textures_property("cd34"), SkullTextureType::Profile);
         event.register("not base64!".to_string(), SkullTextureType::Profile);
+        // The ids of other tools have dashes, which Java refuses in the profile of a player only
+        let json = r#"{"profileId":"069a79f4-44e9-4726-a5be-fca90e38aaf5","textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/ab34"}}}"#;
+        event.register(base64::engine::general_purpose::STANDARD.encode(json), SkullTextureType::Profile);
         event.register("ef56".to_string(), SkullTextureType::SkinHash);
-        assert_eq!(skin_hashes(&event).await, ["ef56", "ab12", "cd34"]);
+        assert_eq!(skin_hashes(&event).await, ["ef56", "ab12", "cd34", "ab34"]);
     }
 
     #[tokio::test]

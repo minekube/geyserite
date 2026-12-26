@@ -5,7 +5,6 @@ use std::time::Duration;
 use super::super::super::{Cx, EntityClass, Field};
 use super::AnimalEntity;
 use crate::entity::class::FoodTag;
-use crate::entity::send_dirty_entity_data;
 use crate::session::cache::tags::ItemTag;
 
 pub const STATE: &str = "armadillo_state";
@@ -51,7 +50,6 @@ impl ArmadilloEntity {
             return;
         }
         cx.set_enum_property(STATE, "rolled_up_peeking");
-        send_dirty_entity_data(cx.session, cx.entity);
 
         // Otherwise it can't peek again
         let geyser_id = cx.entity.geyser_id();
@@ -64,7 +62,6 @@ impl ArmadilloEntity {
             let is_scared = cx.class().find::<Self>().is_some_and(|armadillo| armadillo.state.get() == SCARED);
             if is_scared {
                 cx.set_enum_property(STATE, RELAXING);
-                send_dirty_entity_data(&session, entity.as_ref());
             }
         });
     }

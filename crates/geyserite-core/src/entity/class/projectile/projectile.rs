@@ -52,7 +52,7 @@ impl EntityClass for ProjectileEntity {
         packet.set_flag(MoveEntityDeltaFlag::OnGround, on_ground);
         packet.set_flag(MoveEntityDeltaFlag::Teleporting, teleported);
         // The snap is its own field since 26.40
-        packet.set_flag(MoveEntityDeltaFlag::ForceMoveLocalEntity, teleported);
+        packet.force_move = teleported;
 
         let before = cx.entity.bedrock_position();
         base.set_position(position);

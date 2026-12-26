@@ -17,6 +17,8 @@ pub const MAX_PACKET_MEMORY: usize = 16 << 20;
 thread_local! {
     /// Without a limit outside of [`limited`]
     static LEFT: Cell<usize> = const { Cell::new(usize::MAX) };
+    /// Whether something was refused since [`limited_to`] started
+    static RAN_OUT: Cell<bool> = const { Cell::new(false) };
 }
 
 /// A packet needs more than [`MAX_PACKET_MEMORY`]
@@ -44,6 +46,14 @@ pub fn limited<T>(read: impl FnOnce() -> T) -> T {
     read()
 }
 
+/// Reads one packet if it needs at most so much, which is less than it may. Otherwise there is no result.
+pub fn limited_to<T>(bytes: usize, read: impl FnOnce() -> T) -> Option<T> {
+    RAN_OUT.set(false);
+    let _after = Restore(LEFT.replace(bytes));
+    let result = read();
+    (!RAN_OUT.get()).then_some(result)
+}
+
 /// Counts for the packet that is read. If there is none, this has the limit of one for itself.
 pub(crate) fn of_a_packet<T>(read: impl FnOnce() -> T) -> T {
     if LEFT.get() <= MAX_PACKET_MEMORY { read() } else { limited(read) }
@@ -60,7 +70,11 @@ pub(crate) fn temporary<T>(make: impl FnOnce() -> T) -> T {
 
 /// Has to be asked before memory is used that depends on what the packet says
 pub(crate) fn spend(bytes: usize) -> Result<(), TooLarge> {
-    LEFT.set(LEFT.get().checked_sub(bytes).ok_or(TooLarge)?);
+    let Some(left) = LEFT.get().checked_sub(bytes) else {
+        RAN_OUT.set(true);
+        return Err(TooLarge);
+    };
+    LEFT.set(left);
     Ok(())
 }
 

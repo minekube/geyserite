@@ -1,7 +1,8 @@
 //! Items that are equal share their components
 //!
-//! Many players see the same menus, and the same equipment on many entities. Java keeps the
-//! components of every stack that it reads.
+//! Many players see the same menus, and the same equipment on many entities.
+//!
+//! No Java counterpart: Java keeps the components of every stack that it reads.
 
 use std::sync::LazyLock;
 

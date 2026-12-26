@@ -374,7 +374,7 @@ impl WebUtils {
             .headers()
             .get("last-modified")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| parse_http_date(v))
+            .and_then(parse_http_date)
             .unwrap_or(0);
 
         if content_length == 0 {
@@ -515,8 +515,7 @@ fn simple_hash(s: &str) -> i32 {
 fn parse_http_date(s: &str) -> Option<u64> {
     httpdate::parse_http_date(s)
         .ok()
-        .map(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .flatten()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
 }
 
@@ -597,11 +596,11 @@ fn check_and_extract_nested_zip(
     let all_zips = (0..archive.len()).all(|i| {
         archive
             .by_index(i)
-            .map(|f| f.name().ends_with(".zip"))
+            .and_then(|f| Ok(f.name()?.ends_with(".zip")))
             .unwrap_or(false)
     });
 
-    if !all_zips || archive.len() == 0 {
+    if !all_zips || archive.is_empty() {
         return Ok(zip_path.to_path_buf());
     }
 

@@ -12,11 +12,14 @@
  * - `argument`: what the subclass is told on top of that: the dye color of banners and beds, the
  *   type of skulls and the identifier of the flower in a flower pot
  * - `item`: the item that places the block, if it isn't named like the block. `air` if there is none
+ *
+ * Usage: bun tools/extract_block_states.ts [directory with the upstream repositories] [output file]
  */
 import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
-const geyser = join(root, "upstream/GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser");
+const [upstream = join(root, "upstream"), outputPath] = process.argv.slice(2);
+const geyser = join(upstream, "GeyserMC/Geyser/core/src/main/java/org/geysermc/geyser");
 const level = join(geyser, "level");
 const read = (path: string) => Bun.file(join(level, path)).text();
 
@@ -157,6 +160,6 @@ for (const found of source.matchAll(/ (\w+) = register\(/g)) {
 }
 
 const count = blocks.reduce((sum, { states }) => sum + (states ?? []).reduce((n, [, v]) => n * v.length, 1), 0);
-const output = join(root, "resources/mappings/block_states.json");
+const output = outputPath ?? join(root, "resources/mappings/block_states.json");
 await Bun.write(output, `[\n${blocks.map((block) => JSON.stringify(block)).join(",\n")}\n]\n`);
 console.error(`Wrote ${blocks.length} blocks with ${count} states to ${output}`);

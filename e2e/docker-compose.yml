@@ -73,9 +73,13 @@ services:
   # The server of the scenarios in crates/geyserite-test-harness/tests/live. The runner there starts
   # and removes it. Its world is new every time and its console is open to the runner over RCON.
   paper-live:
-    image: itzg/minecraft-server:java25
+    build: ./live
     container_name: "${GEYSERITE_LIVE_PAPER_NAME:-geyserite-e2e-paper}"
     profiles: [live]
+    # Nobody outside has to know about the players of the tests
+    extra_hosts:
+      - "api.geysermc.org:127.0.0.1"
+      - "sessionserver.mojang.com:127.0.0.1"
     environment:
       EULA: "TRUE"
       TYPE: PAPER
@@ -111,9 +115,28 @@ services:
     tmpfs:
       - /data/world:uid=1000,gid=1000
     mem_limit: 2g
-    cpus: ${GEYSERITE_LIVE_PAPER_CPUS:-4}
+    cpus: "${GEYSERITE_LIVE_PAPER_CPUS:-4}"
+
+  # The same for the comparison with the Java Geyser in crates/geyserite-test-harness/tests/compare,
+  # with a dimension in which every block stands
+  paper-compare:
+    extends: paper-live
+    container_name: "${GEYSERITE_COMPARE_PAPER_NAME:-geyserite-compare-paper}"
+    profiles: [compare]
+    environment:
+      # Which the Java Geyser of the comparison knows
+      VERSION: "26.2"
+      PAPER_BUILD: "121"
+    ports: !override
+      - "127.0.0.1:${GEYSERITE_COMPARE_PAPER_PORT:-25582}:25565"
+      - "127.0.0.1:${GEYSERITE_COMPARE_RCON_PORT:-25583}:25575"
+    volumes: !override
+      - paper-compare-data:/data
+      - ./fixtures/compare:/config:ro
+    cpus: 2
 
 volumes:
   paper-data:
   paper-floodgate-data:
   paper-live-data:
+  paper-compare-data:

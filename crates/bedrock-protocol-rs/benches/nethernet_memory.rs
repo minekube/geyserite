@@ -24,6 +24,7 @@ use bedrock_protocol_rs::network::nethernet::{
 use bedrock_protocol_rs::network::{Connection, IpRangeSet};
 use bytes::Bytes;
 use p384::ecdsa::SigningKey;
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::EncodePublicKey;
 
 static LIVE: AtomicIsize = AtomicIsize::new(0);
@@ -172,7 +173,7 @@ async fn clients(server: SocketAddr) {
     });
     while wanted.recv().await.is_some() {
         tokio::spawn(async move {
-            let key = SigningKey::random(&mut rand::rngs::OsRng);
+            let key = SigningKey::generate();
             let public_key = key.verifying_key().to_public_key_der().expect("a key");
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_secs();
             let claims = serde_json::json!({
@@ -305,7 +306,7 @@ async fn join(clients: &Clients, listener: &mut NetherNetListener, players: usiz
 fn config() -> NetherNetConfig {
     NetherNetConfig {
         signaling_address: "127.0.0.1:0".parse().expect("an address"),
-        webrtc_port: 0,
+        webrtc_address: "127.0.0.1:0".parse().expect("an address"),
         advertised_addresses: Vec::new(),
         stun_servers: StunServers::default(),
         https: None,
@@ -314,6 +315,8 @@ fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         log_addresses: Box::new(|| false),
         identity: OperatorIdentity::generate("Geyser-Bench"),
         trust: Arc::new(AnyToken),

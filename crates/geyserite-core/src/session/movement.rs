@@ -391,7 +391,8 @@ impl GeyserSession {
 
 /// The game sends only these, all of them cause problems with the zoom
 fn spectator_layer() -> AbilityLayer {
-    let mut layer = AbilityLayer::new(AbilityLayerType::Spectator);
+    // Only the base layer has speeds
+    let mut layer = AbilityLayer { layer_type: AbilityLayerType::Spectator, ..Default::default() };
     for (ability, has_ability) in [
         (Ability::Build, false),
         (Ability::Mine, false),

@@ -14,7 +14,6 @@ use crate::entity::class::projectile::{FishingHookEntity, ThrowableEggEntity};
 use crate::entity::class::{Cx, EvokerFangsEntity};
 use crate::entity::{EntityFlag, JavaEntityType};
 use crate::session::GeyserSession;
-use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
 /// The numbers of the events we use, from `EntityEvent` in MCProtocolLib
@@ -104,7 +103,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             event::VILLAGER_ANGRY => Some(EntityEventType::VillagerAngry),
             event::VILLAGER_HAPPY => Some(EntityEventType::VillagerHappy),
             event::VILLAGER_SWEAT => {
-                let above_head = entity.position().up(cx.base().bounding_box_height());
+                let above_head = entity.position().up(class.bounding_box_height(cx));
                 return cx.show_particle(ParticleType::WaterSplash, above_head, 0);
             }
             event::ATTACK => {
@@ -239,7 +238,7 @@ fn use_totem(cx: Cx) {
     cx.play_entity_event(EntityEventType::ConsumeTotem, 0);
     if !has_totem {
         let offhand = session.player_inventory().read().offhand().clone();
-        let offhand = ItemTranslator::translate_to_bedrock(session, &offhand).to_item_data();
+        let offhand = session.item_data(&offhand);
         session.send_packet(&InventoryContentPacket::with_contents(OFFHAND, vec![offhand]));
     }
 }

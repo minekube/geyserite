@@ -14,7 +14,7 @@ pub struct BedrockSetDifficultyTranslator;
 
 impl PacketTranslator<SetDifficultyPacket> for BedrockSetDifficultyTranslator {
     fn translate(&self, session: &GeyserSession, packet: SetDifficultyPacket) {
-        let difficulty = packet.difficulty as i32;
+        let difficulty = packet.difficulty;
         if session.op_permission_level() >= 2
             && session.has_permission(Permissions::SERVER_SETTINGS)
             && difficulty != session.world_cache().difficulty().to_id()

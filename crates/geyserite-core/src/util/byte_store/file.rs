@@ -2,6 +2,8 @@
 //!
 //! A read costs a few microseconds as long as the system still has that part of the file in its own
 //! memory, which it takes away only when the container has nothing else left.
+//!
+//! No Java counterpart: there every player has a copy in memory.
 
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,11 +14,14 @@ use parking_lot::Mutex;
 use tracing::{debug, warn};
 
 use super::disk::Disk;
+use super::space::PAGE;
 use super::table::{Place, Table};
 use super::ContentHash;
 
 /// So many are written before their memory is given back
 const BATCH_COUNT: usize = 1024;
+/// So much is written at once
+const BLOCK: usize = 64 * 1024;
 
 pub(super) struct ByteFile {
     /// How many bytes may be in memory
@@ -109,13 +114,12 @@ impl ByteFile {
     fn write(&self, table: &Mutex<Table>, batch: &[(u32, Arc<[u8]>)]) -> io::Result<Vec<Place>> {
         let mut places = Vec::with_capacity(batch.len());
         let mut written = Ok(());
-        for (_, bytes) in batch {
-            let Some(place) = table.lock().take_place(bytes.len()) else { break };
-            places.push(place);
-            written = self.disk.write(bytes, place.position.into());
-            if written.is_err() {
-                break;
-            }
+        while written.is_ok() && places.len() < batch.len() {
+            let batch = &batch[places.len()..];
+            let part = table.lock().take_places(batch.iter().map(|(_, bytes)| bytes.len()));
+            let Some(first) = part.first() else { break };
+            written = self.write_part(first.position.into(), &batch[..part.len()]);
+            places.extend(part);
         }
         match written.and_then(|()| self.disk.sync()) {
             Err(error) if matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => {
@@ -126,6 +130,23 @@ impl ByteFile {
             }
             result => result.map(|()| places),
         }
+    }
+
+    /// Writes them one after the other. Only whole pages, so that the system never has to read one.
+    fn write_part(&self, mut position: u64, part: &[(u32, Arc<[u8]>)]) -> io::Result<()> {
+        const PAGE_LENGTH: usize = PAGE as usize;
+        let mut block = Vec::with_capacity(BLOCK);
+        for (_, bytes) in part {
+            block.extend_from_slice(bytes);
+            if block.len() >= BLOCK {
+                let pages = block.len() / PAGE_LENGTH * PAGE_LENGTH;
+                self.disk.write(&block[..pages], position)?;
+                block.drain(..pages);
+                position += pages as u64;
+            }
+        }
+        block.resize(block.len().next_multiple_of(PAGE_LENGTH), 0);
+        if block.is_empty() { Ok(()) } else { self.disk.write(&block, position) }
     }
 
     #[cfg(test)]

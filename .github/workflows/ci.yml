@@ -26,6 +26,8 @@ env:
   RUST_BACKTRACE: 1
   # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
   CARGO_PROFILE_DEV_DEBUG: 0
+  # Names with types, so that they can be compared with tools/function-order/functions.txt
+  RUSTFLAGS: -C symbol-mangling-version=v0
 
 # The runners with arm64 compile in 60 % of the time of the ones with x64, and cost less. ubuntu-slim has one processor
 # and costs a third.
@@ -138,6 +140,11 @@ jobs:
           CARGO_BUILD_WARNINGS: deny
         run: cargo clippy --workspace --all-targets --locked --keep-going
 
+      # They have `test = false`, so `--all-targets` leaves them out
+      - name: Run clippy for the tests with servers
+        if: ${{ !cancelled() }}
+        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --test network --locked --keep-going -- -D warnings
+
   e2e:
     name: End to end
     needs: changes
@@ -160,7 +167,7 @@ jobs:
   port-analyzer:
     name: Port Analyzer
     needs: changes
-    if: needs.changes.outputs.analyzer == 'true'
+    if: needs.changes.outputs.analyzer == 'true' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 10
     defaults:
@@ -181,6 +188,10 @@ jobs:
 
       - name: Run the tests
         run: bun test
+
+      # All of the Rust code, so not only if the tool has changed
+      - name: Look for locks that can wait for each other for ever
+        run: bun run locks
 
   # The only check that a merge has to wait for. A job that was not needed counts as passed
   ok:

@@ -137,8 +137,10 @@ mod tests {
 
     use super::*;
 
+    type Log = Arc<Mutex<Vec<(&'static str, Option<usize>)>>>;
+
     /// A form that writes down when it is answered
-    fn form(name: &'static str, log: &Arc<Mutex<Vec<(&'static str, Option<usize>)>>>) -> Form {
+    fn form(name: &'static str, log: &Log) -> Form {
         let log = log.clone();
         Form::simple(name).button("ok").on_button(move |_, button| log.lock().push((name, button)))
     }
