@@ -91,11 +91,21 @@ impl<'a> WindowView<'a> {
         self.translator.bedrock_slot_to_java(container_of(slot), i32::from(slot.slot))
     }
 
+    /// [`Self::java_slot`], unless the client names one before the first of the container. Java fails there.
+    fn existing_java_slot(&self, slot: &ItemStackRequestSlotData) -> Result<i32, Rejected> {
+        let slot = self.java_slot(slot);
+        ensure(slot >= 0)?;
+        Ok(slot)
+    }
+
     /// Whether the client and we agree on what the slot contains
     pub fn check_net_id(&self, slot: &ItemStackRequestSlotData) -> bool {
         if is_bundle_slot(slot) {
             // Will be investigated by the bundle checks
             return true;
+        }
+        if !is_cursor(slot) && self.existing_java_slot(slot).is_err() {
+            return false;
         }
         let net_id = slot.stack_network_id;
         // Sometimes the client thinks the net id of an item in the crafting grid is 1, even
@@ -587,7 +597,7 @@ pub fn plan_crafting<'a>(
             ItemStackRequestAction::Consume { source, .. } => {
                 ensure(matches!(state, CraftState::Deprecated | CraftState::Ingredients))?;
                 state = CraftState::Ingredients;
-                request.affected.insert(window.java_slot(source));
+                request.affected.insert(window.existing_java_slot(source)?);
             }
             ItemStackRequestAction::Take { count, source, destination }
             | ItemStackRequestAction::Place { count, source, destination } => {
@@ -604,7 +614,7 @@ pub fn plan_crafting<'a>(
                     continue;
                 }
 
-                let dest_slot = window.java_slot(destination);
+                let dest_slot = window.existing_java_slot(destination)?;
                 if leftover != 0 {
                     ensure(count <= leftover)?;
                     if count == leftover {
@@ -714,7 +724,7 @@ pub fn plan_auto_crafting<'a>(
                 remaining -= count;
                 ensure(count > 0 && remaining >= 0)?;
 
-                let slot = window.java_slot(source);
+                let slot = window.existing_java_slot(source)?;
                 *consumed.entry(slot).or_default() += count;
                 let index = next_ingredient - 1;
                 let grid_slot = 1 + index + index / recipe_width * (grid_width - recipe_width);
@@ -734,7 +744,7 @@ pub fn plan_auto_crafting<'a>(
                     break;
                 }
                 // The result goes where an ingredient is now, which has to be used up first
-                let slot = window.java_slot(destination);
+                let slot = window.existing_java_slot(destination)?;
                 if consumed.get(&slot).copied().unwrap_or(0) == window.item(slot).amount() {
                     priority_slot = Some(slot);
                     break;

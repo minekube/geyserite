@@ -851,7 +851,7 @@ fn with_bundle_id(mut nbt: &[u8], id: i32) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use bedrock_protocol_rs::packet::ItemStackRequestSlotData;
+    use bedrock_protocol_rs::packet::{CraftResultItem, ItemStackRequestSlotData};
     use geyserite_protocol_java::data::component::{CustomModelData, GlobalPos, LodestoneTracker};
     use geyserite_protocol_java::data::DataComponents;
 
@@ -921,6 +921,50 @@ mod tests {
         assert_eq!(clicks(&session, to_hotbar(slot(ContainerSlotType::Cursor, 0))), Ok(1));
         assert_eq!(session.player_inventory().read().get_item(38).java_id(), 2);
         assert_eq!(session.player_inventory().read().cursor().amount(), 5);
+    }
+
+    /// Only a client that was changed names them. Java fails when it looks for the item.
+    #[tokio::test]
+    async fn a_slot_before_the_first_of_a_container_is_refused() {
+        use ContainerSlotType::{BrewingResult, CraftingInput, CreatedOutput, Inventory};
+        let session = session_with(&[]).await;
+        let translators = init_registry();
+        type Plan = for<'a> fn(&'a WindowView<'a>, &[ItemStackRequestAction]) -> PlanResult<'a>;
+        let planned = |container, plan: Plan, actions: &[ItemStackRequestAction]| {
+            let translator = translators.get(container).unwrap();
+            let items = vec![GeyserItemStack::new(STONE, 2); translator.window_size() as usize];
+            let view = WindowView::new(&session, &*translator, items, GeyserItemStack::EMPTY);
+            plan(&view, actions).map(|_| ())
+        };
+        let own = || slot(Inventory, 9);
+        for (container, kind, first) in
+            [(ContainerType::Crafting, CraftingInput, 32), (ContainerType::BrewingStand, BrewingResult, 1)]
+        {
+            for (number, expected) in [(first, Ok(())), (first - 1, Err(Rejected::Invalid))] {
+                let there = || slot(kind, number);
+                let place = ItemStackRequestAction::Place { count: 2, source: own(), destination: there() };
+                let take = ItemStackRequestAction::Take { count: 2, source: there(), destination: own() };
+                for action in [place, take] {
+                    assert_eq!(planned(container, plan_request, &[action.clone()]), expected, "{action:?}");
+                }
+            }
+        }
+
+        // The ingredients and the result of a recipe
+        let result = CraftResultItem { item: ItemData { count: 1, ..ItemData::AIR }, identifier: None };
+        for (ingredient, destination, expected) in [
+            (32, own(), Ok(())),
+            (31, own(), Err(Rejected::Invalid)),
+            (32, slot(CraftingInput, 31), Err(Rejected::Invalid)),
+        ] {
+            let actions = [
+                ItemStackRequestAction::CraftRecipe { recipe_network_id: 1, number_of_requested_crafts: 1 },
+                ItemStackRequestAction::CraftResultsDeprecated { result_items: vec![result.clone()], times_crafted: 1 },
+                ItemStackRequestAction::Consume { count: 1, source: slot(CraftingInput, ingredient) },
+                ItemStackRequestAction::Take { count: 1, source: slot(CreatedOutput, 50), destination },
+            ];
+            assert_eq!(planned(ContainerType::Crafting, plan_crafting, &actions), expected, "{actions:?}");
+        }
     }
 
     #[tokio::test]
