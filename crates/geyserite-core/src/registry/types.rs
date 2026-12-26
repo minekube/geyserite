@@ -20,46 +20,6 @@ pub struct BedrockBlockState {
     pub states: BTreeMap<String, BedrockBlockStateValue>,
 }
 
-/// Item mapping between Java and Bedrock
-///
-/// Ported from: org/geysermc/geyser/registry/type/ItemMapping.java
-#[derive(Debug, Clone)]
-pub struct ItemMapping {
-    /// Java item ID
-    pub java_id: i32,
-    /// Bedrock runtime ID
-    pub bedrock_runtime_id: i32,
-    /// Bedrock item ID (string)
-    pub bedrock_identifier: String,
-    /// The same, but not changed by a custom block that takes the place of the item's block
-    pub vanilla_bedrock_identifier: String,
-    /// Java item identifier
-    pub java_identifier: String,
-    /// Whether this is a block item
-    pub is_block: bool,
-    /// Whether this mapping represents a Bedrock entity placer (principally spawn eggs).
-    ///
-    /// Sourced from `items.json`'s `is_entity_placer` flag and consumed while creating
-    /// palette-local custom-item v2 component NBT, matching Java's
-    /// `GeyserMappingItem.isEntityPlacer()` fallback.
-    pub is_entity_placer: bool,
-    /// The Bedrock block that belongs to this item, `None` if Bedrock wants none
-    ///
-    /// Ported from: `ItemMapping.getBedrockBlockDefinition()`
-    pub bedrock_block_runtime_id: Option<i32>,
-    /// Default block state ID for block items (Java block state)
-    pub default_block_state_id: i32,
-    /// Bedrock item data/damage value (pre-flattening aux value).
-    ///
-    /// Matches Java's `ItemMapping.getBedrockData()` - sourced from the `bedrock_data` field
-    /// in `items.json` (`JavaItemEntry::bedrock_data`). Used e.g. to distinguish which of
-    /// several legacy block-item variants a single Bedrock identifier represents. Almost
-    /// always `0` for modern (post-flattening) items.
-    pub bedrock_data: i32,
-    /// The key of the name, for items that Bedrock has no name for
-    pub translation_string: Option<String>,
-}
-
 /// A Bedrock event selected by `particles.json`.
 ///
 /// Either a `ParticleType` or a `LevelEvent` of Cloudburst. Particle IDs are

@@ -38,8 +38,6 @@ impl TurtleEggCollision {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
-
     use crate::level::block::java_block::JavaBlock;
     use crate::level::physics::BoundingBox;
     use crate::translator::collision::block_collision::tests::{assert_near, push};
@@ -53,7 +51,7 @@ mod tests {
             .unwrap();
         let (min, max) = if count == "1" { (0.1875, 0.75) } else { (0.0625, 0.9375) };
         let boxes = [BoundingBox::from_min_max(min, 0.0, min, max, 0.4375, max)];
-        BlockCollision::for_state(state, &Arc::from(boxes), false).unwrap()
+        BlockCollision::for_state(state, boxes.into(), false).unwrap()
     }
 
     #[test]

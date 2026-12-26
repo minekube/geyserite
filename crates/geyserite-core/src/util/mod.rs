@@ -35,6 +35,8 @@ pub mod news_handler;
 pub mod news_item;
 pub mod player_list_utils;
 pub mod plugin_message_utils;
+pub(crate) mod remote_zip;
+pub mod repeats;
 pub mod settings_utils;
 pub mod sign;
 pub mod sound;

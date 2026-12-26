@@ -7,10 +7,14 @@
 //! [`DownstreamSession`] queues packets for a task that writes them, so sending never waits.
 //! [`DownstreamReader`] belongs to the task that handles the packets of the server.
 
+use std::cell::Cell;
+use std::future::{poll_fn, Future};
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::pin::pin;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::task::ready;
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, BytesMut};
@@ -21,7 +25,8 @@ use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
-use tokio::io::{AsyncWrite, AsyncWriteExt};
+use parking_lot::ReentrantMutex;
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::{watch, Semaphore, SemaphorePermit};
@@ -93,28 +98,6 @@ pub fn proxy_protocol_header(source: SocketAddr, destination: SocketAddr) -> Vec
         }
     }
     header
-}
-
-/// Convert ProtocolState to u8 for atomic storage
-fn state_to_u8(state: ProtocolState) -> u8 {
-    match state {
-        ProtocolState::Handshake => 0,
-        ProtocolState::Status => 1,
-        ProtocolState::Login => 2,
-        ProtocolState::Configuration => 3,
-        ProtocolState::Game => 4,
-    }
-}
-
-/// Convert u8 back to ProtocolState
-fn u8_to_state(val: u8) -> ProtocolState {
-    match val {
-        0 => ProtocolState::Handshake,
-        1 => ProtocolState::Status,
-        3 => ProtocolState::Configuration,
-        4 => ProtocolState::Game,
-        _ => ProtocolState::Login,
-    }
 }
 
 /// Lifecycle events derive exclusively from local, fixed queue metadata, never from a wire ID
@@ -296,25 +279,19 @@ impl CaughtUp {
 
 /// Waits for something to read, and only then makes room for it
 async fn receive(reader: &mut OwnedReadHalf, buffer: &mut BytesMut) -> io::Result<usize> {
-    let receive = async {
-        loop {
-            reader.readable().await?;
-            if buffer.capacity() == 0 {
-                buffer.reserve(BUFFER);
-            }
-            match reader.try_read_buf(buffer) {
-                // After a read that left no room tokio doesn't know yet that nothing more is there
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if buffer.is_empty() {
-                        *buffer = BytesMut::new();
-                    }
-                }
-                read => return read,
-            }
+    poll_fn(|cx| {
+        ready!(reader.as_ref().poll_read_ready(cx))?;
+        if buffer.capacity() == 0 {
+            buffer.reserve(BUFFER);
         }
-    };
-    // Like tokio's own reads, so that a server that sends a lot doesn't keep the thread from everybody else
-    tokio::task::coop::cooperative(receive).await
+        let read = pin!(reader.read_buf(buffer)).poll(cx);
+        // After a read that left no room tokio doesn't know yet that nothing more is there
+        if read.is_pending() && buffer.is_empty() {
+            *buffer = BytesMut::new();
+        }
+        read
+    })
+    .await
 }
 
 /// Reads the packets of the Java server
@@ -430,7 +407,7 @@ pub struct DownstreamSession {
     outgoing: small_queue::Sender<Outgoing>,
     queued: Arc<Queued>,
     connected: Arc<watch::Sender<bool>>,
-    state: Arc<AtomicU8>,
+    state: Arc<ReentrantMutex<Cell<ProtocolState>>>,
     /// The session whose packets are captured
     #[cfg(feature = "packet-capture")]
     session_ref: std::sync::Weak<crate::session::GeyserSession>,
@@ -473,7 +450,7 @@ impl DownstreamSession {
             outgoing,
             queued: Arc::default(),
             connected: Arc::new(connected),
-            state: Arc::new(AtomicU8::new(state_to_u8(ProtocolState::Handshake))),
+            state: Arc::default(),
             #[cfg(feature = "packet-capture")]
             session_ref: std::sync::Weak::new(),
         };
@@ -556,16 +533,23 @@ impl DownstreamSession {
     }
 
     pub fn state_sync(&self) -> ProtocolState {
-        u8_to_state(self.state.load(Ordering::Acquire))
+        self.state.lock().get()
     }
 
     pub fn set_state_sync(&self, state: ProtocolState) {
-        self.state.store(state_to_u8(state), Ordering::Release);
+        self.state.lock().set(state);
+    }
+
+    /// Runs something while no other thread can change the state. Otherwise a packet could get its id in
+    /// one state, and come after the packet that ends it.
+    pub fn in_state<T>(&self, run: impl FnOnce(ProtocolState) -> T) -> T {
+        let state = self.state.lock();
+        run(state.get())
     }
 
     /// Queues a packet with the id it has in the current state
     pub fn send<P: MinecraftPacket + 'static>(&self, packet: &P) -> Result<(), JavaProtocolError> {
-        self.send_packet(&self.encode(packet)?)
+        self.in_state(|_| self.send_packet(&self.encode(packet)?))
     }
 
     /// Writes a chat command, which the diagnostics follow until it is sent
@@ -613,7 +597,6 @@ mod tests {
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundChatCommandPacket, ServerboundKeepAlivePacket, ServerboundSelectKnownPacksPacket,
     };
-    use tokio::io::AsyncReadExt;
     use tokio::net::TcpListener;
 
     fn address(address: &str) -> SocketAddr {

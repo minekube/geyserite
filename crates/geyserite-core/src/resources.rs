@@ -52,7 +52,7 @@ mod tests {
             "bedrock/item_components.26_40.nbt",
             "bedrock/skin/geometry.humanoid.customskull.json",
             "languages/texts/en_US.properties",
-            "mappings/block_states.json",
+            "mappings/biomes.json",
         ] {
             let on_disk = std::fs::read(root.join(name)).unwrap();
             assert!(read(name).unwrap() == on_disk, "{name} differs");

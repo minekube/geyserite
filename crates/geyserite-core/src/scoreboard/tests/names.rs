@@ -4,6 +4,42 @@
 use bedrock_protocol_rs::packet::SetEntityLinkPacket;
 
 use super::*;
+use crate::translator::text_budget::growing_text;
+
+/// They are kept for every entity and every line
+#[tokio::test]
+async fn names_cannot_become_long() {
+    const LIMIT: usize = 5000;
+    let t = Test::new().await;
+    let long = growing_text(3).to_string();
+    t.spawn_player_silently("player1", 2);
+    let name = || match t.next_packet() {
+        Some(Sent::Data(2, data)) => match data.get(&NAME).or(data.get(&SCORE)) {
+            Some(EntityDataValue::String(text)) => text.len(),
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    };
+    let is_limited = |length: usize| assert!((1000..LIMIT).contains(&length), "{length}");
+    t.team("team", &long, &long, NameTagVisibility::Always, None, &["player1"]);
+    is_limited(name());
+    t.update_team("team", &long, &long, NameTagVisibility::Always, Some(TeamColor::Red));
+    is_limited(name());
+
+    t.objective(Add, "objective", &long, Some(Fixed(long.clone())));
+    t.display(BelowName, "objective");
+    let below_name = name();
+    assert!((1000..2 * LIMIT).contains(&below_name), "{below_name}");
+    t.display(BelowName, "");
+    while t.next_packet().is_some() {}
+
+    t.score_with("owner", "objective", 1, Some(&long), Some(NumberFormat::Blank));
+    t.score_with("owner", "objective", 2, Some(&long), Some(NumberFormat::Blank));
+    t.display(Sidebar, "objective");
+    assert!(matches!(t.next_packet(), Some(Sent::Show { name, .. }) if name.len() < LIMIT));
+    let Some(Sent::Lines(lines)) = t.next_packet() else { panic!("no lines") };
+    is_limited(lines[0].3.len());
+}
 
 #[tokio::test]
 async fn player_visibility_never() {

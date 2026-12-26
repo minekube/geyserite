@@ -15,6 +15,7 @@ mod listener;
 mod error;
 mod ip_range_set;
 mod packet_codec;
+mod shared_blocks;
 mod deflate;
 mod inflate;
 mod encryption;

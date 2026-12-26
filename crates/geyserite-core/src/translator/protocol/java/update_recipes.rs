@@ -25,7 +25,8 @@ use crate::inventory::GeyserItemStack;
 use crate::network::unhandled_packets::log_failure;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
-use crate::translator::item::{ItemMappings, ItemTranslator};
+use crate::registry::ItemMappings;
+use crate::translator::item::ItemTranslator;
 use crate::translator::PacketTranslator;
 
 /// Vanilla netherite upgrade recipes, used as a workaround on servers whose smithing table

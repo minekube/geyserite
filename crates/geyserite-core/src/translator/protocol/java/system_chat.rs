@@ -5,6 +5,7 @@
 
 use bedrock_protocol_rs::packet::{LevelEventGenericPacket, TextPacket, TextType};
 use bedrock_protocol_rs::types::LevelEvent;
+use geyserite_protocol_java::data::component_from_json;
 use geyserite_protocol_java::packets::clientbound::ClientboundSystemChatPacket;
 use serde_json::Value;
 
@@ -19,7 +20,7 @@ pub struct JavaSystemChatTranslator;
 impl PacketTranslator<ClientboundSystemChatPacket> for JavaSystemChatTranslator {
     fn translate(&self, session: &GeyserSession, packet: ClientboundSystemChatPacket) {
         let locale = session.locale();
-        let component: Value = serde_json::from_str(&packet.content).unwrap_or_default();
+        let component: Value = component_from_json(&packet.content).unwrap_or_default();
         let translation = if component.get("text").is_none() { component.get("translate") } else { None };
         match translation.and_then(Value::as_str) {
             Some("chat.disabled.missingProfileKey") => {

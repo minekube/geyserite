@@ -52,16 +52,14 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[cfg(unix)]
 #[test]
-fn can_be_read_without_touching_the_file() {
+fn says_which_file_cannot_be_read() {
     let files = Files::new();
-    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
-    let file = files.write("config.yml", old);
-    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
-    assert_eq!(fs::read_to_string(file).unwrap(), old);
-
-    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
-    assert!(!files.new_file().exists());
+    // Not a missing permission, as tests can run as root
+    let file = files.write("config.yml", "").join("config.yml");
+    let error = ConfigLoader::new(&file).load().unwrap_err().to_string();
+    assert!(error.starts_with(&format!("Could not read {}: ", file.display())), "{error}");
 }
 
 fn latest_comment(path: &[&str]) -> String {
@@ -399,6 +397,29 @@ fn a_variable_for_a_section_changes_nothing() {
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
 }
 
+/// Kubernetes makes these for a Service that is called "geyser-bedrock"
+#[test]
+fn variables_of_a_service_are_no_options() {
+    let files = Files::new();
+    let service = [
+        ("GEYSER_BEDROCK_PORT", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PROTO", "tcp"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PORT", "19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_ADDR", "10.96.0.7"),
+        ("GEYSER_BEDROCK_PORT_19132_UDP", "udp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_SERVICE_HOST", "10.96.0.7"),
+        ("GEYSER_BEDROCK_SERVICE_PORT", "19132"),
+        ("GEYSER_BEDROCK_SERVICE_PORT_SIGNALING", "19132"),
+    ];
+    let config = ConfigLoader::new(files.new_file()).environment(environment(&service)).load().unwrap();
+    assert_eq!(config.bedrock.port, 19132);
+    let options = serde_yaml::to_value(config).unwrap();
+    let mut root = options.clone();
+    assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
+    assert_eq!(root, options);
+}
+
 /// What Configurate 4.2.0-GeyserMC does with these
 #[test]
 fn numbers_without_a_range_can_be_negative() {
@@ -468,9 +489,9 @@ fn secrets_in_arguments_are_not_logged() {
     let signaling = &config.bedrock.signaling;
     assert_eq!((signaling.nxs.token.as_str(), signaling.builtin.https.password.as_str()), ("hidden-token", "hidden-password"));
 
-    let log = fs::read_to_string(log).unwrap();
+    let log = read_log();
     assert!(!log.contains("hidden"), "{log}");
-    for shown in ["bedrock.signaling.nxs.token = ***", "https.password = ***", "motd.primary-motd = shown"] {
-        assert!(log.contains(shown), "{shown} is missing in:\n{log}");
+    for line in shown {
+        assert!(log.contains(line), "{line} is missing in:\n{log}");
     }
 }

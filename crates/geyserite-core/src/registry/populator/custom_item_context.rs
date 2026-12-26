@@ -11,28 +11,28 @@ use super::data_component_registry_populator::default_components_for_item;
 use crate::item::component_converters::convert_component_patch;
 use crate::registry::ItemMapping;
 
-pub struct CustomItemContext<'a> {
+pub struct CustomItemContext {
     pub definition: Arc<dyn CustomItemDefinition>,
     /// Those of the Java item with the changes of the custom one
     pub components: DataComponents,
     /// The vanilla item that it is shown for, `None` if it's an item that vanilla doesn't have
-    pub vanilla_mapping: Option<&'a ItemMapping>,
+    pub vanilla_mapping: Option<ItemMapping>,
     /// The item it is on Java
     pub java_identifier: String,
     pub runtime_id: i32,
     pub protocol_version: i32,
 }
 
-impl<'a> CustomItemContext<'a> {
+impl CustomItemContext {
     /// Fails if Bedrock can't have an item with these components. The components of the Java items
     /// have to be loaded.
     pub fn new(
         definition: Arc<dyn CustomItemDefinition>,
-        vanilla_mapping: &'a ItemMapping,
+        vanilla_mapping: ItemMapping,
         runtime_id: i32,
         protocol_version: i32,
     ) -> Result<Self, String> {
-        let java_identifier = vanilla_mapping.java_identifier.clone();
+        let java_identifier = vanilla_mapping.java_identifier.to_string();
         let mut components = default_components_for_item(&java_identifier).unwrap_or_default();
         convert_component_patch(definition.components(), definition.removed_components())?
             .apply_patch_to(&mut components);

@@ -274,11 +274,6 @@ impl CustomBlockRegistryPopulator {
         registry().read().vanilla_state_overrides.clone()
     }
 
-    /// Ported from: `BlockRegistries.CUSTOM_BLOCK_STATE_OVERRIDES.get(javaId) != null`.
-    pub(crate) fn has_vanilla_state_override(java_id: i32) -> bool {
-        registry().read().vanilla_state_overrides.contains_key(&java_id)
-    }
-
     /// Ported from: `BlockRegistries.NON_VANILLA_BLOCK_STATE_OVERRIDES`
     pub(crate) fn non_vanilla_state_overrides() -> Vec<NonVanillaStateOverride> {
         registry().read().non_vanilla_state_overrides.clone()
@@ -689,11 +684,5 @@ mod tests {
         };
         assert_eq!(sides(2193), (vnbt::Value::Float(0.0), vnbt::Value::Float(4.0)));
         assert_eq!(sides(2225), (vnbt::Value::Float(12.0), vnbt::Value::Float(16.0)));
-    }
-
-    #[test]
-    fn vanilla_state_override_lookup_reflects_registry_contents() {
-        let unregistered_id = -12345;
-        assert!(!CustomBlockRegistryPopulator::has_vanilla_state_override(unregistered_id));
     }
 }

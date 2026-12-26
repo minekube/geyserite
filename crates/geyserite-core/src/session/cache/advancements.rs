@@ -20,6 +20,7 @@ use crate::session::form::Form;
 use crate::session::GeyserSession;
 use crate::text::{chat_color, GeyserLocale, MinecraftLocale};
 use crate::translator::text::convert_message;
+use crate::translator::text_budget::TextBudget;
 use crate::util::interner::{Interned, Interner};
 
 /// Everybody on a server has the same advancements, and many have made the same progress
@@ -165,6 +166,10 @@ impl AdvancementsCache {
     }
 
     fn show_categories(&self, session: &GeyserSession) {
+        TextBudget::FORM.run(|| self.convert_categories(session));
+    }
+
+    fn convert_categories(&self, session: &GeyserSession) {
         let locale = session.locale();
         let (ids, titles): (Vec<_>, Vec<_>) = {
             let mut cache = self.0.lock();
@@ -200,6 +205,10 @@ impl AdvancementsCache {
     }
 
     fn show_category(&self, session: &GeyserSession) {
+        TextBudget::FORM.run(|| self.convert_category(session));
+    }
+
+    fn convert_category(&self, session: &GeyserSession) {
         let locale = session.locale();
         let (title, content, ids, titles) = {
             let cache = self.0.lock();

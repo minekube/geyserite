@@ -42,6 +42,7 @@ pub(crate) use structure_block::{bedrock_mirror, bedrock_rotation};
 
 use crate::level::block::BlockState;
 use crate::session::GeyserSession;
+use crate::translator::text_budget::TextBudget;
 use crate::util::nbt_map::Compound;
 use crate::util::{HANGING_SIGN_WIDTH_MAX, SIGN_WIDTH_MAX};
 
@@ -160,7 +161,7 @@ pub fn block_entity_tag(
         return None;
     }
     let translator = translator(block_entity_type);
-    Some(translator.block_entity_tag(session, block_entity_type, position, java, state))
+    Some(TextBudget::ITEM.run(|| translator.block_entity_tag(session, block_entity_type, position, java, state)))
 }
 
 /// Puts the block into the chunk cache, together with an empty chunk around it

@@ -8,8 +8,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{CommandEnumData, InputMode, UpdateSoftEnumPacket};
@@ -53,6 +53,8 @@ use crate::level::game_rule_handler::GameRuleHandler;
 use crate::network::api::GeyserNetwork;
 use crate::network::{DownstreamSession, UpstreamSession};
 use crate::registry::java::JavaRegistryProvider;
+use crate::registry::populator::PALETTES;
+use crate::registry::{ItemMappings, ItemRegistries};
 use crate::scoreboard::Scoreboard;
 use crate::text::{GeyserLocale, LanguageOfPlayer};
 use crate::translator::inventory::InventoryTranslatorRegistry;
@@ -343,6 +345,9 @@ pub struct GeyserSession {
     pub(crate) sent_packets: Mutex<Vec<bytes::Bytes>>,
     /// Advancements cache
     advancements_cache: AdvancementsCache,
+
+    /// How long the texts of all text displays are together
+    text_display_size: Arc<AtomicUsize>,
     game_rule_handler: GameRuleHandler,
     /// Structure block cache
     structure_block_cache: RwLock<StructureBlockCache>,
@@ -490,9 +495,8 @@ pub struct GeyserSession {
     pub(super) world: RwLock<super::world::WorldState>,
 
     // ==================== Item Mappings ====================
-    /// Item mappings for translating between Java and Bedrock items, keyed by
-    /// the negotiated Bedrock protocol.
-    item_mappings: HashMap<i32, Arc<crate::translator::item::ItemMappings>>,
+    /// For each of the palettes, as the version of the client is only known after its login
+    item_mappings: [OnceLock<Arc<ItemMappings>>; PALETTES.len()],
 
     erosion: Erosion,
     pub(super) event_loop: super::event_loop::EventLoop,
@@ -661,6 +665,7 @@ impl GeyserSession {
             #[cfg(test)]
             sent_packets: Mutex::default(),
             advancements_cache: AdvancementsCache::default(),
+            text_display_size: Arc::default(),
             game_rule_handler: GameRuleHandler::default(),
             structure_block_cache: RwLock::new(StructureBlockCache::new()),
             book_edit_cache: BookEditCache::default(),
@@ -710,23 +715,7 @@ impl GeyserSession {
             waypoint_cache: RwLock::new(WaypointCache::new()),
             network: GeyserNetwork::default(),
             world: RwLock::default(),
-            item_mappings: {
-                let mut mappings: HashMap<_, _> = crate::network::protocol::SUPPORTED_PROTOCOLS
-                    .iter()
-                    .filter_map(|protocol| {
-                        crate::registry::ItemRegistries::get_mappings(protocol.protocol)
-                            .map(|mappings| (protocol.protocol, mappings))
-                    })
-                    .collect();
-                if mappings.is_empty() {
-                    tracing::warn!("Item mappings not yet populated, using empty mappings");
-                    mappings.insert(
-                        crate::registry::DEFAULT_BEDROCK_PROTOCOL,
-                        Arc::default(),
-                    );
-                }
-                mappings
-            },
+            item_mappings: Default::default(),
             erosion: Erosion::default(),
             event_loop: Default::default(),
             movement: MovementState::default(),
@@ -770,8 +759,7 @@ impl GeyserSession {
     /// A session of a client that really is connected
     #[cfg(test)]
     pub(crate) fn on_connection_for_test(connection: Connection) -> Self {
-        static ITEMS: std::sync::Once = std::sync::Once::new();
-        ITEMS.call_once(crate::registry::ItemRegistries::load);
+        crate::registry::Registries::load();
         crate::geyser::Geyser::init(crate::config::GeyserConfig::default(), None);
         Self::new(
             connection,
@@ -1964,9 +1952,9 @@ impl GeyserSession {
     /// to the Bedrock client after receiving the Java Login packet.
     pub fn connect(&self) {
         use bedrock_protocol_rs::packet::{
-            AttributeData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData, GameRuleValue,
-            GameRulesChangedPacket, GameType, JigsawStructureDataPacket, PlayStatusPacket, SetCommandsEnabledPacket,
-            SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
+            AttributeData, BlockPropertyData, ChatRestrictionLevel, ExperimentData, GamePublishSetting, GameRuleData,
+            GameRuleValue, GameRulesChangedPacket, GameType, JigsawStructureDataPacket, PlayStatusPacket,
+            SetCommandsEnabledPacket, SpawnBiomeType, StartGamePacket, StartGamePlayerPermission, UpdateAttributesPacket,
             VoxelShapesPacket,
         };
         use bedrock_protocol_rs::types::{Vector2f, Vector3f, Vector3i};
@@ -2073,15 +2061,8 @@ impl GeyserSession {
             block_properties: self
                 .block_mappings()
                 .map(|mappings| {
-                    mappings
-                        .block_properties()
-                        .map(
-                            |(name, nbt)| bedrock_protocol_rs::packet::BlockPropertyData {
-                                name: name.to_string(),
-                                nbt: nbt.to_vec(),
-                            },
-                        )
-                        .collect()
+                    let blocks = mappings.block_properties();
+                    blocks.map(|(name, nbt)| BlockPropertyData { name: name.to_string(), nbt }).collect()
                 })
                 .unwrap_or_default(),
             multiplayer_correlation_id: String::new(),
@@ -2433,6 +2414,10 @@ impl GeyserSession {
         &self.advancements_cache
     }
 
+    pub(crate) fn text_display_size(&self) -> Arc<AtomicUsize> {
+        self.text_display_size.clone()
+    }
+
     /// Get access to the structure block cache
     ///
     /// Based on Java's `getStructureBlockCache()` method.
@@ -2508,22 +2493,18 @@ impl GeyserSession {
     }
 
     #[cfg(test)]
-    pub(crate) fn set_item_mappings(&mut self, mappings: crate::translator::item::ItemMappings) {
-        self.item_mappings.insert(self.protocol_version(), Arc::new(mappings));
+    pub(crate) fn set_item_mappings(&mut self, mappings: ItemMappings) {
+        self.item_mappings[ItemRegistries::version(self.protocol_version())] = Arc::new(mappings).into();
     }
 
     /// Get the item mappings for translating between Java and Bedrock items
     ///
     /// Based on Java's `getItemMappings()` method.
-    pub fn item_mappings(&self) -> &crate::translator::item::ItemMappings {
-        self.item_mappings
-            .get(&self.protocol_version())
-            .or_else(|| {
-                self.item_mappings
-                    .get(&crate::registry::DEFAULT_BEDROCK_PROTOCOL)
-            })
-            .or_else(|| self.item_mappings.values().next())
-            .expect("item mappings must be populated before creating a session")
+    pub fn item_mappings(&self) -> &ItemMappings {
+        let protocol = self.protocol_version();
+        self.item_mappings[ItemRegistries::version(protocol)].get_or_init(|| {
+            ItemRegistries::get_mappings(protocol).expect("the registries are loaded before anybody joins")
+        })
     }
 
     /// Get the block mappings for translating between Java and Bedrock blocks
@@ -2540,6 +2521,11 @@ impl GeyserSession {
     pub fn bedrock_block_id(&self, java_block_state: i32) -> u32 {
         self.block_mappings()
             .map_or(0, |mappings| mappings.get_bedrock_block_id(java_block_state) as u32)
+    }
+
+    /// If the client sees a custom block instead of this Java block state of vanilla
+    pub fn shows_custom_block(&self, java_block_state: i32) -> bool {
+        self.block_mappings().is_some_and(|mappings| mappings.is_replaced(java_block_state))
     }
 
     /// Get the Bedrock block for a Java block state ID
@@ -3192,8 +3178,10 @@ impl GeyserSession {
     /// Sends a command to the Java server, even if Geyser has one with the same name.
     pub fn send_command_packet(&self, command: &str) {
         let packet = ServerboundChatCommandSignedPacket::new(command.to_owned());
-        let command_packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
-        let sent = command_packet.is_some_and(|packet| self.send_raw_java(packet));
+        let sent = self.in_java_state(|_| {
+            let packet = self.downstream.read().as_ref().and_then(|downstream| downstream.encode_command(&packet).ok());
+            packet.is_some_and(|packet| self.send_raw_java(packet))
+        });
         // Without a server, tests see it with the other packets
         #[cfg(test)]
         if !sent {
@@ -4298,51 +4286,6 @@ impl GeyserSession {
         });
     }
 
-    /// Schedule a task to run after a delay
-    ///
-    /// Based on Java's `scheduleInEventLoop(Runnable, long, TimeUnit)` method.
-    /// This runs the provided closure after the specified delay, with access
-    /// to the session through the captured Arc.
-    ///
-    /// # Arguments
-    /// * `delay` - How long to wait before running the task
-    /// * `task` - The closure to run, receives an Arc<GeyserSession>
-    ///
-    /// # Example
-    /// ```ignore
-    /// session.schedule_in_event_loop(Duration::from_millis(25), |session| {
-    ///     session.send_arm_swing();
-    /// });
-    /// ```
-    pub fn schedule_in_event_loop<F>(&self, delay: std::time::Duration, task: F)
-    where
-        F: FnOnce(Arc<GeyserSession>) + Send + 'static,
-    {
-        let session_arc = match self.get_arc() {
-            Some(arc) => arc,
-            None => {
-                tracing::warn!("Cannot schedule task: session Arc not available");
-                return;
-            }
-        };
-
-        // Check if session is already closed
-        if self.is_closed() {
-            return;
-        }
-
-        tokio::spawn(async move {
-            tokio::time::sleep(delay).await;
-
-            session_arc.clone().execute_in_event_loop(move |session| {
-                // Only run if session is still open
-                if !session.is_closed() {
-                    task(session_arc);
-                }
-            });
-        });
-    }
-
     /// Schedule a task to run after a delay (in ticks)
     ///
     /// Convenience method that accepts a delay in game ticks instead of Duration.
@@ -4859,7 +4802,7 @@ mod connect_tests {
             let codec = session.upstream().read().codec_version();
             let mappings = session.item_mappings();
             let items = mappings.item_definitions(protocol).collect();
-            let (groups, contents) = (mappings.creative_item_groups().to_vec(), mappings.creative_items().to_vec());
+            let (groups, contents) = (mappings.creative_item_groups().collect(), mappings.creative_items().collect());
             let expected = [
                 written(ItemComponentPacket { items }, codec),
                 written(CreativeContentPacket::with_groups(groups, contents), codec),

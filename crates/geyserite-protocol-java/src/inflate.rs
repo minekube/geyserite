@@ -63,9 +63,10 @@ mod tests {
                 assert!(inflate(&whole, size).unwrap() == expected, "{size} of {} bytes", text.len());
             }
             // One that ends too early gives as much as a new state would, and not the rest of the one before
+            // (the first half of a single byte has all of it already).
             let cut = &whole[..whole.len() / 2];
             let read = inflate(cut, text.len()).unwrap();
-            assert!(text.starts_with(&read) && read.len() < text.len(), "{} of {}", read.len(), text.len());
+            assert!(text.starts_with(&read) && (read.len() < text.len() || text.len() == 1), "{} of {}", read.len(), text.len());
             idle().clear();
             assert!(inflate(cut, text.len()).unwrap() == read);
         }

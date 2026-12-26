@@ -92,7 +92,7 @@ pub struct BlockPropertyData {
     pub name: String,
     /// A compound in network NBT
     #[wire(NetworkNbt)]
-    pub nbt: Vec<u8>,
+    pub nbt: Bytes,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, BedrockPacket)]
