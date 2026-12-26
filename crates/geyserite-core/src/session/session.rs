@@ -2633,32 +2633,6 @@ impl GeyserSession {
         self.player_entity.update_bedrock_metadata(self);
     }
 
-    /// Send player entity data to the Bedrock client
-    ///
-    /// Ported from: Entity.updateBedrockMetadata() called in JavaPlayerPositionTranslator.java line 83
-    ///
-    /// Unlike `update_player_metadata()` which only sends dirty data, this method
-    /// always sends the full entity data. Required during initial spawn to tell
-    /// the Bedrock client about the player entity's flags/metadata so it can
-    /// properly initialize the player and exit the loading screen.
-    pub fn send_player_entity_data(&self) {
-        use bedrock_protocol_rs::packet::SetEntityDataPacket;
-
-        let player = self.player_entity();
-        let geyser_id = player.geyser_id();
-
-        // Build full entity data (not just dirty data)
-        let metadata = player.base().build_entity_data();
-
-        let packet = SetEntityDataPacket::new(geyser_id).with_metadata(metadata);
-
-        self.send_packet(&packet);
-        tracing::debug!(
-            "Sent SetEntityDataPacket for player entity (geyser_id={})",
-            geyser_id
-        );
-    }
-
     /// Get the upstream (Bedrock client) session
     ///
     /// Based on Java's `getUpstream()` method
