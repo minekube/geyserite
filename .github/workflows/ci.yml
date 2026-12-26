@@ -45,7 +45,6 @@ jobs:
       rust: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' }}
       protocol: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.protocol == 'true' }}
       e2e: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.rust == 'true' || steps.filter.outputs.e2e == 'true' }}
-      analyzer: ${{ steps.all.outputs.all == 'true' || steps.filter.outputs.analyzer == 'true' }}
 
     steps:
       - name: Look what started this
@@ -76,8 +75,6 @@ jobs:
             e2e:
               - 'e2e/**'
               - '!**/*.md'
-            analyzer:
-              - '{tools/port-analyzer/**,.github/workflows/ci.yml}'
 
   # Every test, so also the ones that compare crates/geyserite-core/tables with the mappings
   # (`..._table_fits`). They read `resources/`, no test needs the submodules in `upstream/`.
@@ -164,10 +161,9 @@ jobs:
       - name: Check that Cargo.lock fits
         run: cargo metadata --locked --format-version 1 > /dev/null
 
+  # For every change, as its tests also look for recorded packets with logins, which can be in any file
   port-analyzer:
     name: Port Analyzer
-    needs: changes
-    if: needs.changes.outputs.analyzer == 'true' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 10
     defaults:
@@ -189,7 +185,6 @@ jobs:
       - name: Run the tests
         run: bun test
 
-      # All of the Rust code, so not only if the tool has changed
       - name: Look for locks that can wait for each other for ever
         run: bun run locks
 
