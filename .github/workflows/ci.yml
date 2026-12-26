@@ -164,7 +164,7 @@ jobs:
   port-analyzer:
     name: Port Analyzer
     needs: changes
-    if: needs.changes.outputs.analyzer == 'true'
+    if: needs.changes.outputs.analyzer == 'true' || needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-slim
     timeout-minutes: 10
     defaults:
@@ -185,6 +185,10 @@ jobs:
 
       - name: Run the tests
         run: bun test
+
+      # All of the Rust code, so not only if the tool has changed
+      - name: Look for locks that can wait for each other for ever
+        run: bun run locks
 
   # The only check that a merge has to wait for. A job that was not needed counts as passed
   ok:

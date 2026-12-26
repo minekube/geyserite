@@ -16,8 +16,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # As in ci.yml, whose cache this uses
-  CARGO_PROFILE_DEV_DEBUG: 0
+  # If threads wait for each other for ever, the proxy says in which lines
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
   RUSTFLAGS: -C symbol-mangling-version=v0
   # The runner does not have more
   GEYSERITE_LIVE_PAPER_CPUS: 2
@@ -25,6 +25,8 @@ env:
   # So the scenarios use the one that is started before them
   GEYSERITE_LIVE_KEEP_PAPER: 1
   GEYSERITE_BIN: ${{ github.workspace }}/target/debug/geyserite
+  # That program ends if threads wait for each other for ever. Every command needs the same features, or it compiles again
+  FEATURES: geyserite-standalone/deadlock-detection
 
 jobs:
   live:
@@ -39,18 +41,20 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/rust
         with:
-          # Compiled with the same features as there
-          cache: core
-          save: "false"
+          # Not the one of ci.yml, as finding deadlocks and the lines of the code change most crates
+          cache: e2e
 
       # Both servers get ready meanwhile. Built apart, the proxy and the scenarios would compile most crates twice
       - name: Build the proxy and the scenarios
         run: |
           docker compose -p geyserite-e2e-paper -f e2e/docker-compose.yml up -d --quiet-pull paper-live & paper=$!
           docker compose -f e2e/docker-compose.yml build --quiet paper-floodgate & floodgate=$!
-          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --bin geyserite --test live
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test live
           wait $paper
           wait $floodgate
+
+      - name: Check that it would find a deadlock
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite deadlocks
 
       # Only a warning, long before a release
       - name: Look whether the list of functions is old
@@ -58,11 +62,11 @@ jobs:
         run: tools/function-order/check.sh --names "$GEYSERITE_BIN"
 
       - name: Run the scenarios
-        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test live
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live
 
       - name: Run twenty players for three minutes
         if: inputs.load
-        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test live -- load
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live -- load
 
       - name: Show the end of the proxy log on failure
         if: failure()
@@ -88,7 +92,7 @@ jobs:
       - name: Set up Rust
         uses: ./.github/actions/rust
         with:
-          cache: core
+          cache: e2e
           save: "false"
 
       # Compiles the plugin of the servers which talks through plugin messages
@@ -107,12 +111,12 @@ jobs:
           mkdir -p target/tmp/network
           head -c 16 /dev/urandom > "$GEYSERITE_NETWORK_KEY"
           docker compose -f e2e/network/docker-compose.yml up -d --quiet-pull one two velocity & servers=$!
-          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --bin geyserite --test network
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test network
           wait $servers
 
       # Not behind Gate, whose newest release v0.84.17 refuses Java 26.4.1
       - name: Run the scenarios
-        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test network
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test network
 
       - name: Show the end of the proxy log on failure
         if: failure()
