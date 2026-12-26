@@ -20,12 +20,14 @@ use geyserite_protocol_java::packets::clientbound::ClientboundTrackedWaypointPac
 use geyserite_protocol_java::packets::clientbound::WaypointData as JavaWireWaypointData;
 use geyserite_protocol_java::packets::clientbound::WaypointOperation as JavaWireWaypointOperation;
 use geyserite_protocol_java::state::ProtocolState;
-use geyserite_protocol_java::MINECRAFT_CODEC;
+use geyserite_protocol_java::{JavaProtocolError, MINECRAFT_CODEC};
 
+use super::downstream::DownstreamSession;
 use super::java_packet::read;
 use super::unhandled_packets::{log_failure, log_unhandled_java};
 
 use crate::session::cache::WaypointOperation;
+use crate::session::geyser_session_adapter::{generic_reason, leave, DisconnectCause};
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::translator::protocol::java::{
@@ -296,12 +298,23 @@ fn add<P: 'static>(handlers: &mut Vec<Option<Handler>>, handler: Handler) {
 pub struct JavaPacketHandler {
     /// The session this handler is for
     session: Arc<GeyserSession>,
+    /// The connection from which the packets come, if there is one
+    downstream: Option<DownstreamSession>,
 }
 
 impl JavaPacketHandler {
     /// Create a new Java packet handler for a session
     pub fn new(session: Arc<GeyserSession>) -> Self {
-        Self { session }
+        let downstream = session.downstream().read().clone();
+        Self { session, downstream }
+    }
+
+    /// Ends the connection because of a packet that nobody can read
+    pub(crate) fn fail(&self, error: &JavaProtocolError) {
+        self.session.erosion().reset();
+        if let Some(downstream) = &self.downstream {
+            leave(&self.session, downstream, &generic_reason(error), Some(DisconnectCause::Other(error.to_string())));
+        }
     }
 
     pub fn session(&self) -> &GeyserSession {
