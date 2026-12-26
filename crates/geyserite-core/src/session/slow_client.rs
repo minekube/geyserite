@@ -132,10 +132,16 @@ impl ChunkBatches {
         Some(self.chunks_per_tick.unwrap_or(CHUNKS_PER_TICK))
     }
 
+    /// Whether a batch can be answered when it comes. Not for a client that needs longer, as the batch itself still waits
+    /// then, and it would seem as if there was no room.
+    fn answers_at_once(&self) -> bool {
+        self.chunks_per_tick.is_none() || !self.is_known
+    }
+
     /// The client is still the same
     fn forget(&mut self) {
-        let (chunks_per_tick, first, is_known) = (self.chunks_per_tick, self.first, self.is_known);
-        *self = Self { chunks_per_tick, first, is_known, ..Self::default() };
+        let (chunks_per_tick, is_known) = (self.chunks_per_tick, self.is_known);
+        *self = Self { chunks_per_tick, is_known, ..Self::default() };
     }
 }
 
@@ -148,8 +154,14 @@ impl GeyserSession {
     /// All chunks of a batch were translated
     pub fn chunk_batch_finished(&self, chunks: usize) {
         let last = self.upstream().read().last_packet();
-        self.chunk_batches.lock().finished(chunks, last, Instant::now());
-        self.answer_chunk_batch();
+        let answers_now = {
+            let mut batches = self.chunk_batches.lock();
+            batches.finished(chunks, last, Instant::now());
+            batches.answers_at_once()
+        };
+        if answers_now {
+            self.answer_chunk_batch();
+        }
     }
 
     /// Called every tick, and when a batch is there. The server sends everything but chunks while it waits for this.
@@ -270,16 +282,32 @@ mod tests {
     /// Sends chunks to a client that gets so many bytes per second, and has a server that does what it is told. Returns
     /// the most bytes that waited, how long it took, and the last answer.
     fn send_chunks(batches: &mut ChunkBatches, chunks: usize, size: usize, client: usize) -> (usize, Duration, f32) {
+        send_chunks_after(batches, 0, chunks, size, client)
+    }
+
+    /// So many bytes are sent before the chunks
+    fn send_chunks_after(
+        batches: &mut ChunkBatches,
+        before: usize,
+        chunks: usize,
+        size: usize,
+        client: usize,
+    ) -> (usize, Duration, f32) {
         let start = Instant::now();
         let mut server = Quota::default();
-        let (mut sent, mut unsent, mut most, mut answer) = (0, 0usize, 0, 0.0);
-        for tick in 0.. {
-            let now = start + TICK * tick;
-            unsent = unsent.saturating_sub(client / 20);
-            if let Some(chunks) = batches.next(unsent, (sent - unsent.div_ceil(size)) as u64, now) {
+        let (mut sent, mut unsent, mut most, mut answer) = (0, before, 0, 0.0);
+        let mut next = |batches: &mut ChunkBatches, server: &mut Quota, sent: usize, unsent: usize, now| {
+            let gone = sent - unsent.div_ceil(size).min(sent);
+            if let Some(chunks) = batches.next(unsent, gone as u64, now) {
                 answer = chunks;
                 server.answered(chunks);
             }
+            answer
+        };
+        for tick in 0.. {
+            let now = start + TICK * tick;
+            unsent = unsent.saturating_sub(client / 20);
+            let answer = next(batches, &mut server, sent, unsent, now);
             if sent == chunks && unsent == 0 {
                 return (most, now - start, answer);
             }
@@ -288,6 +316,9 @@ mod tests {
                 sent += batch;
                 unsent += batch * size;
                 batches.finished(batch, sent as u64, now);
+                if batches.answers_at_once() {
+                    next(batches, &mut server, sent, unsent, now);
+                }
             }
             most = most.max(unsent);
         }
@@ -313,6 +344,15 @@ mod tests {
         batches.forget();
         let (_, took, answer) = send_chunks(&mut batches, 441, SIZE, 20_000 * KIB);
         assert!(took < Duration::from_secs(4) && answer == CHUNKS_PER_TICK, "{took:?}, {answer}");
+        // Also behind much else that a join needs, which makes the first answer late
+        let mut batches = ChunkBatches::default();
+        let (_, took, answer) = send_chunks_after(&mut batches, 1536 * KIB, 441, SIZE, 2500 * KIB);
+        assert!(took < Duration::from_millis(4500) && answer == CHUNKS_PER_TICK, "{took:?}, {answer}");
+        // Whoever goes on to the next server before the first answer is still unknown there
+        let mut batches = ChunkBatches::default();
+        batches.finished(9, 9, Instant::now());
+        batches.forget();
+        assert_eq!(batches.first, None);
         // Everybody with a normal line gets as many as in Java all the time
         for client in [4000, 100_000] {
             let mut batches = ChunkBatches::default();
