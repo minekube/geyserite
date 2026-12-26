@@ -264,6 +264,7 @@ async fn play(
     let address = socket.local_addr().unwrap();
     let mut buffer = [0; 2048];
     let mut open = false;
+    let mut leaves = false;
     while rtc.is_alive() {
         let wake = match rtc.poll_output().unwrap() {
             Output::Timeout(wake) => wake,
@@ -291,9 +292,12 @@ async fn play(
                 let received = Receive::new(Protocol::Udp, source, address, &contents).unwrap();
                 rtc.handle_input(Input::Receive(Instant::now(), received)).unwrap();
             }
-            message = to_send.recv(), if open && !to_send.is_closed() => match message {
+            message = to_send.recv(), if open && !leaves => match message {
                 Some(message) => assert!(rtc.channel(reliable).unwrap().write(true, &message).unwrap()),
-                None => rtc.close().unwrap(),
+                None => {
+                    leaves = true;
+                    rtc.close().unwrap();
+                }
             },
             () = tokio::time::sleep_until(wake.into()) => rtc.handle_input(Input::Timeout(Instant::now())).unwrap(),
         }
