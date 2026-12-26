@@ -58,7 +58,9 @@ impl<T> Sender<T> {
         let receiver = state.receiver.take();
         drop(state);
         // Without the lock, which the receiver needs at once
-        receiver.map(Waker::wake);
+        if let Some(receiver) = receiver {
+            receiver.wake();
+        }
         Ok(())
     }
 
@@ -80,7 +82,9 @@ impl<T> Drop for Sender<T> {
         if self.0.senders.fetch_sub(1, Ordering::AcqRel) == 1 {
             // It looks at the number with the lock, so it either sees it or left its waker
             let receiver = self.0.state.lock().receiver.take();
-            receiver.map(Waker::wake);
+            if let Some(receiver) = receiver {
+                receiver.wake();
+            }
         }
     }
 }
