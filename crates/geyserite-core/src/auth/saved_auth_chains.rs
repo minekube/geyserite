@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use parking_lot::Mutex;
 
 use crate::constants::SAVED_AUTH_CHAINS_FILE;
+use crate::erosion::off_workers;
 use crate::util::file_utils::write_private;
 
 pub struct SavedAuthChains {
@@ -61,7 +62,7 @@ impl SavedAuthChains {
     fn write(&self, chains: &HashMap<String, String>) {
         let json = serde_json::to_vec(chains).expect("texts can be written as JSON");
         // They are as good as a password
-        if let Err(error) = write_private(&self.file, &json) {
+        if let Err(error) = off_workers(|| write_private(&self.file, &json)) {
             tracing::error!("Unable to write saved refresh tokens! {error}");
         }
     }

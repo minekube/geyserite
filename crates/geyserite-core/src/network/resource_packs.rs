@@ -17,6 +17,7 @@ use geyserite_api::AuthType;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
+use crate::erosion::off_workers;
 use crate::event::r#type::SessionLoadResourcePacksEventImpl;
 use crate::geyser::Geyser;
 use crate::pack::{ResourcePackHolder, CHUNK_SIZE};
@@ -258,7 +259,7 @@ impl PackTransfer {
     fn send_chunk(&self, request: ResourcePackChunkRequestPacket) -> Result<bool, &'static str> {
         let holder = self.event.packs().get(&request.pack_id).ok_or(PACK_ERROR)?;
         let offset = request.chunk_index as u64 * CHUNK_SIZE as u64;
-        let (chunk, last) = read_chunk(holder, offset).map_err(|error| {
+        let (chunk, last) = off_workers(|| read_chunk(holder, offset)).map_err(|error| {
             warn!("Failed to read a resource pack: {error}");
             PACK_ERROR
         })?;

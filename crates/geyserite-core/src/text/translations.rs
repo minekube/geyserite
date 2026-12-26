@@ -11,7 +11,7 @@ use std::io::{self, BufWriter, ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tokio::runtime::{Handle, RuntimeFlavor};
+use crate::erosion::off_workers;
 
 /// The lengths of the key and of the text in front of them, as little endian `u32`
 const LENGTHS: usize = 8;
@@ -251,11 +251,7 @@ fn read_at(file: &File, start: u64, bytes: &mut [u8]) -> io::Result<usize> {
     if let Some(count) = read_from_page_cache(file, start, bytes) {
         return Ok(count);
     }
-    // Only a runtime with several threads can do that
-    match Handle::try_current().map(|runtime| runtime.runtime_flavor()) {
-        Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(|| read_from_disk(file, start, bytes)),
-        _ => read_from_disk(file, start, bytes),
-    }
+    off_workers(|| read_from_disk(file, start, bytes))
 }
 
 fn read_from_disk(file: &File, start: u64, bytes: &mut [u8]) -> io::Result<usize> {
