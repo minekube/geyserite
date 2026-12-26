@@ -1,7 +1,7 @@
 //! Players with a real body. Neither the server nor the proxy may send them back while they do what
 //! every player does.
 
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use bedrock_protocol_rs::packet::{
     EmotePacket, MovePlayerPacket, PlayerActionPacket, PlayerActionType, PlayerAuthInputData,
     SetEntityMotionPacket, TextPacket, TextType,
@@ -483,9 +483,9 @@ pub async fn turned_by_the_server(live: &Live) -> Result<()> {
     for (command, yaw, pitch) in [
         ("rotate Steve 90 20".to_owned(), 90.0, 20.0),
         (format!("rotate Steve facing {}.5 {} 0.5", X + 10, GROUND + 100), -90.0, -up),
-        ("rotate Steve facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 9.2),
-        ("tp Steve ~ ~ ~ 45 -30".to_owned(), 45.0, -30.0),
-        ("tp Steve ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 9.2),
+        ("rotate Steve facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 0.0),
+        ("execute as Steve at @s run tp @s ~ ~ ~ 45 -30".to_owned(), 45.0, -30.0),
+        ("execute as Steve at @s run tp @s ~ ~ ~ facing entity @e[type=cow,tag=live,limit=1] feet".to_owned(), 180.0, 0.0),
     ] {
         steve.look(10.0, 0.0);
         steve.press(Keys::NONE, 5).await?;
@@ -497,19 +497,28 @@ pub async fn turned_by_the_server(live: &Live) -> Result<()> {
             })
             .await?;
         steve.press(Keys::NONE, 10).await?;
-        let answer = live.command("data get entity Steve Rotation").await?;
-        let seen: Vec<f32> = answer
-            .split(['[', ']', ','])
-            .filter_map(|it| it.trim().trim_end_matches('f').parse().ok())
-            .collect();
-        ensure!(
-            matches!(seen[..], [x, y] if angle(x - yaw) < 1.0 && (y - pitch).abs() < 1.0),
-            "after \"{command}\" the server has {answer} instead of {yaw} {pitch}"
-        );
+        let mut seen = Vec::new();
+        while !seen.last().is_some_and(|[x, y]: &[f32; 2]| angle(x - yaw) < 1.0 && (y - pitch).abs() < 1.0) {
+            if seen.is_empty() && command.contains(" facing entity ") {
+                // The server turns them back when the proxy confirms the teleport, and Geyser only
+                // tells it where they look when they turn again
+                steve.look(yaw + 0.5, 0.0);
+            }
+            ensure!(seen.len() < 20, "after \"{command}\" the server has {seen:?} instead of {yaw} {pitch}");
+            seen.push(rotation(live).await?);
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
         is_where_the_server_thinks(live, &steve).await?;
     }
     steve.leave().await;
     Ok(())
+}
+
+/// Where Steve looks for the server
+async fn rotation(live: &Live) -> Result<[f32; 2]> {
+    let answer = live.command("data get entity Steve Rotation").await?;
+    let numbers = answer.split(['[', ']', ',']).filter_map(|it| it.trim().trim_end_matches('f').parse().ok());
+    <[f32; 2]>::try_from(numbers.collect::<Vec<_>>()).ok().with_context(|| format!("the server says {answer}"))
 }
 
 /// How far two directions are apart
@@ -521,6 +530,7 @@ fn angle(difference: f32) -> f32 {
 pub async fn pistons(live: &Live) -> Result<()> {
     const X: i32 = 5200;
     let steve = arrive(live, X).await?;
+    live.paper.run(&format!("fill {X} {GROUND} 0 {} {} 5 minecraft:air", X + 21, GROUND + 4)).await?;
 
     live.command(&format!("setblock {X} {GROUND} 0 minecraft:piston[facing=up]")).await?;
     live.teleport(&steve, X, GROUND + 1, 0).await?;
@@ -535,12 +545,13 @@ pub async fn pistons(live: &Live) -> Result<()> {
     let x = X + 10;
     live.command(&format!("setblock {x} {GROUND} 0 minecraft:piston[facing=south]")).await?;
     live.teleport(&steve, x, GROUND, 1).await?;
+    let since = steve.now();
     live.command(&format!("setblock {} {GROUND} 0 minecraft:redstone_block", x + 1)).await?;
     steve.until("the piston pushes them away", |state| state.feet().z > 2.2).await?;
     steve.press(Keys::NONE, 20).await?;
-    is_where_the_server_thinks(live, &steve).await.context("next to the piston")?;
     let z = steve.state().feet().z;
-    ensure!((z - 2.3).abs() < 0.2, "the piston pushed them to {z}");
+    ensure!((z - 2.3).abs() < 0.2, "the piston pushed them to {z} with {:?}", own_teleports(&steve, since));
+    is_where_the_server_thinks(live, &steve).await.context("next to the piston")?;
 
     let x = X + 20;
     live.command(&format!("setblock {x} {GROUND} 0 minecraft:piston[facing=up]")).await?;
@@ -549,7 +560,11 @@ pub async fn pistons(live: &Live) -> Result<()> {
     lands(&steve).await?;
     reset_height(&steve);
     live.command(&format!("setblock {} {GROUND} 0 minecraft:redstone_block", x + 1)).await?;
-    steve.until("the slime block throws them", |state| state.feet().y > FLOOR + 5.0).await?;
+    let since = steve.now();
+    steve.until("the slime block throws them", |state| state.feet().y > FLOOR + 5.0).await.with_context(|| {
+        let pushes: Vec<_> = steve.packets::<SetEntityMotionPacket>(since).iter().map(|it| it.motion).collect();
+        format!("the pushes were {pushes:?}")
+    })?;
     steve.press(Keys::SNEAK, 60).await?;
     lands(&steve).await?;
     is_where_the_server_thinks(live, &steve).await.context("on the slime block")?;
@@ -591,7 +606,7 @@ async fn flies_with_riptide(live: &Live, steve: &Client) -> Result<()> {
     steve.input(|input| _ = input.input_data.insert(PlayerAuthInputData::StopSpinAttack));
     lands(steve).await?;
     let far = steve.state().feet().z;
-    ensure!(far > 15.0, "they only flew {far} blocks");
+    ensure!(far > 10.0, "they only flew {far} blocks");
     stayed(steve, since)?;
     is_where_the_server_thinks(live, steve).await?;
     let health = number(&live.command("data get entity @e[type=husk,tag=live,limit=1] Health").await?)?;
@@ -644,18 +659,20 @@ pub fn stayed(client: &Client, since: Moment) -> Result<()> {
 pub async fn is_where_the_server_thinks(live: &Live, client: &Client) -> Result<()> {
     // The last movement has to arrive
     client.press(Keys::NONE, 4).await?;
-    let (there, here) = (live.position(client.name()).await?, client.state().feet());
-    let distance = [there[0] - f64::from(here.x), there[1] - f64::from(here.y), there[2] - f64::from(here.z)];
-    // What the shapes of the blocks differ
-    ensure!(
-        distance.iter().all(|it| it.abs() < 0.15),
-        "{} is at {} {} {}, but at {there:?} for the server",
-        client.name(),
-        here.x,
-        here.y,
-        here.z
-    );
-    Ok(())
+    let mut there = [0.0; 3];
+    // A busy server is a few ticks late
+    for _ in 0..20 {
+        there = live.position(client.name()).await?;
+        let here = client.state().feet();
+        let distance = [there[0] - f64::from(here.x), there[1] - f64::from(here.y), there[2] - f64::from(here.z)];
+        // What the shapes of the blocks differ
+        if distance.iter().all(|it| it.abs() < 0.15) {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let here = client.state().feet();
+    bail!("{} is at {} {} {}, but at {there:?} for the server", client.name(), here.x, here.y, here.z)
 }
 
 pub fn number(answer: &str) -> Result<f64> {

@@ -3,7 +3,7 @@
 use anyhow::{ensure, Context, Result};
 use bedrock_protocol_rs::packet::{InteractAction, InteractPacket, PlayerAuthInputData as Input};
 use bedrock_protocol_rs::types::EntityFlag;
-use geyserite_test_harness::client::{Client, EntityClick, Keys, SeenEntity};
+use geyserite_test_harness::client::{Client, ClientState, EntityClick, Keys, SeenEntity};
 
 use crate::live::{position_in, Live, GROUND};
 use crate::movement::{arrive, is_where_the_server_thinks, stayed, walk};
@@ -221,41 +221,63 @@ pub async fn nautilus(live: &Live) -> Result<()> {
     for (from, to) in [(0, 20), (21, 40), (41, 60)] {
         live.command(&format!("fill {} {GROUND} {from} {} {} {to} minecraft:water", X + 2, X + 6, GROUND + 4)).await?;
     }
-    summon(live, "nautilus", X + 4, "Tame:1b,NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}").await?;
+    summon(live, "nautilus", X + 3, "NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}").await?;
+    // Only this makes it tame
+    live.command("data modify entity @e[type=nautilus,tag=live,limit=1] Owner set from entity Steve UUID").await?;
     ride(live, &steve, NAUTILUS).await?;
     steer(live, &steve, NAUTILUS, 40, 2.0).await?;
 
-    let dash = async || -> Result<f64> {
-        let from = vehicle(live).await?;
-        for _ in 0..10 {
-            steve.input(|input| input.input_data.extend([Input::Jumping, Input::JumpDown]));
-        }
-        steve.press(Keys::NONE, 20).await?;
-        let to = vehicle(live).await?;
-        Ok(to[2] - from[2])
-    };
-    let first = dash().await?;
-    ensure!(first > 3.0, "it only dashed {first} blocks");
-    let has_cooldown = steve
-        .state()
-        .entities_of(NAUTILUS)
-        .any(|it| it.metadata.has_flag(EntityFlag::HasDashCooldown));
-    ensure!(has_cooldown, "the client does not know that it can not dash again yet");
-    let second = dash().await?;
-    ensure!(second < first / 2.0, "it dashed {second} blocks again right after {first}");
-    steve
-        .until("it can dash again", |state| {
-            state.entities_of(NAUTILUS).any(|it| !it.metadata.has_flag(EntityFlag::HasDashCooldown))
-        })
-        .await?;
-    let third = dash().await?;
-    ensure!(third > 3.0, "it only dashed {third} blocks after the cooldown");
+    dashes(live, &steve, NAUTILUS, 15).await?;
     sees_vehicle_at(&steve, NAUTILUS, vehicle(live).await?)?;
     leave_vehicle(&steve).await?;
-    live.teleport(&steve, X, GROUND, 0).await?;
+    // Out of the water
+    live.teleport(&steve, X - 20, GROUND, 0).await?;
     walks_again(live, &steve).await?;
     steve.leave().await;
     Ok(())
+}
+
+/// A camel dashes along the ground.
+pub async fn camel(live: &Live) -> Result<()> {
+    const X: i32 = 6900;
+    let steve = arrive(live, X).await?;
+    summon(live, "camel", X + 2, "NoAI:0b,equipment:{saddle:{id:\"minecraft:saddle\",count:1}}").await?;
+    ride(live, &steve, "minecraft:camel").await?;
+    let since = steve.now();
+    steer(live, &steve, "minecraft:camel", 40, 2.0).await?;
+    dashes(live, &steve, "minecraft:camel", 30).await?;
+    sees_vehicle_at(&steve, "minecraft:camel", vehicle(live).await?)?;
+    stayed(&steve, since)?;
+    get_off(live, &steve).await?;
+    steve.leave().await;
+    Ok(())
+}
+
+/// Lets a vehicle dash, once more while it still has to wait, and again afterwards.
+async fn dashes(live: &Live, client: &Client, entity: &str, ticks: u32) -> Result<()> {
+    let has_cooldown = |state: &ClientState| {
+        state.entities_of(entity).any(|it| it.metadata.has_flag(EntityFlag::HasDashCooldown))
+    };
+    let first = dash(live, client, ticks).await?;
+    ensure!(first > 3.0, "it only dashed {first} blocks");
+    ensure!(has_cooldown(&client.state()), "the client does not know that it can not dash again yet");
+    let second = dash(live, client, ticks).await?;
+    ensure!(second < first / 2.0, "it dashed {second} blocks again right after {first}");
+    client.until("it can dash again", |state| !has_cooldown(state)).await?;
+    let third = dash(live, client, ticks).await?;
+    ensure!(third > 3.0, "it only dashed {third} blocks after the cooldown");
+    Ok(())
+}
+
+/// Charges the dash, lets go of the key and returns how far it went after some ticks.
+async fn dash(live: &Live, client: &Client, ticks: u32) -> Result<f64> {
+    const CHARGE: u32 = 10;
+    let from = vehicle(live).await?;
+    for _ in 0..CHARGE {
+        client.input(|input| input.input_data.extend([Input::Jumping, Input::JumpDown]));
+    }
+    client.press(Keys::NONE, CHARGE + ticks).await?;
+    Ok(vehicle(live).await?[2] - from[2])
 }
 
 async fn summon(live: &Live, entity: &str, x: i32, data: &str) -> Result<()> {

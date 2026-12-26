@@ -99,6 +99,10 @@ impl Live {
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
+        // The server remembers which slot they had
+        if client.state().hotbar_slot != 0 {
+            client.hold(0).await?;
+        }
         self.teleport(&client, x, GROUND, z).await?;
         Ok(client)
     }

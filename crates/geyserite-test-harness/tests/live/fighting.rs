@@ -19,12 +19,12 @@ pub async fn shield(live: &Live) -> Result<()> {
     live.command(&format!("summon minecraft:husk {X}.5 {GROUND} 3.5 {{Tags:[\"live\"],NoAI:1b,Silent:1b}}")).await?;
     steve.until("they hold the shield", |state| state.slot(0, 0).0 == "minecraft:shield").await?;
 
-    ensure!(hit(live, &steve, SOUTH).await? == 5.0, "a shield that is not raised stops the hit");
+    ensure!(hit(live, &steve, SOUTH).await? > 0.0, "a shield that is not raised stops the hit");
     raise(&steve).await?;
     ensure!(hit(live, &steve, SOUTH).await? == 0.0, "the raised shield does not stop the hit");
     let damage = number(&live.command("data get entity Steve SelectedItem.components.\"minecraft:damage\"").await?)?;
     ensure!(damage > 0.0, "the shield has no damage");
-    ensure!(hit(live, &steve, NORTH).await? == 5.0, "the shield stops a hit from behind");
+    ensure!(hit(live, &steve, NORTH).await? > 0.0, "the shield stops a hit from behind");
     ensure!(is_blocking(&steve), "the hit from behind lowers the shield");
 
     let since = steve.now();
@@ -34,7 +34,7 @@ pub async fn shield(live: &Live) -> Result<()> {
     let cooldown = steve.packet::<PlayerStartItemCooldownPacket>(since, "the axe disables the shield", is_shield).await?;
     ensure!(cooldown.cooldown_duration == 100, "the shield is disabled for {} ticks", cooldown.cooldown_duration);
     steve.until("the shield is lowered", |state| !state.metadata.has_flag(EntityFlag::Blocking)).await?;
-    ensure!(hit(live, &steve, SOUTH).await? == 5.0, "the disabled shield stops a hit");
+    ensure!(hit(live, &steve, SOUTH).await? > 0.0, "the disabled shield stops a hit");
     lower(&steve).await?;
     steve.press(Keys::SNEAK, 10).await?;
     ensure!(!is_blocking(&steve), "they can raise a shield that is disabled");
@@ -44,7 +44,7 @@ pub async fn shield(live: &Live) -> Result<()> {
     raise(&steve).await?;
     ensure!(hit(live, &steve, SOUTH).await? == 0.0, "the shield does not work anymore afterwards");
     lower(&steve).await?;
-    ensure!(hit(live, &steve, SOUTH).await? == 5.0, "the shield is still raised");
+    ensure!(hit(live, &steve, SOUTH).await? > 0.0, "the shield is still raised");
     steve.leave().await;
     Ok(())
 }

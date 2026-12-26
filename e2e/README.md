@@ -28,7 +28,7 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `movement::` | Players with a body that fall, walk, climb, swim, glide and sneak: explosions, quick teleports, a client that never confirms one, beds, blocks with another shape on Java, emotes, pistons, riptide, and a server that turns them. The server never puts them back |
 | `fighting::` | A shield stops hits until an axe disables it. Snowballs, eggs, ender pearls, potions and experience bottles are thrown |
 | `digging::` | Blocks break as fast as on Java with effects and below water, others see the cracks, and a client that is too fast gets the block back |
-| `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast and nautilus, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
+| `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast, nautilus and camel, dashes, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
