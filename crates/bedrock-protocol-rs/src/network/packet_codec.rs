@@ -63,7 +63,7 @@ impl CompressionAlgorithm {
 }
 
 /// How many bytes a packet takes up in a batch, with its length ahead of it
-pub fn size_in_batch(packet: &Bytes) -> usize {
+pub fn size_in_batch(packet: &[u8]) -> usize {
     let bits = usize::BITS - (packet.len() | 1).leading_zeros();
     bits.div_ceil(7) as usize + packet.len()
 }
@@ -133,30 +133,34 @@ impl PacketCodec {
     /// Each packet in the batch is prefixed with its varint length,
     /// then the batch is optionally compressed.
     pub fn encode_batch(&self, packets: &[Bytes]) -> Result<Bytes, std::io::Error> {
-        let size: usize = packets.iter().map(size_in_batch).sum();
-        let mut batch = BytesMut::new();
+        let size: usize = packets.iter().map(|packet| size_in_batch(packet)).sum();
+        let mut lengths = BytesMut::new();
+        packets.iter().for_each(|packet| lengths.write_unsigned_var_int(packet.len() as u32));
+        let mut lengths = &lengths[..];
+        let parts = packets.iter().flat_map(|packet| {
+            let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
+            lengths = others;
+            [length, &packet[..]]
+        });
+        self.encode(parts, size)
+    }
 
-        // The packets go into the compression one by one, so that they aren't there twice
+    /// Encode packets that have their lengths in front already. The parts can begin and end anywhere.
+    pub fn encode_framed(&self, parts: &[Bytes]) -> Result<Bytes, std::io::Error> {
+        self.encode(parts.iter().map(|part| &part[..]), parts.iter().map(Bytes::len).sum())
+    }
+
+    fn encode<'a>(&self, parts: impl Iterator<Item = &'a [u8]>, size: usize) -> Result<Bytes, std::io::Error> {
+        // The parts go into the compression one by one, so that they aren't there twice
         if self.prefixed && self.compression == CompressionAlgorithm::Zlib && size >= self.compression_threshold {
-            packets.iter().for_each(|packet| batch.write_unsigned_var_int(packet.len() as u32));
-            let mut lengths = &batch[..];
-            let parts = packets.iter().flat_map(|packet| {
-                let (length, others) = lengths.split_at(size_in_batch(packet) - packet.len());
-                lengths = others;
-                [length, &packet[..]]
-            });
             let mut compressed = vec![CompressionAlgorithm::Zlib.header_byte()];
             deflate(parts, size, self.compression_level, &mut compressed)?;
             compressed.shrink_to_fit();
             return Ok(compressed.into());
         }
 
-        // Otherwise, concatenate all packets with length prefixes
-        batch.reserve(size);
-        for packet in packets {
-            batch.write_unsigned_var_int(packet.len() as u32);
-            batch.put_slice(packet);
-        }
+        let mut batch = BytesMut::with_capacity(size);
+        parts.for_each(|part| batch.put_slice(part));
 
         // If not prefixed (initial handshake), return raw batch without header
         if !self.prefixed {

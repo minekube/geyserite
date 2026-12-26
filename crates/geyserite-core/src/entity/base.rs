@@ -838,6 +838,16 @@ impl EntityBase {
         (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
     }
 
+    /// Moves and turns the entity. Gives back where it is then, and the rotation of before as [`Self::bedrock_rotation`]
+    /// tells it.
+    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> (Vec3f, Vec3f) {
+        let mut state = self.state.write();
+        let previous = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
+        state.position = state.position.add(delta);
+        (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
+        (state.position, previous)
+    }
+
     /// Get Bedrock-format rotation vector (pitch, yaw, head_yaw)
     pub fn bedrock_rotation(&self) -> Vec3f {
         let state = self.state.read();

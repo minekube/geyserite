@@ -98,9 +98,17 @@ struct OutboundWriterState {
     closed: Arc<AtomicBool>,
 }
 
+/// The packets of one batch
+enum Packets {
+    /// One by one, without their lengths
+    Single(Vec<Bytes>),
+    /// Everything that is in the batch, in parts that can begin and end anywhere
+    Framed(Vec<Bytes>),
+}
+
 enum OutboundRequest {
     Batch {
-        packets: Vec<Bytes>,
+        packets: Packets,
         enable_encryption_after_send: Option<[u8; 32]>,
         completed: oneshot::Sender<Result<(), ConnectionError>>,
     },
@@ -160,7 +168,15 @@ async fn run_outbound_writer(
                     "encryption already enabled".to_owned(),
                 ))
             } else {
-                match state.codec.lock().await.encode_batch(&packets) {
+                let encoded = {
+                    let codec = state.codec.lock().await;
+                    match &packets {
+                        Packets::Single(packets) => codec.encode_batch(packets),
+                        Packets::Framed(parts) => codec.encode_framed(parts),
+                    }
+                };
+                drop(packets);
+                match encoded {
                     Ok(encoded) => {
                         let encoded = {
                             let mut encryption = state.encryption.lock().await;
@@ -555,7 +571,17 @@ impl Connection {
             return Err(ConnectionError::Closed);
         }
 
-        self.submit_raw_batch(packets.to_vec(), None).await
+        self.submit_raw_batch(Packets::Single(packets.to_vec()), None).await
+    }
+
+    /// Sends a batch whose packets have their lengths in front already. The parts are only put together by
+    /// the compression, so none of them is there twice.
+    pub async fn send_framed_batch(&self, parts: Vec<Bytes>) -> Result<(), ConnectionError> {
+        if self.is_closed() {
+            return Err(ConnectionError::Closed);
+        }
+
+        self.submit_raw_batch(Packets::Framed(parts), None).await
     }
 
     /// Writes the final plaintext handshake and enables encryption without permitting an
@@ -566,7 +592,7 @@ impl Connection {
         key: [u8; 32],
     ) -> Result<(), ConnectionError> {
         self.require_bedrock_encryption()?;
-        self.submit_raw_batch(vec![packet], Some(key)).await
+        self.submit_raw_batch(Packets::Single(vec![packet]), Some(key)).await
     }
 
     /// Submit work to the long-lived connection-owned writer. Once this bounded queue accepts
@@ -574,7 +600,7 @@ impl Connection {
     /// release an AES-CTR segment midway through its corresponding enqueue.
     async fn submit_raw_batch(
         &self,
-        packets: Vec<Bytes>,
+        packets: Packets,
         enable_encryption_after_send: Option<[u8; 32]>,
     ) -> Result<(), ConnectionError> {
         let (completed, receiver) = oneshot::channel();

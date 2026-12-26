@@ -103,10 +103,7 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
         return;
     }
     let base = cx.base();
-    let previous = cx.rotation();
-    let position = base.position().add(delta);
-    base.set_position(position);
-    base.set_rotation(rotation.yaw, rotation.pitch, rotation.head_yaw);
+    let (position, previous) = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
     cx.session.sync_client_vehicle_position(base.geyser_id(), position.to_f64());
     if !base.is_valid() {
@@ -127,9 +124,9 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
     packet.set_flag(MoveEntityDeltaFlag::HasX, delta.x != 0.0);
     packet.set_flag(MoveEntityDeltaFlag::HasY, delta.y != 0.0);
     packet.set_flag(MoveEntityDeltaFlag::HasZ, delta.z != 0.0);
-    packet.set_flag(MoveEntityDeltaFlag::HasPitch, rotation.pitch != previous.pitch);
-    packet.set_flag(MoveEntityDeltaFlag::HasYaw, rotation.yaw != previous.yaw);
-    packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, rotation.head_yaw != previous.head_yaw);
+    packet.set_flag(MoveEntityDeltaFlag::HasPitch, rotation.pitch != previous.x);
+    packet.set_flag(MoveEntityDeltaFlag::HasYaw, rotation.yaw != previous.y);
+    packet.set_flag(MoveEntityDeltaFlag::HasHeadYaw, rotation.head_yaw != previous.z);
     packet.set_flag(MoveEntityDeltaFlag::OnGround, on_ground);
     cx.session.send_packet(&packet);
 }

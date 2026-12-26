@@ -6,12 +6,14 @@
 //! Each session has its own EntityCache to handle entities that may only
 //! be visible to that player (e.g., vanished players).
 
-use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::ResolvableProfile;
+// The entities are looked up for every packet about one, and the hash of the standard library takes longer for that
+use hashbrown::hash_map::Entry;
+use hashbrown::HashMap;
 use parking_lot::{Mutex, RwLock};
 use uuid::Uuid;
 
