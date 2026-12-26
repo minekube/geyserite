@@ -230,7 +230,7 @@ fn with_known_blocks(
             let y = i32::from(block_entity.y);
             let index = index_in_chunk(0, block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into());
             let state = usize::try_from((y >> 4) - y_offset).map_or(0, |section| {
-                let section = sections.entry(section).or_insert_with(|| chunk.packed.section(section));
+                let section = sections.entry(section).or_insert_with(|| chunk.packed.section(section).unwrap_or(Err(0)));
                 section.as_ref().map_or_else(|only| *only, |section| section.get(index as usize))
             });
             // Only heads can become other blocks, and this chunk has none
@@ -905,8 +905,6 @@ mod tests {
         assert_eq!(block(&first), 0);
 
         translate_chunk(&second, &mappings, packet).unwrap();
-        // Its player remembers the air until they stop reading the section
-        (0..2).for_each(|_| first.chunk_cache().read().forget_unread_sections());
         assert_eq!([block(&first), block(&second)], [4321, 4321]);
         // The one in the table is good again
         assert_eq!(TRANSLATED.lock().packed_with(&mappings), packed);

@@ -109,28 +109,29 @@ impl PackedChunk {
         self.0.move_to_file();
     }
 
-    /// The section, or its block if it consists of one block only
-    pub fn section(&self, index: usize) -> Result<Arc<UnpackedSection>, i32> {
-        let Ok(number) = u8::try_from(index) else { return Err(AIR) };
+    /// The section, or its block if it consists of one block only. `None` if a broken disk has lost the chunk:
+    /// it is air then, but nobody may remember that, as it can come back at any time.
+    pub fn section(&self, index: usize) -> Option<Result<Arc<UnpackedSection>, i32>> {
+        let Ok(number) = u8::try_from(index) else { return Some(Err(AIR)) };
         let place = (self.0.number(), number);
         if let Some(section) = UNPACKED.lock().get(&place).and_then(Weak::upgrade) {
-            return Ok(section);
+            return Some(Ok(section));
         }
         // This may wait for the disk
-        let data = self.0.read().ok_or(AIR)?;
+        let data = self.0.read()?;
         let section = match sections(&data).nth(index) {
-            None => return Err(AIR),
-            Some(Section::Uniform(state)) => return Err(state),
+            None => return Some(Err(AIR)),
+            Some(Section::Uniform(state)) => return Some(Err(state)),
             Some(Section::Mixed(section)) => Arc::new(UnpackedSection::new(section, self.clone(), number)),
         };
         let mut unpacked = UNPACKED.lock();
         // Somebody else may have done the same meanwhile
         if let Some(faster) = unpacked.get(&place).and_then(Weak::upgrade) {
             drop(unpacked);
-            return Ok(faster);
+            return Some(Ok(faster));
         }
         unpacked.insert(place, Arc::downgrade(&section));
-        Ok(section)
+        Some(Ok(section))
     }
 }
 
@@ -324,7 +325,7 @@ mod tests {
     }
 
     fn block(chunk: &PackedChunk, section: usize, index: usize) -> i32 {
-        chunk.section(section).map_or_else(|uniform| uniform, |section| section.get(index))
+        chunk.section(section).unwrap_or(Err(AIR)).map_or_else(|uniform| uniform, |section| section.get(index))
     }
 
     /// Sections with 1, 2 and more blocks, up to so many that there is no palette
@@ -397,7 +398,7 @@ mod tests {
         assert_eq!([0, 1, 2].map(|index| block(&one, 0, index)), [60, 70, 50]);
         // What isn't in the palette is air, and only one block is left
         let air = PackedChunk::new(&[section(&[0, 5], [9, 0, 12])]);
-        assert_eq!(air.section(0).unwrap_err(), AIR);
+        assert_eq!(air.section(0).unwrap().unwrap_err(), AIR);
     }
 
     #[test]
@@ -416,20 +417,20 @@ mod tests {
     fn sections_are_unpacked_as_long_as_somebody_reads_them() {
         let chunk = PackedChunk::new(&sections(&mut StdRng::seed_from_u64(3)));
         let is_known = |index| UNPACKED.lock().contains_key(&(chunk.0.number(), index));
-        let section = chunk.section(1).unwrap();
+        let section = chunk.section(1).unwrap().unwrap();
         // Another player reads the same one
-        assert!(Arc::ptr_eq(&section, &chunk.clone().section(1).unwrap()));
+        assert!(Arc::ptr_eq(&section, &chunk.clone().section(1).unwrap().unwrap()));
         assert!(is_known(1) && !is_known(2));
         drop(section);
         assert!(!is_known(1));
-        assert_eq!(chunk.section(0).unwrap_err(), block(&chunk, 0, 0));
+        assert_eq!(chunk.section(0).unwrap().unwrap_err(), block(&chunk, 0, 0));
     }
 
     #[test]
     fn a_section_belongs_to_its_chunk_no_matter_who_else_has_that() {
         let one = PackedChunk::new(&sections(&mut StdRng::seed_from_u64(4)));
         let number = one.0.number();
-        let section = one.section(1).unwrap();
+        let section = one.section(1).unwrap().unwrap();
         let blocks: Vec<_> = (0..BLOCK_STORAGE_SIZE).map(|index| section.get(index)).collect();
         drop(one);
         // The number is only free after the section is gone as well
@@ -445,7 +446,7 @@ mod tests {
         section.set(0, 0, 0, 8);
         let chunk = PackedChunk::new(&[section]);
         // Somebody reads the lowest section meanwhile
-        let _lowest = chunk.section(0).unwrap();
-        assert_eq!([1, 255, 256, 512].map(|index| chunk.section(index).unwrap_err()), [AIR; 4]);
+        let _lowest = chunk.section(0).unwrap().unwrap();
+        assert_eq!([1, 255, 256, 512].map(|index| chunk.section(index).unwrap().unwrap_err()), [AIR; 4]);
     }
 }
