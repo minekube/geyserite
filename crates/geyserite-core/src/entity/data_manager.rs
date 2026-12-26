@@ -669,7 +669,7 @@ mod tests {
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
-        let sorted: Vec<_> = std::collections::BTreeMap::from(values.clone()).into_iter().collect();
+        let sorted: Vec<_> = std::collections::BTreeMap::from(values).into_iter().collect();
         assert!(manager.has_entries());
         assert_eq!(changes(), sorted);
         assert!(!manager.has_entries());

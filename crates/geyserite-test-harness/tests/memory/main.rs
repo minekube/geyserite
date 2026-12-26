@@ -450,11 +450,11 @@ fn encoded<K: Eq + Hash>(
 fn skin(player: usize) -> Skin {
     let skin = login::client_data(player).skin;
     Skin {
-        pixels: skin.skin_data.to_vec(),
+        pixels: skin.skin_data.clone(),
         size: skin.skin_image_width as usize,
-        geometry: skin.geometry_data.to_string(),
+        geometry: skin.geometry_data.clone(),
         is_persona: skin.persona_skin,
-        animations: skin.animations.iter().map(|animation| animation.image_data.to_vec()).collect(),
+        animations: skin.animations.iter().map(|animation| animation.image_data.clone()).collect(),
     }
 }
 

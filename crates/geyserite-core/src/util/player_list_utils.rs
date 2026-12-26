@@ -167,13 +167,13 @@ fn get_player_xuid(session: &GeyserSession, player_uuid: Uuid) -> String {
     // Try to find the player's session to get their XUID
     if let Some(player_session) = crate::skin::provider::connection_by_uuid(&player_uuid) {
         if let Some(xuid) = player_session.xuid() {
-            return xuid.to_string();
+            return xuid;
         }
     }
 
     // If this is the session's own player, use their XUID
     if session.player_uuid() == player_uuid {
-        return session.xuid().unwrap_or_default().to_string();
+        return session.xuid().unwrap_or_default();
     }
 
     // For UUID version 0 (Bedrock players), extract XUID from least significant bits

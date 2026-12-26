@@ -291,7 +291,7 @@ async fn listen() -> Listener {
 fn config() -> GeyserConfig {
     let mut config = GeyserConfig::default();
     config.bedrock.address = "127.0.0.1".into();
-    config.bedrock.port = free_port().into();
+    config.bedrock.port = free_port();
     config.enable_metrics = false;
     config.bedrock.signaling.stun_discovery = false;
     config

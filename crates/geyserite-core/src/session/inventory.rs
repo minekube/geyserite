@@ -947,7 +947,7 @@ mod tests {
                 let place = ItemStackRequestAction::Place { count: 2, source: own(), destination: there() };
                 let take = ItemStackRequestAction::Take { count: 2, source: there(), destination: own() };
                 for action in [place, take] {
-                    assert_eq!(planned(container, plan_request, &[action.clone()]), expected, "{action:?}");
+                    assert_eq!(planned(container, plan_request, std::slice::from_ref(&action)), expected, "{action:?}");
                 }
             }
         }
@@ -1045,7 +1045,7 @@ mod tests {
         let name = nbtx::Value::String("a".to_string());
         let nbt = crate::translator::item::item_nbt_bytes(nbtx::Value::Compound(HashMap::from([(
             "Name".to_string(),
-            name.clone(),
+            name,
         )])));
         for (before, tags) in [(nbt.as_slice(), 2), (&[], 1)] {
             let after = with_bundle_id(before, 7);

@@ -20,7 +20,7 @@ pub struct BedrockTextTranslator;
 impl PacketTranslator<TextPacket> for BedrockTextTranslator {
     fn translate(&self, session: &GeyserSession, packet: TextPacket) {
         // Extract the message from the packet - the new TextPacket has a flat structure
-        let raw_message = packet.message.clone();
+        let raw_message = packet.message;
 
         // Java trims all messages, and then checks for the leading slash
         let message = convert_incoming_to_plain_text(&normalize_space(&raw_message));

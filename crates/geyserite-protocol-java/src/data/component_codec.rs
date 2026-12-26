@@ -1301,7 +1301,7 @@ mod tests {
     fn test_read_armor_trim_both_registry_ids() {
         // Holder wire format: 0 = custom, N = registry id (N - 1). id=5 -> 6, id=3 -> 4.
         let bytes = vec![6u8, 4u8];
-        let mut buf = Bytes::from(bytes.clone());
+        let mut buf = Bytes::from(bytes);
         let trim = ArmorTrim::read(&mut buf).expect("parse armor trim");
 
         match trim.material {

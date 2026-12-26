@@ -172,7 +172,7 @@ mod tests {
             "There is an update available for Geyser. The newest version is: 12 See https://example.com for more \
              information."
         );
-        let mut unknown = item.clone();
+        let mut unknown = item;
         unknown["type"] = "from_the_future".into();
         assert!(NewsItem::read(&unknown).unwrap().is_none());
         unknown["type"] = "check_after".into();

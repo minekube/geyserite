@@ -765,7 +765,7 @@ async fn the_server_sends_block_entities_of_bedrock() {
     let sent = session.take_sent::<BlockEntityDataPacket>();
     let [packet] = &sent[..] else { panic!("{sent:?}") };
     let position = &packet.block_position;
-    assert_eq!((position.x, position.y as i32, position.z), (1, 65, -3));
+    assert_eq!((position.x, position.y, position.z), (1, 65, -3));
     assert_eq!(nbtx::from_net_bytes::<Value, _>(&mut &packet.data[..]).unwrap(), lectern);
 }
 

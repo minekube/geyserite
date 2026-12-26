@@ -217,7 +217,7 @@ mod tests {
         assert!(shown(&session).contains("\u{a7}rnew"));
         // What the client gets can be longer than the page, because every line has its codes
         let lines = "\u{a7}lbold".to_string() + &"\n".repeat(249);
-        let session = with_book(&[lines.clone()]).await;
+        let session = with_book(std::slice::from_ref(&lines)).await;
         BedrockBookEditTranslator.translate(&session, edit(BookEditAction::ReplacePage, 0, "gone"));
         assert_eq!(pages(&session), [lines]);
     }

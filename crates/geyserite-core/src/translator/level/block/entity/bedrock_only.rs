@@ -152,7 +152,7 @@ mod tests {
     #[test]
     fn a_flower_pot_has_its_plant() {
         let empty = map([("id", string("FlowerPot")), ("isMovable", Value::Byte(1))]);
-        assert_eq!(tag(state("flower_pot", &[])), Some(empty.clone()));
+        assert_eq!(tag(state("flower_pot", &[])), Some(empty));
         let plant = tag(state("potted_mangrove_propagule", &[])).unwrap();
         let expected = compound([
             ("name", string("minecraft:mangrove_propagule")),

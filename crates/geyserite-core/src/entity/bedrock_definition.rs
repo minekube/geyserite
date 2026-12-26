@@ -547,7 +547,7 @@ mod tests {
         assert!(registered.registered());
         assert_eq!(registry.custom_definitions().len(), 1);
         assert!(matches!(
-            registry.register_custom(definition.clone()),
+            registry.register_custom(definition),
             Err(DefinitionRegistrationError::Duplicate(_))
         ));
         registry.freeze();
@@ -569,7 +569,7 @@ mod tests {
         let first = CustomEntityDefinition::parse("test:canonical").unwrap();
         let second = CustomEntityDefinition::parse("test:canonical").unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        registry.register_custom(first.clone()).unwrap();
+        registry.register_custom(first).unwrap();
         assert!(second.registered());
         let looked_up = entity_definition_of(second.identifier()).unwrap();
         assert_eq!(looked_up.identifier(), second.identifier());

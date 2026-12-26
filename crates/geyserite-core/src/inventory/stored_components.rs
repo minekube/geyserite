@@ -270,7 +270,7 @@ mod tests {
         assert!(item.has_lost_components() && item.loaded().has_lost_components());
         assert_eq!((item.java_id(), item.amount(), item.component_patch()), (1, 3, Some(DataComponents::new())));
         // Also if something is changed or copied
-        let mut changed = item.clone();
+        let mut changed = item;
         changed.components_mut().set_damage(5);
         (0..3).for_each(|_| changed.store_old_components());
         assert!(changed.clone().has_lost_components());
