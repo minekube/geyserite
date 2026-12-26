@@ -403,8 +403,8 @@ fn states_of(
     for (index, (name, _)) in palette.iter().enumerate() {
         if states[index].is_none() {
             // It is in its default state, and nothing here tells which one that is. The others are all listed with their
-            // properties, so it is one that isn't. Two different blocks must not become the same. None is in water by
-            // default, and those need a second layer.
+            // properties, so it is one that isn't. Two different blocks must not become the same. Hardly any is in
+            // water by default, only corals and the like, and those need a second layer.
             let free = |state: &BlockState| !states.contains(&Some(state.java_id()));
             let dry = |state: &BlockState| state.value("waterlogged") != Some("true");
             let block = block(name)?;
