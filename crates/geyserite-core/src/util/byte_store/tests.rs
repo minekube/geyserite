@@ -482,3 +482,21 @@ fn cold_reads() {
         println!("cold: {is_cold}, median {:?}, 90 % {:?}, 99 % {:?}, slowest {:?}", times[500], times[900], times[990], times[999]);
     }
 }
+
+#[test]
+fn sizes_tell_whose_bytes_are_where() {
+    let (store, _) = store(u32::MAX);
+    let numbers: Vec<_> = add(&store, 0..6).into_iter().map(|(number, _)| number).collect();
+    let length = |seed: u64| bytes(seed).len();
+    // Two have the first one, but it is only there once
+    assert_eq!(store.add(&bytes(0)), numbers[0]);
+    let file = store.file.get().unwrap();
+    [1, 2, 4].map(|index| file.move_one(&store.table, numbers[index]));
+    store.table.lock().lose(numbers[2]);
+    store.remove_owner(numbers[5]);
+
+    let chunks = [0, 1, 2].map(|index| numbers[index]).into();
+    let [of_chunks, others] = store.table.lock().sizes(&chunks);
+    assert_eq!(of_chunks, Sizes { in_memory: length(0), in_file: length(1) });
+    assert_eq!(others, Sizes { in_memory: length(3), in_file: length(4) });
+}

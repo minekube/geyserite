@@ -41,11 +41,6 @@ impl<'a> BiomeTranslator<'a> {
         }
     }
 
-    /// Everything that this gives, for the ids of the registry and an unknown one
-    pub fn bedrock_ids(&self) -> Vec<i32> {
-        (-1..self.java_biomes.len() as i32).map(|java_id| self.bedrock_id(java_id)).collect()
-    }
-
     /// Bedrock has the biomes of a section in the same format as its blocks
     ///
     /// Ported from: `BiomeTranslator.toNewBedrockBiome`
