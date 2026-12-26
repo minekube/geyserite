@@ -184,8 +184,12 @@ mod tests {
         JavaFinishConfigurationTranslator.translate(&session, ClientboundFinishConfigurationPacket);
 
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let last = session.take_sent::<PlayerListPacket>().pop().map(|packet| packet.action);
-        assert!(matches!(last, Some(PlayerListAction::Remove(removed)) if removed == [uuid]));
+        let sent: Vec<_> = session.take_sent::<PlayerListPacket>().into_iter().map(|packet| packet.action).collect();
+        // The skin comes after the list is cleared, and does not stay
+        let [PlayerListAction::Remove(_), PlayerListAction::Add(_), PlayerListAction::Remove(removed)] = &sent[..] else {
+            panic!("{sent:?}")
+        };
+        assert_eq!(removed[..], [uuid]);
     }
 
     #[test]
