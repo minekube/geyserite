@@ -59,8 +59,7 @@ async fn play(live: &Live, steve: &Client, version: Version) -> Result<()> {
     block(at.0, at.1, at.2, "minecraft:chest").await?;
     let chest = open_chest(&alex, at).await?;
     alex.until("they see the apples", |state| state.slot(chest, 4) == ("minecraft:apple", 7)).await?;
-    let stack = alex.state().item(INVENTORY, 3).cloned().context("the slot is gone")?;
-    alex.move_stack((ContainerSlotType::HotbarAndInventory, 3), (ContainerSlotType::LevelEntity, 26), &stack).await?;
+    alex.move_stack((ContainerSlotType::HotbarAndInventory, 3), (ContainerSlotType::LevelEntity, 26)).await?;
     let moved = format!("block {} {} {} Items[{{Slot:26b,id:\"minecraft:red_wool_stairs\",count:2}}]", at.0, at.1, at.2);
     live.server_says(&format!("execute if data {moved}"), "Test passed").await?;
     alex.close_container().await?;
