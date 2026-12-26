@@ -80,6 +80,7 @@ impl Live {
             keeps: Keeps::AllButChunks,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         }
     }
 

@@ -162,8 +162,13 @@ pub fn spawn_as(entity_id: i32, entity_type: EntityType, (x, y, z): (f64, f64, f
 }
 
 pub fn moves(tick: i32, mobs: i32) -> Vec<RawPacket> {
+    moves_every(tick, mobs, 1)
+}
+
+/// Each mob moves in one of so many ticks, the others in the ones between
+pub fn moves_every(tick: i32, mobs: i32, ticks: i32) -> Vec<RawPacket> {
     let mut packets = Vec::new();
-    for entity_id in entities(mobs) {
+    for entity_id in entities(mobs).filter(|entity_id| (tick + entity_id) % ticks == 0) {
         let angle = f64::from(tick + entity_id) / 10.0;
         packets.push(packet(ClientboundMoveEntityPosRotPacket {
             entity_id,
