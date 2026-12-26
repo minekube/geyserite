@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
+use std::panic::{resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -25,7 +26,9 @@ use crate::auth::name_uuid_from_bytes;
 use crate::event::SessionSkinApplyEvent;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
+use crate::util::background::in_background;
 use crate::util::expiring_cache::ExpiringCache;
+use crate::util::interner::{Interned, Interner};
 
 const KEEP: Duration = Duration::from_secs(60 * 60);
 const DAY: Duration = Duration::from_secs(60 * 60 * 24);
@@ -56,8 +59,13 @@ where
     K: Eq + Hash + Clone + Send + Sync + 'static,
     V: Clone + Send + Sync + 'static,
 {
-    pub(super) fn new() -> Self {
-        Self { loaded: ExpiringCache::new(KEEP), loading: Mutex::new(HashMap::new()) }
+    /// See [`ExpiringCache::with_max_size`]
+    pub(super) fn new(max_size: usize, size_of: fn(&K, &V) -> usize) -> Self {
+        Self { loaded: ExpiringCache::new(KEEP).with_max_size(max_size, size_of), loading: Mutex::new(HashMap::new()) }
+    }
+
+    pub(super) fn clean(&self) {
+        self.loaded.clean();
     }
 
     /// Starts to load right away, also if nobody waits for it.
@@ -73,17 +81,22 @@ where
         if let Some(value) = self.loaded.get(&key) {
             return futures::future::ready(value).boxed().shared();
         }
-        let task = tokio::spawn({
+        let task = tokio::spawn(super::web::for_session(super::web::session_id(), {
             let key = key.clone();
             async move {
-                let value = load.await;
+                let value = AssertUnwindSafe(load).catch_unwind().await;
                 let mut loading = self.loading.lock();
-                self.loaded.insert(key.clone(), value.clone());
+                if let Ok(value) = &value {
+                    self.loaded.insert(key.clone(), value.clone());
+                }
                 loading.remove(&key);
-                value
+                drop(loading);
+                // Who waits for it fails as well, but the next one who asks starts again
+                value.unwrap_or_else(|panic| resume_unwind(panic))
             }
-        });
-        let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
+        }));
+        let running = async move { task.await.unwrap_or_else(|error| resume_unwind(error.into_panic())) };
+        let running = running.boxed().shared();
         loading.insert(key, running.clone());
         running
     }
@@ -93,14 +106,47 @@ where
     }
 }
 
-static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(Loader::new);
-static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(Loader::new);
+/// How many bytes of skins and of capes are remembered, which are more than 1000 skins.
+///
+/// A decision that differs from Java, which only forgets them after an hour: 100 players have to fit into
+/// 64 MB, and on a large server the skins of an hour alone would be 16 to 24 MB. Together with the painted
+/// heads and the profiles all skins that are only remembered have 5 MB at most. What wasn't used the longest
+/// goes first. If it is needed again it comes from the image folder, or from Mojang if `cache-images` is 0.
+/// Until then a player who is listed again has a default skin for a moment. Who is seen already keeps the
+/// skin, as the client has it. What Bedrock players brought isn't limited by this, it stays until they leave.
+const MAX_SKINS: usize = 3 * 1024 * 1024;
+const MAX_CAPES: usize = 512 * 1024;
+
+static JAVA_SKINS: LazyLock<Loader<String, Skin>> = LazyLock::new(|| {
+    Loader::new(MAX_SKINS, |url, skin| url.len() + skin.texture_url.len() + skin.skin_data.compressed_size())
+});
+static JAVA_CAPES: LazyLock<Loader<String, Cape>> = LazyLock::new(|| {
+    Loader::new(MAX_CAPES, |url, cape| url.len() + cape.texture_url.len() + cape.cape_data.compressed_size())
+});
+/// Those of the players who are connected. They are removed when a player leaves, and not before.
 static BEDROCK_SKINS: LazyLock<ExpiringCache<Uuid, Skin>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
 static BEDROCK_CAPES: LazyLock<ExpiringCache<Uuid, Cape>> =
     LazyLock::new(|| ExpiringCache::new(KEEP));
-static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, SkinGeometry>>> =
+static BEDROCK_GEOMETRIES: LazyLock<RwLock<HashMap<Uuid, Interned<SkinGeometry>>>> =
     LazyLock::new(Default::default);
+/// Most players have the same geometry, which has up to 512 KB
+static GEOMETRIES: LazyLock<Interner<SkinGeometry>> = LazyLock::new(Interner::default);
+
+/// Forgets what nobody asked for in an hour. It also happens when something new comes, but after the
+/// last player left there may be nothing new for a long time.
+pub(crate) async fn clean_caches() {
+    let mut interval = tokio::time::interval(Duration::from_secs(5 * 60));
+    loop {
+        interval.tick().await;
+        JAVA_SKINS.clean();
+        JAVA_CAPES.clean();
+        BEDROCK_SKINS.clean();
+        BEDROCK_CAPES.clean();
+        super::manager::clean_profiles();
+        super::fake_head_provider::clean_merged_skins();
+    }
+}
 
 /// Pink and black squares, for when there is nothing better
 static EMPTY_SKIN_IMAGE: LazyLock<RgbaImage> = LazyLock::new(|| {
@@ -119,9 +165,9 @@ pub fn empty_skin() -> Skin {
 
 /// Width and height of an image from the number of bytes it has, as in `ImageData.of`. `None` if
 /// Bedrock has no use for that size.
-pub(crate) fn image_size(image: &[u8]) -> Option<(u32, u32)> {
-    match image.len() / 4 {
-        _ if image.len() % 4 != 0 => None,
+pub(crate) fn image_size(bytes: usize) -> Option<(u32, u32)> {
+    match bytes / 4 {
+        _ if bytes % 4 != 0 => None,
         0 => Some((0, 0)),
         2048 => Some((64, 32)),
         4096 => Some((64, 64)),
@@ -138,7 +184,7 @@ pub(crate) fn image_size(image: &[u8]) -> Option<(u32, u32)> {
 pub fn empty_serialized_skin() -> PlayerListSkin {
     // `SerializedSkin` wraps the legacy geometry name into a resource patch. The name Geyser
     // gives it already is one, so it ends up in there twice.
-    let geometry_name = serde_json::Value::from(SkinGeometry::slim().geometry_name).to_string();
+    let geometry_name = serde_json::Value::from(SkinGeometry::slim().geometry_name()).to_string();
     PlayerListSkin {
         skin_id: "skinId".to_string(),
         skin_resource_patch: format!("{{\"geometry\" : {{\"default\" : {geometry_name}}}}}"),
@@ -166,7 +212,8 @@ pub async fn clean_image_cache(config_folder: &Path, days: i32) {
     let folder = image_folder(config_folder);
     tokio::time::sleep(10 * DAY).await;
     loop {
-        let count = delete_unused_images(&folder, days * DAY);
+        let folder = folder.clone();
+        let count = in_background(move || delete_unused_images(&folder, days * DAY)).await.unwrap_or_default();
         if count > 0 {
             tracing::debug!("Removed {count} cached image files as they have expired");
         }
@@ -216,7 +263,7 @@ pub fn determine_fallback_skin_data(uuid: Uuid) -> SkinData {
     fallback_skin_data(uuid, !online && connection_by_uuid(&uuid).is_some())
 }
 
-fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
+pub(crate) fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
     let (skin, cape) = if is_bedrock {
         (BEDROCK_SKINS.get(&uuid), BEDROCK_CAPES.get(&uuid))
     } else {
@@ -224,7 +271,7 @@ fn fallback_skin_data(uuid: Uuid, is_bedrock: bool) -> SkinData {
     };
     let (skin, geometry) = match skin {
         Some(skin) => {
-            let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).cloned();
+            let geometry = BEDROCK_GEOMETRIES.read().get(&uuid).map(|geometry| SkinGeometry::clone(geometry));
             (skin, geometry.unwrap_or_default())
         }
         None => {
@@ -269,7 +316,7 @@ pub(super) async fn request_skin_data(avatar: &Avatar, session: &GeyserSession) 
     );
     geyser.event_bus().fire(&mut event);
     let changed = event.skin_data;
-    if image_size(changed.skin.skin_data()).is_none() || image_size(changed.cape.cape_data()).is_none() {
+    if changed.skin.skin_data.dimensions().is_none() || changed.cape.cape_data.dimensions().is_none() {
         tracing::warn!("An extension gave a player a skin or cape of a size Bedrock can't show");
         return original;
     }
@@ -287,7 +334,7 @@ pub(super) fn request_skin(url: &str) -> Shared<BoxFuture<'static, Skin>> {
             Ok(image) => Skin::new(url, image.into_raw()),
             Err(error) => {
                 tracing::debug!("Couldn't load a skin: {error}");
-                Skin::with_failed("empty", EMPTY_SKIN_IMAGE.as_raw().clone(), true)
+                Skin::with_failed("empty", empty_skin().skin_data, true)
             }
         }
     })
@@ -331,7 +378,8 @@ pub(crate) fn remove_bedrock_skin(player: &Uuid) {
 }
 
 /// Ported from: `SkinProvider.storeBedrockGeometry`
-pub(super) fn store_bedrock_geometry(player: Uuid, geometry: SkinGeometry) {
+pub(super) fn store_bedrock_geometry(player: Uuid, name: &str, data: &str) {
+    let geometry = GEOMETRIES.intern(SkinGeometry::new(name, data));
     BEDROCK_GEOMETRIES.write().insert(player, geometry);
 }
 
@@ -346,35 +394,45 @@ pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage,
         None => (None, 0),
     };
     let image = load_image(url, folder.as_deref(), days > 0).await?;
-    if is_cape {
-        Ok(fit_cape(image))
-    } else {
-        make_base_layer_opaque(image)
-    }
+    in_background(move || if is_cape { Ok(fit_cape(image)) } else { make_base_layer_opaque(image) })
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<RgbaImage, String> {
     let file = folder.map(|folder| folder.join(format!("{}.png", name_uuid_from_bytes(url))));
-    if let Some(image) = file.as_deref().and_then(read_cached_image) {
-        return Ok(image);
-    }
-
-    let image = if super::texture_url_checker::is_allowed_texture_domain(url) {
-        let bytes = super::web::get(url).await?;
-        image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8()
-    } else {
-        EMPTY_SKIN_IMAGE.clone()
-    };
-    if let Some(file) = file.filter(|_| keep) {
-        let folder = file.parent().expect("it is in the folder for images");
-        let written = std::fs::create_dir_all(folder)
-            .map_err(image::ImageError::from)
-            .and_then(|()| image.save(&file));
-        if let Err(error) = written {
-            tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    if let Some(file) = file.clone() {
+        if let Ok(Some(image)) = in_background(move || read_cached_image(&file)).await {
+            return Ok(image);
         }
     }
-    Ok(image)
+
+    let downloaded = if super::texture_url_checker::is_allowed_texture_domain(url) {
+        Some(super::web::get(url).await?)
+    } else {
+        None
+    };
+    in_background(move || {
+        let image = match downloaded {
+            Some(bytes) => image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8(),
+            None => EMPTY_SKIN_IMAGE.clone(),
+        };
+        if let Some(file) = file.filter(|_| keep) {
+            save_image(&image, &file);
+        }
+        Ok(image)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn save_image(image: &RgbaImage, file: &Path) {
+    let folder = file.parent().expect("it is in the folder for images");
+    let written =
+        std::fs::create_dir_all(folder).map_err(image::ImageError::from).and_then(|()| image.save(file));
+    if let Err(error) = written {
+        tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    }
 }
 
 fn read_cached_image(file: &Path) -> Option<RgbaImage> {
@@ -486,7 +544,7 @@ mod tests {
 
     #[tokio::test]
     async fn loads_only_once_for_everyone_who_asks() {
-        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(Loader::new);
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
         static LOADS: AtomicUsize = AtomicUsize::new(0);
         let get = || {
             LOADER.get("key", async {
@@ -498,6 +556,14 @@ mod tests {
         assert_eq!(tokio::join!(get(), get()), (0, 0));
         assert_eq!(get().await, 0);
         assert_eq!(LOADER.loaded(&"key"), Some(0));
+    }
+
+    #[tokio::test]
+    async fn what_failed_can_be_loaded_again() {
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
+        let failed = tokio::spawn(LOADER.get("key", async { panic!("this is meant to happen") }));
+        assert!(failed.await.is_err());
+        assert_eq!(LOADER.get("key", async { 1 }).await, 1);
     }
 
     #[tokio::test]
@@ -578,27 +644,27 @@ mod tests {
         let default = provided::default_player_skin(uuid);
         assert_eq!(fallback_skin_data(uuid, true).skin.texture_url, default.0.texture_url);
 
-        let mut client_data = crate::auth::ClientData::default();
-        client_data.skin.skin_id = "own skin".to_string();
-        client_data.skin.skin_data = vec![7; 64 * 64 * 4];
-        client_data.skin.skin_resource_patch = "own patch".to_string();
-        client_data.skin.geometry_data = "own geometry".to_string();
-        client_data.skin.cape_id = "own cape".to_string();
-        client_data.skin.cape_data = vec![8; 64 * 32 * 4];
-        crate::skin::manager::handle_bedrock_skin(uuid, &client_data);
+        let mut own = crate::auth::SkinData::default();
+        own.skin_id = "own skin".to_string();
+        own.skin_data = vec![7; 64 * 64 * 4];
+        own.skin_resource_patch = "own patch".to_string();
+        own.geometry_data = "own geometry".to_string();
+        own.cape_id = "own cape".to_string();
+        own.cape_data = vec![8; 64 * 32 * 4];
+        crate::skin::manager::handle_bedrock_skin(uuid, &own);
 
         let shown = fallback_skin_data(uuid, true);
-        assert_eq!(shown.skin.texture_url, "own skin");
+        assert_eq!(&*shown.skin.texture_url, "own skin");
         assert_eq!(shown.skin.skin_data(), [7; 64 * 64 * 4]);
-        assert_eq!(shown.cape.cape_id, "own cape");
+        assert_eq!(&*shown.cape.cape_id, "own cape");
         assert_eq!(shown.geometry, SkinGeometry::new("own patch", "own geometry"));
 
         // Someone else with the same ids gets their own images
         let other = Uuid::from_u128(0xBEE);
-        client_data.skin.skin_data = vec![9; 64 * 64 * 4];
-        client_data.skin.cape_data = vec![9; 256 * 256 * 4];
-        client_data.skin.geometry_data = " ".repeat(512 * 1024);
-        crate::skin::manager::handle_bedrock_skin(other, &client_data);
+        own.skin_data = vec![9; 64 * 64 * 4];
+        own.cape_data = vec![9; 256 * 256 * 4];
+        own.geometry_data = " ".repeat(512 * 1024);
+        crate::skin::manager::handle_bedrock_skin(other, &own);
         assert_eq!(fallback_skin_data(uuid, true).skin.skin_data()[0], 7);
         let shown = fallback_skin_data(other, true);
         assert_eq!(shown.skin.skin_data()[0], 9);

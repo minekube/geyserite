@@ -8,13 +8,15 @@
 
 use std::sync::{LazyLock, OnceLock};
 
-use geyserite_protocol_java::data::{read_data_component_patch, DataComponents};
+use geyserite_protocol_java::data::{read_data_component_patch, DataComponentType, DataComponentValue, DataComponents};
+use geyserite_protocol_java::packet::read_varint;
+use parking_lot::Mutex;
 
 use super::read_resource;
 use crate::item::ResolvableComponent;
 use crate::registry::populator::item_id_order::JAVA_ITEM_ID_ORDER;
 use crate::registry::r#type::NonVanillaItem;
-use crate::tables::Parts;
+use crate::tables::{Numbers, Parts};
 
 /// `Registries.DEFAULT_DATA_COMPONENTS`, without the resolvable ones
 static TABLE: Parts = Parts::new(include_bytes!("../../../tables/item_components.bin"));
@@ -45,19 +47,47 @@ impl DataComponentRegistryPopulator {
     }
 }
 
-/// The components of an item of vanilla that are the same on every server. Most items never appear, so
-/// they are only read once somebody asks for them.
+/// Which of the values in the table an item of vanilla has
+fn vanilla_values(java_id: usize) -> Option<Numbers<2>> {
+    let items = TABLE.parts(part::ITEMS);
+    (java_id < items.len()).then(|| items.numbers(java_id))
+}
+
+/// The components of an item of vanilla that are the same on every server.
+///
+/// All items together need two megabytes, and a player who joins gets most of them in recipes. So only
+/// some are kept, as an item is usually asked for several times in a row.
 ///
 /// Ported from: `DataComponentRegistryPopulator.load`
-fn vanilla_components(java_id: usize) -> Option<&'static DataComponents> {
-    static ITEMS: LazyLock<Vec<OnceLock<DataComponents>>> =
-        LazyLock::new(|| JAVA_ITEM_ID_ORDER.iter().map(|_| OnceLock::new()).collect());
+fn vanilla_components(java_id: usize) -> Option<DataComponents> {
+    static RECENT: [Mutex<Option<(usize, DataComponents)>>; 64] = [const { Mutex::new(None) }; 64];
 
-    let components = ITEMS.get(java_id)?.get_or_init(|| {
-        let values = TABLE.parts(part::ITEMS).numbers::<2>(java_id);
-        read_values(values.iter().map(|number| TABLE.parts(part::VALUES).at(number)))
-    });
-    Some(components)
+    let values = vanilla_values(java_id)?;
+    let mut recent = RECENT[java_id % RECENT.len()].lock();
+    match &*recent {
+        Some((known, components)) if *known == java_id => Some(components.clone()),
+        _ => {
+            let components = read_values(values.iter().map(|number| TABLE.parts(part::VALUES).at(number)));
+            *recent = Some((java_id, components.clone()));
+            Some(components)
+        }
+    }
+}
+
+/// One of the components of an item of vanilla. Nothing is read if it doesn't have it, as for most of
+/// those that somebody asks for. The others stay, and items with an equal value share it.
+fn vanilla_component(java_id: usize, component: DataComponentType) -> Option<&'static DataComponentValue> {
+    static VALUES: LazyLock<Vec<OnceLock<DataComponents>>> =
+        LazyLock::new(|| TABLE.parts(part::VALUES).iter().map(|_| OnceLock::new()).collect());
+
+    let values = TABLE.parts(part::VALUES);
+    let number = vanilla_values(java_id)?.iter().find(|number| type_of(values.at(*number)) == component as i32)?;
+    VALUES[number].get_or_init(|| read_values(std::iter::once(values.at(number)))).get(component)
+}
+
+/// The number of the type that is in front of a value
+fn type_of(mut value: &[u8]) -> i32 {
+    read_varint(&mut value).expect("a test has read all values")
 }
 
 /// Reads the values of an item, each with its type in front. All of them at once, so that no room is
@@ -96,19 +126,37 @@ pub fn resolvable_components(java_id: i32) -> &'static [ResolvableComponent] {
         .map_or(&[], Vec::as_slice)
 }
 
-pub fn default_components_for_item(java_identifier: &str) -> Option<&'static DataComponents> {
+/// The ID of an item of vanilla
+fn vanilla_id(java_identifier: &str) -> Option<usize> {
     let sorted = TABLE.numbers::<2>(part::SORTED_ITEMS);
     let index = sorted.partition_point(|java_id| JAVA_ITEM_ID_ORDER[java_id] < java_identifier);
-    match sorted.get(index).filter(|java_id| JAVA_ITEM_ID_ORDER[*java_id] == java_identifier) {
+    sorted.get(index).filter(|java_id| JAVA_ITEM_ID_ORDER[*java_id] == java_identifier)
+}
+
+/// All default components of an item. For a single one, [`default_component_for_item`] reads less.
+pub fn default_components_for_item(java_identifier: &str) -> Option<DataComponents> {
+    match vanilla_id(java_identifier) {
         Some(java_id) => vanilla_components(java_id),
-        None => Some(&NonVanillaItem::by_identifier(java_identifier)?.components),
+        None => Some(NonVanillaItem::by_identifier(java_identifier)?.components.clone()),
     }
 }
 
-/// See [`default_components_for_item`]
-pub fn default_components(java_id: i32) -> Option<&'static DataComponents> {
-    vanilla_components(usize::try_from(java_id).ok()?)
-        .or_else(|| Some(&NonVanillaItem::by_id(java_id)?.components))
+pub fn default_component_for_item(
+    java_identifier: &str,
+    component: DataComponentType,
+) -> Option<&'static DataComponentValue> {
+    match vanilla_id(java_identifier) {
+        Some(java_id) => vanilla_component(java_id, component),
+        None => NonVanillaItem::by_identifier(java_identifier)?.components.get(component),
+    }
+}
+
+/// See [`default_component_for_item`]
+pub fn default_component(java_id: i32, component: DataComponentType) -> Option<&'static DataComponentValue> {
+    match usize::try_from(java_id).ok().filter(|java_id| vanilla_values(*java_id).is_some()) {
+        Some(java_id) => vanilla_component(java_id, component),
+        None => NonVanillaItem::by_id(java_id)?.components.get(component),
+    }
 }
 
 #[cfg(test)]
@@ -117,10 +165,11 @@ mod tests {
 
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine;
-    use geyserite_protocol_java::data::{DataComponentType, EntityType};
+    use geyserite_protocol_java::data::EntityType;
 
     use super::*;
     use crate::tables::making::{self, Distinct};
+    use crate::test_allocator::kept;
 
     /// The components of every Java item as the mappings have them, each with its type in front
     fn components_of_the_mappings() -> Vec<Vec<Vec<u8>>> {
@@ -161,10 +210,34 @@ mod tests {
         for (java_id, values) in components_of_the_mappings().into_iter().enumerate() {
             let expected = read_values(values.iter().map(Vec::as_slice));
             assert_eq!(expected.len(), values.len());
-            assert_eq!(default_components(java_id as i32), Some(&expected));
-            assert_eq!(default_components_for_item(JAVA_ITEM_ID_ORDER[java_id]), Some(&expected));
+            // The second time from those that are kept
+            for _ in 0..2 {
+                assert_eq!(default_components_for_item(JAVA_ITEM_ID_ORDER[java_id]).as_ref(), Some(&expected));
+            }
+            for component in DataComponentType::VALUES {
+                let value = expected.get(*component);
+                assert_eq!(default_component(java_id as i32, *component), value);
+                assert_eq!(default_component_for_item(JAVA_ITEM_ID_ORDER[java_id], *component), value);
+            }
         }
-        assert!(default_components(-1).is_none() && default_components_for_item("minecraft:nothing").is_none());
+        let size = DataComponentType::MaxStackSize;
+        assert_eq!([-1, JAVA_ITEM_ID_ORDER.len() as i32].map(|java_id| default_component(java_id, size)), [None; 2]);
+        assert_eq!(default_component_for_item("minecraft:nothing", size), None);
+        assert!(default_components_for_item("minecraft:nothing").is_none());
+    }
+
+    /// The first player who joins needs these for the trims
+    #[test]
+    fn asking_all_items_for_a_component_keeps_only_those_that_have_it() {
+        let ask = |component| {
+            (0..JAVA_ITEM_ID_ORDER.len() as i32).filter(|id| default_component(*id, component).is_some()).count()
+        };
+        // The empty places for the values, which are made for the first one
+        assert!(default_component(1, DataComponentType::MaxStackSize).is_some());
+        assert_eq!(kept(|| assert_eq!(ask(DataComponentType::CustomName), 0)), 0);
+        // All components of all items would be two megabytes. The table of shared ones can grow meanwhile.
+        let materials = kept(|| assert!((1..50).contains(&ask(DataComponentType::ProvidesTrimMaterial))));
+        assert!(materials < 200_000, "{materials} bytes");
     }
 
     #[test]
@@ -206,15 +279,12 @@ mod tests {
 
         let ender_pearl = default_components_for_item("minecraft:ender_pearl")
             .expect("there are ender_pearl defaults");
-        assert!(matches!(
-            ender_pearl.get(DataComponentType::UseCooldown),
-            Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(
-                geyserite_protocol_java::data::UseCooldown {
-                    seconds,
-                    cooldown_group: None,
-                }
-            )) if *seconds == 1.0
-        ));
+        let Some(geyserite_protocol_java::data::DataComponentValue::UseCooldown(cooldown)) =
+            ender_pearl.get(DataComponentType::UseCooldown)
+        else {
+            panic!("ender pearls have a cooldown")
+        };
+        assert_eq!((cooldown.seconds, &cooldown.cooldown_group), (1.0, &None));
 
         let carpet = default_components_for_item("minecraft:white_carpet")
             .expect("there are white_carpet defaults");

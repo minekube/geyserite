@@ -19,6 +19,8 @@ use tokio::time::sleep;
 /// Blocks between two groups
 const DISTANCE: i32 = 1000;
 const HEIGHT: i32 = 120;
+/// Between two joins
+const PAUSE: Duration = Duration::from_millis(500);
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -32,7 +34,14 @@ async fn main() -> Result<()> {
     let mut console = Console::log_in(argument(1)?, argument(2)?).await?;
     let count: usize = arguments.get(3).map_or(Ok(100), |it| it.parse())?;
     let seconds: u64 = arguments.get(4).map_or(Ok(30), |it| it.parse())?;
-    let options = Options { server, transport, version: NEWEST, keeps_history: false, downloads_packs: false };
+    let options = Options {
+        server,
+        transport,
+        version: NEWEST,
+        keeps_history: false,
+        keeps_blocks: false,
+        downloads_packs: false,
+    };
 
     console.run("defaultgamemode creative").await?;
     let dimension = if nether { "minecraft:the_nether" } else { "minecraft:overworld" };
@@ -53,6 +62,8 @@ async fn main() -> Result<()> {
         console.run(&format!("execute in {dimension} run tp swarm{index} {x} {HEIGHT} {z}")).await?;
         client.until("they are teleported", |state| (state.feet().x - x as f32).abs() < 2.0).await?;
         clients.push(client);
+        // Joining at the same time is something else
+        sleep(PAUSE).await;
     }
     joins.sort();
     println!("joining takes {:?} (median), {:?} (longest)", joins[joins.len() / 2], joins[joins.len() - 1]);

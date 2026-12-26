@@ -5,7 +5,7 @@
 //! Ported from: org/geysermc/geyser/translator/collision/OtherCollision.java
 //! Ported from: org/geysermc/geyser/translator/collision/SolidCollision.java
 
-use std::sync::Arc;
+use std::borrow::Cow;
 
 use super::fixes::{
     BellCollision, ChestCollision, ConduitCollision, DoorCollision, EndPortalCollision,
@@ -22,7 +22,7 @@ const PUSH_AWAY_TOLERANCE: f64 = COLLISION_TOLERANCE * 1.1;
 /// The boxes of a block state, relative to the position of the block
 #[derive(Debug, Clone)]
 pub struct BlockCollision {
-    boxes: Arc<[BoundingBox]>,
+    boxes: Cow<'static, [BoundingBox]>,
     fix: Option<CollisionFix>,
     is_solid: bool,
 }
@@ -91,13 +91,24 @@ impl BlockCollision {
         Self { boxes: boxes.into(), fix: None, is_solid: false }
     }
 
+    /// A collision that is known from the start on, so looking it up copies no boxes. `differing` is the
+    /// state if it differs in Bedrock.
+    pub(crate) fn known(
+        boxes: &'static [BoundingBox],
+        differing: Option<BlockState>,
+        is_solid: bool,
+    ) -> Self {
+        Self { boxes: Cow::Borrowed(boxes), fix: differing.and_then(CollisionFix::of), is_solid }
+    }
+
     /// The collision of a block state with the boxes the mappings have for it, `None` if a player
-    /// can walk through it
+    /// can walk through it. The table is made from this.
     ///
     /// Ported from: `CollisionRegistryLoader.instantiateCollision`
-    pub fn for_state(
+    #[cfg(test)]
+    pub(crate) fn for_state(
         state: BlockState,
-        default_boxes: &Arc<[BoundingBox]>,
+        default_boxes: Vec<BoundingBox>,
         is_full_block: bool,
     ) -> Option<Self> {
         // The mappings have no boxes for these because it depends on the block entity
@@ -110,7 +121,12 @@ impl BlockCollision {
             return None;
         }
         let is_solid = is_full_block && fix.is_none();
-        Some(Self { boxes: default_boxes.clone(), fix, is_solid })
+        Some(Self { boxes: default_boxes.into(), fix, is_solid })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn differs_in_bedrock(&self) -> bool {
+        self.fix.is_some()
     }
 
     /// Whether this is a full block without anything special
@@ -255,7 +271,7 @@ pub(super) mod tests {
             .find(|state| properties.iter().all(|(key, value)| state.value(key) == Some(value)))
             .unwrap_or_else(|| panic!("{name} has no {properties:?}"));
         let boxes = [BoundingBox::from_min_max(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)];
-        BlockCollision::for_state(state, &boxes.into(), false).unwrap()
+        BlockCollision::for_state(state, boxes.into(), false).unwrap()
     }
 
     /// Where a player ends up next to the block at 0, 0, 0
@@ -293,8 +309,8 @@ pub(super) mod tests {
     #[test]
     fn only_blocks_with_boxes_have_a_collision() {
         let state = |name: &str| JavaBlock::by_identifier(name).unwrap().states().next().unwrap();
-        assert!(BlockCollision::for_state(state("air"), &Arc::default(), false).is_none());
-        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), &Arc::default(), false).unwrap();
+        assert!(BlockCollision::for_state(state("air"), Vec::new(), false).is_none());
+        let shulker_box = BlockCollision::for_state(state("red_shulker_box"), Vec::new(), false).unwrap();
         assert_eq!(shulker_box.bounding_boxes().len(), 1);
     }
 

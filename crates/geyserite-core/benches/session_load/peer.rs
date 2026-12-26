@@ -14,6 +14,21 @@ use geyserite_core::network::DEFAULT_BEDROCK_PROTOCOL;
 
 const ARGUMENT: &str = "--peer-of-port";
 
+/// Where a player is, as the first of the chunks around them. It only differs in x.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Place(pub i32);
+
+impl Place {
+    /// The block with this x in the first chunk
+    pub fn block(self, x: i32) -> i32 {
+        self.0 * 16 + x
+    }
+
+    pub fn position(self, x: f64) -> f64 {
+        f64::from(self.block(0)) + x
+    }
+}
+
 /// Compresses and encrypts from now on, as after the login. Both sides know the key.
 pub async fn secure(connection: &Connection) {
     connection.set_protocol_version(DEFAULT_BEDROCK_PROTOCOL);
@@ -48,8 +63,9 @@ impl Peers {
         self.java_address
     }
 
-    pub fn connect(&self) {
-        self.send("connect");
+    /// Connects a client that will be in a place
+    pub fn connect(&self, place: Place) {
+        self.send(&format!("connect {}", place.0));
     }
 
     /// Makes the clients walk around
@@ -91,12 +107,13 @@ pub fn run(port: u16) {
     let playing = Arc::new(AtomicBool::new(false));
     // Ends with the other process
     for command in std::io::stdin().lines().map_while(Result::ok) {
-        match command.as_str() {
-            "connect" => {
-                runtime.spawn(client(port, playing.clone()));
+        match command.split_once(' ') {
+            Some(("connect", place)) => {
+                let place = Place(place.parse().expect("a chunk"));
+                runtime.spawn(client(port, place, playing.clone()));
             }
-            "play" => playing.store(true, Ordering::Relaxed),
-            other => panic!("unknown command {other}"),
+            None if command == "play" => playing.store(true, Ordering::Relaxed),
+            _ => panic!("unknown command {command}"),
         }
     }
     std::process::exit(0);
@@ -114,7 +131,7 @@ fn use_all_processors() {
     }
 }
 
-async fn client(port: u16, playing: Arc<AtomicBool>) {
+async fn client(port: u16, place: Place, playing: Arc<AtomicBool>) {
     let server = SocketAddr::from(([127, 0, 0, 1], port));
     let connection = Arc::new(Connection::connect_raknet(server).await.expect("the client connects"));
     secure(&connection).await;
@@ -122,26 +139,32 @@ async fn client(port: u16, playing: Arc<AtomicBool>) {
     tokio::spawn(async move { while receiver.recv_raw().await.is_ok() {} });
     let mut interval = tokio::time::interval(Duration::from_millis(50));
     for tick in 0.. {
+        while !playing.load(Ordering::Relaxed) {
+            interval.tick().await;
+        }
         interval.tick().await;
-        if playing.load(Ordering::Relaxed) && connection.send(&player_input(tick)).await.is_err() {
+        if connection.send(&player_input(place, tick)).await.is_err() {
             return;
         }
     }
 }
 
+/// Where the circles of the player start, the feet
+pub const START: (f64, f64, f64) = (12.0, 65.0, 8.0);
+
 /// The player runs in circles on the surface
-fn player_input(tick: u64) -> PlayerAuthInputPacket {
+fn player_input(place: Place, tick: u64) -> PlayerAuthInputPacket {
     let angle = tick as f32 / 20.0;
     PlayerAuthInputPacket {
-        position: (8.0 + angle.cos() * 4.0, 66.62, 8.0 + angle.sin() * 4.0),
+        position: (place.position(8.0) as f32 + angle.cos() * 4.0, 66.62, 8.0 + angle.sin() * 4.0),
         rotation: (0.0, angle, angle),
         tick,
         ..PlayerAuthInputPacket::new()
     }
 }
 
-pub fn player_input_body(tick: u64) -> Bytes {
+pub fn player_input_body(place: Place, tick: u64) -> Bytes {
     let mut body = BytesMut::new();
-    player_input(tick).serialize(&mut body, DEFAULT_BEDROCK_PROTOCOL).expect("a valid packet");
+    player_input(place, tick).serialize(&mut body, DEFAULT_BEDROCK_PROTOCOL).expect("a valid packet");
     body.freeze()
 }

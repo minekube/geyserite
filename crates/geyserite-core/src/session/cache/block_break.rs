@@ -35,7 +35,6 @@ use parking_lot::Mutex;
 use crate::entity::class::item_frame_at;
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::session::GeyserSession;
 use crate::translator::item::ItemTranslator;
 use crate::util::block_utils;
@@ -580,8 +579,7 @@ impl BlockBreakHandler {
             // break time ourselves.
             let custom_item_matches = ItemTranslator::has_custom_tool(session, &item);
             let is_non_vanilla_block = BlockState::from_java_id(state).is_non_vanilla();
-            let block_state_override =
-                CustomBlockRegistryPopulator::has_vanilla_state_override(state);
+            let block_state_override = session.shows_custom_block(state);
             let non_vanilla_custom_item = session.item_mappings().is_non_vanilla(item.java_id());
             let skull_block_override =
                 session.skull_cache().read().defined_block(position).is_some();
@@ -848,7 +846,7 @@ impl BlockBreakHandler {
             if let Some(java_identifier) = session
                 .item_mappings()
                 .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+                .map(|mapping| mapping.java_identifier.to_string())
             {
                 let component_cache = session.component_cache().read();
                 if let Some(DataComponentValue::Tool(tool)) =
@@ -958,7 +956,7 @@ impl BlockBreakHandler {
         let Some(java_identifier) = session
             .item_mappings()
             .get_mapping(stack.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
         else {
             return false;
         };

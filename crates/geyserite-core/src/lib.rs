@@ -27,6 +27,8 @@ pub mod input;
 pub mod inventory;
 pub mod item;
 pub mod level;
+#[cfg(test)]
+mod memory_tests;
 pub mod network;
 pub mod pack;
 mod panic_output;
@@ -42,6 +44,8 @@ pub mod statistics;
 pub mod tables;
 #[cfg(test)]
 mod test_allocator;
+#[cfg(all(test, unix))]
+mod test_time;
 pub mod text;
 pub mod translator;
 pub mod util;

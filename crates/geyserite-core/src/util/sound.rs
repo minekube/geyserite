@@ -3,8 +3,6 @@
 //! Ported from: org/geysermc/geyser/util/SoundUtils.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/SoundUtils.java
 
-use std::borrow::Cow;
-
 use bedrock_protocol_rs::packet::{LevelSoundEventPacket, PlaySoundPacket, SoundAttachOptions};
 use bedrock_protocol_rs::types::Vector3f;
 use nbtx::Value;
@@ -31,20 +29,17 @@ pub fn read_sound_event(data: &Compound, context: &str) -> Option<String> {
 }
 
 /// What Bedrock plays for a sound of Java. Custom sounds have the same name in the resource pack.
-pub fn translate_sound_event(java: &str) -> Cow<'static, SoundMapping> {
+pub fn translate_sound_event(java: &str) -> SoundMapping {
     let java = with_namespace(java);
-    match SoundRegistries::sounds().get(java.as_ref()) {
-        Some(mapping) => Cow::Borrowed(mapping),
-        None => {
-            tracing::debug!("[PlaySound] Defaulting to sound server gave us for {java}");
-            Cow::Owned(SoundMapping::new(java.strip_prefix("minecraft:").unwrap_or(&java)))
-        }
-    }
+    SoundRegistries::sound(&java).unwrap_or_else(|| {
+        tracing::debug!("[PlaySound] Defaulting to sound server gave us for {java}");
+        SoundMapping::new(java.strip_prefix("minecraft:").unwrap_or(&java).to_string())
+    })
 }
 
 pub fn translate_play_sound(java: &str, position: Vector3f, volume: f32, pitch: f32) -> PlaySoundPacket {
     let mapping = translate_sound_event(java);
-    PlaySoundPacket::new(mapping.sound.as_str(), position, volume * mapping.volume, pitch * mapping.pitch)
+    PlaySoundPacket::new(mapping.sound, position, volume * mapping.volume, pitch * mapping.pitch)
 }
 
 /// Plays a sound of Java for the player

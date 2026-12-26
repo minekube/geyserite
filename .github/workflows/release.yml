@@ -67,13 +67,14 @@ jobs:
           GEYSERITE_COMMIT: ${{ steps.checkout.outputs.commit }}
           GEYSERITE_BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          cargo build --locked --release -p geyserite-standalone
+          cargo build --locked --release -p geyserite-standalone -p geyserite-health
           mkdir dist
           program=dist/geyserite-${{ matrix.target }}
           # The names of the functions are a quarter of the program, and only profiles need them. As in the Dockerfile
           if [[ "$RUNNER_OS" == Linux ]]; then
             objcopy --only-keep-debug target/release/geyserite "$program.debug"
             objcopy --strip-all --add-gnu-debuglink="$program.debug" target/release/geyserite "$program"
+            install -D --strip target/release/geyserite-health health/geyserite-health-${{ matrix.target }}
           else
             cp target/release/geyserite "$program"
           fi
@@ -101,6 +102,16 @@ jobs:
         with:
           name: geyserite-${{ matrix.target }}
           path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+      # Only the image has it, so it is not one of the files of the release
+      - name: Keep the health check for the image
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: health-${{ matrix.target }}
+          path: health
           if-no-files-found: error
           retention-days: 7
 
@@ -147,6 +158,13 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: Get the health checks
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: health-*
+          path: health
+          merge-multiple: true
+
       # No signed attestation: GitHub has them for private repositories only in the Enterprise plan
       - name: Write the checksums
         working-directory: dist
@@ -165,7 +183,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      # The Dockerfile takes the finished program instead of its build stage
+      # The Dockerfile takes the finished programs instead of its build stage
       - name: Build the image, and publish it if there is a tag
         env:
           COMMIT: ${{ steps.checkout.outputs.commit }}
@@ -178,9 +196,15 @@ jobs:
           }
           for arch in amd64 arm64; do
             install -D "dist/geyserite-linux-$arch" "context/$arch/image/usr/local/bin/geyserite"
+            install -D "health/geyserite-health-linux-$arch" "context/$arch/image/usr/local/bin/geyserite-health"
             build "$arch" --load --tag "geyserite:$arch"
           done
           docker run --rm geyserite:amd64 --version
+          # Nothing runs in it. Without the health check Docker would end with 127
+          code=0
+          health=$(docker run --rm --entrypoint geyserite-health geyserite:amd64 2>&1) || code=$?
+          echo "$health"
+          [[ "$code" == 1 && "$health" == "No Geyserite that takes players"* ]]
           [[ -n "$TAG" ]] || exit 0
 
           images=()

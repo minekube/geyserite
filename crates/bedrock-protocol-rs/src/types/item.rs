@@ -64,27 +64,30 @@ impl ItemData {
 
     /// The tag, the blocks it can be placed on or break, and the ticks of a shield
     pub(crate) fn write_user_data(&self, buf: &mut BytesMut) -> ProtocolResult<()> {
-        let mut data = BytesMut::new();
+        let blocks = [&self.can_place, &self.can_break];
+        let names: usize = blocks.into_iter().flatten().map(|block| 2 + block.len()).sum();
+        let nbt = if self.nbt_data.is_empty() { 2 } else { 3 + self.nbt_data.len() };
+        let ticks = if self.has_blocking_ticks { 8 } else { 0 };
+        buf.write_unsigned_var_int((nbt + 2 * 4 + names + ticks) as u32);
+
         if self.nbt_data.is_empty() {
-            data.put_i16_le(0);
+            buf.put_i16_le(0);
         } else {
-            data.put_i16_le(-1);
-            data.put_u8(1);
-            data.extend_from_slice(&self.nbt_data);
+            buf.put_i16_le(-1);
+            buf.put_u8(1);
+            buf.extend_from_slice(&self.nbt_data);
         }
-        for blocks in [&self.can_place, &self.can_break] {
-            data.put_i32_le(blocks.len() as i32);
+        for blocks in blocks {
+            buf.put_i32_le(blocks.len() as i32);
             for block in blocks {
                 let len = u16::try_from(block.len()).map_err(|_| ProtocolError::SerializeError(format!("Block name of {} bytes", block.len())))?;
-                data.put_u16_le(len);
-                data.extend_from_slice(block.as_bytes());
+                buf.put_u16_le(len);
+                buf.extend_from_slice(block.as_bytes());
             }
         }
         if self.has_blocking_ticks {
-            data.put_i64_le(self.blocking_ticks);
+            buf.put_i64_le(self.blocking_ticks);
         }
-        buf.write_unsigned_var_int(data.len() as u32);
-        buf.extend_from_slice(&data);
         Ok(())
     }
 

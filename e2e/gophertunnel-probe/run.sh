@@ -113,7 +113,7 @@ echo "==> starting Geyserite on udp/$PORT (java $JAVA_HOST:$JAVA_PORT)"
 # exec, so $! is Geyserite itself rather than a wrapper subshell that the cleanup
 # trap would kill while leaving the server holding udp/$PORT - which makes the next
 # run die with AddrBindErr.
-( cd "$ROOT" && RUST_LOG="${RUST_LOG:-info}" exec "${GEYSERITE_BIN:-$ROOT/target/release/geyserite}" \
+( cd "$RUN_DIR" && RUST_LOG="${RUST_LOG:-info}" exec "${GEYSERITE_BIN:-$ROOT/target/release/geyserite}" \
     --config "$RUN_DIR/config.yml" > "$RUN_DIR/geyserite.log" 2>&1 ) &
 GEYSERITE_PID=$!
 

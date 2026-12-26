@@ -7,12 +7,15 @@ COPY . .
 ARG GEYSERITE_BRANCH GEYSERITE_COMMIT GEYSERITE_BUILD_NUMBER
 # How many processors to use, all of them by default
 ARG CARGO_BUILD_JOBS
+# For an ARM kernel with pages of more than 4 KiB, see .cargo/config.toml
+ARG AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/build/target \
     if [ -z "$CARGO_BUILD_JOBS" ]; then unset CARGO_BUILD_JOBS; fi \
-    && cargo build --locked --release -p geyserite-standalone \
+    && cargo build --locked --release -p geyserite-standalone -p geyserite-health \
     # Small images do not have these libraries, also the ones that only take the binary
-    && ! readelf -d target/release/geyserite | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)' \
-    && install -d /image/usr/local/bin /symbols \
+    && ! readelf -d target/release/geyserite target/release/geyserite-health | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)' \
+    && install -D --strip -t /image/usr/local/bin target/release/geyserite-health \
+    && install -d /symbols \
     && objcopy --only-keep-debug target/release/geyserite /symbols/geyserite.debug \
     && objcopy --strip-all --add-gnu-debuglink=/symbols/geyserite.debug target/release/geyserite /image/usr/local/bin/geyserite \
     && install -d -o 65532 -g 65532 /image/data
@@ -29,5 +32,6 @@ COPY --from=build /image /
 WORKDIR /data
 VOLUME /data
 EXPOSE 19132/tcp 19132/udp
-HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["geyserite", "--health"]
+# Not "geyserite --health", as that starts a second Geyserite within the memory limit of the first
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["geyserite-health"]
 ENTRYPOINT ["geyserite"]

@@ -65,6 +65,44 @@ async fn a_displayed_objective_is_removed_and_registered_again() {
     t.expect(show("sidebar", "2", "new", 1));
 }
 
+/// The client is told that the first one is gone, like when another objective takes the slot
+#[tokio::test]
+async fn an_objective_has_a_slot_only_once() {
+    let t = Test::new().await;
+    t.objective(Add, "a", &text("a"), None);
+    t.objective(Add, "b", &text("b"), None);
+    t.display(Sidebar, "a");
+    t.expect(show("sidebar", "0", "a", 1));
+    t.display(Sidebar, "a");
+    t.expect(hide("0"));
+    t.expect(show("sidebar", "1", "a", 1));
+    for _ in 0..100 {
+        t.display(Sidebar, "b");
+        t.display(Sidebar, "a");
+    }
+    while t.next_packet().is_some() {}
+    let slots = |name| t.session.scoreboard().objective(name).unwrap().active_slots().len();
+    assert_eq!([slots("a"), slots("b")], [1, 0]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn many_names_leave_a_large_team_quickly() {
+    let t = Test::new().await;
+    for id in 2..702 {
+        t.spawn_player_silently(&format!("player{id}"), id);
+    }
+    let names: Vec<_> = (2..30_000).map(|id| format!("player{id}")).collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    t.team("old", EMPTY, EMPTY, Always, None, &names);
+    t.team("new", EMPTY, EMPTY, Always, None, &[]);
+    let before = crate::test_time::thread_time();
+    t.join("new", &names[700..]);
+    let time = crate::test_time::thread_time() - before;
+    assert!(time.as_secs() < 3, "{time:?}");
+    while t.next_packet().is_some() {}
+}
+
 #[tokio::test]
 async fn all_scores_of_a_player_can_be_reset() {
     let t = Test::new().await;

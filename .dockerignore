@@ -2,6 +2,7 @@
 *
 !Cargo.toml
 !Cargo.lock
+!.cargo/config.toml
 !crates
 !resources
 !rust-toolchain.toml

@@ -52,3 +52,52 @@ pub fn peak(code: impl FnOnce()) -> isize {
     code();
     MOST_BYTES.get() - before
 }
+
+/// How many bytes are still in use after the code
+pub fn kept(code: impl FnOnce()) -> usize {
+    usize::try_from(difference(code)).expect("nothing from before is freed")
+}
+
+/// The same for code that adds something to a table that all tests share. That can grow or shrink
+/// meanwhile, because of what the others have in it. So this measures five times, and gives the one in
+/// the middle. After `undo` everything has to be as before.
+pub fn usually_kept(code: impl Fn(), undo: impl Fn()) -> usize {
+    let mut times: [isize; 5] = std::array::from_fn(|_| {
+        let bytes = difference(&code);
+        undo();
+        bytes
+    });
+    times.sort_unstable();
+    usize::try_from(times[2]).expect("nothing from before is freed")
+}
+
+fn difference(code: impl FnOnce()) -> isize {
+    let before = BYTES.get();
+    code();
+    BYTES.get() - before
+}
+
+/// What this thread allocated and didn't free, for code that has to wait in between
+pub fn heap_bytes() -> isize {
+    BYTES.get()
+}
+
+/// Runs a test again in a process of its own, for one that measures a table that all tests share. It grows and
+/// shrinks with what the others have in it, and whoever does that counts the bytes. True in that process, and
+/// everywhere else the test is over.
+#[track_caller]
+pub fn is_alone(test: &str) -> bool {
+    const VARIABLE: &str = "GEYSERITE_TEST_ALONE";
+    if std::env::var_os(VARIABLE).is_some_and(|name| name == test) {
+        return true;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture"])
+        .env(VARIABLE, test)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    println!("{text}");
+    assert!(output.status.success() && text.contains("1 passed"), "{test} fails on its own");
+    false
+}

@@ -4,6 +4,7 @@
 //! The files in `tables/` are made from the mappings in `resources/`. For each of them a test called
 //! `..._table_fits` reads the mappings, and compares the result with the file. After a change of the
 //! mappings this writes them: `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`.
+//! Some are made from others, as they are in the binary, so run it again until it passes.
 //! For a new table, create an empty file first, as the program doesn't compile without it.
 //!
 //! The right bytes can still be read in a wrong way, for example with another size of the numbers. So
@@ -181,15 +182,19 @@ pub(crate) mod making {
         }
     }
 
-    /// Compares a file in `tables/` with what the mappings give, or writes it if that was asked for
+    /// Compares a file in `tables/` with what the mappings give, and writes it if that was asked for. That
+    /// fails as well, because the binary still has the old one.
     pub fn check(name: &str, file: &[u8], made: &[u8]) {
-        if std::env::var_os("GEYSERITE_WRITE_TABLES").is_some_and(|value| value == "1") {
-            let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tables");
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(folder.join(name), made).unwrap();
-        } else {
-            assert!(file == made, "tables/{name} doesn't fit the mappings, see `tables.rs`");
+        if file == made {
+            return;
         }
+        if std::env::var_os("GEYSERITE_WRITE_TABLES").is_none_or(|value| value != "1") {
+            panic!("tables/{name} doesn't fit the mappings, see `tables.rs`");
+        }
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tables");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(name), made).unwrap();
+        panic!("tables/{name} is new now, and others can be made from it: run the same again until it passes");
     }
 }
 

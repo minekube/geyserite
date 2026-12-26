@@ -10,10 +10,13 @@ use std::sync::LazyLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bedrock_protocol_rs::codec::CODECS;
-use bytes::{Bytes, BytesMut};
+use bedrock_protocol_rs::codec::codecs;
+use bytes::{Buf, Bytes, BytesMut};
+use geyserite_protocol_java::data::DataComponentType;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
-use geyserite_protocol_java::ProtocolState;
+use geyserite_protocol_java::nesting::MAX_NESTING;
+use geyserite_protocol_java::packets::clientbound::ClientboundSetCursorItemPacket;
+use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 
@@ -149,7 +152,7 @@ fn in_threads<T: Sync>(items: &[T], problems_of: impl Fn(&T) -> Vec<String> + Sy
 
 #[test]
 fn packets_of_bedrock_clients() {
-    let problems = in_threads(&CODECS[..], |codec| {
+    let problems = in_threads(&codecs().collect::<Vec<_>>(), |codec| {
         let mut problems = Vec::new();
         for definition in codec.definitions() {
             problems.extend(fuzz(&format!("{} {}", codec.protocol_version, definition.name), |input| {
@@ -161,6 +164,30 @@ fn packets_of_bedrock_clients() {
         }
         problems
     });
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Chance alone finds no items in items
+#[test]
+fn items_in_items_of_java_servers() {
+    // Up to the value of its only component: count, item, one added and no removed component
+    let item = |kind: DataComponentType, before: &[u8]| [&[1, 1, 1, 0, kind as u8][..], before].concat();
+    let around = [
+        item(DataComponentType::UseRemainder, &[]),
+        item(DataComponentType::BundleContents, &[1]),
+        item(DataComponentType::Container, &[1, 1]),
+    ];
+    let mut problems = Vec::new();
+    for around in around {
+        for depth in [1, MAX_NESTING / 2, MAX_NESTING, 10 * MAX_NESTING] {
+            let items = around.repeat(depth);
+            problems.extend(fuzz(&format!("{depth} times {around:?}"), |input| {
+                let mut packet = Bytes::from([&items, &input[..]].concat());
+                let _ = ClientboundSetCursorItemPacket::deserialize(&mut packet);
+                input.advance(input.len().saturating_sub(packet.len()));
+            }));
+        }
+    }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 

@@ -1,42 +1,15 @@
-//! Packet types and traits for the Java protocol
+//! Written packets, and how to read and write what they are made of
 //!
-//! Ported from: org/geysermc/mcprotocollib/network/packet/Packet.java
-//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/packet/Packet.java
+//! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
+//! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes};
 use uuid::Uuid;
 
 use crate::crypt::ConnectionSettings;
+use crate::data::ResourceKey;
 use crate::error::{JavaProtocolError, Result};
-use crate::state::ProtocolState;
-
-/// Trait for Java protocol packets
-///
-/// Based on MCProtocolLib's Packet interface.
-pub trait Packet: Send + Sync {
-    /// Get the packet ID for this packet type
-    fn packet_id(&self) -> i32;
-
-    /// Get the protocol state this packet belongs to
-    fn state(&self) -> ProtocolState;
-
-    /// Encode the packet to bytes
-    fn encode(&self, buf: &mut BytesMut) -> Result<()>;
-
-    /// Decode the packet from bytes
-    fn decode(buf: &mut Bytes) -> Result<Self>
-    where
-        Self: Sized;
-}
-
-/// Direction of packet flow
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PacketDirection {
-    /// Packet sent from client to server (serverbound)
-    Serverbound,
-    /// Packet sent from server to client (clientbound)
-    Clientbound,
-}
+use crate::memory;
 
 /// A fixed, local-only diagnostic tag carried through the outbound sender queue.
 ///
@@ -185,6 +158,13 @@ pub fn read_string(buf: &mut impl Buf) -> Result<String> {
     read_string_max(buf, MAX_STRING_LENGTH)
 }
 
+/// Reads a name like `minecraft:stone`, see [`ResourceKey::read`]
+///
+/// Ported from: `MinecraftTypes.readResourceLocation`
+pub fn read_key(buf: &mut impl Buf) -> Result<String> {
+    Ok(ResourceKey::read(buf)?.to_string())
+}
+
 /// Read a string with at most `max` UTF-16 units, which is how Java counts
 pub fn read_string_max(buf: &mut impl Buf, max: usize) -> Result<String> {
     let length = read_length(buf)?;
@@ -292,12 +272,11 @@ pub(crate) fn read_list_max<B: Buf, T>(
     max: usize,
     mut read: impl FnMut(&mut B) -> Result<T>,
 ) -> Result<Vec<T>> {
-    let length = read_length(buf)?;
+    let length = read_count(buf)?;
     if length > max {
         return Err(decoding(format!("List of {length}, but the limit is {max}")));
     }
-    // A wrong length can't reserve much memory
-    let mut list = Vec::with_capacity(length.min(buf.remaining()).min(1024));
+    let mut list = memory::list(length)?;
     for _ in 0..length {
         list.push(read(buf)?);
     }

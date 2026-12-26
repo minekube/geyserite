@@ -10,6 +10,8 @@ use crate::network::protocol::{java_versions, SUPPORTED_PROTOCOLS};
 use crate::text::{GeyserLocale, RED};
 use crate::util::{build_data, WebUtils};
 
+/// The builds of the Java Geyser, which have numbers of their own. Nobody notices yet, as our builds have none.
+/// Whoever gives them numbers has to publish the latest one, and to ask there instead.
 const LATEST_BUILD: &str = "https://download.geysermc.org/v2/projects/geyser/versions/latest/builds/latest";
 
 #[derive(Deserialize)]

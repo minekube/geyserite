@@ -14,6 +14,7 @@ use crate::session::form::{Form, FormValues};
 use crate::session::GeyserSession;
 use crate::text::{GeyserLocale, MinecraftLocale};
 use crate::translator::text::{convert_message, TextTranslator};
+use crate::translator::text_budget::TextBudget;
 
 use super::action::{send_custom_action, DialogAction};
 use super::button::DialogButton;
@@ -53,6 +54,10 @@ impl DialogHolder {
     }
 
     fn send_form_with(self: &Arc<Self>, session: &GeyserSession, inputs: ParsedInputs) {
+        TextBudget::FORM.run(|| self.convert_and_send(session, inputs));
+    }
+
+    fn convert_and_send(self: &Arc<Self>, session: &GeyserSession, inputs: ParsedInputs) {
         let dialog = &self.dialog;
         let buttons = dialog.buttons(session);
         let labels: Vec<_> = dialog.labels.iter().map(|label| session.convert_text(label)).collect();
