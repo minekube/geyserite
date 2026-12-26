@@ -117,11 +117,14 @@ async fn step_ticks_run_out_even_if_nothing_is_frozen() {
 async fn the_layer_of_a_spectator_has_no_speeds() {
     let session = session(0.0, 0.0).await;
     session.set_game_mode(3);
+    // Until the server tells them they are 0, in Java too
+    session.set_fly_speed(0.05);
+    session.set_walk_speed(0.1);
     session.send_adventure_settings();
     let abilities = session.take_sent::<UpdateAbilitiesPacket>().pop().unwrap();
     let speeds: Vec<_> = abilities.ability_layers.iter().map(|it| (it.layer_type, it.fly_speed, it.walk_speed)).collect();
     assert_eq!(speeds[0], (AbilityLayerType::Spectator, 0.0, 0.0));
-    assert!(speeds[1].1 > 0.0 && speeds[1].2 > 0.0);
+    assert_eq!((speeds[1].1, speeds[1].2), (0.05, 0.1));
 }
 
 #[tokio::test]

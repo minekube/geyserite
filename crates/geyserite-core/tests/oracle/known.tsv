@@ -5,6 +5,7 @@ items	Container	ShulkerBoxItem	items with numbers that don't exist in Java are w
 packets	ClientboundKeepAlivePacket		Java answers in MCProtocolLib, which has no connection here
 packets	ClientboundMountScreenOpenPacket	JavaMountScreenOpenTranslator	Java always says a size of 0, and ours how many slots the mount has
 packets	ClientboundPlayerPositionPacket	JavaPlayerPositionTranslator	last digits: Java has a table of sines (TrigMath)
+packets	ClientboundRotateHeadPacket	Entity	the head is turned to where it is already: Java sends a movement with nothing in it, ours sends none (see entity/class/entity.rs)
 packets	ClientboundTrackedWaypointPacket	GeyserWaypoint	last digits: Java has a table of sines (TrigMath)
 packets	ClientboundSetEquipmentPacket	JavaSetEquipmentTranslator	an earlier packet has an item with the number -2, and Java leaves out the rest of it
 client	PlayerActionPacket	BedrockPlayerActionTranslator	Java sends an empty list of attributes after a respawn
