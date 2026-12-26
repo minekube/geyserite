@@ -58,7 +58,7 @@ unsafe impl GlobalAlloc for ServerHeap {
 
     unsafe fn dealloc(&self, memory: *mut u8, layout: Layout) {
         count(-(layout.size() as isize));
-        System.dealloc(memory, layout)
+        System.dealloc(memory, layout);
     }
 }
 

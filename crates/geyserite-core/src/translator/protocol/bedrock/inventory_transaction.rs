@@ -864,7 +864,7 @@ mod tests {
 
         use PlayerActionStatus::DropItemStack;
         let expected = encoded(|buf| {
-            ServerboundPlayerActionPacket::new(DropItemStack, 0, 0, 0, Direction::Down, 0).encode(buf)
+            ServerboundPlayerActionPacket::new(DropItemStack, 0, 0, 0, Direction::Down, 0).encode(buf);
         });
         let packets = session.sent_java_packets.lock();
         assert_eq!(*packets, [(ServerboundPlayerActionPacket::PACKET_ID, expected)]);
@@ -908,7 +908,7 @@ mod tests {
             ServerboundUseItemOnPacket::new(
                 Hand::MainHand, 1, 0, 1, Direction::Up, 0.5, 1.0, 0.5, false, false, 1,
             )
-            .encode(buf)
+            .encode(buf);
         });
         assert_eq!(*session.sent_java_packets.lock(), [(USE_ON, expected)]);
         assert_eq!(session.last_block_place_position(), Some((1, 1, 1)));

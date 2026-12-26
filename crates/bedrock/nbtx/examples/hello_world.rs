@@ -13,5 +13,5 @@ fn main() {
 
     let res = nbtx::from_bytes::<BigEndian, Value>(&mut Cursor::new(bytes.as_slice())).unwrap();
 
-    assert_eq!(value, res)
+    assert_eq!(value, res);
 }

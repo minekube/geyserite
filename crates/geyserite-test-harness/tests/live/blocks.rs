@@ -291,7 +291,7 @@ fn tags_of(block: &Block, from: From) -> Vec<Tag> {
         Some("CauldronBlock") => tags.push(vec![("id", string("Cauldron")), ("PotionId", Value::Short(-1))]),
         Some("FlowerPotBlock") => tags.push(vec![("id", string("FlowerPot")), ("isMovable", Value::Byte(1))]),
         Some("LecternBlock") if is("has_book") => {
-            tags.push(vec![("id", string("Lectern")), ("hasBook", Value::Byte(1))])
+            tags.push(vec![("id", string("Lectern")), ("hasBook", Value::Byte(1))]);
         }
         Some("LecternBlock") => tags.push(vec![("id", string("Lectern"))]),
         Some("PistonBlock") => {
