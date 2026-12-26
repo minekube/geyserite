@@ -97,12 +97,24 @@ const cargo = (crate: string, test: string[], env: Record<string, string>) =>
 
 interface Topic { ask: Effect.Effect<unknown, OracleError>; store: Effect.Effect<unknown, OracleError>; compare: ReturnType<typeof cargo> }
 
-/** Questions for the translators of the core, one file each. Some answers are too large to store all of them. */
-const core = (name: string, isStored: (line: string) => boolean = () => true): Topic => ({
+const NEWEST = String(geyser.bedrock.at(-1));
+
+/** The repository only gets the answers for the newest version. The others are as large again, and rarely differ. */
+const newest = () => {
+  let version = NEWEST;
+  return (line: string) => {
+    const [first, second] = line.split("\t", 2);
+    if (first === "scene") version = second!;
+    return /^\d+$/.test(first!) ? first === NEWEST : version === NEWEST;
+  };
+};
+
+/** Questions for the translators of the core, one file each */
+const core = (name: string): Topic => ({
   ask: java(name, "Oracle", JAR, ANSWERS, name),
   store: attempt("store", async () => {
     for (const file of ["registries", name]) {
-      const answers = (await Bun.file(join(ANSWERS, `${file}.tsv`)).text()).split("\n").filter(isStored).join("\n");
+      const answers = (await Bun.file(join(ANSWERS, `${file}.tsv`)).text()).split("\n").filter(newest()).join("\n");
       await Bun.write(join(CORE, `${file}.tsv.gz`), Bun.gzipSync(answers, { level: 9 }));
     }
     await Bun.write(join(CORE, "geyser-commit"), `${geyser.commit}\n`);
@@ -123,8 +135,7 @@ const codec = (name: string, fixture: string, ask: (file: string, count: number)
 const TOPICS: Record<string, Topic> = {
   texts: core("texts"),
   items: core("items"),
-  // The numbers of the blocks are as good as random, so they do not get small
-  blocks: core("blocks", (line) => !/^\d/.test(line) || line.startsWith(`${geyser.bedrock.at(-1)}\t`)),
+  blocks: core("blocks"),
   slots: core("slots"),
   entities: core("entities"),
   effects: core("effects"),

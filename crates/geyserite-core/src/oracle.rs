@@ -458,7 +458,12 @@ async fn slots() {
         } else {
             let container = ContainerSlotType::ALL.iter().find(|it| plain(&format!("{it:?}")) == plain(container));
             let container = *container.unwrap_or_else(|| panic!("no container {line}"));
-            translator.bedrock_slot_to_java(container, slot).to_string()
+            // One answer for each slot from 0 on
+            for (slot, java) in java.split(' ').enumerate().filter(|(_, java)| *java != "!") {
+                let rust = answer(|| translator.bedrock_slot_to_java(container, slot as i32).to_string());
+                report.compare(format!("{side} {window} {container:?}"), &format!("slot {slot}"), java, &rust);
+            }
+            continue;
         };
         report.compare(format!("{side} {window} {container}"), &format!("slot {slot}"), &plain(java), &rust);
     }

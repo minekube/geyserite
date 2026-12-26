@@ -290,11 +290,15 @@ public class Oracle {
             }
         }
 
+        static final Set<String> LARGE = new java.util.HashSet<>();
+
         /** The bytes, with dots for each number that isn't always the same */
         static String common(String name, List<String> all) {
             String first = all.getFirst();
             if (all.stream().anyMatch(it -> it.length() != first.length())) return "?";
             StringBuilder common = new StringBuilder(first);
+            // Such as all items at each login. Once is enough, and keeps the file small.
+            if (first.length() > 20_000 && !LARGE.add(first)) return "?";
             // Chat has the time, whose first bytes are another one only days later
             int before = name.startsWith("ServerboundChat") ? 12 : 6;
             for (int at = 0; at < first.length(); at++) {
@@ -1088,10 +1092,13 @@ public class Oracle {
                     }));
                 }
                 for (ContainerSlotType container : ContainerSlotType.values()) {
-                    for (int slot = 0; slot < 54; slot++) {
+                    // One line for all slots from 0 on
+                    var answers = java.util.stream.IntStream.range(0, 54).mapToObj(slot -> {
                         var bedrock = new ItemStackRequestSlotData(container, slot, 0, new FullContainerName(container, null));
-                        line(out, "bedrock", type.name(), container.name(), String.valueOf(slot), answer(() -> String.valueOf(translator.bedrockSlotToJava(bedrock))));
-                    }
+                        String answer = answer(() -> String.valueOf(translator.bedrockSlotToJava(bedrock)));
+                        return answer.startsWith("throws") ? "!" : answer;
+                    });
+                    line(out, "bedrock", type.name(), container.name(), "0", String.join(" ", answers.toList()));
                 }
             }
         }
