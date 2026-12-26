@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(session.last_recipe_net_id(), LAST_RECIPE_NET_ID + 1);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_late_skin_does_not_bring_a_player_of_the_last_server_back() {
         use std::{sync::Arc, time::Duration};
 

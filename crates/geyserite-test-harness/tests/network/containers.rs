@@ -75,7 +75,7 @@ pub struct Network {
 
 impl Network {
     /// Starts everything with new worlds, or uses what runs if it may.
-    pub async fn start(directory: &Path, reuses: bool) -> Result<Self> {
+    pub async fn start(directory: &Path, front: Front, reuses: bool) -> Result<Self> {
         std::fs::create_dir_all(directory)?;
         let key = directory.join("key.pem");
         let is_new = !reuses || !key.exists();
@@ -83,14 +83,13 @@ impl Network {
             Self::remove(directory).await?;
             std::fs::write(&key, rand::random::<[u8; 16]>())?;
         }
-        compose(&key, &["up", "-d", "one", "two", "velocity", "gate"]).await?;
+        compose(&key, &["up", "-d", "one", "two", front.service()]).await?;
         let console = |variable, port| anyhow::Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port_from(variable, port)?)));
         // Players only reach them through a proxy, so they have no port of their own
-        let (one, two, (), ()) = tokio::try_join!(
+        let (one, two, ()) = tokio::try_join!(
             Paper::wait_for(0, console("GEYSERITE_NETWORK_RCON_ONE", 25651)?),
             Paper::wait_for(0, console("GEYSERITE_NETWORK_RCON_TWO", 25652)?),
-            until_ready(&key, Front::Velocity),
-            until_ready(&key, Front::Gate),
+            until_ready(&key, front),
         )?;
         for paper in [&one, &two] {
             // It is still there if the servers ran before
@@ -103,7 +102,13 @@ impl Network {
     }
 
     pub async fn remove(directory: &Path) -> Result<()> {
-        compose(&directory.join("key.pem"), &["down", "--volumes"]).await.map(drop)
+        compose(&directory.join("key.pem"), &["down", "--volumes"]).await?;
+        for key in ["key.pem", "proxy/key.pem", "other-key/key.pem"].map(|key| directory.join(key)) {
+            if key.exists() {
+                std::fs::remove_file(key)?;
+            }
+        }
+        Ok(())
     }
 
     /// Ends one of the containers as if its machine was turned off.
