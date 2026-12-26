@@ -21,8 +21,9 @@ interface Copy {
 }
 
 const COPIES: Copy[] = [
-  // The geometries have their own rule. The text file lists a directory, as Java can't list one in a jar.
-  { from: "Geyser", source: "core/src/main/resources/bedrock/", target: "resources/bedrock/", except: /^(?:geometries\/|skull_resource_pack_files\.txt$)/ },
+  // The geometries have their own rule. The text file lists a directory, as Java can't list one in a jar. Nothing here reads
+  // the definitions of the biomes, only the stripped ones.
+  { from: "Geyser", source: "core/src/main/resources/bedrock/", target: "resources/bedrock/", except: /^(?:geometries\/|(?:skull_resource_pack_files\.txt|biome_definitions\.dat)$)/ },
   { from: "Geyser", source: "core/src/main/resources/bedrock/geometries/", target: "crates/geyserite-core/resources/bedrock/geometries/" },
   { from: "Geyser", source: "core/src/main/resources/assets/geyser/icon.png", target: "resources/bedrock/skull_resource_pack/pack_icon.png" },
   { from: "Geyser", source: "core/src/main/resources/permissions.yml", target: "resources/permissions.yml" },

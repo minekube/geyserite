@@ -78,6 +78,10 @@ that every packet of each state and version has the same id, really gets to its 
 library wrote. With those bytes the tests of both protocol crates compare the order and the type of the fields, for each
 version. If a packet has none, `tools/java-wire-vectors` makes them.
 
+Code for tests doesn't count as a port, with one exception: the tables in `crates/geyserite-core/tables/` are made by
+modules that are only compiled for tests. The analyzer keeps such a module if it has a test named `..._table_fits`, and
+leaves out its other tests. Name the test of a new table like that, or its Java methods look as if they were lost.
+
 A finding says how close the port gets to what Java has:
 
 - `nowhere`: no Rust file has it. Read these first. For `method`: no function belongs to the Java method.
