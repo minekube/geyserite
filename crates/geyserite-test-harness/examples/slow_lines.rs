@@ -2,7 +2,8 @@
 //!
 //! `cargo run --release -p geyserite-test-harness --example slow_lines -- <address of the proxy> <its process id>
 //! <RCON address of the server> <RCON password> [players] [bytes per second, 0 only visits all places]
-//! [seconds between the teleports] [number of the first player]`
+//! [seconds between the teleports] [number of the first player]
+//! [milliseconds each way]`
 //!
 //! The server needs a command `slow one <round> <player>` and `slow all <round>` that teleports them. It prints a
 //! line every second: the memory of the proxy, what the kernel keeps for its connections, the chunks of the clients.
@@ -40,9 +41,10 @@ async fn main() -> Result<()> {
 
     let first: usize = arguments.get(7).map_or(Ok(0), |it| it.parse())?;
     let speed = Arc::new(AtomicUsize::new(FAST));
+    let delay = Duration::from_millis(arguments.get(8).map_or(Ok(0), |it| it.parse())?);
     let mut clients = Vec::new();
     for index in first..first + count {
-        let server = line(proxy, speed.clone()).await?;
+        let server = line(proxy, speed.clone(), delay).await?;
         let options = Options {
             server,
             transport: Transport::RakNet,
@@ -163,7 +165,7 @@ async fn sockets(process: u32) -> Result<[usize; 3]> {
 }
 
 /// A line to the proxy that carries so many bytes a second to the client, and drops what comes too fast
-async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>) -> Result<SocketAddr> {
+async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>, delay: Duration) -> Result<SocketAddr> {
     let near = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
     let far = Arc::new(UdpSocket::bind("127.0.0.1:0").await?);
     far.connect(proxy).await?;
@@ -175,7 +177,11 @@ async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>) -> Result<SocketAddr> 
         let mut data = [0; 2048];
         while let Ok((size, sender)) = from.recv_from(&mut data).await {
             who.get_or_init(|| sender);
-            let _ = to.send(&data[..size]).await;
+            let (to, data) = (to.clone(), data[..size].to_vec());
+            tokio::spawn(async move {
+                sleep(delay).await;
+                let _ = to.send(&data).await;
+            });
         }
     });
     tokio::spawn(async move {
@@ -191,9 +197,13 @@ async fn line(proxy: SocketAddr, speed: Arc<AtomicUsize>) -> Result<SocketAddr> 
             let takes = data.len() as f64 / speed.load(Ordering::Relaxed) as f64;
             free = free.max(Instant::now()) + Duration::from_secs_f64(takes);
             tokio::time::sleep_until(free).await;
-            if let Some(client) = client.get() {
-                let _ = near.send_to(&data, client).await;
-            }
+            let (near, client) = (near.clone(), client.clone());
+            tokio::spawn(async move {
+                sleep(delay).await;
+                if let Some(client) = client.get() {
+                    let _ = near.send_to(&data, client).await;
+                }
+            });
         }
     });
     Ok(address)
