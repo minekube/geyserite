@@ -84,16 +84,19 @@ impl Player {
         self.name = ServerboundLoginHelloPacket::deserialize(&mut self.read().await?.data)?.username;
         self.count.fetch_add(1, Ordering::Relaxed);
         self.misbehave(ProtocolState::Login).await?;
-        self.send(ProtocolState::Login, &ClientboundLoginCompressionPacket::new(256)).await?;
-        self.codec.enable_compression(256);
+        const THRESHOLD: i32 = 256;
+        self.send(ProtocolState::Login, &ClientboundSetupCompressionPacket { threshold: THRESHOLD }).await?;
         let finished = ClientboundLoginFinishedPacket {
             profile_id: Uuid::new_v4(),
             username: self.name.clone(),
             properties: Vec::new(),
             session_id: Uuid::new_v4(),
+            options: ConnectionOptions(ConnectionOptions::COMPRESSION),
         };
         self.send(ProtocolState::Login, &finished).await?;
+        // The answer is the last packet that isn't compressed
         self.read().await?;
+        self.codec.enable_compression(THRESHOLD);
 
         self.misbehave(ProtocolState::Configuration).await?;
         // Without data it is that of the game
@@ -157,10 +160,8 @@ impl Player {
             spawn_info: PlayerSpawnInfo {
                 dimension: 0,
                 world_name: "minecraft:overworld".to_owned(),
-                hashed_seed: 0,
                 game_mode: GameMode::Survival,
                 previous_gamemode: None,
-                is_debug: false,
                 is_flat: true,
                 last_death_pos: None,
                 portal_cooldown: 0,
