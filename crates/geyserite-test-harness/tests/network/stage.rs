@@ -116,6 +116,9 @@ advanced:
                 problems.push(format!("server {}: {error:#}", server.name()));
             }
         }
+        for watch in &joined {
+            problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
+        }
         for watch in joined {
             if !problems.is_empty() {
                 let file = self.packets.join(format!("{name}-{}.txt", watch.name()).replace(':', "-"));
@@ -123,7 +126,6 @@ advanced:
                     problems.push(format!("{error:#}"));
                 }
             }
-            problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
         // Some scenarios stop servers, which is an error in the log for Java, too
         let is_gone = |line: &String| line.contains("Connection refused") || line.contains("doesn't answer anymore");
