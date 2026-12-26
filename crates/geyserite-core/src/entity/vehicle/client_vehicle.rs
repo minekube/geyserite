@@ -19,9 +19,7 @@ pub enum VehicleKind {
 }
 
 impl VehicleKind {
-    /// Classify a live entity from its canonical Java type. This intentionally
-    /// does not classify llamas: Java's `AbstractHorseEntity` input code excludes
-    /// them from client prediction.
+    /// Classify a live entity from its canonical Java type.
     pub fn from_java_type(kind: JavaEntityType) -> Option<Self> {
         use JavaEntityType as T;
         Some(match kind {
