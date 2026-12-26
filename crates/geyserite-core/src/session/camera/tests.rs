@@ -869,7 +869,8 @@ async fn entities_that_respawn_themselves_are_bound_again() {
         JavaEntityType::Painting,
         JavaEntityType::Item,
     ];
-    for (id, java_type) in (5..).zip(types) {
+    // Far from the ids that the session gives itself
+    for (id, java_type) in (50..).zip(types) {
         let entity = spawn_as(&session, java_type, id);
         let cx = Cx::new(&session, entity.as_ref());
         if let Some(hook) = cx.class().find::<FishingHookEntity>() {

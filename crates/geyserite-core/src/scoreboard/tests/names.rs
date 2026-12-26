@@ -69,10 +69,10 @@ async fn teams_dont_override_custom_name() {
     t.spawn_armor_stand(3);
     t.metadata(3, 3, EntityMetadataValue::Boolean(true));
     // We should be showing the generic type now, as no custom name is set
-    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1))]));
+    t.expect(data(3, &[(NAME, string("entity.minecraft.armor_stand")), (NAMETAG_ALWAYS_SHOW, Byte(1)), (SCALE, Float(1.0))]));
     // Now: Send custom name, it should show up too
     t.custom_name(3, "Custom Name");
-    t.expect(data(3, &[(NAME, string("Custom Name"))]));
+    t.expect(data(3, &[(NAME, string("Custom Name")), (SCALE, Float(1.0))]));
     // Adding the session player into a team refreshes all entities
     t.team("team1", &text("prefix"), &text("suffix"), Always, Some(DarkRed), &["Tim203"]);
     t.expect(data(2, &[(NAME, string("§4prefix§r§4Tim203§r§4suffix"))]));
@@ -111,7 +111,7 @@ async fn passengers_dont_hide_armor_stand_name() {
     t.spawn_armor_stand(2);
     t.spawn_armor_stand(3);
     t.custom_name(2, "apples are gud");
-    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+    t.expect(data(2, &[(NAME, string("apples are gud")), (SCALE, Float(1.0))]));
     t.passengers(2, &[3]);
     t.expect_other::<SetEntityLinkPacket>();
     t.expect_data(3);
@@ -129,7 +129,7 @@ async fn armor_stand_vehicle_shows_new_name() {
     t.expect_data(3);
     t.custom_name(2, "apples are gud");
     // The custom name is sent, even though the armor stand is a vehicle
-    t.expect(data(2, &[(NAME, string("apples are gud"))]));
+    t.expect(data(2, &[(NAME, string("apples are gud")), (SCALE, Float(1.0))]));
 }
 
 #[tokio::test]
