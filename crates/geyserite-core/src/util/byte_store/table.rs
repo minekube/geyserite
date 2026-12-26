@@ -253,6 +253,11 @@ impl Table {
         Some(Place { position: self.space.take(length)?, length })
     }
 
+    /// If nothing is there after all
+    pub fn give_place_back(&mut self, place: Place) {
+        self.space.give_back(place.position, place.length);
+    }
+
     pub fn set_wake_at(&mut self, bytes: usize) {
         self.wake_at = bytes;
     }

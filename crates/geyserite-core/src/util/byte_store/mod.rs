@@ -17,14 +17,15 @@ mod table;
 mod tests;
 
 use std::path::Path;
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, LazyLock, OnceLock};
+use std::time::Duration;
 
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};
 use tracing::{info, warn};
 
 use crate::erosion::off_workers;
-use disk::Disk;
 use file::ByteFile;
 use table::{Found, Table};
 
@@ -34,6 +35,8 @@ const SWITCH: &str = "GEYSER_MEMORY_FILE";
 const MEMORY_SHARE: u64 = 16;
 /// How much larger than the container's memory the file may get
 const FILE_SHARE: u64 = 4;
+/// How often a full disk is tried again
+const RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Uses a file as soon as the memory of the container gets short. Without a limit there is none, as
 /// the system can move memory to the disk by itself then.
@@ -43,18 +46,26 @@ pub fn start_file(config_folder: &Path) {
         return;
     }
     let Some(limit) = limit::memory_limit() else { return };
-    let folders = [std::env::temp_dir(), config_folder.to_owned()];
-    let open = move || disk::open(&folders).map(|file| Box::new(file) as Box<dyn Disk>);
+    let (file, place) = match disk::open(&[std::env::temp_dir(), config_folder.to_owned()]) {
+        Ok(opened) => opened,
+        Err(error) => return warn!("Rarely used data stays in memory, as there is no place for a file: {error}"),
+    };
     let budget = usize::try_from(limit / MEMORY_SHARE).unwrap_or(usize::MAX);
     let maximum = u32::try_from(limit.saturating_mul(FILE_SHARE)).unwrap_or(u32::MAX);
-    let (file, woken) = ByteFile::new(budget, Box::new(open));
+    let (file, woken) = ByteFile::new(budget, Box::new(file));
     if STORE.use_file(file, maximum) {
         let sweeping = std::thread::Builder::new()
             .name("memory-file".to_owned())
-            .spawn(move || while woken.recv().is_ok() { STORE.sweep() });
+            .spawn(move || loop {
+                match woken.recv_timeout(RETRY_INTERVAL) {
+                    Ok(()) => STORE.sweep(),
+                    Err(RecvTimeoutError::Timeout) => STORE.try_again(),
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            });
         match sweeping {
             Ok(_) => info!(
-                "The container has {} MB. Rarely used data moves to a file when it needs more than {} MB",
+                "The container has {} MB. Rarely used data moves to a file in {place} when it needs more than {} MB",
                 limit >> 20,
                 budget >> 20
             ),
@@ -208,6 +219,12 @@ impl ByteStore {
     fn sweep(&self) {
         if let Some(file) = self.file.get() {
             file.sweep(&self.table);
+        }
+    }
+
+    fn try_again(&self) {
+        if let Some(file) = self.file.get() {
+            file.try_again(&self.table);
         }
     }
 
