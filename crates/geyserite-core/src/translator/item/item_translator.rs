@@ -282,7 +282,8 @@ impl BedrockItemData {
 
     /// Convert to bedrock-protocol-rs ItemData for packet sending
     pub fn to_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
-        if self.is_empty() {
+        // Versions without the block brittle ice get frosted ice, which is no item in Java and so air here
+        if self.is_empty() || self.identifier == "minecraft:air" {
             return bedrock_protocol_rs::packet::ItemData::air();
         }
 
@@ -1163,6 +1164,18 @@ mod tests {
     fn test_empty_mappings() {
         let mappings = ItemMappings::new();
         assert!(mappings.get_mapping(1).is_none());
+    }
+
+    /// Air has an ID of its own, but in packets it is always 0. Cloudburst looks at the name, too.
+    #[tokio::test]
+    async fn an_item_that_becomes_air_is_sent_as_air() {
+        let session = GeyserSession::for_test().await;
+        session.upstream().write().set_protocol_version(2225);
+        let ice = session.item_mappings().get_by_identifier("minecraft:brittle_ice").unwrap().java_id;
+        let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::new(ice, 1));
+        assert_ne!(item.runtime_id, 0);
+        let sent = item.to_item_data();
+        assert_eq!((sent.runtime_id, sent.count, sent.nbt_data.len()), (0, 0, 0));
     }
 
     #[test]
