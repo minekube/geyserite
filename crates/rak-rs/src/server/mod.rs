@@ -35,6 +35,9 @@ use crate::proxy_protocol;
 
 /// Connections that wait for [`Listener::accept`] before more are turned away.
 const ACCEPT_QUEUE: usize = 256;
+/// What Netty reads of a datagram. No MTU is that large, but a system puts together up to 64 KiB from fragments, and a
+/// message that waits keeps all of the datagram it came in.
+const MAX_DATAGRAM: usize = 2048;
 const CLEANUP_INTERVAL: i64 = 1000;
 /// The default of most systems is too small for the bursts of several players loading chunks.
 const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
@@ -215,6 +218,9 @@ impl Server {
                     }
                 }
                 received = self.socket.recv_from(&mut buffer) => match received {
+                    Ok((length, _)) if length > MAX_DATAGRAM => {
+                        trace!("Ignored a datagram of {length} bytes");
+                    }
                     Ok((length, sender)) => {
                         self.receive(Bytes::copy_from_slice(&buffer[..length]), sender).await;
                     }
