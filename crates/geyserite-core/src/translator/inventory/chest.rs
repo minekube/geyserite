@@ -194,7 +194,9 @@ impl InventoryTranslator for DoubleChestTranslator {
             for position in [position, beside(position)] {
                 let block = session.bedrock_block_id(block_at(session, position));
                 let (x, y, z) = position;
-                session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
+                let mut packet = UpdateBlockPacket::new(x, y, z, block);
+                packet.flags.clear();
+                session.send_packet(&packet);
             }
         }
     }

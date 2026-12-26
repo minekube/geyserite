@@ -25,7 +25,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use geyserite_protocol_java::data::component::{
-    FireworkExplosion, GlobalPos, Holder, LodestoneTracker,
+    FireworkExplosion, Fireworks, GlobalPos, Holder, LodestoneTracker,
 };
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
@@ -34,6 +34,7 @@ use nbtx::Value;
 
 use super::item_name::{container_line_name, lore_line, with_fallback_style};
 use super::item_translator::{is_potion, ItemTranslator};
+use super::java_item::fireworks_to_java;
 use super::CustomItemTranslator;
 use crate::inventory::banner::OMINOUS_BANNER_PATTERN;
 use crate::inventory::{GeyserInstrument, GeyserItemStack, Potion};
@@ -196,12 +197,7 @@ pub fn apply(
             if let Some(DataComponentValue::Fireworks(fireworks)) =
                 components.get(DataComponentType::Fireworks)
             {
-                let explosions = fireworks.explosions.iter().map(explosion_to_bedrock);
-                let nbt = Compound::from([
-                    ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
-                    ("Explosions".into(), Value::List(explosions.collect())),
-                ]);
-                tag.insert("Fireworks".into(), Value::Compound(nbt));
+                tag.insert("Fireworks".into(), fireworks_to_bedrock(fireworks));
                 if tooltip.show_in_tooltip(DataComponentType::Fireworks) {
                     lore.extend(firework_lore(fireworks.flight_duration, &fireworks.explosions));
                 }
@@ -393,6 +389,27 @@ fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponent
         ])))
     });
     tag.insert("Patterns".into(), Value::List(patterns.collect()));
+}
+
+fn fireworks_to_bedrock(fireworks: &Fireworks) -> Value {
+    let explosions = fireworks.explosions.iter().map(explosion_to_bedrock);
+    Value::Compound(Compound::from([
+        ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
+        ("Explosions".into(), Value::List(explosions.collect())),
+    ]))
+}
+
+/// The tag of a rocket in the creative inventory, with the lore that says what is in it
+///
+/// Ported from: `ItemRegistryPopulator.populate`
+pub fn creative_rocket(tag: &Compound) -> Compound {
+    let Some(fireworks) = fireworks_to_java(tag) else { return Compound::new() };
+    let lore = firework_lore(fireworks.flight_duration, &fireworks.explosions);
+    let lore = Value::List(lore.into_iter().map(Value::String).collect());
+    Compound::from([
+        ("Fireworks".into(), fireworks_to_bedrock(&fireworks)),
+        ("display".into(), Value::Compound(Compound::from([("Lore".into(), lore)]))),
+    ])
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToBedrock`

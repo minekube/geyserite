@@ -93,6 +93,13 @@ impl SessionPlayerEntity {
         // Java hides all layers of the skin until the server says something else
         base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0xff));
 
+        // The client gets these with the first change, like all other start values
+        base.set_air_supply_max(base.air_supply_max());
+        base.set_air_supply(base.air_supply().into());
+        base.set_scale(base.scale());
+        base.set_bounding_box_width(base.bounding_box_width());
+        base.set_bounding_box_height(base.bounding_box_height());
+
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
         base.set_valid(true);

@@ -14,6 +14,7 @@ use crate::geyser::Geyser;
 use crate::registry::{
     BedrockBlock, BedrockBlockStates, BedrockBlockStateValue, BlockMappings, BlockRegistries, ItemMapping,
 };
+use crate::translator::item::item_details::creative_rocket;
 use crate::translator::item::ItemMappings;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use bedrock_protocol_rs::packet::{
@@ -197,12 +198,8 @@ impl ItemMappingsBuilder {
         let mut net_id: u32 = 0;
 
         for item_json in &file.items {
-            // JAVA_ONLY_ITEM_FILTER (Java): the damage=2 `empty_map` variant is Bedrock-only
-            // and has no Java equivalent.
-            if item_json.id == "minecraft:empty_map" && item_json.damage == 2 {
-                continue;
-            }
-
+            // Java's JAVA_ONLY_ITEM_FILTER wants to leave out the `empty_map` with a damage of 2, but it
+            // is asked before the damage is read and never matches. So players of Geyser see both.
             let Some(&bedrock_runtime_id) = self.bedrock_name_to_id.get(&item_json.id) else {
                 tracing::debug!(
                     "Unknown item definition with identifier {} when loading creative items",
@@ -306,6 +303,20 @@ impl ItemMappingsBuilder {
                 group_json.name.clone(),
                 icon,
             ));
+        }
+
+        // The item is data driven, so the client doesn't show on its own what is in it. The icon of
+        // the group above stays without it.
+        for (entry, identifier) in items.iter_mut().zip(&item_identifiers) {
+            let nbt = &mut entry.item.nbt_data;
+            if identifier != "minecraft:firework_rocket" || nbt.is_empty() {
+                continue;
+            }
+            let tag = nbtx::from_le_bytes(&mut nbt.as_slice()).map_err(|e| format!("Bad tag of a rocket: {e}"))?;
+            if let nbtx::Value::Compound(tag) = tag {
+                *nbt = nbtx::to_le_bytes(&nbtx::Value::Compound(creative_rocket(&tag)))
+                    .map_err(|e| format!("Can't write the tag of a rocket: {e}"))?;
+            }
         }
 
         tracing::debug!(
@@ -697,11 +708,11 @@ mod tests {
             let json = read_resource(&format!("resources/bedrock/creative_items.{palette}.json")).unwrap();
             let json: CreativeItemsFile = serde_json::from_slice(&json).unwrap();
             assert_eq!(groups.len(), json.groups.len(), "{palette}");
-            // All but the map that Java doesn't have
+            // Also the map that Java doesn't have
             let empty_map = mappings.get_bedrock_definition("minecraft:empty_map").unwrap();
             let maps: Vec<_> = items.iter().filter(|it| it.item.runtime_id == empty_map).collect();
-            assert_eq!((maps.len(), maps[0].item.damage), (1, 0), "{palette}");
-            assert_eq!(items.len(), json.items.len() - 1, "{palette}");
+            assert_eq!(maps.iter().map(|it| it.item.damage).collect::<Vec<_>>(), [0, 2], "{palette}");
+            assert_eq!(items.len(), json.items.len(), "{palette}");
 
             for (entry, net_id) in items.iter().zip(1..) {
                 assert_eq!(entry.net_id, net_id, "{palette}");
@@ -713,6 +724,20 @@ mod tests {
             let book = mappings.get_bedrock_definition("minecraft:enchanted_book").unwrap();
             let book = items.iter().find(|entry| entry.item.runtime_id == book).unwrap();
             assert!(!book.item.nbt_data.is_empty(), "{palette}");
+
+            let rocket = mappings.get_bedrock_definition("minecraft:firework_rocket").unwrap();
+            let rockets = items.iter().filter(|entry| entry.item.runtime_id == rocket);
+            let lores: Vec<_> = rockets
+                .map(|rocket| {
+                    let tag = nbtx::from_le_bytes(&mut rocket.item.nbt_data.as_slice()).unwrap();
+                    let nbtx::Value::Compound(tag) = tag else { panic!("{tag:?}") };
+                    let nbtx::Value::Compound(display) = &tag["display"] else { panic!("{tag:?}") };
+                    let nbtx::Value::List(lore) = &display["Lore"] else { panic!("{tag:?}") };
+                    lore.len()
+                })
+                .collect();
+            // The flight, and for the ones that explode also the shape and the color
+            assert_eq!(lores[..3], [1, 3, 3], "{palette}");
         }
     }
 

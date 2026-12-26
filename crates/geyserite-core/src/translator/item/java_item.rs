@@ -116,19 +116,10 @@ fn translate_nbt(
             }
         }
         "minecraft:firework_rocket" => {
-            let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return };
-            if fireworks.is_empty() {
-                return;
+            if let Some(fireworks) = fireworks_to_java(tag) {
+                let fireworks = DataComponentValue::Fireworks(Box::new(fireworks));
+                components.put(DataComponentType::Fireworks, fireworks);
             }
-            components.put(
-                DataComponentType::Fireworks,
-                DataComponentValue::Fireworks(Box::new(Fireworks {
-                    flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
-                    explosions: compounds(fireworks.get("Explosions"))
-                        .filter_map(explosion)
-                        .collect(),
-                })),
-            );
         }
         "minecraft:firework_star" => {
             let Some(Value::Compound(item)) = tag.get("FireworksItem") else { return };
@@ -176,6 +167,18 @@ fn translate_nbt(
         }
         _ => {}
     }
+}
+
+/// What the tag of a rocket says that is in it
+pub fn fireworks_to_java(tag: &Compound) -> Option<Fireworks> {
+    let Some(Value::Compound(fireworks)) = tag.get("Fireworks") else { return None };
+    if fireworks.is_empty() {
+        return None;
+    }
+    Some(Fireworks {
+        flight_duration: number(fireworks.get("Flight")).unwrap_or(1),
+        explosions: compounds(fireworks.get("Explosions")).filter_map(explosion).collect(),
+    })
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToJava`
@@ -259,9 +262,10 @@ mod tests {
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();
         // Java misses the cocoa beans as well: its mapping has a damage value, the creative item
-        // has none
+        // has none. And the second empty map is only an item of its own on Bedrock.
         let cocoa_beans = mappings.get_by_identifier("minecraft:cocoa_beans").unwrap();
-        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0)]);
+        let map = mappings.get_bedrock_definition("minecraft:empty_map").unwrap();
+        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0), (map, 2)]);
     }
 
     #[test]
