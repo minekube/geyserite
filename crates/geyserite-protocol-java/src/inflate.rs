@@ -65,7 +65,9 @@ mod tests {
             // One that ends too early gives as much as a new state would, and not the rest of the one before
             let cut = &whole[..whole.len() / 2];
             let read = inflate(cut, text.len()).unwrap();
-            assert!(text.starts_with(&read) && read.len() < text.len(), "{} of {}", read.len(), text.len());
+            // The only byte of the shortest one is in the first half already, behind it is the checksum
+            let is_cut = read.len() < text.len() || text.len() == 1;
+            assert!(text.starts_with(&read) && is_cut, "{} of {}", read.len(), text.len());
             idle().clear();
             assert!(inflate(cut, text.len()).unwrap() == read);
         }
