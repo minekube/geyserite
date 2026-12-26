@@ -54,7 +54,12 @@ pub async fn read_files(url: &str, names: &[&str]) -> anyhow::Result<Vec<Vec<u8>
 async fn part(client: &Client, url: &str, range: String) -> anyhow::Result<Response> {
     let request = client.get(url).header(RANGE, format!("bytes={range}"));
     let response = request.send().await?.error_for_status()?;
-    ensure!(response.status() == StatusCode::PARTIAL_CONTENT, "{url} can't be downloaded in parts");
+    // Mojang's server can do it. All 43 MB for each part would be worse than to try again at the next start.
+    ensure!(
+        response.status() == StatusCode::PARTIAL_CONTENT,
+        "{url} can't be downloaded in parts, maybe because of a proxy that drops the Range header ({})",
+        response.status()
+    );
     Ok(response)
 }
 
