@@ -12,6 +12,7 @@ pub async fn slow_path(server: SocketAddr, delay: Duration) -> SocketAddr {
     let socket = Arc::new(UdpSocket::bind("127.0.0.1:0").await.expect("a loopback socket"));
     let address = socket.local_addr().expect("it is bound");
     // They arrive in the order they were sent, as a shuffled path looks like a lossy one
+    #[expect(clippy::disallowed_methods, reason = "only for tests")]
     let (sender, mut held_up) = tokio::sync::mpsc::unbounded_channel::<(tokio::time::Instant, Vec<u8>, SocketAddr)>();
     let outgoing = socket.clone();
     tokio::spawn(async move {

@@ -364,14 +364,14 @@ mod tests {
     #[test]
     fn a_click_has_to_be_on_a_button_that_exists() {
         let click = |response| {
-            answer(|got| FormFor::simple("").button("a").button("b").on_button(move |_, button| *got.lock() = Some(button)), response)
+            answer(|got| FormFor::simple("").button("a").button("b").on_button(move |(), button| *got.lock() = Some(button)), response)
         };
         assert_eq!(click("1\n"), Some(1));
         for response in ["", "null", "2", "-1", "true"] {
             assert_eq!(click(response), None, "{response}");
         }
         let choose = |response| {
-            answer(|got| FormFor::modal("", "", "", "").on_choice(move |_, choice| *got.lock() = Some(choice)), response)
+            answer(|got| FormFor::modal("", "", "", "").on_choice(move |(), choice| *got.lock() = Some(choice)), response)
         };
         assert_eq!(choose("true\n"), Some(true));
         assert_eq!(choose("false"), Some(false));
@@ -385,7 +385,7 @@ mod tests {
             answer(
                 |got| {
                     let form = FormFor::custom("").label("").toggle("", false).input("", "", "");
-                    form.dropdown("", &["a", "b"], 0).slider("", 0.0, 1.0, 0.5, 0.0).on_values(move |_, values| {
+                    form.dropdown("", &["a", "b"], 0).slider("", 0.0, 1.0, 0.5, 0.0).on_values(move |(), values| {
                         let read = |mut values: FormValues| {
                             (values.next_toggle(), values.next_text(), values.next_index(), values.next_number())
                         };

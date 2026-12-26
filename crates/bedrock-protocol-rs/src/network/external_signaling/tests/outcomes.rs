@@ -38,7 +38,7 @@ async fn reports_go_out_together_after_ten_seconds() {
     clock.pass(SECOND).await;
     saved(&home, 3).await;
     // Ten seconds from the first one on
-    clock.pass(GATHERING - 2 * SECOND).await;
+    clock.pass(GATHERING.saturating_sub(2 * SECOND)).await;
     assert_eq!(provider.state().count("outcomes"), 0);
     clock.pass(SECOND).await;
     eventually(&provider, |state| state.events.len() == 3).await;

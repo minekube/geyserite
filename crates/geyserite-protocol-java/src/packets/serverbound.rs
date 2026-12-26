@@ -107,7 +107,7 @@ impl ServerboundChatPacket {
             message,
             timestamp: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_millis() as i64,
             salt: 0,
             has_signature: false,
@@ -122,7 +122,7 @@ impl ServerboundChatPacket {
         write_string(buf, &self.message);
         buf.put_i64(self.timestamp);
         buf.put_i64(self.salt);
-        write_nullable(buf, self.signature.as_deref(), |buf, signature| buf.put_slice(signature));
+        write_nullable(buf, self.signature.as_deref(), BufMut::put_slice);
         write_varint(buf, self.message_count);
         buf.put_slice(&self.acknowledged);
         buf.put_u8(self.checksum);
@@ -920,7 +920,6 @@ pub struct ServerboundUseItemOnPacket {
 impl ServerboundUseItemOnPacket {
     pub const PACKET_ID: i32 = 0x42; // ID 66 in game state registry
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         hand: Hand,
         x: i32,
@@ -1316,7 +1315,6 @@ impl ServerboundSetCommandBlockPacket {
     const FLAG_CONDITIONAL: u8 = 0x02;
     const FLAG_AUTOMATIC: u8 = 0x04;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -1546,6 +1544,7 @@ impl ServerboundSetGameRulePacket {
 
     pub fn encode(&self, buf: &mut BytesMut) {
         write_varint(buf, self.entries.len() as i32);
+        #[expect(clippy::iter_over_hash_type, reason = "the game keeps them without an order as well")]
         for (id, value) in &self.entries {
             write_varint(buf, *id);
             write_string(buf, value);
@@ -1603,7 +1602,6 @@ pub struct ServerboundSetJigsawBlockPacket {
 impl ServerboundSetJigsawBlockPacket {
     pub const PACKET_ID: i32 = 0x3B;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,
@@ -1779,7 +1777,6 @@ impl ServerboundSetStructureBlockPacket {
     const FLAG_SHOW_BOUNDING_BOX: u8 = 0x04;
     const FLAG_STRICT: u8 = 0x08;
 
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         x: i32,
         y: i32,

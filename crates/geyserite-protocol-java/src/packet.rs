@@ -30,8 +30,9 @@ pub struct RawPacket {
     /// Raw packet data (after ID)
     pub data: Bytes,
     diagnostic_kind: OutboundDiagnosticKind,
-    /// What the connection uses once this packet was sent
-    settings_after: Option<ConnectionSettings>,
+    /// What the connection uses once this packet was sent. Boxed, as only packets of the login have it, but
+    /// thousands of others wait at the same time after the processor was busy.
+    settings_after: Option<Box<ConnectionSettings>>,
 }
 
 impl RawPacket {
@@ -47,12 +48,12 @@ impl RawPacket {
 
     /// Everything after this packet is sent with the settings
     pub fn with_settings_after(mut self, settings: ConnectionSettings) -> Self {
-        self.settings_after = Some(settings);
+        self.settings_after = Some(Box::new(settings));
         self
     }
 
     pub fn settings_after(&self) -> Option<&ConnectionSettings> {
-        self.settings_after.as_ref()
+        self.settings_after.as_deref()
     }
 
     /// Mark this packet as the fixed Java-chat-command milestone for the explicit, test-only
@@ -70,24 +71,6 @@ impl RawPacket {
     /// Get the total size of this packet (ID varint + data)
     pub fn size(&self) -> usize {
         varint_size(self.id) + self.data.len()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{OutboundDiagnosticKind, RawPacket};
-    use bytes::Bytes;
-
-    #[test]
-    fn diagnostic_tag_is_explicit_and_defaults_to_none() {
-        let untagged = RawPacket::new(7, Bytes::new());
-        assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
-
-        let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
-        assert_eq!(
-            tagged.diagnostic_kind(),
-            OutboundDiagnosticKind::JavaChatCommand
-        );
     }
 }
 
@@ -110,7 +93,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "Incomplete VarInt".to_string(),
             ));
         }
@@ -124,7 +107,7 @@ pub fn read_varint(buf: &mut impl Buf) -> Result<i32> {
 
         shift += 7;
         if shift >= 32 {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "VarInt too large".to_string(),
             ));
         }
@@ -356,7 +339,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
     loop {
         if !buf.has_remaining() {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "Incomplete VarLong".to_string(),
             ));
         }
@@ -370,7 +353,7 @@ pub fn read_varlong(buf: &mut impl Buf) -> Result<i64> {
 
         shift += 7;
         if shift >= 64 {
-            return Err(crate::error::JavaProtocolError::Decoding(
+            return Err(JavaProtocolError::Decoding(
                 "VarLong too large".to_string(),
             ));
         }
@@ -389,5 +372,28 @@ pub fn write_varlong(buf: &mut impl BufMut, value: i64) {
         }
         buf.put_u8((value & 0x7F | 0x80) as u8);
         value >>= 7;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OutboundDiagnosticKind, RawPacket};
+    use bytes::Bytes;
+
+    #[test]
+    fn a_waiting_packet_takes_little_more_than_its_data() {
+        assert!(size_of::<RawPacket>() <= size_of::<Bytes>() + 16);
+    }
+
+    #[test]
+    fn diagnostic_tag_is_explicit_and_defaults_to_none() {
+        let untagged = RawPacket::new(7, Bytes::new());
+        assert_eq!(untagged.diagnostic_kind(), OutboundDiagnosticKind::None);
+
+        let tagged = RawPacket::new(7, Bytes::new()).with_java_chat_command_diagnostic();
+        assert_eq!(
+            tagged.diagnostic_kind(),
+            OutboundDiagnosticKind::JavaChatCommand
+        );
     }
 }

@@ -66,7 +66,7 @@ pub fn translate_skull(
             let (x, y, z) = position;
             let state = session.block_at(position);
             // The head can be gone by now
-            if state.block().is_some_and(|block| block.is_player_head()) {
+            if state.block().is_some_and(crate::level::block::java_block::JavaBlock::is_player_head) {
                 if let Some(block) = put_skull(session, position, &profile, state) {
                     session.send_packet(&UpdateBlockPacket::new(x, y, z, block));
                 }
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(session.skull_cache().read().defined_block((1, 2, 3)), None);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_head_with_only_a_name_is_shown_once_its_skin_is_known() {
         let id = "7125ba8b1c864508b92bb5c042ccfe2b";
         answer(

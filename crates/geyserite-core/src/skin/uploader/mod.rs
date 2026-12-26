@@ -67,6 +67,18 @@ impl FloodgateSkinUploader {
         uploader
     }
 
+    /// Never gets to the Global API
+    #[cfg(test)]
+    pub(crate) fn for_test() -> Arc<Self> {
+        let nowhere = "ws://127.0.0.1:9/".to_owned();
+        Self::connect(Addresses { legacy: nowhere.clone(), convert: nowhere.clone(), watch: nowhere })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_closed(&self) -> bool {
+        matches!(*self.uploader.lock(), SkinUploader::Closed)
+    }
+
     pub fn upload_skin(&self, session: &Arc<GeyserSession>) {
         let Some(data) = SkinUploadData::from(session) else { return };
         match &*self.uploader.lock() {
@@ -96,7 +108,8 @@ impl FloodgateSkinUploader {
     }
 
     pub fn close(&self) {
-        match std::mem::replace(&mut *self.uploader.lock(), SkinUploader::Closed) {
+        let uploader = std::mem::replace(&mut *self.uploader.lock(), SkinUploader::Closed);
+        match uploader {
             SkinUploader::Legacy(legacy) => legacy.close(),
             SkinUploader::Conversion(conversion) => conversion.close(),
             SkinUploader::Closed => {}

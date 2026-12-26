@@ -82,6 +82,7 @@ impl<'a> Stage<'a> {
             keeps_blocks: true,
             downloads_packs: false,
             is_original: proxy == self.original,
+            answers_at_once: false,
         };
         let client = Client::join(Player::new(name), &options).await?;
         // If the scenario before ended while they were dead, they still are

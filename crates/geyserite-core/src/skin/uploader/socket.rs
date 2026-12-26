@@ -114,5 +114,5 @@ impl Socket {
 }
 
 fn lost_after(ping: &Interval) -> Duration {
-    ping.period().mul_f32(1.5)
+    ping.period() * 3 / 2
 }

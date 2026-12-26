@@ -1,0 +1,6 @@
+paths:
+  .github/workflows/porting-agent.yml:
+    ignore:
+      # Unquoted $GITHUB_OUTPUT and the like, which never have a space in them
+      - SC2086:info
+      - SC2129:style

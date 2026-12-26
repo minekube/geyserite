@@ -121,7 +121,7 @@ pub struct SharedSkin {
 }
 
 impl SharedSkin {
-    pub(super) fn new(session: &GeyserSession, shown: SkinData) -> Self {
+    pub(crate) fn new(session: &GeyserSession, shown: SkinData) -> Self {
         Self {
             skin_id: shown.skin.texture_url.clone(),
             shown,
@@ -306,10 +306,10 @@ mod tests {
     async fn skins_are_shown_through_the_player_list() {
         use bedrock_protocol_rs::packet::{PlayerListAction, PlayerListPacket};
 
-        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
         let uuid = Uuid::from_u128(80);
-        let player = std::sync::Arc::new(crate::entity::PlayerEntity::new(
+        let player = Arc::new(crate::entity::PlayerEntity::new(
             80,
             uuid,
             Some("Steve".to_string()),

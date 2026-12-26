@@ -12,7 +12,7 @@
 //! - org/geysermc/mcprotocollib/network/crypt/SessionKeys.java
 
 use hkdf::Hkdf;
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use rand::{rngs::OsRng, RngCore};
 use sha2::Sha256;
 use x25519_dalek::{x25519, X25519_BASEPOINT_BYTES};
@@ -306,7 +306,7 @@ mod tests {
             let expected: [u8; 32] = hex(sent);
             let mut java = PacketCodec::new();
             java.apply(&ConnectionSettings {
-                encryption: settings.encryption.map(|keys| keys.of_the_server()),
+                encryption: settings.encryption.map(Encryption::of_the_server),
                 compression: None,
             });
             let mut bytes = expected;

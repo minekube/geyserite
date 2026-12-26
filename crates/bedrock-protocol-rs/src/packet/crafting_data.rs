@@ -315,7 +315,7 @@ pub struct ReducedItem {
 #[derive(BedrockPacket, Debug, Clone, Default)]
 #[packet(id = 52, internal = true)]
 pub struct CraftingDataPacket {
-    #[wire(super::crafting_data::Recipes)]
+    #[wire(Recipes)]
     pub crafting_data: Vec<RecipeData>,
     #[wire(List<Own, { limits::CLIENTBOUND_LIST }>)]
     pub potion_mix_data: Vec<PotionMixData>,
@@ -377,7 +377,7 @@ mod tests {
         packet.crafting_data[2].inputs.pop();
         assert!(packet.serialize(&mut BytesMut::new(), 2168).is_err());
         // 65536 x 65536
-        let huge = Bytes::from_static(&[1, 1, b'a', 0x80, 0x80, 8, 0x80, 0x80, 8, 0]);
-        assert!(CraftingDataPacket::deserialize(&mut huge.clone(), 2168).is_err());
+        let mut huge = Bytes::from_static(&[1, 1, b'a', 0x80, 0x80, 8, 0x80, 0x80, 8, 0]);
+        assert!(CraftingDataPacket::deserialize(&mut huge, 2168).is_err());
     }
 }

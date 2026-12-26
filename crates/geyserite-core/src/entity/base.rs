@@ -6,7 +6,7 @@
 //! Uses composition instead of Java's inheritance. Each entity type
 //! contains an EntityBase and implements the Entity trait.
 
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::types::{entity_data_id, EntityDataMap, EntityDataValue, EntityFlags};
@@ -183,7 +183,7 @@ pub struct EntityBase {
     ///
     /// Only changes for a fishing hook that the client reeled in without asking the server, see
     /// `EntityCache::reassign_geyser_id`.
-    geyser_id: AtomicU64,
+    geyser_id: AtomicU32,
 
     /// The lock is only held while values are copied. Nothing else may be called with it.
     state: RwLock<State>,
@@ -271,6 +271,15 @@ struct State {
     rare: Option<Box<Rare>>,
 }
 
+/// Where an entity is after [`EntityBase::move_by`]
+pub struct Moved {
+    pub position: Vec3f,
+    /// See [`EntityBase::offset`]
+    pub offset: f32,
+    /// See [`EntityBase::bedrock_rotation`]
+    pub previous_rotation: Vec3f,
+}
+
 /// Everybody who sees an entity knows it by the same names.
 #[derive(Default, Clone, PartialEq, Eq, Hash)]
 struct Names {
@@ -317,6 +326,11 @@ struct Rare {
 }
 
 impl State {
+    /// How much higher the position of the entity is on Bedrock
+    fn offset(&self) -> f32 {
+        self.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(self.offset)
+    }
+
     fn change_names(&mut self, change: impl FnOnce(&mut Names)) {
         let mut names = self.names.as_deref().cloned().unwrap_or_default();
         change(&mut names);
@@ -366,6 +380,11 @@ const DEFAULT_HEIGHT: f32 = 1.8;
 /// 15 seconds
 const DEFAULT_AIR_SUPPLY: i16 = 300;
 
+/// The session counts them, so there are never that many.
+pub(crate) fn short_id(geyser_id: u64) -> u32 {
+    u32::try_from(geyser_id).expect("a session has less than four billion entities")
+}
+
 impl EntityBase {
     /// Create a new entity base with the given Geyser ID
     ///
@@ -374,7 +393,7 @@ impl EntityBase {
     pub fn new(geyser_id: u64) -> Self {
         Self {
             entity_id: AtomicI32::new(0),
-            geyser_id: AtomicU64::new(geyser_id),
+            geyser_id: AtomicU32::new(short_id(geyser_id)),
             state: RwLock::new(State {
                 uuid: Uuid::nil(),
                 position: Vec3f::zero(),
@@ -421,7 +440,7 @@ impl EntityBase {
     }
 
     pub fn geyser_id(&self) -> u64 {
-        self.geyser_id.load(Ordering::Acquire)
+        self.geyser_id.load(Ordering::Acquire).into()
     }
 
     /// Reassigns this entity's Geyser/Bedrock runtime id.
@@ -429,7 +448,7 @@ impl EntityBase {
     /// Only used for a fishing hook the Bedrock client reeled in on its own without server
     /// confirmation - see `EntityCache::reassign_geyser_id`. Never called for any other entity.
     pub(crate) fn set_geyser_id(&self, new_id: u64) {
-        self.geyser_id.store(new_id, Ordering::Release);
+        self.geyser_id.store(short_id(new_id), Ordering::Release);
     }
 
     pub fn uuid(&self) -> Uuid {
@@ -650,8 +669,7 @@ impl EntityBase {
     }
 
     pub fn offset(&self) -> f32 {
-        let state = self.state.read();
-        state.rare.as_ref().and_then(|rare| rare.offset_override).unwrap_or(state.offset)
+        self.state.read().offset()
     }
 
     pub fn offset_override(&self) -> Option<f32> {
@@ -806,7 +824,7 @@ impl EntityBase {
     /// validates subsequent updates against the registered value domains.
     pub fn register_entity_properties(
         &self,
-        properties: std::sync::Arc<[geyserite_api::EntityPropertyDescriptor]>,
+        properties: Arc<[geyserite_api::EntityPropertyDescriptor]>,
     ) {
         self.extra_entity_data.register_properties(properties);
     }
@@ -854,14 +872,19 @@ impl EntityBase {
         (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
     }
 
-    /// Moves and turns the entity. Gives back where it is then, and the rotation of before as [`Self::bedrock_rotation`]
-    /// tells it.
-    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> (Vec3f, Vec3f) {
+    /// Moves and turns the entity, with one lock for everything that the packet about it needs
+    pub fn move_by(&self, delta: Vec3f, yaw: f32, pitch: f32, head_yaw: f32) -> Moved {
         let mut state = self.state.write();
-        let previous = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
+        let previous_rotation = Vec3f::new(state.pitch, state.yaw, state.head_yaw);
         state.position = state.position.add(delta);
         (state.yaw, state.pitch, state.head_yaw) = (yaw, pitch, head_yaw);
-        (state.position, previous)
+        Moved { position: state.position, offset: state.offset(), previous_rotation }
+    }
+
+    /// The position, and the rotation as [`Self::bedrock_rotation`] tells it
+    pub fn position_and_rotation(&self) -> (Vec3f, Vec3f) {
+        let state = self.state.read();
+        (state.position, Vec3f::new(state.pitch, state.yaw, state.head_yaw))
     }
 
     /// Get Bedrock-format rotation vector (pitch, yaw, head_yaw)
@@ -1075,12 +1098,12 @@ pub trait Entity: Send + Sync {
         None
     }
 
-    fn as_player_arc(self: std::sync::Arc<Self>) -> Option<std::sync::Arc<super::PlayerEntity>> {
+    fn as_player_arc(self: Arc<Self>) -> Option<Arc<super::PlayerEntity>> {
         None
     }
 
     /// The entity it is on Bedrock. Plugins can choose another one than that of vanilla.
-    fn bedrock_definition(&self) -> std::sync::Arc<dyn geyserite_api::GeyserEntityDefinition> {
+    fn bedrock_definition(&self) -> Arc<dyn GeyserEntityDefinition> {
         super::network_entity::vanilla_definition(self.definition().identifier)
     }
 
@@ -1104,17 +1127,23 @@ pub trait Entity: Send + Sync {
 
     /// How much higher the position of this entity is on Bedrock, `Entity.getOffset()` in Java
     fn bedrock_offset(&self) -> f32 {
+        self.bedrock_offset_from(self.base().offset())
+    }
+
+    /// The same for somebody who has [`EntityBase::offset`] already
+    fn bedrock_offset_from(&self, offset: f32) -> f32 {
         let is_in_bed = self.class().find::<AvatarEntity>().is_some_and(AvatarEntity::is_in_bed);
-        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) {
-            0.2
-        } else {
-            self.base().offset()
-        }
+        if is_in_bed && self.base().get_flag(EntityFlag::Sleeping) { 0.2 } else { offset }
     }
 
     /// The position on Bedrock
     fn bedrock_position(&self) -> Vec3f {
-        self.position().up(self.bedrock_offset())
+        self.bedrock_position_from(self.position(), self.base().offset())
+    }
+
+    /// The same for somebody who has the position and [`EntityBase::offset`] already
+    fn bedrock_position_from(&self, position: Vec3f, offset: f32) -> Vec3f {
+        position.up(self.bedrock_offset_from(offset))
     }
 
     /// Whether Bedrock has the entity
@@ -1394,7 +1423,27 @@ pub fn refresh_nametag_after_passengers_change(
     let owned_ctx = OwnedNametagContext::for_session(session);
     let scoreboard = session.scoreboard();
     let team = entity.team_identifier().and_then(|identifier| scoreboard.team_for(&identifier));
-    entity.update_nametag(team.map(|team| team.as_ref()), &owned_ctx.as_context(&scoreboard));
+    entity.update_nametag(team.map(AsRef::as_ref), &owned_ctx.as_context(&scoreboard));
+}
+
+/// Sends the properties that changed since the last packet, if the client knows the entity.
+///
+/// Ported from: Java's `Entity.updateBedrockEntityProperties()`.
+pub fn send_dirty_entity_properties(session: &crate::session::GeyserSession, entity: &dyn Entity) {
+    use bedrock_protocol_rs::packet::{EntityProperties, SetEntityDataPacket};
+
+    if !entity.is_valid() {
+        return;
+    }
+    let (int_properties, float_properties) = entity.base().drain_registered_entity_properties();
+    if !int_properties.is_empty() || !float_properties.is_empty() {
+        session.send_packet(&SetEntityDataPacket {
+            runtime_entity_id: entity.geyser_id(),
+            metadata: EntityDataMap::new(),
+            tick: 0,
+            properties: EntityProperties { int_properties, float_properties },
+        });
+    }
 }
 
 /// Sends the entity data that changed since the last packet, if the client knows the entity.
@@ -1499,7 +1548,7 @@ mod nametag_tests {
         let session = GeyserSession::for_test().await;
         let mut scoreboard = Scoreboard::default();
         for (name, (prefix, visibility, members)) in teams.iter().enumerate() {
-            let members: Vec<_> = members.iter().map(|member| member.to_string()).collect();
+            let members: Vec<_> = members.iter().map(ToString::to_string).collect();
             let prefix = format!("\"{prefix}\"");
             let name = name.to_string();
             scoreboard.register_new_team(&session, &name, &members, &prefix, "", Some(*visibility), None);

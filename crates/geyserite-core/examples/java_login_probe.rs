@@ -5,6 +5,8 @@
 //! For a server that checks accounts, set JAVA_ACCESS_TOKEN and JAVA_PROFILE_ID, the undashed
 //! UUID of the account. Fails if the login does or if a packet could not be decoded completely.
 
+#![expect(clippy::print_stdout, reason = "it is an example")]
+
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
@@ -69,7 +71,7 @@ async fn main() -> Result<()> {
     while Instant::now() < end {
         let packet = match tokio::time::timeout_at(end.into(), reader.read()).await {
             Err(_) => break,
-            Ok(Ok(packet)) => packet,
+            Ok(Ok(packet)) => packet.decompress()?,
             Ok(Err(ReadError::EndOfStream)) => break,
             Ok(Err(error)) => bail!("reading from the server failed: {error:?}"),
         };

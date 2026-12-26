@@ -6,6 +6,8 @@
 //! three times. The clients run in a second process, so that what they need isn't counted. `--owners` shows the
 //! call stacks of what stays, which takes time and memory itself, and ends before anyone leaves.
 
+#![expect(clippy::disallowed_methods, clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -24,6 +26,7 @@ use bedrock_protocol_rs::network::nethernet::{
 use bedrock_protocol_rs::network::{Connection, IpRangeSet};
 use bytes::Bytes;
 use p384::ecdsa::SigningKey;
+use p384::elliptic_curve::Generate;
 use p384::pkcs8::EncodePublicKey;
 
 static LIVE: AtomicIsize = AtomicIsize::new(0);
@@ -46,25 +49,29 @@ static HEAP: Counting = Counting;
 // SAFETY: everything is done by the allocator of the system
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc(layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.alloc(layout) };
         added(pointer, layout.size());
         pointer
     }
 
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        let pointer = System.alloc_zeroed(layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.alloc_zeroed(layout) };
         added(pointer, layout.size());
         pointer
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         removed(pointer, layout.size());
-        System.dealloc(pointer, layout);
+        // SAFETY: the caller promised what the allocator of the system wants
+        unsafe { System.dealloc(pointer, layout) };
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         removed(pointer, layout.size());
-        let pointer = System.realloc(pointer, layout, new_size);
+        // SAFETY: the caller promised what the allocator of the system wants
+        let pointer = unsafe { System.realloc(pointer, layout, new_size) };
         added(pointer, new_size);
         pointer
     }
@@ -172,7 +179,7 @@ async fn clients(server: SocketAddr) {
     });
     while wanted.recv().await.is_some() {
         tokio::spawn(async move {
-            let key = SigningKey::random(&mut rand::rngs::OsRng);
+            let key = SigningKey::generate();
             let public_key = key.verifying_key().to_public_key_der().expect("a key");
             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_secs();
             let claims = serde_json::json!({
@@ -305,7 +312,7 @@ async fn join(clients: &Clients, listener: &mut NetherNetListener, players: usiz
 fn config() -> NetherNetConfig {
     NetherNetConfig {
         signaling_address: "127.0.0.1:0".parse().expect("an address"),
-        webrtc_port: 0,
+        webrtc_address: "127.0.0.1:0".parse().expect("an address"),
         advertised_addresses: Vec::new(),
         stun_servers: StunServers::default(),
         https: None,
@@ -314,6 +321,8 @@ fn config() -> NetherNetConfig {
         proxy_protocol_proxies: IpRangeSet::default(),
         media_relays: IpRangeSet::default(),
         prefer_proxied_address: false,
+        throttle: None,
+        on_join_throttled: Box::new(|_| {}),
         log_addresses: Box::new(|| false),
         identity: OperatorIdentity::generate("Geyser-Bench"),
         trust: Arc::new(AnyToken),

@@ -6,7 +6,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
 
 const MINUTE: u64 = 60_000;
@@ -111,12 +111,12 @@ fn sip_hash(data: &[u8], k0: u64, k1: u64) -> u64 {
         rounds(&mut v, 2);
         v[0] ^= word;
     };
-    let mut chunks = data.chunks_exact(8);
-    for chunk in &mut chunks {
-        absorb(u64::from_le_bytes(chunk.try_into().expect("8 bytes")));
+    let (words, rest) = data.as_chunks();
+    for word in words {
+        absorb(u64::from_le_bytes(*word));
     }
     let mut last = [0; 8];
-    last[..chunks.remainder().len()].copy_from_slice(chunks.remainder());
+    last[..rest.len()].copy_from_slice(rest);
     last[7] = data.len() as u8;
     absorb(u64::from_le_bytes(last));
     v[2] ^= 0xff;

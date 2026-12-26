@@ -13,8 +13,8 @@ protocol client and real pinned backend components:
 e2e/gophertunnel-probe/paper-proof.sh --floodgate
 ```
 
-It pins the Maven build and Java runtime images by digest, Paper 26.2 build 121,
-and Floodgate 2.2.5 build 140. Docker verifies the fixed JAR digests during the
+It pins the Maven build and Java runtime images by digest, Paper 26.4.1 build 90,
+and Floodgate 2.2.5 build 143. Docker verifies the fixed JAR digests during the
 image build; callers cannot override either URL/digest pair. The committed
 `maven-dependencies.sha256` locks the empty Maven staging cache before the
 observer is compiled with Maven offline, so the final observer build has no
@@ -35,14 +35,15 @@ UUID, XUID, key, address, chat, or command text. Local
 prerequisite absence exits explicitly (77); AgentOS mode
 (`GEYSERITE_E2E_MODE=agentos`) treats it as a failure.
 
-The observer compiles against the separately published, exact
-`paper-api:26.2.build.121-stable` coordinate, while the running backend is the
-separately downloaded Paper build-121 JAR whose required digest is verified in
-the image. The proof's `paper_ready` and subsequent observer events prove that
+The observer compiles against the exact `paper-api:26.2.build.121-stable`
+coordinate, as it needs nothing newer, while the running backend is the
+separately downloaded Paper 26.4.1 JAR whose required digest is verified in the
+image. The server follows `geyserite_protocol_java::MINECRAFT_VERSION`, as the
+proxy joins no other version. The proof's `paper_ready` and subsequent observer events prove that
 the compiled plugin actually loaded in that pinned runtime.
 
 It uses gophertunnel's `protocol.CurrentProtocol` client against Geyserite and
-Paper 26.2. Paper 26.2 requires Java 25, so the observer image deliberately
+Paper 26.4.1. Paper 26.4.1 requires Java 25, so the observer image deliberately
 uses Docker's Java 25 image. This keeps the proof reproducible on developer or
 CI hosts without a local Java runtime.
 

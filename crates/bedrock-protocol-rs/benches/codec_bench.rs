@@ -2,6 +2,8 @@
 //!
 //! Run with: cargo bench -p bedrock-protocol-rs
 
+#![expect(clippy::unwrap_used, reason = "it is a benchmark")]
+
 use bedrock_protocol_rs::network::PacketCodec;
 use bedrock_protocol_rs::packet::{
     SetTimePacket, SetTitlePacket, TextPacket, VersionedPacket,
@@ -91,7 +93,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(64);
         b.iter(|| {
             buf.clear();
-            black_box(set_time.serialize(&mut buf, 291).unwrap());
+            set_time.serialize(&mut buf, 291).unwrap();
+            black_box(&buf);
         });
     });
 
@@ -110,7 +113,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(256);
         b.iter(|| {
             buf.clear();
-            black_box(set_title.serialize(&mut buf, 2169).unwrap());
+            set_title.serialize(&mut buf, 2169).unwrap();
+            black_box(&buf);
         });
     });
 
@@ -122,7 +126,7 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         message: "Hello everyone!".to_string(),
         parameters: vec![],
         xuid: "12345".to_string(),
-        platform_chat_id: "".to_string(),
+        platform_chat_id: String::new(),
         filtered_message: "Hello everyone!".to_string(),
         ..Default::default()
     };
@@ -130,7 +134,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(512);
         b.iter(|| {
             buf.clear();
-            black_box(text.serialize(&mut buf, 2169).unwrap());
+            text.serialize(&mut buf, 2169).unwrap();
+            black_box(&buf);
         });
     });
 
@@ -167,7 +172,7 @@ fn packet_deserialize_benchmark(c: &mut Criterion) {
         message: "Hello everyone!".to_string(),
         parameters: vec![],
         xuid: "12345".to_string(),
-        platform_chat_id: "".to_string(),
+        platform_chat_id: String::new(),
         filtered_message: "Hello everyone!".to_string(),
         ..Default::default()
     };

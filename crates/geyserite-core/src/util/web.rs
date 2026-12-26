@@ -30,12 +30,12 @@ pub enum WebError {
 impl std::fmt::Display for WebError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            WebError::Connection(msg) => write!(f, "Connection error: {}", msg),
-            WebError::Timeout(msg) => write!(f, "Timeout: {}", msg),
-            WebError::HttpError(code, msg) => write!(f, "HTTP error {}: {}", code, msg),
-            WebError::Io(e) => write!(f, "IO error: {}", e),
-            WebError::Parse(msg) => write!(f, "Parse error: {}", msg),
-            WebError::InvalidUrl(url) => write!(f, "Invalid URL: {}", url),
+            WebError::Connection(msg) => write!(f, "Connection error: {msg}"),
+            WebError::Timeout(msg) => write!(f, "Timeout: {msg}"),
+            WebError::HttpError(code, msg) => write!(f, "HTTP error {code}: {msg}"),
+            WebError::Io(e) => write!(f, "IO error: {e}"),
+            WebError::Parse(msg) => write!(f, "Parse error: {msg}"),
+            WebError::InvalidUrl(url) => write!(f, "Invalid URL: {url}"),
         }
     }
 }
@@ -118,7 +118,7 @@ pub fn url_encode(s: &str) -> String {
             'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '.' | '~' => result.push(c),
             _ => {
                 for b in c.to_string().as_bytes() {
-                    result.push_str(&format!("%{:02X}", b));
+                    result.push_str(&format!("%{b:02X}"));
                 }
             }
         }
@@ -143,7 +143,7 @@ pub struct SrvRecord {
 
 impl SrvRecord {
     /// Parse from a space-separated string
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         let parts: Vec<&str> = s.split_whitespace().collect();
         if parts.len() >= 4 {
             Some(Self {
@@ -216,7 +216,7 @@ mod tests {
 
     #[test]
     fn test_srv_record() {
-        let record = SrvRecord::from_str("10 5 25565 mc.example.com.").unwrap();
+        let record = SrvRecord::parse("10 5 25565 mc.example.com.").unwrap();
         assert_eq!(record.priority, 10);
         assert_eq!(record.weight, 5);
         assert_eq!(record.port, 25565);

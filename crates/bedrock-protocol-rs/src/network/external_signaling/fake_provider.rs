@@ -230,11 +230,11 @@ impl State {
                 return Err(refused(401, "invalid_bearer_token"));
             }
         }
-        let mode = match &recovered {
-            Some(_) => "recover",
-            None if self.mode.is_some() => self.mode.expect("it is some"),
-            None if has_token && self.attaches => "attach-instance",
-            None => "new-service",
+        let mode = match (&recovered, self.mode) {
+            (Some(_), _) => "recover",
+            (None, Some(mode)) => mode,
+            (None, None) if has_token && self.attaches => "attach-instance",
+            (None, None) => "new-service",
         };
         let context = json!({
             "mode": mode,

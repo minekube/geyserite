@@ -124,7 +124,7 @@ impl Sound {
             Sound::Custom { name, range } => {
                 write_varint(buf, 0);
                 write_string(buf, name);
-                write_nullable(buf, *range, |buf, range| buf.put_f32(range));
+                write_nullable(buf, *range, BufMut::put_f32);
             }
         }
     }

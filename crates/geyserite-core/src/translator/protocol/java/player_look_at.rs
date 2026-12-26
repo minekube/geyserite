@@ -2,7 +2,8 @@
 
 use geyserite_protocol_java::packets::{ClientboundPlayerLookAtPacket, RotationOrigin};
 
-use crate::entity::{EntityBase, Vec3f};
+use crate::entity::class::Cx;
+use crate::entity::Vec3f;
 use crate::session::GeyserSession;
 use crate::translator::PacketTranslator;
 use crate::util::wrap_degrees;
@@ -14,10 +15,10 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
         let player = session.player_entity();
         let entity = packet.target_entity_id.and_then(|id| session.get_entity_by_java_id(id));
         let target = match (packet.target_entity_origin, entity) {
-            (Some(origin), Some(entity)) => origin_of(entity.base(), origin),
+            (Some(origin), Some(entity)) => origin_of(Cx::new(session, &*entity), origin),
             _ => Vec3f::new(packet.x as f32, packet.y as f32, packet.z as f32),
         };
-        let delta = target.sub(origin_of(player.base(), packet.origin));
+        let delta = target.sub(origin_of(Cx::new(session, player), packet.origin));
         let (x, y, z) = (delta.x as f64, delta.y as f64, delta.z as f64);
 
         let pitch = wrap_degrees(-y.atan2(x.hypot(z)).to_degrees()) as f32;
@@ -26,9 +27,9 @@ impl PacketTranslator<ClientboundPlayerLookAtPacket> for JavaPlayerLookAtTransla
     }
 }
 
-fn origin_of(entity: &EntityBase, origin: RotationOrigin) -> Vec3f {
+fn origin_of(cx: Cx, origin: RotationOrigin) -> Vec3f {
     match origin {
-        RotationOrigin::Feet => entity.position(),
-        RotationOrigin::Eyes => entity.position().up(entity.bounding_box_height()),
+        RotationOrigin::Feet => cx.base().position(),
+        RotationOrigin::Eyes => cx.base().position().up(cx.class().bounding_box_height(cx)),
     }
 }

@@ -197,7 +197,7 @@ pub(super) fn read_legacy_request<const SINCE: i32>(buf: &mut Bytes, version: i3
         let container_id = buf.read_i8()?;
         // No container has more slots
         let len = check_len(buf.read_unsigned_var_int()? as usize, 89)?;
-        Ok(LegacySetItemSlotData { container_id, slots: read_entries(buf, len, |buf| buf.read_u8())? })
+        Ok(LegacySetItemSlotData { container_id, slots: read_entries(buf, len, VarIntRead::read_u8)? })
     })?;
     Ok((id, slots))
 }

@@ -207,7 +207,7 @@ fn read_manifest(pack: &Path) -> Option<GeyserResourcePackManifest> {
 
 /// Paths in packs can't be long
 fn truncate_hash(hash: &str) -> &str {
-    &hash[..hash.len().min(32)]
+    hash.char_indices().nth(32).map_or(hash, |(end, _)| &hash[..end])
 }
 
 #[cfg(test)]
@@ -293,6 +293,15 @@ mod tests {
         assert_eq!(create_resource_pack(folder.path(), &[]), None);
         assert!(!pack.exists());
         assert!(!skin_file(folder.path(), HASH).exists());
+    }
+
+    /// The owner can write anything into the configuration.
+    #[test]
+    fn a_name_is_never_cut_within_a_character() {
+        assert_eq!(truncate_hash(&"ä".repeat(40)), "ä".repeat(32));
+        assert_eq!(truncate_hash(&format!("a{}", "ä".repeat(16))), format!("a{}", "ä".repeat(16)));
+        assert_eq!(truncate_hash(HASH), &HASH[..32]);
+        assert_eq!(truncate_hash("short"), "short");
     }
 
     fn parse(content: &[u8]) -> serde_json::Value {

@@ -28,13 +28,20 @@ pub struct PaintingEntity {
     parent: HangingEntity,
     /// The id in the registry of the server
     variant: Field<Option<i32>>,
+    /// Whether the server said which painting it is, or didn't in time
+    is_decided: Field<bool>,
     direction: Field<Direction>,
 }
 
 impl Default for PaintingEntity {
     fn default() -> Self {
         // The server only sends another direction
-        Self { parent: HangingEntity::default(), variant: Field::default(), direction: Field::new(Direction::South) }
+        Self {
+            parent: HangingEntity::default(),
+            variant: Field::default(),
+            is_decided: Field::default(),
+            direction: Field::new(Direction::South),
+        }
     }
 }
 
@@ -43,6 +50,15 @@ impl EntityClass for PaintingEntity {
 
     fn spawn(&self, _cx: Cx) {
         // Java waits as well, as the metadata tells which painting it is
+    }
+
+    /// The server doesn't send the first painting of the registry, as that is the default. Geyser waits
+    /// for it forever, so its players never see the painting "alban". On purpose ours shows it.
+    fn draw_tick(&self, cx: Cx) {
+        if !self.is_decided.replace(true) {
+            self.variant.set(Some(0));
+            self.update_painting(cx);
+        }
     }
 
     fn set_direction(&self, cx: Cx, direction: Direction) {
@@ -57,6 +73,7 @@ impl EntityClass for PaintingEntity {
 
 impl PaintingEntity {
     pub fn set_painting_type(&self, cx: Cx, variant: PaintingVariantHolder) {
+        self.is_decided.set(true);
         // Bedrock can only show those from the registry
         if let PaintingVariantHolder::Id(id) = variant {
             self.variant.set(Some(id));
@@ -116,6 +133,35 @@ mod tests {
     use super::*;
     use crate::entity::{Entity, JavaEntityType, NetworkEntity, SpawnContext, ENTITY_DEFINITIONS};
     use crate::session::GeyserSession;
+    use std::sync::Arc;
+
+    /// The pictures the client gets after the painting appeared, and after the next tick
+    async fn shown(variant: Option<PaintingVariantHolder>) -> [Vec<String>; 2] {
+        let session = GeyserSession::for_test().await;
+        let variants: &[_] = &[("alban", None), ("pond", None)];
+        session.java_registry_cache().set_for_test(&[(JavaRegistries::PAINTING_VARIANT.name, variants)]);
+        let context = SpawnContext::new(ENTITY_DEFINITIONS.get(JavaEntityType::Painting).unwrap(), Vec3f::zero());
+        let entity: Arc<dyn Entity> = NetworkEntity::new(&session, context);
+        session.spawn_entity(&entity);
+        let cx = Cx::new(&session, entity.as_ref());
+        if let Some(variant) = variant {
+            cx.class().find::<PaintingEntity>().unwrap().set_painting_type(cx, variant);
+        }
+        let motives = || session.take_sent::<AddPaintingPacket>().into_iter().map(|it| it.motive).collect();
+        let at_once = motives();
+        session.tick();
+        session.tick();
+        [at_once, motives()]
+    }
+
+    #[tokio::test]
+    async fn a_painting_is_the_first_one_if_the_server_does_not_say_which() {
+        assert_eq!(shown(None).await, [vec![], vec!["Alban".to_string()]]);
+        assert_eq!(shown(Some(PaintingVariantHolder::Id(1))).await, [vec!["pond".to_string()], vec![]]);
+        // One that Bedrock can't show stays away
+        let own = PaintingVariantHolder::Custom { width: 1, height: 1, asset_id: "own".into(), title: None, author: None };
+        assert_eq!(shown(Some(own)).await, [Vec::<String>::new(), vec![]]);
+    }
 
     #[tokio::test]
     async fn paintings_are_in_front_of_their_wall() {

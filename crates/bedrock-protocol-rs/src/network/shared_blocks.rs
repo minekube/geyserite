@@ -3,7 +3,7 @@
 //! The data of deflate consists of blocks. Those of such a packet end with a whole byte and refer to nothing before
 //! them, so they can be put into the data of any batch. No client can tell.
 //!
-//! No Java counterpart, it compresses a chunk again for everybody.
+//! No Java counterpart: Java compresses a chunk again for everybody.
 
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -20,6 +20,14 @@ const KEPT: Duration = Duration::from_secs(10);
 /// How many compressed bytes are kept at most
 const MOST_BYTES: usize = 2 * 1024 * 1024;
 
+/// With no more bytes than this it is small, like a skin. Those have room of their own, or the chunks of one player
+/// who joins would replace the skins that the next one needs.
+const SMALL: usize = 12 * 1024;
+const MOST_SMALL_BYTES: usize = 1024 * 1024;
+
+/// What a packet takes besides its compressed bytes. Many tiny ones would cost nothing without it.
+const OVERHEAD: usize = 160;
+
 /// Whoever gets a packet first compresses it, and the others wait for that. Nothing in it if that failed.
 type Blocks = Arc<OnceLock<Option<Box<[u8]>>>>;
 
@@ -32,7 +40,7 @@ struct Known {
 
 impl Known {
     fn bytes(&self) -> usize {
-        self.blocks.get().and_then(Option::as_ref).map_or(0, |blocks| blocks.len())
+        self.blocks.get().and_then(Option::as_ref).map_or(0, |blocks| blocks.len()) + OVERHEAD
     }
 }
 
@@ -55,14 +63,19 @@ impl Table {
     }
 
     fn forget_old(&mut self, now: Instant) {
-        let mut bytes = 0;
-        // Of the last one nobody knows yet how many it has
-        let kept = self.known.iter().rev().take_while(|known| {
-            bytes += known.bytes();
-            bytes <= MOST_BYTES && now.duration_since(known.last_used) < KEPT
-        });
-        let forgotten = self.known.len() - kept.count();
-        self.known.drain(..forgotten);
+        let (mut large, mut small) = (0, 0);
+        // From the last one on, of which nobody knows yet how many bytes it has
+        let mut index = self.known.len();
+        while index > 0 {
+            index -= 1;
+            let known = &self.known[index];
+            let (sum, most) =
+                if known.bytes() > SMALL { (&mut large, MOST_BYTES) } else { (&mut small, MOST_SMALL_BYTES) };
+            *sum += known.bytes();
+            if *sum > most || now.duration_since(known.last_used) >= KEPT {
+                self.known.remove(index);
+            }
+        }
         if self.known.is_empty() {
             self.known = Vec::new();
         }
@@ -75,8 +88,8 @@ fn table() -> MutexGuard<'static, Table> {
     TABLE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Frees what nobody needed for some time. For when a client leaves, as there may be nobody else.
-pub(super) fn forget_old() {
+/// Frees what nobody needed for some time. For when nothing may be compressed anymore, like after a client left.
+pub fn forget_old() {
     table().forget_old(Instant::now());
 }
 
@@ -85,23 +98,32 @@ pub(super) fn is_worth_it(packet: &[u8]) -> bool {
     SIZES.contains(&packet.len())
 }
 
-/// Appends the blocks of a large packet, which `compress` makes if nobody did yet. Returns whether that worked.
+/// Appends the blocks of a large packet. `compress` appends them if nobody made them yet.
 pub(super) fn append(
     packet: &[u8],
     level: u32,
     output: &mut Vec<u8>,
-    compress: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
-) -> bool {
+    mut compress: impl FnMut(&mut Vec<u8>) -> io::Result<()>,
+) -> io::Result<()> {
     let hash = Sha256::new().chain_update(level.to_le_bytes()).chain_update(packet).finalize().into();
     let blocks = table().blocks(hash, Instant::now());
-    let blocks = blocks.get_or_init(|| {
-        let mut blocks = Vec::new();
-        compress(&mut blocks).ok().map(|()| blocks.into_boxed_slice())
+    let mut compressed = None;
+    let known = blocks.get_or_init(|| {
+        let start = output.len();
+        let result = compress(output);
+        let blocks = result.is_ok().then(|| output[start..].into());
+        compressed = Some(result);
+        blocks
     });
-    if let Some(blocks) = blocks {
-        output.extend_from_slice(blocks);
+    match (compressed, known) {
+        (Some(result), _) => result,
+        (None, Some(blocks)) => {
+            output.extend_from_slice(blocks);
+            Ok(())
+        }
+        // It failed for somebody else
+        (None, None) => compress(output),
     }
-    blocks.is_some()
 }
 
 #[cfg(test)]
@@ -120,11 +142,11 @@ mod tests {
     #[test]
     fn keeps_what_was_used_last() {
         let now = Instant::now();
-        let mut table = table_with(&[MOST_BYTES / 2, MOST_BYTES / 4, MOST_BYTES / 4], now);
+        let mut table = table_with(&[MOST_BYTES / 2, MOST_BYTES / 4, MOST_BYTES / 4 - 3 * OVERHEAD], now);
         assert_eq!(table.known.len(), 3);
         // The first one is used again, so the second one has to go
         assert!(table.blocks([0; 32], now).get().is_some());
-        table.blocks([3; 32], now).set(Some(vec![0; 1].into())).unwrap();
+        table.blocks([3; 32], now).set(Some(vec![0; SMALL + 1].into())).unwrap();
         table.forget_old(now);
         assert_eq!(table.known.iter().map(|known| known.hash[0]).collect::<Vec<_>>(), [2, 0, 3]);
 
@@ -140,18 +162,59 @@ mod tests {
             for _ in 0..8 {
                 scope.spawn(|| {
                     let mut output = vec![1];
-                    assert!(append(&packet, 77, &mut output, |blocks| {
+                    let result = append(&packet, 77, &mut output, |blocks| {
                         compressed.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         std::thread::sleep(Duration::from_millis(20));
                         blocks.push(2);
                         Ok(())
-                    }));
+                    });
+                    result.unwrap();
                     assert_eq!(output, [1, 2]);
                 });
             }
         });
         assert_eq!(compressed.into_inner(), 1);
-        // Another level has other blocks, and a failure is told
-        assert!(!append(&packet, 78, &mut Vec::new(), |_| Err(io::Error::other("failed"))));
+        // Another level has other blocks, and whoever comes after a failure tries it again
+        assert!(append(&packet, 78, &mut Vec::new(), |_| Err(io::Error::other("failed"))).is_err());
+        let mut output = Vec::new();
+        append(&packet, 78, &mut output, |blocks| {
+            blocks.push(3);
+            Ok(())
+        }).unwrap();
+        assert_eq!(output, [3]);
+    }
+
+    #[test]
+    fn only_some_sizes_are_worth_it() {
+        let is_worth_it = |size| is_worth_it(&vec![0; size]);
+        assert!(is_worth_it(8 * 1024) && is_worth_it(512 * 1024));
+        assert!(!is_worth_it(8 * 1024 - 1) && !is_worth_it(512 * 1024 + 1));
+    }
+
+    /// Like the skins of a lobby, where everybody who joins needs all chunks as well
+    #[test]
+    fn small_ones_stay_while_large_ones_come_and_go() {
+        let now = Instant::now();
+        let mut table = table_with(&[SMALL / 4; 100], now);
+        for number in 100..200 {
+            table.blocks([number; 32], now).set(Some(vec![0; 50_000].into())).unwrap();
+        }
+        table.forget_old(now);
+        assert!((0..100).all(|number| table.known.iter().any(|known| known.hash == [number; 32])));
+        assert!(table.known.iter().map(Known::bytes).sum::<usize>() <= MOST_BYTES + MOST_SMALL_BYTES);
+        table.forget_old(now + KEPT);
+        assert!(table.known.is_empty());
+    }
+
+    #[test]
+    fn many_tiny_blocks_have_a_limit_too() {
+        let now = Instant::now();
+        let mut table = Table::default();
+        for number in 0..20_000u32 {
+            let mut hash = [0; 32];
+            hash[..4].copy_from_slice(&number.to_le_bytes());
+            table.blocks(hash, now).set(Some(vec![0; 30].into())).unwrap();
+        }
+        assert!(table.known.len() <= MOST_SMALL_BYTES / OVERHEAD, "{}", table.known.len());
     }
 }

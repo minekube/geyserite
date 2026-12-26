@@ -22,13 +22,14 @@ tmp/
 # Local test server
 minecraft-server/
 
-# Runtime data, with private keys such as nethernet/identity.pem and key.pem of Floodgate
+# Runtime data, with saved logins and private keys such as nethernet/identity.pem and key.pem of Floodgate
 *.pem
 /nethernet/
 /e2e/nethernet/
 /e2e/cache/
 /e2e/fixtures/config/cache/
 /e2e/fixtures/config/nethernet/
+saved-auth-chains.json
 /cache/
 logs/
 captures/
@@ -54,8 +55,11 @@ TESTING_PACKET_CAPTURE.md
 upstream/java-instrumentation/build/
 upstream/java-instrumentation/.gradle/
 
-# E2E golden captures (generated during testing)
-e2e/golden/
+# Recorded packets, which have logins in them
+*.jsonl
+*.jsonl.gz
+*.pcap
+*.pcapng
 
 # External upstream references (not submodules)
 upstream/PrismarineJS/

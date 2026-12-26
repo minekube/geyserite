@@ -7,6 +7,7 @@
 //! - org/geysermc/geyser/registry/loader/SoundTranslatorRegistryLoader.java (annotation-scanning
 //!   registration - ported here as the manual [`registrations`] list, since Rust has no runtime
 //!   reflection to scan for `@SoundTranslator`-annotated classes)
+//!
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/sound/BlockSoundInteractionTranslator.java
 //!
 //! Dispatches to the [`SoundInteractionTranslator`] implementation registered for a right-clicked
@@ -14,7 +15,7 @@
 //! `@SoundTranslator` annotation.
 
 use geyserite_protocol_java::data::{DataComponentType, DataComponentValue};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::inventory::GeyserItemStack;
 use crate::level::block::BlockState;
@@ -70,7 +71,7 @@ struct Registration {
 /// registered directly since Rust has no equivalent reflection scan. One entry per concrete
 /// translator in `translator/sound/block/`.
 fn registrations() -> &'static Vec<Registration> {
-    static REGISTRATIONS: Lazy<Vec<Registration>> = Lazy::new(|| {
+    static REGISTRATIONS: LazyLock<Vec<Registration>> = LazyLock::new(|| {
         vec![
             // @SoundTranslator(items = "flint_and_steel", ignoreSneakingWhileHolding = true)
             Registration {
@@ -225,7 +226,7 @@ pub fn can_interact(session: &GeyserSession, item_in_hand: &GeyserItemStack) -> 
         return true;
     }
 
-    match item_in_hand.component(DataComponentType::CanPlaceOn) {
+    match item_in_hand.component(DataComponentType::CanPlaceOn).as_deref() {
         // Component exists with predicates - Java's loop body is a no-op (unimplemented), so this
         // always returns false here, matching that.
         Some(DataComponentValue::AdventureModePredicate(it)) => it.predicates.is_empty(),

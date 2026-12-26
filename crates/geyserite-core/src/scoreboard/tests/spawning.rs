@@ -19,7 +19,8 @@ async fn npc_and_hologram_of_a_plugin() {
     // The hologram above the npc is a named armor stand
     t.spawn_armor_stand(1298);
     t.custom_name(1298, "tesss");
-    t.expect(data(1298, &[(NAME, string("tesss"))]));
+    // An armor stand sends its size with each name
+    t.expect(data(1298, &[(NAME, string("tesss")), (SCALE, Float(1.0))]));
     t.team("npc_team_1298", EMPTY, EMPTY, Never, Some(White), &[]);
     t.join("npc_team_1298", &[&uuid(1298).to_string()]);
     // An armor stand doesn't care about the visibility

@@ -60,7 +60,7 @@ impl Offer {
         let dtls_active = match attribute("setup").unwrap_or("actpass") {
             "actpass" | "passive" => true,
             "active" => false,
-            other => return Err(format!("its setup is {other}")),
+            _ => return Err("its setup is none of actpass, passive and active".to_owned()),
         };
         Ok(Self {
             ice_ufrag: required("ice-ufrag")?.to_owned(),
@@ -377,7 +377,7 @@ pub(super) fn inferred_peer_candidates(offer: &str, signaled_from: IpAddr) -> Ve
     let mut ports: Vec<&str> = Vec::new();
     for candidate in candidates(offer) {
         match candidate.kind() {
-            None => continue,
+            None => {}
             // The peer can already be reached without guessing
             Some(kind) if kind != "host" => return Vec::new(),
             Some(_) => {

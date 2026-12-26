@@ -6,9 +6,9 @@
 
 use std::collections::HashSet;
 use std::hash::Hash;
+use std::sync::LazyLock;
 
 use bedrock_protocol_rs::packet::{ItemData, ItemDescriptor, ItemDescriptorWithCount, RecipeData};
-use once_cell::sync::Lazy;
 use uuid::Uuid;
 
 use crate::inventory::item_stack::GeyserItemStack;
@@ -29,7 +29,7 @@ pub const CARTOGRAPHY_RECIPE_IDS: [&str; 4] = [
 ];
 
 /// They have the network ids from 1 on, the recipes of a session come after them.
-pub static CARTOGRAPHY_RECIPES: Lazy<Vec<RecipeData>> = Lazy::new(|| {
+pub static CARTOGRAPHY_RECIPES: LazyLock<Vec<RecipeData>> = LazyLock::new(|| {
     CARTOGRAPHY_RECIPE_IDS
         .iter()
         .zip(1..)
@@ -406,7 +406,7 @@ pub fn combinations(
         }
     }
 
-    let total_simple_recipes = inputs.iter().map(|list| list.len()).max().unwrap_or(1).min(max_combinations);
+    let total_simple_recipes = inputs.iter().map(Vec::len).max().unwrap_or(1).min(max_combinations);
 
     for list in &mut inputs {
         list.sort_by(descriptor_cmp);
@@ -442,11 +442,7 @@ fn composite_to_sorted_item_ids(contents: &[SlotDisplay]) -> Option<Vec<i32>> {
             }
             _ => None,
         };
-        match id {
-            Some(id) => items.push(id),
-            // We couldn't guarantee a "normal" item from this stack.
-            None => return None,
-        }
+        items.push(id?);
     }
     items.sort_unstable();
     Some(items)
@@ -580,7 +576,7 @@ mod tests {
         let stick = SlotDisplay::Item(id("minecraft:stick"));
         let nothing = SlotDisplay::Composite(Vec::new());
         let budget = &mut RecipeBudget::default();
-        assert_eq!(combinations(&session, &stick, &[stick.clone()], budget).unwrap().0.len(), 1);
+        assert_eq!(combinations(&session, &stick, std::slice::from_ref(&stick), budget).unwrap().0.len(), 1);
         assert!(combinations(&session, &stick, &[stick.clone(), nothing.clone()], budget).is_none());
         // More than 500 combinations are not expanded
         let many: Vec<_> = session.item_mappings().iter().take(600).map(|it| SlotDisplay::Item(it.java_id)).collect();

@@ -19,18 +19,18 @@ members = [
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
-# Not ours, see crates/sctp-proto/GEYSERITE.md
-exclude = ["crates/sctp-proto"]
+# Not ours, each has a GEYSERITE.md
+exclude = ["crates/sctp-proto", "crates/str0m-rust-crypto"]
 
 [patch.crates-io]
 sctp-proto = { path = "crates/sctp-proto" }
+str0m-rust-crypto = { path = "crates/str0m-rust-crypto" }
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/example/geyserite"
-rust-version = "1.75"
+repository = "https://github.com/minekube/geyserite"
 
 [workspace.dependencies]
 # Async runtime
@@ -49,15 +49,18 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 # Error handling
-thiserror = "1.0"
+thiserror = "2.0"
 anyhow = "1.0"
 
 # Concurrency
 parking_lot = "0.12"
 dashmap = "6.0"
 
+# Time
+chrono = { version = "0.4.42", features = ["serde"] }
+
 # Collections
-hashbrown = "0.15"
+hashbrown = "0.16"
 indexmap = { version = "2.1", features = ["serde"] }
 
 # Utilities
@@ -68,22 +71,43 @@ once_cell = "1.19"
 futures = "0.3"
 vek = "0.17"
 rand = "0.8"
+base64 = "0.22"
+regex = "1.10"
+tempfile = "3.24"
+
+# The system
+libc = "0.2"
+rustix = "1.1"
+socket2 = "0.6"
+
+# Images. The formats are up to each crate
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Profiles
+backtrace = "0.3"
+errno = "0.3"
+findshlibs = "0.10"
+pprof = { version = "0.15", default-features = false, features = ["prost-codec"] }
+tikv-jemallocator = "0.8"
 
 # Compression. zlib-rs is a port of zlib to Rust, more than twice as fast for chunks as miniz_oxide.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 # Cryptography
 md-5 = "0.10"
-sha2 = "0.10"
-sha1 = "0.10"
+sha2 = "0.11"
+sha1 = "0.11"
+hmac = "0.13"
 aes-gcm = "0.11"
 aes = "0.9"
-p384 = { version = "0.13", features = ["ecdh", "pkcs8"] }
-ecdsa = { version = "0.16", features = ["verifying"] }
+pkcs8 = "0.11"
+rcgen = "0.14"
+p384 = { version = "0.14", features = ["ecdh", "getrandom", "pkcs8"] }
 jsonwebtoken = "9.3"
 
-# HTTP date parsing
+# HTTP, with certificates of its own as in Java, so that no OpenSSL is needed
 httpdate = "1.0"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 # WebSocket
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
@@ -100,8 +124,140 @@ nbtx = { path = "crates/bedrock/nbtx" }
 # CloudburstMC/Protocol port (version-aware serialization) - primary packet crate
 bedrock-protocol-rs = { path = "crates/bedrock-protocol-rs" }
 
+# RakNet, and the queues between tasks
+rak-rs = { path = "crates/rak-rs" }
+small-queue = { path = "crates/small-queue" }
+
 # Debug and testing infrastructure
 geyserite-debug = { path = "crates/geyserite-debug" }
+
+# What rustc, clippy and Cargo look for besides their defaults. tools/check.sh makes all of it errors.
+# docs/lints.md says what was left out, and why.
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+missing_unsafe_on_extern = "warn"
+unsafe_attr_outside_unsafe = "warn"
+# Left over from earlier code
+explicit_outlives_requirements = "warn"
+macro_use_extern_crate = "warn"
+redundant_imports = "warn"
+redundant_lifetimes = "warn"
+single_use_lifetimes = "warn"
+trivial_numeric_casts = "warn"
+unused_import_braces = "warn"
+unused_lifetimes = "warn"
+unused_macro_rules = "warn"
+unused_qualifications = "warn"
+# Easily means something else than it looks like
+ambiguous_negative_literals = "warn"
+meta_variable_misuse = "warn"
+non_ascii_idents = "warn"
+unit_bindings = "warn"
+
+[workspace.lints.clippy]
+# Java has as many parameters, and classes named like their package
+too_many_arguments = "allow"
+module_inception = "allow"
+
+# Ends the program or a session. What can't fail says why in an `expect`
+unwrap_used = "warn"
+exit = "warn"
+large_futures = "warn"
+large_stack_frames = "warn"
+large_types_passed_by_value = "warn"
+unchecked_time_subtraction = "warn"
+# Blocks if nobody reads the output, and doesn't reach the log
+print_stderr = "warn"
+print_stdout = "warn"
+# Locks that are held for longer than it looks like. `await_holding_lock` is on by default
+significant_drop_in_scrutinee = "warn"
+mutex_atomic = "warn"
+mutex_integer = "warn"
+rc_mutex = "warn"
+# Forgotten
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+unused_async = "warn"
+unused_peekable = "warn"
+unused_result_ok = "warn"
+used_underscore_binding = "warn"
+used_underscore_items = "warn"
+no_effect_underscore_binding = "warn"
+self_only_used_in_recursion = "warn"
+ignore_without_reason = "warn"
+should_panic_without_expect = "warn"
+# An exception says why, and has to go once it isn't needed
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+# Unsafe code says why it's right
+undocumented_unsafe_blocks = "warn"
+unnecessary_safety_comment = "warn"
+unnecessary_safety_doc = "warn"
+as_ptr_cast_mut = "warn"
+cast_ptr_alignment = "warn"
+fn_to_numeric_cast_any = "warn"
+mem_forget = "warn"
+non_send_fields_in_send_ty = "warn"
+ptr_as_ptr = "warn"
+ptr_cast_constness = "warn"
+trailing_empty_array = "warn"
+transmute_ptr_to_ptr = "warn"
+transmute_undefined_repr = "warn"
+# Almost always a mistake
+checked_conversions = "warn"
+debug_assert_with_mut_call = "warn"
+empty_drop = "warn"
+error_impl_error = "warn"
+expl_impl_clone_on_copy = "warn"
+filetype_is_file = "warn"
+invalid_upcast_comparisons = "warn"
+lossy_float_literal = "warn"
+match_wild_err_arm = "warn"
+match_wildcard_for_single_variants = "warn"
+mismatching_type_param_order = "warn"
+mixed_read_write_in_expression = "warn"
+mut_mut = "warn"
+path_buf_push_overwrite = "warn"
+pathbuf_init_then_push = "warn"
+rest_pat_in_fully_bound_structs = "warn"
+same_functions_in_if_condition = "warn"
+suspicious_xor_used_as_pow = "warn"
+unicode_not_nfc = "warn"
+unused_rounding = "warn"
+while_float = "warn"
+# Work or memory for nothing
+branches_sharing_code = "warn"
+clear_with_drain = "warn"
+flat_map_option = "warn"
+implicit_clone = "warn"
+inefficient_to_string = "warn"
+linkedlist = "warn"
+naive_bytecount = "warn"
+rc_buffer = "warn"
+read_zero_byte_vec = "warn"
+redundant_clone = "warn"
+set_contains_or_insert = "warn"
+unnecessary_box_returns = "warn"
+unnecessary_join = "warn"
+verbose_file_reads = "warn"
+zero_sized_map_values = "warn"
+# One way to write it. All of them can be fixed by `cargo clippy --fix`
+cloned_instead_of_copied = "warn"
+collapsible_else_if = "warn"
+explicit_into_iter_loop = "warn"
+explicit_iter_loop = "warn"
+ignored_unit_patterns = "warn"
+manual_let_else = "warn"
+manual_string_new = "warn"
+needless_continue = "warn"
+non_std_lazy_statics = "warn"
+redundant_closure_for_method_calls = "warn"
+redundant_else = "warn"
+semicolon_if_nothing_returned = "warn"
+uninlined_format_args = "warn"
+unnecessary_semicolon = "warn"
+unnested_or_patterns = "warn"
 
 [profile.release]
 lto = true

@@ -92,11 +92,7 @@ impl EmotePacket {
     }
 
     fn flags_to_byte(&self) -> u8 {
-        let mut bits: u8 = 0;
-        for flag in &self.flags {
-            bits |= flag.bit();
-        }
-        bits
+        self.flags.iter().fold(0, |bits, flag| bits | flag.bit())
     }
 
     fn flags_from_byte(byte: u8) -> HashSet<EmoteFlag> {

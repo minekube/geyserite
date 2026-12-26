@@ -1,9 +1,14 @@
 [package]
 name = "bedrock-protocol-rs"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
 description = "Rust port of CloudburstMC/Protocol - Bedrock Edition protocol with version inheritance"
 license = "Apache-2.0"
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [features]
 default = []
@@ -13,87 +18,87 @@ test-utils = []
 
 [dependencies]
 # Buffer operations
-bytes = "1.5"
+bytes.workspace = true
 
 # Error handling
-thiserror = "1.0"
+thiserror.workspace = true
 
 # Utilities
 
 # UUID support
-uuid = { version = "1.11", features = ["v4"] }
+uuid.workspace = true
 
 # Command enums keep the order of their values (Java's LinkedHashMap/SequencedHashSet)
 indexmap.workspace = true
 
-# Proc macros for 3-tier serialization system
+# #[derive(BedrockPacket)] and #[derive(Wire)]
 bedrock-protocol-macros = { path = "../bedrock-protocol-macros" }
 
 # NBT support (from forked nbtx)
-nbtx = { path = "../bedrock/nbtx" }
+nbtx.workspace = true
 
 # RakNet networking - our maintained fork
-rak-rs = { path = "../rak-rs" }
-small-queue = { path = "../small-queue" }
+rak-rs.workspace = true
+small-queue.workspace = true
 
 # Async runtime
-tokio = { version = "1.35", features = ["net", "sync", "time", "macros", "rt", "io-util"] }
+tokio.workspace = true
 
 # Compression
 flate2.workspace = true
 snap = "1.1"
 
 # Logging
-tracing = "0.1"
+tracing.workspace = true
 
 # Random (for server GUID)
-rand = "0.8"
+rand.workspace = true
 
 # JSON parsing (for login packet auth payload)
-serde_json = "1.0"
-serde = { version = "1.0", features = ["derive"] }
+serde_json.workspace = true
+serde.workspace = true
 
 # Bedrock encrypted batch transport (Cloudburst EncryptionUtils)
 aes.workspace = true
 ctr = "0.10"
-sha2 = "0.10"
+sha2.workspace = true
 
 # External signaling: sealed tokens and the integrity of STUN
 aes-gcm.workspace = true
-hmac = "0.12"
+hmac.workspace = true
 sha1.workspace = true
-rcgen = "0.14"
+rcgen.workspace = true
 
 # External signaling: the requests of a host, and the live connection its provider answers on
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+reqwest.workspace = true
 tokio-tungstenite.workspace = true
 futures.workspace = true
 
 # NetherNet: the WebRTC core runs on our own socket, HTTP signaling, the P-384 identity
 str0m = { version = "=0.26.0", default-features = false, features = ["rust-crypto"] }
 if-addrs = "=0.15.0"
-socket2 = "0.6"
+socket2.workspace = true
 hyper = { version = "1.8", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
-p384 = { version = "0.13", features = ["ecdsa", "pem"] }
-base64 = "0.22"
+p384.workspace = true
+base64.workspace = true
 
 # HTTPS signaling, with its key from PEM files or a PKCS12 keystore
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
-pkcs8 = { version = "0.11", features = ["encryption", "pem", "std"] }
+pkcs8 = { workspace = true, features = ["encryption", "pem", "std"] }
 p12-keystore = "0.4.3"
 
 [target.'cfg(unix)'.dependencies]
 # The name of the machine
-rustix = { version = "1", features = ["system"] }
+rustix = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
-backtrace = "0.3"
-criterion = "0.5"
-pkcs8 = { version = "0.11", features = ["getrandom"] }
-tempfile = "3"
+backtrace.workspace = true
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
+pkcs8 = { workspace = true, features = ["getrandom"] }
+tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [[bench]]

@@ -1,5 +1,5 @@
-//! The same over HTTP, for tools on this machine: `/stats`, `/heap`, `/heap.txt`,
-//! `/cpu?seconds=30`, `/cpu.txt?seconds=30` and `/cpu.pb?seconds=30`
+//! The same over HTTP, for tools on this machine: `/stats`, `/heap.txt`, `/heap.pb`, `/cpu.txt?seconds=30` and
+//! `/cpu.pb?seconds=30`
 //!
 //! No Java counterpart: the JVM has tools of its own for this, like Flight Recorder.
 
@@ -99,7 +99,7 @@ type Response = (&'static str, &'static str, Vec<u8>);
 
 fn respond(request: &Request, folder: &Path) -> anyhow::Result<Response> {
     const OK: &str = "200 OK";
-    const SVG: &str = "image/svg+xml";
+    const PROFILE: &str = "application/octet-stream";
     let refuse = |status, reason: &str| Ok((status, "text/plain", format!("{reason}\n").into_bytes()));
 
     // A website could point its own name to this machine to read the answers
@@ -119,15 +119,14 @@ fn respond(request: &Request, folder: &Path) -> anyhow::Result<Response> {
     if !(1..=MAXIMUM_SECONDS).contains(&seconds) {
         return refuse("400 Bad Request", "The seconds are out of range");
     }
-    let record = || cpu::record(Duration::from_secs(seconds));
+    let duration = Duration::from_secs(seconds);
     Ok(match path {
         "/stats" => (OK, "text/plain", statistics().into_bytes()),
-        "/heap" => (OK, SVG, heap::flamegraph(folder)?),
         "/heap.txt" => (OK, "text/plain", heap::functions(folder)?.into_bytes()),
-        "/cpu" => (OK, SVG, record()?.flamegraph),
-        "/cpu.txt" => (OK, "text/plain", cpu::functions(Duration::from_secs(seconds))?.into_bytes()),
-        "/cpu.pb" => (OK, "application/octet-stream", record()?.pprof),
-        _ => return refuse("404 Not Found", "There are /stats, /heap, /heap.txt, /cpu, /cpu.txt and /cpu.pb"),
+        "/heap.pb" => (OK, PROFILE, heap::profile(folder)?),
+        "/cpu.txt" => (OK, "text/plain", cpu::functions(duration)?.into_bytes()),
+        "/cpu.pb" => (OK, PROFILE, cpu::record(duration)?),
+        _ => return refuse("404 Not Found", "There are /stats, /heap.txt, /heap.pb, /cpu.txt and /cpu.pb"),
     })
 }
 

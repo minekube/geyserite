@@ -9,7 +9,7 @@ use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use bytes::{BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use tokio::net::UdpSocket;
 use tokio::sync::oneshot;
 use tokio::time::{interval, timeout, Interval};
@@ -134,13 +134,16 @@ impl Client {
                     continue;
                 }
             };
-            let packet = reply.u8()?;
+            let Ok(packet) = reply.u8() else { continue };
             if packet == id::INCOMPATIBLE_PROTOCOL_VERSION {
                 return Err(ConnectError::Refused(DisconnectReason::IncompatibleProtocolVersion));
             }
-            if reply.take_bytes(MAGIC.len())? != MAGIC[..] {
-                return Err(Malformed("a reply without the magic of RakNet").into());
+            if !reply.starts_with(&MAGIC) {
+                // The session can already have begun for the server. Java gives up here, although the reply that is
+                // missing only has to be asked for again.
+                continue;
             }
+            reply.advance(MAGIC.len());
             let denial = match packet {
                 id::OPEN_CONNECTION_REPLY_1 => {
                     *denied = None;

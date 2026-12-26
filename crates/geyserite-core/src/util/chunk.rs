@@ -4,9 +4,9 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/ChunkUtils.java
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bytes::BytesMut;
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 
 use crate::session::GeyserSession;
@@ -16,7 +16,7 @@ use crate::level::chunk::bitarray::BitArrayVersion;
 use crate::level::chunk::{BlockStorage, GeyserChunkSection};
 
 /// Empty biome data (singleton palette with runtime ID 0)
-pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
+pub static EMPTY_BIOME_DATA: LazyLock<Vec<u8>> = LazyLock::new(|| {
     let storage = BlockStorage::with_version(0, BitArrayVersion::V0);
     let mut buf = BytesMut::new();
     storage.write_to_network(&mut buf);
@@ -25,11 +25,11 @@ pub static EMPTY_BIOME_DATA: Lazy<Vec<u8>> = Lazy::new(|| {
 
 /// Cache for empty chunk payloads keyed by sub-chunk count.
 /// Avoids re-building the same payload on every sendEmptyChunk call.
-static EMPTY_CHUNK_PAYLOAD_CACHE: Lazy<Mutex<HashMap<i32, Vec<u8>>>> =
-    Lazy::new(|| Mutex::new(HashMap::with_capacity(3)));
+static EMPTY_CHUNK_PAYLOAD_CACHE: LazyLock<Mutex<HashMap<i32, Vec<u8>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::with_capacity(3)));
 
 /// Empty chunk section size in bytes
-pub static EMPTY_CHUNK_SECTION_SIZE: Lazy<usize> = Lazy::new(|| {
+pub static EMPTY_CHUNK_SECTION_SIZE: LazyLock<usize> = LazyLock::new(|| {
     // Empty section = version + 0 storage layers + sub_chunk_index
     // with_storage(vec![], 0) creates a section with no block storage layers
     let section = GeyserChunkSection::with_storage(vec![], 0);
@@ -105,7 +105,7 @@ pub fn update_chunk_position(session: &GeyserSession, x: i32, y: i32, z: i32) {
     let last_pos = session.last_chunk_position();
 
     // Only send update if chunk position changed
-    if last_pos.map_or(true, |pos| pos != new_chunk_pos) {
+    if last_pos != Some(new_chunk_pos) {
         use bedrock_protocol_rs::packet::{BlockPos, NetworkChunkPublisherUpdatePacket};
 
         // Calculate radius in blocks (render distance in chunks * 16 blocks per chunk)
@@ -158,9 +158,7 @@ pub fn send_empty_chunk(session: &GeyserSession, chunk_x: i32, chunk_z: i32, for
 
                 // Write empty sub-chunk markers for remaining sub-chunks
                 // The marker 255 (0xFF) = (127 << 1) | 1 carries previous biome forward
-                for _ in 1..bedrock_sub_chunk_count {
-                    payload.push(0xFF);
-                }
+                payload.extend((1..bedrock_sub_chunk_count).map(|_| 0xFF));
 
                 // Write border blocks count (0 for non-edu edition)
                 payload.push(0);

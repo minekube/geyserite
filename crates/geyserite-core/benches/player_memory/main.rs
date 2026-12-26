@@ -6,8 +6,10 @@
 //! Counts the bytes that are allocated, and the most there were at one moment. The clients run in a
 //! second process, see `session_load`.
 
+#![expect(clippy::exit, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
+
 #[path = "../session_load/peer.rs"]
-#[allow(dead_code)]
+#[expect(dead_code, reason = "this only needs a part of it")]
 mod peer;
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -63,20 +65,23 @@ unsafe impl GlobalAlloc for Counting {
         add(layout.size());
         ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         MADE.fetch_add(1, Ordering::Relaxed);
-        System.alloc(layout)
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.alloc(layout) }
     }
 
     unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
         LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
         ALLOCATIONS.fetch_sub(1, Ordering::Relaxed);
-        System.dealloc(pointer, layout);
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.dealloc(pointer, layout) };
     }
 
     unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
         // Both may exist for a moment
         add(new_size);
         LIVE.fetch_sub(layout.size(), Ordering::Relaxed);
-        System.realloc(pointer, layout, new_size)
+        // SAFETY: the caller promised what the real allocator wants
+        unsafe { System.realloc(pointer, layout, new_size) }
     }
 }
 
@@ -121,7 +126,7 @@ impl Player {
     async fn join(listener: &mut Listener, peers: &Peers) -> Self {
         peers.connect(Place(0));
         let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
+        peer::secure(&connection);
         let geyser = Geyser::instance();
         let translators = geyser.inventory_translator_registry().clone();
         let session = Arc::new(GeyserSession::new(connection, DEFAULT_BEDROCK_PROTOCOL, translators));
@@ -136,7 +141,7 @@ impl Player {
 
     fn receive(&self, packet: &RawPacket) {
         let (java, packet) = (self.java.clone(), packet.clone());
-        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
+        self.session.execute_in_event_loop(move |_| java.handle_packet(packet));
     }
 }
 
@@ -154,8 +159,7 @@ fn main() {
 }
 
 async fn run(player_count: usize) {
-    let mut config = GeyserConfig::default();
-    config.enable_metrics = false;
+    let config = GeyserConfig { enable_metrics: false, ..Default::default() };
     Geyser::init(config, None);
     geyserite_core::registry::ItemRegistries::load();
     let raknet = RakNetConfig {
@@ -265,7 +269,7 @@ async fn run(player_count: usize) {
     };
     let teams: Vec<_> = (0..100).map(team).collect();
     let measurement = Measurement::start();
-    teams.iter().for_each(|team| everyone(team));
+    teams.iter().for_each(&everyone);
     measurement.print(&format!("100 teams of one player for {player_count} players")).await;
 
     // 15 lines, all of them change with every tick
@@ -309,7 +313,7 @@ async fn run(player_count: usize) {
     players[0].session.execute_in_event_loop(move |_| {
         for round in 0..2 {
             let (made, start) = (MADE.load(Ordering::Relaxed), Instant::now());
-            changes.iter().for_each(|change| java.handle_packet(change));
+            changes.iter().for_each(|change| java.handle_packet(change.clone()));
             let (count, made) = (changes.len(), MADE.load(Ordering::Relaxed) - made);
             let time = start.elapsed().as_secs_f64() * 1e6 / count as f64;
             println!("a changed line of the sidebar, round {round}        {:>5} allocations, {time:.1} us (dev build)", made / count);

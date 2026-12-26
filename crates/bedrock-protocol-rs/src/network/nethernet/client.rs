@@ -56,7 +56,8 @@ pub(in crate::network) async fn connect(
         session_id: rand::random(),
         fingerprint: &fingerprint,
         mid: "0",
-        dtls_active: false,
+        // Whoever opens the association numbers their channels like the active side, so this has to be it
+        dtls_active: true,
         ice_ufrag: &credentials.ufrag,
         ice_pwd: &credentials.pass,
         hosts: &hosts,
@@ -144,6 +145,7 @@ fn refused(reason: impl std::fmt::Display) -> ConnectionError {
 #[cfg(test)]
 mod tests {
     use bytes::Bytes;
+    use p384::elliptic_curve::Generate;
 
     use super::super::identity::tests::claims_of;
     use super::super::tests::{config, SOON};
@@ -153,7 +155,7 @@ mod tests {
     #[tokio::test]
     async fn both_ends_talk_and_the_login_key_is_bound() {
         let mut server = NetherNetListener::bind(config()).await.unwrap();
-        let key = SigningKey::random(&mut rand::rngs::OsRng);
+        let key = SigningKey::generate();
         let claims = claims_of(&key).as_object().unwrap().clone();
         let public_key = claims["cpk"].as_str().unwrap();
         let client = connect(server.signaling_address(), &key, &claims).await.unwrap();
@@ -163,7 +165,7 @@ mod tests {
         let large = Bytes::from(vec![7; 300_000]);
         for (from, to) in [(&client, &connection), (&connection, &client)] {
             from.send_raw(large.clone()).await.unwrap();
-            assert_eq!(timeout(SOON, to.recv_raw()).await.unwrap().unwrap(), [large.clone()]);
+            assert_eq!(timeout(SOON, to.recv_raw()).await.unwrap().unwrap(), std::slice::from_ref(&large));
         }
         client.close().await;
         assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());

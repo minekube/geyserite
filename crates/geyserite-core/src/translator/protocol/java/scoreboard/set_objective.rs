@@ -35,7 +35,7 @@ impl PacketTranslator<ClientboundSetObjectivePacket> for JavaSetObjectiveTransla
             (_, Some(display_name), Some(score_type)) => {
                 let format = packet.number_format;
                 scoreboard.update_objective(session, &packet.name, &display_name, score_type, format);
-                scoreboard.objective(&packet.name).is_some_and(|objective| objective.has_display_slot())
+                scoreboard.objective(&packet.name).is_some_and(crate::scoreboard::Objective::has_display_slot)
             }
             // Only a removal comes without a display name and a type
             _ => return,

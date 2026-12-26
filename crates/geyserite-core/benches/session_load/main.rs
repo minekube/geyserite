@@ -1,13 +1,18 @@
 //! Measures what a player costs, without a real client.
 //!
-//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--own-recipes] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners]`
+//! `cargo bench -p geyserite-core --bench session_load -- [--sessions 10] [--mobs 120] [--recipes 300] [--own-recipes] [--seconds 10] [--apart | --groups] [--view 8] [--allocations] [--profile] [--owners] [--chunks folder]`
 //!
 //! It starts the real Geyser and connects RakNet clients that run in a second process, so that
 //! what they need isn't counted. The packets of the Java server go through `JavaPacketHandler`,
 //! the ones of the clients through a socket, compressed and encrypted. The sessions are created here,
 //! because only the check of who the player is is left out.
 //!
+//! `--chunks` takes the overworld of a real server, the folder with its `.mca` files. The benchmark itself keeps
+//! these chunks too, so they count to what is there before the first player.
+//!
 //! The memory of this process says nothing about the real one, so only the heap is shown.
+
+#![expect(clippy::exit, clippy::print_stderr, clippy::print_stdout, clippy::unwrap_used, reason = "it is a benchmark")]
 
 mod heap;
 mod log;
@@ -20,6 +25,7 @@ mod traffic;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -71,14 +77,16 @@ struct Options {
     owners: bool,
     /// How many chunks the players see in every direction
     view_distance: i32,
+    /// A folder with the region files of a real world
+    chunks: Option<PathBuf>,
 }
 
 impl Options {
     fn from_args() -> Self {
         let args: Vec<String> = std::env::args().collect();
+        let value = |name: &str| args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1));
         let number = |name: &str, default: u64| {
-            let value = args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1));
-            value.map_or(default, |value| value.parse().expect("a number"))
+            value(name).map_or(default, |value| value.parse().expect("a number"))
         };
         Self {
             sessions: number("--sessions", 10) as usize,
@@ -93,6 +101,7 @@ impl Options {
             owners: args.iter().any(|arg| arg == "--owners"),
             view_distance: number("--view", 8) as i32,
             profile: args.iter().any(|arg| arg == "--profile"),
+            chunks: value("--chunks").map(PathBuf::from),
         }
     }
 
@@ -121,6 +130,9 @@ fn main() {
         return peer::run(port);
     }
     let options = Options::from_args();
+    if let Some(folder) = &options.chunks {
+        println!("{} real chunks", traffic::real::load(folder).expect("chunks of a world"));
+    }
     // Geyser creates folders where it is started
     let folder = tempfile::tempdir().expect("a temporary folder");
     std::env::set_current_dir(&folder).expect("the temporary folder exists");
@@ -171,7 +183,7 @@ async fn run(options: Options) {
     for index in 0..options.sessions {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
-    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu - start.cpu) / options.sessions as f64);
+    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu.saturating_sub(start.cpu)) / options.sessions as f64);
     settle(options.sessions).await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
@@ -183,13 +195,13 @@ async fn run(options: Options) {
         if world.0 != player.place {
             let start = heap::usage();
             world = (player.place, traffic::join(player.place, options.view_distance, options.mobs));
-            generating += heap::usage().cpu - start.cpu;
+            generating += heap::usage().cpu.saturating_sub(start.cpu);
         }
         world.1.iter().for_each(|packet| player.receive(packet.clone()));
         player.session.wait_for_event_loop().await;
     }
     drop(world);
-    let loading = heap::usage().cpu - start.cpu - generating;
+    let loading = heap::usage().cpu.saturating_sub(start.cpu + generating);
     let chunks = (options.view_distance * 2 + 1).pow(2) as usize;
     for player in &players {
         assert_eq!(player.session.chunk_cache().read().len(), chunks, "a chunk was sent but isn't there");
@@ -281,7 +293,7 @@ async fn listen() -> Listener {
 fn config() -> GeyserConfig {
     let mut config = GeyserConfig::default();
     config.bedrock.address = "127.0.0.1".into();
-    config.bedrock.port = free_port().into();
+    config.bedrock.port = free_port();
     config.enable_metrics = false;
     config.bedrock.signaling.stun_discovery = false;
     config
@@ -300,7 +312,7 @@ impl Player {
     async fn connect(listener: &mut Listener, peers: &Peers, index: usize, place: Place, options: &Options) -> Self {
         peers.connect(place);
         let connection = listener.accept().await.expect("the client connects");
-        peer::secure(&connection).await;
+        peer::secure(&connection);
         Self::join(connection, peers, index, place, options).await
     }
 
@@ -334,7 +346,7 @@ impl Player {
     /// A packet of the Java server, which waits for its turn
     fn receive(&self, packet: RawPacket) {
         let java = self.java.clone();
-        self.session.execute_in_event_loop(move |_| java.handle_packet(&packet));
+        self.session.execute_in_event_loop(move |_| java.handle_packet(packet));
     }
 }
 
@@ -343,7 +355,7 @@ async fn receive(session: Arc<GeyserSession>) {
     let mut handler = PacketHandler::new(session);
     while let Ok(packets) = connection.recv().await {
         for (id, data) in packets {
-            handler.handle_packet_raw(id, data).await;
+            handler.handle_packet_raw(id, data);
         }
     }
 }
@@ -357,8 +369,8 @@ async fn costs(player: &Player, options: &Options) {
             let rounds = (0..3).map(|_| {
                 let before = heap::usage();
                 let start = test_time::thread_time();
-                packets.iter().for_each(|packet| java.handle_packet(packet));
-                (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
+                packets.iter().for_each(|packet| java.handle_packet(packet.clone()));
+                (test_time::thread_time().saturating_sub(start), heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
             print_cost(name, time, allocations, packets.len());
@@ -388,7 +400,7 @@ async fn input_cost(player: &Player) {
     let before = heap::usage();
     let start = Instant::now();
     for input in inputs {
-        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input).await;
+        handler.handle_packet_raw(PlayerAuthInputPacket::packet_id(), input);
     }
     player.session.wait_for_event_loop().await;
     print_cost("player input", start.elapsed(), heap::usage().allocations - before.allocations, INPUTS as usize);
@@ -456,7 +468,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
     heap::WATCHED.store(false, Ordering::Relaxed);
-    let cpu = (after.cpu - before.cpu).as_secs_f64();
+    let cpu = after.cpu.saturating_sub(before.cpu).as_secs_f64();
     println!(
         "a tick of a player takes {:.0} us of a core",
         cpu * 1e6 / options.seconds as f64 / 20.0 / players.len() as f64

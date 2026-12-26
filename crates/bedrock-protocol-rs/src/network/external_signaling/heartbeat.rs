@@ -300,7 +300,7 @@ impl Provider {
             body["gameOutcomes"] = "available".into();
             body["software"] = self.config.software.to_json();
             // Null clears one that was declared before
-            body["location"] = self.config.location.as_ref().map_or(Value::Null, |location| location.to_json());
+            body["location"] = self.config.location.as_ref().map_or(Value::Null, super::settings::Location::to_json);
             body["bedrockProtocols"] = self.config.bedrock_protocols.to_json();
         }
         if let Some(status) = status {

@@ -134,7 +134,7 @@ impl GeyserInstrument {
             Sound::Custom { .. } => None,
         };
         Self {
-            sound_event: Some(instrument.sound_event.name().to_string()),
+            sound_event: Some(instrument.sound_event.name()),
             range: instrument.range,
             description: instrument.description.clone(),
             bedrock_instrument,

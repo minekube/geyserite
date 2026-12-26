@@ -51,9 +51,10 @@ pub enum SuggestionType {
 /// Command argument properties
 ///
 /// Ported from: org/geysermc/mcprotocollib/protocol/data/game/command/properties/
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum CommandProperties {
     /// No properties
+    #[default]
     None,
     /// Float range properties
     Float { min: f32, max: f32 },
@@ -82,12 +83,6 @@ pub enum CommandProperties {
     },
     /// Whether whole numbers mean the center of a block
     Vector { center_correct: bool },
-}
-
-impl Default for CommandProperties {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 /// A node in the command tree (Brigadier)

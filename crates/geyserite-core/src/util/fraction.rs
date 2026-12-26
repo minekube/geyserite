@@ -31,14 +31,9 @@ impl Fraction {
     /// Fraction representation of 1/64 (used in bundles)
     pub const ONE_64TH: Fraction = Fraction { numerator: 1, denominator: 64 };
 
-    /// Create a new fraction in const context
-    ///
-    /// # Safety
-    /// Denominator must not be zero. In const context, this cannot be validated
-    /// at compile time, so the caller must ensure this invariant.
+    /// The same as [`Self::new`] for constants. The denominator must not be zero.
     pub const fn new_const(numerator: i32, denominator: i32) -> Self {
-        // Note: In const context we can't do runtime checks or complex logic
-        // Caller must ensure denominator is positive and non-zero
+        assert!(denominator != 0, "denominator cannot be zero");
         Self { numerator, denominator }
     }
 
@@ -219,6 +214,7 @@ impl Mul for Fraction {
 impl Div for Fraction {
     type Output = Self;
 
+    #[expect(clippy::suspicious_arithmetic_impl, reason = "dividing is multiplying with the reciprocal")]
     fn div(self, other: Self) -> Self {
         self * other.invert()
     }

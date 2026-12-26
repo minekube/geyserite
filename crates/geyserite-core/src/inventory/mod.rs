@@ -15,6 +15,7 @@ pub mod click;
 pub mod enchantment;
 pub mod holder;
 pub mod instrument;
+#[expect(clippy::module_inception, reason = "the class of Java has the same name as its package")]
 pub mod inventory;
 pub mod item_stack;
 pub mod player_inventory;
@@ -23,6 +24,7 @@ pub mod recipe;
 pub mod recipe_cache;
 pub mod recipe_util;
 pub mod slot;
+mod stored_components;
 pub mod trim_recipe;
 pub mod updater;
 

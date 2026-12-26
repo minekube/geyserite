@@ -71,10 +71,14 @@ impl PlaySoundPacket {
 mod tests {
     use super::*;
 
+    /// `Vector3f.toInt` goes down below 0, too
     #[test]
-    fn a_place_is_rounded_down_as_in_java() {
-        let mut buf = BytesMut::new();
-        Eighths::write(&Vector3f::new(-0.01, -58.38, 61.62), &mut buf, 2259).unwrap();
-        assert_eq!(Eighths::read(&mut buf.freeze(), 2259).unwrap(), Vector3f::new(-0.125, -58.5, 61.5));
+    fn positions_are_rounded_down() {
+        for (position, expected) in [(-684.3, -684.375), (-0.01, -0.125), (0.99, 0.875), (-2.0, -2.0)] {
+            let mut buf = BytesMut::new();
+            Eighths::write(&Vector3f::new(position, position, position), &mut buf, 2259).unwrap();
+            let read = Eighths::read(&mut buf.freeze(), 2259).unwrap();
+            assert_eq!(read, Vector3f::new(expected, expected, expected));
+        }
     }
 }

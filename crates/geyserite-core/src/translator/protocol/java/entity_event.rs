@@ -103,7 +103,7 @@ impl PacketTranslator<ClientboundEntityEventPacket> for JavaEntityEventTranslato
             event::VILLAGER_ANGRY => Some(EntityEventType::VillagerAngry),
             event::VILLAGER_HAPPY => Some(EntityEventType::VillagerHappy),
             event::VILLAGER_SWEAT => {
-                let above_head = entity.position().up(cx.base().bounding_box_height());
+                let above_head = entity.position().up(class.bounding_box_height(cx));
                 return cx.show_particle(ParticleType::WaterSplash, above_head, 0);
             }
             event::ATTACK => {

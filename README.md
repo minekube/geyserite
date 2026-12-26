@@ -111,9 +111,41 @@ pages, such as that of a Raspberry Pi 5, it ends at once with `Unsupported syste
 `--build-arg AARCH64_UNKNOWN_LINUX_GNU_JEMALLOC_SYS_WITH_LG_PAGE=14` for 16 KiB or `=16` for 64 KiB then, or without Docker with
 that as an environment variable.
 
+### Memory
+
+Normally far less than 1 MiB waits for a player. If both their client and their server are hostile, the limits of all queues
+together are about 39 MiB over NetherNet and 63 MiB over RakNet. There is one budget for everything that waits for all players, an
+eighth of the memory limit, at least 2 MiB:
+
+- What waits for the processor: packets of the servers until they are translated. If there is too much, only the servers of the
+  players with the most have to wait. Everybody may have 16 KiB, and one more packet of any size, so nobody waits forever. While
+  the memory is short, the budget for that is only a quarter.
+- What waits for a client or a server that is slow takes from the same budget, but at least half of it is left for the
+  processor. Without room, the servers of those with the most have to wait, and nobody waits for somebody else who is slow. They only
+  wait for 5 seconds at a time, or players would lose their connection, so a server that never stops to send can still get above
+  the budget. Without a memory limit this kind does not count.
+- Messages of clients that are not complete count for the budget as well, but a client can not be told to wait. If they
+  alone are more than the budget, the client with the most has to leave, but nobody with at most 512 KiB, which is more than a
+  login needs. There are never more than three times as many, 24 MiB with a limit of 64 MiB, and only as many as there is memory
+  free, but always the budget. Whoever has been waiting for the longest has to leave then, after all free memory was given back.
+  A message that waits for an earlier one or for the rest of it for 30 seconds ends its connection.
+
+Geyserite reads the memory limit of its container. While 75 % of it are in use, it gives everything that is free back to the
+system every 10 seconds. Nobody has to leave because of the memory or is kept from joining. The log says when this starts and
+ends, and `geyser profile stats` shows it.
+Files that the system can read again do not count. Without a limit nothing of this happens.
+
+`GEYSER_MEMORY_LIMIT` takes the place of the container's limit, with a size such as `64m` or `1g`, or `none`. Set it if something
+else runs in the same container, as the limit of the container is for both of them. Then only the memory of Geyserite counts.
+
+A program that runs Geyserite as its child and wants the kernel to end Geyserite before itself sets `GEYSER_OOM_SCORE_ADJ`, for
+example to `1000`. It is what Geyserite writes to `/proc/self/oom_score_adj` when it starts, from -1000 (never) to 1000 (first).
+It has to be more than what the parent has, and Kubernetes gives containers up to 999. Less needs the capability
+`CAP_SYS_RESOURCE`. It is off by default, and only a line in the log if it does not work.
+
 ### Little memory
 
-If the container has a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
+If there is a memory limit, blocks of chunks that nobody has read for a while move to a file, as soon as they need more
 than 1/16 of the limit. So players far apart from each other need much less memory. There is nothing to set up:
 
 - The file is in the folder for temporary files (`TMPDIR`, usually `/tmp`) if that can be written and is on a disk, otherwise next to
@@ -122,8 +154,10 @@ than 1/16 of the limit. So players far apart from each other need much less memo
 - If the disk doesn't work, there is one warning and the chunks stay in memory. A full disk is tried again every minute. Nobody else
   waits when a player needs a chunk from a slow disk.
 
-If the disk of a hoster makes trouble, turn it off with the environment variable `GEYSER_MEMORY_FILE=false`. Without a memory limit
-there is no file. `geyser profile stats` shows how large it is.
+The environment variable `GEYSER_MEMORY_FILE` sets how large the file may get, such as `1g`, and 4 GB at most. It only grows if it is
+needed, and never gets more than a quarter of what is free on the disk. Players with slow lines need up to 5 MB each while they
+load a world. If the disk of a hoster makes trouble, turn it off with `GEYSER_MEMORY_FILE=false`. Without a memory limit there is
+no file. `geyser profile stats` shows how large it is.
 
 ### Profiling
 
@@ -132,12 +166,15 @@ The running binary can tell where its processor time and its memory go, without 
 | Command | Result |
 | --- | --- |
 | `geyser profile stats` | Memory, processor time, sessions, cached chunks, entities, waiting packets and the duration of the ticks |
-| `geyser profile heap` | What is allocated right now, as a flamegraph |
-| `geyser profile cpu 30` | What ran in the next 30 seconds, as a flamegraph and for the `pprof` tool |
+| `geyser profile heap` | What is allocated right now, as a file for the `pprof` tool |
+| `geyser profile cpu 30` | What ran in the next 30 seconds, as a file for the `pprof` tool |
 
-The files are written to the folder `profiles` where Geyserite is started. Players can not run the command.
+The files are written to the folder `profiles` where Geyserite is started. Players can not run the command. To see one as a flame graph, copy it to a computer with [Go](https://go.dev/dl/) and run `go tool pprof -http=: cpu-1790000000.pb`. It opens the browser, and the flame graph is in the menu View.
 
-With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap`, `/cpu?seconds=30`, `/cpu.txt?seconds=30` with the busiest functions as text, and `/cpu.pb?seconds=30` for `pprof`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
+The published programs for Linux and the image come without the names of the functions. Put the `.debug` file of the same release next to
+the program, or profiles only show addresses.
+
+With the environment variable `GEYSER_PROFILING_PORT=6060`, the same is available over HTTP at `127.0.0.1`, never at another address: `/stats`, `/heap.txt` and `/cpu.txt?seconds=30` with the functions as text, and `/heap.pb` and `/cpu.pb?seconds=30` for `pprof`. It can also fetch them itself: `go tool pprof -http=: http://127.0.0.1:6060/heap.pb`. In Kubernetes, reach it with `kubectl port-forward`. The image has no shell. With Docker, start another container in the same network, such as `docker run --rm --network container:geyserite curlimages/curl http://127.0.0.1:6060/stats`.
 
 The results name functions and count things. They contain no names, addresses or tokens of players.
 
@@ -174,6 +211,12 @@ record order across tasks. The artifact intentionally contains no timestamps, er
 IDs or names, addresses, identities, names, UUIDs, XUIDs, locales, or payloads.
 An event ending in `_seen` means the corresponding lifecycle packet was decoded successfully.
 
+## Known problems
+
+- With custom biomes from a mapping, clients of Bedrock 26.45 leave by themselves about 10 seconds after they joined, with the
+  word "Block" as the error code. The Java Geyser has the same problem (checked with the real client at its commit `c1372cf`),
+  so Geyserite does the same on purpose and has no workaround.
+
 ## Architecture
 
 ```
@@ -192,6 +235,29 @@ geyserite/
 └── tools/
     └── port-analyzer/           # Porting progress tracker
 ```
+
+## Releases
+
+Merging the pull request "chore(main): release x.y.z" is the release. Nobody writes a version, a tag or `CHANGELOG.md` by hand.
+
+1. Every push to `main` updates that pull request with the next version and the changelog, made from the commits:
+
+   | Commit | Version | In the changelog |
+   | --- | --- | --- |
+   | `fix: ...`, `port: ...`, `perf: ...`, `fix(deps): ...` | 0.1.0 to 0.1.1 | yes |
+   | `feat: ...`, and breaking changes such as `feat!: ...` | 0.1.0 to 0.2.0 | yes |
+   | `docs`, `test`, `ci`, `chore`, `refactor`, `merge` | no release on their own | no |
+
+2. Merge it when CI on `main` is green. That makes the tag and a draft of the release.
+3. The workflow [Release](./.github/workflows/release.yml) builds the programs, lets 100 players join in 64 MB, and only then
+   publishes: `geyserite-linux-amd64`, `geyserite-linux-arm64`, `geyserite-darwin-arm64` and `SHA256SUMS` in the GitHub release,
+   with a `.debug` file for Linux that gives profiles and backtraces the names of the functions if it is next to the program,
+   and the image `ghcr.io/minekube/geyserite` with the tags `vx.y.z` and `latest`.
+
+If a part fails, use "Re-run failed jobs". The release stays a draft until everything is there, and once it is published its files
+never change. If the code has to be fixed, delete the draft and release the next version.
+
+To rehearse it without publishing anything: `gh workflow run release.yml --ref <branch>`.
 
 ## Contributing
 

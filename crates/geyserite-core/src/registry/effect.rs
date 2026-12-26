@@ -4,11 +4,11 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/SoundEventsRegistryLoader.java
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use bedrock_protocol_rs::packet::sound_events;
 use bedrock_protocol_rs::types::LevelEvent;
 use geyserite_protocol_java::data::level::LevelEventType;
-use once_cell::sync::Lazy;
 use serde::Deserialize;
 
 use crate::translator::level::LevelEventTranslator;
@@ -63,7 +63,7 @@ fn yes() -> bool {
     true
 }
 
-static SOUND_LEVEL_EVENTS: Lazy<HashMap<LevelEventType, LevelEventTranslator>> = Lazy::new(|| {
+static SOUND_LEVEL_EVENTS: LazyLock<HashMap<LevelEventType, LevelEventTranslator>> = LazyLock::new(|| {
     let effects: HashMap<String, Effect> =
         serde_json::from_str(&crate::resources::text("mappings/effects.json")).expect("effects.json is valid");
     effects.into_iter().filter_map(|(name, effect)| translator(&name, effect)).collect()

@@ -8,7 +8,7 @@ use geyserite_protocol_java::data::{Particle, ParticleData};
 use super::super::{Cx, EntityClass, Root};
 use crate::entity::EntityFlag;
 use crate::level::particle::ParticleMapping;
-use crate::registry::{particle_mapping, ParticleEventType};
+use crate::registry::particle_mapping;
 
 /// The smallest number above zero, `Float.MIN_VALUE` in Java
 const ALMOST_NOTHING: f32 = f32::from_bits(1);
@@ -42,11 +42,9 @@ impl AreaEffectCloudEntity {
     }
 
     pub fn set_particle(&self, cx: Cx, particle: Particle) {
-        let mapping = particle_mapping(particle.particle_type);
-        if let Some(ParticleMapping::Event(ParticleEventType::Particle(bedrock))) = mapping {
-            if let Some(id) = bedrock.id(cx.session.protocol_version()) {
-                cx.put_int(entity_data_id::AREA_EFFECT_CLOUD_PARTICLE, id);
-            }
+        let bedrock = particle_mapping(particle.particle_type).and_then(ParticleMapping::particle_type);
+        if let Some(id) = bedrock.and_then(|bedrock| bedrock.id(cx.session.protocol_version())) {
+            cx.put_int(entity_data_id::AREA_EFFECT_CLOUD_PARTICLE, id);
         }
         if let ParticleData::Color(color) = particle.data {
             cx.put_int(entity_data_id::EFFECT_COLOR, color);

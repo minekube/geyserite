@@ -101,7 +101,12 @@ impl LoginPacketHandler {
                 let packet = RequestNetworkSettingsPacket::deserialize(&mut data, version)?;
                 self.handle_request_network_settings(packet).await.map(|()| None)
             }
-            Stage::Login => Ok(self.handle_login(LoginPacket::deserialize(&mut data, version)?).await),
+            Stage::Login => {
+                let packet = LoginPacket::deserialize(&mut data, version)?;
+                // As large as what was read from it
+                drop(data);
+                Ok(self.handle_login(packet).await)
+            }
             Stage::Handshake => {
                 ClientToServerHandshakePacket::deserialize(&mut data, version)?;
                 self.stage = Stage::Done;
@@ -140,7 +145,7 @@ impl LoginPacketHandler {
 
     pub(super) async fn handle_login(&mut self, packet: LoginPacket) -> Option<PacketHandler> {
         let session = self.session.clone();
-        if Geyser::try_instance().is_some_and(|geyser| geyser.is_shutting_down()) {
+        if Geyser::try_instance().is_some_and(Geyser::is_shutting_down) {
             // Don't allow new players in if we're no longer operating
             session.disconnect(&GeyserLocale::get_locale_string_log("geyser.core.shutdown.kick.message"));
             return None;
@@ -173,7 +178,11 @@ impl LoginPacketHandler {
     /// then, because somebody who only got hold of the login of a player can't.
     async fn start_session(&mut self, login: LoginIdentity) -> Result<Option<PacketHandler>, LoginError> {
         let session = &self.session;
-        let LoginIdentity { chain, client_data, public_key } = login;
+        let LoginIdentity { mut chain, client_data, public_key } = login;
+        if Geyser::try_instance().is_none_or(|geyser| geyser.skin_uploader().is_none()) {
+            // It is as large as the skin, and nobody else needs it
+            chain.client_data_jwt = String::new();
+        }
         debug!(xbox_authenticated = chain.xbox_authed, "Bedrock player login accepted");
         session.upstream().write().update_codec(&client_data.game_version);
         session.set_auth_chain_data(chain);

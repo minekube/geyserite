@@ -2,6 +2,8 @@
 //! the registries as the real program does. It is on its own because the registries are only
 //! filled once in a process.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 

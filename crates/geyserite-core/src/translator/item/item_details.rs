@@ -30,7 +30,7 @@ use geyserite_protocol_java::data::component::{
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, ItemStackTemplate,
 };
-use nbtx::Value;
+use nbtx::{FieldType, Value};
 
 use super::item_name::{container_line_name, lore_line, with_fallback_style};
 use super::item_translator::{is_potion, ItemTranslator};
@@ -243,7 +243,7 @@ pub fn apply(
                 let items = slots.iter().enumerate().filter_map(|(slot, item)| {
                     shulker_box_item(session, slot, item.as_ref()?, &locale)
                 });
-                tag.insert("Items".into(), Value::List(items.collect()));
+                tag.insert("Items".into(), Value::list(FieldType::Compound, items.collect()));
             }
         }
         _ => {}
@@ -263,7 +263,8 @@ pub fn custom_skull(components: &DataComponents) -> Option<Arc<CustomSkull>> {
 ///
 /// Ported from: `LodestoneCache.cacheInventoryItem`
 pub fn track_lodestone(session: &GeyserSession, item: &GeyserItemStack) {
-    let tracker = item.component_patch().and_then(lodestone_tracker);
+    let patch = item.component_patch();
+    let tracker = patch.as_ref().and_then(lodestone_tracker);
     if let Some(GlobalPos { dimension, x, y, z }) = tracker.and_then(|it| it.target.as_ref()) {
         session.cache_lodestone_inventory_item(item.net_id(), *x, *y, *z, dimension);
     }
@@ -289,7 +290,8 @@ fn stack(template: &ItemStackTemplate) -> GeyserItemStack {
 /// Ported from: `BedrockItemBuilder.createItemNbt(ItemData)`
 pub(crate) fn translated_item_nbt(session: &GeyserSession, item: &GeyserItemStack) -> Compound {
     let item = ItemTranslator::translate_to_bedrock(session, item);
-    let mut nbt = item_nbt(&item.identifier, i32::from(item.count), item.damage);
+    let identifier = if item.identifier.is_empty() { "minecraft:air" } else { item.identifier.as_str() };
+    let mut nbt = item_nbt(identifier, i32::from(item.count), item.damage);
     if let Some(Ok(user_data)) = item.nbt.map(|nbt| nbtx::from_le_bytes(&mut nbt.as_slice())) {
         nbt.insert("tag".into(), user_data);
     }
@@ -305,13 +307,24 @@ pub(crate) fn item_nbt(bedrock_identifier: &str, count: i32, data: i16) -> Compo
     ])
 }
 
+/// An item in a box
+fn content_nbt(bedrock_identifier: &str, count: i32, data: i16, slot: usize) -> Compound {
+    let mut nbt = item_nbt(bedrock_identifier, count, data);
+    nbt.insert("Slot".into(), Value::Byte(slot as i8));
+    // Java isn't sure whether the client needs it
+    nbt.insert("WasPickedUp".into(), Value::Byte(0));
+    nbt
+}
+
 fn shulker_box_item(
     session: &GeyserSession,
     slot: usize,
     template: &ItemStackTemplate,
     locale: &str,
 ) -> Option<Value> {
-    let mapping = session.item_mappings().get_mapping(template.item_id)?;
+    let Some(mapping) = session.item_mappings().get_mapping(template.item_id) else {
+        return Some(Value::Compound(content_nbt("minecraft:air", template.count, 0, slot)));
+    };
     if mapping.java_identifier == "minecraft:air" {
         return None;
     }
@@ -327,7 +340,7 @@ fn shulker_box_item(
 
     // Final item tag to add to the list
     let mut nbt = if let Some(custom) = custom {
-        item_nbt(&custom.definition.bedrock_identifier().to_string(), template.count, 0)
+        content_nbt(&custom.definition.bedrock_identifier().to_string(), template.count, 0, slot)
     } else {
         // Manual checks for potions/tipped arrows
         let identifier = mapping.java_identifier;
@@ -338,11 +351,8 @@ fn shulker_box_item(
             .filter(|_| has_potion)
             .and_then(|contents| Potion::from_java_id(contents.potion_id()));
         let data = potion.map_or(mapping.bedrock_data as i16, Potion::bedrock_id);
-        item_nbt(mapping.bedrock_identifier, template.count, data)
+        content_nbt(mapping.bedrock_identifier, template.count, data, slot)
     };
-    nbt.insert("Slot".into(), Value::Byte(slot as i8));
-    // Java isn't sure whether the client needs it
-    nbt.insert("WasPickedUp".into(), Value::Byte(0));
 
     // Only the display name is what we have interest in, so just translate that if relevant
     let name = is_changed
@@ -387,7 +397,7 @@ fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponent
             ("Color".into(), Value::Int(15 - color)),
         ])))
     });
-    tag.insert("Patterns".into(), Value::List(patterns.collect()));
+    tag.insert("Patterns".into(), Value::list(FieldType::Compound, patterns.collect()));
 }
 
 /// What a rocket has as `Fireworks`, and the lore that shows it
@@ -433,7 +443,7 @@ fn color_of_star(explosion: &FireworkExplosion) -> Option<i32> {
 fn firework_lore(flight: i32, explosions: &[FireworkExplosion]) -> Vec<String> {
     let mut lore = vec![with_translation(&["§r", "item.fireworks.flight", &format!(" {flight}")])];
     let colors = |prefix: &[&str], colors: &[i32]| {
-        let mut line: Vec<_> = prefix.iter().map(|part| part.to_string()).collect();
+        let mut line: Vec<_> = prefix.iter().map(ToString::to_string).collect();
         for color in colors {
             let color = FireworkColor::from_bedrock_id(FireworkColor::from_java_rgb(*color).into());
             line.push(format!("item.fireworksCharge.{}", color.name()));

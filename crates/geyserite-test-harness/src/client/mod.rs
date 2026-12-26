@@ -2,30 +2,36 @@
 //! input 20 times a second and remembers what the server told it.
 
 mod actions;
+mod body;
 mod chunk;
+mod items;
 mod login;
+mod screen;
 mod state;
 
 use std::any::Any;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
 use bedrock_protocol_rs::network::Connection;
 use bedrock_protocol_rs::packet::*;
-use bedrock_protocol_rs::BedrockPacket;
 use parking_lot::{Mutex, MutexGuard};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
 
-pub use actions::{EntityClick, Face};
-pub use chunk::{read_nbt, Contents, Palette};
+pub use actions::EntityClick;
+pub use body::{Body, Keys, Shape};
+pub use chunk::{describe_states, read_list, read_nbt, Contents, Palette};
+pub use items::{chest, own, result, Order, Slot, CURSOR, RESULT};
 pub use login::{Player, Skin, SKIN_SIZE};
-pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY};
+pub use screen::Screen;
+pub use state::{ClientState, Keeps, SeenEntity, ARMOR, EYES, INVENTORY, OFFHAND, UI};
 
 /// A version of the game
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +71,9 @@ impl Default for Version {
 pub const PATIENCE: Duration = Duration::from_secs(10);
 const JOIN_PATIENCE: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(50);
+/// Nobody answers at once. A server that gets the answer in the tick of the question behaves
+/// differently, for example it teleports somebody in a bed again.
+const PING: Duration = Duration::from_millis(50);
 /// Blocks a player walks in a tick
 const WALK_SPEED: f32 = 0.2;
 
@@ -89,6 +98,9 @@ pub struct Options {
     pub downloads_packs: bool,
     /// Whether the server is the original Geyser. It reads the item somebody holds as before 26.40.
     pub is_original: bool,
+    /// Whether the client answers the proxy in the same moment. Only to measure how long the proxy takes, no real
+    /// client does that.
+    pub answers_at_once: bool,
 }
 
 /// A point in the history of a client
@@ -97,6 +109,11 @@ pub struct Moment(usize);
 
 impl Moment {
     pub const START: Self = Self(0);
+
+    /// Everything that came after it
+    pub fn packets(self, state: &ClientState) -> &[(&'static str, Arc<dyn BedrockPacket>)] {
+        state.history.get(self.0..).unwrap_or_default()
+    }
 }
 
 type Change = Box<dyn FnOnce(&mut PlayerAuthInputPacket) + Send>;
@@ -107,12 +124,15 @@ struct Shared {
     /// Counts what changed the state
     changes: watch::Sender<u64>,
     /// What goes into the next inputs, one after the other
-    inputs: Mutex<std::collections::VecDeque<Change>>,
+    inputs: Mutex<VecDeque<Change>>,
     /// What goes into every input
     kept_input: Mutex<Option<Box<dyn Fn(&mut PlayerAuthInputPacket) + Send>>>,
     destination: Mutex<Option<(f32, f32)>>,
+    /// Answers to the proxy, and since when they are ready
+    answers: Mutex<VecDeque<(Instant, NetworkStackLatencyPacket)>>,
+    holds_answers_back: AtomicBool,
     /// Where to go after that, again and again
-    route: Mutex<std::collections::VecDeque<(f32, f32)>>,
+    route: Mutex<VecDeque<(f32, f32)>>,
 }
 
 pub struct Client {
@@ -158,7 +178,7 @@ impl Client {
         let Some(settings) = packet.as_ref().and_then(|it| it.as_any().downcast_ref::<NetworkSettingsPacket>()) else {
             bail!("the first packet has the id {id} instead of the network settings: {}", ended(&state));
         };
-        connection.enable_compression(usize::from(settings.compression_threshold), 1).await;
+        connection.enable_compression(usize::from(settings.compression_threshold), 1);
         connection.send(&player.login_packet(options.version)?).await?;
 
         let shared = Arc::new(Shared {
@@ -168,9 +188,11 @@ impl Client {
             inputs: Mutex::default(),
             kept_input: Mutex::default(),
             destination: Mutex::default(),
+            answers: Mutex::default(),
+            holds_answers_back: AtomicBool::new(false),
             route: Mutex::default(),
         });
-        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
+        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs), answers_at_once: options.answers_at_once };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
         Ok(Self { player, shared, tasks })
     }
@@ -273,6 +295,59 @@ impl Client {
         self.until(&format!("they walked to {x} {z}"), |_| self.shared.destination.lock().is_none()).await
     }
 
+    /// Gives the client a body that falls and collides. Without one it only slides to where
+    /// [`Self::walk_to`] sends it.
+    pub fn wake_up(&self) {
+        self.state().body = Some(Body::default());
+    }
+
+    pub fn look(&self, yaw: f32, pitch: f32) {
+        let mut state = self.state();
+        state.yaw = yaw;
+        if let Some(body) = &mut state.body {
+            body.pitch = pitch;
+        }
+    }
+
+    /// Holds keys for some ticks. Only sneaking goes on afterwards.
+    pub async fn press(&self, keys: Keys, ticks: u32) -> Result<()> {
+        {
+            let mut state = self.state();
+            let body = state.body.as_mut().context("the client has no body")?;
+            (body.keys, body.ticks) = (keys, ticks);
+        }
+        self.until_within(PATIENCE + TICK * ticks, &format!("they held {keys:?} for {ticks} ticks"), |state| {
+            state.body.as_ref().is_some_and(|body| body.ticks == 0)
+        })
+        .await
+    }
+
+    /// From now on the client does not answer when the proxy asks if it received something.
+    pub fn hold_answers_back(&self) {
+        self.shared.holds_answers_back.store(true, Ordering::Relaxed);
+    }
+
+    /// Sends the answers after all.
+    pub async fn answer(&self) -> Result<usize> {
+        let answers = std::mem::take(&mut *self.shared.answers.lock());
+        self.shared.holds_answers_back.store(false, Ordering::Relaxed);
+        for (_, answer) in &answers {
+            self.send(answer).await?;
+        }
+        Ok(answers.len())
+    }
+
+    /// Waits until the proxy got the answer to what it asked after a moment, unless the client holds it back.
+    pub async fn answered(&self, since: Moment) -> Result<()> {
+        if self.shared.holds_answers_back.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.packet::<NetworkStackLatencyPacket>(since, "the proxy asks for an answer", |it| it.needs_response).await?;
+        // The packet is seen before its answer is put into the queue, and leaves the queue before it is sent
+        tokio::time::sleep(PING + 2 * TICK).await;
+        self.until("they answered", |_| self.shared.answers.lock().is_empty()).await
+    }
+
     /// Lets the player walk from one of these places to the next until the end, without waiting for it.
     pub fn patrol(&self, places: impl IntoIterator<Item = (f32, f32)>) {
         let mut route = self.shared.route.lock();
@@ -291,6 +366,11 @@ impl Client {
 
     /// Leaves the game, as with the button in the menu.
     pub async fn leave(self) {
+        self.end().await;
+    }
+
+    /// The same for somebody who shares the client
+    pub async fn end(&self) {
         self.shared.connection.close().await;
     }
 }
@@ -317,6 +397,17 @@ impl Watch {
     /// Ends what is left of a client.
     pub async fn close(&self) {
         self.shared.connection.close().await;
+    }
+
+    /// Writes down what it received, without the chunks and the rest of long packets.
+    pub fn save_packets(&self, file: &std::path::Path) -> Result<()> {
+        let mut text = String::new();
+        for (_, packet) in &self.shared.state().history {
+            let packet = format!("{packet:?}");
+            let _ = writeln!(text, "{}", packet.chars().take(2000).collect::<String>());
+        }
+        std::fs::create_dir_all(file.parent().context("the file is in a directory")?)?;
+        std::fs::write(file, text).with_context(|| format!("{} can not be written", file.display()))
     }
 
     /// What was wrong with the packets
@@ -404,6 +495,11 @@ impl Shared {
         let mut tick = 0;
         loop {
             interval.tick().await;
+            while let Some(answer) = self.next_answer() {
+                if self.connection.send(&answer).await.is_err() {
+                    return;
+                }
+            }
             let input = {
                 let mut state = self.state();
                 if state.ended.is_some() {
@@ -414,12 +510,22 @@ impl Shared {
                     continue;
                 }
                 tick += 1;
+                state.ticks = tick;
+                state.last_tick = Some(std::time::Instant::now());
                 self.next_input(&mut state, tick)
             };
             if self.connection.send(&input).await.is_err() {
                 return;
             }
+            self.changes.send_modify(|changes| *changes += 1);
         }
+    }
+
+    fn next_answer(&self) -> Option<NetworkStackLatencyPacket> {
+        if self.holds_answers_back.load(Ordering::Relaxed) {
+            return None;
+        }
+        self.answers.lock().pop_front_if(|(since, _)| since.elapsed() >= PING).map(|(_, answer)| answer)
     }
 
     fn next_input(&self, state: &mut ClientState, tick: u64) -> PlayerAuthInputPacket {
@@ -435,6 +541,17 @@ impl Shared {
         input.input_data.extend([Input::BlockBreakingDelayEnabled, Input::VerticalCollision]);
         if std::mem::take(&mut state.teleported) {
             input.input_data.insert(Input::HandleTeleport);
+        } else if state.vehicle.is_some() {
+            // The vehicle takes the player along
+            if let Some(body) = &mut state.body {
+                body.ticks = body.ticks.saturating_sub(1);
+            }
+        } else if let Some(mut body) = state.body.take() {
+            // The game holds a player until the chunk with the floor is there
+            if state.knows_chunk_of_player() {
+                body.tick(state, &mut input);
+            }
+            state.body = Some(body);
         } else {
             let mut destination = self.destination.lock();
             if let Some((x, z)) = *destination {
@@ -459,12 +576,14 @@ impl Shared {
             }
         }
         input.position = (state.position.x, state.position.y, state.position.z);
-        input.rotation = (0.0, state.yaw, state.yaw);
-        input.interact_rotation = (0.0, state.yaw);
+        let pitch = state.body.as_ref().map_or(0.0, |body| body.pitch);
+        input.rotation = (pitch, state.yaw, state.yaw);
+        input.interact_rotation = (pitch, state.yaw);
         if let Some(change) = &*self.kept_input.lock() {
             change(&mut input);
         }
-        if let Some(change) = self.inputs.lock().pop_front() {
+        let change = self.inputs.lock().pop_front();
+        if let Some(change) = change {
             change(&mut input);
         }
         input
@@ -474,7 +593,7 @@ impl Shared {
 /// The resource packs a client still has to get
 struct Packs {
     downloads: bool,
-    waiting: std::collections::VecDeque<String>,
+    waiting: VecDeque<String>,
     /// Bytes that are still missing of the current one
     missing: i64,
 }
@@ -490,6 +609,7 @@ struct Session {
     shared: Arc<Shared>,
     player: Player,
     packs: Packs,
+    answers_at_once: bool,
 }
 
 impl Session {
@@ -521,7 +641,7 @@ impl Session {
     async fn answer(&mut self, packet: &dyn BedrockPacket) -> Result<()> {
         let connection = &self.shared.connection;
         if let Some(packet) = as_packet::<ServerToClientHandshakePacket>(packet) {
-            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?).await?;
+            connection.enable_encryption(self.player.encryption_key(&packet.jwt)?)?;
             connection.send(&ClientToServerHandshakePacket {}).await?;
         } else if let Some(packet) = as_packet::<ResourcePacksInfoPacket>(packet) {
             if self.packs.downloads {
@@ -573,7 +693,11 @@ impl Session {
         } else if let Some(packet) = as_packet::<NetworkStackLatencyPacket>(packet) {
             if packet.needs_response {
                 let answer = NetworkStackLatencyPacket { timestamp: packet.timestamp, needs_response: false };
-                connection.send(&answer).await?;
+                if self.answers_at_once {
+                    connection.send(&answer).await?;
+                } else {
+                    self.shared.answers.lock().push_back((Instant::now(), answer));
+                }
             }
         }
         Ok(())

@@ -135,7 +135,7 @@ async fn a_skin_is_shown_for_everybody_the_player_knows() {
         let sent = session.take_sent::<PlayerListPacket>();
         let entries = sent.iter().find_map(|packet| match &packet.action {
             PlayerListAction::Add(entries) => Some(entries),
-            _ => None,
+            PlayerListAction::Remove(_) => None,
         });
         let entry = &entries.expect("the skin was sent")[0];
         assert_eq!(entry.skin.skin_id, "https://example.com/skin.png");
@@ -204,7 +204,7 @@ async fn handlers_with_the_connection_do_not_keep_a_player_who_left() {
         let connection = connection.clone();
         let channel = bedrock_channel::<TransferPacket>("test");
         let handler = define_event(&session, DefineNetworkChannelsState::LoggedIn).define_packet(&channel);
-        handler.clientbound(move |_| Ok(connection.is_connected().then_some(HandlerState::Unhandled).unwrap_or(HandlerState::Handled)))
+        handler.clientbound(move |_| Ok(if connection.is_connected() { HandlerState::Unhandled } else { HandlerState::Handled }))
     };
     let ping = |session: &Arc<GeyserSession>| {
         let captured = session.clone();

@@ -165,7 +165,7 @@ fn translate_chunk(
     let bedrock_dimension_id = bedrock_dimension.bedrock_id();
     let dimension = session.dimension_type();
     let custom_biomes = session.custom_biome_cache().bedrock_ids();
-    let translator = BiomeTranslator::new(&biomes, &custom_biomes, dimension.as_deref());
+    let translator = BiomeTranslator::new(biomes, &custom_biomes, dimension.as_deref());
     // Most sections have the same biomes as the one below
     let mut last: Option<(&DataPalette, BlockStorage)> = None;
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
@@ -357,6 +357,8 @@ impl BlockEntities<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
     use crate::util::chunk::index_yzx_to_xzy;
     use crate::level::block::java_block::state;
     use crate::session::cache::custom_biome_cache::tests::custom_biomes;
@@ -437,9 +439,9 @@ mod tests {
 
     #[tokio::test]
     async fn with_erosion_chunks_are_not_stored() {
-        let session = std::sync::Arc::new(GeyserSession::for_test().await);
+        let session = Arc::new(GeyserSession::for_test().await);
         session.set_self_ref(&session);
-        let handshake = bytes::Bytes::from_static(&[0, 0, 1, 0]);
+        let handshake = Bytes::from_static(&[0, 0, 1, 0]);
         crate::erosion::receive(&session, handshake);
         assert!(session.erosion().is_active());
         let stone = state("stone", &[]).java_id();
@@ -535,7 +537,7 @@ mod tests {
         )]);
         let custom_biomes = custom_biomes(&[("test:biome", "test:bedrock_biome")]);
         let registries = session.java_registries();
-        assert!(session.custom_biome_cache().update(&custom_biomes, &registries.registry(JavaRegistries::BIOME)));
+        assert!(session.custom_biome_cache().update(&custom_biomes, registries.registry(JavaRegistries::BIOME)));
 
         let packet = chunk(vec![0; 8], vec![]);
         let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();

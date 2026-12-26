@@ -9,5 +9,5 @@ checked-in generated classes/JAR have been removed. Do not restore or run an old
 JAR from Git history.
 
 A replacement must implement the metadata-only trace-v2 contract and scanner in
-[`CAPTURE_ARTIFACT_POLICY.md`](../../CAPTURE_ARTIFACT_POLICY.md) before this tool
+[what a trace may contain](../../crates/geyserite-debug/README.md#what-a-trace-may-contain) before this tool
 can be re-enabled.

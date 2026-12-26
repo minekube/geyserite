@@ -1,0 +1,12 @@
+name: GeyseriteLive
+version: 1.0.0
+main: com.minekube.geyserite.e2e.LivePlugin
+api-version: '26.4'
+depend: [floodgate]
+commands:
+  e2e:
+    description: Lets the scenarios do what only a plugin can do
+    permission: geyserite.e2e
+permissions:
+  geyserite.e2e:
+    default: op

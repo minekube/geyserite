@@ -21,8 +21,8 @@ use bedrock_protocol_rs::packet::{
     AddEntityPacket, AddPlayerPacket, RemoveObjectivePacket, ScorerType, SetDisplayObjectivePacket,
     SetEntityDataPacket, SetScorePacket, UpdateSoftEnumPacket, VersionedPacket,
 };
-use bedrock_protocol_rs::types::entity_data_id::{NAME, NAMETAG_ALWAYS_SHOW, SCORE};
-use bedrock_protocol_rs::types::EntityDataValue::{self, Byte};
+use bedrock_protocol_rs::types::entity_data_id::{NAME, NAMETAG_ALWAYS_SHOW, SCALE, SCORE};
+use bedrock_protocol_rs::types::EntityDataValue::{self, Byte, Float};
 use bedrock_protocol_rs::types::{EntityDataMap, VarIntRead};
 use bytes::Bytes;
 use geyserite_protocol_java::data::EntityType;
@@ -226,7 +226,7 @@ impl Test {
                 name_tag_visibility: style.map(|style| style.2),
                 collision_rule: None,
                 color: style.and_then(|style| style.3),
-                players: players.iter().map(|player| player.to_string()).collect(),
+                players: players.iter().map(ToString::to_string).collect(),
             },
         );
     }

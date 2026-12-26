@@ -147,7 +147,7 @@ impl Connection {
     pub async fn connect_raknet(server: SocketAddr) -> Result<Self, ConnectionError> {
         let connection = rak_rs::Client::default().connect(server).await;
         let connection = connection.map_err(|error| ConnectionError::RakNet(error.to_string()))?;
-        Ok(Self::from_rak(connection).to_server().await)
+        Ok(Self::from_rak(connection).into_server())
     }
 
     /// Connects to a server over NetherNet, as the player that `claims` name and `key` belongs to.
@@ -157,11 +157,11 @@ impl Connection {
         key: &p384::ecdsa::SigningKey,
         claims: &super::nethernet::Claims,
     ) -> Result<Self, ConnectionError> {
-        Ok(super::nethernet::client::connect(server, key, claims).await?.to_server().await)
+        Ok(super::nethernet::client::connect(server, key, claims).await?.into_server())
     }
 
     #[cfg(feature = "test-utils")]
-    async fn to_server(self) -> Self {
+    fn into_server(self) -> Self {
         lock(&self.codec).expect_server_batches();
         self
     }
@@ -245,7 +245,7 @@ impl Connection {
     }
 
     /// Enable bidirectional Bedrock AES-CTR batch encryption after the handshake.
-    pub async fn enable_encryption(&self, key: [u8; 32]) -> Result<(), ConnectionError> {
+    pub fn enable_encryption(&self, key: [u8; 32]) -> Result<(), ConnectionError> {
         self.require_bedrock_encryption()?;
         if self.closed.load(Ordering::Acquire) {
             return Err(ConnectionError::Closed);
@@ -313,8 +313,8 @@ impl Connection {
         self.closed.load(Ordering::Relaxed)
     }
 
-    /// Check if the connection is closed (async version for compatibility)
-    pub async fn is_closed_async(&self) -> bool {
+    /// Whether it is closed, and everything that came before that was read
+    pub fn is_exhausted(&self) -> bool {
         if self.closed.load(Ordering::Relaxed) {
             return true;
         }
@@ -335,7 +335,7 @@ impl Connection {
     ///
     /// This also enables prefixed mode - after NetworkSettings negotiation,
     /// all packets must include the compression header byte prefix.
-    pub async fn enable_compression(&self, threshold: usize, level: u32) {
+    pub fn enable_compression(&self, threshold: usize, level: u32) {
         lock(&self.codec).enable_compression(
             super::packet_codec::CompressionAlgorithm::Zlib,
             threshold,
@@ -466,6 +466,22 @@ impl Connection {
         }
     }
 
+    /// How many bytes the transport keeps because the peer didn't confirm them yet
+    pub fn unacknowledged_bytes(&self) -> usize {
+        match &self.transport {
+            Transport::RakNet(connection) => connection.unacknowledged_bytes(),
+            Transport::NetherNet(channel) => channel.unacknowledged_bytes(),
+        }
+    }
+
+    /// How many bytes of the peer nobody has read yet
+    pub fn unread_bytes(&self) -> usize {
+        match &self.transport {
+            Transport::RakNet(connection) => connection.unread_bytes(),
+            Transport::NetherNet(channel) => channel.unread_bytes(),
+        }
+    }
+
     /// How many bytes the packets of one batch may have with their lengths, before compression. A batch is one message
     /// of the transport, and compression and encryption can make it a little larger. A single packet may still be
     /// larger, as it has to go somewhere.
@@ -486,6 +502,13 @@ impl Connection {
     ///
     /// Sends can go on while this waits.
     pub async fn recv_raw(&self) -> Result<Vec<Bytes>, ConnectionError> {
+        let batch = self.recv_batch().await?;
+        self.decode_raw(batch)
+    }
+
+    /// The next batch as it arrived, but decrypted. [`Self::decode`] reads the packets in it, which can need much
+    /// more memory.
+    pub async fn recv_batch(&self) -> Result<Bytes, ConnectionError> {
         // Loop to skip non-game packets
         let max_retries = 100; // Prevent infinite loop
         for _ in 0..max_retries {
@@ -493,13 +516,9 @@ impl Connection {
                 return Err(ConnectionError::Closed);
             }
 
-            let mut data = match self.transport.recv().await {
-                Some(data) => data,
-                None => {
-                    // Channel closed
-                    self.closed.store(true, Ordering::Relaxed);
-                    return Err(ConnectionError::Closed);
-                }
+            let Some(mut data) = self.transport.recv().await else {
+                self.closed.store(true, Ordering::Relaxed);
+                return Err(ConnectionError::Closed);
             };
 
             if data.is_empty() {
@@ -525,21 +544,28 @@ impl Connection {
                 }
                 None => data,
             };
-            let codec = *lock(&self.codec);
-            let packets = codec
-                .decode_batch(batch)
-                .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
-
-            trace!(
-                packet_count = packets.len(),
-                "Received Bedrock game packet batch"
-            );
-            return Ok(packets);
+            return Ok(batch);
         }
 
         // Exhausted retries
-        warn!("recv_raw: exceeded max retries waiting for game packet");
-        Ok(vec![])
+        warn!("recv_batch: exceeded max retries waiting for game packet");
+        Ok(Bytes::new())
+    }
+
+    fn decode_raw(&self, batch: Bytes) -> Result<Vec<Bytes>, ConnectionError> {
+        if batch.is_empty() {
+            return Ok(Vec::new());
+        }
+        let codec = *lock(&self.codec);
+        let packets = codec
+            .decode_batch(batch)
+            .map_err(|e| ConnectionError::CompressionError(e.to_string()))?;
+
+        trace!(
+            packet_count = packets.len(),
+            "Received Bedrock game packet batch"
+        );
+        Ok(packets)
     }
 
     /// Receive and deserialize packets
@@ -550,7 +576,13 @@ impl Connection {
     /// The header also says which player of a split screen sent it, and to which one. Only the first one is known here,
     /// so packets to the others are dropped.
     pub async fn recv(&self) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
-        let raw_packets = self.recv_raw().await?;
+        let batch = self.recv_batch().await?;
+        self.decode(batch)
+    }
+
+    /// The packets in a batch of [`Self::recv_batch`], as [`Self::recv`] returns them
+    pub fn decode(&self, batch: Bytes) -> Result<Vec<(u32, Bytes)>, ConnectionError> {
+        let raw_packets = self.decode_raw(batch)?;
 
         let mut result = Vec::with_capacity(raw_packets.len());
         for mut packet in raw_packets {
@@ -581,13 +613,14 @@ impl Connection {
 
     /// Close the connection
     pub async fn close(&self) {
+        // Also if the client left on its own
+        super::shared_blocks::forget_old();
         if self.closed.swap(true, Ordering::Relaxed) {
             return; // Already closed
         }
 
         debug!("Closing Bedrock connection");
         self.transport.close().await;
-        super::shared_blocks::forget_old();
     }
 
     /// Close the connection with a disconnect reason
@@ -653,7 +686,7 @@ mod tests {
         const TASKS: usize = 8;
         const BATCHES: usize = 100;
         let (connection, client) = connected().await;
-        connection.enable_encryption(KEY).await.unwrap();
+        connection.enable_encryption(KEY).unwrap();
         for task in 0..TASKS {
             let connection = connection.clone();
             tokio::spawn(async move {
@@ -714,7 +747,7 @@ mod tests {
         connection.send_raw_and_enable_encryption(handshake.clone(), KEY).await.unwrap();
         for result in [
             connection.send_raw_and_enable_encryption(handshake.clone(), KEY).await,
-            connection.enable_encryption(KEY).await,
+            connection.enable_encryption(KEY),
         ] {
             assert!(matches!(result, Err(ConnectionError::EncryptionError(_))));
         }
@@ -728,7 +761,7 @@ mod tests {
     #[tokio::test]
     async fn a_batch_that_cannot_be_sent_ends_the_connection() {
         let (connection, client) = connected().await;
-        connection.enable_encryption(KEY).await.unwrap();
+        connection.enable_encryption(KEY).unwrap();
         let too_large = Bytes::from(vec![5; connection.transport.max_message_size()]);
         assert!(matches!(connection.send_raw(too_large).await, Err(ConnectionError::RakNet(_))));
         assert!(connection.is_closed());
@@ -761,8 +794,8 @@ mod tests {
         connection.send(&ServerToClientHandshakePacket::new("plain")).await.unwrap();
         assert_eq!(next_batch(&client, None).await[0][0], ServerToClientHandshakePacket::packet_id() as u8);
 
-        connection.enable_encryption(KEY).await.unwrap();
-        connection.enable_compression(100, 6).await;
+        connection.enable_encryption(KEY).unwrap();
+        connection.enable_compression(100, 6);
         let small = [Bytes::from_static(b"\x12one"), Bytes::from_static(b"\x13two")];
         let large = [Bytes::from(vec![7; 100_000])];
         connection.send_raw(small[0].clone()).await.unwrap();

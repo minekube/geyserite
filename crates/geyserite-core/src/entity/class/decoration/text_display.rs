@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 
 use bedrock_protocol_rs::packet::{DebugDrawerPacket, DebugShape, DebugShapeKind, DebugText};
-use bedrock_protocol_rs::types::{entity_data_id, Vector3f};
+use bedrock_protocol_rs::types::{entity_data_id, trig_math, Vector3f};
 use serde_json::Value;
-use vek::{Mat3, Vec3};
+use vek::{Quaternion, Vec3};
 
 use super::super::{Cx, EntityClass, Field, Rotation};
 use super::display::{Billboard, DisplayBaseEntity, Transformation};
@@ -18,6 +18,7 @@ use crate::entity::Vec3f;
 use crate::translator::text_budget::TextBudget;
 use crate::translator::text::{color_to_rgb, convert_message, convert_no_color_message, parse_component, wrap_lines};
 use crate::util::extract_all_colors;
+use crate::util::math::java_radians;
 use crate::util::nbt_map::Compound;
 
 /// Shows the id and the position of a text display instead of its text
@@ -37,7 +38,7 @@ const BEDROCK_SCALE_FACTOR: f32 = JAVA_LINE_HEIGHT / BEDROCK_LINE_HEIGHT;
 const BEDROCK_ANCHOR_OFFSET: f32 = JAVA_LINE_HEIGHT * 0.1;
 /// How far Bedrock moves the text up for every line after the first, in blocks
 const BEDROCK_EXTRA_LINE_OFFSET: f32 = 0.125;
-const MIN_SCALE: f32 = 1.0e-4;
+const MIN_SCALE: f64 = 1.0e-4;
 
 const WHITE: u32 = 0xFFFFFF;
 /// ARGB
@@ -374,28 +375,80 @@ impl Placement {
     }
 }
 
+/// Rows of columns. It calculates in the order of Java, as angles close to 90 degrees depend on the
+/// last digits: the same rotation can be told in more than one way there.
+#[derive(Clone, Copy)]
+struct Matrix([[f32; 3]; 3]);
+
+impl Matrix {
+    fn scaling(scale: Vec3<f32>) -> Self {
+        Self([[scale.x, 0.0, 0.0], [0.0, scale.y, 0.0], [0.0, 0.0, scale.z]])
+    }
+
+    /// Ported from: `Matrix4f.createRotation`
+    fn rotation(rotation: Quaternion<f32>) -> Self {
+        let Quaternion { x, y, z, w } = rotation;
+        let length = f64::from(x * x + y * y + z * z + w * w).sqrt() as f32;
+        let (x, y, z, w) = (x / length, y / length, z / length, w / length);
+        Self([
+            [1.0 - 2.0 * y * y - 2.0 * z * z, 2.0 * x * y - 2.0 * w * z, 2.0 * x * z + 2.0 * w * y],
+            [2.0 * x * y + 2.0 * w * z, 1.0 - 2.0 * x * x - 2.0 * z * z, 2.0 * y * z - 2.0 * w * x],
+            [2.0 * x * z - 2.0 * w * y, 2.0 * y * z + 2.0 * x * w, 1.0 - 2.0 * x * x - 2.0 * y * y],
+        ])
+    }
+
+    /// Ported from: `Quaternionf.fromAngleDegAxis`
+    fn turned(degrees: f32, axis: Vec3<f32>) -> Self {
+        let half = f64::from(java_radians(degrees) / 2.0);
+        let axis = axis * trig_math::sin(half);
+        Self::rotation(Quaternion::from_xyzw(axis.x, axis.y, axis.z, trig_math::cos(half)))
+    }
+
+    fn mul(self, other: Self) -> Self {
+        // Java has a fourth row and column of zeros, which turn -0 into 0
+        let cell = |row: [f32; 3], column: usize| {
+            row[0] * other.0[0][column] + row[1] * other.0[1][column] + row[2] * other.0[2][column] + 0.0
+        };
+        Self(self.0.map(|row| [cell(row, 0), cell(row, 1), cell(row, 2)]))
+    }
+
+    fn transform(self, vector: Vec3<f32>) -> Vec3<f32> {
+        let [x, y, z] = self.0.map(|row| row[0] * vector.x + row[1] * vector.y + row[2] * vector.z + 0.0);
+        Vec3::new(x, y, z)
+    }
+
+    /// Where an axis points to
+    fn column(self, index: usize) -> Vec3<f32> {
+        Vec3::new(self.0[0][index], self.0[1][index], self.0[2][index])
+    }
+}
+
 /// Ported from: `TextDisplayEntity.applyTransformation`
 fn place(transformation: &Transformation, rotation: Rotation, lines: usize) -> Placement {
-    let to_matrix = |rotation: vek::Quaternion<f32>| Mat3::from(rotation.normalized());
-    let local = to_matrix(transformation.left_rotation)
-        * Mat3::scaling_3d(transformation.scale.to_vek())
-        * to_matrix(transformation.right_rotation);
+    let local = Matrix::rotation(transformation.left_rotation)
+        .mul(Matrix::scaling(transformation.scale.to_vek()))
+        .mul(Matrix::rotation(transformation.right_rotation));
     let pitch = if transformation.billboard == Billboard::Fixed { rotation.pitch } else { 0.0 };
-    let orientation = Mat3::rotation_y(-rotation.yaw.to_radians()) * Mat3::rotation_x(pitch.to_radians());
+    let orientation =
+        Matrix::turned(-rotation.yaw, Vec3::unit_y()).mul(Matrix::turned(pitch, Vec3::unit_x()));
     // The front of the text is at the back of the entity
-    let matrix = orientation * local * Mat3::rotation_y(std::f32::consts::PI);
+    let matrix = orientation.mul(local).mul(Matrix::turned(180.0, Vec3::unit_y()));
 
-    let right = matrix * Vec3::unit_x();
-    let up = matrix * Vec3::unit_y();
-    let (scale_x, scale_y) = (right.magnitude(), up.magnitude());
+    let length = |axis: Vec3<f32>| f64::from(axis.x * axis.x + axis.y * axis.y + axis.z * axis.z).sqrt();
+    let (right, up) = (matrix.column(0), matrix.column(1));
+    let (scale_x, scale_y) = (length(right), length(up));
     // One of them is enough to hide the text. The half turn leaves a rounding error, so it isn't exactly 0.
     let is_hidden = scale_x < MIN_SCALE || scale_y < MIN_SCALE;
-    let scale = if is_hidden { 0.0 } else { (scale_x + scale_y) / 2.0 * BEDROCK_SCALE_FACTOR };
+    let scale =
+        if is_hidden { 0.0 } else { ((scale_x + scale_y) / 2.0 * f64::from(BEDROCK_SCALE_FACTOR)) as f32 };
 
-    let axis = |axis: Vec3<f32>, scale: f32| if scale < MIN_SCALE { Vec3::zero() } else { axis / scale };
+    let axis = |axis: Vec3<f32>, scale: f64| {
+        axis.map(f64::from) * if scale < MIN_SCALE { 0.0 } else { 1.0 / scale }
+    };
     let (right, up) = (axis(right, scale_x), axis(up, scale_y));
     // Only the axes of the text itself count, so it doesn't turn away with a z scale of 0 or less
-    let front = right.cross(up);
+    let front_y = up.x * right.z - right.x * up.z;
+    let front = Vec3::new(right.y * up.z - right.z * up.y, front_y, right.x * up.y - right.y * up.x);
     let rotation = Vec3::new(
         up.z.atan2(front.z),
         (-right.z).atan2(right.x.hypot(right.y)),
@@ -403,14 +456,19 @@ fn place(transformation: &Transformation, rotation: Rotation, lines: usize) -> P
     );
 
     // Where the first line is on Java. Bedrock moves it up for the others, no matter how it is turned.
-    let first_line = matrix * Vec3::new(0.0, JAVA_LINE_HEIGHT * lines as f32 - BEDROCK_ANCHOR_OFFSET, 0.0);
-    let lift = Vec3::unit_y() * BEDROCK_EXTRA_LINE_OFFSET * (lines - 1) as f32;
+    let mut position =
+        matrix.transform(Vec3::new(0.0, JAVA_LINE_HEIGHT * lines as f32 - BEDROCK_ANCHOR_OFFSET, 0.0));
+    position.y -= BEDROCK_EXTRA_LINE_OFFSET * (lines - 1) as f32;
     let mut translation = transformation.translation.to_vek();
     // Java moves it in the direction it looks to, which Bedrock can only do if that isn't the camera
     if follows_rotation(transformation.billboard) {
-        translation = orientation * translation;
+        translation = orientation.transform(translation);
     }
-    Placement { position: first_line - lift + translation, rotation: rotation.map(f32::to_degrees), scale }
+    Placement {
+        position: position + translation,
+        rotation: rotation.map(|angle| angle.to_degrees() as f32),
+        scale,
+    }
 }
 
 fn to_vector(vector: Vec3<f32>) -> Vector3f {
@@ -498,7 +556,7 @@ mod tests {
         cx.class().spawn(cx);
         sent(&session);
         let display = entity.class().find::<TextDisplayEntity>().unwrap();
-        display.parent.set_left_rotation(cx, vek::Quaternion::zero());
+        display.parent.set_left_rotation(cx, Quaternion::zero());
         cx.update_bedrock_metadata();
         assert!(session.take_sent::<DebugDrawerPacket>().is_empty());
     }

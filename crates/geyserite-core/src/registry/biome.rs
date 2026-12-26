@@ -3,6 +3,7 @@
 //! Ported from:
 //! - org/geysermc/geyser/registry/Registries.java (BIOME_IDENTIFIERS, BIOMES)
 //! - org/geysermc/geyser/registry/loader/BiomeIdentifierRegistryLoader.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/Registries.java
 //!
 //! This module provides:
@@ -39,7 +40,7 @@ impl BiomeIdentifiers {
                 Ok(json) => {
                     if let Some(obj) = json.as_object() {
                         for (biome_id, data) in obj {
-                            if let Some(bedrock_id) = data.get("bedrock_id").and_then(|v| v.as_i64()) {
+                            if let Some(bedrock_id) = data.get("bedrock_id").and_then(serde_json::Value::as_i64) {
                                 map.insert(biome_id.clone(), bedrock_id as i32);
                             }
                         }
@@ -160,7 +161,7 @@ impl From<JsonBiome> for BiomeDefinitionData {
             scale: biome.scale,
             map_water_color: u32::from_be_bytes([a, r, g, b]),
             rain: biome.rain,
-            // The file has them, but `BiomeDefinitionData.tags` is transient, so Java never reads them
+            // The file has some, but Cloudburst's field is transient, so Gson leaves it empty
             tags: None,
             chunk_gen_data: None,
         }

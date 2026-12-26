@@ -1,0 +1,718 @@
+# Being hurt and dying
+cow {NoAI:1b}
+> damage @0 1 minecraft:generic
+  cow event Hurt 0
+  cow health=9/20
+
+cow {NoAI:1b}
+> damage @0 1 minecraft:on_fire
+  cow event Hurt 7
+  cow health=9/20
+
+cow {NoAI:1b}
+> damage @0 1 minecraft:drown
+  cow event Hurt 9
+  cow health=9/20
+
+cow {NoAI:1b}
+> damage @0 1 minecraft:freeze
+  cow event Hurt 27
+  cow health=9/20
+
+cow {NoAI:1b}
+> kill @0
+  cow event Death 0
+  cow event DeathSmokeCloud 0
+  cow event Hurt 0
+  cow health=0/10
+  cow health=0/20
+  somebody disappears
+
+zombie {NoAI:1b,equipment:{offhand:{id:"minecraft:totem_of_undying",count:1}}}
+> damage @0 100 minecraft:generic
+  sound random.totem
+  zombie effects=somebody
+  zombie event ConsumeTotem 0
+  zombie event Hurt 0
+  zombie health=1/20
+  zombie holds air:0*0 in 119
+
+armor_stand {}
+> you hit it
+  sound game.player.attack.strong
+
+ender_dragon {NoAI:1b}
+> damage @0 1 minecraft:generic
+
+wither {NoAI:1b}
+> damage @0 20 minecraft:generic
+  wither event Hurt 0
+  wither health=280/300
+
+# The same for the player
+> damage Steve 1 minecraft:generic
+  you event Hurt 0
+
+> damage Steve 1 minecraft:drown
+  you event Hurt 9
+
+> damage Steve 1 minecraft:on_fire
+  you event Hurt 7
+
+> damage Steve 1 minecraft:freeze
+  you event Hurt 27
+
+> damage Steve 1 minecraft:thorns
+  sound damage.thorns
+  you event Hurt 0
+
+> have totem_of_undying
+> damage Steve 100000 minecraft:generic
+  sound random.totem
+  you absorption=8/1024
+  you effect (Add, 10, 1) particles true
+  you effect (Add, 12, 0) particles true
+  you effect (Add, 22, 1) particles true
+  you effect_ambience=0
+  you effects=somebody
+  you event ConsumeTotem 0
+  you event Hurt 0
+
+# Hits of the player
+cow {NoAI:1b}
+> you hit it
+  cow event Hurt 0
+  cow health=9/20
+  sound game.player.attack.strong
+
+cow {NoAI:1b}
+> have diamond_sword[enchantments={"minecraft:sharpness":3}]
+> wait 1
+> you hit it
+  cow animates MagicCriticalHit 15
+  cow event Hurt 0
+  cow health=1/20
+  particle geyseropt:damage_indicator
+  particle geyseropt:enchanted_hit_multiple
+  particle geyseropt:sweep_attack
+  sound geyseropt:entity.player.attack.sweep
+
+cow {NoAI:1b}
+cow {NoAI:1b}
+> have iron_sword
+> wait 1
+> you hit it
+  cow event Hurt 0
+  cow health=4/20
+  particle geyseropt:damage_indicator
+  particle geyseropt:sweep_attack
+  sound geyseropt:entity.player.attack.sweep
+
+minecart {}
+> you hit it
+  minecart #11=some
+  minecart #12=-1
+  minecart integrity=some
+  sound game.player.attack.strong
+
+oak_boat {}
+> you hit it
+  boat #11=some
+  boat #12=-1
+  boat integrity=some
+  sound game.player.attack.strong
+
+# What the player does with the thing in the hand
+cow {NoAI:1b}
+> have wheat
+> you click it
+  cow event LoveParticles 0
+  you animates SwingArm 0
+
+cow {NoAI:1b,Age:-24000}
+> have wheat
+> you click it
+  cow event BabyAnimalFeed 0
+  particle villager_happy
+
+cow {NoAI:1b}
+> have bucket
+> you click it
+  sound event 46 :
+
+cow {NoAI:1b}
+> have name_tag[custom_name="Berta"]
+> you click it
+  cow name="Berta"
+
+cow {NoAI:1b}
+> have lead
+> you click it
+  cow +Leashed
+  cow leash_holder=you
+  you animates SwingArm 0
+
+sheep {NoAI:1b}
+> have shears
+> you click it
+~ item appears as white_wool
+~ sheep +Sheared
+~ sound mob.sheep.shear
+~ you animates SwingArm 0
+
+sheep {NoAI:1b}
+> have blue_dye
+> you click it
+  sheep color=11
+
+mooshroom {NoAI:1b}
+> have shears
+> you click it
+~ cow appears
+~ item appears as red_mushroom
+~ particle large_explosion
+~ sound mob.sheep.shear
+
+mooshroom {NoAI:1b}
+> have bowl
+> you click it
+
+snow_golem {NoAI:1b}
+> have shears
+> you click it
+~ item appears as carved_pumpkin:0*1
+~ snow_golem +Sheared
+~ sound mob.sheep.shear
+
+bogged {NoAI:1b}
+> have shears
+> you click it
+~ bogged +Sheared
+~ item appears as
+~ sound mob.sheep.shear
+
+pig {NoAI:1b}
+> have saddle
+> you click it
+  pig +Saddled
+
+creeper {NoAI:1b}
+> have flint_and_steel
+> you click it
+  creeper +Ignited
+  particle large_explosion
+  somebody disappears
+  sound event 50 :
+  you event Hurt 0
+
+wolf {NoAI:1b,Owner:[I;1,2,3,4],Health:5f}
+> have beef
+> you click it
+  wolf health=8/20
+
+parrot {NoAI:1b}
+> have cookie
+> you click it
+  parrot effects=somebody
+  parrot event Death 0
+  parrot event DeathSmokeCloud 0
+  parrot event Hurt 0
+  parrot health=0/20
+  parrot health=0/6
+  somebody disappears
+
+iron_golem {NoAI:1b,Health:40f}
+> have iron_ingot
+> you click it
+  iron_golem health=65/100
+
+copper_golem {NoAI:1b,weather_state:"exposed"}
+> have honeycomb
+> you click it
+  level event 2030 0
+  sound copper.wax.on
+  you animates SwingArm 0
+
+copper_golem {NoAI:1b,weather_state:"exposed"}
+> have iron_axe
+> you click it
+  copper_golem property oxidation_level=unoxidized
+  level event 2032 0
+  sound scrape
+  you animates SwingArm 0
+
+villager {NoAI:1b,VillagerData:{profession:"nitwit",level:1,type:"plains"}}
+> you click it
+
+zombie_villager {NoAI:1b,active_effects:[{id:"minecraft:weakness",duration:100000}]}
+> have golden_apple
+> you click it
+  sound event 60 
+  you animates SwingArm 0
+  zombie_villager_v2 +IsTransforming
+  zombie_villager_v2 +Shaking
+  zombie_villager_v2 effects=somebody
+
+armadillo {NoAI:1b}
+> have brush
+> you click it
+~ item appears as armadillo_scute:0*1
+
+# How far away the camera is from them only comes with the next change
+happy_ghast {NoAI:1b,equipment:{body:{id:"minecraft:red_harness",count:1}}}
+> you click it
+> wait 0.5
+> ride Steve dismount
+> wait 0.5
+> effect give Steve minecraft:invisibility 1000
+  happy_ghast property can_move=false
+  you #134=4
+  you #134=8
+  you #135=6
+  you #74=0
+  you +Invisible
+  you +Riding
+  you -Riding
+  you Remove happy_ghast
+  you Rider happy_ghast
+  you effect (Add, 14, 0) particles true
+  you effect_ambience=0
+  you effects=somebody
+  you seat=0,5.02,1.7
+  you seat_locks_rotation=0
+  you seat_max_rotation=0
+  you seat_rotates=0
+  you seat_rotation=0
+
+sulfur_cube {NoAI:1b,Size:2}
+> have stone
+> you click it
+  sound event 602 sulfur_cube
+  sulfur_cube air_drag_modifier=0.05/1
+  sulfur_cube bounciness=0.6/2048
+  sulfur_cube friction_modifier=0.3/2048
+  sulfur_cube holds stone:0*1 in 0
+  sulfur_cube property sulfur_cube_archetype=slow_bouncy
+  sulfur_cube wears air:0*0 air:0*0 air:0*0 air:0*0 air:0*0
+  you animates SwingArm 0
+
+allay {NoAI:1b}
+> have cookie
+> you click it
+  allay holds cookie:0*1 in 0
+
+horse {NoAI:1b,Tame:1b}
+> have golden_carrot
+> you click it
+  horse #16=0
+  horse #16=somebody
+  horse event EatingItem 22085632
+  horse event LoveParticles 0
+  you animates SwingArm 0
+
+llama {NoAI:1b,Tame:1b}
+> have red_carpet
+> you click it
+  llama wears air:0*0 air:0*0 air:0*0 air:0*0 red_carpet:14*1
+
+# Taming
+wolf {NoAI:1b}
+> have bone 64
+> you click it 30 times
+~ wolf event TameSucceeded
+~ wolf +Tamed
+
+cat {NoAI:1b,Owner:[I;1,2,3,4],Health:3f}
+> have cod
+> you click it
+  cat event LoveParticles 0
+  you animates SwingArm 0
+
+# Equipment
+zombie {NoAI:1b}
+> item replace entity @0 weapon.mainhand with minecraft:iron_sword
+> item replace entity @0 weapon.offhand with minecraft:shield
+  zombie holds iron_sword:0*1 in 0
+  zombie holds shield:0*1 in 119
+
+zombie {NoAI:1b}
+> data merge entity @0 {equipment:{head:{id:"minecraft:iron_helmet",count:1},chest:{id:"minecraft:chainmail_chestplate",count:1},legs:{id:"minecraft:golden_leggings",count:1},feet:{id:"minecraft:diamond_boots",count:1}}}
+  zombie movement=0.23/1024
+  zombie wears iron_helmet:0*1 chainmail_chestplate:0*1 golden_leggings:0*1 diamond_boots:0*1 air:0*0
+
+zombie {NoAI:1b,equipment:{mainhand:{id:"minecraft:bow",count:1},head:{id:"minecraft:stone",count:1}}}
+> item replace entity @0 weapon.mainhand with minecraft:air
+> item replace entity @0 armor.head with minecraft:air
+  zombie holds air:0*0 in 0
+  zombie wears air:0*0 air:0*0 air:0*0 air:0*0 air:0*0
+
+horse {NoAI:1b,Tame:1b}
+> item replace entity @0 armor.body with minecraft:diamond_horse_armor
+> item replace entity @0 saddle with minecraft:saddle
+  horse +CanPowerJump
+  horse +Saddled
+  horse wears air:0*0 air:0*0 air:0*0 air:0*0 diamond_horse_armor:0*1
+
+wolf {NoAI:1b,Owner:[I;1,2,3,4]}
+> item replace entity @0 armor.body with minecraft:wolf_armor
+  wolf wears air:0*0 air:0*0 air:0*0 air:0*0 wolf_armor:0*1
+
+llama {NoAI:1b,Tame:1b}
+> item replace entity @0 armor.body with minecraft:blue_carpet
+  llama wears air:0*0 air:0*0 air:0*0 air:0*0 blue_carpet:11*1
+
+happy_ghast {NoAI:1b}
+> item replace entity @0 armor.body with minecraft:blue_harness
+  happy_ghast wears air:0*0 air:0*0 air:0*0 air:0*0 blue_harness:0*1
+
+armor_stand {ShowArms:1b}
+> item replace entity @0 weapon.mainhand with minecraft:stick
+> item replace entity @0 armor.head with minecraft:creeper_head
+  armor_stand holds stick:0*1 in 0
+  armor_stand wears creeper_head:0*1 air:0*0 air:0*0 air:0*0 air:0*0
+
+# Effects
+cow {NoAI:1b}
+> effect give @0 minecraft:slowness 1000 1
+  cow effects=somebody
+  cow movement=0.14/1024
+
+cow {NoAI:1b}
+> effect give @0 minecraft:invisibility 1000 0 true
+  cow +Invisible
+  cow effect_ambience=1
+
+cow {NoAI:1b,active_effects:[{id:"minecraft:poison",duration:100000}]}
+> effect clear @0
+  cow effects=0
+
+cow {NoAI:1b}
+> effect give @0 minecraft:levitation 1000 0
+  cow effects=somebody
+
+# Who sits on whom
+pig {NoAI:1b}
+zombie {NoAI:1b}
+> ride @1 mount @0
+  zombie +Riding
+  zombie Rider pig
+  zombie seat=0,0.225,0
+  zombie seat_locks_rotation=0
+  zombie seat_max_rotation=0
+  zombie seat_rotates=0
+  zombie seat_rotation=0
+
+minecart {}
+pig {NoAI:1b}
+> ride @1 mount @0
+> wait 0.5
+> ride @1 dismount
+  pig +Riding
+  pig -Riding
+  pig Remove minecart
+  pig Rider minecart
+  pig seat=0,-0.21,0
+  pig seat_locks_rotation=0
+  pig seat_max_rotation=0
+  pig seat_rotates=0
+  pig seat_rotation=0
+
+pig {NoAI:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}
+> ride Steve mount @0
+> wait 0.5
+> ride Steve dismount
+  you +Riding
+  you -Riding
+  you Remove pig
+  you Rider pig
+  you seat=0,1.945,0
+
+oak_boat {}
+> ride Steve mount @0
+> wait 0.5
+> ride Steve dismount
+  boat height=0.563
+  boat height=0.6
+  boat width=1.375
+  boat width=1.6
+  you +Riding
+  you -Riding
+  you Remove boat
+  you Rider boat
+  you seat=0,0.87,0
+  you seat_locks_rotation=0
+  you seat_locks_rotation=1
+  you seat_max_rotation=0
+  you seat_max_rotation=90
+  you seat_rotates=0
+  you seat_rotates=1
+  you seat_rotation=-90
+  you seat_rotation=0
+
+camel {NoAI:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}
+> ride Steve mount @0
+> wait 0.5
+> ride Steve dismount
+  camel +CanDash
+  you +Riding
+  you -Riding
+  you Remove camel
+  you Rider camel
+  you seat=0,3.045,0.5
+
+happy_ghast {NoAI:1b,equipment:{body:{id:"minecraft:red_harness",count:1}}}
+> ride Steve mount @0
+> wait 0.5
+> ride Steve dismount
+  happy_ghast property can_move=false
+  you #134=4
+  you #134=8
+  you +Riding
+  you -Riding
+  you Remove happy_ghast
+  you Rider happy_ghast
+  you seat=0,5.02,1.7
+
+# What changes later
+cow {NoAI:1b,Age:-24000}
+> data merge entity @0 {Age:0}
+  cow -Baby
+  cow height=1.4
+  cow movement=0.2/1024
+  cow scale=1
+  cow width=0.9
+
+cow {NoAI:1b}
+> data merge entity @0 {CustomName:"Berta",CustomNameVisible:1b}
+  cow always_show_name=1
+  cow movement=0.2/1024
+  cow name="Berta"
+
+cow {NoAI:1b}
+> attribute @0 minecraft:scale base set 3
+  cow scale=3
+
+slime {NoAI:1b,Size:0}
+> data merge entity @0 {Size:3}
+  slime health=1/1
+  slime movement=0.3/1024
+  slime scale=4.1
+
+sheep {NoAI:1b}
+> data merge entity @0 {Color:14b,Sheared:1b}
+  sheep +Sheared
+  sheep color=14
+  sheep movement=0.23/1024
+
+villager {NoAI:1b}
+> data merge entity @0 {VillagerData:{profession:"mason",level:5,type:"snow"}}
+  villager_v2 mark_variant=4
+  villager_v2 movement=0.5/1024
+  villager_v2 trade_tier=4
+  villager_v2 variant=13
+
+armadillo {NoAI:1b}
+> data merge entity @0 {state:"scared"}
+  armadillo movement=0.14/1024
+  armadillo property armadillo_state=rolled_up_relaxing
+
+armadillo {NoAI:1b,state:"scared"}
+> data merge entity @0 {state:"idle"}
+  armadillo movement=0.14/1024
+  armadillo property armadillo_state=unrolled
+
+pufferfish {NoAI:1b,NoGravity:1b}
+> data merge entity @0 {PuffState:2}
+  pufferfish air=some
+  pufferfish movement=0.7/1024
+  pufferfish puffed=2
+  pufferfish variant=2
+
+goat {NoAI:1b}
+> data merge entity @0 {HasLeftHorn:0b}
+  goat #122=0
+  goat movement=0.2/1024
+
+creeper {NoAI:1b}
+> data merge entity @0 {powered:1b}
+  creeper +Powered
+  creeper movement=0.25/1024
+
+shulker {NoAI:1b}
+> data merge entity @0 {Peek:100b,Color:5b}
+  shulker movement=0.7/1024
+  shulker peek=100
+  shulker variant=10
+
+text_display {text:"eins"}
+> data merge entity @0 {text:"zwei"}
+
+text_display {text:"eins"}
+> data merge entity @0 {text:"zwei\ndrei",background:0}
+
+armor_stand {}
+> data merge entity @0 {Invisible:1b,CustomName:"Hallo",CustomNameVisible:1b}
+  armor_stand always_show_name=1
+  armor_stand movement=0.7/1024
+  armor_stand name="Hallo"
+  armor_stand scale=0
+
+armor_stand {}
+> data merge entity @0 {Small:1b,Pose:{Head:[10f,20f,30f]}}
+  armor_stand +Angry
+  armor_stand +Baby
+  armor_stand +Bribed
+  armor_stand mark_variant=102030
+  armor_stand movement=0.7/1024
+  armor_stand scale=0.5
+
+end_crystal {}
+> data merge entity @0 {beam_target:[I;7000,-55,5]}
+  ender_crystal #47=7000,-55,5
+
+tnt {fuse:200s}
+> data merge entity @0 {block_state:{Name:"minecraft:stone"}}
+  tnt fuse=some
+
+# Short lives
+> summon minecraft:lightning_bolt 7000.5 -60 8.5
+  lightning_bolt appears
+  somebody disappears
+  sound ambient.weather.lightning.impact
+  sound ambient.weather.thunder
+
+> summon minecraft:evoker_fangs 7000.5 -60 6.5 {Warmup:5}
+  evocation_fang #78=some
+  evocation_fang appears
+  evocation_fang event AttackStart 0
+  somebody disappears
+  sound mob.evocation_fangs.attack
+
+# It becomes another entity
+> summon minecraft:wither_skull 7000.5 -58 6.5 {dangerous:1b,acceleration_power:0d}
+  somebody disappears
+  wither_skull appears
+  wither_skull_dangerous appears
+
+> summon minecraft:firework_rocket 7000.5 -58 6.5 {LifeTime:5,FireworksItem:{id:"minecraft:firework_rocket",count:1,components:{"minecraft:fireworks":{explosions:[{shape:"star",colors:[I;255]}]}}}}
+  fireworks_rocket #16={Fireworks:{Explosions:[{FireworkColor:ByteArray([5]),FireworkFade:ByteArray([]),FireworkFlicker:0,FireworkTrail:0,FireworkType:2}],Flight:0},GeyserHash:some,display:{Lore:["{\"rawtext\":[{\"translate\":\"§r\"},{\"translate\":\"item.fireworks.flight\"},{\"translate\":\" 0\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.type.2\"}]}","{\"rawtext\":[{\"translate\":\"§r  \"},{\"translate\":\"item.fireworksCharge.purple\"},{\"translate\":\" \"}]}"]}}
+  fireworks_rocket appears
+  fireworks_rocket event FireworkExplode 0
+  somebody disappears
+  sound firework.launch
+
+# The original already spawns it with the flags that come after it
+> summon minecraft:tnt 7000.5 -50 12.5 {fuse:5,NoGravity:1b}
+~ tnt appears
+~ tnt fuse=some
+~ particle huge_explosion_emitter
+~ sound random.explode
+
+item {PickupDelay:32767,Item:{id:"minecraft:emerald",count:3}}
+> data merge entity @0 {PickupDelay:0}
+> tp @0 Steve
+  somebody disappears
+  you takes item
+
+> summon minecraft:experience_orb 7000.5 -60 0.5 {Value:7}
+  level event 1051 0
+  somebody disappears
+  xp_orb appears
+  you player.experience=0/1
+  you player.level=1/24791
+
+arrow {pickup:1b,inGround:1b}
+> tp @0 Steve
+  somebody disappears
+  you takes arrow
+
+# What they do on their own
+guardian {NoGravity:1b,equipment:{}}
+> tp @0 7000.5 -60 6.5
+~ guardian target=you
+
+elder_guardian {NoGravity:1b}
+> tp @0 7000.5 -60 6.5
+~ elder_guardian target=you
+
+evoker {}
+> tp @0 7000.5 -60 7.5
+~ evocation_illager +Casting
+~ evocation_fang appears
+~ vex appears
+
+skeleton {equipment:{mainhand:{id:"minecraft:bow",count:1}}}
+> tp @0 7000.5 -60 7.5
+~ arrow appears
+
+pillager {equipment:{mainhand:{id:"minecraft:crossbow",count:1}}}
+> tp @0 7000.5 -60 7.5
+~ pillager +Charging
+~ arrow appears
+
+witch {}
+> tp @0 7000.5 -60 7.5
+~ splash_potion appears
+
+blaze {}
+> tp @0 7000.5 -60 7.5
+~ blaze +OnFire
+~ small_fireball appears
+
+ghast {}
+> tp @0 7000.5 -55 12.5
+~ ghast #22=1
+~ fireball appears
+
+creeper {}
+~ creeper +Ignited
+
+warden {}
+~ warden +Digging
+
+breeze {}
+> tp @0 7000.5 -60 9.5
+~ breeze +FacingTargetToRangeAttack
+~ breeze_wind_charge_projectile appears
+
+armadillo {}
+> damage @0 1 minecraft:player_attack by Steve
+~ armadillo property
+
+iron_golem {}
+> you hit it
+~ iron_golem event AttackStart
+
+enderman {}
+> damage @0 1 minecraft:player_attack by Steve
+~ enderman +Angry
+
+wolf {}
+> damage @0 1 minecraft:player_attack by Steve
+~ wolf +Angry
+
+piglin {IsImmuneToZombification:1b}
+> have gold_ingot
+> you click it
+~ piglin +Admiring
+
+shulker {}
+> tp @0 7000.5 -60 6.5
+~ shulker peek=100
+~ shulker_bullet appears
+
+wither {}
+> tp @0 7000.5 -55 10.5
+~ wither_skull appears
+
+wolf {Owner:[I;1,2,3,4]}
+> have bone
+~ wolf +Interested
+
+creaking {}
+> tp Steve 7000.5 -60 0.5 0 0
+> tp @0 7000.5 -60 6.5
+~ creaking property
+
+rabbit {}
+~ rabbit #10=3

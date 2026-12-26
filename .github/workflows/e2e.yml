@@ -1,69 +1,123 @@
 name: E2E Tests
 
+# A part of ci.yml. By hand it also runs the load test
 on:
-  push:
-    branches: [main, master]
-  pull_request:
-    branches: [main, master]
+  workflow_call:
   workflow_dispatch:
+    inputs:
+      load:
+        description: Twenty players for three minutes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
-  # lld links noticeably faster than the default bfd linker on Linux, which
-  # matters here since this workflow links the release binary plus the
-  # workspace's many test binaries.
-  RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
+  # If threads wait for each other for ever, the proxy says in which lines
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  RUSTFLAGS: -C symbol-mangling-version=v0
+  # The runner does not have more
+  GEYSERITE_LIVE_PAPER_CPUS: 2
+  GEYSERITE_NETWORK_PAPER_CPUS: 2
+  # So the scenarios use the one that is started before them
+  GEYSERITE_LIVE_KEEP_PAPER: 1
+  GEYSERITE_BIN: ${{ github.workspace }}/target/debug/geyserite
+  # That program ends if threads wait for each other for ever. Every command needs the same features, or it compiles again
+  FEATURES: geyserite-standalone/deadlock-detection
 
 jobs:
   live:
-    name: Bedrock Clients on a Real Server
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    name: Bedrock clients on a real server
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install lld
-        run: sudo apt-get update && sudo apt-get install -y lld
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          # Not the one of ci.yml, as finding deadlocks and the lines of the code change most crates
+          cache: e2e
 
-      - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+      # Both servers get ready meanwhile. Built apart, the proxy and the scenarios would compile most crates twice
+      - name: Build the proxy and the scenarios
+        run: |
+          docker compose -p geyserite-e2e-paper -f e2e/docker-compose.yml up -d --quiet-pull paper-live & paper=$!
+          docker compose -f e2e/docker-compose.yml build --quiet paper-floodgate & floodgate=$!
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test live
+          wait $paper
+          wait $floodgate
 
-      # It builds and starts the proxy and the Paper server itself, and removes the server afterwards
+      - name: Check that it would find a deadlock
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite deadlocks
+
+      # Only a warning, long before a release
+      - name: Look whether the list of functions is old
+        if: github.ref == 'refs/heads/main'
+        run: tools/function-order/check.sh --names "$GEYSERITE_BIN"
+
       - name: Run the scenarios
-        run: cargo test -p geyserite-test-harness --test live
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live
 
-      # Takes a few minutes, so only when somebody starts the workflow by hand
       - name: Run twenty players for three minutes
-        if: github.event_name == 'workflow_dispatch'
-        run: cargo test -p geyserite-test-harness --test live -- load
+        if: inputs.load
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test live -- load
 
       - name: Show the end of the proxy log on failure
         if: failure()
         run: tail -n 200 target/tmp/proxy.log
 
-  e2e-floodgate:
-    name: E2E Tests (Floodgate)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    needs: live  # Only run if basic tests pass
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Run the Floodgate test
+        working-directory: e2e
+        run: bun test tests/floodgate.test.ts
+
+  # At the same time as the first one, which costs less than waiting for it
+  network:
+    name: Bedrock clients behind Velocity
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install lld
-        run: sudo apt-get update && sudo apt-get install -y lld
+      - name: Set up Rust
+        uses: ./.github/actions/rust
+        with:
+          cache: e2e
+          save: "false"
 
-      - name: Install Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@1780873c7b576612439a134613cc4cc74ce5538c # v1.15.2
+      # Compiles the plugin of the servers which talks through plugin messages
+      - name: Set up Java
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 25
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@b7a1c7ccf290d58743029c4f6903da283811b979 # v2.1.0
+      # The servers get ready meanwhile, as they need longer on this runner than the scenarios wait for them. Those use
+      # what runs, with the key that is there
+      - name: Build the proxy and the scenarios
+        env:
+          GEYSERITE_NETWORK_KEY: ${{ github.workspace }}/target/tmp/network/key.pem
+        run: |
+          mkdir -p target/tmp/network
+          head -c 16 /dev/urandom > "$GEYSERITE_NETWORK_KEY"
+          docker compose -f e2e/network/docker-compose.yml up -d --quiet-pull one two velocity & servers=$!
+          cargo build --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --bin geyserite --test network
+          wait $servers
 
-      # It builds and starts the proxy and the Paper server itself, and removes the server afterwards
-      - name: Run Floodgate E2E tests
-        working-directory: e2e
-        run: bun test tests/floodgate.test.ts
+      # Not behind Gate, whose newest release v0.84.17 refuses Java 26.4.1
+      - name: Run the scenarios
+        run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --features "$FEATURES" --test network
+
+      - name: Show the end of the proxy log on failure
+        if: failure()
+        run: tail -n 200 target/tmp/network/proxy.log

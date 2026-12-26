@@ -27,7 +27,7 @@ use geyserite_protocol_java::packets::ItemStackJava;
 use parking_lot::Mutex;
 
 use super::definitions::vanilla_identifier;
-use super::{BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
+use super::{send_dirty_entity_properties, BedrockAttribute, Entity, EntityBase, EntityFlag, EquipmentSlot, GeyserAttributeType, Pose, Vec3f};
 use crate::inventory::GeyserItemStack;
 use crate::registry::java::RegistryUnit;
 use crate::session::cache::tags::Tag;
@@ -82,30 +82,30 @@ entity_methods! {
     fn draw_tick(_cx) {}
 
     fn move_relative(cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        cx.class().move_relative_raw(cx, delta, rotation, on_ground)
+        cx.class().move_relative_raw(cx, delta, rotation, on_ground);
     }
     fn move_relative_raw(cx, delta: Vec3f, rotation: Rotation, on_ground: bool) {
-        entity::move_relative_raw(cx, delta, rotation, on_ground)
+        entity::move_relative_raw(cx, delta, rotation, on_ground);
     }
     fn move_absolute(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn move_absolute_raw(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        entity::move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        entity::move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn update_position_and_rotation(cx, delta: Vec3f, yaw: f32, pitch: f32, on_ground: bool) {
-        cx.class().move_relative(cx, delta, Rotation { yaw, pitch, head_yaw: cx.base().head_yaw() }, on_ground)
+        cx.class().move_relative(cx, delta, Rotation { yaw, pitch, head_yaw: cx.base().head_yaw() }, on_ground);
     }
     fn update_rotation(cx, yaw: f32, pitch: f32, on_ground: bool) {
-        cx.class().update_position_and_rotation(cx, Vec3f::zero(), yaw, pitch, on_ground)
+        cx.class().update_position_and_rotation(cx, Vec3f::zero(), yaw, pitch, on_ground);
     }
     fn update_head_look_rotation(cx, head_yaw: f32) {
         let rotation = Rotation { head_yaw, ..cx.rotation() };
-        cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, cx.base().is_on_ground())
+        cx.class().move_relative_raw(cx, Vec3f::zero(), rotation, cx.base().is_on_ground());
     }
     /// Moves a projectile or something else that is simulated every tick.
     fn move_absolute_immediate(cx, position: Vec3f, rotation: Rotation, on_ground: bool, teleported: bool) {
-        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported)
+        cx.class().move_absolute_raw(cx, position, rotation, on_ground, teleported);
     }
     fn set_yaw(cx, yaw: f32) { cx.base().set_yaw(yaw) }
     fn set_pitch(cx, pitch: f32) { cx.base().set_pitch(pitch) }
@@ -140,7 +140,7 @@ entity_methods! {
     fn set_gravity(cx, no_gravity: bool) { cx.set_flag(EntityFlag::HasGravity, !no_gravity) }
     fn set_pose(cx, pose: Pose) { entity::set_pose(cx, pose) }
     fn set_dimensions_from_pose(cx, _pose: Pose) {
-        cx.set_dimensions(cx.definition().width, cx.definition().height)
+        cx.set_dimensions(cx.definition().width, cx.definition().height);
     }
     /// Returns how frozen the entity is, from 0 to 1.
     fn set_freezing(cx, ticks: i32) -> f32 { entity::set_freezing(cx, ticks) }
@@ -309,8 +309,15 @@ impl<'a> Cx<'a> {
         self.put(id, EntityDataValue::Vector3f(value.x, value.y, value.z));
     }
 
-    /// Sets a property of Bedrock, which the definition of the entity has to declare.
+    /// Sets a property of Bedrock and tells the client, before anything else that has changed.
     pub fn set_property(self, name: &str, value: EntityPropertyValue) {
+        self.prepare_property(name, value);
+        send_dirty_entity_properties(self.session, self.entity);
+    }
+
+    /// Sets a property of Bedrock, which the definition of the entity has to declare. It is sent with
+    /// the next data of the entity.
+    pub fn prepare_property(self, name: &str, value: EntityPropertyValue) {
         if let Err(error) = self.base().update_entity_property(&vanilla_identifier(name), Some(value)) {
             tracing::debug!("Can't set the property {name} of {}: {error}", self.java_type().name());
         }

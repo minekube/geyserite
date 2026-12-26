@@ -13,6 +13,8 @@ use crate::{EndiannessImpl, FieldType, NbtError, NetworkLittleEndian, Variant};
 /// tells the serializer that the sequence in it is an array.
 pub(crate) const INT_ARRAY: &str = "nbtx::IntArray";
 pub(crate) const LONG_ARRAY: &str = "nbtx::LongArray";
+/// Its value is the type of the entries
+pub(crate) const EMPTY_LIST: &str = "nbtx::EmptyList";
 
 /// Returns a `not supported` error.
 macro_rules! forward_unsupported {
@@ -379,9 +381,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_i16::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_i16::<LittleEndian>(v)?
+                self.writer.write_i16::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -392,7 +394,7 @@ where
             Variant::BigEndian => self.writer.write_i32::<BigEndian>(v)?,
             Variant::LittleEndian => self.writer.write_i32::<LittleEndian>(v)?,
             Variant::NetworkEndian => self.writer.write_i32_varint(v)?,
-        };
+        }
 
         Ok(())
     }
@@ -403,7 +405,7 @@ where
             Variant::BigEndian => self.writer.write_i64::<BigEndian>(v)?,
             Variant::LittleEndian => self.writer.write_i64::<LittleEndian>(v)?,
             Variant::NetworkEndian => self.writer.write_i64_varint(v)?,
-        };
+        }
 
         Ok(())
     }
@@ -413,9 +415,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_f32::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_f32::<LittleEndian>(v)?
+                self.writer.write_f32::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -425,9 +427,9 @@ where
         match E::AS_ENUM {
             Variant::BigEndian => self.writer.write_f64::<BigEndian>(v)?,
             Variant::LittleEndian | Variant::NetworkEndian => {
-                self.writer.write_f64::<LittleEndian>(v)?
+                self.writer.write_f64::<LittleEndian>(v)?;
             }
-        };
+        }
 
         Ok(())
     }
@@ -462,10 +464,8 @@ where
         ))
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, _: &T) -> Result<(), NbtError> {
-        Err(NbtError::Unsupported(
-            "Serializing Options is not supported",
-        ))
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<(), NbtError> {
+        value.serialize(self)
     }
 
     fn serialize_unit(self) -> Result<(), NbtError> {
@@ -489,7 +489,7 @@ where
         ))
     }
 
-    /// Only [`INT_ARRAY`] and [`LONG_ARRAY`] are supported.
+    /// Only [`INT_ARRAY`], [`LONG_ARRAY`] and [`EMPTY_LIST`] are supported.
     fn serialize_newtype_struct<T: Serialize + ?Sized>(
         self,
         name: &'static str,
@@ -498,6 +498,10 @@ where
         if matches!(name, INT_ARRAY | LONG_ARRAY) {
             self.is_array = true;
             return value.serialize(self);
+        }
+        if name == EMPTY_LIST {
+            value.serialize(&mut *self)?;
+            return self.write_len(0);
         }
         Err(NbtError::Unsupported(
             "Serializing newtype structs is not supported",
@@ -897,6 +901,7 @@ where
         let ty = match name {
             INT_ARRAY => FieldType::IntArray,
             LONG_ARRAY => FieldType::LongArray,
+            EMPTY_LIST => FieldType::List,
             _ => {
                 return Err(NbtError::Unsupported(
                     "Serializing newtype structs is not supported",

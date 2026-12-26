@@ -94,7 +94,7 @@ fn place_into_bundle<'a>(
 
     if bundle_id != -1 && cursor.bundle_id() == bundle_id {
         // We are currently holding the bundle and trying to pick an item up
-        let source_slot = window.java_slot(source);
+        let source_slot = window.existing_java_slot(source)?;
         let item = window.item(source_slot);
         // An empty slot would be treated as just plumping the bundle down
         if item.is_empty() || source.stack_network_id != item.net_id() {
@@ -115,7 +115,7 @@ fn place_into_bundle<'a>(
 
     // The slot in the bundle does not matter; Java always inserts items at the beginning.
     // Java only knows adding the item on the cursor, so an item of a slot is picked up first.
-    let source_slot = (!is_cursor(source)).then(|| window.java_slot(source));
+    let source_slot = (!is_cursor(source)).then(|| window.existing_java_slot(source)).transpose()?;
     if let Some(slot) = source_slot {
         request.plan.add(Click::Left, slot)?;
     }
@@ -145,7 +145,7 @@ fn take_from_bundle<'a>(
     if bundle_id != -1 && cursor.bundle_id() == bundle_id {
         // Which item is taken can't be selected while the bundle is held: it's the first one
         let first = contents(&cursor).first().ok_or(Rejected::Invalid)?;
-        let slot = window.java_slot(destination);
+        let slot = window.existing_java_slot(destination)?;
         // An item can't be put down on an existing stack, even if it is the same
         if source.stack_network_id != first.net_id() || !window.item(slot).is_empty() {
             return Err(Rejected::Invalid);
@@ -171,7 +171,7 @@ fn take_from_bundle<'a>(
     request.plan.add(Click::RightBundle, bundle_slot)?;
 
     if !is_cursor(destination) {
-        let slot = window.java_slot(destination);
+        let slot = window.existing_java_slot(destination)?;
         let existing = window.item(slot);
         if !existing.is_empty() && !can_stack(item, &existing) {
             return Err(Rejected::Invalid);
@@ -202,8 +202,8 @@ fn item_weight(item: &GeyserItemStack, max_stack_size: &MaxStackSize) -> Fractio
 }
 
 fn has_bees(item: &GeyserItemStack) -> bool {
-    let bees = item.component_patch().and_then(|patch| patch.get(DataComponentType::Bees));
-    match bees {
+    let patch = item.component_patch();
+    match patch.as_ref().and_then(|patch| patch.get(DataComponentType::Bees)) {
         Some(DataComponentValue::Bees(bees)) => !bees.is_empty(),
         _ => false,
     }

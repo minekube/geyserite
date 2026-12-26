@@ -7,6 +7,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/codec/BaseBedrockCodecHelper.java
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-codec/src/main/java/org/cloudburstmc/protocol/bedrock/codec/BaseBedrockCodecHelper.java
 
+#![expect(trivial_numeric_casts, reason = "the macros are for all numbers, also for the biggest")]
+
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use std::marker::PhantomData;
 
@@ -111,7 +113,7 @@ macro_rules! wire_id {
     ($($name:ident: $repr:ty),*) => {$(
         impl $crate::wire::WireInt for $name {
             fn to_wire(self) -> i64 { self as i64 }
-            fn from_wire(value: i64) -> $crate::types::ProtocolResult<Self> { Ok(Self::try_from(value as $repr)?) }
+            fn from_wire(value: i64) -> $crate::types::ProtocolResult<Self> { Self::try_from(value as $repr) }
         }
     )*};
 }
@@ -484,7 +486,6 @@ impl<T: VersionedPacket> Codec<T> for Packet {
 pub(crate) mod prelude {
     pub(crate) use super::wire_enum;
     pub use super::Wire;
-    #[allow(unused_imports)]
     pub use crate::types::{Vector2f, Vector3f, Vector3i};
     pub use bedrock_protocol_macros::{BedrockPacket, Wire};
 }

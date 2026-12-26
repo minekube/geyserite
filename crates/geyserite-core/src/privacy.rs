@@ -13,7 +13,7 @@ use std::sync::Arc;
 use once_cell::sync::OnceCell;
 
 use crate::panic_output::PanicOutput;
-use crate::text::Limited;
+use crate::text::{brief, Limited};
 
 /// The intentionally non-identifying replacement for a player's sensitive detail.
 pub(crate) const WITHHELD: &str = "<player details withheld>";
@@ -118,7 +118,7 @@ pub(crate) struct PlayerDetail<'a, T: fmt::Display + ?Sized> {
 impl<T: fmt::Display + ?Sized> fmt::Display for PlayerDetail<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.policy.allows_player_details() {
-            self.detail.fmt(f)
+            f.write_str(&brief(self.detail))
         } else {
             f.write_str(WITHHELD)
         }
@@ -186,7 +186,7 @@ pub(crate) struct RuntimePlayerDetail<'a, T: fmt::Display + ?Sized> {
 impl<T: fmt::Display + ?Sized> fmt::Display for RuntimePlayerDetail<'_, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if runtime_allows(&self.policy) {
-            self.detail.fmt(f)
+            f.write_str(&brief(self.detail))
         } else {
             f.write_str(WITHHELD)
         }
@@ -377,6 +377,18 @@ pub(crate) mod tests {
         updater.join().expect("policy update worker");
         assert!(output.contains(WITHHELD));
         assert!(!output.contains(SECRET));
+    }
+
+    #[test]
+    fn a_player_cannot_make_up_a_line_of_the_log() {
+        let policy = Arc::new(PrivacyPolicy::new(true));
+        let name = format!("Eve\n[INFO] Alex{}", "x".repeat(5000));
+        for shown in [
+            policy.detail(&name).to_string(),
+            runtime_detail_with_policy(Some(policy.clone()), &name).to_string(),
+        ] {
+            assert!(shown.starts_with("Eve\\n[INFO] Alexx") && shown.len() < 1100, "{shown}");
+        }
     }
 
     #[test]
@@ -616,8 +628,7 @@ pub(crate) mod tests {
                 let mut quoted = false;
                 let mut escaped = false;
                 let mut end = bytes.len();
-                for index in open..bytes.len() {
-                    let byte = bytes[index];
+                for (index, &byte) in bytes.iter().enumerate().skip(open) {
                     if quoted {
                         if escaped {
                             escaped = false;
@@ -760,6 +771,7 @@ pub(crate) mod tests {
     /// Whoever started the program may be gone
     #[cfg(unix)]
     #[test]
+    #[expect(clippy::exit, reason = "another process runs this part")]
     fn a_panic_without_a_reader_does_not_end_the_program() {
         if std::env::var_os("GEYSERITE_PANIC_WITHOUT_READER").is_some() {
             install_panic_hook(Arc::new(PrivacyPolicy::new(true)));

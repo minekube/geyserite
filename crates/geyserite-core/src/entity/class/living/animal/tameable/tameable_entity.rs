@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::super::super::super::{Cx, EntityClass, Field};
 use super::super::AnimalEntity;
-use crate::entity::{EntityFlag};
+use crate::entity::EntityFlag;
 
 /// The owner is a player that is not here
 const UNKNOWN_OWNER: i64 = i64::MAX;

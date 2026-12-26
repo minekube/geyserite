@@ -5,8 +5,14 @@ edition.workspace = true
 license.workspace = true
 description = "Tells containers whether Geyserite takes players"
 
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
 # None on purpose, as the program runs next to the server within its memory limit
 [dependencies]
 
 [dev-dependencies]
-tempfile = "3"
+tempfile.workspace = true

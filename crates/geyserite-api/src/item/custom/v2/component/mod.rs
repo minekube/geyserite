@@ -59,8 +59,7 @@ impl ItemDataComponentMap {
     pub fn get<T: Any + Send + Sync>(&self, component: &ItemDataComponent<T>) -> Option<&T> {
         self.values.get(component.identifier()).and_then(|value| value.downcast_ref::<T>())
     }
-    pub fn get_or<T: Any + Send + Sync>(&self, component: &ItemDataComponent<T>, fallback: T) -> T
-    where T: Clone {
+    pub fn get_or<T: Any + Clone + Send + Sync>(&self, component: &ItemDataComponent<T>, fallback: T) -> T {
         self.get(component).cloned().unwrap_or(fallback)
     }
     pub fn insert<T: Any + Send + Sync>(&mut self, component: &ItemDataComponent<T>, value: T) -> Result<(), String> {

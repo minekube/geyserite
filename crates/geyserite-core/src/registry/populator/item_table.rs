@@ -304,8 +304,8 @@ impl ItemMappingsBuilder {
             groups.push(CreativeItemGroup::new(category, group_json.name.clone(), icon));
         }
 
-        // After the groups, as in Java, so their icons stay without the lore
-        for (entry, identifier) in items.iter_mut().zip(&item_identifiers) {
+        // As in Java the icons of the groups stay as they were
+        for (identifier, entry) in item_identifiers.iter().zip(&mut items) {
             if identifier == "minecraft:firework_rocket" {
                 entry.item.nbt_data = rocket_nbt(&entry.item.nbt_data);
             }
@@ -559,7 +559,7 @@ fn decode_block_state(b64: &str) -> (String, Vec<u8>) {
         .into_iter()
         .map(|(key, value)| {
             let value = match value {
-                nbtx::Value::Byte(value) => BedrockBlockStateValue::Byte(value as i8),
+                nbtx::Value::Byte(value) => BedrockBlockStateValue::Byte(value),
                 nbtx::Value::Int(value) => BedrockBlockStateValue::Int(value),
                 nbtx::Value::String(value) => BedrockBlockStateValue::String(value),
                 other => panic!("state {key} is {other:?}"),
@@ -768,7 +768,7 @@ fn assert_same_items(version: usize, blocks: impl Fn() -> BlockMappings, java_on
     let packets = mappings.packets(protocol, protocol);
     let definitions = ItemComponentPacket { items: expected_definitions };
     assert_eq!(packets.definitions.unwrap(), packet(definitions, protocol), "{palette}");
-    let content = CreativeContentPacket::with_groups(builder.creative_item_groups.clone(), expected.creative_items);
+    let content = CreativeContentPacket::with_groups(builder.creative_item_groups, expected.creative_items);
     assert_eq!(packets.creative_content.unwrap(), packet(content, protocol), "{palette}");
 
     // Everything the client has, and every item without a block, with a block and with a damage value
@@ -846,6 +846,13 @@ fn rockets_in_the_creative_menu_show_their_fireworks() {
         shown.sort();
         shown.dedup();
         assert_eq!(shown.len(), 17, "{palette} has rockets that look the same");
+
+        // Java makes the lore after it chose the icons
+        let icon = mappings.creative_item_groups().map(|group| group.icon).find(|icon| icon.runtime_id == rocket);
+        let Ok(Value::Compound(tag)) = nbtx::from_le_bytes(&mut icon.unwrap().nbt_data.as_slice()) else {
+            panic!("the icon of {palette} has no tag")
+        };
+        assert!(tag.contains_key("Fireworks") && !tag.contains_key("display"), "{palette} {tag:?}");
     }
 }
 

@@ -54,12 +54,14 @@ impl<E: Into<HandlerError>> HandlerResult for Result<(), E> {
     }
 }
 
+type Handler = Box<dyn Fn(&mut dyn Any) -> Result<(), HandlerError> + Send + Sync>;
+
 struct Subscription {
     owner: Arc<str>,
     event: TypeId,
     event_name: &'static str,
     subscribe: Subscribe,
-    handler: Box<dyn Fn(&mut dyn Any) -> Result<(), HandlerError> + Send + Sync>,
+    handler: Handler,
 }
 
 /// A handler that is subscribed to an event

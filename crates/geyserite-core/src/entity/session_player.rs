@@ -4,7 +4,7 @@
 //! Ported from: org/geysermc/geyser/entity/type/player/AvatarEntity.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use bedrock_protocol_rs::packet::{
     MoveMode, MovePlayerPacket, SetEntityMotionPacket, TeleportationCause,
@@ -14,6 +14,7 @@ use geyserite_protocol_java::data::{DataComponentType, Effect, EquipmentSlot};
 use geyserite_protocol_java::packets::clientbound::{BlockPos, GlobalPos};
 use geyserite_protocol_java::packets::serverbound::Hand;
 use parking_lot::Mutex;
+use tokio::time::Instant;
 
 use super::player::{SessionPlayerEntity, PLAYER_OFFSET};
 use super::class::vehicle::BoatEntity;
@@ -161,6 +162,7 @@ impl SessionPlayerEntity {
     /// Moves the player, on the client too
     ///
     /// Ported from: `PlayerEntity.moveAbsoluteRaw`
+    #[expect(clippy::too_many_arguments, reason = "the ones of Java")]
     pub fn move_absolute(
         &self,
         session: &GeyserSession,
@@ -413,28 +415,30 @@ impl SessionPlayerEntity {
             return false;
         }
 
-        let inventory = session.player_inventory().read();
+        // Nobody waits for the inventory while the components are read
+        let (chest, others) = {
+            let inventory = session.player_inventory().read();
+            let others = [
+                (EquipmentSlot::MainHand, inventory.item_in_hand().clone()),
+                (EquipmentSlot::OffHand, inventory.offhand().clone()),
+                (EquipmentSlot::Boots, inventory.get_item(8).clone()),
+                (EquipmentSlot::Leggings, inventory.get_item(7).clone()),
+                (EquipmentSlot::Helmet, inventory.get_item(5).clone()),
+            ];
+            (inventory.get_item(6).clone(), others)
+        };
         let glides = |slot, item: &GeyserItemStack| {
             item.has_component(DataComponentType::Glider)
                 && item.is_equippable_in(slot)
                 && !item.next_damage_will_break()
         };
-        let chest = inventory.get_item(6);
-        if glides(EquipmentSlot::Chestplate, chest) {
+        if glides(EquipmentSlot::Chestplate, &chest) {
             return true;
         }
         // The client only glides with an elytra on the chest, which is what it sees in every glider
         // there. It can lack the component to glide, but then another item can have it.
         session.item_mappings().get_by_identifier("minecraft:elytra").is_some_and(|it| it.java_id == chest.java_id())
-            && [
-                (EquipmentSlot::MainHand, inventory.item_in_hand()),
-                (EquipmentSlot::OffHand, inventory.offhand()),
-                (EquipmentSlot::Boots, inventory.get_item(8)),
-                (EquipmentSlot::Leggings, inventory.get_item(7)),
-                (EquipmentSlot::Helmet, inventory.get_item(5)),
-            ]
-            .into_iter()
-            .any(|(slot, item)| glides(slot, item))
+            && others.iter().any(|(slot, item)| glides(*slot, item))
     }
 
     pub fn vehicle_entity(&self, session: &GeyserSession) -> Option<std::sync::Arc<dyn Entity>> {

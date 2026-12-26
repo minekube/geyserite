@@ -135,7 +135,7 @@ impl Values {
 struct Entries {
     small: Vec<Entry>,
     /// Vectors, texts and NBT with something in it. Most entities have none, so an empty list has to be as small as possible.
-    #[allow(clippy::box_collection)]
+    #[expect(clippy::box_collection, reason = "nothing takes 8 bytes instead of 24")]
     large: Option<Box<Vec<LargeEntry>>>,
 }
 
@@ -669,7 +669,7 @@ mod tests {
         ];
         assert!(!manager.has_entries());
         values.iter().for_each(|(id, value)| manager.put(*id, value.clone()));
-        let sorted: Vec<_> = std::collections::BTreeMap::from(values.clone()).into_iter().collect();
+        let sorted: Vec<_> = std::collections::BTreeMap::from(values).into_iter().collect();
         assert!(manager.has_entries());
         assert_eq!(changes(), sorted);
         assert!(!manager.has_entries());
@@ -758,7 +758,7 @@ mod tests {
 
         // What looks almost the same isn't
         for (id, value) in [(56, Vector3f(0.0, 1.5, 0.0)), (201, Float(f32::from_bits(7))), (4, Text("A zombie".into()))] {
-            let changed = [(); 2].map(|_| {
+            let changed = [(); 2].map(|()| {
                 let zombie = zombie(-2);
                 zombie.put(id, value.clone());
                 zombie.mark_sent();
@@ -781,7 +781,7 @@ mod tests {
             manager.apply(&mut map);
             map.entries.into_iter().collect::<Vec<_>>()
         };
-        let players = [(); 5].map(|_| zombie(-3));
+        let players = [(); 5].map(|()| zombie(-3));
         // The first ones share the new values already when the server tells the others
         for value in [1, 2, 1] {
             for player in &players {
@@ -823,7 +823,7 @@ mod tests {
             manager.drain_dirty_properties().0.iter().map(|property| property.value).collect::<Vec<_>>()
         };
 
-        let [cow, pig] = [(); 2].map(|_| GeyserEntityDataManager::new());
+        let [cow, pig] = [(); 2].map(|()| GeyserEntityDataManager::new());
         cow.register_properties(definitions.clone());
         pig.register_properties(definitions.clone());
         assert_eq!((sent(&cow), sent(&pig)), (vec![1], vec![1]));

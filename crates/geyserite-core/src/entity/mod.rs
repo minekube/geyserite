@@ -33,7 +33,7 @@ mod tower_tests;
 
 pub use base::{
     degrees_to_bedrock_rotation,
-    refresh_nametag_after_passengers_change, send_dirty_entity_data, Entity, EntityBase,
+    refresh_nametag_after_passengers_change, send_dirty_entity_data, send_dirty_entity_properties, Entity, EntityBase,
     EntityFlag, NametagContext, OwnedNametagContext, Vec3f,
 };
 pub use api_view::EntityApiView;

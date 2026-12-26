@@ -220,7 +220,7 @@ mod tests {
         let codec = Arc::new(MockPackCodec::new()) as Arc<dyn PackCodec>;
         let manifest = create_test_manifest();
 
-        let pack = GeyserResourcePackBuilder::new(codec.clone(), manifest.clone())
+        let pack = GeyserResourcePackBuilder::new(codec.clone(), manifest)
             .content_key("test_key".to_string())
             .build();
 

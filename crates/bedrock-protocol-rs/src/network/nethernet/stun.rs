@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(observer.usable(start), [address("93.184.216.34:19132")]);
 
         // Asked again on time, and another answer replaces the first
-        assert!(observer.due(start + ASK_INTERVAL - Duration::from_secs(1)).is_empty());
+        assert!(observer.due(start + ASK_INTERVAL.saturating_sub(Duration::from_secs(1))).is_empty());
         let again = start + ASK_INTERVAL;
         assert_eq!(observer.due(again), [Request::Ask(address("93.184.216.1:3478"))]);
         assert!(observer.due(again).is_empty(), "one at a time");
@@ -493,7 +493,7 @@ mod tests {
         // Silence takes nothing back before its time
         let silent = again + ASK_INTERVAL;
         answer(&mut observer, "93.184.216.1:3478", None, silent);
-        assert_eq!(observer.usable(again + MAX_AGE - Duration::from_secs(1)).len(), 1);
+        assert_eq!(observer.usable(again + MAX_AGE.saturating_sub(Duration::from_secs(1))).len(), 1);
         assert!(observer.usable(again + MAX_AGE).is_empty());
     }
 
@@ -557,7 +557,7 @@ mod tests {
             let now = start + RETRY_DELAY * attempt;
             assert_eq!(observer.due(now), [Request::LookUp(observer.server.clone())]);
             observer.handle(Outcome::Resolved(Err("no such host".to_owned())), now);
-            assert!(observer.due(now + RETRY_DELAY - Duration::from_secs(1)).is_empty());
+            assert!(observer.due(now + RETRY_DELAY.saturating_sub(Duration::from_secs(1))).is_empty());
         }
     }
 

@@ -263,7 +263,7 @@ mod tests {
     async fn only_counts_players_on_nethernet() {
         // This one is on RakNet
         let session = Arc::new(GeyserSession::for_test().await);
-        assert_eq!(stats(&[session.clone()], ""), ["No players are connected over NetherNet."]);
+        assert_eq!(stats(std::slice::from_ref(&session), ""), ["No players are connected over NetherNet."]);
         assert_eq!(stats(&[session], "Steve"), ["Steve is not connected over NetherNet."]);
     }
 }

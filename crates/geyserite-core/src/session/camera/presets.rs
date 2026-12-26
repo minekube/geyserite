@@ -325,7 +325,7 @@ mod tests {
                 .into_iter()
                 .try_fold(builder, |builder, x| builder.point(point(x)))
                 .and_then(|builder| builder.rotation(CameraRotationKeyFrame::default()))
-                .and_then(|builder| builder.build())
+                .and_then(geyserite_api::CameraAnimationBuilder::build)
                 .unwrap()
         }
         let mut event = event().await;

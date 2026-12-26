@@ -3,16 +3,16 @@
 //! Ported from: org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/loader/ResourcePackLoader.java
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 use geyserite_api::pack::option::PriorityOption;
 use geyserite_api::EventBus;
-use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use uuid::Uuid;
 use zip::ZipArchive;
@@ -33,7 +33,7 @@ use crate::util::WebUtils;
 
 /// The URLs that a client was unable to download a pack from, and when. A client that can't
 /// asks us for every piece of the pack, but one look at the URL is enough.
-static FAILED_PACKS: Lazy<Mutex<HashMap<String, Instant>>> = Lazy::new(Mutex::default);
+static FAILED_PACKS: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Mutex::default);
 
 const FAILED_PACK_EXPIRATION: Duration = Duration::from_secs(15 * 60);
 
@@ -86,7 +86,7 @@ impl ResourcePackLoader {
         geyser.event_bus().fire(&mut packs);
 
         // Otherwise a typo in a UUID would only be seen in the game
-        let expected: HashSet<_> = custom_biomes.filter_map(|biome| biome.pack_uuid()).collect();
+        let expected: HashSet<_> = custom_biomes.filter_map(geyserite_api::CustomBiomeDefinition::pack_uuid).collect();
         for uuid in expected.iter().filter(|uuid| !packs.packs().contains_key(uuid)) {
             tracing::warn!("Custom biomes expect the resource pack {uuid}, but there is no pack with that UUID");
         }
@@ -188,7 +188,8 @@ fn pack_files(folder: &Path) -> Vec<PathBuf> {
 fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManifest, String> {
     let file = File::open(path).map_err(|error| error.to_string())?;
     let mut pack = ZipArchive::new(file).map_err(|error| error.to_string())?;
-    for name in pack.file_names() {
+    let names: Vec<_> = pack.file_names().collect::<Result<_, _>>().map_err(|error| error.to_string())?;
+    for name in &names {
         let length = name.encode_utf16().count();
         if length >= MAX_PATH_LENGTH {
             tracing::warn!(
@@ -198,14 +199,14 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
             );
         }
     }
-    if pack.file_names().any(|name| name.contains('\\')) {
+    if names.iter().any(|name| name.contains('\\')) {
         tracing::warn!(
             "The resource pack {location} uses backslashes (\\) as folder separators. Bedrock clients can fail to load it \
              when it is downloaded from a URL. Please re-zip it with a tool that writes forward slashes (/)."
         );
     }
 
-    let name = manifest_name(&pack).map_err(|error| format!("{location} {error}"))?;
+    let name = manifest_name(&pack, &names).map_err(|error| format!("{location} {error}"))?;
     let mut bytes = Vec::new();
     let mut file = pack.by_name(&name).map_err(|error| error.to_string())?;
     file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
@@ -218,14 +219,14 @@ fn read_manifest(path: &Path, location: &str) -> Result<GeyserResourcePackManife
 }
 
 /// The manifest is at the root of the pack or in its only top-level folder
-fn manifest_name(pack: &ZipArchive<File>) -> Result<String, String> {
+fn manifest_name(pack: &ZipArchive<File>, names: &[Cow<str>]) -> Result<String, String> {
     let find = |folder: &str| {
         let names = ["manifest.json", "pack_manifest.json"].map(|name| format!("{folder}{name}"));
         names.into_iter().find(|name| pack.index_for_name(name).is_some())
     };
     // Some zip tools write \ as the folder separator, which Bedrock clients treat like /
     let folders: BTreeSet<_> =
-        pack.file_names().filter_map(|name| Some(&name[..=name.find(['/', '\\'])?])).collect();
+        names.iter().filter_map(|name| Some(&name[..=name.find(['/', '\\'])?])).collect();
     let in_only_folder = || match folders.iter().next() {
         Some(folder) if folders.len() == 1 => find(folder),
         _ => None,

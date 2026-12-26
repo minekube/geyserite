@@ -8,7 +8,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::network::nethernet::ServerStatus;
 use geyserite_api::event::lifecycle::{GeyserDefineCustomBlocksEvent, GeyserDefineCustomItemsEvent};
@@ -93,6 +93,8 @@ pub struct Geyser {
     lost_listener: AtomicBool,
     /// What a reload replaces.
     running: Mutex<Option<Running>>,
+    /// Only there with Floodgate. Players can already join while the rest still starts.
+    skin_uploader: Mutex<Option<Arc<FloodgateSkinUploader>>>,
     command_registry: OnceCell<CommandRegistry>,
     code_of_conduct: OnceCell<Arc<CodeOfConductManager>>,
     /// The Microsoft logins of the players in the config, if players need one at all
@@ -112,8 +114,15 @@ struct Running {
     _metrics: Option<Metrics>,
     /// Removes old images.
     housekeeping: JoinHandle<()>,
-    /// Only there with Floodgate
-    skin_uploader: Option<Arc<FloodgateSkinUploader>>,
+}
+
+/// What several players get is only compressed once, but nobody needs that for long. Without this it would stay when
+/// nothing more is sent.
+async fn forget_blocks() {
+    loop {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        bedrock_protocol_rs::network::forget_old_blocks();
+    }
 }
 
 fn vanilla_entity_definitions() -> BedrockEntityDefinitionRegistry {
@@ -168,6 +177,7 @@ impl Geyser {
             shutting_down: AtomicBool::new(false),
             lost_listener: AtomicBool::new(false),
             running: Mutex::new(None),
+            skin_uploader: Mutex::new(None),
             command_registry: OnceCell::new(),
             code_of_conduct: OnceCell::new(),
             saved_auth_chains: RwLock::new(None),
@@ -334,7 +344,8 @@ impl Geyser {
         let cache_images = config.advanced.cache_images;
         let validates_logins = config.advanced.bedrock.validate_bedrock_login;
         let scoreboard_updater = ScoreboardUpdater::start(self.session_manager.clone())?;
-        let server = match RunningServer::start(self, &config).await {
+        let uploader = (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start);
+        let server = match self.start_server(&config, uploader).await {
             Ok(server) => server,
             Err(error) => {
                 scoreboard_updater.shutdown();
@@ -354,9 +365,8 @@ impl Geyser {
             ping_passthrough: GeyserLegacyPingPassthrough::init(config.clone()),
             _metrics: Metrics::start(self, config.clone()),
             housekeeping: tokio::spawn(async move {
-                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches());
+                tokio::join!(clean_image_cache(self.config_folder(), cache_images), clean_caches(), forget_blocks());
             }),
-            skin_uploader: (has_floodgate_key && validates_logins).then(FloodgateSkinUploader::start),
         });
         health::announce(self.config_folder(), probe);
         self.started.store(true, Ordering::Release);
@@ -371,6 +381,27 @@ impl Geyser {
             VersionCheckUtils::check_for_geyser_update(crate::command::console);
         }
         Ok(())
+    }
+
+    /// Lets players join, whose skins the uploader gets from the first one on.
+    async fn start_server(
+        &'static self,
+        config: &GeyserConfig,
+        uploader: Option<Arc<FloodgateSkinUploader>>,
+    ) -> anyhow::Result<RunningServer> {
+        *self.skin_uploader.lock() = uploader;
+        let started = RunningServer::start(self, config).await;
+        if started.is_err() {
+            self.close_skin_uploader();
+        }
+        started
+    }
+
+    fn close_skin_uploader(&self) {
+        let uploader = self.skin_uploader.lock().take();
+        if let Some(uploader) = uploader {
+            uploader.close();
+        }
     }
 
     fn prepare_microsoft_logins(&self, config: &GeyserConfig) {
@@ -393,13 +424,11 @@ impl Geyser {
         }
 
         health::announce(self.config_folder(), None);
+        self.close_skin_uploader();
         let running = self.running.lock().take();
         if let Some(running) = running {
             running.housekeeping.abort();
             running.scoreboard_updater.shutdown();
-            if let Some(uploader) = running.skin_uploader {
-                uploader.close();
-            }
             if for_good {
                 running.server.shutdown_for_good().await;
             } else {
@@ -486,7 +515,7 @@ impl Geyser {
 
     /// Uploads the skins of Bedrock players for Java players, if the server has Floodgate
     pub fn skin_uploader(&self) -> Option<Arc<FloodgateSkinUploader>> {
-        self.running.lock().as_ref()?.skin_uploader.clone()
+        self.skin_uploader.lock().clone()
     }
 
     /// The current configuration. A reload replaces it.
@@ -680,6 +709,42 @@ mod tests {
         assert_eq!(warned(&config, None), 3);
         assert_eq!(warned(&config, Some("no")), 3);
         assert_eq!(warned(&config, Some("True")), 0);
+    }
+
+    #[tokio::test]
+    async fn the_first_players_can_have_their_skins_uploaded() {
+        use bedrock_protocol_rs::network::Connection;
+
+        // NetherNet waits for this list, while RakNet has players already
+        let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let free = || std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut config = GeyserConfig::default();
+        config.bedrock.address = "127.0.0.1".to_owned();
+        (config.bedrock.port, config.bedrock.webrtc_port) = (free(), free());
+        config.bedrock.transport = geyserite_api::Transport::Both;
+        config.bedrock.signaling.stun_discovery = false;
+        config.advanced.bedrock.signaling_trusted_proxies = vec![format!("http://{}/", silent.local_addr().unwrap())];
+        let folder = tempfile::tempdir().unwrap();
+        let geyser: &Geyser =
+            Box::leak(Box::new(Geyser::new(Box::new(Folder(folder.path().to_owned())), config.clone())));
+
+        let uploader = FloodgateSkinUploader::for_test();
+        let address = config.bedrock.socket_address().unwrap();
+        let starting = geyser.start_server(&config, Some(uploader.clone()));
+        tokio::select! {
+            _ = starting => panic!("it waits for the list"),
+            joined = Connection::connect_raknet(address) => {
+                joined.unwrap();
+                assert!(geyser.skin_uploader().is_some());
+            }
+        }
+
+        // Not if nobody can join
+        let taken = std::net::TcpListener::bind(address).unwrap();
+        config.bedrock.transport = geyserite_api::Transport::NetherNet;
+        assert!(geyser.start_server(&config, Some(uploader.clone())).await.is_err());
+        assert!(geyser.skin_uploader().is_none() && uploader.is_closed());
+        drop(taken);
     }
 
     #[test]

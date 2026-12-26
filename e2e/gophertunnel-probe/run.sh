@@ -62,7 +62,8 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "==> building"
-( cd "$ROOT" && cargo build --locked --release -p geyserite-standalone ) || exit 1
+# GEYSERITE_BIN is another proxy, one that is built already
+[[ -n "${GEYSERITE_BIN:-}" ]] || ( cd "$ROOT" && cargo build --locked --release -p geyserite-standalone ) || exit 1
 ( cd "$ROOT/e2e/gophertunnel-probe" && go build -mod=readonly -o "$RUN_DIR/probe" . ) || exit 1
 
 # validate-bedrock-login must be false for an offline identity and true for a
@@ -112,7 +113,7 @@ echo "==> starting Geyserite on udp/$PORT (java $JAVA_HOST:$JAVA_PORT)"
 # exec, so $! is Geyserite itself rather than a wrapper subshell that the cleanup
 # trap would kill while leaving the server holding udp/$PORT - which makes the next
 # run die with AddrBindErr.
-( cd "$RUN_DIR" && RUST_LOG="${RUST_LOG:-info}" exec "$ROOT/target/release/geyserite" \
+( cd "$RUN_DIR" && RUST_LOG="${RUST_LOG:-info}" exec "${GEYSERITE_BIN:-$ROOT/target/release/geyserite}" \
     --config "$RUN_DIR/config.yml" > "$RUN_DIR/geyserite.log" 2>&1 ) &
 GEYSERITE_PID=$!
 
@@ -178,4 +179,9 @@ echo "safe probe log  : $RUN_DIR/probe.txt"
 echo "safe trace-v2   : $RUN_DIR/packets.jsonl"
 echo "local-only log  : $RUN_DIR/geyserite.log (not artifact-safe)"
 tail -3 "$RUN_DIR/probe.txt"
+if [[ $PROBE_STATUS -ne 0 && $XBOX -eq 0 ]]; then
+  # Nobody real is in it, and it is the only one that tells why
+  echo "==> the end of the proxy's log"
+  tail -n 30 "$RUN_DIR/geyserite.log"
+fi
 exit $PROBE_STATUS

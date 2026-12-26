@@ -24,8 +24,8 @@ use tokio::task::{AbortHandle, JoinHandle};
 use tracing::{debug, trace};
 
 use self::cookie::{CookieMode, Cookies};
-pub use self::limits::Throttle;
-use self::limits::{RateLimiter, Throttled};
+use self::limits::RateLimiter;
+pub use self::limits::{Throttle, Throttled};
 use crate::connection::{self, now, Accepted, Connection, DATAGRAM_QUEUE};
 use crate::protocol::{
     id, ip_header_size, offline, write_address, Malformed, ReadExt, DEFAULT_GLOBAL_PACKET_LIMIT,
@@ -111,6 +111,7 @@ impl Listener {
         }
         let address = socket.local_addr()?;
         let (accept, accepted) = mpsc::channel(ACCEPT_QUEUE);
+        #[expect(clippy::disallowed_methods, reason = "every connection only ends once")]
         let (ended_sender, ended) = mpsc::unbounded_channel();
         let server = Server {
             socket: Arc::new(socket),
@@ -160,13 +161,16 @@ struct Child {
     /// Tells it apart from an earlier one of the same address
     number: u64,
     client: SocketAddr,
-    datagrams: mpsc::Sender<Bytes>,
+    datagrams: small_queue::Sender<Bytes>,
     task: AbortHandle,
 }
 
 /// What to do about a message that needs no session.
 enum Offline {
     Reply(BytesMut),
+    /// A session begins, but only after the reply. The session sends a ping at once, and a client that gets that first
+    /// gives up, as it can't know what it is.
+    Open { reply: BytesMut, mtu: u16, guid: u64 },
     Ignore,
     /// It is no such message
     Other,
@@ -248,10 +252,10 @@ impl Server {
             return;
         }
         match self.offline_reply(&datagram, sender, client) {
-            Ok(Offline::Reply(reply)) => {
-                if let Err(error) = self.socket.send_to(&reply, sender).await {
-                    trace!("Could not answer a RakNet datagram: {error}");
-                }
+            Ok(Offline::Reply(reply)) => self.reply(&reply, sender).await,
+            Ok(Offline::Open { reply, mtu, guid }) => {
+                self.reply(&reply, sender).await;
+                self.start_session(sender, client, mtu, guid);
             }
             Ok(Offline::Ignore) => {}
             Ok(Offline::Other) => {
@@ -261,6 +265,12 @@ impl Server {
                 }
             }
             Err(error) => trace!("Ignored a broken RakNet message: {error}"),
+        }
+    }
+
+    async fn reply(&self, reply: &[u8], sender: SocketAddr) {
+        if let Err(error) = self.socket.send_to(reply, sender).await {
+            trace!("Could not answer a RakNet datagram: {error}");
         }
     }
 
@@ -406,20 +416,18 @@ impl Server {
             debug!("Refused a RakNet client whose address connects too often");
             return Ok(Offline::Reply(self.refusal(id::ALREADY_CONNECTED)));
         }
-        self.start_session(sender, client, mtu, guid);
-
         let mut reply = offline(id::OPEN_CONNECTION_REPLY_2);
         reply.put_u64(self.config.guid);
         write_address(&mut reply, SocketAddr::new(sender.ip().to_canonical(), sender.port()));
         reply.put_u16(mtu);
         reply.put_u8(0); // Security
-        Ok(Offline::Reply(reply))
+        Ok(Offline::Open { reply, mtu, guid })
     }
 
     fn start_session(&mut self, sender: SocketAddr, client: SocketAddr, mtu: u16, guid: u64) {
         let number = self.next_child;
         self.next_child += 1;
-        let (datagrams, receiver) = mpsc::channel(DATAGRAM_QUEUE);
+        let (datagrams, receiver) = small_queue::bounded(DATAGRAM_QUEUE);
         let ended = self.ended_sender.clone();
         let runner = connection::server(Accepted {
             socket: self.socket.clone(),

@@ -13,7 +13,6 @@ Read completely:
 
 1. `../../../AGENTS.md`
 2. [Upstream source workflow](references/upstream-source-workflow.md)
-3. `../../../PORTING_NEXT_STEPS.md` when it exists
 
 Read relevant subsystem references only after the changed-file classification is
 known.
@@ -23,20 +22,17 @@ or create external issues.
 
 ## Resolve the range
 
-1. Fetch Geyser `origin` without pull or checkout.
-2. Record the current pin, requested target, tracked branch, and merge-base.
-3. Verify whether the target descends from the pin. If it lies on a parallel
-   branch, identify the merge commit that makes a coherent reachable boundary.
-4. Use ancestry-path history only for orientation. Audit net file differences,
-   not intermediate states.
-5. Diff `gradle/libs.versions.toml`, build files, mappings/resource gitlinks, and
-   integrated-pack assets first. Map every changed dependency to its exact
-   upstream repository and required revision.
+Run `bun run sync:plan` in `tools/port-analyzer` (`--from`, `--to`). It resolves the target and the commit of
+every dependency, leaves out what isn't Standalone, maps the changed methods to our files and orders the
+batches. Then check what it can't know:
+
+1. The target descends from the pin: `git merge-base --is-ancestor <pin> <target>`.
+2. Every row that says "not found", and other changes in `gradle/libs.versions.toml`.
+3. Files under "No work" whose reason looks wrong for this change.
 
 ## Classify changed files
 
-For each net-changed Java file, read its target content and dependencies, then
-classify it as:
+Read the diff of each open file of the plan and its target content, then classify it as:
 
 - Standalone/core behavior to port
 - Core-required API/type work
@@ -50,22 +46,11 @@ classify it as:
 Never classify a class as plugin-only merely because an API/event exposes it.
 Trace whether Standalone core constructs or consumes the behavior.
 
-## Build the dependency order
+## Refine the batches
 
-Group files by cohesive runtime feature, not by arbitrary size. For each group,
-record:
-
-- Java files and commit range
-- Current Rust equivalents and missing models
-- External dependency revisions
-- Resource files that must land with it
-- Runtime call sites that make it reachable
-- Tests needed for behavioral proof
-- Files shared with other groups
-- Whether completing it permits a truthful pin advance
-
-Order batches by actual dependencies. Do not recommend easier unrelated files to
-avoid required infrastructure.
+Keep the order of the plan unless the source proves it wrong. Add to each batch what the plan doesn't have:
+missing models, resources that must land with it, the call sites that make it reachable, files that
+two batches share, and the tests that prove the behavior.
 
 ## Output
 

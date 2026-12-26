@@ -256,10 +256,11 @@ mod tests {
             })
             .map(|creative| (creative.item.runtime_id, creative.item.damage))
             .collect();
-        // Java misses them as well. The mapping of the cocoa beans has a damage value, the creative
-        // item has none. Java has no empty map that shows the player.
-        let id = |identifier| mappings.get_bedrock_definition(identifier).unwrap();
-        assert_eq!(missing, [(id("minecraft:cocoa_beans"), 0), (id("minecraft:empty_map"), 2)]);
+        // Java misses the cocoa beans as well: its mapping has a damage value, the creative item
+        // has none. And the second empty map is only an item of its own on Bedrock.
+        let cocoa_beans = mappings.get_by_identifier("minecraft:cocoa_beans").unwrap();
+        let map = mappings.get_bedrock_definition("minecraft:empty_map").unwrap();
+        assert_eq!(missing, [(cocoa_beans.bedrock_runtime_id, 0), (map, 2)]);
     }
 
     #[test]
@@ -338,7 +339,7 @@ mod tests {
         let mappings = item_mappings();
         let mapping = mappings.get_by_identifier("minecraft:white_banner").unwrap();
         let named = |name: &str| {
-            let mut components = banner.component_patch().unwrap().clone();
+            let mut components = banner.component_patch().unwrap();
             components
                 .put(DataComponentType::ItemName, DataComponentValue::TextComponent(name.to_string()));
             custom_name(Some(&components), &components, &mapping, "en_us").unwrap()

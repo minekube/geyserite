@@ -30,10 +30,10 @@ impl Place {
 }
 
 /// Compresses and encrypts from now on, as after the login. Both sides know the key.
-pub async fn secure(connection: &Connection) {
+pub fn secure(connection: &Connection) {
     connection.set_protocol_version(DEFAULT_BEDROCK_PROTOCOL);
-    connection.enable_compression(1, 6).await;
-    connection.enable_encryption([7; 32]).await.expect("the connection is open");
+    connection.enable_compression(1, 6);
+    connection.enable_encryption([7; 32]).expect("the connection is open");
 }
 
 pub struct Peers {
@@ -134,7 +134,7 @@ fn use_all_processors() {
 async fn client(port: u16, place: Place, playing: Arc<AtomicBool>) {
     let server = SocketAddr::from(([127, 0, 0, 1], port));
     let connection = Arc::new(Connection::connect_raknet(server).await.expect("the client connects"));
-    secure(&connection).await;
+    secure(&connection);
     let receiver = connection.clone();
     tokio::spawn(async move { while receiver.recv_raw().await.is_ok() {} });
     let mut interval = tokio::time::interval(Duration::from_millis(50));

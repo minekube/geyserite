@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use bedrock_protocol_rs::packet::*;
 use bedrock_protocol_rs::types::{ContainerSlotType, Vector3i};
-use geyserite_test_harness::client::{Client, Face, INVENTORY};
+use geyserite_test_harness::client::{own, Client};
 use tokio::time::sleep;
 
 use crate::stage::{Stage, GROUND};
@@ -12,6 +12,10 @@ use crate::stage::{Stage, GROUND};
 const YARD: i32 = 5000;
 /// In front of whoever stands in the middle, who should not pick up what falls out
 const Z: i32 = 3;
+
+/// The sides of a block
+const DOWN: i32 = 0;
+const NORTH: i32 = 2;
 
 fn at(x: i32, y: i32, z: i32) -> String {
     format!("{} {} {z}", YARD + x, GROUND + y)
@@ -215,7 +219,7 @@ pub async fn bells(stage: &Stage<'_>) -> Result<()> {
         // Bells fall down without a block to hang on
         stage.command(&format!("fill {} {} minecraft:stone", at(-1, 0, Z), at(1, 2, Z))).await?;
         stage.step(&steve, &format!("puts a bell {name}"), &[put(0, 1, Z, bell)]).await?;
-        steve.click_face(YARD, GROUND + 1, Z, Face::North).await?;
+        steve.click_block_at((YARD, GROUND + 1, Z), NORTH, (0.5, 0.5, 0.0)).await?;
         stage.end_step(&steve, &format!("rings a bell {name}")).await?;
         stage.step(&steve, &format!("power for a bell {name}"), &[put(0, 1, Z + 1, "redstone_block")]).await?;
         stage.step(&steve, &format!("takes a bell {name} away"), &empty()).await?;
@@ -238,12 +242,10 @@ pub async fn beacon(stage: &Stage<'_>) -> Result<()> {
     steve.click_block(YARD, GROUND + 1, Z + 1).await?;
     steve.until("the beacon is open", |state| state.open_container.is_some()).await?;
     stage.end_step(&steve, "opens the beacon").await?;
-    let emerald = steve.state().item(INVENTORY, 0).cloned().context("no emerald")?;
-    let one = bedrock_protocol_rs::types::ItemData { count: 1, ..emerald };
-    steve.move_stack((ContainerSlotType::HotbarAndInventory, 0), (ContainerSlotType::BeaconPayment, 27), &one).await?;
+    steve.move_some(1, own(0), (ContainerSlotType::BeaconPayment, 27)).await?;
     stage.end_step(&steve, "pays").await?;
     // Haste
-    steve.request(ItemStackRequestAction::BeaconPayment { primary_effect: 3, secondary_effect: 0 }).await?;
+    steve.order(|it| it.action(ItemStackRequestAction::BeaconPayment { primary_effect: 3, secondary_effect: 0 })).await?;
     stage.end_step(&steve, "chooses an effect").await?;
     sleep(Duration::from_secs(5)).await;
     stage.end_step(&steve, "the beacon works").await?;
@@ -263,7 +265,7 @@ pub async fn signs(stage: &Stage<'_>) -> Result<()> {
         stage.step(&steve, &format!("takes {name}"), &if is_hanging { vec![wall] } else { Vec::new() }).await?;
         steve.hold(0).await?;
         if is_hanging {
-            steve.click_face(YARD, GROUND + 1, Z, Face::Down).await?;
+            steve.click_block_at((YARD, GROUND + 1, Z), DOWN, (0.5, 0.0, 0.5)).await?;
         } else {
             steve.click_block(YARD, GROUND - 1, Z).await?;
         }

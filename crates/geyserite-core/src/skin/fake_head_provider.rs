@@ -43,7 +43,7 @@ pub const HELMET_SLOT: i32 = 5;
 /// Shows what someone has put on their head, as far as it is about player heads.
 pub fn update_head(session: &GeyserSession, avatar: Avatar, item: &GeyserItemStack) {
     let is_head = is_player_head(session, item);
-    match item.component_patch().and_then(DataComponents::get_profile) {
+    match item.component_patch().as_ref().and_then(DataComponents::get_profile) {
         Some(profile) if is_head => set_head(session, avatar, profile),
         _ => restore_original_skin(session, avatar),
     }
@@ -118,7 +118,7 @@ async fn merged_skin(
 
 fn merge(original: SkinData, head: &Skin, head_url: &str) -> SkinData {
     let mut pixels = original.skin.skin_data();
-    for (pixel, painted) in pixels.chunks_exact_mut(4).zip(head.skin_data()[..HEAD].chunks_exact(4)) {
+    for (pixel, painted) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(head.skin_data()[..HEAD].as_chunks::<4>().0) {
         pixel.copy_from_slice(if painted[3] == 0 { &[0; 4] } else { painted });
     }
     let geometry = if original.geometry.geometry_name == SkinGeometry::slim().geometry_name {

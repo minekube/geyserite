@@ -60,6 +60,7 @@ impl FairQueue {
 }
 
 impl Drop for Permit {
+    #[expect(clippy::mem_forget, reason = "this loop already passes it on")]
     fn drop(&mut self) {
         while let Some(next) = self.0.next() {
             match next.send(Permit(self.0)) {

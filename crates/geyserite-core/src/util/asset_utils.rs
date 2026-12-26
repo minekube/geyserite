@@ -5,7 +5,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/util/AssetUtils.java
 
 use std::collections::HashMap;
-use std::fs::File;
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -15,11 +14,12 @@ use std::time::Duration;
 use geyserite_protocol_java::minecraft_codec::MINECRAFT_VERSION;
 use parking_lot::Mutex;
 use serde::Deserialize;
-use sha1::{Digest, Sha1};
+use sha1::Sha1;
 use tokio::sync::OnceCell;
 
 use crate::text::MinecraftLocale;
 use crate::util::background::in_background;
+use crate::util::file_utils::hash_of_file;
 use crate::util::{remote_zip, WebUtils};
 
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
@@ -184,11 +184,8 @@ pub async fn download_and_load_locale(config_folder: &Path, locale: &str) {
     LOADING.run(&java_locale, load).await;
 }
 
-/// Reads the file in small parts
 fn hash_of(path: &Path) -> io::Result<String> {
-    let mut hash = Sha1::new();
-    io::copy(&mut File::open(path)?, &mut hash)?;
-    Ok(hex(&hash.finalize()))
+    Ok(hex(&hash_of_file::<Sha1>(path)?))
 }
 
 async fn download_locale(path: PathBuf, hash: &str) -> anyhow::Result<()> {
@@ -236,7 +233,7 @@ mod tests {
     async fn a_server_that_says_nothing_is_not_waited_for_forever() {
         let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", silent.local_addr().unwrap());
-        let answer = tokio::time::timeout(std::time::Duration::from_secs(600), get(&url)).await;
+        let answer = tokio::time::timeout(Duration::from_secs(600), get(&url)).await;
         assert!(answer.expect("it still waits").is_err());
     }
 

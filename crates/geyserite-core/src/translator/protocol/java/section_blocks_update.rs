@@ -288,7 +288,7 @@ mod tests {
         let packet = ClientboundSectionBlocksUpdatePacket { section_x: 0, section_y: 4, section_z: 0, entries };
         JavaSectionBlocksUpdateTranslator.translate(&session, packet);
         assert_eq!(session.get_block_at(3, 70, 3), 1);
-        assert!(session.sent_packets.lock().iter().map(|packet| packet.len()).sum::<usize>() < 100);
+        assert!(session.sent_packets.lock().iter().map(bytes::Bytes::len).sum::<usize>() < 100);
     }
 
     #[test]

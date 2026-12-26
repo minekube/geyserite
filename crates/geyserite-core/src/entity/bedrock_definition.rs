@@ -12,6 +12,7 @@
 //! - org/geysermc/geyser/entity/properties/type/IntProperty.java
 //! - org/geysermc/geyser/entity/properties/type/PropertyType.java
 //! - org/geysermc/geyser/entity/properties/type/StringEnumProperty.java
+//!
 //! Link: https://github.com/GeyserMC/Geyser/tree/8f6a9d20b/core/src/main/java/org/geysermc/geyser/entity
 
 use std::{
@@ -235,12 +236,11 @@ impl BedrockEntityDefinitionRegistry {
     /// Ported from: `GeyserSession.syncEntityProperties`
     pub fn property_packets(&self, codec: i32) -> Arc<[Bytes]> {
         self.written(&self.property_packets, codec, || {
-            let properties = self.entity_property_data().unwrap_or_else(|error| {
+            let all = self.entity_property_data().unwrap_or_else(|error| {
                 tracing::error!(%error, "Failed to serialize the entity properties");
                 Vec::new()
             });
-            let packets = properties.into_iter();
-            packets.filter_map(|data| write_packet(&SyncEntityPropertyPacket::with_data(data), codec)).collect()
+            all.into_iter().filter_map(|data| write_packet(&SyncEntityPropertyPacket::with_data(data), codec)).collect()
         })
     }
 
@@ -409,7 +409,8 @@ impl EntityDefinitionProvider for BedrockEntityDefinitionRegistry {
                 identifier.clone(),
             ));
         }
-        if let Some(existing) = self.unregistered_custom.read().get(identifier).cloned() {
+        let existing = self.unregistered_custom.read().get(identifier).cloned();
+        if let Some(existing) = existing {
             return Ok(existing);
         }
         let mut pending = self.unregistered_custom.write();
@@ -547,7 +548,7 @@ mod tests {
         assert!(registered.registered());
         assert_eq!(registry.custom_definitions().len(), 1);
         assert!(matches!(
-            registry.register_custom(definition.clone()),
+            registry.register_custom(definition),
             Err(DefinitionRegistrationError::Duplicate(_))
         ));
         registry.freeze();
@@ -569,7 +570,7 @@ mod tests {
         let first = CustomEntityDefinition::parse("test:canonical").unwrap();
         let second = CustomEntityDefinition::parse("test:canonical").unwrap();
         assert!(Arc::ptr_eq(&first, &second));
-        registry.register_custom(first.clone()).unwrap();
+        registry.register_custom(first).unwrap();
         assert!(second.registered());
         let looked_up = entity_definition_of(second.identifier()).unwrap();
         assert_eq!(looked_up.identifier(), second.identifier());
@@ -671,9 +672,8 @@ mod tests {
         registry.freeze();
         for _ in 0..2 {
             let packets = registry.property_packets(2259);
-            assert_eq!(packets.len(), 1);
             // The id of 165 takes two bytes
-            assert_eq!(packets[0][..2], [165, 1]);
+            assert_eq!((packets.len(), &packets[0][..2]), (1, &[165, 1][..]));
             assert_eq!(nbt(&packets[0][2..]), nbt(&registry.entity_property_data().unwrap()[0]));
             assert!(Arc::ptr_eq(&packets, &registry.property_packets(2259)));
             let identifiers = registry.identifier_packet(2259).unwrap();

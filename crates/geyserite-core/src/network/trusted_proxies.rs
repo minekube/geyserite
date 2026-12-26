@@ -79,7 +79,7 @@ mod tests {
     }
 
     fn list(entries: &[&str]) -> Vec<String> {
-        entries.iter().map(|entry| entry.to_string()).collect()
+        entries.iter().map(ToString::to_string).collect()
     }
 
     #[tokio::test]

@@ -40,24 +40,16 @@ pub(in crate::network) fn scope(address: IpAddr) -> Scope {
             [127, ..] => Scope::Loopback,
             // The PCP and TURN anycast addresses, which a peer can reach
             [192, 0, 0, 9 | 10] => Scope::Public,
-            [0, ..]
-            | [224..=255, ..]
-            | [169, 254, ..]
-            | [203, 0, 113, _]
-            | [198, 18 | 19, ..]
-            | [198, 51, 100, _]
-            | [192, 88, 99, _]
-            | [192, 0, 0 | 2, _] => Scope::Unusable,
+            [0 | 224..=255, ..] | [169, 254, ..] | [203, 0, 113, _] | [198, 18 | 19, ..]
+            | [198, 51, 100, _] | [192, 88, 99, _] | [192, 0, 0 | 2, _] => Scope::Unusable,
             _ => Scope::Public,
         },
         IpAddr::V6(address) => match address.segments() {
             [0xfc00..=0xfdff, ..] => Scope::Private,
             _ if address.is_loopback() => Scope::Loopback,
             // Global unicast is 2000::/3 alone, less 6to4, the protocol block and the two doc ranges
-            [0x2002, ..]
-            | [0x2001, 0..=0x1ff | 0xdb8, ..]
-            | [0x3fff, 0..=0xfff, ..]
-            | [0..=0x1fff | 0x4000..=0xffff, ..] => Scope::Unusable,
+            [0x2002 | 0..=0x1fff | 0x4000..=0xffff, ..] | [0x2001, 0..=0x1ff | 0xdb8, ..]
+            | [0x3fff, 0..=0xfff, ..] => Scope::Unusable,
             _ => Scope::Public,
         },
     }
@@ -275,7 +267,7 @@ mod tests {
     #[tokio::test]
     async fn refuses_advertised_addresses_no_player_can_reach() {
         let resolve = |values: &[&str]| {
-            let values: Vec<String> = values.iter().map(|value| value.to_string()).collect();
+            let values: Vec<String> = values.iter().map(ToString::to_string).collect();
             async move { resolve_advertised(&values).await }
         };
         assert_eq!(

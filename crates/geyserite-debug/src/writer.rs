@@ -34,6 +34,7 @@ impl PacketWriter {
     ///
     /// Spawns a background task that writes packets to the file asynchronously
     pub fn new(file_path: PathBuf) -> CaptureResult<Self> {
+        #[expect(clippy::disallowed_methods, reason = "only for whoever looks for a fault, and nothing may be missing")]
         let (sender, receiver) = unbounded_channel();
 
         tracing::info!("[WRITER] Creating metadata-only packet writer");
@@ -173,7 +174,7 @@ async fn writer_task(
                         packet_count += 1;
 
                         // Flush periodically (every 100 packets) instead of every packet
-                        if packet_count % 100 == 0 {
+                        if packet_count.is_multiple_of(100) {
                             if let Err(e) = writer.flush().await {
                                 error!("Failed to flush after {} packets: {}", packet_count, e);
                             }
@@ -264,11 +265,14 @@ mod tests {
     #[test]
     fn writer_boundary_accepts_only_canonical_trace_v2() {
         let line = serialize_safe_trace(safe_entry(PacketData::redacted(4))).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&line).unwrap();
-        assert_eq!(value["schema"], TRACE_V2_SCHEMA);
-        assert_eq!(value["v"], TRACE_V2_VERSION);
-        assert_eq!(value["classification"], "payload-redacted");
-        assert_eq!(value["data"]["kind"], "payload-removed");
-        assert_eq!(value["data"]["byte_length"], 4);
+        // The whole line, so that nobody adds a field without a look at what gets into it
+        assert_eq!(
+            line,
+            concat!(
+                r#"{"schema":"geyserite.trace-v2","v":2,"seq":1,"ts":10,"dir":"C→P","proto":"Bedrock","#,
+                r#""bedrock_protocol":2168,"id":193,"name":"RequestNetworkSettings","state":"Login","size":4,"#,
+                r#""classification":"payload-redacted","data":{"kind":"payload-removed","byte_length":4}}"#
+            )
+        );
     }
 }

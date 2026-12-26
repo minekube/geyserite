@@ -44,7 +44,7 @@ fn update_property(session: &GeyserSession, holder: &InventoryHolder, key: i32, 
         4..=6 => {
             let registries = session.java_registries();
             let enchantment = registries.registry(JavaRegistries::ENCHANTMENT).get(value);
-            let bedrock = enchantment.map_or(-1, |enchantment| enchantment.bedrock_id());
+            let bedrock = enchantment.map_or(-1, crate::item::enchantment::enchantment::Enchantment::bedrock_id);
             (key - 4, EnchantOptionField::BedrockEnchantIndex, bedrock)
         }
         7..=9 => (key - 7, EnchantOptionField::Level, value),

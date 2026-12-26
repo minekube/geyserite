@@ -20,6 +20,9 @@ use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::{Avatar, Textures};
 
+/// The first one that `EntityCache.nextEntityId` gives in Java
+pub const PLAYER_GEYSER_ID: u64 = 3;
+
 /// Exact player offset sent by Bedrock, verified against Bedrock 26.23.
 ///
 /// Ported from: `EntityDefinitions.PLAYER.offset()`.
@@ -79,7 +82,7 @@ impl SessionPlayerEntity {
 
     /// Create a new session player entity
     ///
-    /// The geyser_id is typically 1 for the session player
+    /// The geyser_id is [`PLAYER_GEYSER_ID`] for the session player
     ///
     /// Ported from: SessionPlayerEntity.initializeMetadata() in Java Geyser
     /// Sets PUSH_TOWARDS_CLOSEST_SPACE flag in addition to base entity flags.
@@ -89,6 +92,13 @@ impl SessionPlayerEntity {
         base.set_entity_data(entity_data_id::STRUCTURAL_INTEGRITY, EntityDataValue::Int(1));
         // Java hides all layers of the skin until the server says something else
         base.set_entity_data(entity_data_id::MARK_VARIANT, EntityDataValue::Int(0xff));
+
+        // The client gets these with the first change, like all other start values
+        base.set_air_supply_max(base.air_supply_max());
+        base.set_air_supply(base.air_supply().into());
+        base.set_scale(base.scale());
+        base.set_bounding_box_width(base.bounding_box_width());
+        base.set_bounding_box_height(base.bounding_box_height());
 
         // Session player is always valid from creation
         // Ported from: SessionPlayerEntity constructor line 137: valid = true
@@ -125,9 +135,9 @@ impl SessionPlayerEntity {
         }
     }
 
-    /// Create with default player geyser ID (1)
+    /// Create with the geyser ID of the session player
     pub fn new_default() -> Self {
-        Self::new(1)
+        Self::new(PLAYER_GEYSER_ID)
     }
 
     /// Get the Geyser entity ID
@@ -202,13 +212,12 @@ impl SessionPlayerEntity {
     ///
     /// This is sent via entity metadata to the Bedrock client.
     pub fn set_interact_text(&self, text: &str) {
-        use bedrock_protocol_rs::types::EntityDataValue;
         self.base
             .set_entity_data(entity_data_id::INTERACT_TEXT, EntityDataValue::String(text.to_string()));
     }
 
     /// Tells the client its size again, which it needs after a respawn since 1.19.40
-    pub fn update_bounding_box(&self, session: &crate::session::GeyserSession) {
+    pub fn update_bounding_box(&self, session: &GeyserSession) {
         self.base.set_bounding_box_width(self.base.bounding_box_width());
         self.base.set_bounding_box_height(self.base.bounding_box_height());
         self.update_bedrock_metadata(session);
@@ -228,7 +237,7 @@ impl Entity for SessionPlayerEntity {
         player_definition()
     }
 
-    fn bedrock_offset(&self) -> f32 {
+    fn bedrock_offset_from(&self, _offset: f32) -> f32 {
         self.offset()
     }
 }
@@ -380,7 +389,6 @@ impl PlayerEntity {
     /// treated as empty. Only pushes `EntityDataTypes.SCORE` to the client when the score is
     /// currently visible *and* the value actually changed - matching Java exactly.
     pub fn set_below_name_text(&self, text: Option<&str>) {
-        use bedrock_protocol_rs::types::EntityDataValue;
 
         let text = text.unwrap_or("").to_string();
         let changed = *self.cached_score.read() != text;
@@ -422,7 +430,6 @@ impl PlayerEntity {
     /// trait's `score_visibility()` override below, itself invoked by `apply_nametag()`
     /// whenever the entity's nametag changes from empty to non-empty or vice versa.
     fn apply_score_visibility(&self, show: bool) {
-        use bedrock_protocol_rs::types::EntityDataValue;
 
         let visibility_changed = *self.score_visible.read() != show;
         *self.score_visible.write() = show;
@@ -620,7 +627,6 @@ mod player_nametag_tests {
     //! custom name or the entity type fallback, and custom name metadata is a no-op for them.
 
     use super::*;
-    use crate::entity::base::{Entity, NametagContext};
     use crate::scoreboard::Scoreboard;
 
     fn ctx(scoreboard: &Scoreboard) -> NametagContext<'_> {
@@ -649,7 +655,7 @@ mod player_nametag_tests {
 
     #[test]
     fn session_player_entity_sets_nametag_always_show() {
-        let player = super::SessionPlayerEntity::new(1);
+        let player = SessionPlayerEntity::new(1);
         assert!(player.base().custom_name_visible());
         assert!(player.base().is_nametag_always_show());
     }

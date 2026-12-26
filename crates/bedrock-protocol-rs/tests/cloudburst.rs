@@ -4,6 +4,8 @@
 //! name, id and the bytes in hex. `tools/java-wire-vectors/BedrockVectors.java` makes more of them, and
 //! `CLOUDBURST_VECTORS` names another file to check instead.
 
+#![expect(clippy::unwrap_used, reason = "it is a test")]
+
 use std::collections::BTreeMap;
 use std::panic::catch_unwind;
 

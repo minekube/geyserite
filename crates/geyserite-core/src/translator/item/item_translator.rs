@@ -57,13 +57,12 @@ impl ItemTranslator {
             return BedrockItemData::air();
         }
 
+        let item = &*item.loaded();
         // Look up the item mapping
-        let mapping = session.item_mappings().get_mapping(item.java_id());
-        if mapping.is_none() {
+        let Some(mapping) = session.item_mappings().get_mapping(item.java_id()) else {
             tracing::debug!("No item mapping for java_id={}", item.java_id());
             return BedrockItemData::air();
-        }
-        let mapping = mapping.unwrap();
+        };
 
         // Create basic bedrock item data
         let mut result = BedrockItemData {
@@ -107,7 +106,7 @@ impl ItemTranslator {
             &mapping,
             &gathered,
             tooltip.as_ref(),
-            item.component_patch(),
+            item.component_patch().as_ref(),
             &mut result,
         );
 
@@ -139,6 +138,7 @@ impl ItemTranslator {
         let Some(mapping) = mappings.get_mapping(item.java_id()).filter(|_| !item.is_empty()) else {
             return BedrockItemData::air().runtime_id;
         };
+        let item = &*item.loaded();
         let components =
             item.gather_components(mapping.java_identifier, &session.component_cache().read());
         if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, &mapping) {
@@ -186,6 +186,7 @@ impl ItemTranslator {
             Some(mapping) if mappings.get_bedrock_definition(&data.identifier).is_some() => {
                 mapping.bedrock_identifier.to_string()
             }
+            _ if data.identifier.is_empty() => "minecraft:air".to_string(),
             _ => data.identifier,
         };
         let mut tag = Compound::from([
@@ -207,7 +208,7 @@ impl ItemTranslator {
         let mut tag = Self::item_tag(session, item);
         let Some(nbtx::Value::Compound(item_tag)) = tag.get_mut("tag") else { return tag };
         // A frame shows any name its item has, but on Java only the ones that players gave it
-        let label = java_custom_name(item.component_patch());
+        let label = java_custom_name(item.component_patch().as_ref());
         // Without the lore, which can't be seen in there
         let display = item_tag.remove("display");
         if let Some(label) = label {
@@ -479,7 +480,7 @@ fn build_bedrock_nbt(
         Some(DataComponentValue::Bool(true))
     ) && !GLINT_PRESENT.contains(&java_identifier);
     if glint_override {
-        add_glint(&mut tag);
+        tag.entry("ench".to_string()).or_insert(nbtx::Value::List(Vec::new()));
     }
 
     if is_armor(java_identifier) {
@@ -567,7 +568,7 @@ fn translate_enchantments(
                 ("lvl".to_string(), nbtx::Value::Short(entry.level as i16)),
             ])));
         } else {
-            add_glint(tag);
+            tag.insert("ench".to_string(), nbtx::Value::EmptyList(nbtx::FieldType::Compound));
             if shown {
                 java_only_lines.push(lore_line(enchantment_name(entry, enchantment, tags.curses.contains(&entry.id)), locale));
             }
@@ -577,11 +578,6 @@ fn translate_enchantments(
         tag.insert("ench".to_string(), nbtx::Value::List(bedrock_enchantments));
     }
     lore.splice(0..0, java_only_lines);
-}
-
-/// An empty list makes Bedrock show the glint
-fn add_glint(tag: &mut Compound) {
-    tag.entry("ench".to_string()).or_insert_with(|| nbtx::Value::List(Vec::new()));
 }
 
 /// The name has the level, unless there is only one
@@ -714,7 +710,7 @@ impl Serialize for Ordered<'_> {
 ///
 /// See <https://github.com/GeyserMC/Geyser/issues/6098>
 const MAXIMUM_BEDROCK_PAGE_COUNT: usize = 50;
-pub const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
+const MAXIMUM_BEDROCK_PAGE_LENGTH: usize = 256;
 /// The title and the author count as well. This is far more than any edition can write.
 const MAXIMUM_BEDROCK_BOOK_FIELD_LENGTH: usize = 256;
 
@@ -730,6 +726,20 @@ fn bounded_text(text: &str, maximum: usize) -> String {
     text.chars().take_while(fits).collect()
 }
 
+/// What the client gets of a converted page, and whether that is all of it.
+///
+/// Unlike in Java, a page that is too long goes without the reset code at its start. Otherwise the
+/// client would not know the end of a page it filled itself, and drop it with the next edit.
+pub fn bounded_page(text: &str) -> (String, bool) {
+    if text.encode_utf16().count() <= MAXIMUM_BEDROCK_PAGE_LENGTH {
+        return (text.to_string(), true);
+    }
+    let text = text.strip_prefix("\u{a7}r").unwrap_or(text);
+    let bounded = bounded_text(text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+    let is_whole = bounded.len() == text.len();
+    (bounded, is_whole)
+}
+
 /// Ported from: `WritableBookItem.translateComponentsToBedrock`, `WrittenBookItem.translateComponentsToBedrock`
 fn apply_book_components_to_bedrock_nbt(
     java_identifier: &str,
@@ -739,7 +749,7 @@ fn apply_book_components_to_bedrock_nbt(
 ) {
     let string = |text: &str| nbtx::Value::String(text.to_string());
     let page = |text: String| {
-        let text = bounded_text(&text, MAXIMUM_BEDROCK_PAGE_LENGTH);
+        let (text, _) = bounded_page(&text);
         nbtx::Value::Compound(HashMap::from([
             ("photoname".to_string(), string("")),
             ("text".to_string(), nbtx::Value::String(text)),
@@ -761,7 +771,7 @@ fn apply_book_components_to_bedrock_nbt(
     } else {
         return;
     };
-    tag.insert("pages".to_string(), nbtx::Value::List(pages));
+    tag.insert("pages".to_string(), nbtx::Value::list(nbtx::FieldType::Compound, pages));
 }
 
 /// The line that Java shows below an unbreakable item.
@@ -1037,7 +1047,7 @@ mod tests {
         let id = session.item_mappings().get_by_identifier("minecraft:firework_rocket").unwrap().java_id;
         let item = ItemTranslator::translate_to_bedrock(&session, &GeyserItemStack::with_data_components(id, 1, components));
         assert_eq!(item.can_break.len(), 2);
-        assert!(item.nbt.as_ref().map_or(0, |nbt| nbt.len()) < 100_000);
+        assert!(item.nbt.as_ref().map_or(0, Vec::len) < 100_000);
     }
 
     /// Many texts that are small in the packet, each of them far smaller than the limit of one text

@@ -255,7 +255,6 @@ pub fn record_downstream_receive_failure_terminal() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     fn records(path: &Path) -> Vec<serde_json::Value> {
@@ -411,10 +410,7 @@ mod tests {
         }
 
         fn sync_data(&self) -> io::Result<()> {
-            Err(io::Error::new(
-                io::ErrorKind::Other,
-                "forced sync failure",
-            ))
+            Err(io::Error::other("forced sync failure"))
         }
     }
 

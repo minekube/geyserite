@@ -78,6 +78,8 @@ umask 077
 dd if=/dev/urandom of="$KEY_FILE" bs=16 count=1 status=none
 cat > "$KEY_DIR/config.yml" <<'EOF'
 key-file-name: key.pem
+# As in the config that Floodgate writes itself. The server refuses names with a space
+replace-spaces: true
 metrics:
   enabled: false
 player-link:
@@ -122,7 +124,10 @@ GEYSERITE_JAVA_HOST=127.0.0.1 GEYSERITE_JAVA_PORT="$paper_port" GEYSERITE_PROBE_
 PROBE_PID=$!
 for _ in $(seq 1 120); do
   [[ -e "$ready" ]] && break
-  kill -0 "$PROBE_PID" 2>/dev/null || fail "Geyserite did not finish cached Floodgate startup"
+  if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+    cat "$RUN_DIR/probe.log" >&2
+    fail "Geyserite did not finish cached Floodgate startup"
+  fi
   sleep 0.5
 done
 [[ -e "$ready" ]] || fail "timed out waiting for cached Floodgate startup"
@@ -134,6 +139,8 @@ rm -f "$KEY_FILE"
 touch "$continue_login"
 if ! wait "$PROBE_PID"; then
   PROBE_PID=""
+  # What the probe says about packets and its end, without the log of the proxy
+  cat "$RUN_DIR/probe.log" >&2
   fail "synthetic Floodgate probe failed"
 fi
 PROBE_PID=""

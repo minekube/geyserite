@@ -14,13 +14,14 @@ RUN sh /src/marker-clock-test.sh \
 # requires Java 25. Docker supplies it when the host has no compatible JRE.
 FROM eclipse-temurin:25-jre@sha256:f9e65324a37f28209ce7dd0e5149a7aa954520ed936fb87813cf6ded2400a112
 RUN mkdir -p /opt/geyserite-e2e/plugins /data
+# Paper follows geyserite_protocol_java::MINECRAFT_VERSION, as the proxy joins no other version.
 # These are fixed build inputs. Docker verifies the digest before accepting the
 # remote bytes, so neither URL/digest pair is a caller-controlled build arg.
-ADD --checksum=sha256:0de30efb024bc8b83c9c7d507d11802897ad8056b6110ec09fe1a91d126ccb54 \
-  https://fill-data.papermc.io/v1/objects/0de30efb024bc8b83c9c7d507d11802897ad8056b6110ec09fe1a91d126ccb54/paper-26.2-121.jar \
+ADD --checksum=sha256:4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d \
+  https://fill-data.papermc.io/v1/objects/4fe63c65668d856c61fb827bdeaaad4388b3ef42a5ee7be0b49bf7aebe0dc52d/paper-26.4.1-90.jar \
   /opt/geyserite-e2e/paper.jar
-ADD --checksum=sha256:9f436c42ffd8b1091a437d7a4e16f82181b9d5314f8b1732dfa9d5a4fffb19fe \
-  https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/140/downloads/spigot \
+ADD --checksum=sha256:139e2cf7fbe5cc58f2533c1fc560395cbf1b7cd304667c6b19537e1486c628f1 \
+  https://download.geysermc.org/v2/projects/floodgate/versions/2.2.5/builds/143/downloads/spigot \
   /opt/geyserite-e2e/plugins/floodgate-spigot.jar
 COPY --from=build /src/target/geyserite-e2e-observer.jar /opt/geyserite-e2e/plugins/geyserite-e2e-observer.jar
 COPY entrypoint.sh /usr/local/bin/geyserite-e2e-paper

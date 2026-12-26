@@ -4,6 +4,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Java Edition protocol implementation for Geyserite"
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
 
 [dependencies]
 # Serialization
@@ -18,8 +23,8 @@ flate2.workspace = true
 # Encryption (X25519, HKDF and AES/CFB8 for the Java protocol)
 aes.workspace = true
 cfb8 = "0.9"
-hkdf = "0.12"
-hmac = "0.12"
+hkdf = "0.13"
+hmac.workspace = true
 rand.workspace = true
 sha2.workspace = true
 x25519-dalek = "3"
@@ -29,6 +34,7 @@ thiserror.workspace = true
 
 # Utilities
 uuid.workspace = true
-once_cell.workspace = true
-tracing.workspace = true
 parking_lot.workspace = true
+
+[dev-dependencies]
+bedrock-protocol-rs.workspace = true

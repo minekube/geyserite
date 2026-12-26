@@ -12,7 +12,7 @@ import sys
 def main() -> int:
     print(
         "disabled: legacy raw captures cannot become CI goldens; "
-        "see CAPTURE_ARTIFACT_POLICY.md",
+        "see crates/geyserite-debug/README.md",
         file=sys.stderr,
     )
     return 78

@@ -113,7 +113,8 @@ async fn update_scores_when_objective_number_format_changes() {
     t.expect(data(2, &[(SCORE, string("hi §robjective1"))]));
     t.expect_none();
     // Ensure state is cleanly reset for the propagated number format score, by updating a score that has its own number format
-    for player in t.session.entity_cache().read().all_player_entities() {
+    let players = t.session.entity_cache().read().all_player_entities();
+    for player in players {
         player.forget_below_name_text();
     }
     t.score_with("player2", "objective1", 2, None, Some(Fixed(text("abc"))));
@@ -127,7 +128,8 @@ async fn update_scores_when_objective_number_format_changes() {
     ]);
     t.expect_none();
     // Ensure state is cleanly reset for the propagated number format score, by updating a score that has its own number format
-    for player in t.session.entity_cache().read().all_player_entities() {
+    let players = t.session.entity_cache().read().all_player_entities();
+    for player in players {
         player.forget_below_name_text();
     }
     t.score_with("player2", "objective1", 3, None, Some(Fixed(text("abc"))));
