@@ -3,6 +3,8 @@
 //! Ported from: org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/protocol/java/level/JavaLevelChunkWithLightTranslator.java
 
+use std::sync::Arc;
+
 use bedrock_protocol_rs::packet::LevelChunkPacket;
 use bytes::{BufMut, Bytes, BytesMut};
 use hashbrown::HashMap;
@@ -15,10 +17,11 @@ use crate::level::block::java_block::JavaBlock;
 use crate::level::block::{is_waterlogged, BlockState};
 use crate::level::block::update::refresh_item_frame;
 use crate::level::chunk::bitarray::BitArrayVersion;
-use crate::level::chunk::{BlockStorage, GeyserChunkSection, PackedChunk, BLOCK_STORAGE_SIZE};
+use crate::level::chunk::{index_in_chunk, BlockStorage, GeyserChunkSection, PackedChunk, BLOCK_STORAGE_SIZE};
 use crate::registry::BlockMappings;
 use crate::registry::java::JavaRegistries;
 use crate::session::GeyserSession;
+use super::translated_chunks::{ChunkKey, TranslatedChunk, TRANSLATED};
 use crate::translator::level::block::entity::{
     bedrock_only_tag, block_entity_tag, has_bedrock_only_tag, translate_skull, BlockEntityType,
 };
@@ -72,7 +75,7 @@ impl PacketTranslator<ClientboundLevelChunkWithLightPacket> for JavaLevelChunkWi
 /// Stores a chunk in the cache and builds the packet with it
 fn translate_chunk(
     session: &GeyserSession,
-    mappings: &BlockMappings,
+    mappings: &Arc<BlockMappings>,
     packet: ClientboundLevelChunkWithLightPacket,
 ) -> Result<LevelChunkPacket, geyserite_protocol_java::JavaProtocolError> {
     // Ensure that, if the player is using lower world heights, the position is not offset
@@ -86,6 +89,22 @@ fn translate_chunk(
     let registries = session.java_registries();
     let biomes = registries.registry(JavaRegistries::BIOME);
     let biome_registry_size = biomes.len();
+    let dimension = session.dimension_type();
+    let custom_biomes = session.custom_biome_cache().bedrock_ids();
+    let biome_translator = BiomeTranslator::new(biomes, &custom_biomes, dimension.as_deref());
+
+    // Heads can become blocks of their own, which is not the same for all players. With Erosion the
+    // blocks aren't stored.
+    let mut block_entity_types = packet.block_entities.iter().map(|it| it.block_entity_type);
+    let is_shared = !block_entity_types.any(|it| it == Some(BlockEntityType::Skull)) && !session.erosion().is_active();
+    let key = is_shared.then(|| {
+        let dimension = [bedrock_dimension.min_y, bedrock_dimension.height, y_offset, chunk_size as i32];
+        let numbers = [&[packet.x, packet.z][..], &dimension].concat();
+        ChunkKey::new(mappings.clone(), &numbers, &biome_translator.bedrock_ids(), &packet.chunk_data)
+    });
+    if let Some(chunk) = key.as_ref().and_then(|key| TRANSLATED.lock().get(key)) {
+        return Ok(with_known_blocks(session, mappings, &packet, y_offset, chunk));
+    }
 
     let mut java_blocks = Vec::with_capacity(chunk_size);
     let mut java_biomes = Vec::with_capacity(chunk_size);
@@ -115,6 +134,7 @@ fn translate_chunk(
         java_biomes.push(biomes);
     }
 
+    let bedrock_only = block_entities.data.len();
     for block_entity in &packet.block_entities {
         let y = i32::from(block_entity.y);
         let java_section = usize::try_from((y >> 4) - y_offset).ok();
@@ -133,9 +153,9 @@ fn translate_chunk(
     }
 
     // With Erosion we ask the server for blocks instead
-    if !session.erosion().is_active() {
-        let packed = PackedChunk::from_network(&chunk_data, &java_blocks);
-        session.chunk_cache().write().add_to_cache(packet.x, packet.z, packed);
+    let packed = (!session.erosion().is_active()).then(|| PackedChunk::from_network(&chunk_data, &java_blocks));
+    if let Some(packed) = &packed {
+        session.chunk_cache().write().add_to_cache(packet.x, packet.z, packed.clone());
     }
 
     let mut output = BytesMut::new();
@@ -154,10 +174,6 @@ fn translate_chunk(
 
     // As of 1.18.30, the amount of biomes read is dependent on how high Bedrock thinks the
     // dimension is
-    let bedrock_dimension_id = bedrock_dimension.bedrock_id();
-    let dimension = session.dimension_type();
-    let custom_biomes = session.custom_biome_cache().bedrock_ids();
-    let translator = BiomeTranslator::new(&biomes, &custom_biomes, dimension.as_deref());
     // Most sections have the same biomes as the one below
     let mut last: Option<(&DataPalette, BlockStorage)> = None;
     for section_y in (bedrock_y_offset..).take(bedrock_size) {
@@ -168,7 +184,7 @@ fn translate_chunk(
                 Some(biomes) => {
                     let same = last.take().filter(|(last, _)| *last == biomes);
                     let (_, bedrock) =
-                        last.insert(same.unwrap_or_else(|| (biomes, translator.to_bedrock(biomes))));
+                        last.insert(same.unwrap_or_else(|| (biomes, biome_translator.to_bedrock(biomes))));
                     bedrock.write_to_network(&mut output);
                 }
                 // Above the height of the Java world
@@ -178,16 +194,50 @@ fn translate_chunk(
     }
 
     output.put_u8(0); // Border blocks - Edu edition only
-    output.put_slice(&block_entities.data);
+    let (bedrock_only, java) = block_entities.data.split_at(bedrock_only);
+    output.put_slice(bedrock_only);
+    if let (Some(key), Some(packed)) = (key, packed) {
+        TRANSLATED.lock().add(key, TranslatedChunk { packed, section_count, data: output.as_ref().into() });
+    }
+    output.put_slice(java);
 
-    Ok(LevelChunkPacket {
-        chunk_x: packet.x,
-        chunk_z: packet.z,
-        dimension_id: bedrock_dimension_id,
+    Ok(chunk_packet(session, (packet.x, packet.z), section_count, output.into()))
+}
+
+/// The same for a chunk that another player got a moment ago. Only the block entities that the server
+/// has sent are translated, as they can depend on the player.
+fn with_known_blocks(
+    session: &GeyserSession,
+    mappings: &BlockMappings,
+    packet: &ClientboundLevelChunkWithLightPacket,
+    y_offset: i32,
+    chunk: TranslatedChunk,
+) -> LevelChunkPacket {
+    let mut block_entities =
+        BlockEntities { mappings, chunk: (packet.x << 4, packet.z << 4), data: BytesMut::new() };
+    for block_entity in &packet.block_entities {
+        let y = i32::from(block_entity.y);
+        let index = index_in_chunk(0, block_entity.x.into(), (y & 0xF) as usize, block_entity.z.into());
+        let state = usize::try_from((y >> 4) - y_offset).map_or(0, |section| {
+            chunk.packed.section(section).map_or_else(|only| only, |section| section.get(index as usize))
+        });
+        // Only heads can become other blocks, and this chunk has none
+        block_entities.add_java(session, block_entity, BlockState::from_java_id(state));
+    }
+    session.chunk_cache().write().add_to_cache(packet.x, packet.z, chunk.packed);
+    let data = [&chunk.data, &block_entities.data[..]].concat();
+    chunk_packet(session, (packet.x, packet.z), chunk.section_count, data)
+}
+
+fn chunk_packet(session: &GeyserSession, (x, z): (i32, i32), section_count: usize, data: Vec<u8>) -> LevelChunkPacket {
+    LevelChunkPacket {
+        chunk_x: x,
+        chunk_z: z,
+        dimension_id: session.bedrock_dimension_type().bedrock_id(),
         sub_chunk_count: section_count as u32,
-        data: output.into(),
+        data,
         ..Default::default()
-    })
+    }
 }
 
 /// The layers of a section
@@ -419,7 +469,7 @@ mod tests {
         let bed = state("black_bed", &[]).java_id();
         let packet = chunk(section(&[0, stone, bed], &[((1, 3, 2), 1), ((5, 0, 0), 2)]), vec![]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &Arc::default(), packet).unwrap();
 
         let block = |x, y, z| session.chunk_cache().read().get_block_at(x, y, z);
         assert_eq!([block(33, 67, -46), block(37, 64, -48), block(33, 68, -46)], [stone, bed, 0]);
@@ -437,7 +487,7 @@ mod tests {
         let stone = state("stone", &[]).java_id();
         let packet = chunk(section(&[0, stone], &[((1, 3, 2), 1)]), vec![]);
 
-        translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        translate_chunk(&session, &Arc::default(), packet).unwrap();
         assert_eq!(session.chunk_cache().read().get_block_at(33, 67, -46), 0);
     }
 
@@ -446,7 +496,7 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let mut packet = chunk(section(&[0, 1], &[((1, 3, 2), 1)]), vec![]);
         packet.chunk_data.pop();
-        assert!(translate_chunk(&session, &BlockMappings::default(), packet).is_err());
+        assert!(translate_chunk(&session, &Arc::default(), packet).is_err());
         assert!(session.chunk_cache().read().is_empty());
     }
 
@@ -463,7 +513,7 @@ mod tests {
         };
         let packet = chunk(section(&[0, chest], &[((1, 0, 0), 1)]), vec![entity(1), entity(2)]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &Arc::default(), packet).unwrap();
 
         // The tags are at the end
         let ends = (0..bedrock.data.len()).rev().filter(|index| bedrock.data[*index] == 10);
@@ -483,7 +533,7 @@ mod tests {
         assert!(session.custom_biome_cache().update(&custom_biomes, &registries.registry(JavaRegistries::BIOME)));
 
         let packet = chunk(vec![0; 8], vec![]);
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &Arc::default(), packet).unwrap();
 
         // Without blocks there are only the biomes, one for each section, and the border blocks
         let mut biome = BytesMut::new();
@@ -510,7 +560,7 @@ mod tests {
         let heads = section(&[0, head], &[((3, 5, 5), 1), ((4, 5, 5), 1)]);
         let packet = chunk(heads, vec![block_entity]);
 
-        let bedrock = translate_chunk(&session, &BlockMappings::default(), packet).unwrap();
+        let bedrock = translate_chunk(&session, &Arc::default(), packet).unwrap();
 
         let defined = defined_head(&session, "d5d5cafe", 6);
         assert_eq!(session.skull_cache().read().defined_block((35, 69, -43)), Some(defined));
@@ -673,5 +723,58 @@ mod tests {
         assert_eq!([0, 1, 2, 3, 4, 0x123].map(index), [1, 2, 3, 0, 0, 4]);
         let tags: Vec<_> = tags(&block_entities.data).iter().map(summary).collect();
         assert_eq!(tags, [("Bed".to_string(), [163, 81, 66])]);
+    }
+
+    fn chest_and_bed(x: u8) -> ClientboundLevelChunkWithLightPacket {
+        let palette = [0, state("chest", &[]).java_id(), state("black_bed", &[]).java_id()];
+        let chest = BlockEntityInfo { x, z: 0, y: 64, block_entity_type: Some(BlockEntityType::Chest), nbt: None };
+        chunk(section(&palette, &[((1, 0, 0), 1), ((2, 0, 0), 1), ((3, 3, 3), 2)]), vec![chest])
+    }
+
+    #[tokio::test]
+    async fn who_gets_a_known_chunk_sees_the_same() {
+        let mappings = Arc::new(BlockMappings::default());
+        let packets = [chest_and_bed(1), chest_and_bed(2)];
+        let mut translated = Vec::new();
+        for packet in &packets {
+            let first = GeyserSession::for_test().await;
+            // With mappings of its own, so that it doesn't know the chunk
+            let alone = translate_chunk(&first, &Arc::default(), packet.clone()).unwrap();
+            let second = GeyserSession::for_test().await;
+            let shared = translate_chunk(&second, &mappings, packet.clone()).unwrap();
+            assert_eq!(shared, alone);
+            // Its own block entities, and the blocks are stored
+            let block = |session: &GeyserSession, x, y, z| session.chunk_cache().read().get_block_at(x, y, z);
+            for (x, y, z) in [(33, 64, -48), (34, 64, -48), (35, 67, -45), (36, 64, -48)] {
+                assert_eq!(block(&first, x, y, z), block(&second, x, y, z));
+            }
+            translated.push(shared);
+        }
+        // One is remembered, although they were not the same because of the chests
+        assert_eq!(Arc::strong_count(&mappings), 2);
+        assert_ne!(translated[0].data, translated[1].data);
+    }
+
+    #[tokio::test]
+    async fn chunks_with_heads_belong_to_one_player() {
+        let session = GeyserSession::for_test().await;
+        let head = state("player_head", &[]).java_id();
+        let entity = BlockEntityInfo { x: 1, z: 0, y: 64, block_entity_type: Some(BlockEntityType::Skull), nbt: None };
+        let mappings = Arc::new(BlockMappings::default());
+        let packet = chunk(section(&[0, head], &[((1, 0, 0), 1)]), vec![entity]);
+        translate_chunk(&session, &mappings, packet).unwrap();
+        assert_eq!(Arc::strong_count(&mappings), 1);
+    }
+
+    #[tokio::test]
+    async fn another_dimension_is_another_chunk() {
+        let mappings = Arc::new(BlockMappings::default());
+        let session = GeyserSession::for_test().await;
+        let first = translate_chunk(&session, &mappings, chest_and_bed(1)).unwrap();
+        // The same bytes, but 4 sections lower
+        session.chunk_cache().write().set_min_y(-128);
+        let lower = translate_chunk(&session, &mappings, chest_and_bed(1)).unwrap();
+        assert_ne!(first.data, lower.data);
+        assert_eq!(Arc::strong_count(&mappings), 3);
     }
 }

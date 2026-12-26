@@ -68,21 +68,32 @@ async fn main() -> Result<()> {
     for (index, client) in clients.into_iter().enumerate() {
         tasks.push(tokio::spawn(async move {
             let (x, z) = place(index);
-            let mut turns = 0;
+            let (mut turns, mut walks_took) = (0, Vec::new());
             while walks && Instant::now() < end {
                 // 20 blocks to one side and back
                 turns += 1;
                 let away = if turns % 2 == 0 { 0 } else { 20 };
-                client.walk_to((x + away) as f32, z as f32).await?;
+                let start = Instant::now();
+                if client.walk_to((x + away) as f32, z as f32).await.is_err() {
+                    ensure!(!client.has_ended(), "{} lost the connection", client.name());
+                }
+                walks_took.push(start.elapsed());
             }
             sleep(end.saturating_duration_since(Instant::now())).await;
             ensure!(!client.has_ended(), "{} lost the connection", client.name());
             client.leave().await;
-            Ok(())
+            Ok(walks_took)
         }));
     }
+    let mut walks_took = Vec::new();
     for task in tasks {
-        task.await??;
+        walks_took.extend(task.await??);
+    }
+    walks_took.sort();
+    if let Some(longest) = walks_took.last() {
+        // 20 blocks are 5 s with 20 inputs per second
+        let late = walks_took.iter().filter(|it| it.as_secs_f32() > 7.0).count();
+        println!("{} walks take {:?} (median), {longest:?} (longest), {late} more than 7 s", walks_took.len(), walks_took[walks_took.len() / 2]);
     }
     Ok(())
 }
