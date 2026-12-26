@@ -8,7 +8,7 @@ use crate::Identifier;
 /// Supplies the Bedrock texture and icon size for a Java waypoint style.
 ///
 /// Paths must not include the `textures/` prefix. Both methods are evaluated
-/// whenever the waypoint position changes, because Java styles may vary by
+/// whenever the client is told where the waypoint is, because Java styles may vary by
 /// distance.
 pub trait CustomWaypointStyle: Send + Sync {
     /// Returns the resource-pack texture path for this style and distance.

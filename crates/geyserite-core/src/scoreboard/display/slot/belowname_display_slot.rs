@@ -7,7 +7,7 @@ use geyserite_protocol_java::packets::clientbound::NumberFormat;
 use serde_json::Value;
 
 use super::display_slot::SlotContext;
-use crate::entity::{send_dirty_entity_data, PlayerEntity};
+use crate::entity::{send_dirty_entity_data, PlayerEntity, PlayerListing};
 use crate::scoreboard::display::score::BelownameDisplayScore;
 use crate::scoreboard::{Objective, ScoreReference, UpdateType};
 use crate::session::GeyserSession;
@@ -16,7 +16,8 @@ use crate::text::RESET;
 use crate::translator::text::{convert_message, convert_message_raw};
 
 /// Shows a text below the name of every player, even of those without a score. A change of the
-/// objective affects all of them, a change of a score only one.
+/// objective affects all of them, a change of a score only one. Java also knows the text of those who
+/// are only in the player list. Here they get it with their entity, before it is spawned.
 #[derive(Default)]
 pub struct BelownameDisplaySlot {
     /// By the id of the player
@@ -56,8 +57,8 @@ impl BelownameDisplaySlot {
     }
 
     pub fn add_score(&mut self, session: &GeyserSession, reference: &Arc<ScoreReference>) {
-        let players = session.entity_cache().read().get_players_by_name(reference.name());
-        for player in players {
+        let players = all_players(session);
+        for player in players.into_iter().filter(|player| player.listing().username() == Some(reference.name())) {
             self.scores.insert(player.geyser_id(), BelownameDisplayScore::new(player, reference.clone()));
         }
     }
@@ -72,7 +73,7 @@ impl BelownameDisplaySlot {
         }
     }
 
-    pub fn player_removed(&mut self, player: &PlayerEntity) {
+    pub fn player_removed(&mut self, player: &PlayerListing) {
         self.scores.remove(&player.geyser_id());
     }
 }

@@ -92,13 +92,13 @@ fn enchantments(session: &GeyserSession, value: &Value) -> Option<DataComponentV
 fn firework_explosion(value: &Value) -> Option<DataComponentValue> {
     let raw = as_compound(value)?;
     let shape = FireworkExplosionShape::from_java_identifier(raw.string("shape"))?;
-    Some(DataComponentValue::FireworkExplosion(FireworkExplosion {
+    Some(DataComponentValue::FireworkExplosion(Box::new(FireworkExplosion {
         shape_id: shape as i32,
         colors: ints(raw.list("colors")),
         fade_colors: ints(raw.list("fade_colors")),
         has_trail: raw.byte("has_trail") != 0,
         has_twinkle: raw.byte("has_twinkle") != 0,
-    }))
+    })))
 }
 
 fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
@@ -106,7 +106,7 @@ fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
     let floats = raw.list("floats").iter();
     let flags = raw.list("flags").iter();
     let strings = raw.list("strings").iter();
-    Some(DataComponentValue::CustomModelData(CustomModelData {
+    Some(DataComponentValue::CustomModelData(Box::new(CustomModelData {
         floats: floats
             .filter_map(|it| if let Value::Float(it) = it { Some(*it) } else { None })
             .collect(),
@@ -117,7 +117,7 @@ fn custom_model_data(value: &Value) -> Option<DataComponentValue> {
             .filter_map(|it| if let Value::String(it) = it { Some(it.clone()) } else { None })
             .collect(),
         colors: ints(raw.list("colors")),
-    }))
+    })))
 }
 
 fn pot_decorations(session: &GeyserSession, value: &Value) -> Option<DataComponentValue> {
@@ -185,14 +185,14 @@ fn parse_data_component(
         DataComponentType::PotionContents => {
             let raw = as_compound(raw)?;
             let potion = Potion::from_java_identifier(&with_namespace(raw.string("potion")));
-            Some(DataComponentValue::PotionContents(PotionContents {
+            Some(DataComponentValue::PotionContents(Box::new(PotionContents {
                 custom_name: raw.string_or_none("custom_name").map(str::to_string),
                 custom_color: raw.long_or_none("custom_color").map_or(-1, |color| color as i32),
                 ..potion.map_or(PotionContents::new(-1), Potion::to_component)
-            }))
+            })))
         }
         DataComponentType::Profile => {
-            Some(DataComponentValue::Profile(parse_resolvable_profile(as_compound(raw)?)))
+            Some(DataComponentValue::Profile(Box::new(parse_resolvable_profile(as_compound(raw)?))))
         }
         // The others don't change how the item looks
         _ => None,
@@ -279,7 +279,7 @@ mod tests {
             PotionContents { custom_name: Some("brew".to_string()), ..Potion::Healing.to_component() };
         assert_eq!(
             parse("minecraft:potion_contents", Value::Compound(brew)),
-            Some(DataComponentValue::PotionContents(expected))
+            Some(DataComponentValue::PotionContents(Box::new(expected)))
         );
     }
 }

@@ -17,7 +17,7 @@ use rak_rs::proxy_protocol;
 use socket2::{Domain, Protocol, Socket, Type};
 use str0m::ice::StunMessage;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 use tokio::time::timeout;
 use tracing::{debug, trace};
 
@@ -68,7 +68,7 @@ pub(in crate::network) struct UdpMux {
 #[derive(Default)]
 struct Routes {
     /// By the ICE user name fragment this side chose.
-    peers: HashMap<Arc<str>, mpsc::Sender<Datagram>>,
+    peers: HashMap<Arc<str>, small_queue::Sender<Datagram>>,
     /// Where a connection's own traffic comes from. The latest to prove itself wins.
     authenticated: HashMap<SocketAddr, Arc<str>>,
     /// Where connections sent checks to, so that the responses find their way back.
@@ -300,9 +300,9 @@ impl UdpMux {
     }
 
     /// Registers a connection. Its datagrams arrive until the route is dropped.
-    pub fn register(self: &Arc<Self>, ufrag: &str) -> (Route, mpsc::Receiver<Datagram>) {
+    pub fn register(self: &Arc<Self>, ufrag: &str) -> (Route, small_queue::Receiver<Datagram>) {
         let ufrag: Arc<str> = ufrag.into();
-        let (sender, receiver) = mpsc::channel(DATAGRAM_QUEUE);
+        let (sender, receiver) = small_queue::bounded(DATAGRAM_QUEUE);
         self.routes().peers.insert(ufrag.clone(), sender);
         let route = Route {
             mux: self.clone(),

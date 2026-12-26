@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/8f6a9d20b/api/src/main/java/org/geysermc/geyser/api/entity/custom/CustomEntityDefinition.java
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use parking_lot::RwLock;
 
@@ -23,7 +24,7 @@ use crate::{
 #[derive(Debug)]
 pub struct CustomEntityDefinition {
     identifier: Identifier,
-    properties: RwLock<Vec<EntityPropertyDescriptor>>,
+    properties: RwLock<Arc<[EntityPropertyDescriptor]>>,
     registered: AtomicBool,
     properties_frozen: AtomicBool,
 }
@@ -36,14 +37,14 @@ impl CustomEntityDefinition {
         }
         Ok(Self {
             identifier,
-            properties: RwLock::new(Vec::new()),
+            properties: RwLock::new(Arc::new([])),
             registered: AtomicBool::new(false),
             properties_frozen: AtomicBool::new(false),
         })
     }
 
     /// Parses and builds an unregistered custom definition.
-    pub fn of(identifier: Identifier) -> Result<std::sync::Arc<Self>, CustomEntityDefinitionError> {
+    pub fn of(identifier: Identifier) -> Result<Arc<Self>, CustomEntityDefinitionError> {
         ENTITY_DEFINITION_PROVIDER
             .read()
             .as_ref()
@@ -52,7 +53,7 @@ impl CustomEntityDefinition {
     }
 
     /// Parses through the installed provider, preserving canonical identity.
-    pub fn parse(identifier: &str) -> Result<std::sync::Arc<Self>, CustomEntityDefinitionError> {
+    pub fn parse(identifier: &str) -> Result<Arc<Self>, CustomEntityDefinitionError> {
         let identifier = Identifier::parse(identifier)
             .map_err(CustomEntityDefinitionError::InvalidIdentifier)?;
         Self::of(identifier)
@@ -70,7 +71,8 @@ impl CustomEntityDefinition {
                 self.identifier.clone(),
             ));
         }
-        self.properties.write().push(property);
+        let mut properties = self.properties.write();
+        *properties = properties.iter().cloned().chain([property]).collect();
         Ok(())
     }
 
@@ -90,7 +92,7 @@ impl GeyserEntityDefinition for CustomEntityDefinition {
     fn identifier(&self) -> &Identifier {
         &self.identifier
     }
-    fn properties(&self) -> Vec<EntityPropertyDescriptor> {
+    fn properties(&self) -> Arc<[EntityPropertyDescriptor]> {
         self.properties.read().clone()
     }
     /// Java's `custom()` definitions are never vanilla

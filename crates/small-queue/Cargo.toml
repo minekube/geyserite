@@ -1,0 +1,10 @@
+[package]
+name = "small-queue"
+version = "0.1.0"
+edition = "2021"
+description = "A queue between tasks that only has room for what waits in it."
+license = "Apache-2.0"
+
+[dependencies]
+parking_lot.workspace = true
+tokio.workspace = true

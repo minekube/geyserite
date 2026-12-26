@@ -29,7 +29,14 @@ impl PacketTranslator<ClientboundSetEquipmentPacket> for JavaSetEquipmentTransla
         let cx = entity.cx(session);
         let class = cx.class();
         let (mut armor, mut main_hand, mut off_hand) = (false, false, false);
-        for entry in &packet.equipment {
+        // A slot can be there any number of times. Only the last item stays, and the others must not
+        // ask Mojang for heads.
+        let mut last = [0; EquipmentSlotJava::COUNT];
+        for (index, entry) in packet.equipment.iter().enumerate() {
+            last[entry.slot as usize] = index;
+        }
+        let entries = packet.equipment.iter().enumerate();
+        for (_, entry) in entries.filter(|(index, entry)| last[entry.slot as usize] == *index) {
             let slot = entry.slot.into();
             let item = GeyserItemStack::from(&entry.item);
             match slot {
@@ -151,6 +158,30 @@ mod tests {
         let own = next_look(&session).await;
         assert_ne!(own.skin.skin_id, worn.skin.skin_id);
         assert_ne!(own.skin.skin_data[..4], [9, 8, 7, 255]);
+    }
+
+    #[tokio::test]
+    async fn only_the_last_item_of_a_slot_counts() {
+        use crate::skin::web::testing::requests;
+
+        let session = GeyserSession::shared_for_test().await;
+        let player = Arc::new(PlayerEntity::new(72, Uuid::from_u128(72), Some("Alex".into()), None));
+        player.set_entity_id(8);
+        session.entity_cache().write().add_player_entity(player.clone());
+        player.send_player(&session);
+        let head = session.item_mappings().get_by_identifier("minecraft:player_head").unwrap().java_id;
+        let name = |index| format!("SameSlot{index}");
+        let equipment = (0..50).map(|index| {
+            let mut data_components = geyserite_protocol_java::data::DataComponents::new();
+            data_components.set_profile(ResolvableProfile { name: Some(name(index)), dynamic: true, ..Default::default() });
+            let item = ItemStackJava { item_id: head, count: 1, data_components };
+            EquipmentEntryJava { slot: EquipmentSlotJava::Helmet, item }
+        });
+        let packet = ClientboundSetEquipmentPacket { entity_id: 8, equipment: equipment.collect() };
+        JavaSetEquipmentTranslator.translate(&session, packet);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let requests = |index| requests(&format!("https://api.mojang.com/users/profiles/minecraft/{}", name(index)));
+        assert_eq!((0..50).map(requests).collect::<Vec<_>>(), [vec![0; 49], vec![1]].concat());
     }
 
     /// End-to-end: a `ClientboundSetEquipmentPacket` carrying a real `CustomName` data
