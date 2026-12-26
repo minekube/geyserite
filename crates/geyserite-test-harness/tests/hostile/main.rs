@@ -66,6 +66,20 @@ impl Hostile {
         Ok(())
     }
 
+    /// How many files are open once the proxy has downloaded what it needs for the first player
+    async fn files_at_rest(&self) -> Result<usize> {
+        let mut files = self.proxy.open_files()?;
+        let mut since = Instant::now();
+        while since.elapsed() < Duration::from_secs(5) {
+            sleep(Duration::from_millis(500)).await;
+            let now = self.proxy.open_files()?;
+            if now != files {
+                (files, since) = (now, Instant::now());
+            }
+        }
+        Ok(files)
+    }
+
     /// A connection of somebody who is not logged in yet
     async fn connect(&self) -> Result<Connection> {
         let connection = Connection::connect_raknet(self.proxy.address).await?;
@@ -82,7 +96,7 @@ impl Hostile {
 async fn servers_that_misbehave() -> Result<()> {
     let mut hostile = Hostile::start("servers").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.files_at_rest().await?;
     let names: Vec<String> = ["Hang", "Close", "Kick", "Garbage", "Nonsense"]
         .iter()
         .flat_map(|what| ["Login", "Config", "Game"].map(|state| format!("{what}{state}")))
@@ -147,7 +161,7 @@ async fn until(connection: &Connection, player: &Player, phase: usize) -> Result
 async fn clients_that_vanish_or_say_nothing() -> Result<()> {
     let mut hostile = Hostile::start("vanish").await?;
     let other = hostile.join("Alex").await?;
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.files_at_rest().await?;
     for round in 0..4 {
         // Their sockets are gone at once with the runtime, so nobody says goodbye
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
@@ -272,8 +286,9 @@ async fn thousands_of_connections() -> Result<()> {
         memory.push(hostile.proxy.memory().await?);
     }
     println!("MiB before, and then with and without them: {memory:.0?}");
-    // The first ones may leave something behind that the next ones use again
-    ensure!(memory[8] < memory[4] * 1.1, "the memory grows: {memory:.0?}");
+    // Without them it depends on when the allocator gives something back. What the first ones left
+    // behind is used by the next ones again.
+    ensure!(memory[7] < memory[3] * 1.1, "the memory grows: {memory:.0?}");
     hostile.check(1, &other).await
 }
 
@@ -331,7 +346,7 @@ async fn offers_without_a_connection() -> Result<()> {
     let mut hostile = Hostile::start("offers").await?;
     let other = hostile.join("Alex").await?;
     let mut memory = vec![hostile.proxy.memory().await?];
-    let files = hostile.proxy.open_files()?;
+    let files = hostile.files_at_rest().await?;
     for _ in 0..3 {
         let answered = join_all((0..8).map(|client| {
             let hostile = &hostile;
