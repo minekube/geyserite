@@ -157,10 +157,11 @@ pub async fn storage_blocks(live: &Live) -> Result<()> {
             let last = (container, size as u8 - 1);
             moves_items(live, &steve, &format!("block {X} {GROUND} 2"), [((container, 0), 0), (last, last.1)]).await?;
             if block == "shulker_box" {
-                // The proxy lets them, as in Java, and the server takes it back
+                // The proxy lets them, as in Java, and the server leaves it at the cursor
                 steve.order(|it| it.move_items(1, own(0), last)).await?;
+                steve.until("they still have the box", |state| state.has(CURSOR).1 == 1 && state.has(last).1 == 0).await?;
+                steve.order(|it| it.move_items(1, CURSOR, own(0))).await?;
                 live.has(&steve, 0, "id:\"minecraft:shulker_box\"").await?;
-                steve.until("they still have the box", |state| state.has(own(0)).1 == 1 && state.has(last).1 == 0).await?;
             }
             let before = known(&steve.state(), size);
             steve.close_container().await?;
@@ -335,9 +336,11 @@ pub async fn furnaces(live: &Live) -> Result<()> {
             if let Some(points) = experience {
                 live.server_says("experience query Steve points", &format!("{points} experience points")).await?;
             }
-            // Nothing fits into the place of the result. The proxy lets them try, as in Java, and the server takes it back.
+            // Nothing fits into the place of the result. The proxy lets them try, as in Java,
+            // and the server leaves it at the cursor.
             steve.order(|it| it.move_items(1, own(0), OUTPUT)).await?;
-            steve.until("they still have the last piece", |state| state.has(own(0)).1 == 1 && state.has(OUTPUT).1 == 0).await?;
+            steve.until("they still have the last piece", |state| state.has(CURSOR).1 == 1 && state.has(OUTPUT).1 == 0).await?;
+            steve.order(|it| it.move_items(1, CURSOR, own(0))).await?;
             steve.move_stack(FUEL, own(1)).await?;
             steve.close_container().await?;
             live.has(&steve, 0, &format!("id:\"minecraft:{item}\",count:1")).await?;

@@ -243,6 +243,10 @@ pub async fn aim(live: &Live) -> Result<()> {
     const UP: i32 = 1;
     const NORTH: i32 = 2;
     let steve = live.join_at("Steve", X, 0).await?;
+    steve.until("they see everything around them", |state| {
+        [(X - 4, -4), (X - 4, 4), (X + 4, -4), (X + 4, 4)].iter().all(|(x, z)| state.block(*x, GROUND, *z).is_some())
+    })
+    .await?;
     live.command(&format!("fill {} {GROUND} -4 {} {} 4 minecraft:air", X - 4, X + 4, GROUND + 3)).await?;
     // Of an earlier run, if there is one
     live.paper.run(&format!("kill @e[type=oak_boat,x={X},y={GROUND},z=0,distance=..10]")).await?;
