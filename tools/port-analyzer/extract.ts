@@ -1276,7 +1276,7 @@ async function main() {
   const orphanFiles = findOrphanFiles(sources);
   const functionValues = new Set([...sources.values()].flatMap(readFunctionValues));
 
-  const copiedLibraries = await readCopied();
+  const copiedLibraries = await Effect.runPromise(readCopied);
 
   for (const [filePath, content] of sources) {
     stats.filesScanned++;
@@ -1616,7 +1616,7 @@ async function main() {
       console.log("\nRun without --check to see full reports.");
       process.exit(1);
     } else {
-      console.log("✅ Every Java file has a port or a reason. Whether the ports do the same is up to bun run parity and the tests.");
+      console.log("✅ Every Java file of Geyser has a port or a reason. bun run sync:check looks at those of the libraries, bun run parity and the tests at whether the ports do the same.");
       process.exit(0);
     }
   }

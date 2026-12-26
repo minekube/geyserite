@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Comparison, indexRust } from "../src/parity/compare.js";
+import { compareChange } from "../src/parity/changes.js";
 import { findLosses } from "../src/parity/losses.js";
 
 const PATH = "core/src/main/java/org/geysermc/geyser/entity/type/Goat.java";
@@ -75,4 +76,13 @@ describe("findLosses", () => {
   test("a class that no file names any more has lost everything", () => {
     expect(lose((it) => it.replace("Ported from", "Like"))).toEqual(["Goat.LONG_JUMPING_HEIGHT: its constant LONG_JUMPING_HEIGHT", "Goat.mobInteract: its function mob_interact", "Goat.setHornCount: its function set_horn_count"]);
   });
+});
+
+test("a list with the same names in another order stands out", () => {
+  const java = new Map([["core/src/main/java/a/Colors.java", "package a;\npublic class Colors {}"]]);
+  const rust = (list: string) => new Map([["crates/a/src/colors.rs", `//! Ported from: a/Colors.java\npub const COLORS: [Color; 3] = [${list}];`]]);
+  const orders = (list: string) => compareChange(java, rust("Color::Red, Color::Green, Color::Blue"), rust(list)).orders;
+  expect(orders("Color::Red, Color::Blue, Color::Green")).toEqual([{ file: "crates/a/src/colors.rs", values: ["blue is at another place in its list"] }]);
+  // One more is a new list, and no other order
+  expect(orders("Color::Red, Color::Green, Color::Blue, Color::Black")).toEqual([]);
 });

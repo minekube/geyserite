@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { Effect, Schema } from "effect";
+import { decode } from "../src/data.js";
 import { Comparison, indexRust } from "../src/parity/compare.js";
-import { Coverage } from "../src/parity/coverage.js";
-import { Explanations } from "../src/parity/explained.js";
-import { compareBedrockDispatch, compareJavaDispatch, compareJavaPackets } from "../src/parity/registrations.js";
+import { Coverage, LevelsSchema } from "../src/parity/coverage.js";
+import { ExplanationSchema, Explanations } from "../src/parity/explained.js";
+import { compareBedrockBytes, compareBedrockDispatch, compareJavaBytes, compareJavaDispatch, compareJavaPackets } from "../src/parity/registrations.js";
 import { Unread } from "../src/parity/unread.js";
 
 const PATH = "core/src/main/java/org/geysermc/geyser/util/Sample.java";
@@ -41,8 +43,9 @@ pub fn help(session: &Session) {
 }
 `;
 
-const compare = (rust: string, others: Record<string, string> = {}, java = JAVA) =>
-  new Comparison(new Map([[PATH, java]]), indexRust(new Map([[PORT, rust], ...Object.entries(others)]), [PATH, "core/src/main/java/org/geysermc/geyser/Permissions.java"])).compareClass(PATH).findings;
+const compareAll = (rust: string, others: Record<string, string> = {}, java = JAVA) =>
+  new Comparison(new Map([[PATH, java]]), indexRust(new Map([[PORT, rust], ...Object.entries(others)]), [PATH, "core/src/main/java/org/geysermc/geyser/Permissions.java"])).compareClass(PATH);
+const compare = (...input: Parameters<typeof compareAll>) => compareAll(...input).findings;
 const values = (rust: string, others?: Record<string, string>) => compare(rust, others).map((it) => `${it.member} ${it.value} ${it.distance}`);
 
 describe("compareClass", () => {
@@ -83,6 +86,26 @@ impl Sample {
 `;
     expect(compare(port(17), {}, java)).toEqual([]);
     expect(compare(port(23), {}, java).map((it) => `${it.member} ${it.value}`)).toEqual(["SLOW 17"]);
+  });
+
+  test("the values of an enum have the order of Java", () => {
+    const java = "package org.geysermc.geyser.util;\nenum Sample { SMALL, MEDIUM, VERY_LARGE; }";
+    const port = (body: string) => `//! Ported from: org/geysermc/geyser/util/Sample.java\n${body}\n`;
+    const all = (body: string) => {
+      const { findings, weak } = compareAll(port(body), {}, java);
+      return [findings, weak].map((list) => list.map((it) => `${it.kind} ${it.value}`));
+    };
+    const wrong = "enum Sample { Small, VeryLarge { size: i32 }, Medium }";
+    const right = 'const SAMPLES: [&str; 3] = ["small", "medium", "minecraft:very_large"];';
+    expect(all("enum Sample { Small, Medium(i32), VeryLarge }")).toEqual([[], []]);
+    expect(all(wrong)).toEqual([["order MEDIUM before VERY_LARGE"], []]);
+    // One of the two can be sorted for another reason, but a change that brings it is worth a look
+    expect(all(`${right}\n${wrong}`)).toEqual([[], ["order MEDIUM before VERY_LARGE"]]);
+  });
+
+  test("a number that only an unrelated file has is weak, not lost", () => {
+    const { findings, weak } = compareAll(RUST.replace("0.01", "0.02"), { "crates/a/src/other.rs": "const X: f64 = 0.01;" });
+    expect([findings.length, weak.map((it) => `${it.member} ${it.distance}`)]).toEqual([0, ["STEP elsewhere"]]);
   });
 
   test("a method can have another name if one function has all of it", () => {
@@ -131,8 +154,13 @@ describe("findings that somebody has read", () => {
     expect(explanations.unused().map((it) => it.value)).toEqual(["other"]);
   });
 
-  test("an explanation without a reason is refused", () => {
-    expect(() => new Explanations([{ class: "Sample", reason: " " }])).toThrow("no reason");
+  test.each([
+    ["without a reason", { class: "Sample", reason: " " }],
+    ["with a name that nobody reads", { class: "Sample", memeber: "help", reason: "why not" }],
+    ["with an unknown kind", { class: "Sample", kind: "packets", reason: "why not" }],
+  ])("an explanation %s is refused", async (_, explanation) => {
+    const read = decode("explained.json", Schema.Array(ExplanationSchema), JSON.stringify([explanation]));
+    expect((await Effect.runPromise(Effect.flip(read))).message).toStartWith("data/explained.json: ");
   });
 
   test("a reason doesn't count any more after Java has changed what it is about", () => {
@@ -159,11 +187,11 @@ describe("findings that somebody has read", () => {
   });
 });
 
-test("the strongest proof of a class counts", () => {
+test("the strongest proof of a class counts", async () => {
   const coverage = new Coverage({ A: ["unit", "live, partly", "compared"], B: ["unit", "live, partly"], C: [] });
   expect(["x/A.java", "x/B.java", "x/C.java", "x/D.java"].map((it) => coverage.proofOf(it))).toEqual(["compared", "live, partly", "only read", null]);
   expect(coverage.unknown(["x/A.java", "x/C.java"])).toEqual(["B"]);
-  expect(() => new Coverage({ A: ["seen"] })).toThrow("unknown level");
+  expect((await Effect.runPromise(Effect.flip(decode("coverage.json", LevelsSchema, '{ "A": ["seen"] }')))).message).toMatch(/^data\/coverage\.json: Expected .*"unit"[^]*at \["A"\]\[0\]$/);
 });
 
 describe("registered packets", () => {
@@ -176,6 +204,21 @@ describe("registered packets", () => {
     expect(compareJavaPackets(codec(transfer, commands), own(commands, transfer)).map((it) => it.subject))
       .toEqual(["CONFIGURATION clientbound 0x00"]);
     expect(() => compareJavaPackets("", own(transfer))).toThrow("another form");
+  });
+
+  test("every packet has bytes that Java wrote", () => {
+    const bytes = `configuration-clientbound 0 ${commands} 00ff\n`;
+    expect(compareJavaBytes(codec(commands), bytes)).toEqual([]);
+    // The bytes under the id before are not its bytes
+    expect(compareJavaBytes(codec(transfer, commands), bytes).map((it) => it.subject)).toEqual([`${commands} in CONFIGURATION`]);
+
+    const codecs = new Map([
+      ["v900/Bedrock_v900.java", "BedrockCodec CODEC = x().registerPacket(OldPacket::new, y, 1, PacketRecipient.BOTH)\n}"],
+      ["v2168/Bedrock_v2168.java", "BedrockCodec CODEC = Bedrock_v900.CODEC.toBuilder().registerPacket(NewPacket::new, y, 2, PacketRecipient.BOTH)\n}"],
+    ]);
+    const old = "2168_hotfix4\tOldPacket\t1\tff\n";
+    expect(compareBedrockBytes(codecs, `${old}2168_hotfix4\tNewPacket\t2\tff\n`)).toEqual([]);
+    expect(compareBedrockBytes(codecs, old).map((it) => [it.subject, it.problem.includes("NewPacket")])).toEqual([["Bedrock 2168", true]]);
   });
 
   test("a packet with a translator is handled in every state that has it", () => {

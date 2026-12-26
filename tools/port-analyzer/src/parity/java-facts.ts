@@ -5,14 +5,16 @@
 import type { JavaMember } from "./java-members.js";
 import type { Token } from "./tokens.js";
 
-export type FactKind =
-  | "constant" | "text" | "number" | "packet" | "name" | "call"
+export const FACT_KINDS = [
+  "constant", "text", "number", "packet", "name", "call",
   /** What Rust asks in another way, as `Java / Rust` */
-  | "condition"
+  "condition",
   /** The method itself: no Rust function belongs to it */
-  | "method"
+  "method",
   /** Values of an enum that are in another order */
-  | "order";
+  "order",
+] as const;
+export type FactKind = (typeof FACT_KINDS)[number];
 
 export interface JavaFact {
   kind: FactKind;

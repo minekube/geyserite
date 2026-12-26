@@ -1,4 +1,16 @@
 {
+ "MCProtocolLib 26.4.1-20261217.182706-1": {
+  "commit": "d9aedd5857b7144cd2204361ebaa04bd8f5235e2",
+  "because": "the newest commit when it was built"
+ },
+ "Network 2.0.0.CR6-20261211.185005-30": {
+  "commit": "41fbbbb505c415b35e0813c0737fe02627b188ac",
+  "because": "the newest commit when it was built"
+ },
+ "Protocol 3.0.0.Beta15-20261129.211426-8": {
+  "commit": "e0d11c21dec53401e128a65444f535a488d23992",
+  "because": "the newest commit when it was built"
+ },
  "math 2.0": {
   "commit": "aa0f810e3f1c12afbf0b6b30354d7cf8ed6ea0b3",
   "because": "the released jar has MathImplementationLoader, which this commit adds, and was built on the day of the commit"

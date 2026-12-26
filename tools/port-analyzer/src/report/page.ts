@@ -3,16 +3,9 @@
  */
 
 import { short } from "../sync/plan.js";
+import type { Measured } from "./measured.js";
 import type { Status, UpstreamStatus } from "../sync/status.js";
 import { type ClassReport, countSteps, isRead, type Share, type Steps } from "./classes.js";
-
-export interface Measured {
-  date: string;
-  /** Shares of the mistakes in functions of a Java method that are found, from 0 to 1 */
-  compared: number;
-  changed: number;
-  count: number;
-}
 
 export interface ReportInput {
   created: string;

@@ -49,7 +49,7 @@ const compare = Effect.gen(function* () {
     readGeyserSources(commit), readRustSources(options.rust), readExplanations, findRevisions(ROOT, commit), readUnread, readCoverage,
   ], { concurrency: 6 });
   const { ported, ...report } = compareMembers(java, rust, explanations);
-  const registrations = yield* compareRegistrations(java, rust, revisions);
+  const registrations = yield* compareRegistrations(java, rust, revisions, options.rust);
 
   if (options.confirm) {
     const confirmed = classes.length > 0 ? classes.flatMap((name) => explanations.confirm(name)) : explanations.confirm(null);
@@ -89,7 +89,7 @@ const compare = Effect.gen(function* () {
   yield* Console.log(`Geyser ${commit}
 ${report.members.length} Java methods of ported classes, ${mapped} have a Rust function with the same name
 ${report.open.length + explained + report.gaps.length} differences: ${explained} explained, ${report.open.length - fresh.length} nobody has read yet, ${fresh.length} new
-${registrations.length} differences of registered packets, ${report.gaps.length} confirmed gaps`);
+${registrations.length} differences of registered packets, ${report.gaps.length} confirmed gaps, ${report.weak.length} that most likely are none (weak in output/parity.json)`);
   for (const it of registrations) yield* Console.log(`  ${it.subject}: ${it.problem} (${it.rust})`);
   const gaps = Map.groupBy(report.gaps, (it) => it.reason);
   for (const [reason, [first]] of gaps) yield* Console.log(`  ${first!.javaPath}:${first!.line} ${first!.member}: ${reason}`);
@@ -107,11 +107,13 @@ ${registrations.length} differences of registered packets, ${report.gaps.length}
 
 const showChanges = Effect.gen(function* () {
   const [java, before, after] = yield* Effect.all([Effect.flatMap(findGeyserCommit(options.to), readGeyserSources), readRustSources(options.since), readRustSources(options.rust)], { concurrency: 3 });
-  const { losses, findings } = compareChange(java, before, after);
+  const { losses, orders, findings: strong, weak } = compareChange(java, before, after);
+  const findings = [...strong, ...weak];
   for (const it of losses) yield* Console.log(`${it.path}:${it.line} ${it.member} lost ${limited(it.lost, 8)} (${limited(it.rust, 2)})`);
   for (const it of findings) yield* Console.log(`${it.javaPath}:${it.line} ${describe(it)} is new (${limited(it.rustFiles, 2)})`);
-  yield* Console.log(`${losses.length} Java methods or classes lost something, ${findings.length} new differences. Look at each, a change can be right.`);
-  return losses.length + findings.length === 0;
+  for (const it of orders) for (const value of it.values) yield* Console.log(`${it.file}: ${value}`);
+  yield* Console.log(`${losses.length} Java methods or classes lost something, ${orders.length} files have another order, ${findings.length} new differences. Look at each, a change can be right.`);
+  return losses.length + orders.length + findings.length === 0;
 });
 
 const showMeasure = Effect.gen(function* () {

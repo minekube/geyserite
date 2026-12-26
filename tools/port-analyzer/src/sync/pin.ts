@@ -7,7 +7,7 @@ import { Data, Effect } from "effect";
 import { git } from "../git.js";
 import type { Problem } from "./check.js";
 import { short, type Plan } from "./plan.js";
-import { GEYSER } from "./upstreams.js";
+import { GEYSER, type HowFound } from "./upstreams.js";
 
 export class PinError extends Data.TaggedError("PinError")<{ message: string }> {}
 
@@ -17,6 +17,7 @@ export interface Move {
   path: string;
   from: string;
   to: string;
+  how: HowFound | null;
 }
 
 const LEDGER = "tools/port-analyzer/data/ported.json";
@@ -25,8 +26,8 @@ const TARGET = "tools/port-analyzer/data/target.json";
 /** Which submodules move. The languages are a submodule of Geyser and go with it. */
 export function findMoves({ geyser, revisions }: Plan): Move[] {
   return [
-    ...revisions.filter((it) => !it.path.startsWith(`${GEYSER.path}/`)).flatMap(({ name, path, pinned, after }) => (pinned && after.commit ? [{ name, path, from: pinned, to: after.commit }] : [])),
-    { name: GEYSER.name, path: GEYSER.path, from: geyser.from, to: geyser.to },
+    ...revisions.filter((it) => !it.path.startsWith(`${GEYSER.path}/`)).flatMap(({ name, path, pinned, after }) => (pinned && after.commit ? [{ name, path, from: pinned, to: after.commit, how: after.how }] : [])),
+    { name: GEYSER.name, path: GEYSER.path, from: geyser.from, to: geyser.to, how: null },
   ].filter((it) => it.from !== it.to);
 }
 
@@ -44,6 +45,8 @@ export const findObstacles = Effect.fn("findObstacles")(function* (root: string,
   return [
     { title: "files that the move writes have changes that aren't committed", items: changed },
     { title: "commits aren't there, fetch them", items: absent },
+    // Another clone can have other branches, and a later branch can have an older commit
+    { title: "commits are only guessed from the time of the build, sync:resources --write remembers them", items: moves.filter((it) => it.how === "build time").map((it) => `${it.name} ${short(it.to)}`) },
     { title: "pins would go back or to another branch", items: backwards },
   ].filter((it) => it.items.length > 0) satisfies Problem[];
 });

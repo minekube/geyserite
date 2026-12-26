@@ -5,7 +5,7 @@
 
 import { join } from "path";
 import { Console, Effect } from "effect";
-import { COPIED, describeOriginal, readCopied } from "./src/analyzer/copied.js";
+import { describeOriginal, readCopied, writeCopied } from "./src/analyzer/copied.js";
 import { runCommand, UsageError } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run copied <path of our copy> <directory with the original>
@@ -17,7 +17,7 @@ Name a new library in data/copied.json first, with an empty "files".`;
 runCommand(Effect.gen(function* () {
   const [path, directory] = process.argv.slice(2);
   if (!path || !directory) return yield* new UsageError({ message: USAGE });
-  const libraries = yield* Effect.promise(readCopied);
+  const libraries = yield* readCopied;
   const library = libraries.find((it) => it.path.replace(/\/$/, "") === path.replace(/\/$/, ""));
   if (!library) return yield* new UsageError({ message: `data/copied.json has no ${path}\n\n${USAGE}` });
   const manifest = yield* Effect.tryPromise({
@@ -30,7 +30,7 @@ runCommand(Effect.gen(function* () {
   const names = (yield* Effect.promise(() => Array.fromAsync(new Bun.Glob("**/*.rs").scan(directory)))).filter((it) => !it.startsWith("target/")).sort();
   library.files = Object.fromEntries(yield* Effect.promise(() =>
     Promise.all(names.map(async (name) => [name, describeOriginal(await Bun.file(join(directory, name)).text())] as const))));
-  yield* Effect.promise(() => Bun.write(COPIED, `${JSON.stringify(libraries, null, 1)}\n`));
+  yield* writeCopied(libraries);
   yield* Console.log(`${names.length} original files of ${library.name} ${library.version}`);
   return true;
 }));

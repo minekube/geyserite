@@ -4,7 +4,7 @@
 
 import { Effect } from "effect";
 import { readCoverage } from "../parity/coverage.js";
-import { fetchUpstreams, findGeyserCommit, readExplanations, readPins, readRustSources, ROOT } from "../workspace.js";
+import { checkUpstreams, fetchUpstreams, findGeyserCommit, readExplanations, readPins, readRustSources, ROOT } from "../workspace.js";
 import { readLedger } from "./ledger.js";
 import { makePlan } from "./plan.js";
 
@@ -16,6 +16,7 @@ export interface Range {
 
 /** Without `from` it starts at our pin. Both can be `newest` or `target` as well. */
 export const readRange = Effect.fn("readRange")(function* (input: { from?: string | undefined; to: string; fetch: boolean }) {
+  yield* checkUpstreams;
   if (input.fetch) yield* fetchUpstreams;
   const { geyser, pins } = yield* readPins;
   const [from, to] = yield* Effect.all([findGeyserCommit(input.from ?? geyser), findGeyserCommit(input.to)]);

@@ -20,7 +20,7 @@ describe("a repository with a submodule", () => {
   let directory: string;
   let root: string;
   let first: string, second: string, side: string;
-  const move = (from: string, to: string): Move[] => [{ name: "Geyser", path: GEYSER, from, to }];
+  const move = (from: string, to: string, how: Move["how"] = null): Move[] => [{ name: "Geyser", path: GEYSER, from, to, how }];
   const obstacles = async (moves: Move[]) => (await Effect.runPromise(findObstacles(root, moves))).map((it) => it.title);
 
   beforeAll(async () => {
@@ -52,6 +52,8 @@ describe("a repository with a submodule", () => {
     expect(await obstacles(move(first, second))).toEqual([]);
     expect(await obstacles(move(first, "1".repeat(40)))).toEqual(["commits aren't there, fetch them"]);
     expect(await obstacles(move(second, side))).toEqual(["pins would go back or to another branch"]);
+    expect(await obstacles(move(first, second, "tag"))).toEqual([]);
+    expect(await obstacles(move(first, second, "build time"))).toEqual(["commits are only guessed from the time of the build, sync:resources --write remembers them"]);
   });
 
   test("refuses to write over changes", async () => {

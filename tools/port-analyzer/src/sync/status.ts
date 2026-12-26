@@ -29,6 +29,7 @@ export interface CommitStatus extends Omit<Commit, "files"> {
 
 export interface UpstreamStatus {
   name: string;
+  path: string;
   /** Where our submodule is */
   pin: { commit: string; date: string } | null;
   /** What the newest Geyser builds with, or its own newest commit */
@@ -36,8 +37,8 @@ export interface UpstreamStatus {
   /** Commits that our pin has, but the wanted one doesn't. Then our pin is of another branch, or too new. */
   onlyInPin: number;
   commits: CommitStatus[];
-  /** Commits that Geyser doesn't build with yet */
-  unused: number;
+  /** Commits that Geyser doesn't build with yet, null if this clone doesn't know the main branch */
+  unused: number | null;
 }
 
 export interface Status {
@@ -75,14 +76,15 @@ const readUpstream = Effect.fn("readUpstream")(function* (root: string, upstream
     return commit ? { commit, date: yield* dateOf(repository, commit) } : null;
   });
   const commits = pin && wanted ? yield* listCommits(repository, pin, wanted) : [];
-  const unused = wanted && upstream !== GEYSER ? Number(yield* git(repository, "rev-list", "--count", "--first-parent", `${wanted}..origin/HEAD`)) : 0;
+  // A clone of a single commit doesn't know the main branch
+  const unused = wanted && upstream !== GEYSER ? yield* git(repository, "rev-list", "--count", "--first-parent", `${wanted}..origin/HEAD`).pipe(Effect.map(Number), Effect.orElseSucceed(() => null)) : 0;
 
   // Only files of the plan are read, whatever else a commit touches
   const contents = yield* readBlobs(repository, commits.flatMap((it) => it.files.filter(({ path }) => planned.has(path)).flatMap(({ before, after }) => [before, after].filter((id) => id !== null))));
   const decoder = new TextDecoder();
   const textOf = (id: string | null) => (id ? decoder.decode(contents.get(id)) : "");
   return {
-    name: upstream.name, pin: yield* at(pin), wanted: yield* at(wanted), onlyInPin, unused,
+    name: upstream.name, path: upstream.path, pin: yield* at(pin), wanted: yield* at(wanted), onlyInPin, unused,
     commits: commits.map((commit): CommitStatus => ({
       id: commit.id, date: commit.date, subject: commit.subject,
       state: classify(upstream, commit, known),
@@ -135,7 +137,7 @@ export function summarize(status: Status, plan: Plan): string {
       : `${short(it.pin?.commit ?? null)} (${it.pin?.date ?? "-"}) to ${short(it.wanted.commit)} (${it.wanted.date}), ${it.commits.length} commits: ${countCommits(it.commits) || "none"}`;
     const notes = [
       it.onlyInPin > 0 ? `our pin has ${it.onlyInPin} commits that the wanted one doesn't` : "",
-      it.unused > 0 ? `${it.unused} newer ones that Geyser doesn't build with yet` : "",
+      it.unused === null ? `nobody knows whether there are newer ones: git -C ${it.path} remote set-head origin --auto` : it.unused > 0 ? `${it.unused} newer ones that Geyser doesn't build with yet` : "",
     ].filter(Boolean);
     lines.push(`${it.name.padEnd(14)}${range}${notes.map((note) => `\n${" ".repeat(14)}${note}`).join("")}`);
   }

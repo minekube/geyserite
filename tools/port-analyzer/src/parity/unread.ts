@@ -6,11 +6,11 @@
  * all mentions is not for this list, as it is the strongest sign of a gap: somebody has to say why it is none.
  */
 
-import { join } from "path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
+import { readData, writeData } from "../data.js";
 import type { ParityFinding } from "./compare.js";
 
-const FILE = join(import.meta.dir, "../../data/unread.json");
+const FILE = "unread.json";
 
 /** Without the line, which moves with every change above it */
 export const describe = ({ member, kind, owner, value }: ParityFinding) => `${member}: ${kind} ${owner ? `${owner}.` : ""}${value}`;
@@ -40,6 +40,6 @@ export class Unread {
   }
 }
 
-export const readUnread = Effect.promise(async () => new Unread((await Bun.file(FILE).exists()) ? await Bun.file(FILE).json() : {}));
+export const readUnread = Effect.map(readData(FILE, Schema.Record(Schema.String, Schema.mutable(Schema.Array(Schema.String))), { absent: {} }), (it) => new Unread(it));
 
-export const writeUnread = (findings: ParityFinding[]) => Effect.promise(async () => void (await Bun.write(FILE, `${JSON.stringify(group(findings), null, 1)}\n`)));
+export const writeUnread = (findings: ParityFinding[]) => writeData(FILE, group(findings));

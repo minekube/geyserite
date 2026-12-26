@@ -1,6 +1,7 @@
 /**
- * Compares what Java registers with what Rust registers: the packets of both protocols with their ids, and
- * which packets reach a translator. A class can be ported and still never run, or not in every state.
+ * Compares what Java registers with what Rust registers: the packets of both protocols with their ids,
+ * which packets reach a translator, and which have bytes from the libraries of Java that the tests of Rust
+ * read. A class can be ported and still never run, or not in every state.
  */
 
 import { basename } from "path";
@@ -8,7 +9,7 @@ import { plainName, withoutTests } from "./rust-facts.js";
 import { readTokens } from "./tokens.js";
 
 export interface RegistrationFinding {
-  check: "java-packets" | "java-dispatch" | "bedrock-packets" | "bedrock-dispatch";
+  check: "java-packets" | "java-dispatch" | "bedrock-packets" | "bedrock-dispatch" | "java-bytes" | "bedrock-bytes";
   /** The packet, with its state or version */
   subject: string;
   problem: string;
@@ -19,6 +20,9 @@ export interface RegistrationFinding {
 
 const RUST_CODEC = "crates/geyserite-protocol-java/src/minecraft_codec.rs";
 const RUST_BEDROCK_PACKETS = "crates/bedrock-protocol-rs/src/codec/packets.rs";
+/** Bytes that the libraries of Java wrote, from tools/java-wire-vectors */
+const JAVA_BYTES = "crates/geyserite-protocol-java/tests/data/";
+const BEDROCK_BYTES = "crates/bedrock-protocol-rs/tests/fixtures/cloudburst.tsv";
 const NETWORK = "crates/geyserite-core/src/network";
 /** Where packets of the Java server get to their translator, by state */
 const JAVA_DISPATCH: Record<string, string> = {
@@ -35,6 +39,14 @@ const JAVA_NAMES: Record<string, string> = {
   ServerboundHelloPacket: "ServerboundLoginHelloPacket",
   ServerboundResourcePackPacket: "ServerboundResourcePackResponsePacket",
 };
+
+/** Packets that can't have bytes from Java, with the reason */
+const NO_BYTES: Record<string, string> = {
+  ClientboundTransferPacket: "its writer in Java forgets the properties, so byte_tests.rs has bytes by hand",
+};
+
+/** The oldest version of Bedrock that a supported client can speak */
+const OLDEST_BEDROCK = 924;
 
 type Directions = { clientbound: string[]; serverbound: string[] };
 
@@ -196,11 +208,9 @@ export function compareBedrockPackets(codecs: Map<string, string>, rustSource: s
     id: Number(it[1]), name: it[2]!, recipient: it[3]!.toUpperCase(), since: Number(it[4]), until: it[5] ? Number(it[5]) : Infinity,
   }));
   if (ours.length === 0) throw new Error(`No packets in ${RUST_BEDROCK_PACKETS}, it must have another form now`);
-  // Only what a supported client can speak
-  const oldest = 924;
   const findings = new Map<string, RegistrationFinding>();
   for (const [version, packets] of [...readBedrockCodecs(codecs)].sort((a, b) => Number(a[0]) - Number(b[0]))) {
-    if (Number(version) < oldest) continue;
+    if (Number(version) < OLDEST_BEDROCK) continue;
     const add = (id: number, name: string, problem: string) => {
       const key = `${id}:${name}`;
       if (!findings.has(key)) findings.set(key, {
@@ -218,4 +228,33 @@ export function compareBedrockPackets(codecs: Map<string, string>, rustSource: s
     for (const [id, it] of own) if (!packets.has(id)) add(id, it.name, "is gone in Java, but not in Rust");
   }
   return [...findings.values()];
+}
+
+/** The tests of Rust compare the order and the type of all fields with these bytes, so every packet needs some */
+export function compareJavaBytes(javaSource: string, bytes: string): RegistrationFinding[] {
+  const known = new Set(bytes.split("\n").map((line) => line.split(" ", 3).join(" ")));
+  return [...readJavaCodec(javaSource)].flatMap(([state, packets]) => (["clientbound", "serverbound"] as const).flatMap((direction) =>
+    packets[direction].flatMap((name, id): RegistrationFinding[] => {
+      if (known.has(`${state.toLowerCase()}-${direction} ${id} ${name}`) || name in NO_BYTES) return [];
+      return [{
+        check: "java-bytes", subject: `${name} in ${state}`,
+        problem: "no test compares it with bytes that Java wrote (tools/java-wire-vectors/Vectors.java makes them)", java: JAVA_CODEC, rust: JAVA_BYTES,
+      }];
+    })));
+}
+
+/** The same for every version of Bedrock, so what a version changes is compared too */
+export function compareBedrockBytes(codecs: Map<string, string>, bytes: string): RegistrationFinding[] {
+  // `2168_hotfix4` is what Geyser takes for 2168
+  const known = new Set(bytes.split("\n").map((line) => line.split("\t", 3)).map(([version, name, id]) => `${version!.replace(/_hotfix\d+$/, "")} ${id} ${name}`));
+  return [...readBedrockCodecs(codecs)].flatMap(([version, packets]): RegistrationFinding[] => {
+    if (Number(version) < OLDEST_BEDROCK) return [];
+    const missing = [...packets].filter(([id, { name }]) => !known.has(`${version} ${id} ${name}`)).map(([, { name }]) => name);
+    if (missing.length === 0) return [];
+    return [{
+      check: "bedrock-bytes", subject: `Bedrock ${version}`,
+      problem: `no test compares ${missing.length > 5 ? `${missing.length} of ${packets.size} packets` : missing.join(", ")} with bytes that Java wrote (tools/java-wire-vectors/BedrockVectors.java makes them)`,
+      java: `${BEDROCK_CODECS}v${version}/Bedrock_v${version}.java`, rust: BEDROCK_BYTES,
+    }];
+  });
 }

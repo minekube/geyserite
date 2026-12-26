@@ -5,7 +5,8 @@
  * are. What the original says or does isn't our debt. What we have changed in it is, like all of our code.
  */
 
-import { join } from "path";
+import { Schema } from "effect";
+import { readData, writeData } from "../data.js";
 import { findMacroCalls } from "../scanner/macro-scanner.js";
 import { findActionableComments } from "../scanner/comment-scanner.js";
 import { findStubFunctions } from "../scanner/stub-scanner.js";
@@ -14,25 +15,27 @@ import { blobId } from "../sync/resources.js";
 
 export type FindingKind = "comment" | "function" | "parameter" | "macro";
 
-export interface OriginalFile {
+const OriginalFile = Schema.Struct({
   /** The id that git gives its content */
-  id: string;
+  id: Schema.String,
   /** What the scanners find in it, as `kind: text`, once for each time */
-  findings?: string[];
-}
+  findings: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+export type OriginalFile = typeof OriginalFile.Type;
 
-export interface CopiedLibrary {
+const CopiedLibrary = Schema.Struct({
   /** The directory, from the root of the repository */
-  path: string;
-  name: string;
-  version: string;
-  source: string;
+  path: Schema.String,
+  name: Schema.String,
+  version: Schema.String,
+  source: Schema.String,
   /** The commit of the source that is this version */
-  commit: string;
-  licence: string;
+  commit: Schema.String,
+  licence: Schema.String,
   /** Path in the directory -> the file as its authors wrote it */
-  files: Record<string, OriginalFile>;
-}
+  files: Schema.mutableKey(Schema.Record(Schema.String, OriginalFile)),
+});
+export type CopiedLibrary = typeof CopiedLibrary.Type;
 
 const idOf = (content: string) => blobId(new TextEncoder().encode(content));
 const keyOf = (kind: FindingKind, text: string) => `${kind}: ${text}`;
@@ -73,5 +76,6 @@ export function findCopied(libraries: CopiedLibrary[], file: string, content: st
   };
 }
 
-export const COPIED = join(import.meta.dir, "../../data/copied.json");
-export const readCopied = async () => (await Bun.file(COPIED).json()) as CopiedLibrary[];
+const COPIED = "copied.json";
+export const readCopied = readData(COPIED, Schema.mutable(Schema.Array(CopiedLibrary)));
+export const writeCopied = (libraries: CopiedLibrary[]) => writeData(COPIED, libraries);

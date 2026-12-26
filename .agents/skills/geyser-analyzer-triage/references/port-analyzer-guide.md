@@ -74,27 +74,33 @@ only makes a finding low is a lie in the code.
 A header only says that somebody has ported a class. `bun run parity` compares each Java method with the Rust functions
 that say they are from it or have its name, and what those call: texts, numbers, constants, packets, calls, and what is
 asked in conditions. Enum values, tables and constants are compared with what stands next to their name. It also checks
-that every packet of each state and version has the same id and really gets to its translator.
+that every packet of each state and version has the same id, really gets to its translator and has bytes that the Java
+library wrote. With those bytes the tests of both protocol crates compare the order and the type of the fields, for each
+version. If a packet has none, `tools/java-wire-vectors` makes them.
 
 A finding says how close the port gets to what Java has:
 
 - `nowhere`: no Rust file has it. Read these first. For `method`: no function belongs to the Java method.
 - `elsewhere`: only Rust files that belong to other classes have it. Often the port just does it at another place.
 - `class`: the port of the class has it, but not the function that should.
-- `here`: the function asks something else, shown as `Java / Rust`, like `level<43 / level<42`.
+- `here`: the function asks something else, shown as `Java / Rust`, like `level<43 / level<42`. For `order`: the values of
+  an enum have another order than in Java.
+
+A finding that most likely is no gap, like a number that the port writes in another way, only is in `weak` in
+`output/parity.json`. It isn't new or unread, and `--since` still counts it if the port had it before.
 
 `bun run parity --since <commit>` is stricter, as it has our own code of before to compare with: it lists the Java methods
 whose port has lost something that it had in common with Java, even a `0`, a `!` or one call of several. Moving code into
-a new function is no loss.
+a new function is no loss. It also shows lists that have the same names in another order.
 
 `bun run parity --measure` puts mistakes into a copy of our code and counts. On 2026-12-26, one mistake in each file:
 
 | Where the mistake is | found by `parity` | found by `--since` |
 | --- | --- | --- |
-| in a function that belongs to a Java method | 39 % | 80 % |
+| in a function that belongs to a Java method | 37 % | 79 % |
 | anywhere in the code of a ported file | 30 % | 63 % |
 
-So no finding doesn't mean that the port is right. It can't see a wrong order, a loop or a leak, and only tests, the
+So no finding doesn't mean that the port is right. It can't see statements in a wrong order, a loop or a leak, and only tests, the
 comparison with Java Geyser and real clients show behavior.
 
 | File in `data/` | What it says |

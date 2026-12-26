@@ -10,22 +10,26 @@
  */
 
 import { basename } from "path";
-import type { FactKind } from "./java-facts.js";
+import { Schema } from "effect";
+import { FACT_KINDS } from "./java-facts.js";
 import { dropCompilerWords } from "../sync/members.js";
 import { memberName, type ParityFinding } from "./compare.js";
 import { readJavaMembers } from "./java-members.js";
 
-export interface Explanation {
+const Names = Schema.Union([Schema.NonEmptyString, Schema.mutable(Schema.Array(Schema.NonEmptyString))]);
+
+export const ExplanationSchema = Schema.Struct({
   /** Name of the Java class, or of several */
-  class: string | string[];
-  member?: string;
-  kind?: FactKind;
+  class: Names,
+  member: Schema.optionalKey(Schema.NonEmptyString),
+  kind: Schema.optionalKey(Schema.Literals(FACT_KINDS)),
   /** The value, or several of them */
-  value?: string | string[];
-  reason: string;
-  gap?: true;
-  java?: string;
-}
+  value: Schema.optionalKey(Names),
+  reason: Schema.String.check(Schema.isPattern(/\S/)),
+  gap: Schema.optionalKey(Schema.Literal(true)),
+  java: Schema.mutableKey(Schema.optionalKey(Schema.NonEmptyString)),
+});
+export type Explanation = typeof ExplanationSchema.Type;
 
 /** Without comments and what only the compiler reads */
 function hashMembers(source: string, member: string | undefined): string {
@@ -43,7 +47,6 @@ export class Explanations {
 
   constructor(readonly all: Explanation[]) {
     for (const it of all) {
-      if (!it.reason?.trim()) throw new Error(`An explanation for ${it.class} has no reason`);
       for (const name of [it.class].flat()) this.byClass.set(name, [...(this.byClass.get(name) ?? []), it]);
     }
   }

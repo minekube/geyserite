@@ -3,8 +3,9 @@
  */
 
 import { join } from "path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import { OUT_OF_SCOPE } from "../config.js";
+import { readData, writeData } from "../data.js";
 import { git, GitError, listFiles } from "../git.js";
 
 export interface Upstream {
@@ -67,16 +68,16 @@ export function buildTime(version: string): string | null {
  * `<name> <version>` -> commit, for versions that a tag doesn't name. `sync:resources --write` adds what it found
  * by build time, as later branches could change that. For the others somebody has to say how they know it.
  */
-export type KnownVersions = Record<string, { commit: string; because: string }>;
+const KnownVersions = Schema.Record(Schema.String, Schema.Struct({ commit: Schema.String, because: Schema.NonEmptyString }));
 
-const VERSIONS = join(import.meta.dir, "../../data/versions.json");
-export const readKnownVersions = Effect.promise(async () => (await Bun.file(VERSIONS).json()) as KnownVersions);
+const VERSIONS = "versions.json";
+const readKnownVersions = readData(VERSIONS, KnownVersions);
 
 export const writeKnownVersions = Effect.fn("writeKnownVersions")(function* (revisions: Revision[]) {
-  const known = yield* readKnownVersions;
+  const known = { ...(yield* readKnownVersions) };
   for (const { name, version, commit, how } of revisions) if (how === "build time") known[`${name} ${version}`] = { commit: commit!, because: "the newest commit when it was built" };
   const sorted = Object.fromEntries(Object.entries(known).sort(([a], [b]) => (a < b ? -1 : 1)));
-  yield* Effect.promise(() => Bun.write(VERSIONS, `${JSON.stringify(sorted, null, 1)}\n`));
+  yield* writeData(VERSIONS, sorted);
 });
 
 const findCommit = Effect.fn("findCommit")(function* (repository: string, version: string, known: string | undefined) {

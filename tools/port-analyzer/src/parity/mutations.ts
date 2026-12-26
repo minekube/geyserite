@@ -14,6 +14,9 @@ export const MISTAKES = {
   branch: "an if without else is gone",
   arm: "an arm of a match is gone",
   statement: "a call is gone",
+  tableNumber: "another number in a constant or table",
+  tableText: "another text in a constant or table",
+  tableOrder: "two neighbors in a table have changed places",
 } as const;
 export type Mistake = keyof typeof MISTAKES;
 
@@ -39,6 +42,9 @@ export function randomNumbers(seed: number): () => number {
   };
 }
 
+/** The other mistakes are made in functions */
+const IN_TABLES = new Set<Mistake>(["tableNumber", "tableText", "tableOrder"]);
+
 const isSign = (token: Token | undefined, text: string) => token?.kind === "sign" && token.text === text;
 
 interface Edit { from: number; to: number; text: string }
@@ -59,18 +65,28 @@ function findEdits(source: string, { tokens }: RustItem, mistake: Mistake, varia
     const end = () => endOf(source, token);
     switch (mistake) {
       case "number":
+      case "tableNumber":
         if (token.kind === "number" && /^\d+(?:\.\d+)?$/.test(token.text) && !isSign(tokens[i - 1], ".")) {
           const literal = source.slice(token.offset, end());
           edits.push({ from: token.offset, to: end(), text: /^0[xb]/.test(literal) ? literal.replace(/[\da-f](?=\w*$)/i, (it) => (it === "1" ? "0" : "1")) : literal.replace(/^\d[\d_]*/, (it) => String(Number(it.replace(/_/g, "")) + 1)) });
         }
         break;
       case "text":
+      case "tableText":
         if (token.kind === "string" && source[token.offset] === '"' && /^[\w.:]{3,}$/.test(token.text)) edits.push({ from: token.offset, to: end(), text: `"${token.text.slice(0, 1)}x${token.text.slice(2)}y"` });
         break;
       case "value": {
         const owner = isSign(tokens[i - 1], ":") && isSign(tokens[i - 2], ":") ? tokens[i - 3] : undefined;
         const others = owner && token.kind === "name" && /^[A-Z]/.test(token.text) && !isSign(next, ":") ? variants.get(owner.text)?.filter((it) => it !== token.text) : undefined;
         if (others?.length) edits.push({ from: token.offset, to: end(), text: others[token.offset % others.length]! });
+        break;
+      }
+      case "tableOrder": {
+        const [comma, other] = [tokens[i + 1], tokens[i + 2]];
+        const isWhole = (isSign(tokens[i - 1], ",") || isSign(tokens[i - 1], "[")) && (isSign(tokens[i + 3], ",") || isSign(tokens[i + 3], "]"));
+        if (!isWhole || !isSign(comma, ",") || token.kind !== other?.kind || !["string", "name"].includes(token.kind) || token.text === other.text) break;
+        const [first, between, second] = [source.slice(token.offset, end()), source.slice(end(), other.offset), source.slice(other.offset, endOf(source, other))];
+        edits.push({ from: token.offset, to: endOf(source, other), text: `${second}${between}${first}` });
         break;
       }
       case "limit":
@@ -123,8 +139,8 @@ function findEdits(source: string, { tokens }: RustItem, mistake: Mistake, varia
   return edits;
 }
 
-/** One mistake in each file that has a place for it, in a function that `counts` */
-export function makeMistakes(rust: Map<string, string>, mistake: Mistake, seed: number, counts: (item: RustItem) => boolean): Mutation[] {
+/** One mistake in each file that has a place for it */
+export function makeMistakes(rust: Map<string, string>, mistake: Mistake, seed: number): Mutation[] {
   const random = randomNumbers(seed);
   const variants = new Map<string, string[]>();
   for (const source of rust.values()) {
@@ -135,7 +151,7 @@ export function makeMistakes(rust: Map<string, string>, mistake: Mistake, seed: 
   }
   const mutations: Mutation[] = [];
   for (const [file, source] of rust) {
-    const places = readRustItems(file, source).filter(counts).flatMap((item) => findEdits(source, item, mistake, variants).map((edit) => ({ item, edit })));
+    const places = readRustItems(file, source).filter((it) => (it.kind === "constant") === IN_TABLES.has(mistake)).flatMap((item) => findEdits(source, item, mistake, variants).map((edit) => ({ item, edit })));
     const place = places[Math.floor(random() * places.length)];
     if (!place) continue;
     const { from, to, text } = place.edit;

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Effect } from "effect";
 import { readdir } from "fs/promises";
 import { join } from "path";
 import { type CopiedLibrary, describeOriginal, findCopied, readCopied } from "../src/analyzer/copied.js";
@@ -36,7 +37,7 @@ describe("a copied library", () => {
 });
 
 test("data/copied.json is complete, and what it names is there with its licence", async () => {
-  for (const it of await readCopied()) {
+  for (const it of await Effect.runPromise(readCopied)) {
     expect(it.path).toMatch(/^crates\/.+\/$/);
     expect(it.source).toStartWith("https://");
     expect(it.commit).toMatch(/^[\da-f]{40}$/);

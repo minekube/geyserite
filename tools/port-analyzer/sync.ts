@@ -119,7 +119,7 @@ const showProblems = Effect.fnUntraced(function* (problems: Problem[]) {
 
 const inspect = Effect.gen(function* () {
   const { plan: it, rust, explained } = yield* plan;
-  return { plan: it, problems: yield* findProblems({ root: ROOT, plan: it, rust, explained, unread: yield* readUnread }) };
+  return { plan: it, problems: yield* findProblems({ root: ROOT, plan: it, rust, rustCommit: options.rust, explained, unread: yield* readUnread }) };
 });
 
 const check = Effect.gen(function* () {
@@ -137,7 +137,7 @@ const pin = Effect.gen(function* () {
     yield* Console.log(`The pins are at ${it.geyser.to} and what belongs to it`);
     return true;
   }
-  for (const { name, from, to } of moves) yield* Console.log(`${name.padEnd(14)}${from} -> ${to}`);
+  for (const { name, from, to, how } of moves) yield* Console.log(`${name.padEnd(14)}${from} -> ${to}${how ? ` (${how})` : ""}`);
   const all = [...problems, ...(yield* findObstacles(ROOT, moves)), ...(yield* checkExtract(ROOT, it.geyser.to))];
   yield* showProblems(all);
   if (all.length > 0) {

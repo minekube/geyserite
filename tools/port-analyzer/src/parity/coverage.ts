@@ -8,19 +8,15 @@
  * `tools/java-oracle` runs classes of Geyser itself and compares what they return. It writes `oracle.json`.
  */
 
-import { basename, join } from "path";
-import { Effect } from "effect";
+import { basename } from "path";
+import { Effect, Schema } from "effect";
+import { readData } from "../data.js";
 
 const LEVELS = ["real client", "compared", "live", "servers", "unit"] as const;
 export const NOTHING = "only read";
 
 export class Coverage {
-  constructor(private readonly classes: Record<string, string[]>) {
-    for (const [name, levels] of Object.entries(classes)) {
-      const unknown = levels.find((it) => !LEVELS.some((level) => it === level || it === `${level}, partly`));
-      if (unknown) throw new Error(`${name} has the unknown level ${unknown}`);
-    }
-  }
+  constructor(private readonly classes: Record<string, string[]>) {}
 
   /** Every level that a class has, as `live` or `live, partly` */
   levelsOf(javaPath: string): string[] {
@@ -49,14 +45,13 @@ export function mergeLevels(...lists: Record<string, string[]>[]): Record<string
   return Object.fromEntries(Object.entries(all).map(([name, levels]) => [name, levels.filter((it) => !levels.includes(it.replace(/, partly$/, "")) || !it.endsWith(", partly"))]));
 }
 
-const readLevels = async (name: string): Promise<Record<string, string[]> | null> => {
-  const file = Bun.file(join(import.meta.dir, "../../data", name));
-  return (await file.exists()) ? await file.json() : null;
-};
+const Level = Schema.Literals(LEVELS.flatMap((it) => [it, `${it}, partly` as const]));
+export const LevelsSchema = Schema.Record(Schema.String, Schema.mutable(Schema.Array(Level)));
+const readLevels = (name: string) => readData(name, LevelsSchema, { absent: null });
 
 /** `scenes` is what people have seen, `oracle` what the comparison with the classes of Geyser says, if it has run */
-export const readEvidence = Effect.promise(async () => {
-  const [scenes, oracle] = await Promise.all([readLevels("coverage.json"), readLevels("oracle.json")]);
+export const readEvidence = Effect.gen(function* () {
+  const [scenes, oracle] = yield* Effect.all([readLevels("coverage.json"), readLevels("oracle.json")], { concurrency: 2 });
   return { scenes: new Coverage(scenes ?? {}), oracle: oracle && new Coverage(oracle), all: new Coverage(mergeLevels(scenes ?? {}, oracle ?? {})) };
 });
 

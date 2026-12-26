@@ -19,6 +19,8 @@ interface CheckInput {
   root: string;
   plan: Plan;
   rust: Map<string, string>;
+  /** Where `rust` is from, if not from the working tree */
+  rustCommit?: string | undefined;
   explained: Explanations;
   unread: Unread;
 }
@@ -67,10 +69,10 @@ export function findOpenWork(plan: Plan): Problem[] {
 
 export const withItems = (problems: Problem[]) => problems.filter((it) => it.items.length > 0);
 
-export const findProblems = Effect.fn("findProblems")(function* ({ root, plan, rust, explained, unread }: CheckInput) {
+export const findProblems = Effect.fn("findProblems")(function* ({ root, plan, rust, rustCommit, explained, unread }: CheckInput) {
   const revisions = plan.revisions.map(({ after }) => after);
   const [java, differences] = yield* Effect.all([readGeyserSources(plan.geyser.to), compareResources(root, plan.geyser.to, revisions)], { concurrency: 2 });
-  const registrations = yield* compareRegistrations(java, rust, revisions);
+  const registrations = yield* compareRegistrations(java, rust, revisions, rustCommit);
   const { open, gaps } = compareMembers(java, rust, explained);
   return [...findOpenWork(plan), ...withItems([
     { title: "copied or generated files differ (bun run sync:resources --write)", items: differences.map((file) => `${file.problem}: ${file.path}`) },

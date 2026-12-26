@@ -12,6 +12,7 @@ import { findTestFiles } from "../analyzer/header-checker.js";
 import { CONSTANT, type FactKind, type JavaFact, readFacts } from "./java-facts.js";
 import { type JavaMember, readJavaMembers } from "./java-members.js";
 import { compareConditions, readConditions } from "./conditions.js";
+import { findOtherOrder, readNameLists } from "./order.js";
 import { readAssignments, RowIndex } from "./rows.js";
 import { RustCode } from "./rust-code.js";
 import type { Ported, PortedClass, PortedFile } from "./losses.js";
@@ -36,6 +37,8 @@ export interface ParityFinding {
   value: string;
   owner?: string;
   distance: Distance;
+  /** Why it most likely is no gap, but says something if it is new */
+  weak?: string;
   rustFiles: string[];
 }
 
@@ -200,6 +203,8 @@ export interface RustIndex {
   classes: Set<string>;
   code: RustCode;
   rowsOf: (file: string) => RowIndex;
+  /** The names of each enum and list of a file, in their order */
+  listsOf: (file: string) => string[][];
   fileOf: (file: string) => PortedFile;
 }
 
@@ -219,6 +224,7 @@ export function indexRust(rust: Map<string, string>, javaPaths: Iterable<string>
   }
   const scopes = new Map<string, { own: RustScope; near: RustScope }>();
   const rows = new Map<string, RowIndex>();
+  const lists = new Map<string, string[][]>();
   const portedFiles = new Map<string, PortedFile>();
   const fileOf = (path: string) => {
     let file = portedFiles.get(path);
@@ -236,6 +242,11 @@ export function indexRust(rust: Map<string, string>, javaPaths: Iterable<string>
       let index = rows.get(file);
       if (!index) rows.set(file, (index = new RowIndex(fileOf(file).tokens)));
       return index;
+    },
+    listsOf: (file) => {
+      let found = lists.get(file);
+      if (!found) lists.set(file, (found = readNameLists(fileOf(file).tokens)));
+      return found;
     },
     fileOf,
     scopeOf: (javaPath) => {
@@ -366,14 +377,16 @@ export class Comparison {
     return fact.kind === "constant" && (LIBRARY_OWNERS.has(fact.owner ?? "") || fact.value === "UTF_8" || fact.value === "VALUES");
   }
 
-  /** How close the port gets to a fact that isn't where it should be, null if that says nothing */
-  private distanceOf(fact: JavaFact, unit: Unit, own: { own: RustScope; near: RustScope }): Distance | null {
+  /** How close the port gets to a fact that isn't where it should be */
+  private distanceOf(fact: JavaFact, own: { own: RustScope; near: RustScope }): Distance {
     if (own.own.has(fact) || own.near.has(fact)) return "class";
-    const distance = this.rust.everything.has(fact) ? "elsewhere" : "nowhere";
-    if (fact.kind !== "constant") return distance;
-    const isDeclared = this.declarations.has(`${fact.owner ?? unit.member.type.split(".").at(-1)}.${fact.value}`);
-    // Rust can call it as it likes, its value is compared where Java declares it
-    return distance === "nowhere" && (isDeclared || this.rust.classes.has(fact.owner ?? "")) ? null : distance;
+    return this.rust.everything.has(fact) ? "elsewhere" : "nowhere";
+  }
+
+  /** Rust can call a constant of Geyser as it likes, its value is compared where Java declares it */
+  private isRenamed(fact: JavaFact, distance: Distance, { member }: Unit): boolean {
+    return fact.kind === "constant" && distance === "nowhere" &&
+      (this.declarations.has(`${fact.owner ?? member.type.split(".").at(-1)}.${fact.value}`) || this.rust.classes.has(fact.owner ?? ""));
   }
 
   /** The facts of an enum value or a constant that don't stand next to its name in Rust */
@@ -395,9 +408,11 @@ export class Comparison {
     const own = this.rust.scopeOf(javaPath);
     const findings: ParityFinding[] = [];
     if (!own || JAVA_METHODS.has(member.name)) return { findings, state: "accessor" };
-    const add = (fact: JavaFact, distance: Distance) => findings.push({
+    const add = (fact: JavaFact, distance: Distance, weak?: string) => findings.push({
       javaPath: path, member: memberName(member), memberKind: member.kind, line: member.line, ...fact, distance, rustFiles: this.rust.ports.get(javaPath)!,
+      ...(weak ? { weak } : this.isRenamed(fact, distance, unit) ? { weak: "its value is compared where Java declares it" } : {}),
     });
+    const isDifferent = () => findings.some((it) => !it.weak);
 
     if (functions.length === 0) {
       const isRow = member.kind === "constant" || (member.kind === "field" && member.isStatic);
@@ -408,13 +423,12 @@ export class Comparison {
         if (isOwn || (!rowMisses.has(fact) && (own.own.has(fact) || own.near.has(fact) || this.hasValue(own.near, fact, unit)))) continue;
         // `format!("color.{name}")` has the text without naming it
         if (rowMisses.has(fact) && fact.kind === "text" && plainName(fact.value).endsWith(plainName(member.name)) && own.own.has(fact)) continue;
-        const distance = this.distanceOf(fact, unit, own);
-        // A common number in another file says nothing
-        if (distance && !(distance === "elsewhere" && fact.kind === "number")) add(fact, distance);
+        const distance = this.distanceOf(fact, own);
+        add(fact, distance, distance === "elsewhere" && fact.kind === "number" ? "a file that has nothing to do with it has the number" : undefined);
       }
-      if (member.kind !== "method" || member.isAbstract) return { findings, state: findings.length > 0 ? "different" : "thin" };
-      if (isAccessor(member) || this.isPlainConstructor(unit)) return { findings, state: findings.length > 0 ? "different" : "accessor" };
-      if (findings.length === 0 && this.isInlined(unit)) return { findings, state: "inlined" };
+      if (member.kind !== "method" || member.isAbstract) return { findings, state: isDifferent() ? "different" : "thin" };
+      if (isAccessor(member) || this.isPlainConstructor(unit)) return { findings, state: isDifferent() ? "different" : "accessor" };
+      if (!isDifferent() && this.isInlined(unit)) return { findings, state: "inlined" };
       add({ kind: "method", value: member.name }, "nowhere");
       return { findings, state: "different" };
     }
@@ -431,8 +445,7 @@ export class Comparison {
       }
       compared++;
       if (scope.has(fact) || this.hasValue(scope, fact, unit)) continue;
-      const distance = this.distanceOf(fact, unit, own);
-      if (distance) add(fact, distance);
+      add(fact, this.distanceOf(fact, own));
     }
     const theirs = readConditions(member.tokens);
     if (theirs.length > 0) {
@@ -441,7 +454,7 @@ export class Comparison {
       compared += theirs.filter((it) => asked.has(it.asks)).length;
       for (const it of compareConditions(theirs, ours)) add({ kind: "condition", value: `${it.java} / ${it.rust}` }, "here");
     }
-    return { findings, state: findings.length > 0 ? "different" : compared > 0 ? "same" : "thin" };
+    return { findings, state: isDifferent() ? "different" : compared > 0 ? "same" : "thin" };
   }
 
   /**
@@ -481,9 +494,29 @@ export class Comparison {
     }));
   }
 
-  compareClass(path: string): { findings: ParityFinding[]; methods: PortedMember[] } {
+  /** The values of the enums of a class in another order than the lists with the same names */
+  private compareOrders(path: string): ParityFinding[] {
+    const javaPath = pathFromPackage(path);
+    const files = this.rust.ports.get(javaPath) ?? [];
+    const enums = Map.groupBy((this.units.get(path) ?? []).filter((it) => it.member.kind === "constant"), (it) => it.member.type);
+    return [...enums.values()].flatMap((units) => {
+      const values = units.map((it) => it.member.name);
+      const orders = files.flatMap((file) => this.rust.listsOf(file)).flatMap((list) => findOtherOrder(values, list) ?? []);
+      const isSomewhereRight = orders.includes("same");
+      return [...new Set(orders)].filter((it) => it !== "same").map((value): ParityFinding => {
+        const { member } = units.find((it) => value.startsWith(`${it.member.name} `))!;
+        return {
+          javaPath: path, member: member.type.split(".").at(-1)!, memberKind: "constant", line: member.line, kind: "order", value, distance: "here", rustFiles: files,
+          ...(isSomewhereRight ? { weak: "another list has the order of Java" } : {}),
+        };
+      });
+    });
+  }
+
+  /** `weak` is what most likely is no gap */
+  compareClass(path: string): { findings: ParityFinding[]; weak: ParityFinding[]; methods: PortedMember[] } {
     this.learnCalls();
-    const findings: ParityFinding[] = [];
+    const findings = this.compareOrders(path);
     const methods: PortedMember[] = [];
     for (const unit of this.units.get(path) ?? []) {
       const { member, functions } = unit;
@@ -493,7 +526,7 @@ export class Comparison {
         methods.push({ javaPath: path, member: memberName(member), parameters: member.parameters, line: member.line, rust: functions.map((it) => `${it.file}:${it.line}`), state: result.state });
       }
     }
-    return { findings, methods };
+    return { findings: findings.filter((it) => !it.weak), weak: findings.filter((it) => it.weak), methods };
   }
 }
 

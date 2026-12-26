@@ -361,8 +361,8 @@
   "class": "GeyserSessionAdapter",
   "member": "connected",
   "value": "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
-  "gap": true,
   "reason": "GeyserSessionAdapter.java:155 tells the player that the first download takes a while",
+  "gap": true,
   "java": "95ec24494c2c988a"
  },
  {
@@ -732,8 +732,8 @@
    "geyser.locale.download.en_us.done",
    "geyser.locale.fail.en_us"
   ],
-  "gap": true,
   "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "gap": true,
   "java": "f5baa613e2c73a08"
  },
  {
@@ -745,16 +745,16 @@
    "geyser.locale.fail.file",
    "geyser.locale.fail.json"
   ],
-  "gap": true,
   "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "gap": true,
   "java": "6cd9e9fbee489a1f"
  },
  {
   "class": "JavaAddEntityTranslator",
   "kind": "text",
   "value": "geyser.entity.player.failed_list",
-  "gap": true,
   "reason": "Java logs this text in the language of the server, the port has an English one of its own",
+  "gap": true,
   "java": "2e4d641bdd2a0ff4"
  },
  {
@@ -1058,8 +1058,8 @@
  {
   "class": "NetherNetConnectionStats",
   "kind": "text",
-  "gap": true,
   "reason": "/geyser nethernet stats leaves out retransmit timeout, windows, retransmissions and gap reports, as the WebRTC library doesn't tell them",
+  "gap": true,
   "java": "ef5fe4d3c7d26587"
  },
  {
@@ -1082,8 +1082,8 @@
   "member": "main",
   "kind": "text",
   "value": "geyser.bootstrap.args.config_specified",
-  "gap": true,
   "reason": "Java says which config file it uses after -c, arguments.rs says nothing",
+  "gap": true,
   "java": "3bdb72c4c37c164a"
  },
  {
@@ -1861,5 +1861,29 @@
   "value": "minecraft:command_block[conditional=false,facing=north]",
   "reason": "only for the minecart with a command block, default_block_minecart.rs looks for the same state",
   "java": "7c55d257928e60a5"
+ },
+ {
+  "class": "AuthType",
+  "kind": "order",
+  "reason": "nothing in Java uses the ordinal, the config writes the name",
+  "java": "da5958716229e451"
+ },
+ {
+  "class": "NewsType",
+  "kind": "order",
+  "reason": "news_item.rs reads the name of the type",
+  "java": "225b8a6f0270382b"
+ },
+ {
+  "class": "GameRuleCategory",
+  "kind": "order",
+  "reason": "Java sorts the form by the id of the category, which is the order in game_rule.rs",
+  "java": "37f7d9f69827a21d"
+ },
+ {
+  "class": "UpdateType",
+  "kind": "order",
+  "reason": "nothing in Java uses the ordinal",
+  "java": "a8b23315e13264ef"
  }
 ]
