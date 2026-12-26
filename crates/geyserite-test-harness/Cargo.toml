@@ -69,6 +69,12 @@ name = "hostile"
 path = "tests/hostile/main.rs"
 test = false
 
+# Takes minutes, and only measures
+[[test]]
+name = "slow_lines"
+path = "tests/slow_lines/main.rs"
+test = false
+
 # The memory of the proxy with up to 100 players, measured from outside. Takes minutes
 [[test]]
 name = "memory"
