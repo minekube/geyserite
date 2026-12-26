@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use bytes::BytesMut;
 use geyserite_protocol_java::data::{
-    forget_unused_components, DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
+    DataComponentType, DataComponentValue, DataComponents, Enchantment, EntityType,
     ItemEnchantments,
 };
 use geyserite_protocol_java::registry::MinecraftPacket;
@@ -84,10 +84,7 @@ async fn a_frame_with_a_map_is_small() {
         components.put(DataComponentType::MapId, DataComponentValue::Int(id));
         set_item(id, ItemStackJava { item_id: 1, count: 1, data_components: components });
     };
-    let clear = || {
-        (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
-        forget_unused_components();
-    };
+    let clear = || (1..=100).for_each(|id| set_item(id, ItemStackJava::empty()));
     for id in 1..=101 {
         spawn(&session, id, EntityType::ItemFrame, (f64::from(id) + 0.5, 64.0, 8.5));
     }
@@ -180,10 +177,7 @@ async fn an_inventory_is_small() {
         }
         items
     };
-    let clear = || {
-        fill(empty.clone());
-        forget_unused_components();
-    };
+    let clear = || fill(empty.clone());
     fill(full(true));
     clear();
     let bytes = usually_kept(|| fill(full(false)), clear);

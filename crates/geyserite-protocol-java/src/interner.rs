@@ -152,6 +152,12 @@ impl<T> Interned<T> {
     }
 }
 
+impl<T: Default> Default for Interned<T> {
+    fn default() -> Self {
+        Self::own(T::default())
+    }
+}
+
 impl<T> Clone for Interned<T> {
     fn clone(&self) -> Self {
         Self(self.0.clone())

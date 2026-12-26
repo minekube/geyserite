@@ -13,6 +13,7 @@ use super::{BuiltInJavaRegistries, JavaRegistry, Keys, NetworkedRegistries};
 use crate::session::cache::component_cache::ResolvedComponents;
 use crate::session::cache::registry::{EnchantmentTags, TagCache};
 use crate::session::cache::tags::Tag;
+use crate::util::interner::Interned;
 
 /// Names a registry whose values are a `T`. All of them are in `JavaRegistries`.
 pub struct JavaRegistryKey<T: 'static> {
@@ -54,12 +55,12 @@ impl<T> fmt::Debug for JavaRegistryKey<T> {
 #[derive(Debug, Clone)]
 pub struct JavaRegistryProvider {
     pub(super) networked: Arc<NetworkedRegistries>,
-    tags: Arc<TagCache>,
+    tags: Interned<TagCache>,
 }
 
 /// Every session starts with it
 static NOTHING_FROM_A_SERVER: LazyLock<JavaRegistryProvider> =
-    LazyLock::new(|| JavaRegistryProvider { networked: Arc::default(), tags: Arc::default() });
+    LazyLock::new(|| JavaRegistryProvider { networked: Arc::default(), tags: Interned::own(TagCache::default()) });
 
 impl Default for JavaRegistryProvider {
     fn default() -> Self {
@@ -72,7 +73,7 @@ impl JavaRegistryProvider {
         Self { networked, tags: self.tags.clone() }
     }
 
-    pub fn with_tags(&self, tags: Arc<TagCache>) -> Self {
+    pub fn with_tags(&self, tags: Interned<TagCache>) -> Self {
         Self { networked: self.networked.clone(), tags }
     }
 

@@ -85,5 +85,4 @@ pub use level::{
 pub use nbt_component::NbtComponentSerializer;
 pub use particle::{BlockParticleInfo, Particle, ParticleData, ParticleType, PositionSource, WeightedList};
 pub use resource_key::ResourceKey;
-pub use shared_components::forget_unused_components;
 pub use sound::{Sound, SoundCategory};
