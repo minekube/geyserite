@@ -5,7 +5,14 @@
 import type { JavaMember } from "./java-members.js";
 import type { Token } from "./tokens.js";
 
-export type FactKind = "constant" | "text" | "number" | "packet" | "name" | "call";
+export type FactKind =
+  | "constant" | "text" | "number" | "packet" | "name" | "call"
+  /** What Rust asks in another way, as `Java / Rust` */
+  | "condition"
+  /** The method itself: no Rust function belongs to it */
+  | "method"
+  /** Values of an enum that are in another order */
+  | "order";
 
 export interface JavaFact {
   kind: FactKind;
@@ -19,6 +26,10 @@ export const CONSTANT = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 const LOG = new Set(["debug", "info", "warning", "warn", "error", "severe", "fatal", "trace", "printStackTrace", "checkArgument", "checkNotNull", "requireNonNull"]);
 /** Reads `-Dname=value` of the Java command line, which a program without Java doesn't have */
 const PROPERTY = new Set(["System.getProperty", "Boolean.getBoolean", "Integer.getInteger", "Long.getLong"]);
+/** The language has these, they aren't methods */
+const KEYWORDS = new Set(["if", "for", "while", "switch", "catch", "return", "this", "super", "synchronized", "try", "assert", "do", "else", "throw", "new", "when", "yield"]);
+/** What the languages of Geyser translate. Players or admins read it even if it goes to the log. */
+const TRANSLATED = /^(?:geyser|floodgate)\.[\w.]+$/;
 /** Numbers that are everywhere */
 const COMMON_NUMBERS = new Set(["0", "1", "2"]);
 
@@ -64,7 +75,11 @@ export function readFacts(member: JavaMember): JavaFact[] {
 
   for (let i = 0; i < tokens.length; i++) {
     const end = skipUnimportant(tokens, i);
-    if (end > i) { i = end - 1; continue; }
+    if (end > i) {
+      for (const it of tokens.slice(i, end)) if (it.kind === "string" && TRANSLATED.test(it.text)) add("text", it.text);
+      i = end - 1;
+      continue;
+    }
     const token = tokens[i]!;
     if (token.kind === "string") {
       if (token.text.trim().length > 1) add("text", token.text);
@@ -74,7 +89,7 @@ export function readFacts(member: JavaMember): JavaFact[] {
       const owner = isSign(tokens[i - 1], ".") && tokens[i - 2]?.kind === "name" ? tokens[i - 2]!.text : undefined;
       if (tokens[i - 1]?.text === "new" && /Packet$/.test(token.text)) add("packet", token.text);
       else if (token.text.length > 1 && CONSTANT.test(token.text)) add("constant", token.text, owner);
-      else if (isSign(tokens[i + 1], "(") && tokens[i - 1]?.text !== "new" && /^[a-z]/.test(token.text)) add("call", token.text, owner);
+      else if (isSign(tokens[i + 1], "(") && tokens[i - 1]?.text !== "new" && /^[a-z]/.test(token.text) && !KEYWORDS.has(token.text)) add("call", token.text, owner);
     }
   }
   return [...facts.values()];

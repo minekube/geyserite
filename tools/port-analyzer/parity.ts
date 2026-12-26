@@ -8,25 +8,35 @@ import { parseArgs } from "util";
 import { Console, Effect } from "effect";
 import { NOTHING, readCoverage } from "./src/parity/coverage.js";
 import { compareMembers, compareRegistrations, readGeyserSources } from "./src/parity/run.js";
+import { compareChange, measure, type Shares } from "./src/parity/changes.js";
+import { MISTAKES } from "./src/parity/mutations.js";
+import { limited } from "./src/sync/plan.js";
 import { describe, readUnread, writeUnread } from "./src/parity/unread.js";
 import { findRevisions } from "./src/sync/upstreams.js";
-import { findGeyserCommit, OUTPUT, readExplanations, readRustSources, ROOT, runCommand, UsageError } from "./src/workspace.js";
+import { findGeyserCommit, OUTPUT, readExplanations, readRustSources, ROOT, runCommand, UsageError, writeExplanations } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run parity [Java class...] [options]
 
-Without a class it lists all findings in output/parity.json and fails if there are new ones.
+Without a class or option it lists all findings in output/parity.json and fails if there are new ones.
 A finding is a place to read. Port what is missing, or say in data/explained.json why nothing is.
 
   --to <commit>     Geyser commit to compare with (default: the one in data/target.json)
   --rust <commit>   Compare an older commit of this repository instead of the working tree
+  --since <commit>  Only what the work since this commit of ours has taken away: what Java has, the port had, and now
+                    hasn't. Run it before a commit with HEAD, and for a branch with the commit it started from
+  --measure         Put mistakes into a copy of our code and say which share of them this finds
   --map             Show which Rust function belongs to each Java method of the classes
-  --accept          Put the findings that nobody has read yet into data/unread.json`;
+  --confirm         The reasons in data/explained.json for the classes are still right, though Java has changed there.
+                    Without a class: for all reasons that are new
+  --accept          Take what is gone out of data/unread.json, the list of findings that nobody has read yet
+  --accept-new      Put new findings there as well. For a new kind of finding or a move to a newer Geyser, not for a port`;
 
 const { values: options, positionals: classes } = parseArgs({
   allowPositionals: true,
   options: {
     to: { type: "string", default: "target" }, rust: { type: "string" }, map: { type: "boolean", default: false },
-    accept: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
+    since: { type: "string" }, measure: { type: "boolean", default: false }, confirm: { type: "boolean", default: false },
+    accept: { type: "boolean", default: false }, "accept-new": { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
   },
 });
 
@@ -37,6 +47,14 @@ const compare = Effect.gen(function* () {
   ], { concurrency: 6 });
   const { ported, ...report } = compareMembers(java, rust, explanations);
   const registrations = yield* compareRegistrations(java, rust, revisions);
+
+  if (options.confirm) {
+    const confirmed = classes.length > 0 ? classes.flatMap((name) => explanations.confirm(name)) : explanations.confirm(null);
+    yield* writeExplanations(explanations);
+    for (const it of confirmed) yield* Console.log(`${[it.class].flat().join(", ")} ${it.member ?? ""}: ${it.reason}`);
+    yield* Console.log(`${confirmed.length} reasons are confirmed`);
+    return true;
+  }
 
   if (classes.length > 0) {
     const isWanted = (path: string) => classes.includes(basename(path, ".java"));
@@ -54,12 +72,13 @@ const compare = Effect.gen(function* () {
     return findings.length + unported.length === 0;
   }
 
-  if (options.accept) {
-    yield* writeUnread(report.open);
-    yield* Console.log(`${report.open.length} findings are in data/unread.json`);
-    return true;
-  }
   const { fresh, gone } = unread.compare(report.open);
+  if (options.accept || options["accept-new"]) {
+    const isFresh = new Set(options["accept-new"] ? [] : fresh);
+    yield* writeUnread(report.open.filter((it) => !isFresh.has(it)));
+    yield* Console.log(`${gone} are out of data/unread.json, ${fresh.length} new ones are ${options["accept-new"] ? "in it" : "not in it, read them"}`);
+    return isFresh.size === 0;
+  }
   const file = join(OUTPUT, "parity.json");
   yield* Effect.promise(() => Bun.write(file, `${JSON.stringify({ geyser: commit, registrations, fresh, ...report }, null, 1)}\n`));
   const explained = report.explained.reduce((sum, it) => sum + it.count, 0);
@@ -77,10 +96,37 @@ ${registrations.length} differences of registered packets, ${report.gaps.length}
   const unknown = coverage.unknown(java.keys());
   if (unknown.length > 0) yield* Console.log(`Java has no class ${unknown.join(", ")} of data/coverage.json any more`);
   if (gone > 0) yield* Console.log(`${gone} findings of data/unread.json are gone, --accept takes them out`);
+  for (const it of explanations.stale()) yield* Console.log(`  ${it.java ? "Java has changed, is this still right?" : "new reason, --confirm it:"} ${[it.class].flat().join(", ")} ${it.member ?? ""}: ${it.reason}`);
   for (const it of explanations.unused()) yield* Console.log(`  explains nothing any more: ${[it.class].flat().join(", ")} ${it.member ?? ""} ${[it.value ?? ""].flat().join(", ")}`);
   yield* Console.log(`Written to ${relative(process.cwd(), file)}`);
-  return fresh.length + report.gaps.length === 0 && registrations.length === 0 && explanations.unused().length + unknown.length === 0;
+  return fresh.length + report.gaps.length === 0 && registrations.length === 0 && explanations.unused().length + explanations.stale().length + unknown.length === 0;
+});
+
+const showChanges = Effect.gen(function* () {
+  const [java, before, after] = yield* Effect.all([Effect.flatMap(findGeyserCommit(options.to), readGeyserSources), readRustSources(options.since), readRustSources(options.rust)], { concurrency: 3 });
+  const { losses, findings } = compareChange(java, before, after);
+  for (const it of losses) yield* Console.log(`${it.path}:${it.line} ${it.member} lost ${limited(it.lost, 8)} (${limited(it.rust, 2)})`);
+  for (const it of findings) yield* Console.log(`${it.javaPath}:${it.line} ${describe(it)} is new (${limited(it.rustFiles, 2)})`);
+  yield* Console.log(`${losses.length} Java methods or classes lost something, ${findings.length} new differences. Look at each, a change can be right.`);
+  return losses.length + findings.length === 0;
+});
+
+const showMeasure = Effect.gen(function* () {
+  const [java, rust] = yield* Effect.all([Effect.flatMap(findGeyserCommit(options.to), readGeyserSources), readRustSources(options.rust)], { concurrency: 2 });
+  const percent = (part: number, all: number) => (all === 0 ? "-" : `${Math.round((part / all) * 100)}%`).padStart(5);
+  const line = (name: string, { all, compared, changed }: Shares) => `${name.padEnd(52)}${String(all).padStart(6)}${percent(compared, all)}${percent(changed, all)}`;
+  const total: Shares = { all: 0, compared: 0, changed: 0 };
+  const inMethods: Shares = { ...total };
+  yield* Console.log(`One mistake in each file that has a place for it. The share that is found by the comparison alone, as for a new
+port, and by --since, when somebody makes the mistake later.
+${"".padEnd(52)}${"count".padStart(6)}${"new".padStart(5)}${"later".padStart(5)}`);
+  for (const it of measure(java, rust)) {
+    yield* Console.log(line(MISTAKES[it.mistake], it.inPorts));
+    for (const key of ["all", "compared", "changed"] as const) (total[key] += it.inPorts[key], inMethods[key] += it.inMethods[key]);
+  }
+  yield* Console.log(`${line("all", total)}\n${line("those in functions of a Java method", inMethods)}`);
+  return true;
 });
 
 if (options.help) console.log(USAGE);
-else runCommand(compare);
+else runCommand(options.measure ? showMeasure : options.since ? showChanges : compare);

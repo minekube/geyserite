@@ -8,7 +8,7 @@ import { OUT_OF_SCOPE } from "../config.js";
 import { readTexts } from "../git.js";
 import { GEYSER, type Revision, DEPENDENCIES } from "../sync/upstreams.js";
 import { ROOT, UsageError } from "../workspace.js";
-import { compareClass, indexRust, mapMembers, type ParityFinding, type PortedMember } from "./compare.js";
+import { Comparison, indexRust, type ParityFinding, type PortedMember } from "./compare.js";
 import type { Explanation, Explanations } from "./explained.js";
 import {
   compareBedrockDispatch, compareBedrockPackets, compareJavaDispatch, compareJavaPackets, type RegistrationFinding,
@@ -57,11 +57,17 @@ export interface ParityReport {
 
 export function compareMembers(java: Map<string, string>, rust: Map<string, string>, explanations: Explanations) {
   const index = indexRust(rust, java.keys());
+  const comparison = new Comparison(java, index);
+  explanations.checkJava(java);
   const open: ParityFinding[] = [];
   const gaps: Gap[] = [];
   const reasons = new Map<string, number>();
-  for (const [path, source] of java) {
-    for (const finding of compareClass(path, source, index)) {
+  const members: PortedMember[] = [];
+  for (const path of java.keys()) {
+    if (!index.ports.has(path.replace(/^.*?src\/main\/java(?:-templates)?\//, ""))) continue;
+    const { findings, methods } = comparison.compareClass(path);
+    members.push(...methods);
+    for (const finding of findings) {
       const { reason, gap } = explanations.find(finding) ?? {};
       if (reason && gap) gaps.push({ ...finding, reason });
       else if (reason) reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
@@ -69,7 +75,6 @@ export function compareMembers(java: Map<string, string>, rust: Map<string, stri
     }
   }
   const ported = new Set([...java.keys()].filter((path) => index.ports.has(path.replace(/^.*?src\/main\/java(?:-templates)?\//, ""))));
-  const members = [...java].filter(([path]) => ported.has(path)).flatMap(([path, source]) => mapMembers(path, source, index));
   const explained = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
   return { open, gaps, explained, members, ported };
 }

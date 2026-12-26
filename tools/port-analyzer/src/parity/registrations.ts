@@ -4,7 +4,8 @@
  */
 
 import { basename } from "path";
-import { plainName } from "./rust-facts.js";
+import { plainName, withoutTests } from "./rust-facts.js";
+import { readTokens } from "./tokens.js";
 
 export interface RegistrationFinding {
   check: "java-packets" | "java-dispatch" | "bedrock-packets" | "bedrock-dispatch";
@@ -95,10 +96,33 @@ export interface Dispatch {
   rust: Map<string, string>;
 }
 
-const mentions = (source: string, packet: string) => {
+/** Without comments, imports and tests, where a name says nothing about what runs. `use a as b` is taken back. */
+function readCode(source: string): string {
+  const imports = source.match(/^\s*(?:pub )?use [^;]*;$/gm) ?? [];
+  const aliases = new Map(imports.flatMap((it) => [...it.matchAll(/\b(\w+) as (\w+)/g)].map((alias) => [alias[2]!, alias[1]!] as const)));
+  return withoutTests(readTokens(source.replace(/^\s*(?:pub )?use [^;]*;$/gm, ""), "rust")).map((it) => (it.kind === "string" ? "" : (aliases.get(it.text) ?? it.text))).join(" ");
+}
+
+const mentions = (code: string, packet: string) => {
   const name = (JAVA_NAMES[packet] ?? packet).replace(/Packet$/, "");
-  return new RegExp(`\\b${name}(?:Packet)?\\b`).test(source.replace(/^\s*(?:\/\/.*|(?:pub )?use [^;]*;)$/gm, ""));
+  return new RegExp(`\\b${name}(?:Packet)?\\b`).test(code);
 };
+
+/** Some translators of Java are called like their packet */
+const translatorName = (javaClass: string) => plainName(javaClass.replace(/^JavaClientbound/, "Java").replace(/Packet$/, "Translator"));
+
+/** What is wrong with the way from a packet to its translator, or null */
+function findBreak(source: string, code: string, packet: string, translator: string): string | null {
+  const name = JAVA_NAMES[packet] ?? packet;
+  // `add::<Packet>(handlers, handle)`, in the files that have such a table
+  if (code.includes("add : : <") && !code.includes(`add : : < ${name} >`)) return "the table of the packets doesn't have it";
+  // `Translator.translate(packet)` or `translate(Translator, packet)`
+  const called = [...code.matchAll(/\b([A-Z]\w+) \. translate \(|\btranslate \( (\w+)/g)].map((it) => plainName(it[1] ?? it[2]!));
+  if (called.includes(translatorName(translator))) return null;
+  // The handler can be the port itself
+  const isHere = new RegExp(`Ported from:.*\\b${translator}\\b`).test(source) && code.includes(`read : : < ${name} >`);
+  return isHere ? null : `nothing here calls ${translator}`;
+}
 
 /** Java looks a translator up by the packet alone, so it runs in every state that has the packet */
 export function compareJavaDispatch({ java, javaCodec, rust }: Dispatch): RegistrationFinding[] {
@@ -108,27 +132,31 @@ export function compareJavaDispatch({ java, javaCodec, rust }: Dispatch): Regist
     if (!file) return [];
     const source = rust.get(file);
     if (source === undefined) throw new Error(`${file} is gone, tell registrations.ts where these packets are handled now`);
-    return clientbound.filter((it) => translators.has(it) && !mentions(source, it)).map((it): RegistrationFinding => ({
-      check: "java-dispatch", subject: `${it} in ${state}`,
-      problem: `Java runs ${basename(translators.get(it)!, ".java")} for it, here the packet is ignored in this state`,
-      java: translators.get(it)!, rust: file,
-    }));
+    const code = readCode(source);
+    return clientbound.flatMap((it): RegistrationFinding[] => {
+      const path = translators.get(it);
+      if (!path) return [];
+      const translator = basename(path, ".java");
+      const problem = mentions(code, it) ? findBreak(source, code, it, translator) : `Java runs ${translator} for it, here the packet is ignored in this state`;
+      return problem ? [{ check: "java-dispatch", subject: `${it} in ${state}`, problem, java: path, rust: file }] : [];
+    });
   });
 }
 
 export function compareBedrockDispatch({ java, rust }: Pick<Dispatch, "java" | "rust">): RegistrationFinding[] {
-  const source = BEDROCK_DISPATCH.map((it) => rust.get(it) ?? "").join("\n");
+  const code = BEDROCK_DISPATCH.map((it) => readCode(rust.get(it) ?? "")).join("\n");
   const wanted = new Map([...readTranslators(java)].filter(([, path]) => path.includes("/translator/protocol/bedrock/")));
   for (const [path, text] of java) {
     if (!/\/(?:Upstream|Login)PacketHandler\.java$/.test(path)) continue;
     for (const match of text.matchAll(/public PacketSignal handle\((\w+Packet) \w+\)/g)) wanted.set(match[1]!, path);
   }
   const constant = (packet: string) => packet.replace(/Packet$/, "").replace(/([a-z\d])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3_$2$4").toUpperCase();
-  return [...wanted].filter(([packet]) => !mentions(source, packet) && !source.includes(`packet_ids::${constant(packet)}`)).map(([packet, path]) => ({
-    check: "bedrock-dispatch", subject: packet,
-    problem: `Java handles it in ${basename(path, ".java")}, nothing in the handlers here names it`,
-    java: path, rust: BEDROCK_DISPATCH[0]!,
-  }));
+  return [...wanted].flatMap(([packet, path]): RegistrationFinding[] => {
+    const name = basename(path, ".java");
+    const isNamed = mentions(code, packet) || new RegExp(`packet_ids : : ${constant(packet)}\\b`).test(code);
+    const problem = !isNamed ? `Java handles it in ${name}, nothing in the handlers here names it` : path.includes("/translator/") ? findBreak("", code, packet, name) : null;
+    return problem ? [{ check: "bedrock-dispatch", subject: packet, problem, java: path, rust: BEDROCK_DISPATCH[0]! }] : [];
+  });
 }
 
 export interface BedrockPacket {

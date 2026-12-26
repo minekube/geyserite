@@ -2,7 +2,8 @@
  {
   "class": "BuildData",
   "kind": "text",
-  "reason": "placeholders that Gradle fills while it builds"
+  "reason": "placeholders that Gradle fills while it builds",
+  "java": "6c52a415a827cfac"
  },
  {
   "class": [
@@ -20,7 +21,8 @@
    "nethernet-game-outcome",
    "rak-error-handler"
   ],
-  "reason": "names of handlers in a Netty pipeline, which Rust doesn't have"
+  "reason": "names of handlers in a Netty pipeline, which Rust doesn't have",
+  "java": "925380d3f264c48f"
  },
  {
   "class": [
@@ -41,7 +43,8 @@
    "Geyser Microsoft Login",
    "Geyser Skin Uploader"
   ],
-  "reason": "names of Java threads"
+  "reason": "names of Java threads",
+  "java": "ff839ce5a9e8c4d3"
  },
  {
   "class": "CommandRegistry",
@@ -57,33 +60,38 @@
    "geyser.commands.quickactions.desc",
    "geyser.commands.gamerules.desc"
   ],
-  "reason": "crates/geyserite-core/src/command/defaults/player.rs puts them together: format!(\"geyser.commands.{name}.desc\")"
+  "reason": "crates/geyserite-core/src/command/defaults/player.rs puts them together: format!(\"geyser.commands.{name}.desc\")",
+  "java": "f28a477355dbe997"
  },
  {
   "class": "NetherNetCommand",
   "member": "nxsPublished",
   "kind": "text",
   "value": "External signaling publishes no addresses.",
-  "reason": "crates/geyserite-core/src/command/defaults/nethernet.rs puts it together, its test has the whole text"
+  "reason": "crates/geyserite-core/src/command/defaults/nethernet.rs puts it together, its test has the whole text",
+  "java": "dd85bd76db2a03eb"
  },
  {
   "class": "ConnectionTestCommand",
   "member": "execute",
   "kind": "text",
   "value": "You have `clone-remote-port` enabled. This option ignores the `bedrock` `port` in the config, and uses the Java server port instead.",
-  "reason": "clone-remote-port is @PluginSpecific, Standalone doesn't have it"
+  "reason": "clone-remote-port is @PluginSpecific, Standalone doesn't have it",
+  "java": "a6da233c46c62561"
  },
  {
   "class": "DumpCommand",
   "member": "execute",
   "value": "geyser.commands.dump.collect_error",
-  "reason": "for exceptions while the dump is collected, that can't fail in Rust"
+  "reason": "for exceptions while the dump is collected, that can't fail in Rust",
+  "java": "324dea0a1141a9bd"
  },
  {
   "class": "SessionDisconnectListener",
   "member": "onSessionDisconnect",
   "value": "geyser.network.remote.outdated.proxy",
-  "reason": "for BungeeCord, Velocity and ViaProxy"
+  "reason": "for BungeeCord, Velocity and ViaProxy",
+  "java": "59fe6dcba18e8fe7"
  },
  {
   "class": "ConfigMigrations",
@@ -94,14 +102,16 @@
    "disable-compression",
    "use-direct-connection"
   ],
-  "reason": "options of plugins, the migration removes them for Standalone"
+  "reason": "options of plugins, the migration removes them for Standalone",
+  "java": "ec129c904f27cf32"
  },
  {
   "class": "BoatVehicleComponent",
   "member": "getGroundFriction",
   "kind": "number",
   "value": "0.0005",
-  "reason": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs builds the same box from its corners: 0.001 high, below the boat"
+  "reason": "crates/geyserite-core/src/entity/vehicle/boat_vehicle_component.rs builds the same box from its corners: 0.001 high, below the boat",
+  "java": "9ea2803aa4882aa"
  },
  {
   "class": [
@@ -110,19 +120,22 @@
   ],
   "kind": "constant",
   "value": "FLAG_ALL_PRIORITY",
-  "reason": "UpdateBlockPacket::with_flag_all_priority and UpdateBlockFlag::Priority, a test in block_utils.rs checks the packets"
+  "reason": "UpdateBlockPacket::with_flag_all_priority and UpdateBlockFlag::Priority, a test in block_utils.rs checks the packets",
+  "java": "3abd413e133afa53"
  },
  {
   "class": "DoubleChestInventoryTranslator",
   "member": "prepareInventory",
   "value": "FLAG_ALL_PRIORITY",
-  "reason": "crates/geyserite-core/src/inventory/holder/block.rs places the blocks with UpdateBlockPacket::with_flag_all_priority"
+  "reason": "crates/geyserite-core/src/inventory/holder/block.rs places the blocks with UpdateBlockPacket::with_flag_all_priority",
+  "java": "8da190eb2b9052db"
  },
  {
   "class": "ServerLinksDialog",
   "member": "linkDisplayName",
   "value": "BUG_REPORT",
-  "reason": "crates/geyserite-core/src/session/dialog/dialog.rs has the names by their number, a test compares report_bug"
+  "reason": "crates/geyserite-core/src/session/dialog/dialog.rs has the names by their number, a test compares report_bug",
+  "java": "1793a60659a32b3e"
  },
  {
   "class": "ItemRegistryPopulator",
@@ -132,13 +145,15 @@
    "item.armor_stand.name",
    "item.fireworks.name"
   ],
-  "reason": "crates/geyserite-core/src/registry/populator/item.rs puts the name together from armor_stand and fireworks"
+  "reason": "crates/geyserite-core/src/registry/populator/item.rs puts the name together from armor_stand and fireworks",
+  "java": "986018becd61d935"
  },
  {
   "class": "GeyserWaypoint",
   "kind": "number",
   "value": "110224",
-  "reason": "332 * 332, geyserite-api/src/waypoint/vanilla_waypoint_style.rs has the distance itself"
+  "reason": "332 * 332, geyserite-api/src/waypoint/vanilla_waypoint_style.rs has the distance itself",
+  "java": "5ac429e8b9e37593"
  },
  {
   "class": [
@@ -152,13 +167,15 @@
    "ui/locator_bar_dot_2",
    "ui/locator_bar_dot_3"
   ],
-  "reason": "vanilla_waypoint_style.rs puts them together: format!(\"ui/locator_bar_dot_{index}\")"
+  "reason": "vanilla_waypoint_style.rs puts them together: format!(\"ui/locator_bar_dot_{index}\")",
+  "java": "7881ecaca09a25dc"
  },
  {
   "class": "GeyserLocale",
   "member": "formatLocale",
   "value": "nn_no",
-  "reason": "crates/geyserite-core/src/text/geyser_locale.rs compares the language nn and the country NO"
+  "reason": "crates/geyserite-core/src/text/geyser_locale.rs compares the language nn and the country NO",
+  "java": "3dec650fac923c3b"
  },
  {
   "class": "GeyserIntegratedPackUtil",
@@ -167,7 +184,8 @@
    "e5f5c938-a701-11eb-b2a3-047d7bb283ba",
    "2254393d-8430-45b0-838a-bd397828c765"
   ],
-  "reason": "crates/geyserite-core/src/util/geyser_integrated_pack_util.rs writes the UUIDs as numbers"
+  "reason": "crates/geyserite-core/src/util/geyser_integrated_pack_util.rs writes the UUIDs as numbers",
+  "java": "9a872e688c79e3ca"
  },
  {
   "class": "ComponentConverters",
@@ -177,7 +195,8 @@
    "ENTITY_GENERIC_EAT",
    "ITEM_ARMOR_EQUIP_GENERIC"
   ],
-  "reason": "crates/geyserite-core/src/item/component_converters.rs has them as entity.generic.eat and item.armor.equip_generic"
+  "reason": "crates/geyserite-core/src/item/component_converters.rs has them as entity.generic.eat and item.armor.equip_generic",
+  "java": "f7972053cd2ba418"
  },
  {
   "class": "JavaSoundTranslator",
@@ -188,7 +207,8 @@
    "ITEM_BRUSH_BRUSHING_SAND",
    "ITEM_BRUSH_BRUSHING_GRAVEL"
   ],
-  "reason": "the sounds are compared by their identifier, item.brush.brushing.*"
+  "reason": "the sounds are compared by their identifier, item.brush.brushing.*",
+  "java": "685a7e4968ca7f2b"
  },
  {
   "class": "JavaEntityEventTranslator",
@@ -199,7 +219,8 @@
    "PLAYER_SET_GAMEMASTER",
    "PLAYER_SET_ADMIN"
   ],
-  "reason": "crates/geyserite-core/src/translator/protocol/java/entity_event.rs takes the range from PLAYER_SET_NO_PERMISSIONS to PLAYER_SET_OWNER"
+  "reason": "crates/geyserite-core/src/translator/protocol/java/entity_event.rs takes the range from PLAYER_SET_NO_PERMISSIONS to PLAYER_SET_OWNER",
+  "java": "c1fc381fbddc894f"
  },
  {
   "class": "CopperGolemEntity",
@@ -211,21 +232,24 @@
    "DROPPING_ITEM",
    "DROPPING_NO_ITEM"
   ],
-  "reason": "CHEST_INTERACTIONS in copper_golem.rs is in the order of the Java states"
+  "reason": "CHEST_INTERACTIONS in copper_golem.rs is in the order of the Java states",
+  "java": "54d0d31f37c34237"
  },
  {
   "class": "CopperGolemEntity",
   "member": "setWeatheringState",
   "kind": "constant",
   "value": "UNAFFECTED",
-  "reason": "OXIDATION_LEVELS in copper_golem.rs is in the order of the Java states"
+  "reason": "OXIDATION_LEVELS in copper_golem.rs is in the order of the Java states",
+  "java": "5768ce98479b5475"
  },
  {
   "class": "GeyserboundPacketHandlerImpl",
   "member": "onConnect",
   "kind": "packet",
   "value": "BackendboundInitializePacket",
-  "reason": "BackendboundPacket::Initialize in erosion/handler.rs"
+  "reason": "BackendboundPacket::Initialize in erosion/handler.rs",
+  "java": "5ca973a492008e56"
  },
  {
   "class": "GeyserWorldManager",
@@ -234,58 +258,67 @@
    "BackendboundBlockRequestPacket",
    "BackendboundBatchBlockRequestPacket"
   ],
-  "reason": "variants of BackendboundPacket in erosion/handler.rs"
+  "reason": "variants of BackendboundPacket in erosion/handler.rs",
+  "java": "ebcaa6a1463fe5d"
  },
  {
   "class": "SidebarDisplaySlot",
   "value": "CASE_INSENSITIVE_ORDER",
-  "reason": "case_insensitive in sidebar_display_slot.rs, with the cases that Java knows"
+  "reason": "case_insensitive in sidebar_display_slot.rs, with the cases that Java knows",
+  "java": "27648d125f9b9028"
  },
  {
   "class": "SkinConversionWatcher",
   "member": "connect",
   "kind": "number",
   "value": "15000",
-  "reason": "HANDSHAKE_TIMEOUT in skin/uploader/watcher.rs is in seconds"
+  "reason": "HANDSHAKE_TIMEOUT in skin/uploader/watcher.rs is in seconds",
+  "java": "277ee9280d66b620"
  },
  {
   "class": "JavaLevelEventTranslator",
   "member": "translate",
   "value": "HAS_SOUND",
-  "reason": "compared as 1, a test in level_event.rs checks both values"
+  "reason": "compared as 1, a test in level_event.rs checks both values",
+  "java": "6e708402ef9f371"
  },
  {
   "class": "CrafterInventoryTranslator",
   "member": "javaSlotToBedrockContainer",
   "value": "CRAFTER_BLOCK_CONTAINER",
-  "reason": "ContainerSlotType::Crafter = 62, as in Bedrock_v630 of Protocol"
+  "reason": "ContainerSlotType::Crafter = 62, as in Bedrock_v630 of Protocol",
+  "java": "772bed261c87d8f3"
  },
  {
   "class": "BedrockInventoryTransactionTranslator",
   "member": "translate",
   "kind": "constant",
   "value": "DROP_ALL_ITEMS",
-  "reason": "PlayerActionStatus::DropItemStack"
+  "reason": "PlayerActionStatus::DropItemStack",
+  "java": "4ef5bd505632525b"
  },
  {
   "class": "BedrockInventoryTransactionTranslator",
   "member": "translate",
   "kind": "text",
   "value": "GOAT_CALL_",
-  "reason": "inventory_transaction.rs counts from sound_events::GOAT_CALL_0"
+  "reason": "inventory_transaction.rs counts from sound_events::GOAT_CALL_0",
+  "java": "4ef5bd505632525b"
  },
  {
   "class": "JavaClientboundResourcePackPushPacket",
   "member": "translate",
   "kind": "packet",
   "value": "ServerboundResourcePackPacket",
-  "reason": "resource_pack_push.rs, the packet is one for all states there"
+  "reason": "resource_pack_push.rs, the packet is one for all states there",
+  "java": "4acf33acedafe718"
  },
  {
   "class": "MinecraftLocale",
   "member": "loadLocale",
   "value": "overrides/",
-  "reason": "crates/geyserite-core/src/text/minecraft_locale.rs joins the folder overrides"
+  "reason": "crates/geyserite-core/src/text/minecraft_locale.rs joins the folder overrides",
+  "java": "9bbfeee082766b55"
  },
  {
   "class": "Registries",
@@ -296,40 +329,47 @@
    "minecraft:surface_material_adjustments",
    "minecraft:surface_parameters"
   ],
-  "reason": "Java removes them from the biomes, stripped_biome_definitions.json doesn't have them"
+  "reason": "Java removes them from the biomes, stripped_biome_definitions.json doesn't have them",
+  "java": "32ba557b8344097c"
  },
  {
   "class": "BucketSoundInteractionTranslator",
   "member": "translate",
   "value": "lava[",
-  "reason": "crates/geyserite-core/src/translator/sound/block/bucket.rs asks for the block, and plays BUCKET_FILL_LAVA"
+  "reason": "crates/geyserite-core/src/translator/sound/block/bucket.rs asks for the block, and plays BUCKET_FILL_LAVA",
+  "java": "d936f270ffe9dd53"
  },
  {
   "class": "CodeOfConductManager",
   "value": "cache/codeofconducts.json",
-  "reason": "crates/geyserite-core/src/util/code_of_conduct.rs joins the parts"
+  "reason": "crates/geyserite-core/src/util/code_of_conduct.rs joins the parts",
+  "java": "9bc59efbcc2b94a4"
  },
  {
   "class": "GeyserCustomBiomeAppearance",
   "member": "fromJavaBiome",
-  "reason": "only CustomBiomeRegistryPopulator.registerServerBiomes reads the look of an unknown biome, and it says that Standalone has no server registries"
+  "reason": "only CustomBiomeRegistryPopulator.registerServerBiomes reads the look of an unknown biome, and it says that Standalone has no server registries",
+  "java": "b5f9db9188aa4e37"
  },
  {
   "class": "GeyserCustomBiomePrecipitation",
   "member": "TYPES",
-  "reason": "for GeyserCustomBiomeAppearance.fromJavaBiome, which has no effect in Standalone"
+  "reason": "for GeyserCustomBiomeAppearance.fromJavaBiome, which has no effect in Standalone",
+  "java": "d4ad91acaed9fe71"
  },
  {
   "class": "GeyserSessionAdapter",
   "member": "connected",
   "value": "Loading your locale (en_us); if this isn't already downloaded, this may take some time",
   "gap": true,
-  "reason": "GeyserSessionAdapter.java:155 tells the player that the first download takes a while"
+  "reason": "GeyserSessionAdapter.java:155 tells the player that the first download takes a while",
+  "java": "95ec24494c2c988a"
  },
  {
   "class": "CustomSkull",
   "member": "addFloorPermutations",
   "value": "geometry.geyser.player_skull_floor_",
-  "reason": "registry/custom_types/custom_skull.rs puts it together: format!(\"geometry.geyser.player_skull_{model}\")"
+  "reason": "registry/custom_types/custom_skull.rs puts it together: format!(\"geometry.geyser.player_skull_{model}\")",
+  "java": "8ad5a0e21ad3da79"
  }
 ]

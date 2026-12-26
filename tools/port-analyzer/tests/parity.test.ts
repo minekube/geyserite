@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compareClass, indexRust, mapMembers } from "../src/parity/compare.js";
+import { Comparison, indexRust } from "../src/parity/compare.js";
 import { Coverage } from "../src/parity/coverage.js";
 import { Explanations } from "../src/parity/explained.js";
 import { compareBedrockDispatch, compareJavaDispatch, compareJavaPackets } from "../src/parity/registrations.js";
@@ -42,7 +42,7 @@ pub fn help(session: &Session) {
 `;
 
 const compare = (rust: string, others: Record<string, string> = {}, java = JAVA) =>
-  compareClass(PATH, java, indexRust(new Map([[PORT, rust], ...Object.entries(others)]), [PATH, "core/src/main/java/org/geysermc/geyser/Permissions.java"]));
+  new Comparison(new Map([[PATH, java]]), indexRust(new Map([[PORT, rust], ...Object.entries(others)]), [PATH, "core/src/main/java/org/geysermc/geyser/Permissions.java"])).compareClass(PATH).findings;
 const values = (rust: string, others?: Record<string, string>) => compare(rust, others).map((it) => `${it.member} ${it.value} ${it.distance}`);
 
 describe("compareClass", () => {
@@ -50,14 +50,14 @@ describe("compareClass", () => {
     expect(values(RUST)).toEqual([]);
   });
 
-  test.each([
-    ["a number", ["> 42", "> 41"], "mayOpen 42 nowhere"],
+  test.each<[string, [string, string], ...string[]]>([
+    ["a number", ["> 42", "> 41"], "mayOpen 42 nowhere", "mayOpen level<43 / level<42 here"],
     ["a text", ['"help")', '"halp")'], "help geyser.command.help nowhere"],
     ["a packet", ["SetTitle", "SetText"], "help SetTitlePacket nowhere"],
     ["a value of an enum", ['"dark_blue"', '"blue"'], "Color.DARK_BLUE DARK_BLUE nowhere"],
     ["a decimal", ["0.01", "0.02"], "STEP 0.009999999776482582 nowhere"],
-  ])("finds %s that is wrong", (_, [right, wrong], finding) => {
-    expect(values(RUST.replace(right!, wrong!))).toEqual([finding]);
+  ])("finds %s that is wrong", (_, [right, wrong], ...findings) => {
+    expect(values(RUST.replace(right!, wrong!))).toEqual(findings);
   });
 
   test("a constant that only another file mentions was forgotten here", () => {
@@ -70,7 +70,7 @@ describe("compareClass", () => {
 
   test("what only a test or a comment mentions is not ported", () => {
     const rust = `${RUST.replace("> 42", "> 41")}\n// 42\n#[cfg(test)]\nmod tests { const LEVEL: i32 = 42; }`;
-    expect(values(rust)).toEqual(["mayOpen 42 nowhere"]);
+    expect(values(rust)).toContain("mayOpen 42 nowhere");
   });
 
   test("a file that the port uses belongs to it", () => {
@@ -80,7 +80,7 @@ describe("compareClass", () => {
 
   test("maps methods to functions", () => {
     const index = indexRust(new Map([[PORT, RUST]]), [PATH]);
-    expect(mapMembers(PATH, JAVA, index).map((it) => [it.member, it.line, it.rust])).toEqual([
+    expect(new Comparison(new Map([[PATH, JAVA]]), index).compareClass(PATH).methods.map((it) => [it.member, it.line, it.rust])).toEqual([
       ["mayOpen", 6, [`${PORT}:6`]], ["help", 13, [`${PORT}:10`]],
     ]);
   });
@@ -94,7 +94,7 @@ describe("findings that somebody has read", () => {
       { class: "Sample", member: "mayOpen", kind: "number", reason: "the server checks it" },
       { class: "Sample", member: "help", value: "other", reason: "is not there" },
     ]);
-    expect(findings.map((it) => explanations.find(it)?.reason ?? null)).toEqual(["the server checks it", null]);
+    expect(findings.map((it) => explanations.find(it)?.reason ?? null)).toEqual(["the server checks it", null, null]);
     expect(explanations.unused().map((it) => it.value)).toEqual(["other"]);
   });
 
@@ -102,8 +102,22 @@ describe("findings that somebody has read", () => {
     expect(() => new Explanations([{ class: "Sample", reason: " " }])).toThrow("no reason");
   });
 
+  test("a reason doesn't count any more after Java has changed what it is about", () => {
+    const explanations = new Explanations([{ class: "Sample", member: "mayOpen", reason: "the server checks it" }]);
+    const number = findings.find((it) => it.value === "42")!;
+    const explains = (java: string) => (explanations.checkJava(new Map([[PATH, java]])), explanations.find(number) !== null);
+    expect(explains(JAVA)).toBe(false);
+    expect(explanations.confirm(null)).toHaveLength(1);
+    expect(explains(JAVA)).toBe(true);
+    expect(explains(JAVA.replace("A comment about", "Another one about").replace("SetTitlePacket", "SetTextPacket"))).toBe(true);
+    expect(explains(JAVA.replace("> 42", "> 43"))).toBe(false);
+    expect([explanations.stale().length, explanations.unused().length]).toEqual([1, 0]);
+    expect(explanations.confirm("Other")).toHaveLength(0);
+    expect(explanations.confirm("Sample")).toHaveLength(1);
+  });
+
   test("only new findings stand out", () => {
-    const unread = new Unread({ [PATH]: ["mayOpen: number 42", "gone: text old"] });
+    const unread = new Unread({ [PATH]: ["mayOpen: number 42", "mayOpen: condition level<43 / level<42", "gone: text old"] });
     const { fresh, gone } = unread.compare(findings);
     expect([fresh.map((it) => it.value), gone]).toEqual([["SetTitlePacket"], 1]);
   });
@@ -132,14 +146,22 @@ describe("registered packets", () => {
     const java = new Map([["a/JavaCommandsTranslator.java", `@Translator(packet = ${commands}.class)\npublic class JavaCommandsTranslator {}`]]);
     const files = (handler: string) => new Map(["login", "config"].map((it) => [`crates/geyserite-core/src/network/java_${it}_handler.rs`, handler]).concat([["crates/geyserite-core/src/network/java_handler.rs", ""]]) as [string, string][]);
     const run = (handler: string) => compareJavaDispatch({ java, javaCodec: codec(transfer, commands), rust: files(handler) }).map((it) => it.subject);
-    expect(run(`Packet::Commands => ClientboundCommands::read()`)).toEqual([]);
+    expect(run(`match read::<${commands}>(data) { Ok(it) => JavaCommandsTranslator.translate(it) }`)).toEqual([]);
+    expect(run(`use a::${commands} as Wire;\nmatch read::<Wire>(data) { Ok(it) => JavaCommandsTranslator.translate(it) }`)).toEqual([]);
+    expect(run(`match read::<${commands}>(data) { Ok(it) => {} }`)).toEqual([`${commands} in CONFIGURATION`]);
+    expect(run(`// Ported from: JavaCommandsTranslator\nmatch read::<${commands}>(data) { Ok(it) => it.run() }`)).toEqual([]);
+    // Nobody finds the function if the table doesn't have it
+    const inTable = (packet: string) => `add::<${packet}>(handlers, handle);\nmatch read::<${commands}>(data) { Ok(it) => JavaCommandsTranslator.translate(it) }`;
+    expect(run(inTable(commands))).toEqual([]);
+    expect(run(inTable(transfer))).toEqual([`${commands} in CONFIGURATION`]);
     expect(run(`// ${commands} is ignored\nuse x::${commands};`)).toEqual([`${commands} in CONFIGURATION`]);
   });
 
   test("a packet of the client has a handler", () => {
     const java = new Map([["core/translator/protocol/bedrock/BedrockEmoteTranslator.java", "@Translator(packet = EmotePacket.class)\nclass BedrockEmoteTranslator {}"]]);
     const rust = (source: string) => new Map([["crates/geyserite-core/src/network/handler.rs", source]]);
-    expect(compareBedrockDispatch({ java, rust: rust("packet_ids::EMOTE => emote()") })).toEqual([]);
+    expect(compareBedrockDispatch({ java, rust: rust("packet_ids::EMOTE => self.translate(BedrockEmoteTranslator, packet)") })).toEqual([]);
+    expect(compareBedrockDispatch({ java, rust: rust("packet_ids::EMOTE => {}") }).map((it) => it.problem)).toEqual(["nothing here calls BedrockEmoteTranslator"]);
     expect(compareBedrockDispatch({ java, rust: rust("") }).map((it) => it.subject)).toEqual(["EmotePacket"]);
   });
 });

@@ -7,7 +7,7 @@ import { basename } from "path";
 import { Effect } from "effect";
 import { NOT_PORTED } from "../config.js";
 import { type ChangedFile, git, listChanges, listFiles, readBlobs } from "../git.js";
-import { compareClass, indexRust, mapMembers, memberName, type ParityFinding, type RustIndex } from "../parity/compare.js";
+import { Comparison, indexRust, memberName, type ParityFinding, type RustIndex } from "../parity/compare.js";
 import type { Coverage } from "../parity/coverage.js";
 import type { Explanations } from "../parity/explained.js";
 import { compareSources, type JavaChange } from "./members.js";
@@ -113,13 +113,14 @@ const readSources = Effect.fn("readSources")(function* (root: string, upstream: 
 
 interface Places {
   rust: RustIndex;
+  comparison: Comparison;
   /** Files of libraries that Geyser uses, as `<library>/<path>` */
   reached: Set<string>;
   /** Name of a Rust type -> files */
   types: Map<string, string[]>;
 }
 
-function planFile(sources: Sources, change: ChangedFile, { rust, reached, types }: Places, { ledger, explained, coverage }: Pick<PlanInput, "ledger" | "explained" | "coverage">): PlannedFile {
+function planFile(sources: Sources, change: ChangedFile, { rust, comparison, reached, types }: Places, { ledger, explained, coverage }: Pick<PlanInput, "ledger" | "explained" | "coverage">): PlannedFile {
   const { upstream, before, after, blobs } = sources;
   const { path } = change;
   const ported = rust.ports.get(pathFromPackage(path)) ?? [];
@@ -142,14 +143,19 @@ function planFile(sources: Sources, change: ChangedFile, { rust, reached, types 
     const source = after.get(path)!;
     const difference: JavaChange = before.has(path) ? compareSources(before.get(path)!, source) : compareSources("", source);
     if (difference.kind === "none") return settle("differ only in comments, imports or annotations for the compiler");
-    const rustOf = new Map(mapMembers(path, source, rust).map((it) => [`${it.member}:${it.line}`, it.rust]));
+    const { findings, methods } = comparison.compareClass(path);
+    const rustOf = new Map(methods.map((it) => [`${it.member}:${it.line}`, it.rust]));
     file.members = difference.members.map(({ name, change: kind, line, member }) => {
       return { name: name.split(".").slice(1).join("."), change: kind, line, rust: rustOf.get(`${memberName(member)}:${line}`) ?? [] };
     });
     // Several enum values can be on one line
     const fresh = new Map(difference.members.map((it) => [`${memberName(it.member)}:${it.line}`, it.newFacts]));
-    file.missing = compareClass(path, source, rust)
-      .filter((it) => fresh.get(`${it.member}:${it.line}`)?.has(`${it.kind}:${it.value}`) && (explained.find(it)?.gap ?? !explained.find(it)))
+    // What isn't a fact of the Java method counts if the method has changed
+    const isFresh = ({ member, line, kind, value }: ParityFinding) => {
+      const facts = fresh.get(`${member}:${line}`);
+      return !!facts && (["condition", "method", "order"].includes(kind) || facts.has(`${kind}:${value}`));
+    };
+    file.missing = findings.filter((it) => isFresh(it) && (explained.find(it)?.gap ?? !explained.find(it)))
       .map(({ member, line, kind, value, owner, distance }) => ({ member, line, kind, value, owner, distance }));
   }
   const entry = ledger[upstream.name]?.[path];
@@ -189,16 +195,19 @@ export const makePlan = Effect.fn("makePlan")(function* (input: PlanInput) {
     ...moved.map(({ upstream, start, end }) => readSources(root, upstream, start, end)), readSources(root, GEYSER, from, to),
   ], { concurrency: 4 });
 
-  const places: Places = { rust: indexRust(rust, all.flatMap((it) => it.paths)), reached: findReached(java, libraries), types: readTypes(rust) };
+  const index = indexRust(rust, all.flatMap((it) => it.paths));
+  const comparison = new Comparison(new Map([...java, ...all.flatMap((it) => [...it.after])]), index);
+  const places: Places = { rust: index, comparison, reached: findReached(java, libraries), types: readTypes(rust) };
+  input.explained.checkJava(java);
   const leftOut: Plan["leftOut"] = {};
   const batches: PlannedBatch[] = [];
   for (const sources of all) {
     const files = sources.changes.map((it) => planFile(sources, it, places, input));
     const byPath = new Map(files.filter((it) => it.state !== "nothing").map((it) => [it.path, it]));
     for (const { reason, path } of files) if (reason) ((leftOut[sources.upstream.name] ??= {})[reason] ??= []).push(path);
-    const java = new Map([...byPath.keys()].map((path) => [path, sources.after.get(path) ?? sources.before.get(path)!]));
+    const texts = new Map([...byPath.keys()].map((path) => [path, sources.after.get(path) ?? sources.before.get(path)!]));
     const isGeyser = sources.upstream === GEYSER;
-    const ordered = isGeyser ? orderBatches(byPath.keys(), findUses(java)) : byPath.size > 0 ? [{ area: "all", files: [...byPath.keys()].sort(), usesLater: [] }] : [];
+    const ordered = isGeyser ? orderBatches(byPath.keys(), findUses(texts)) : byPath.size > 0 ? [{ area: "all", files: [...byPath.keys()].sort(), usesLater: [] }] : [];
     for (const { area, files: paths, usesLater } of ordered) {
       batches.push({ name: `${sources.upstream.name}/${area}`, upstream: sources.upstream.name, usesLater, files: paths.map((it) => byPath.get(it)!) });
     }

@@ -11,13 +11,21 @@ import { extractPortedFromHeaders, JavaFiles } from "../../ported-from-parser.js
 import { findTestFiles } from "../analyzer/header-checker.js";
 import { CONSTANT, type FactKind, type JavaFact, readFacts } from "./java-facts.js";
 import { type JavaMember, readJavaMembers } from "./java-members.js";
-import { plainName, readRustFacts, type RustFacts } from "./rust-facts.js";
+import { compareConditions, readConditions } from "./conditions.js";
+import { readAssignments, RowIndex } from "./rows.js";
+import { RustCode } from "./rust-code.js";
+import type { Ported, PortedClass, PortedFile } from "./losses.js";
+import { plainName, readRustFacts, type RustFacts, withoutTests } from "./rust-facts.js";
+import type { RustItem } from "./rust-items.js";
+import { readTokens } from "./tokens.js";
 
 /**
  * `nowhere`: no Rust file mentions it.
  * `elsewhere`: others do, but neither the port of this class nor a file it uses.
+ * `class`: the port of the class does, but not the functions of this method, or not next to the name it belongs to.
+ * `here`: it is there, but different.
  */
-export type Distance = "nowhere" | "elsewhere";
+export type Distance = "nowhere" | "elsewhere" | "class" | "here";
 
 export interface ParityFinding {
   javaPath: string;
@@ -38,7 +46,18 @@ export interface PortedMember {
   line: number;
   /** `file:line` of the Rust functions with this name in the port of the class */
   rust: string[];
+  state: MethodState;
 }
+
+/**
+ * What the comparison says about a method.
+ * `same`: it has a function, and everything that was compared is in it. That is no proof that it does the same.
+ * `thin`: it has a function, but mentions nothing that could be compared.
+ * `inlined`: it has no function, but the port of a method that calls it has everything it mentions.
+ * `accessor`: only reads or writes a field, or hands over to another method.
+ * `different`: there are findings.
+ */
+export type MethodState = "same" | "thin" | "inlined" | "accessor" | "different";
 
 /** Constants of these types say something about Java, not about the game */
 const LIBRARY_OWNERS = new Set([
@@ -83,22 +102,33 @@ function readUses(source: string, file: string, modules: Map<string, string>): s
   return [...found];
 }
 
-class RustScope {
-  private readonly names = new Set<string>();
+export class RustScope {
+  private readonly names: Set<string>[] = [];
   private readonly numbers = new Set<string>();
   private readonly texts: string[] = [];
   private readonly known = new Map<string, boolean>();
 
   constructor(facts: Iterable<RustFacts>) {
     for (const it of facts) {
-      for (const name of it.names) this.names.add(name);
+      this.names.push(it.names);
       for (const number of it.numbers) this.numbers.add(asFloat(number));
-      this.texts.push(it.texts);
+      if (it.texts) this.texts.push(it.texts);
     }
   }
 
+  private isNamed(name: string) {
+    return this.names.some((it) => it.has(name));
+  }
+
+  /** As a whole word at least, `abc` isn't `abcd` */
   private hasText(text: string) {
-    return this.texts.some((it) => it.includes(text));
+    const isEdge = (it: string, at: number) => at < 0 || at >= it.length || !/\w/.test(it[at]!);
+    return this.texts.some((it) => {
+      for (let at = it.indexOf(text); at >= 0; at = it.indexOf(text, at + 1)) {
+        if ((!/^\w/.test(text) || isEdge(it, at - 1)) && (!/\w$/.test(text) || isEdge(it, at + text.length))) return true;
+      }
+      return false;
+    });
   }
 
   /** Whether Rust puts the text together, as in `format!("geyser.command.{name}")` */
@@ -112,10 +142,10 @@ class RustScope {
   }
 
   private hasName(name: string) {
-    if (this.names.has(plainName(name))) return true;
+    if (this.isNamed(plainName(name))) return true;
     // A getter is often a field in Rust, or the other way round
     const plain = name.replace(/^(?:get|is|has|set)(?=[A-Z])/, "");
-    return this.names.has(plainName(plain)) || this.names.has(`is${plainName(plain)}`) || this.names.has(`set${plainName(plain)}`);
+    return this.isNamed(plainName(plain)) || this.isNamed(`is${plainName(plain)}`) || this.isNamed(`set${plainName(plain)}`);
   }
 
   has(fact: JavaFact): boolean {
@@ -129,13 +159,13 @@ class RustScope {
     if (kind === "number") return this.numbers.has(asFloat(value)) || this.hasText(value);
     if (kind === "text") {
       const text = value.replace(/^minecraft:/, "");
-      if (isWord(text) && this.names.has(plainName(text))) return true;
+      if (isWord(text) && this.isNamed(plainName(text))) return true;
       // The parts around the arguments of a format
       return this.hasPieces(text) || text.split(/%(?:\d+\$)?[sdxf]|\{\}/).every((part) => part.trim().length < 2 || this.hasText(part));
     }
     if (kind === "packet") return this.hasName(value) || this.hasName(value.replace(/Packet$/, ""));
     // Rust has blocks, items and sounds by their identifiers
-    if (kind === "constant" || CONSTANT.test(value)) return this.names.has(plainName(value)) || this.hasText(value.toLowerCase());
+    if (kind === "constant" || CONSTANT.test(value)) return this.isNamed(plainName(value)) || this.hasText(value.toLowerCase());
     return this.hasName(value);
   }
 }
@@ -158,6 +188,9 @@ export interface RustIndex {
   everything: RustScope;
   /** Names of the Java classes that are compared themselves */
   classes: Set<string>;
+  code: RustCode;
+  rowsOf: (file: string) => RowIndex;
+  fileOf: (file: string) => PortedFile;
 }
 
 export function indexRust(rust: Map<string, string>, javaPaths: Iterable<string>): RustIndex {
@@ -175,12 +208,26 @@ export function indexRust(rust: Map<string, string>, javaPaths: Iterable<string>
     }
   }
   const scopes = new Map<string, { own: RustScope; near: RustScope }>();
+  const rows = new Map<string, RowIndex>();
+  const portedFiles = new Map<string, PortedFile>();
+  const fileOf = (path: string) => {
+    let file = portedFiles.get(path);
+    if (!file) portedFiles.set(path, (file = { path, source: rust.get(path)!, tokens: withoutTests(readTokens(rust.get(path)!, "rust")) }));
+    return file;
+  };
   const pick = (files: Iterable<string>) => [...files].flatMap((it) => facts.get(it) ?? []);
   return {
     ports,
     facts,
     everything: new RustScope(facts.values()),
     classes: new Set(paths.map(className)),
+    code: new RustCode(code),
+    rowsOf: (file) => {
+      let index = rows.get(file);
+      if (!index) rows.set(file, (index = new RowIndex(fileOf(file).tokens)));
+      return index;
+    },
+    fileOf,
     scopeOf: (javaPath) => {
       const files = ports.get(javaPath);
       if (!files) return null;
@@ -195,53 +242,264 @@ export function indexRust(rust: Map<string, string>, javaPaths: Iterable<string>
   };
 }
 
-/** Names that the class declares itself. Rust can call them as it likes, their values are compared instead. */
-function declaredNames(members: JavaMember[]): Set<string> {
-  return new Set(members.filter((it) => it.kind === "field").map((it) => it.name));
-}
-
 export const memberName = ({ type, name }: JavaMember) => `${type.split(".").slice(1).join(".")}${type.includes(".") ? "." : ""}${name}`;
 
-export function compareClass(path: string, source: string, rust: RustIndex, only?: (member: JavaMember) => boolean): ParityFinding[] {
-  const javaPath = pathFromPackage(path);
-  const scope = rust.scopeOf(javaPath);
-  if (!scope) return [];
-  const members = readJavaMembers(source);
-  const declared = declaredNames(members);
-  const findings: ParityFinding[] = [];
-  for (const member of members) {
-    if (JAVA_METHODS.has(member.name) || (only && !only(member))) continue;
-    for (const fact of readFacts(member)) {
-      if (fact.kind === "call") continue;
-      // Rust may call a method as it likes, mapMembers says which have no function of the same name
-      if (fact.kind === "name" && member.kind !== "constant") continue;
-      if (fact.kind === "constant" && ((!fact.owner && declared.has(fact.value)) || LIBRARY_OWNERS.has(fact.owner ?? "") || fact.value === "UTF_8")) continue;
-      if (scope.own.has(fact) || scope.near.has(fact)) continue;
-      const distance = rust.everything.has(fact) ? "elsewhere" : "nowhere";
-      // Rust can call it as it likes, its value is compared where Java declares it
-      if (distance === "nowhere" && fact.kind === "constant" && rust.classes.has(fact.owner ?? "")) continue;
-      // A common number or name in another file says nothing
-      if (distance === "elsewhere" && fact.kind === "number") continue;
-      findings.push({
-        javaPath: path, member: memberName(member), memberKind: member.kind, line: member.line, ...fact, distance,
-        rustFiles: rust.ports.get(javaPath)!,
-      });
-    }
-  }
-  return findings;
+/** Names of calls that say nothing about the game */
+const COMMON_CALLS = new Set(["get", "add", "put", "of", "equals", "size", "remove", "contains", "map", "stream", "toString", "length", "isEmpty", "run", "accept", "apply", "test", "close", "next", "from"]);
+/** From how many methods on, and in which share of them, a call has the same name in Rust */
+const USUAL = { methods: 4, share: 0.7 };
+
+interface Unit {
+  path: string;
+  javaPath: string;
+  member: JavaMember;
+  facts: JavaFact[];
+  functions: RustItem[];
+  scope: RustScope | null;
 }
 
-/** Which Rust functions have the name of each Java method, in the files that port its class */
-export function mapMembers(path: string, source: string, rust: RustIndex): PortedMember[] {
-  const files = rust.ports.get(pathFromPackage(path)) ?? [];
-  return readJavaMembers(source).filter((it) => it.kind === "method" && !it.isAbstract).map((it) => {
-    const isConstructor = it.name === it.type.split(".").at(-1);
-    const plain = plainName(it.name);
-    const names = new Set(isConstructor ? ["new"] : [plain, plain.replace(/^(?:get|is|set)/, "")]);
-    const found = files.flatMap((file) =>
-      rust.facts.get(file)!.functions.filter((fn) => names.has(plainName(fn.name))).map((fn) => `${file}:${fn.line}`));
-    return { javaPath: path, member: memberName(it), parameters: it.parameters, line: it.line, rust: found };
-  });
+/**
+ * Compares classes with their ports. It needs all classes, not only those of interest: they say what
+ * a constant is, which calls have a function, and which names usually stay the same.
+ */
+export class Comparison {
+  private readonly units = new Map<string, Unit[]>();
+  /** Name of a constant with its class -> what it is declared as */
+  private readonly declarations = new Map<string, JavaFact[]>();
+  /** Name of a method -> names of the Rust functions that it has */
+  private readonly functionNames = new Map<string, Set<string>>();
+  /** The Rust functions that belong to a method, and to which */
+  private readonly ported = new Map<RustItem, Set<JavaMember>>();
+  private readonly calls = new Map<string, { all: number; same: number }>();
+  /** Name of a method -> the methods that call it */
+  private readonly callers = new Map<string, Unit[]>();
+  private hasLearned = false;
+
+  constructor(java: Map<string, string>, private readonly rust: RustIndex) {
+    for (const [path, source] of java) {
+      const javaPath = pathFromPackage(path);
+      const files = rust.ports.get(javaPath) ?? [];
+      const units = readJavaMembers(source).flatMap((it) => [it, ...readAssignments(it)]).map((member): Unit => {
+        const functions = member.kind === "method" && !member.isAbstract ? rust.code.functionsOf(member, files) : [];
+        return { path, javaPath, member, facts: readFacts(member), functions, scope: null };
+      });
+      this.units.set(path, units);
+      for (const { member, facts, functions } of units) {
+        if (member.kind === "field" || member.kind === "constant") {
+          this.declarations.set(`${member.type.split(".").at(-1)}.${member.name}`, facts.filter((it) => ["text", "number"].includes(it.kind)));
+        } else if (functions.length > 0) {
+          for (const it of functions) this.ported.set(it, (this.ported.get(it) ?? new Set()).add(member));
+          const names = this.functionNames.get(member.name) ?? new Set();
+          for (const it of functions) names.add(plainName(it.name));
+          this.functionNames.set(member.name, names);
+        }
+      }
+    }
+  }
+
+  /** Which calls usually keep their name, from all methods that have a function */
+  private learnCalls() {
+    if (this.hasLearned) return;
+    this.hasLearned = true;
+    for (const unit of [...this.units.values()].flat()) {
+      for (const { kind, value } of unit.facts) if (kind === "call") this.callers.set(value, [...(this.callers.get(value) ?? []), unit]);
+      if (unit.functions.length === 0) continue;
+      const scope = this.scopeOf(unit);
+      for (const { kind, value } of unit.facts) {
+        if (kind !== "call") continue;
+        const count = this.calls.get(value) ?? { all: 0, same: 0 };
+        count.all++;
+        if (this.hasCall(scope, value)) count.same++;
+        this.calls.set(value, count);
+      }
+    }
+  }
+
+  private reach({ functions, javaPath }: Unit, depth?: number): RustItem[] {
+    return this.rust.code.reach(functions, this.rust.ports.get(javaPath) ?? [], (it) => this.ported.has(it), depth);
+  }
+
+  /** What the functions of the method mention, with those that they call and no other method has */
+  private scopeOf(unit: Unit): RustScope {
+    return (unit.scope ??= new RustScope(this.reach(unit).map((it) => this.rust.code.factsOf(it))));
+  }
+
+  private hasCall(scope: RustScope, name: string): boolean {
+    return scope.has({ kind: "call", value: name }) || [...(this.functionNames.get(name) ?? [])].some((it) => scope.has({ kind: "call", value: it }));
+  }
+
+  /** Whether a call should be there under the name it has in Java, or the name of the function it became */
+  private isExpected(name: string): boolean {
+    if (COMMON_CALLS.has(name)) return false;
+    const { all, same } = this.calls.get(name)!;
+    if (all >= USUAL.methods) return same / all >= USUAL.share;
+    return this.functionNames.has(name) && !/^(?:get|is|has)[A-Z]/.test(name);
+  }
+
+  /** A constant can be written as its value. The value has to say something, `1` is everywhere. */
+  private hasValue(scope: RustScope, { kind, value, owner }: JavaFact, unit: Unit): boolean {
+    if (kind !== "constant") return false;
+    const facts = this.declarations.get(`${owner ?? unit.member.type.split(".").at(-1)}.${value}`);
+    return !!facts && facts.length > 0 && facts.every((it) => scope.has(it));
+  }
+
+  /** A constructor that only fills fields. In Rust a literal does that, wherever it is. */
+  private isPlainConstructor({ member, facts }: Unit): boolean {
+    return member.name === member.type.split(".").at(-1) && readConditions(member.tokens).length === 0 &&
+      !facts.some((it) => it.kind === "call" && this.functionNames.has(it.value) && !COMMON_CALLS.has(it.value));
+  }
+
+  private isUnimportant(fact: JavaFact, unit: Unit): boolean {
+    // Rust can call a method as it likes, `method` says which have no function
+    if (fact.kind === "name") return unit.member.kind !== "constant";
+    return fact.kind === "constant" && (LIBRARY_OWNERS.has(fact.owner ?? "") || fact.value === "UTF_8" || fact.value === "VALUES");
+  }
+
+  /** How close the port gets to a fact that isn't where it should be, null if that says nothing */
+  private distanceOf(fact: JavaFact, unit: Unit, own: { own: RustScope; near: RustScope }): Distance | null {
+    if (own.own.has(fact) || own.near.has(fact)) return "class";
+    const distance = this.rust.everything.has(fact) ? "elsewhere" : "nowhere";
+    if (fact.kind !== "constant") return distance;
+    const isDeclared = this.declarations.has(`${fact.owner ?? unit.member.type.split(".").at(-1)}.${fact.value}`);
+    // Rust can call it as it likes, its value is compared where Java declares it
+    return distance === "nowhere" && (isDeclared || this.rust.classes.has(fact.owner ?? "")) ? null : distance;
+  }
+
+  /** The facts of an enum value or a constant that don't stand next to its name in Rust */
+  private missingInRow(unit: Unit): JavaFact[] {
+    const facts = unit.facts.filter((it) => ["number", "text", "constant"].includes(it.kind) && !this.isUnimportant(it, unit));
+    let missing = facts;
+    for (const file of this.rust.ports.get(unit.javaPath)!) {
+      for (const row of this.rust.rowsOf(file).rowsOf(unit.member.name)) {
+        const scope = new RustScope([factsOf(row)]);
+        const left = facts.filter((it) => !scope.has(it) && !this.hasValue(scope, it, unit));
+        if (left.length < missing.length) missing = left;
+        if (missing.length === 0) return [];
+      }
+    }
+    return missing;
+  }
+
+  private compare(unit: Unit): { findings: ParityFinding[]; state: MethodState } {
+    const { member, facts, functions, path, javaPath } = unit;
+    const own = this.rust.scopeOf(javaPath);
+    const findings: ParityFinding[] = [];
+    if (!own || JAVA_METHODS.has(member.name)) return { findings, state: "accessor" };
+    const add = (fact: JavaFact, distance: Distance) => findings.push({
+      javaPath: path, member: memberName(member), memberKind: member.kind, line: member.line, ...fact, distance, rustFiles: this.rust.ports.get(javaPath)!,
+    });
+
+    if (functions.length === 0) {
+      const isRow = member.kind === "constant" || (member.kind === "field" && member.isStatic);
+      const rowMisses = new Set(isRow && this.rust.ports.get(javaPath)!.some((it) => this.rust.rowsOf(it).has(member.name)) ? this.missingInRow(unit) : []);
+      for (const fact of facts) {
+        if (fact.kind === "call" || this.isUnimportant(fact, unit)) continue;
+        const isOwn = fact.kind === "constant" && (!fact.owner || fact.owner === member.type.split(".").at(-1)) && this.declarations.has(`${member.type.split(".").at(-1)}.${fact.value}`);
+        if (isOwn || (!rowMisses.has(fact) && (own.own.has(fact) || own.near.has(fact) || this.hasValue(own.near, fact, unit)))) continue;
+        // `format!("color.{name}")` has the text without naming it
+        if (rowMisses.has(fact) && fact.kind === "text" && plainName(fact.value).endsWith(plainName(member.name)) && own.own.has(fact)) continue;
+        const distance = this.distanceOf(fact, unit, own);
+        // A common number in another file says nothing
+        if (distance && !(distance === "elsewhere" && fact.kind === "number")) add(fact, distance);
+      }
+      if (member.kind !== "method" || member.isAbstract) return { findings, state: findings.length > 0 ? "different" : "thin" };
+      if (isAccessor(member) || this.isPlainConstructor(unit)) return { findings, state: findings.length > 0 ? "different" : "accessor" };
+      if (findings.length === 0 && this.isInlined(unit)) return { findings, state: "inlined" };
+      add({ kind: "method", value: member.name }, "nowhere");
+      return { findings, state: "different" };
+    }
+
+    const scope = this.scopeOf(unit);
+    let compared = 0;
+    for (const fact of facts) {
+      if (this.isUnimportant(fact, unit)) continue;
+      if (fact.kind === "call") {
+        if (!this.isExpected(fact.value)) continue;
+        compared++;
+        if (!this.hasCall(scope, fact.value)) add(fact, own.own.has(fact) ? "class" : "elsewhere");
+        continue;
+      }
+      compared++;
+      if (scope.has(fact) || this.hasValue(scope, fact, unit)) continue;
+      const distance = this.distanceOf(fact, unit, own);
+      if (distance) add(fact, distance);
+    }
+    const theirs = readConditions(member.tokens);
+    if (theirs.length > 0) {
+      const ours = this.reach(unit, 1).flatMap((it) => this.rust.code.conditionsOf(it));
+      const asked = new Set(ours.map((it) => it.asks));
+      compared += theirs.filter((it) => asked.has(it.asks)).length;
+      for (const it of compareConditions(theirs, ours)) add({ kind: "condition", value: `${it.java} / ${it.rust}` }, "here");
+    }
+    return { findings, state: findings.length > 0 ? "different" : compared > 0 ? "same" : "thin" };
+  }
+
+  /** Whether a method that calls this one has everything that it mentions */
+  private isInlined(unit: Unit): boolean {
+    const { member, facts } = unit;
+    const wanted = facts.filter((it) => ["constant", "text", "number", "packet"].includes(it.kind) || (it.kind === "call" && this.calls.has(it.value) && this.isExpected(it.value)));
+    if (wanted.length < 2) return false;
+    return (this.callers.get(member.name) ?? []).some((it) => it.javaPath === unit.javaPath && it.functions.length > 0 && wanted.every((fact) => {
+      const scope = this.scopeOf(it);
+      return fact.kind === "call" ? this.hasCall(scope, fact.value) : scope.has(fact) || this.hasValue(scope, fact, unit);
+    }));
+  }
+
+  /** Every class that a Rust file names, for `findLosses` */
+  portedClasses(): Map<string, PortedClass> {
+    const reach = (unit: Unit) => this.reach(unit);
+    return new Map([...this.units].map(([path, units]) => {
+      const files = this.rust.ports.get(pathFromPackage(path)) ?? [];
+      const constantsOf = ({ name }: JavaMember) => this.rust.code.itemsOf(files).filter((it) => it.kind === "constant" && plainName(it.name) === plainName(name));
+      return [path, {
+        path, files: files.map(this.rust.fileOf),
+        members: units.map((unit): Ported => {
+          const items = unit.member.kind === "method" ? unit.functions : constantsOf(unit.member);
+          return { path, member: unit.member, items, get reached() { return this.items.length > 0 ? reach(unit) : []; } };
+        }),
+      }] as const;
+    }));
+  }
+
+  compareClass(path: string): { findings: ParityFinding[]; methods: PortedMember[] } {
+    this.learnCalls();
+    const findings: ParityFinding[] = [];
+    const methods: PortedMember[] = [];
+    for (const unit of this.units.get(path) ?? []) {
+      const { member, functions } = unit;
+      const result = this.compare(unit);
+      findings.push(...result.findings);
+      if (member.kind === "method" && !member.isAbstract) {
+        methods.push({ javaPath: path, member: memberName(member), parameters: member.parameters, line: member.line, rust: functions.map((it) => `${it.file}:${it.line}`), state: result.state });
+      }
+    }
+    return { findings, methods };
+  }
+}
+
+/** `return x;`, `this.x = x;` for each parameter, or one call that hands everything over */
+function isAccessor({ tokens }: JavaMember): boolean {
+  const start = tokens.findIndex((it, i) => it.kind === "sign" && it.text === "{" && tokens[i - 1]?.text !== "=");
+  const body = tokens.slice(start + 1, -1);
+  const statements: string[] = [""];
+  for (const it of body) {
+    if (it.text === ";" && it.kind === "sign") statements.push("");
+    else statements[statements.length - 1] += `${it.kind === "string" ? "\"" : ""}${it.text} `;
+  }
+  return statements.filter(Boolean).every((it) =>
+    /^return (?:this \. )?\w+ $/.test(it) || /^(?:this \. )?\w+ = \w+ $/.test(it) || /^return this $/.test(it) || /^super \((?: \w+ ,?)* \) $/.test(it)) && statements.length > 0;
+}
+
+function factsOf(tokens: ReturnType<typeof readTokens>): RustFacts {
+  const facts: RustFacts = { names: new Set(), texts: "", numbers: new Set(), functions: [] };
+  const texts: string[] = [];
+  for (const it of tokens) {
+    if (it.kind === "name") facts.names.add(plainName(it.text));
+    else if (it.kind === "string") texts.push(it.text);
+    else if (it.kind === "number") facts.numbers.add(it.text);
+  }
+  facts.texts = texts.join("\0");
+  return facts;
 }
 
 export const className = (javaPath: string) => basename(javaPath, ".java");

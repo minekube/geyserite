@@ -71,18 +71,37 @@ only makes a finding low is a lie in the code.
 
 ## Java methods against their port (`parity`)
 
-A header only says that somebody has ported a class. `bun run parity` compares what each method, field and enum value
-mentions (texts, numbers, constants, packets) with the Rust files that name the class, and the packets that Java registers
-and handles in each state and version with ours.
+A header only says that somebody has ported a class. `bun run parity` compares each Java method with the Rust functions
+that say they are from it or have its name, and what those call: texts, numbers, constants, packets, calls, and what is
+asked in conditions. Enum values, tables and constants are compared with what stands next to their name. It also checks
+that every packet of each state and version has the same id and really gets to its translator.
 
-- `nowhere`: no Rust file has it. Read these first.
+A finding says how close the port gets to what Java has:
+
+- `nowhere`: no Rust file has it. Read these first. For `method`: no function belongs to the Java method.
 - `elsewhere`: only Rust files that belong to other classes have it. Often the port just does it at another place.
-- It can't see a wrong order, a wrong condition, a loop or a leak. No finding doesn't mean that the port is right.
+- `class`: the port of the class has it, but not the function that should.
+- `here`: the function asks something else, shown as `Java / Rust`, like `level<43 / level<42`.
+
+`bun run parity --since <commit>` is stricter, as it has our own code of before to compare with: it lists the Java methods
+whose port has lost something that it had in common with Java, even a `0`, a `!` or one call of several. Moving code into
+a new function is no loss.
+
+`bun run parity --measure` puts mistakes into a copy of our code and counts. On 2026-12-26, one mistake in each file:
+
+| Where the mistake is | found by `parity` | found by `--since` |
+| --- | --- | --- |
+| in a function that belongs to a Java method | 39 % | 80 % |
+| anywhere in the code of a ported file | 30 % | 63 % |
+
+So no finding doesn't mean that the port is right. It can't see a wrong order, a loop or a leak, and only tests, the
+comparison with Java Geyser and real clients show behavior.
 
 | File in `data/` | What it says |
 | --- | --- |
-| `explained.json` | findings that somebody has read, with the reason why they are none, or with `gap` that something is missing |
-| `unread.json` | findings from before the check existed, which nobody has read. It only gets shorter |
+| `explained.json` | findings that somebody has read, with the reason why they are none, or with `gap` that something is missing. If Java changes the method, the reason stops counting until `parity --confirm <class>` |
+| `unread.json` | findings from before the check existed, which nobody has read. It gets shorter with `parity --accept` |
+| `copied.json` | the libraries of others that we have copied, and what was in them before our changes |
 | `coverage.json` | what has shown that a class works |
 | `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
 | `ported.json` | files that are ported while the pin is still older, see `sync:done`, with the reason if no Rust file names them |

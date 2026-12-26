@@ -12,6 +12,8 @@ bun install
 | `bun run extract` | Which Java files have no port? Which code is unfinished? `--check` fails if there is any |
 | `bun run parity` | What do Java methods mention that their port doesn't? Which packets aren't handled? Fails on new findings |
 | `bun run parity <Class> --map` | The same for one class, with the Rust function of each Java method |
+| `bun run parity --since <commit>` | What has our work since then taken away from the ports? Also for refactorings |
+| `bun run parity --measure` | Which share of mistakes does this find? Puts them into a copy of our code, takes about a minute |
 | `bun run copied <path> <original>` | Writes down what the original of a copied library is, so that only our changes in it count |
 | `bun run sync:status` | How far are we behind? Every upstream commit since our pins, what it touches, what is left of it |
 | `bun run sync:plan` | What changed from our pin to the newest Geyser and its dependencies, in the order to port it |

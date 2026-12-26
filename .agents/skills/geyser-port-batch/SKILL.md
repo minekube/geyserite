@@ -63,7 +63,8 @@ Run validation in this order:
 4. `cargo test -p geyserite-test-harness --test live` for protocol, login, registry, resource-pack, inventory, entity,
    world, or session changes. It needs Docker.
 5. The comparison with Java Geyser for the scenarios that touch the change, see `$geyser-equivalence-testing`.
-6. From `tools/port-analyzer`: `bun run extract --check` and `bun run parity`.
+6. From `tools/port-analyzer`: `bun run extract --check`, `bun run parity`, and `bun run parity --since HEAD` before the
+   commit, which lists what the change has taken away from ports that were there.
 7. `bun run sync:done <batch>` for what is ported, committed with the port. It refuses files that no
    Rust file names: add the header, or give the reason for one file with `--because`.
 

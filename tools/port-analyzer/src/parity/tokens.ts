@@ -21,6 +21,9 @@ const RAW_STRING = /b?r(#*)"([\s\S]*?)"\1/y;
 const CHAR = /b?'(?:\\(?:u\{[^}]*\}|u[\da-fA-F]{4}|x..|.)|[^\\'])'/uy;
 const LIFETIME = /'[A-Za-z_]\w*/y;
 
+/** `self.0`, which isn't the number 0 */
+const TUPLE_FIELD = /\.(\d+)/y;
+
 const ESCAPES: Record<string, string> = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", "0": "\0" };
 
 function unescape(text: string): string {
@@ -78,7 +81,10 @@ export function readTokens(source: string, language: "java" | "rust"): Token[] {
     else if ((char === "'" || (isRust && char === "b" && source[at + 1] === "'")) && (found = match(CHAR))) {
       add("string", unescape(found[0].slice(found[0].indexOf("'") + 1, -1)), found[0].length);
     } else if (char === "'" && (found = match(LIFETIME))) at += found[0].length;
-    else if ((found = match(NAME))) add("name", found[0], found[0].length);
+    else if (isRust && char === "." && source[at - 1] !== "." && (found = match(TUPLE_FIELD))) {
+      add("sign", ".", 1);
+      add("name", found[1]!, found[1]!.length);
+    } else if ((found = match(NAME))) add("name", found[0], found[0].length);
     else if ((found = match(NUMBER))) add("number", numberValue(found[0]), found[0].length);
     else if (!isRust && (found = match(TEXT_BLOCK))) add("string", unescape(found[1]!), found[0].length);
     else if (char === '"' && (found = match(STRING))) add("string", unescape(found[0].slice(1, -1)), found[0].length);

@@ -23,8 +23,9 @@ export const readRustSources = (commit?: string) =>
         return new Map(await Promise.all(paths.map(async (path) => [path, await Bun.file(join(ROOT, path)).text()] as const)));
       });
 
-export const readExplanations = Effect.promise(async () =>
-  new Explanations((await Bun.file(join(import.meta.dir, "../data/explained.json")).json()) as Explanation[]));
+const EXPLAINED = join(import.meta.dir, "../data/explained.json");
+export const readExplanations = Effect.promise(async () => new Explanations((await Bun.file(EXPLAINED).json()) as Explanation[]));
+export const writeExplanations = (it: Explanations) => Effect.promise(() => Bun.write(EXPLAINED, `${JSON.stringify(it.all, null, 1)}\n`));
 
 /** The commits of our submodules. The languages are a submodule of Geyser, so its pin has theirs. */
 export const readPins = Effect.gen(function* () {

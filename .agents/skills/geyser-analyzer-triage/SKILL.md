@@ -62,7 +62,7 @@ and Rust files plus the concrete behavior that supports the classification.
   only when the classification applies generally and is backed by source evidence.
 - For a parity finding that is no gap, add an entry to `data/explained.json`. Its reason says what Java does and where
   Rust does it, or why Standalone never gets there. A gap that can't be ported now gets an entry with `gap`.
-  Never use `--accept` to get rid of findings that a batch has caused.
+  Never use `--accept-new` to get rid of findings that a batch has caused.
 - For correct simple returns, document why they match Java or the replacement
   architecture. Do not add performative comments solely to change severity.
 - Never rename TODOs, remove truthful warnings, add fake headers, or create empty

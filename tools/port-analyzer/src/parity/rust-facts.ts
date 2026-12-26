@@ -28,7 +28,7 @@ function skipBrackets(tokens: Token[], open: number): number {
 }
 
 /** Leaves out the items with `#[test]` or `#[cfg(test)]` */
-function withoutTests(tokens: Token[]): Token[] {
+export function withoutTests(tokens: Token[]): Token[] {
   const kept: Token[] = [];
   for (let i = 0; i < tokens.length; ) {
     if (!isSign(tokens[i], "#") || !isSign(tokens[i + 1], "[")) {
