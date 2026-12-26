@@ -17,6 +17,7 @@
 //! - `VersionedRegistry<T>`: Protocol version-specific registry
 
 mod bedrock_blocks;
+mod bedrock_items;
 mod biome;
 mod block;
 pub mod custom_types;
@@ -37,6 +38,7 @@ pub use biome::{vanilla_biomes, BiomeIdentifiers};
 pub use block::{BlockRegistries, DEFAULT_BEDROCK_PROTOCOL};
 pub use populator::BlockRegistryPopulator;
 pub use effect::sound_level_event;
+pub use bedrock_items::{ItemMapping, ItemMappings, ItemPackets};
 pub use item::ItemRegistries;
 pub use particle::particle_mapping;
 pub use registries::Registries;

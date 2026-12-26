@@ -848,7 +848,7 @@ impl BlockBreakHandler {
             if let Some(java_identifier) = session
                 .item_mappings()
                 .get_mapping(item.java_id())
-                .map(|mapping| mapping.java_identifier.clone())
+                .map(|mapping| mapping.java_identifier.to_string())
             {
                 let component_cache = session.component_cache().read();
                 if let Some(DataComponentValue::Tool(tool)) =
@@ -958,7 +958,7 @@ impl BlockBreakHandler {
         let Some(java_identifier) = session
             .item_mappings()
             .get_mapping(stack.java_id())
-            .map(|mapping| mapping.java_identifier.clone())
+            .map(|mapping| mapping.java_identifier.to_string())
         else {
             return false;
         };

@@ -6,7 +6,6 @@
 //! Ported from: org/geysermc/geyser/item/type/EnchantedBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WritableBookItem.java
 //! Ported from: org/geysermc/geyser/item/type/WrittenBookItem.java
-//! Ported from: org/geysermc/geyser/registry/type/ItemMappings.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/translator/item/ItemTranslator.java
 //!
 //! This module handles the translation of items between Java Edition and Bedrock Edition.
@@ -14,32 +13,22 @@
 //! to the appropriate format for each platform.
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 use crate::inventory::GeyserItemStack;
 use crate::item::r#type::armor_item::translate_trim;
 use crate::item::tooltip_options::{self, TooltipOptions};
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider};
 use crate::registry::populator::data_component_registry_populator::default_components_for_item;
-use crate::registry::ItemMapping;
+use crate::registry::{ItemMapping, ItemMappings};
 use crate::session::GeyserSession;
 use crate::translator::item::{item_details, CustomItemTranslator};
 use crate::translator::item::item_name::{append, custom_name, java_custom_name, lore_line, with_fallback_style};
 use crate::translator::item::potion_text::effect_info;
 use crate::translator::text::{convert_legacy_message, convert_message, parse_component};
-use crate::item::CustomItems;
 use crate::registry::populator::custom_content::{CustomBlockItem, CustomBlockItems};
-use crate::registry::populator::custom_item_context::CustomItemContext;
-use crate::registry::populator::get_bedrock_item_definitions;
 use crate::util::item_utils::ItemUtils;
 use crate::util::nbt_map::Compound;
-use bedrock_protocol_rs::packet::{
-    CreativeContentPacket, ItemComponentPacket, ItemDefinition, ItemVersion, VersionedPacket, BLOCKING_ITEM_IDENTIFIER,
-};
-use bedrock_protocol_rs::types::VarIntWrite;
-use bytes::{Bytes, BytesMut};
-use parking_lot::Mutex;
-use geyserite_api::item::custom::v2::NonVanillaCustomItemDefinition;
+use bedrock_protocol_rs::packet::BLOCKING_ITEM_IDENTIFIER;
 use geyserite_protocol_java::data::{
     DataComponentType, DataComponentValue, DataComponents, Enchantment, HolderSet, ItemEnchantments,
 };
@@ -83,18 +72,18 @@ impl ItemTranslator {
             can_place: Vec::new(),
             can_break: Vec::new(),
             has_blocking_ticks: mapping.bedrock_identifier == BLOCKING_ITEM_IDENTIFIER,
-            identifier: mapping.bedrock_identifier.clone(),
+            identifier: mapping.bedrock_identifier.to_string(),
         };
 
         // Java gathers the item's static defaults, this session's registry-resolved defaults,
         // and the per-stack patch before translating. Do this even when there is no patch: e.g.
         // default max damage, trim material, and item flags are real item state too.
         let gathered =
-            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        let custom = CustomItemTranslator::get_custom_item(session, item, &gathered, mapping);
+            item.gather_components(mapping.java_identifier, &session.component_cache().read());
+        let custom = CustomItemTranslator::get_custom_item(session, item, &gathered, &mapping);
         let tooltip = tooltip_options::from_components(&gathered);
         if let Some(identifier) =
-            item_details::bedrock_identifier(&mapping.java_identifier, &gathered)
+            item_details::bedrock_identifier(mapping.java_identifier, &gathered)
         {
             if let Some(runtime_id) = session.item_mappings().get_bedrock_definition(&identifier) {
                 result.runtime_id = runtime_id;
@@ -103,14 +92,14 @@ impl ItemTranslator {
         }
         if let Some(damage) = item_details::data_value(
             &session.java_registries(),
-            &mapping.java_identifier,
+            mapping.java_identifier,
             &gathered,
         ) {
             result.damage = damage;
         }
         translate_components_to_bedrock(
             session,
-            mapping,
+            &mapping,
             &gathered,
             tooltip.as_ref(),
             item.component_patch(),
@@ -118,7 +107,7 @@ impl ItemTranslator {
         );
 
         result.block_runtime_id = mapping.bedrock_block_runtime_id.unwrap_or(0);
-        let block_item = custom_block_item(session.item_mappings(), mapping, &gathered);
+        let block_item = custom_block_item(session.item_mappings(), &mapping, &gathered);
         if let Some(CustomBlockItem { definition, block_runtime_id }) = block_item {
             result.runtime_id = i32::from(definition.runtime_id);
             result.identifier = definition.identifier.clone();
@@ -130,7 +119,7 @@ impl ItemTranslator {
             result.identifier = custom.definition.bedrock_identifier().to_string();
             result.block_runtime_id = 0;
             result.has_blocking_ticks = false;
-            if is_potion(&mapping.java_identifier) {
+            if is_potion(mapping.java_identifier) {
                 result.damage = 0;
             }
         }
@@ -146,14 +135,14 @@ impl ItemTranslator {
             return BedrockItemData::AIR.runtime_id;
         };
         let components =
-            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
-        if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, mapping) {
+            item.gather_components(mapping.java_identifier, &session.component_cache().read());
+        if let Some(custom) = CustomItemTranslator::get_custom_item(session, item, &components, &mapping) {
             return custom.runtime_id;
         }
-        if let Some(block) = custom_block_item(mappings, mapping, &components) {
+        if let Some(block) = custom_block_item(mappings, &mapping, &components) {
             return i32::from(block.definition.runtime_id);
         }
-        item_details::bedrock_identifier(&mapping.java_identifier, &components)
+        item_details::bedrock_identifier(mapping.java_identifier, &components)
             .and_then(|identifier| mappings.get_bedrock_definition(&identifier))
             .unwrap_or(mapping.bedrock_runtime_id)
     }
@@ -166,11 +155,11 @@ impl ItemTranslator {
             return false;
         };
         let components =
-            item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+            item.gather_components(mapping.java_identifier, &session.component_cache().read());
         // Java still has the components that the server removed in its map, without a value
         let removed = item.component_patch().is_some_and(|patch| patch.is_removed(DataComponentType::Tool));
         (removed || components.contains(DataComponentType::Tool))
-            && CustomItemTranslator::get_custom_item(session, item, &components, mapping).is_some()
+            && CustomItemTranslator::get_custom_item(session, item, &components, &mapping).is_some()
     }
 
     /// The Java item that belongs to an item of the creative menu
@@ -190,7 +179,7 @@ impl ItemTranslator {
             // Always the item of the mappings, even if it is shown as another one, like a compass
             // that points to a lodestone. Only custom items have their own name.
             Some(mapping) if mappings.get_bedrock_definition(&data.identifier).is_some() => {
-                mapping.bedrock_identifier.clone()
+                mapping.bedrock_identifier.to_string()
             }
             _ => data.identifier,
         };
@@ -359,7 +348,7 @@ fn custom_block_item<'a>(
         .flatten();
     let block = match &skull {
         Some(skull) => skull.identifier(),
-        None if mapping.is_block => overrides.get(&mapping.java_identifier)?,
+        None if mapping.is_block => overrides.get(mapping.java_identifier)?,
         None => return None,
     };
     items.get(block)
@@ -461,7 +450,7 @@ fn build_bedrock_nbt(
     tooltip: &dyn TooltipOptions,
     patch: Option<&DataComponents>,
 ) -> Vec<u8> {
-    let java_identifier = mapping.java_identifier.as_str();
+    let java_identifier = mapping.java_identifier;
     let registries = session.java_registries();
     let locale = session.locale();
     let mut tag = HashMap::new();
@@ -891,324 +880,6 @@ fn format_decimal(value: f64) -> String {
     out
 }
 
-/// Items whose `ignoreDamage` is true, and suspicious stew
-const VARYING_DAMAGE: [&str; 8] = [
-    "minecraft:arrow",
-    "minecraft:firework_star",
-    "minecraft:goat_horn",
-    "minecraft:ominous_bottle",
-    "minecraft:potion",
-    "minecraft:splash_potion",
-    "minecraft:lingering_potion",
-    "minecraft:suspicious_stew",
-];
-
-/// The packets with all items of a version, which are the same for every player that has it
-#[derive(Debug, Clone)]
-pub struct ItemPackets {
-    protocol: i32,
-    codec: i32,
-    /// `ItemComponentPacket`
-    pub definitions: Option<Bytes>,
-    /// `CreativeContentPacket`
-    pub creative_content: Option<Bytes>,
-}
-
-/// The packets that were needed since the start. A copy of the mappings makes its own ones, as it is
-/// only made to change something.
-#[derive(Debug, Default)]
-struct MadePackets(Mutex<Vec<ItemPackets>>);
-
-impl Clone for MadePackets {
-    fn clone(&self) -> Self {
-        Self::default()
-    }
-}
-
-/// A packet with its id, as it is sent
-fn write_packet<P: VersionedPacket>(packet: &P, codec: i32) -> Option<Bytes> {
-    let mut bytes = BytesMut::new();
-    bytes.write_unsigned_var_int(P::packet_id());
-    let result = packet.serialize(&mut bytes, codec);
-    result.inspect_err(|error| tracing::error!("Failed to serialize packet {}: {error}", P::packet_id())).ok()?;
-    // Without the space it grew into, as it is kept
-    Some(Bytes::copy_from_slice(&bytes))
-}
-
-/// Item mappings for a session
-///
-/// Contains version-specific mappings between Java and Bedrock item IDs
-#[derive(Debug, Clone)]
-pub struct ItemMappings {
-    /// Java ID -> ItemMapping
-    java_to_bedrock: HashMap<i32, ItemMapping>,
-    /// Java identifier -> Java ID (for fast lookups by name)
-    identifier_to_java: HashMap<String, i32>,
-    /// Creative inventory item groups (categories/tabs), in display order.
-    ///
-    /// Ported from: `ItemMappings.getCreativeItemGroups()` (Java), populated from
-    /// `resources/bedrock/creative_items.*.json`'s `groups` array.
-    creative_item_groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
-    /// Creative inventory item contents, in display order.
-    ///
-    /// Ported from: `ItemMappings.getCreativeItems()` (Java), populated from
-    /// `resources/bedrock/creative_items.*.json`'s `items` array.
-    creative_items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
-    /// Bedrock identifier -> runtime ID, of every item the version has
-    bedrock_definitions: HashMap<String, i32>,
-    custom_block_items: CustomBlockItems,
-    /// By the ids of the Java items they are shown for
-    custom_items: HashMap<i32, CustomItems>,
-    /// The items that vanilla Java doesn't have, by the ids the Java server has for them
-    non_vanilla_items: HashMap<i32, Arc<dyn NonVanillaCustomItemDefinition>>,
-    packets: MadePackets,
-}
-
-impl ItemMappings {
-    /// Create empty mappings
-    pub fn new() -> Self {
-        Self {
-            java_to_bedrock: HashMap::new(),
-            identifier_to_java: HashMap::new(),
-            creative_item_groups: Vec::new(),
-            creative_items: Vec::new(),
-            bedrock_definitions: HashMap::new(),
-            custom_block_items: CustomBlockItems::default(),
-            custom_items: HashMap::new(),
-            non_vanilla_items: HashMap::new(),
-            packets: MadePackets::default(),
-        }
-    }
-
-    /// Ported from: `ItemMappings.getDefinition(String)`
-    pub fn get_bedrock_definition(&self, identifier: &str) -> Option<i32> {
-        self.bedrock_definitions.get(identifier).copied()
-    }
-
-    pub fn set_bedrock_definitions(&mut self, definitions: HashMap<String, i32>) {
-        self.bedrock_definitions = definitions;
-    }
-
-    pub fn custom_block_items(&self) -> &CustomBlockItems {
-        &self.custom_block_items
-    }
-
-    pub fn set_custom_block_items(&mut self, items: CustomBlockItems) {
-        self.custom_block_items = items;
-    }
-
-    pub fn custom_items(&self, java_id: i32) -> Option<&CustomItems> {
-        self.custom_items.get(&java_id)
-    }
-
-    pub fn set_custom_items(&mut self, items: HashMap<i32, CustomItems>) {
-        self.custom_items = items;
-    }
-
-    /// Whether the item comes from a mod of the Java server
-    ///
-    /// Ported from: `ItemMappings.getNonVanillaCustomItemIds`
-    pub fn is_non_vanilla(&self, java_id: i32) -> bool {
-        self.non_vanilla_items.contains_key(&java_id)
-    }
-
-    pub fn add_non_vanilla_item(
-        &mut self,
-        definition: Arc<dyn NonVanillaCustomItemDefinition>,
-        mapping: ItemMapping,
-    ) {
-        self.non_vanilla_items.insert(mapping.java_id, definition);
-        self.add(mapping);
-    }
-
-    /// What the client has to know about the custom items. This isn't kept, as it is only sent
-    /// while joining and needs a lot more memory than the items themselves.
-    pub fn custom_item_definitions(
-        &self,
-        protocol: i32,
-    ) -> impl Iterator<Item = ItemDefinition> + '_ {
-        let items = self.custom_items.iter().filter_map(|(java_id, items)| {
-            let mapping = self.get_mapping(*java_id)?;
-            Some(items.iter().map(move |item| (mapping, item)))
-        });
-        let contexts = items.flatten().map(move |(mapping, item)| {
-            CustomItemContext::new(item.definition.clone(), mapping, item.runtime_id, protocol)
-        });
-        let non_vanilla = self.non_vanilla_items.iter().filter_map(move |(java_id, definition)| {
-            let runtime_id = self.get_mapping(*java_id)?.bedrock_runtime_id;
-            Some(CustomItemContext::non_vanilla(definition.clone(), runtime_id, protocol))
-        });
-        let contexts = contexts.chain(non_vanilla);
-        contexts.filter_map(Result::ok).map(|context| context.item_definition())
-    }
-
-    /// All items that a client with this protocol version has to know
-    ///
-    /// Ported from: `ItemMappings.getItemDefinitions`
-    pub fn item_definitions(&self, protocol: i32) -> impl Iterator<Item = ItemDefinition> + '_ {
-        let vanilla = get_bedrock_item_definitions(protocol).iter().map(|state| ItemDefinition {
-            identifier: state.name.clone(),
-            runtime_id: state.id as i16,
-            component_based: state.component_based,
-            version: ItemVersion::from_id(state.version as i64).unwrap_or_default(),
-            component_data: state.components.clone(),
-        });
-        let block_items = self.custom_block_items.items.values().map(|item| item.definition.clone());
-        vanilla.chain(self.custom_item_definitions(protocol)).chain(block_items)
-    }
-
-    /// The packets with all items for a protocol version that has these ones. The first player who needs
-    /// them makes them, for all others they are ready.
-    pub fn packets(&self, protocol: i32, codec: i32) -> ItemPackets {
-        let mut packets = self.packets.0.lock();
-        if let Some(packets) = packets.iter().find(|it| (it.protocol, it.codec) == (protocol, codec)) {
-            return packets.clone();
-        }
-        let definitions = ItemComponentPacket { items: self.item_definitions(protocol).collect() };
-        let definitions = write_packet(&definitions, codec);
-        let (groups, items) = (self.creative_item_groups.clone(), self.creative_items.clone());
-        let creative_content = write_packet(&CreativeContentPacket::with_groups(groups, items), codec);
-        packets.push(ItemPackets { protocol, codec, definitions, creative_content });
-        packets.last().expect("it was just added").clone()
-    }
-
-    /// Get the creative inventory item groups (categories/tabs), in display order.
-    pub fn creative_item_groups(&self) -> &[bedrock_protocol_rs::packet::CreativeItemGroup] {
-        &self.creative_item_groups
-    }
-
-    /// Get the creative inventory item contents, in display order.
-    pub fn creative_items(&self) -> &[bedrock_protocol_rs::packet::CreativeItemData] {
-        &self.creative_items
-    }
-
-    /// Set the creative inventory groups and items. Used by the populator once it has
-    /// parsed `resources/bedrock/creative_items.*.json`.
-    pub fn set_creative_content(
-        &mut self,
-        groups: Vec<bedrock_protocol_rs::packet::CreativeItemGroup>,
-        items: Vec<bedrock_protocol_rs::packet::CreativeItemData>,
-    ) {
-        self.creative_item_groups = groups;
-        self.creative_items = items;
-    }
-
-    /// Get the mapping for a Java item ID
-    pub fn get_mapping(&self, java_id: i32) -> Option<&ItemMapping> {
-        self.java_to_bedrock.get(&java_id)
-    }
-
-    /// Get the mapping for an item by its Java identifier
-    pub fn get_by_identifier(&self, identifier: &str) -> Option<&ItemMapping> {
-        self.identifier_to_java
-            .get(identifier)
-            .and_then(|java_id| self.java_to_bedrock.get(java_id))
-    }
-
-    /// The mapping an item of Bedrock belongs to
-    ///
-    /// Ported from: `ItemMappings.getMapping(ItemData)`
-    pub fn mapping_of(&self, data: &bedrock_protocol_rs::packet::ItemData) -> Option<&ItemMapping> {
-        let definition = data.runtime_id;
-        let named = |name: &str| self.get_bedrock_definition(name) == Some(definition);
-        if named("minecraft:lodestone_compass") {
-            return self.get_by_identifier("minecraft:compass");
-        }
-        if (0..16).any(|level| named(&format!("minecraft:light_block_{level}"))) {
-            return self.get_by_identifier("minecraft:light");
-        }
-
-        let candidates = || {
-            self.java_to_bedrock
-                .values()
-                .filter(|mapping| mapping.bedrock_runtime_id == definition)
-        };
-        // For the block with the runtime id 0, Bedrock sends the same as for none
-        let is_block = data.block_runtime_id != 0
-            || candidates().any(|mapping| mapping.bedrock_block_runtime_id == Some(0));
-        candidates()
-            .filter(|mapping| {
-                if is_block && data.damage == 0 {
-                    mapping.bedrock_block_runtime_id == Some(data.block_runtime_id)
-                } else {
-                    mapping.bedrock_data == data.damage
-                        // Make exceptions for items whose damage values can vary
-                        || VARYING_DAMAGE.contains(&mapping.java_identifier.as_str())
-                }
-            })
-            .filter(|mapping| mapping.translation_string.is_none() || self.is_non_vanilla(mapping.java_id))
-            // Java gives players the furnace instead of the hopper minecart they took, unless custom
-            // content is turned off
-            .filter(|mapping| mapping.java_identifier != "minecraft:furnace_minecart")
-            .min_by_key(|mapping| mapping.java_id)
-    }
-
-    /// Number of item mappings
-    pub fn len(&self) -> usize {
-        self.java_to_bedrock.len()
-    }
-
-    /// Iterate over all item mappings.
-    ///
-    /// Matches Java's linear scan over `mappings.getItems()` in
-    /// `TagRegistryPopulator.populate()`'s "search the long way around" fallback (used when a
-    /// Bedrock tag entry's identifier string doesn't match any known Java identifier directly).
-    pub fn iter(&self) -> impl Iterator<Item = &ItemMapping> {
-        self.java_to_bedrock.values()
-    }
-
-    /// Add a mapping
-    pub fn add(&mut self, mapping: ItemMapping) {
-        let java_id = mapping.java_id;
-        let identifier = mapping.java_identifier.clone();
-        self.java_to_bedrock.insert(java_id, mapping);
-        self.identifier_to_java.insert(identifier, java_id);
-    }
-
-    /// Check if a Java item ID is an elytra
-    pub fn is_elytra(&self, java_id: i32) -> bool {
-        if let Some(mapping) = self.java_to_bedrock.get(&java_id) {
-            mapping.java_identifier == "minecraft:elytra"
-        } else {
-            false
-        }
-    }
-
-    /// Check if the given Java item ID is a totem of undying
-    pub fn is_totem_of_undying(&self, java_id: i32) -> bool {
-        if let Some(mapping) = self.java_to_bedrock.get(&java_id) {
-            mapping.java_identifier == "minecraft:totem_of_undying"
-        } else {
-            false
-        }
-    }
-
-    /// Get Bedrock ItemData for a totem of undying
-    ///
-    /// Returns a single totem item for use in inventory workarounds.
-    /// Used by the totem animation workaround when the player's inventory was full.
-    pub fn get_totem_item_data(&self) -> bedrock_protocol_rs::packet::ItemData {
-        if let Some(mapping) = self.get_by_identifier("minecraft:totem_of_undying") {
-            bedrock_protocol_rs::packet::ItemData::new(
-                mapping.bedrock_runtime_id,
-                1, // count
-                0, // damage
-            )
-        } else {
-            // Fallback: create with hardcoded Bedrock runtime ID for totem
-            // This shouldn't normally be needed if mappings are loaded
-            tracing::warn!("Totem of undying mapping not found, using fallback");
-            bedrock_protocol_rs::packet::ItemData::air()
-        }
-    }
-}
-
-impl Default for ItemMappings {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1261,12 +932,6 @@ mod tests {
     #[test]
     fn test_air_item() {
         assert!(BedrockItemData::AIR.is_empty());
-    }
-
-    #[test]
-    fn test_empty_mappings() {
-        let mappings = ItemMappings::new();
-        assert!(mappings.get_mapping(1).is_none());
     }
 
     #[test]

@@ -151,7 +151,7 @@ fn every_version_has_the_blocks_of_its_files() {
             assert_eq!(mappings.get_bedrock_block_id(java_id), expected as i32, "{palette:?} {java_id}");
             assert_eq!(mappings.runtime_id_of(expected), expected as i32);
         }
-        let properties = mappings.block_properties().flat_map(|(name, nbt)| [name.as_bytes(), nbt]);
+        let properties = mappings.block_properties().flat_map(|(name, nbt)| [name.as_bytes().to_vec(), nbt.to_vec()]);
         assert!(properties.eq(data_driven_blocks(palette.0)), "{palette:?}");
     }
 }

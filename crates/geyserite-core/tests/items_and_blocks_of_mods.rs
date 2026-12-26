@@ -154,8 +154,7 @@ async fn items_and_blocks_of_mods_are_loaded_for_every_version() {
         let data = &definitions[0].component_data;
         assert!(data.windows(12).any(|part| part == b"block_placer"));
         // The block doesn't have a second item
-        let entries = items.creative_items().iter();
-        let entries = entries.filter(|it| it.item.runtime_id == mapping.bedrock_runtime_id);
+        let entries = items.creative_items().filter(|it| it.item.runtime_id == mapping.bedrock_runtime_id);
         assert_eq!(entries.count(), 1);
         assert!(!items.custom_block_items().items.contains_key("mymod:crate"));
     }

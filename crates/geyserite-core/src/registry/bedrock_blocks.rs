@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::iter;
 
+use bytes::Bytes;
 use geyserite_protocol_java::packets::clientbound::Direction;
 
 use super::types::{BedrockBlockState, BedrockBlockStateValue};
@@ -225,7 +226,7 @@ pub struct BlockMappings {
     places: Vec<Place>,
     data_driven_blocks: Parts,
     /// The identifiers and network NBT of the custom blocks
-    custom_blocks: Vec<(String, Vec<u8>)>,
+    custom_blocks: Vec<(String, Bytes)>,
     pub bedrock_air: BedrockBlock,
     pub bedrock_water_id: i32,
     /// What a block is while a piston moves it
@@ -239,7 +240,7 @@ impl BlockMappings {
         palette: &str,
         custom: &'static CustomBlockStates,
         overrides: impl IntoIterator<Item = (i32, usize)>,
-        custom_blocks: Vec<(String, Vec<u8>)>,
+        custom_blocks: Vec<(String, Bytes)>,
     ) -> Result<Self, String> {
         let version = TABLE.parts(part::VERSIONS).iter().position(|name| name == palette.as_bytes());
         let version = version.ok_or("tables/blocks.bin doesn't have this version")?;
@@ -331,10 +332,10 @@ impl BlockMappings {
 
     /// The blocks that the client gets from us at the start of the game, with their network NBT.
     /// Those of Bedrock itself come first, then the custom ones.
-    pub fn block_properties(&self) -> impl Iterator<Item = (&str, &[u8])> {
+    pub fn block_properties(&self) -> impl Iterator<Item = (&str, Bytes)> {
         let own = self.data_driven_blocks;
-        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), own.at(2 * block + 1)));
-        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, &**nbt)))
+        let own = (0..own.len() / 2).map(move |block| (own.text(2 * block), Bytes::from_static(own.at(2 * block + 1))));
+        own.chain(self.custom_blocks.iter().map(|(identifier, nbt)| (&**identifier, nbt.clone())))
     }
 
     /// The runtime ID of a Java block state

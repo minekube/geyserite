@@ -85,7 +85,7 @@ fn get_enchantments(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(item_stack.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return std::collections::HashMap::new();
     };
@@ -227,7 +227,7 @@ pub fn is_repairing(
     let Some(java_identifier) = session
         .item_mappings()
         .get_mapping(input.java_id())
-        .map(|mapping| mapping.java_identifier.clone())
+        .map(|mapping| mapping.java_identifier.to_string())
     else {
         return false;
     };
@@ -278,7 +278,7 @@ fn default_max_damage_for(item_stack: &crate::inventory::GeyserItemStack, sessio
         .get_mapping(item_stack.java_id())
         .and_then(|mapping| {
             crate::registry::populator::data_component_registry_populator::default_components_for_item(
-                &mapping.java_identifier,
+                mapping.java_identifier,
             )
         })
         .and_then(|components| components.get_int(DataComponentType::MaxDamage))
