@@ -860,7 +860,6 @@ impl EntityBase {
     pub fn build_entity_data(&self) -> EntityDataMap {
         let mut data = EntityDataMap::new();
         for (id, value) in [
-            (entity_data_id::NAME, EntityDataValue::String(self.nametag())),
             (entity_data_id::AIR_SUPPLY, EntityDataValue::Short(self.air_supply())),
             (entity_data_id::SCALE, EntityDataValue::Float(self.total_scale())),
             (entity_data_id::AIR_SUPPLY_MAX, EntityDataValue::Short(self.air_supply_max())),
@@ -868,6 +867,11 @@ impl EntityBase {
             (entity_data_id::HEIGHT, EntityDataValue::Float(self.bounding_box_height())),
         ] {
             data.entries.insert(id, value);
+        }
+        // Java says nothing about the name before somebody sets it
+        let nametag = self.nametag();
+        if !nametag.is_empty() {
+            data.entries.insert(entity_data_id::NAME, EntityDataValue::String(nametag));
         }
         self.extra_entity_data.apply_all(&mut data);
         data.flags = self.flags();
