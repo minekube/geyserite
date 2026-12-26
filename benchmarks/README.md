@@ -13,7 +13,8 @@ bun show.ts                      # the newest results as a table
 
 It needs Docker with cgroup v2, 12 processors (the proxy gets 2, the players 4) and 16 GB. `bun run.ts --help` has the other options.
 Two runs at the same time spoil each other, so the second one doesn't start. If other measurements use the same Docker, `--not-with` waits for
-their containers, and `--stops-for` also stops a run in which one appears, keeps nothing of it and repeats it. Everything it creates in Docker has the prefix
+their containers, and `--stops-for` also stops a run in which one appears, keeps nothing of it and repeats it. `--yields-to`
+does the same for a file that somebody who waits touches every few seconds. Everything it creates in Docker has the prefix
 `geybench-` and is removed at the end, except for the images.
 
 ## What is compared

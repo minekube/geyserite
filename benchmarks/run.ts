@@ -5,7 +5,7 @@ import { existsSync } from "node:fs"
 import { cpus, platform, release, totalmem } from "node:os"
 import { parseArgs } from "node:util"
 import { join, resolve } from "node:path"
-import { alone } from "./alone.ts"
+import { alone, isWanted } from "./alone.ts"
 import { docker } from "./docker.ts"
 import { folder, read, rounded, smallestLimit, summarize, write, type LimitRun, type Machine, type Results, type Run, type Scene, type Summary, type Transport } from "./results.ts"
 import { playScene, playStart, type Play } from "./scene.ts"
@@ -33,6 +33,7 @@ const USAGE = `bun run.ts [scene] [start] [limits]     without a name all of the
   --chunks-name <text>   what they are
   --not-with <pattern>   waits before each run until no container with such a name is up
   --stops-for <pattern>  stops a run if such a container appears in the middle of it, and repeats it later
+  --yields-to <file>     the same if somebody touched this file in the last 30 seconds, as they wait for this one
   --hold <file>          waits before each run while this file exists`
 
 const { values: options, positionals } = parseArgs({
@@ -43,7 +44,7 @@ const { values: options, positionals } = parseArgs({
     systems: { type: "string", default: DEFAULT.join(",") }, transports: { type: "string", default: "raknet" },
     players: { type: "string", default: "10,50,100" }, rounds: { type: "string", default: "3" }, seconds: { type: "string", default: "30" },
     mobs: { type: "string", default: "40" }, memory: { type: "string", default: "2048" }, cpus: { type: "string", default: "2" }, final: { type: "boolean", default: false },
-    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "stops-for": { type: "string" }, "not-with": { type: "string" }
+    note: { type: "string", multiple: true, default: [] }, out: { type: "string" }, chunks: { type: "string" }, "chunks-name": { type: "string" }, hold: { type: "string" }, "stops-for": { type: "string" }, "yields-to": { type: "string" }, "not-with": { type: "string" }
   }
 })
 const PARTS = ["scene", "start", "limits"]
@@ -93,14 +94,23 @@ const machine = Effect.gen(function*() {
 
 const runs = (pattern: string | undefined) =>
   pattern ? docker("ps", "-q", "--filter", `name=${pattern}`).pipe(Effect.map((ids) => ids.trim() !== "")) : Effect.succeed(false)
-const isQuiet = Effect.gen(function*() {
-  const others = (yield* runs(options["not-with"])) || (yield* runs(options["stops-for"]))
+const mustStop = Effect.gen(function*() {
+  return (options["yields-to"] !== undefined && isWanted(options["yields-to"])) || (yield* runs(options["stops-for"]))
+})
+const seemsQuiet = Effect.gen(function*() {
+  const others = (yield* mustStop) || (yield* runs(options["not-with"]))
   const held = options.hold !== undefined && existsSync(options.hold)
   return !others && !held
 })
+/** Looks twice, as somebody who has just stopped waiting needs a moment until their first container is there. */
+const isQuiet = !options["not-with"] && !options["stops-for"] && !options["yields-to"] ? seemsQuiet : Effect.gen(function*() {
+  if (!(yield* seemsQuiet)) return false
+  yield* Effect.sleep("6 seconds")
+  return yield* seemsQuiet
+})
 const untilQuiet = isQuiet.pipe(Effect.repeat({ until: (quiet) => quiet, schedule: Schedule.spaced("2 seconds") }))
 const undisturbed = <A, E>(run: Effect.Effect<A, E>) =>
-  alone(run, { mayStart: isQuiet, mustStop: runs(options["stops-for"]), onStop: Console.log("  stopped, as somebody else measures. It is repeated.") })
+  alone(run, { mayStart: isQuiet, mustStop, onStop: Console.log("  stopped, as somebody else measures. It is repeated.") })
 
 const volume = (name: string) =>
   Effect.acquireRelease(

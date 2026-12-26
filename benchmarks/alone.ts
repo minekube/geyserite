@@ -1,4 +1,11 @@
 import { Effect, Option, Schedule } from "effect"
+import { statSync } from "node:fs"
+
+/** Whether somebody waits for us: they touch this file every few seconds. An older one is left over. */
+export const isWanted = (file: string, now = Date.now()) => {
+  const touched = statSync(file, { throwIfNoEntry: false })?.mtimeMs
+  return touched !== undefined && now - touched < 30_000
+}
 
 /**
  * Measures while nobody else does. If somebody else begins in the middle, the run is stopped, its containers are
