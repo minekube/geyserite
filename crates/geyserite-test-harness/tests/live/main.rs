@@ -8,6 +8,7 @@ mod blocks;
 mod builder;
 mod catalog;
 mod configuration;
+mod containers;
 mod digging;
 mod entities;
 mod events;
@@ -147,6 +148,17 @@ async fn main() -> Result<ExitCode> {
         adventures::dragon,
         adventures::spectator,
         adventures::interaction,
+        items::chest_above_the_nether,
+        items::eat_and_drink,
+        items::craft_without_a_table,
+        items::read_a_book,
+        containers::double_chest,
+        containers::six_rows_without_a_block,
+        containers::storage_blocks,
+        containers::crafter,
+        containers::donkey,
+        containers::llama,
+        containers::furnaces,
         talk::chat,
         talk::commands,
         talk::dialogs,

@@ -323,8 +323,10 @@ impl ClientState {
                 match read_nbt(&p.data) {
                     Ok(nbt) => {
                         let said = (nbt.get_int("x"), nbt.get_int("y"), nbt.get_int("z"));
-                        // Vaults do not say what they are
-                        if nbt.get("id").is_some() && said != (Some(at.x), Some(at.y), Some(at.z)) {
+                        // Vaults do not say what they are, and nobody says where a crafter is, neither
+                        // Mojang's server nor Geyser
+                        let says_it = nbt.get("id").is_some() && nbt.get("disabled_slots").is_none();
+                        if says_it && said != (Some(at.x), Some(at.y), Some(at.z)) {
                             self.problem(format!("BlockEntityData for {} {} {} says it is at {said:?}", at.x, at.y, at.z));
                         }
                         self.block_entities.insert((at.x, at.y, at.z), nbt);
@@ -396,6 +398,7 @@ impl ClientState {
                 Some(ContainerOpenPacket::for_entity(p.container_id, p.container_type, p.trader_unique_entity_id));
             // and that of an animal
             UpdateEquipPacket => |p| if let Some(kind) = ContainerType::from_id(p.window_type as i8) {
+                self.window_data.clear();
                 self.open_container = Some(ContainerOpenPacket::for_entity(p.window_id as i8, kind, p.unique_entity_id));
             } else {
                 self.problem(format!("UpdateEquip opens a window of the type {}", p.window_type));

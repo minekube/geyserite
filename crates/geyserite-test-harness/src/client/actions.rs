@@ -70,7 +70,7 @@ impl Client {
         .await
     }
 
-    /// Lets the button go again.
+    /// Lets go of what they eat, draw or charge.
     pub async fn release_item(&self) -> Result<()> {
         self.act_with_item(InventoryTransactionPacket::new(InventoryTransactionType::ItemRelease)).await
     }
