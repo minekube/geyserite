@@ -40,7 +40,7 @@ impl CustomItemTranslator {
         let mut items = custom_items.of_model(&model(components)?);
         if items.is_empty() && custom_items.contains_old_items {
             // Items of the first mappings format are for the vanilla model
-            let defaults = default_components_for_item(&mapping.java_identifier)?;
+            let defaults = default_components_for_item(mapping.java_identifier)?;
             items = custom_items.of_model(&model(defaults)?);
         }
         if items.is_empty() {

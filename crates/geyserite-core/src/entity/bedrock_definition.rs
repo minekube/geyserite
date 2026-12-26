@@ -30,7 +30,7 @@ use geyserite_api::{
 };
 
 use crate::resources;
-use crate::translator::item::item_translator::write_packet;
+use crate::registry::bedrock_items::write_packet;
 use crate::util::written_packets::WrittenPackets;
 
 /// The entities of the game, as network NBT

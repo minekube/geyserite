@@ -22,7 +22,6 @@ use crate::constants::NAME;
 use crate::geyser::Geyser;
 use crate::network::protocol::{java_versions, DEFAULT_BEDROCK_PROTOCOL, SUPPORTED_PROTOCOLS};
 use crate::network::Published;
-use crate::registry::populator::CustomBlockRegistryPopulator;
 use crate::registry::BlockRegistries;
 use crate::registry::Registries;
 use crate::text::asterisk::{censor_endpoint, censor_ip};
@@ -112,7 +111,7 @@ pub async fn collect(geyser: &Geyser, full: bool, add_log: bool) -> Value {
         "extensionInfo": extensions,
         "packInfo": packs,
         "mappingInfo": {
-            "customBlocks": CustomBlockRegistryPopulator::registered_blocks().len(),
+            "customBlocks": BlockRegistries::get_default_mappings().map_or(0, |blocks| blocks.custom_block_count()),
             "customSkulls": BlockRegistries::custom_skulls().len(),
             "customItems": geyser.custom_item_registry().count(),
             "customEntities": geyser.entity_definitions().custom_definitions().len(),

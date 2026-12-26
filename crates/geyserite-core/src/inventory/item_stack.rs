@@ -19,7 +19,6 @@ use crate::registry::populator::data_component_registry_populator::{
 };
 use crate::session::cache::bundle_cache::BundleData;
 use crate::session::cache::ComponentCache;
-use crate::translator::item::ItemMappings;
 use crate::util::color_utils;
 
 /// A wrapper around a Java ItemStack with additional metadata for Bedrock translation.
@@ -332,7 +331,6 @@ impl GeyserItemStack {
     /// below rather than being unwrapped to its `input`.
     pub fn from_slot_display(
         registries: &JavaRegistryProvider,
-        item_mappings: &ItemMappings,
         slot_display: &SlotDisplay,
     ) -> GeyserItemStack {
         match slot_display {
@@ -341,7 +339,7 @@ impl GeyserItemStack {
             SlotDisplay::ItemStack(stack) => Self::from_template(stack),
             // Just create the first display - matches Java's comment verbatim.
             SlotDisplay::Composite(contents) => match contents.first() {
-                Some(first) => Self::from_slot_display(registries, item_mappings, first),
+                Some(first) => Self::from_slot_display(registries, first),
                 None => GeyserItemStack::EMPTY,
             },
             SlotDisplay::Tag(tag) => {
@@ -354,12 +352,12 @@ impl GeyserItemStack {
             SlotDisplay::Dyed { dye, target } => {
                 // This probably works... MC does it a little differently. This whole method is
                 // kind of cursed anyway. (Matches Java's comment verbatim.)
-                let dye_stack = Self::from_slot_display(registries, item_mappings, dye);
+                let dye_stack = Self::from_slot_display(registries, dye);
                 let dye_color = DyeColor::get_or_default(
                     dye_stack.int_component(DataComponentType::Dye),
                     DyeColor::White,
                 );
-                let mut target_stack = Self::from_slot_display(registries, item_mappings, target);
+                let mut target_stack = Self::from_slot_display(registries, target);
                 let current = target_stack.int_component(DataComponentType::DyedColor);
                 let mixed = color_utils::mix_dyes(current, &[dye_color]);
                 target_stack
@@ -371,7 +369,7 @@ impl GeyserItemStack {
                 source,
                 component_id,
             } => {
-                let stack = Self::from_slot_display(registries, item_mappings, source);
+                let stack = Self::from_slot_display(registries, source);
                 let has = DataComponentType::from_id(*component_id)
                     .is_some_and(|component| stack.has_component(component));
                 if has {
@@ -382,7 +380,7 @@ impl GeyserItemStack {
             }
             SlotDisplay::WithAnyPotion(display) => {
                 // Just create one item stack with the first potion, WATER (matches Java's comment).
-                let mut stack = Self::from_slot_display(registries, item_mappings, display);
+                let mut stack = Self::from_slot_display(registries, display);
                 stack.set_potion_contents(Potion::Water.to_component());
                 stack
             }
@@ -893,16 +891,14 @@ mod tests {
     #[test]
     fn test_from_slot_display_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &SlotDisplay::Empty);
+        let stack = GeyserItemStack::from_slot_display(&tags, &SlotDisplay::Empty);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_item_is_amount_one() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &SlotDisplay::Item(7));
+        let stack = GeyserItemStack::from_slot_display(&tags, &SlotDisplay::Item(7));
         assert_eq!(stack.java_id(), 7);
         assert_eq!(stack.amount(), 1);
     }
@@ -910,14 +906,13 @@ mod tests {
     #[test]
     fn test_from_slot_display_item_stack_carries_components() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let components = named("Named");
         let display = SlotDisplay::ItemStack(ItemStackTemplate {
                 item_id: 9,
                 count: 4,
                 data_components: components.clone(),
             });
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 9);
         assert_eq!(stack.amount(), 4);
         assert_eq!(stack.component_patch(), Some(&components));
@@ -926,29 +921,27 @@ mod tests {
     #[test]
     fn test_from_slot_display_composite_uses_first_or_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let empty_composite = SlotDisplay::Composite(vec![]);
-        assert!(GeyserItemStack::from_slot_display(&tags, &mappings, &empty_composite).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags, &empty_composite).is_empty());
 
         let composite = SlotDisplay::Composite(vec![SlotDisplay::Item(3), SlotDisplay::Item(4)]);
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &composite);
+        let stack = GeyserItemStack::from_slot_display(&tags, &composite);
         assert_eq!(stack.java_id(), 3);
     }
 
     #[test]
     fn test_from_slot_display_tag_uses_first_tagged_item_or_empty() {
-        let mappings = ItemMappings::new();
         let tags = crate::session::cache::registry::JavaRegistryTagCache::default();
 
         // No tag loaded at all -> empty.
         let display = SlotDisplay::Tag(HolderSet::Tag("minecraft:planks".to_string()));
-        assert!(GeyserItemStack::from_slot_display(&tags.get(), &mappings, &display).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags.get(), &display).is_empty());
 
         let planks = std::collections::HashMap::from([(ResourceKey::minecraft("planks"), vec![10, 11, 12])]);
         tags.load_tags(std::collections::HashMap::from([(ResourceKey::minecraft("item"), planks)]));
 
-        let stack = GeyserItemStack::from_slot_display(&tags.get(), &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags.get(), &display);
         assert_eq!(stack.java_id(), 10);
         assert_eq!(stack.amount(), 1);
     }
@@ -958,24 +951,22 @@ mod tests {
         // `GeyserItemStack.from`'s Java switch has no `WithRemainderSlotDisplay` case (unlike
         // `RecipeUtil.translateToInput`) - falls to the default warn+EMPTY branch.
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let display = SlotDisplay::WithRemainder {
             input: Box::new(SlotDisplay::Item(1)),
             remainder: Box::new(SlotDisplay::Item(2)),
         };
-        assert!(GeyserItemStack::from_slot_display(&tags, &mappings, &display).is_empty());
+        assert!(GeyserItemStack::from_slot_display(&tags, &display).is_empty());
     }
 
     #[test]
     fn test_from_slot_display_dyed_mixes_dye_into_target() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let display = SlotDisplay::Dyed {
             dye: Box::new(SlotDisplay::Item(id_of("minecraft:red_dye"))),
             target: Box::new(SlotDisplay::Item(200)), // e.g. leather armor
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 200);
         let dyed_color = stack
             .int_component(DataComponentType::DyedColor)
@@ -996,13 +987,12 @@ mod tests {
     #[test]
     fn test_from_slot_display_dyed_defaults_to_white_for_unknown_dye_item() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let display = SlotDisplay::Dyed {
             dye: Box::new(SlotDisplay::Item(1)), // not a dye
             target: Box::new(SlotDisplay::Item(200)),
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         let dyed_color = stack
             .int_component(DataComponentType::DyedColor)
             .expect("dyed_color set");
@@ -1020,7 +1010,6 @@ mod tests {
     #[test]
     fn test_from_slot_display_only_with_component_present() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         // Build a source display resolving to an item stack that has the component tracked.
         let components = named("Named");
@@ -1033,44 +1022,41 @@ mod tests {
             source: Box::new(source),
             component_id: DataComponentType::CustomName as i32,
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 5);
     }
 
     #[test]
     fn test_from_slot_display_only_with_component_absent_yields_empty() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let source = SlotDisplay::Item(5); // no components at all
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(source),
             component_id: DataComponentType::CustomName as i32,
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_only_with_component_unknown_id_is_absent() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
 
         let source = SlotDisplay::Item(5);
         let display = SlotDisplay::OnlyWithComponent {
             source: Box::new(source),
             component_id: 999_999, // not a known DataComponentType ID
         };
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn test_from_slot_display_with_any_potion_sets_water() {
         let tags = JavaRegistryProvider::default();
-        let mappings = ItemMappings::new();
         let display = SlotDisplay::WithAnyPotion(Box::new(SlotDisplay::Item(42)));
-        let stack = GeyserItemStack::from_slot_display(&tags, &mappings, &display);
+        let stack = GeyserItemStack::from_slot_display(&tags, &display);
         assert_eq!(stack.java_id(), 42);
         let potion_contents = stack
             .component_patch()

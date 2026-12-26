@@ -27,7 +27,7 @@ const JAVA_DEFAULT_PORT: u16 = 25565;
 const SRV_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One for all requests: a new one reads all root certificates, and can't use an open connection again.
-fn get_client() -> &'static Client {
+pub(crate) fn get_client() -> &'static Client {
     static CLIENT: LazyLock<Client> = LazyLock::new(|| {
         Client::builder()
             .user_agent(get_user_agent())
@@ -286,34 +286,6 @@ impl WebUtils {
             .text()
             .await
             .map_err(|e| WebError::Connection(format!("Failed to read body from {}: {}", url, e)))
-    }
-
-    /// Download a file from URL and save to path
-    ///
-    /// Based on Java's WebUtils.downloadFile(). The file is never in memory as a whole.
-    pub async fn download_file(url: &str, path: &Path) -> WebResult<()> {
-        let mut response =
-            get_client().get(url).send().await.map_err(|error| Self::map_reqwest_error(error, url))?;
-        Self::check_response(&response, url)?;
-
-        // Ensure parent directory exists
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent).map_err(|e| {
-                WebError::Io(std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("Failed to create directory {:?}: {}", parent, e),
-                ))
-            })?;
-        }
-
-        let mut file = File::create(path)?;
-        while let Some(part) =
-            response.chunk().await.map_err(|error| Self::map_reqwest_error(error, url))?
-        {
-            file.write_all(&part)?;
-        }
-
-        Ok(())
     }
 
     /// Post string content to a URL
@@ -813,34 +785,6 @@ mod tests {
         let url = format!("http://{}/", taken.local_addr().unwrap());
         let error = WebUtils::post_json(&url, String::new()).await.unwrap_err();
         assert!(matches!(error, PostError::Connect(ConnectError::Unreachable(_))), "{error:?}");
-    }
-
-    #[tokio::test]
-    async fn writes_downloads_to_a_file() {
-        use tokio::io::{AsyncReadExt, AsyncWriteExt};
-
-        let content: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("http://{}/", listener.local_addr().unwrap());
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("new").join("file");
-        let answers = async {
-            for status in ["200 OK", "404 Not Found"] {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                assert_ne!(stream.read(&mut [0; 4096]).await.unwrap(), 0);
-                let head = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n", content.len());
-                stream.write_all(head.as_bytes()).await.unwrap();
-                // Who gets an error doesn't read the rest
-                let _ = stream.write_all(&content).await;
-            }
-        };
-        let downloads = async {
-            WebUtils::download_file(&url, &path).await.unwrap();
-            assert!(WebUtils::download_file(&url, &folder.path().join("missing")).await.is_err());
-        };
-        tokio::join!(answers, downloads);
-        assert_eq!(fs::read(&path).unwrap(), content);
-        assert!(!folder.path().join("missing").exists());
     }
 
     #[test]
