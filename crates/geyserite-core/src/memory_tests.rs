@@ -371,9 +371,10 @@ async fn a_mob_that_comes_and_goes_allocates_little() {
         }
     }
     println!("allocations of a mob: {:?}", steps.iter().map(|(step, count)| (step, count / 100)).collect::<Vec<_>>());
-    // About 25 of them are the copies of the packets that only tests keep
+    // About 25 of them are the copies of the packets that only tests keep. Alone it is 78. It is one more
+    // once another test listens to the event for spawned mobs, as the list of the handlers is copied then.
     let all = steps.values().sum::<usize>() / 100;
-    assert!(all <= 78, "{all} allocations for a mob");
+    assert!(all <= 80, "{all} allocations for a mob");
 }
 
 /// What of an entity isn't data that others can have as well
