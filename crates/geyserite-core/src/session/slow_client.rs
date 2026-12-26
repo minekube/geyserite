@@ -113,7 +113,7 @@ mod tests {
 
     use super::super::listener_for_test;
     use super::*;
-    use crate::network::client_queue::noise;
+    use crate::network::outbox::noise;
     use crate::network::downstream::CaughtUp;
 
     #[test]

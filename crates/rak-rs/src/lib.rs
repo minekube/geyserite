@@ -14,6 +14,7 @@ mod server;
 mod session;
 mod sliding_window;
 mod split_packet;
+mod ticks;
 mod unfinished;
 
 pub use client::Client;

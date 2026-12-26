@@ -9,9 +9,9 @@
 
 use bytes::{Buf, BufMut, Bytes, BytesMut, TryGetError};
 use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 use crate::data::{Effect, Sound};
+use crate::interner::Interned;
 use crate::packet;
 
 macro_rules! component_types {
@@ -191,7 +191,7 @@ pub struct DataComponents {
     /// Java has it as a `null` in the patch map. That is something else than not being in here:
     /// absent means "inherit the item's defaults", while removed means "do not inherit this
     /// default".
-    pub(super) entries: Option<Arc<Vec<Entry>>>,
+    pub(super) entries: Option<Interned<Vec<Entry>>>,
 }
 
 pub(super) type Entry = (DataComponentType, Option<DataComponentValue>);
@@ -199,7 +199,7 @@ pub(super) type Entry = (DataComponentType, Option<DataComponentValue>);
 impl PartialEq for DataComponents {
     fn eq(&self, other: &Self) -> bool {
         match (&self.entries, &other.entries) {
-            (Some(own), Some(others)) if Arc::ptr_eq(own, others) => true,
+            (Some(own), Some(others)) if Interned::ptr_eq(own, others) => true,
             _ => self.entries() == other.entries(),
         }
     }
@@ -1011,8 +1011,8 @@ impl DataComponents {
     fn set(&mut self, component_type: DataComponentType, value: Option<DataComponentValue>) {
         let position = self.position(component_type);
         // Many have a single one. The space for four that a list starts with would be wasted.
-        let entries = self.entries.get_or_insert_with(|| Arc::new(Vec::with_capacity(1)));
-        let entries = Arc::make_mut(entries);
+        let entries = self.entries.get_or_insert_with(|| Interned::own(Vec::with_capacity(1)));
+        let entries = Interned::make_mut(entries);
         match position {
             Ok(index) => entries[index].1 = value,
             Err(index) => entries.insert(index, (component_type, value)),
@@ -1021,8 +1021,8 @@ impl DataComponents {
 
     /// Gives back the memory that was only there for more components.
     pub(super) fn shrink_to_fit(&mut self) {
-        if let Some(entries) = self.entries.as_mut().and_then(Arc::get_mut) {
-            entries.shrink_to_fit();
+        if let Some(entries) = &mut self.entries {
+            Interned::make_mut(entries).shrink_to_fit();
         }
     }
 
@@ -1040,7 +1040,7 @@ impl DataComponents {
     pub fn remove(&mut self, component_type: DataComponentType) -> Option<DataComponentValue> {
         let index = self.position(component_type).ok()?;
         self.entries()[index].1.as_ref()?;
-        let entries = Arc::make_mut(self.entries.as_mut()?);
+        let entries = Interned::make_mut(self.entries.as_mut()?);
         let (_, value) = entries.remove(index);
         if entries.is_empty() {
             self.entries = None;

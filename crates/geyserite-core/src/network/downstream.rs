@@ -307,6 +307,8 @@ pub struct DownstreamReader {
     caught_up: CaughtUp,
     /// Kept while somebody has the large packet that was read last
     large_packet: Option<SemaphorePermit<'static>>,
+    /// What is wrong with a packet that came after those that were read
+    broken: Option<ReadError>,
 }
 
 impl DownstreamReader {
@@ -317,6 +319,9 @@ impl DownstreamReader {
     /// Waits for the next packet of the server. Whoever calls this is done with the one before.
     pub async fn read(&mut self) -> Result<RawPacket, ReadError> {
         self.let_others_go_on();
+        if let Some(error) = self.broken.take() {
+            return Err(error);
+        }
         loop {
             if !*self.connected.borrow() {
                 return Err(ReadError::Closed);
@@ -364,6 +369,19 @@ impl DownstreamReader {
                 Ok(Err(error)) => return Err(ReadError::Failed(error.to_string())),
             }
         }
+    }
+
+    /// The next packet if all of it arrived already, unless it or the one before is a large one. The settings of
+    /// the connection must not change with the packet before.
+    pub fn read_waiting(&mut self) -> Option<RawPacket> {
+        let size = self.codec.next_packet_size(&self.buffer)?;
+        if self.large_packet.is_some() || size > LARGE_PACKET || self.broken.is_some() || !*self.connected.borrow() {
+            return None;
+        }
+        self.codec.decode(&mut self.buffer).unwrap_or_else(|error| {
+            self.broken = Some(ReadError::Failed(error.to_string()));
+            None
+        })
     }
 
     /// Expects the settings in everything that comes after the packet read last
@@ -424,6 +442,7 @@ impl DownstreamSession {
             buffer: BytesMut::with_capacity(BUFFER),
             is_large: false,
             large_packet: None,
+            broken: None,
             connected,
             listens_since: None,
             caught_up: CaughtUp::new(Instant::now()),
@@ -491,6 +510,10 @@ impl DownstreamSession {
     /// Waits until the server has read enough, as we answer some of its packets. A server that doesn't read for as
     /// long as it may be silent is gone.
     pub async fn wait_for_server(&self) -> Result<(), ReadError> {
+        // This is asked for every packet, and a timer isn't free
+        if !self.is_behind() {
+            return Ok(());
+        }
         let behind = async {
             while self.is_behind() {
                 tokio::time::sleep(Duration::from_millis(10)).await;
@@ -717,6 +740,35 @@ mod tests {
         assert_eq!(reader.read().await.unwrap().data.len(), 2_000_000);
         assert!(started.elapsed() >= LARGE_PACKET_TIMEOUT);
         drop(kept);
+    }
+
+    #[tokio::test]
+    async fn takes_what_arrived_already_and_keeps_the_error_for_later() {
+        let (_session, mut reader, mut server) = connected().await;
+        let mut codec = PacketCodec::new();
+        let mut bytes = Vec::new();
+        for id in 1..=3 {
+            bytes.extend_from_slice(&codec.encode(&packet(id, b"data")).unwrap());
+        }
+        // A length that never ends, and what comes before it
+        let last = codec.encode(&packet(4, b"last")).unwrap();
+        server.write_all(&bytes).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().id, 1);
+        assert_eq!(reader.read_waiting().map(|packet| packet.id), Some(2));
+        assert_eq!(reader.read_waiting().map(|packet| packet.id), Some(3));
+        assert!(reader.read_waiting().is_none());
+
+        server.write_all(&last[..3]).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(reader.read_waiting().is_none(), "a part of it is missing");
+        // Compressed packets have to say how large they are, this one lies
+        server.write_all(&last[3..]).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().data, &b"last"[..]);
+        reader.codec.enable_compression(0);
+        server.write_all(&[2, 0, 5, 3, 5, 1, 1, 2, 0, 6]).await.unwrap();
+        assert_eq!(reader.read().await.unwrap().id, 5);
+        assert!(reader.read_waiting().is_none());
+        assert!(matches!(reader.read().await, Err(ReadError::Failed(_))));
     }
 
     #[tokio::test]

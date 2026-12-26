@@ -62,9 +62,9 @@ pub fn start_file(config_folder: &Path) {
     }
 }
 
-/// Whether there is a file, so that what is stored leaves the memory when that is short
-pub fn uses_file() -> bool {
-    STORE.file.get().is_some_and(|file| !file.has_failed())
+/// Whether what is stored leaves the memory when that is short
+pub fn frees_memory() -> bool {
+    STORE.frees_memory()
 }
 
 /// How many bytes are in memory, and how long the file is
@@ -172,6 +172,11 @@ impl ByteStore {
         let number = table.add(content, bytes);
         self.wake_file(table.has_work());
         number
+    }
+
+    /// Not without a file, and not if it is full or slower than what comes
+    fn frees_memory(&self) -> bool {
+        self.file.get().is_some_and(|file| !file.has_failed() && self.table.lock().loaded_bytes() <= file.budget() * 2)
     }
 
     fn read(&self, number: u32) -> Option<Arc<[u8]>> {
