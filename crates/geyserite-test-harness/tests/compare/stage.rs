@@ -69,6 +69,7 @@ impl<'a> Stage<'a> {
             keeps: Keeps::Everything,
             keeps_blocks: true,
             downloads_packs: false,
+            answers_at_once: false,
         };
         let client = Client::join(Player::new(name), &options).await?;
         // If the scenario before ended while they were dead, they still are

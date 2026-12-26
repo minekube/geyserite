@@ -97,6 +97,9 @@ pub struct Options {
     pub keeps_blocks: bool,
     /// Whether the client has to download the resource packs, as on the first visit
     pub downloads_packs: bool,
+    /// Whether the client answers the proxy in the same moment. Only to measure how long the proxy takes, no real
+    /// client does that.
+    pub answers_at_once: bool,
 }
 
 /// A point in the history of a client
@@ -184,7 +187,7 @@ impl Client {
             holds_answers_back: AtomicBool::new(false),
             route: Mutex::default(),
         });
-        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs) };
+        let session = Session { shared: shared.clone(), player: player.clone(), packs: Packs::new(options.downloads_packs), answers_at_once: options.answers_at_once };
         let tasks = vec![tokio::spawn(session.receive()), tokio::spawn(shared.clone().tick())];
         Ok(Self { player, shared, tasks })
     }
@@ -588,6 +591,7 @@ struct Session {
     shared: Arc<Shared>,
     player: Player,
     packs: Packs,
+    answers_at_once: bool,
 }
 
 impl Session {
@@ -671,7 +675,11 @@ impl Session {
         } else if let Some(packet) = as_packet::<NetworkStackLatencyPacket>(packet) {
             if packet.needs_response {
                 let answer = NetworkStackLatencyPacket { timestamp: packet.timestamp, needs_response: false };
-                self.shared.answers.lock().push_back((Instant::now(), answer));
+                if self.answers_at_once {
+                    connection.send(&answer).await?;
+                } else {
+                    self.shared.answers.lock().push_back((Instant::now(), answer));
+                }
             }
         }
         Ok(())
