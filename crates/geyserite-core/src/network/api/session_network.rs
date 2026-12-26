@@ -373,6 +373,7 @@ impl GeyserSession {
             Ok(goes_on) => goes_on.then_some(packet),
             Err(error) => {
                 log_failure(&error);
+                self.telemetry().ends_because(EndReason::Extension);
                 leave(self, downstream, &generic_reason(&error), Some(DisconnectCause::Other(error.to_string())));
                 None
             }

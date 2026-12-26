@@ -52,7 +52,9 @@ mod tests {
             round_trip: Some(Duration::from_millis(42)),
             queued_to_send: 3072,
             unread: 0,
+            datagrams_sent: 200,
             bytes_sent: 122_880,
+            datagrams_received: 3000,
             bytes_received: 2_097_152,
         };
         assert_eq!(summary("Steve", &stats), "Steve: round trip 42 ms, queued 3.0 KiB");

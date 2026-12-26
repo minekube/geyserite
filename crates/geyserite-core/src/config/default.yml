@@ -357,6 +357,7 @@ telemetry:
   interval: 60
 
   # What tells who the player was at the end of a session: "none", "uuid" for the one on the Java server, or "name".
+  # With Floodgate the UUID has the XUID of the player in it, unless they linked a Java account.
   # Nothing else that is sent tells anything about who a player is.
   player-identity: none
 

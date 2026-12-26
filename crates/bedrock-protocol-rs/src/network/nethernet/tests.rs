@@ -335,11 +335,12 @@ async fn a_client_joins_talks_and_leaves() {
         assert_eq!(timeout(SOON, player.received.recv()).await.unwrap().unwrap()[0], countdown);
     }
 
-    eventually("statistics", || connection.nethernet_stats().is_some_and(|stats| stats.bytes_sent > 25_000)).await;
+    eventually("statistics", || connection.nethernet_stats().is_some_and(|stats| stats.round_trip.is_some())).await;
     let stats = connection.nethernet_stats().unwrap();
     assert_eq!(stats.path, "host -> host");
     assert!(stats.round_trip.is_some_and(|time| time < Duration::from_secs(1)), "{stats:?}");
-    assert!(stats.bytes_received > 0 && stats.unread == 0 && stats.queued_to_send == 0, "{stats:?}");
+    assert!(stats.bytes_sent > 25_000 && stats.datagrams_sent > 20, "{stats:?}");
+    assert!(stats.bytes_received > stats.datagrams_received && stats.unread == 0 && stats.queued_to_send == 0, "{stats:?}");
 
     drop(player.sender);
     assert!(timeout(SOON, connection.recv_raw()).await.unwrap().is_err());
@@ -578,7 +579,7 @@ async fn a_client_that_went_silent_is_gone_after_a_while() {
     ];
     let connections = [accept(&mut server).await, accept(&mut server).await];
     // Until all that opening a connection takes is acknowledged
-    let quiet = |connection: &Connection| connection.nethernet_stats().is_some_and(|stats| stats.bytes_sent > 0);
+    let quiet = |connection: &Connection| connection.nethernet_stats().is_some_and(|stats| stats.round_trip.is_some());
     eventually("a second of peace", || connections.iter().all(quiet)).await;
     relay.silent.store(true, Ordering::Relaxed);
     let silent = Instant::now();

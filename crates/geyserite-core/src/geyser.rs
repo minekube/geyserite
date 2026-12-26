@@ -427,6 +427,9 @@ impl Geyser {
         if let Some(running) = running {
             running.housekeeping.abort();
             running.scoreboard_updater.shutdown();
+            if let Some(telemetry) = &running.telemetry {
+                telemetry.shuts_down();
+            }
             if for_good {
                 running.server.shutdown_for_good().await;
             } else {

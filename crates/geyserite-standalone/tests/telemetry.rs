@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use geyserite_test_harness::client::{Client, Keeps, Options, Player, Transport, NEWEST};
-use geyserite_test_harness::collector::{Collected, Collector, NOTHING};
+use geyserite_test_harness::collector::{Collector, NOTHING};
 use geyserite_test_harness::Geyserite;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
@@ -195,8 +195,8 @@ async fn a_collector_hears_what_a_player_used() {
         let (number, counted) = (number(name), Counted::read(counted));
         assert!(number <= counted && counted - number <= late, "{name} is {number} instead of {counted}");
     };
-    is_close("geyserite.raknet.received", &bedrock_counted.datagrams_to_proxy, 5);
-    is_close("geyserite.raknet.sent", &bedrock_counted.datagrams_to_client, 5);
+    is_close("geyserite.bedrock.network.received.datagrams", &bedrock_counted.datagrams_to_proxy, 5);
+    is_close("geyserite.bedrock.network.sent.datagrams", &bedrock_counted.datagrams_to_client, 5);
     is_close("geyserite.bedrock.network.received", &bedrock_counted.to_proxy, 1000);
     is_close("geyserite.bedrock.network.sent", &bedrock_counted.to_server, 1000);
     assert!(number("geyserite.bedrock.network.sent") > number("geyserite.bedrock.sent"));
@@ -218,7 +218,7 @@ async fn a_collector_hears_what_a_player_used() {
     {
         let collected = collector.collected();
         let sum = |name: &str, labels: &[(&str, &str)]| collected.value(name, labels).unwrap() as u64;
-        for (metric, attribute) in [("java.io", "java"), ("bedrock.io", "bedrock"), ("raknet.datagrams", "raknet")] {
+        for (metric, attribute) in [("java.io", "java"), ("bedrock.io", "bedrock"), ("bedrock.network.io", "bedrock.network")] {
             let metric = format!("geyserite.{metric}");
             assert_eq!(sum(&metric, &RECEIVE), number(&format!("geyserite.{attribute}.received")), "{metric}");
             assert_eq!(sum(&metric, &TRANSMIT), number(&format!("geyserite.{attribute}.sent")), "{metric}");
@@ -277,16 +277,15 @@ async fn who_is_there_at_the_end_and_who_never_got_in_count_too() {
     assert!(login.failed && login.attributes["error.type"] == "kicked_by_server", "{login:?}");
 
     let client = Client::join(Player::new("Alex"), &options(geyserite.address, Transport::NetherNet)).await.unwrap();
-    // NetherNet only tells once a second what it needs
-    let needs = |it: &Collected| it.value("geyserite.bedrock.network.io", &TRANSMIT);
-    let batches = collector.until("the player", |it| it.value("geyserite.bedrock.io", &TRANSMIT).filter(|it| *it > 0.0)).await.unwrap();
-    collector.until("NetherNet", |it| (needs(it)? > batches).then_some(())).await.unwrap();
+    collector.until("the player", |it| (it.value("geyserite.players", &[])? == 1.0).then_some(())).await.unwrap();
     geyserite.stop().await.unwrap();
     let end = collector.until("the end of the session", |it| it.records.get(1).cloned()).await.unwrap();
     assert_eq!(end.attributes["geyserite.disconnect.reason"], "shutdown");
     assert_eq!(end.attributes["geyserite.client.transport"], "nethernet");
     assert_eq!(end.attributes["geyserite.player.name"], "Alex");
-    assert!(end.attributes["geyserite.bedrock.network.sent"].as_f64().unwrap() > batches);
+    let number = |name: &str| end.attributes[&format!("geyserite.bedrock.{name}")].as_u64().unwrap();
+    assert!(number("network.sent") > number("sent") && number("network.received") > number("received"));
+    assert!(number("network.sent.datagrams") > 20 && number("network.received.datagrams") > 20);
     drop(client);
 }
 

@@ -29,6 +29,7 @@ use super::{
     MAX_QUEUED_BYTES, MAX_SEGMENTS, MAX_SEGMENT_PAYLOAD, MAX_UNREAD_BYTES, RELIABLE_CHANNEL_LABEL, UNREAD_PATIENCE,
     UNRELIABLE_CHANNEL_LABEL,
 };
+use crate::network::traffic::Traffic;
 use crate::network::{Connection, ConnectionError, DisconnectReason};
 
 /// How long a closing connection waits until the client has everything, such as the reason it is
@@ -125,7 +126,7 @@ impl JoinFailure {
     }
 }
 
-/// How a connection is doing, as of about a second ago.
+/// How a connection is doing. The path and the round trip are as of about a second ago.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetherNetStats {
     /// How this side and the client were found, such as `host -> srflx`.
@@ -136,7 +137,10 @@ pub struct NetherNetStats {
     pub queued_to_send: usize,
     /// What arrived and was not read yet.
     pub unread: usize,
+    /// What went over UDP up to now, with everything WebRTC adds.
+    pub datagrams_sent: u64,
     pub bytes_sent: u64,
+    pub datagrams_received: u64,
     pub bytes_received: u64,
 }
 
@@ -145,8 +149,6 @@ pub struct NetherNetStats {
 struct Measured {
     path: String,
     round_trip: Option<Duration>,
-    bytes_sent: u64,
-    bytes_received: u64,
 }
 
 enum Command {
@@ -169,6 +171,7 @@ struct Shared {
     /// Set once, when ICE found a direct path after one through the client's TURN relay.
     moved: OnceLock<SourcedAddress>,
     measured: std::sync::Mutex<Measured>,
+    traffic: Arc<Traffic>,
 }
 
 impl Shared {
@@ -238,13 +241,16 @@ impl NetherNetChannel {
     pub fn stats(&self) -> NetherNetStats {
         let shared = &self.shared;
         let measured = shared.measured.lock().unwrap_or_else(PoisonError::into_inner);
+        let (sent, received) = (shared.traffic.sent.read(), shared.traffic.received.read());
         NetherNetStats {
             path: measured.path.clone(),
             round_trip: measured.round_trip,
             queued_to_send: shared.held(),
             unread: shared.unread.load(Ordering::Acquire),
-            bytes_sent: measured.bytes_sent,
-            bytes_received: measured.bytes_received,
+            datagrams_sent: sent.packets,
+            bytes_sent: sent.bytes,
+            datagrams_received: received.packets,
+            bytes_received: received.bytes,
         }
     }
 
@@ -456,7 +462,7 @@ impl Peer {
         };
         // The state of WebRTC is so big that a task would hold several copies of it
         Box::new(Self {
-            wire: Wire::new(link, route, datagrams, local),
+            wire: Wire::new(link, route, datagrams, local, shared.traffic.clone()),
             commands,
             waiting: Waiting::default(),
             handed_over_at_most: FIRST_HANDED_OVER,
@@ -543,7 +549,7 @@ impl Peer {
             }
 
             tokio::select! {
-                datagram = self.wire.datagrams.recv() => match datagram {
+                datagram = self.wire.next() => match datagram {
                     Some(datagram) if self.has_room()? => self.receive(datagram)?,
                     Some(_) => {}
                     None => return Ok(()),
@@ -632,8 +638,6 @@ impl Peer {
             Event::Closed => return Err(Ended(Some(DisconnectReason::ClosedByRemotePeer))),
             Event::PeerStats(stats) => {
                 let mut measured = self.shared.measured.lock().unwrap_or_else(PoisonError::into_inner);
-                measured.bytes_sent = stats.peer_bytes_tx;
-                measured.bytes_received = stats.peer_bytes_rx;
                 let pair = stats.selected_candidate_pair;
                 measured.round_trip = pair.and_then(|pair| pair.current_round_trip_time).or(measured.round_trip);
                 self.handed_over_at_most = handed_over_at_most(measured.round_trip);
@@ -785,7 +789,7 @@ impl Peer {
                 return;
             }
             let handled = tokio::select! {
-                Some(datagram) = self.wire.datagrams.recv() => self.receive(datagram),
+                Some(datagram) = self.wire.next() => self.receive(datagram),
                 () = tokio::time::sleep_until(wake.into()) => self.input(Input::Timeout(Instant::now())),
             };
             if handled.is_err() {

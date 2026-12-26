@@ -52,6 +52,9 @@ const MOST_WAITING: usize = 512;
 /// From so many on the exporter doesn't wait for its time
 const MANY_WAITING: usize = MOST_WAITING / 2;
 
+/// The most characters of a player's name in a record. Those of Xbox have less.
+const LONGEST_NAME: usize = 32;
+
 /// How long to wait for the last packets to the Java server, so that they count. They have 5 seconds.
 const LAST_PACKETS: Duration = Duration::from_secs(6);
 
@@ -147,7 +150,8 @@ impl Player {
             PlayerIdentity::None => Self::Unnamed,
             // Nobody has one before the Java server says so
             PlayerIdentity::Uuid => Some(session.player_uuid()).filter(|uuid| !uuid.is_nil()).map_or(Self::Unnamed, Self::Uuid),
-            PlayerIdentity::Name => Self::Name(session.bedrock_username()),
+            // Without the validation of logins it can be anything
+            PlayerIdentity::Name => Self::Name(session.bedrock_username().chars().take(LONGEST_NAME).collect()),
         }
     }
 }

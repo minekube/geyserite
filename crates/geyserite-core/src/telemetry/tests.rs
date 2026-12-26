@@ -184,6 +184,38 @@ async fn tries_again_only_what_can_work_later() {
     assert_eq!(lost, Some(1.0));
 }
 
+/// Also those who are in the middle of their login, which the list of players doesn't know
+#[tokio::test]
+async fn who_is_there_at_the_stop_leaves_because_of_it() {
+    let collector = Collector::start().await.unwrap();
+    let exporter = exporter(&collector.endpoint(), PlayerIdentity::Name);
+    let (joining, kicked) = (GeyserSession::shared_for_test().await, GeyserSession::shared_for_test().await);
+    for session in [&joining, &kicked] {
+        exporter.telemetry.watch(session);
+        session.set_client_data(client_data(String::new()));
+    }
+    kicked.telemetry().ends_because(EndReason::KickedByServer);
+    exporter.stop().await;
+    let collected = collector.collected();
+    let failed = |reason| {
+        let labels = [("error.type", reason), ("geyserite.login.step", "bedrock_handshake")];
+        collected.value("geyserite.joins.failed", &labels)
+    };
+    assert_eq!((failed("shutdown"), failed("kicked_by_server"), failed("other")), (Some(1.0), Some(1.0), None));
+}
+
+#[tokio::test]
+async fn what_a_collector_rejects_is_lost() {
+    let collector = Collector::start().await.unwrap();
+    let exporter = exporter(&collector.endpoint(), PlayerIdentity::None);
+    collector.reject(3);
+    // One span each
+    (1..=5).for_each(|number| queue_login(&exporter, number));
+    exporter.export().await;
+    let state = exporter.telemetry.state.lock();
+    assert_eq!((state.logins.len(), state.lost_logins, state.failed_exports), (0, 3, [1, 1, 0]));
+}
+
 #[tokio::test]
 async fn sends_much_in_several_requests() {
     let collector = Collector::start().await.unwrap();
@@ -211,7 +243,10 @@ async fn a_session_has_nothing_without_telemetry() {
 #[tokio::test]
 async fn a_player_needs_little() {
     const PLAYERS: usize = 100;
-    let exporter = exporter("http://127.0.0.1:9", PlayerIdentity::None);
+    let mut exporter = None;
+    // With the client, which reads the certificates of all authorities
+    let once = kept(|| exporter = Some(self::exporter("https://127.0.0.1:9", PlayerIdentity::None)));
+    let exporter = exporter.unwrap();
     let mut sessions = Vec::new();
     for _ in 0..PLAYERS {
         sessions.push(GeyserSession::shared_for_test().await);
@@ -223,6 +258,6 @@ async fn a_player_needs_little() {
     let mut size = 0;
     let report = peak(|| size = exporter.telemetry.metrics().len());
     let always = 2 * size_of::<Traffic>() + size_of::<Statistics>() + size_of::<SessionTelemetry>();
-    println!("{each} bytes for each player, {always} without telemetry, {report} for a report with {size}");
-    assert!(each <= 400 && always <= 200 && report <= 128 * 1024, "{each}, {always}, {report}");
+    println!("{once} bytes, {each} for each player, {always} without telemetry, {report} for a report with {size}");
+    assert!(each <= 400 && always <= 200 && report <= 128 * 1024 && once <= 1 << 20, "{once}, {each}, {always}, {report}");
 }

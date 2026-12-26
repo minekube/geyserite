@@ -290,7 +290,7 @@ impl Host {
     ) {
         let (route, datagrams) = self.mux.register(&admission.local_ufrag);
         let check = Check {
-            wire: Wire::new(link, route, datagrams, self.sides()),
+            wire: Wire::new(link, route, datagrams, self.sides(), Arc::default()),
             attempt: admission.claims.identity_binding,
             is_expected,
             reliable: None,
@@ -354,7 +354,7 @@ impl Check {
                 _ => {}
             }
             let handled = tokio::select! {
-                datagram = self.wire.datagrams.recv() => match datagram {
+                datagram = self.wire.next() => match datagram {
                     Some(datagram) if (self.is_expected)(datagram.source) => self.wire.receive(datagram),
                     Some(_) => Ok(()),
                     None => break "transport_failed",

@@ -19,8 +19,8 @@ use tokio::task::JoinHandle;
 use tokio::time::{interval_at, timeout, Instant, MissedTickBehavior};
 
 use super::counts::{Counts, COUNTERS};
-use super::otlp::{request, Kind, Label, Message, Metric, Metrics, Number, Period, Value};
-use super::session::LoginStep;
+use super::otlp::{self, request, Kind, Label, Message, Metric, Metrics, Number, Period, Value};
+use super::session::{EndReason, LoginStep};
 use super::settings::{Settings, Signal, Target};
 use super::{unix_now, Client, End, Login, Player, Telemetry, CURRENT};
 use crate::config::TelemetryConfig;
@@ -33,7 +33,7 @@ const TOGETHER: usize = 64;
 /// How long Geyserite waits for the collector when it ends
 const LAST_EXPORT: Duration = Duration::from_secs(2);
 
-/// The most of an answer that is read. It has nothing in it that is needed, but then the connection can be used again.
+/// The most of an answer that is read. It tells what the collector doesn't want.
 const ANSWER: usize = 4096;
 
 /// Sends the telemetry until it is stopped
@@ -60,7 +60,8 @@ struct Waiting {
 
 /// What became of a request
 enum Outcome {
-    Sent,
+    /// The collector took all but so many of the points, spans or records
+    Sent { rejected: u64 },
     /// The collector will never take this
     Refused,
     /// It may work later
@@ -82,6 +83,11 @@ impl Running {
         // Not where, as the address can have a password in it
         tracing::info!("Telemetry is on. It goes to an OpenTelemetry collector every {:?}", exporter.telemetry.settings.interval);
         Some(Self { task: tokio::spawn(exporter.clone().run()), exporter })
+    }
+
+    /// Whoever is still here has to leave, also those who are in the middle of their login
+    pub fn shuts_down(&self) {
+        self.exporter.telemetry.shuts_down();
     }
 
     /// Sends the rest, unless the collector takes too long
@@ -124,7 +130,7 @@ impl Exporter {
     }
 
     pub async fn stop(&self) {
-        // Whoever is still here has to leave now
+        self.telemetry.shuts_down();
         for session in self.telemetry.sessions() {
             self.telemetry.finish(&session);
         }
@@ -149,10 +155,11 @@ impl Exporter {
         while let Some(Waiting { count, lost_before, message }) = self.telemetry.waiting(signal) {
             let outcome = match self.telemetry.settings.targets[signal as usize] {
                 Some(_) => self.send(signal, message).await,
-                None => Outcome::Sent,
+                None => Outcome::Sent { rejected: 0 },
             };
             match outcome {
-                Outcome::Sent => self.telemetry.done(signal, count, lost_before, 0),
+                // A login has several spans
+                Outcome::Sent { rejected } => self.telemetry.done(signal, count, lost_before, rejected.min(count as u64)),
                 Outcome::Refused => self.telemetry.done(signal, count, lost_before, count as u64),
                 Outcome::Failed => return,
             }
@@ -160,14 +167,18 @@ impl Exporter {
     }
 
     async fn send(&self, signal: Signal, message: Vec<u8>) -> Outcome {
-        let Some(target) = &self.telemetry.settings.targets[signal as usize] else { return Outcome::Sent };
+        let Some(target) = &self.telemetry.settings.targets[signal as usize] else { return Outcome::Sent { rejected: 0 } };
         let (outcome, problem) = match self.post(target, message).await {
-            Ok(status) if status.is_success() => (Outcome::Sent, None),
+            Ok((status, answer)) if status.is_success() => match otlp::rejected(&answer) {
+                0 => (Outcome::Sent { rejected: 0 }, None),
+                // Not why, as anything can be in that text
+                rejected => (Outcome::Sent { rejected }, Some(format!("it rejects {rejected} of them"))),
+            },
             // As the specification says, only these are tried again
-            Ok(status) if matches!(status.as_u16(), 429 | 502 | 503 | 504) => {
+            Ok((status, _)) if matches!(status.as_u16(), 429 | 502 | 503 | 504) => {
                 (Outcome::Failed, Some(format!("it answered {}", status.as_u16())))
             }
-            Ok(status) => (Outcome::Refused, Some(format!("it answered {}", status.as_u16()))),
+            Ok((status, _)) => (Outcome::Refused, Some(format!("it answered {}", status.as_u16()))),
             // Not the error itself, as it has the address in it
             Err(error) if error.is_timeout() => (Outcome::Failed, Some("it takes too long".to_owned())),
             Err(_) => (Outcome::Failed, Some("it can't be reached".to_owned())),
@@ -186,7 +197,7 @@ impl Exporter {
         outcome
     }
 
-    async fn post(&self, target: &Target, message: Vec<u8>) -> reqwest::Result<StatusCode> {
+    async fn post(&self, target: &Target, message: Vec<u8>) -> reqwest::Result<(StatusCode, Vec<u8>)> {
         let mut request = self
             .client
             .post(target.url.clone())
@@ -199,14 +210,14 @@ impl Exporter {
             request.body(message)
         };
         let mut answer = request.send().await?;
-        let mut read = 0;
+        let mut read = Vec::new();
         while let Ok(Some(part)) = answer.chunk().await {
-            read += part.len();
-            if read > ANSWER {
+            if read.len() + part.len() > ANSWER {
                 break;
             }
+            read.extend_from_slice(&part);
         }
-        Ok(answer.status())
+        Ok((answer.status(), read))
     }
 }
 
@@ -222,6 +233,10 @@ const fn metric(name: &'static str, unit: &'static str, description: &'static st
 }
 
 impl Telemetry {
+    pub(super) fn shuts_down(&self) {
+        self.sessions().iter().for_each(|session| session.telemetry().ends_because(EndReason::Shutdown));
+    }
+
     fn sessions(&self) -> Vec<Arc<crate::session::GeyserSession>> {
         // Without the lock, as the sessions have some of their own
         self.state.lock().sessions.iter().filter_map(|observed| observed.session.upgrade()).collect()

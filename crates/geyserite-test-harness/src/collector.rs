@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -13,7 +13,9 @@ use anyhow::{bail, ensure, Context, Result};
 use flate2::read::GzDecoder;
 use opentelemetry_proto::tonic::collector::logs::v1::ExportLogsServiceRequest;
 use opentelemetry_proto::tonic::collector::metrics::v1::ExportMetricsServiceRequest;
-use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
+use opentelemetry_proto::tonic::collector::trace::v1::{
+    ExportTracePartialSuccess, ExportTraceServiceRequest, ExportTraceServiceResponse,
+};
 use opentelemetry_proto::tonic::common::v1::any_value::Value as AnyValue;
 use opentelemetry_proto::tonic::common::v1::KeyValue;
 use opentelemetry_proto::tonic::metrics::v1::metric::Data;
@@ -193,6 +195,8 @@ struct Shared {
     connections: AtomicUsize,
     /// The status it answers with, or 0 to never answer
     answer: AtomicU16,
+    /// How many points, spans or records of each request it says that it doesn't want
+    rejects: AtomicU64,
 }
 
 /// Listens until it is dropped
@@ -235,6 +239,11 @@ impl Collector {
     /// The status of the next answers, or [`NOTHING`]
     pub fn answer_with(&self, status: u16) {
         self.shared.answer.store(status, Ordering::Relaxed);
+    }
+
+    /// Takes the next requests, but says that it doesn't want so many of the things in them.
+    pub fn reject(&self, count: u64) {
+        self.shared.rejects.store(count, Ordering::Relaxed);
     }
 
     /// How many connections there were
@@ -322,6 +331,13 @@ async fn serve(mut stream: TcpStream, shared: &Shared) -> Result<()> {
             collected.heads.push(head);
             collected.bodies.push(body);
         }
-        stream.write_all(format!("HTTP/1.1 {answer} Answer\r\nContent-Length: 0\r\n\r\n").as_bytes()).await?;
+        // The messages for all three signals are the same
+        let partial_success = match shared.rejects.load(Ordering::Relaxed) as i64 {
+            0 => None,
+            rejected_spans => Some(ExportTracePartialSuccess { rejected_spans, error_message: "They are too old".into() }),
+        };
+        let body = ExportTraceServiceResponse { partial_success }.encode_to_vec();
+        let head = format!("HTTP/1.1 {answer} Answer\r\nContent-Length: {}\r\n\r\n", body.len());
+        stream.write_all(&[head.as_bytes(), &body].concat()).await?;
     }
 }

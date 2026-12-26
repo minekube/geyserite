@@ -215,6 +215,46 @@ fn write_labels(point: &mut Message, field: u32, labels: &[Label]) {
     }
 }
 
+/// How many points, spans or records a collector rejects with its answer, which is `partial_success` in it for all of
+/// the three signals. Nothing if it can't be read.
+pub fn rejected(answer: &[u8]) -> u64 {
+    fn varint(rest: &mut &[u8]) -> Option<u64> {
+        let mut value = 0;
+        for shift in (0..64).step_by(7) {
+            let (byte, others) = rest.split_first()?;
+            *rest = others;
+            value |= u64::from(byte & 0x7F) << shift;
+            if byte & 0x80 == 0 {
+                return Some(value);
+            }
+        }
+        None
+    }
+    /// The bytes of a message in the field, or the number in it
+    fn field(mut message: &[u8], wanted: u64) -> Option<(&[u8], u64)> {
+        while !message.is_empty() {
+            let tag = varint(&mut message)?;
+            let (content, number) = match (tag & 7) as u32 {
+                VARINT => (&[][..], varint(&mut message)?),
+                BYTES => {
+                    let length = usize::try_from(varint(&mut message)?).ok()?;
+                    let (content, others) = message.split_at_checked(length)?;
+                    message = others;
+                    (content, 0)
+                }
+                _ => return None,
+            };
+            if tag >> 3 == wanted {
+                return Some((content, number));
+            }
+        }
+        None
+    }
+    let partial_success = field(answer, 1).map_or(&[][..], |(content, _)| content);
+    // It is signed
+    field(partial_success, 1).and_then(|(_, number)| i64::try_from(number).ok()).unwrap_or(0).unsigned_abs()
+}
+
 /// A request for any of the three signals, as they all begin the same: who sends it, and with what
 pub fn request(resource: &[(String, String)], version: &str, write: impl FnOnce(&mut Message)) -> Vec<u8> {
     let mut request = Message::default();
@@ -233,4 +273,28 @@ pub fn request(resource: &[(String, String)], version: &str, write: impl FnOnce(
         });
     });
     request.into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_a_collector_rejects() {
+        let answer = |rejected, why: &str| {
+            let mut message = Message::default();
+            message.message(1, |partial| {
+                partial.number(1, rejected);
+                partial.text(2, why);
+            });
+            message.into_bytes()
+        };
+        assert_eq!(rejected(&answer(300, "too old")), 300);
+        // Only a warning
+        assert_eq!(rejected(&answer(0, "slow down")), 0);
+        assert_eq!(rejected(&[]), 0);
+        for nonsense in [&b"OK"[..], b"{}", &[0x0A], &[0x0A, 0xFF, 1], &[0xFF; 20], &answer(300, "too old")[..4]] {
+            assert_eq!(rejected(nonsense), 0, "{nonsense:?}");
+        }
+    }
 }
