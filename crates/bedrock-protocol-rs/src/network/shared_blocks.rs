@@ -5,8 +5,9 @@
 //!
 //! No Java counterpart: Java compresses a chunk again for everybody.
 
+use std::collections::{HashMap, VecDeque};
 use std::io;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -28,6 +29,34 @@ const MOST_SMALL_BYTES: usize = 1024 * 1024;
 /// What a packet takes besides its compressed bytes. Many tiny ones would cost nothing without it.
 const OVERHEAD: usize = 160;
 
+/// How long blocks stay in the store that several clients got at different times, like those who join one after the
+/// other in a lobby. There everybody needs all the chunks, which are more than fit into [`MOST_BYTES`].
+const KEPT_IN_STORE: Duration = Duration::from_secs(60);
+
+/// Of how many packets it is known that somebody got them. Only the second one shows that others are at the same place,
+/// so the chunks of a player who is alone are never stored.
+const ASKED_FOR: usize = 4096;
+
+/// Where blocks are kept for longer, as they don't have to be in memory for that
+pub trait BlockStore: Send + Sync {
+    fn store(&self, blocks: &[u8]) -> Arc<dyn StoredBlocks>;
+
+    /// How many bytes may be in there now
+    fn room(&self) -> usize;
+}
+
+pub trait StoredBlocks: Send + Sync {
+    /// Nothing if they are lost
+    fn read(&self) -> Option<Arc<[u8]>>;
+}
+
+static STORE: OnceLock<Box<dyn BlockStore>> = OnceLock::new();
+
+/// Without a store blocks are only kept for a moment. The first one stays.
+pub fn keep_blocks_in(store: Box<dyn BlockStore>) {
+    let _ = STORE.set(store);
+}
+
 /// Whoever gets a packet first compresses it, and the others wait for that. Nothing in it if that failed.
 type Blocks = Arc<OnceLock<Option<Box<[u8]>>>>;
 
@@ -44,10 +73,79 @@ impl Known {
     }
 }
 
+struct Stored {
+    blocks: Arc<dyn StoredBlocks>,
+    bytes: usize,
+    last_used: Instant,
+}
+
+/// The blocks that go around in a crowd
+#[derive(Default)]
+struct Repeated {
+    /// The start of the hashes, the last ones come last
+    asked_for: VecDeque<u64>,
+    stored: HashMap<[u8; 32], Stored>,
+    bytes: usize,
+}
+
+impl Repeated {
+    /// Whether somebody asked for the packet before. From now on somebody did.
+    fn ask_for(&mut self, hash: &[u8; 32]) -> bool {
+        let start = u64::from_le_bytes(std::array::from_fn(|index| hash[index]));
+        if self.asked_for.contains(&start) {
+            return true;
+        }
+        if self.asked_for.len() == ASKED_FOR {
+            self.asked_for.pop_front();
+        }
+        self.asked_for.push_back(start);
+        false
+    }
+
+    fn get(&mut self, hash: &[u8; 32], now: Instant) -> Option<Arc<dyn StoredBlocks>> {
+        let stored = self.stored.get_mut(hash)?;
+        stored.last_used = now;
+        Some(stored.blocks.clone())
+    }
+
+    fn add(&mut self, hash: [u8; 32], blocks: Arc<dyn StoredBlocks>, bytes: usize, room: usize, now: Instant) {
+        self.bytes += bytes;
+        if let Some(before) = self.stored.insert(hash, Stored { blocks, bytes, last_used: now }) {
+            self.bytes -= before.bytes;
+        }
+        self.forget_old(room, now);
+    }
+
+    fn remove(&mut self, hash: &[u8; 32]) {
+        if let Some(stored) = self.stored.remove(hash) {
+            self.bytes -= stored.bytes;
+        }
+    }
+
+    fn forget_old(&mut self, room: usize, now: Instant) {
+        let bytes = &mut self.bytes;
+        self.stored.retain(|_, stored| {
+            let stays = now.duration_since(stored.last_used) < KEPT_IN_STORE;
+            *bytes -= if stays { 0 } else { stored.bytes };
+            stays
+        });
+        while self.bytes > room {
+            // The newest ones go first. When a crowd needs more than there is room for, everybody still finds the rest,
+            // while without the oldest ones nobody would find anything.
+            let Some(hash) = self.stored.iter().max_by_key(|(_, stored)| stored.last_used).map(|(hash, _)| *hash) else { break };
+            self.remove(&hash);
+        }
+        if self.stored.is_empty() {
+            self.stored = HashMap::new();
+        }
+    }
+}
+
 #[derive(Default)]
 struct Table {
     /// The ones that were used last come last
     known: Vec<Known>,
+    repeated: Repeated,
 }
 
 impl Table {
@@ -82,7 +180,7 @@ impl Table {
     }
 }
 
-static TABLE: Mutex<Table> = Mutex::new(Table { known: Vec::new() });
+static TABLE: LazyLock<Mutex<Table>> = LazyLock::new(Mutex::default);
 
 fn table() -> MutexGuard<'static, Table> {
     TABLE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -90,7 +188,36 @@ fn table() -> MutexGuard<'static, Table> {
 
 /// Frees what nobody needed for some time. For when nothing may be compressed anymore, like after a client left.
 pub fn forget_old() {
-    table().forget_old(Instant::now());
+    let now = Instant::now();
+    let mut table = table();
+    table.forget_old(now);
+    table.repeated.forget_old(room(), now);
+}
+
+fn room() -> usize {
+    STORE.get().map_or(0, |store| store.room())
+}
+
+/// The blocks if they are in the store. Reading them can wait for the disk, which nobody else waits for.
+fn read_stored(hash: &[u8; 32]) -> Option<Arc<[u8]>> {
+    let stored = table().repeated.get(hash, Instant::now())?;
+    let blocks = stored.read();
+    if blocks.is_none() {
+        table().repeated.remove(hash);
+    }
+    blocks
+}
+
+/// Keeps blocks for longer that more than one client got
+fn store(hash: [u8; 32], blocks: &[u8]) {
+    let Some(store) = STORE.get() else { return };
+    let room = store.room();
+    if blocks.len() > room || table().repeated.stored.contains_key(&hash) {
+        return;
+    }
+    // Not with the lock, as the store has work with it
+    let stored = store.store(blocks);
+    table().repeated.add(hash, stored, blocks.len(), room, Instant::now());
 }
 
 /// Whether a packet has a size for which [`append`] is worth it
@@ -105,8 +232,15 @@ pub(super) fn append(
     output: &mut Vec<u8>,
     mut compress: impl FnMut(&mut Vec<u8>) -> io::Result<()>,
 ) -> io::Result<()> {
-    let hash = Sha256::new().chain_update(level.to_le_bytes()).chain_update(packet).finalize().into();
-    let blocks = table().blocks(hash, Instant::now());
+    let hash: [u8; 32] = Sha256::new().chain_update(level.to_le_bytes()).chain_update(packet).finalize().into();
+    if let Some(blocks) = read_stored(&hash) {
+        output.extend_from_slice(&blocks);
+        return Ok(());
+    }
+    let (blocks, is_repeated) = {
+        let mut table = table();
+        (table.blocks(hash, Instant::now()), table.repeated.ask_for(&hash))
+    };
     let mut compressed = None;
     let known = blocks.get_or_init(|| {
         let start = output.len();
@@ -115,6 +249,9 @@ pub(super) fn append(
         compressed = Some(result);
         blocks
     });
+    if let Some(blocks) = known.as_ref().filter(|blocks| is_repeated && blocks.len() > SMALL) {
+        store(hash, blocks);
+    }
     match (compressed, known) {
         (Some(result), _) => result,
         (None, Some(blocks)) => {
@@ -152,6 +289,83 @@ mod tests {
 
         table.forget_old(now + KEPT);
         assert_eq!(table.known.capacity(), 0);
+    }
+
+    /// Everything is there, or everything is lost
+    #[derive(Default)]
+    struct TestStore(Arc<std::sync::atomic::AtomicBool>);
+
+    struct TestBlocks(Arc<[u8]>, Arc<std::sync::atomic::AtomicBool>);
+
+    impl BlockStore for TestStore {
+        fn store(&self, blocks: &[u8]) -> Arc<dyn StoredBlocks> {
+            Arc::new(TestBlocks(blocks.into(), self.0.clone()))
+        }
+
+        fn room(&self) -> usize {
+            32 * 1024 * 1024
+        }
+    }
+
+    impl StoredBlocks for TestBlocks {
+        fn read(&self) -> Option<Arc<[u8]>> {
+            (!self.1.load(std::sync::atomic::Ordering::Relaxed)).then(|| self.0.clone())
+        }
+    }
+
+    /// They join one after the other, and each needs more chunks than are kept without the store
+    #[test]
+    fn a_crowd_needs_each_chunk_compressed_only_twice() {
+        const CHUNKS: u32 = 330;
+        let is_lost = Arc::<std::sync::atomic::AtomicBool>::default();
+        keep_blocks_in(Box::new(TestStore(is_lost.clone())));
+        let chunk = |number: u32| [&number.to_le_bytes()[..], &[0xC5; 20_000]].concat();
+        let join = || {
+            let mut compressed = 0;
+            for number in 0..CHUNKS {
+                let packet = chunk(number);
+                let mut output = vec![9];
+                append(&packet, 6, &mut output, |output| {
+                    compressed += 1;
+                    Ok(output.extend_from_slice(&packet))
+                })
+                .unwrap();
+                assert!(output[0] == 9 && output[1..] == packet);
+            }
+            compressed
+        };
+        assert_eq!([join(), join(), join(), join()], [CHUNKS, CHUNKS, 0, 0]);
+        is_lost.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(join(), CHUNKS);
+    }
+
+    #[test]
+    fn the_store_has_a_limit_and_an_end() {
+        const ROOM: usize = 1_000_000;
+        let now = Instant::now();
+        let mut repeated = Repeated::default();
+        let blocks: Arc<dyn StoredBlocks> = Arc::new(TestBlocks([].into(), Arc::default()));
+        for number in 0..100u8 {
+            assert!(!repeated.ask_for(&[number; 32]));
+            assert!(repeated.ask_for(&[number; 32]));
+            repeated.add([number; 32], blocks.clone(), 20_000, ROOM, now + Duration::from_millis(number.into()));
+        }
+        // If there isn't room for all, everybody finds the same ones instead of nothing
+        assert_eq!((repeated.stored.len(), repeated.bytes), (50, ROOM));
+        assert!((0..50).all(|number| repeated.stored.contains_key(&[number; 32])));
+
+        let later = now + KEPT_IN_STORE;
+        repeated.get(&[3; 32], later);
+        repeated.forget_old(ROOM, later + Duration::from_secs(1));
+        assert_eq!((repeated.stored.len(), repeated.bytes), (1, 20_000));
+        repeated.forget_old(ROOM, later + KEPT_IN_STORE);
+        assert_eq!((repeated.stored.capacity(), repeated.bytes), (0, 0));
+        assert!(repeated.asked_for.len() == 100 && (0..5000u32).all(|number| {
+            let mut hash = [0xFF; 32];
+            hash[..4].copy_from_slice(&number.to_le_bytes());
+            !repeated.ask_for(&hash)
+        }));
+        assert_eq!(repeated.asked_for.len(), ASKED_FOR);
     }
 
     #[test]
