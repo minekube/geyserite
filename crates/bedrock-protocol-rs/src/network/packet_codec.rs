@@ -12,10 +12,8 @@
 //! Ported from: org/cloudburstmc/protocol/bedrock/netty/codec/compression/SnappyCompression.java
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use flate2::read::DeflateDecoder;
-use std::io::Read;
 
-use super::deflate::deflate;
+use super::deflate::{deflate, inflate};
 use crate::types::{VarIntRead, VarIntWrite};
 
 /// `BedrockBatchDecoder.DEFAULT_MAX_PACKETS`: the most packets a client may put into one batch
@@ -208,15 +206,10 @@ impl PacketCodec {
             // Decompress if needed
             match compression {
                 CompressionAlgorithm::None => data,
-                CompressionAlgorithm::Zlib => {
-                    let decoder = DeflateDecoder::new(data.as_ref());
-                    let mut decompressed = Vec::new();
-                    decoder.take(MAX_DECOMPRESSED_BYTES as u64 + 1).read_to_end(&mut decompressed)?;
-                    if decompressed.len() > MAX_DECOMPRESSED_BYTES {
-                        return Err(invalid_data("Inflated data exceeds maximum size"));
-                    }
-                    Bytes::from(decompressed)
-                }
+                CompressionAlgorithm::Zlib => match inflate(&data, MAX_DECOMPRESSED_BYTES)? {
+                    Some(decompressed) => Bytes::from(decompressed),
+                    None => return Err(invalid_data("Inflated data exceeds maximum size")),
+                },
                 CompressionAlgorithm::Snappy => {
                     if snap::raw::decompress_len(&data)? > MAX_DECOMPRESSED_BYTES {
                         return Err(invalid_data("Inflated data exceeds maximum size"));
@@ -292,6 +285,30 @@ mod tests {
                 assert_eq!(codec.decode_batch(encoded).unwrap(), packets);
             }
         }
+    }
+
+    #[test]
+    fn a_deflated_batch_may_end_early() {
+        // Flushed, but without the block that ends a stream
+        let mut codec = PacketCodec::new();
+        let packets = [Bytes::from(vec![7; 300]), Bytes::from_static(&[1, 2, 3])];
+        let whole = codec.encode_batch(&packets).unwrap();
+        codec.enable_compression(CompressionAlgorithm::Zlib, 0, 6);
+        let mut flushed = vec![0];
+        let mut deflater = flate2::Compress::new(flate2::Compression::new(6), false);
+        let raw = PacketCodec::uncompressed().encode_batch(&packets).unwrap();
+        flushed.resize(100, 0);
+        deflater.compress(&raw, &mut flushed[1..], flate2::FlushCompress::Sync).unwrap();
+        flushed.truncate(1 + deflater.total_out() as usize);
+        for batch in [whole, flushed.into()] {
+            assert_eq!(codec.decode_batch(batch).unwrap(), packets);
+        }
+
+        // Reads what is there, but not what is broken
+        let batch = codec.encode_batch(&[Bytes::from((0..=255).collect::<Vec<u8>>())]).unwrap();
+        let error = codec.decode_batch(batch.slice(..100)).unwrap_err().to_string();
+        assert!(error.contains("Invalid packet length"), "{error}");
+        assert!(codec.decode_batch(Bytes::from_static(&[0, 0xff, 0xff])).is_err());
     }
 
     #[test]
