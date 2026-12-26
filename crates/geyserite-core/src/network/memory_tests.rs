@@ -35,7 +35,8 @@ fn worst_packets(size: usize) -> Vec<(&'static str, (usize, bool))> {
     // The keys of a map have to be different. There are no more of them than this.
     let count = (size / 6).min(1 << 20) as u32;
     let number = |index: u32| [index as u8 | 0x80, (index >> 7) as u8 | 0x80, (index >> 14) as u8];
-    let name = |index: u32| [0, 6, 12, 18].map(|shift| b'0' + (index >> shift & 63) as u8);
+    let letters = b"abcdefghijklmnopqrstuvwxyz0123456789_-./";
+    let name = |index: u32| [1, 40, 1600, 64000].map(|unit| letters[(index / unit % 40) as usize]);
     let tags: Vec<u8> = (0..count).flat_map(|index| [&[4][..], &name(index), &[0]].concat()).collect();
     let statistics: Vec<u8> = (0..count).flat_map(|index| [&[0][..], &number(index), &[0]].concat()).collect();
     // One item with a component that needs no data
