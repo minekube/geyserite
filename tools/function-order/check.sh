@@ -1,12 +1,22 @@
 #!/bin/sh
-# check.sh <program>
+# check.sh [--names] <program>
 # Fails unless the functions of functions.txt lie next to each other in a finished program. It only looks at the
 # program, not at what the build says. A stripped one has no names, its .debug file has them with the same addresses.
-# Names that are missing only give a warning, as a release should not have to wait for a new list.
+# An old list only gives a warning, as a release should not have to wait for a new one. With --names it only looks for
+# that, which also works with a debug build, if its names have types.
 set -eu
 export LC_ALL=C
 here=$(dirname "$0")
-say() { if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::$1::$2"; else echo "$1: $2" >&2; fi; }
+order=true
+if [ "$1" = --names ]; then order=false; shift; fi
+say() {
+    if [ "${GITHUB_ACTIONS:-}" = true ]; then
+        # Only takes one line, with a sign of its own for the next
+        printf '%s\n' "$2" | awk -v kind="$1" 'BEGIN { printf "::%s::", kind } { gsub(/%/, "%25"); printf "%s%s", (NR > 1) ? "%0A" : "", $0 } END { print "" }'
+    else
+        echo "$1: $2" >&2
+    fi
+}
 fail() { say error "$1"; exit 1; }
 
 for tool in nm c++filt; do
@@ -38,10 +48,16 @@ paste "$temporary/symbols" "$temporary/names" | awk -F'\t' -v list="$here/functi
     END { print found + 0, all + 0, (count > 1) ? int(100 * together / (count - 1)) : 0, (untyped > typed) ? "untyped" : "typed" }
 ' >"$temporary/result"
 read -r found all together names <"$temporary/result"
-echo "$found of $all functions of the list are in the program, $together% lie next to another one"
+echo "$found of $all functions of the list are in the program"
+! $order || echo "$together% of them lie next to another one"
 
-[ "$names" = typed ] || fail "The functions are not in order: the program was not built by tools/function-order/build.sh, as its names have no types"
-[ "$found" -gt 1 ] || fail "The functions are not in order: none of the list is in the program, make a new one as in tools/function-order/README.md"
-[ "$together" -ge 90 ] || fail "The functions are not in order: the linker did not use the list, the line \"Order of the functions\" of the build tells why"
-[ $((found * 3)) -ge $((all * 2)) ] ||
-    say warning "Less than two thirds of tools/function-order/functions.txt are in the program, make a new list as in the README there"
+[ "$names" = typed ] || fail "The names in the program have no types, so it was not built as in tools/function-order/build.sh"
+# It is nearly 100 in order, and about 30 without. A few functions can lie together by chance, or apart because of C
+# between them, so then there is only the warning
+if $order && [ "$found" -ge 100 ] && [ "$together" -lt 60 ]; then
+    fail "The functions are not in order: the linker did not use the list, the line \"Order of the functions\" of the build tells why"
+fi
+if [ $((found * 3)) -lt $((all * 2)) ]; then
+    say warning "Only $found of the $all functions in tools/function-order/functions.txt are in the program. It works, but needs more memory. Record the list again on Linux, tools/function-order/README.md explains it:
+$(awk '/^```$/ { code = 0 } code; /^```sh$/ { code = 1 }' "$here/README.md")"
+fi

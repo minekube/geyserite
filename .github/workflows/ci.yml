@@ -26,6 +26,8 @@ env:
   RUST_BACKTRACE: 1
   # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
   CARGO_PROFILE_DEV_DEBUG: 0
+  # Names with types, so that they can be compared with tools/function-order/functions.txt
+  RUSTFLAGS: -C symbol-mangling-version=v0
 
 # The runners with arm64 compile in 60 % of the time of the ones with x64, and cost less. ubuntu-slim has one processor
 # and costs a third.

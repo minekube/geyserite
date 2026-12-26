@@ -18,6 +18,7 @@ env:
   RUST_BACKTRACE: 1
   # As in ci.yml, whose cache this uses
   CARGO_PROFILE_DEV_DEBUG: 0
+  RUSTFLAGS: -C symbol-mangling-version=v0
   # The runner does not have more
   GEYSERITE_LIVE_PAPER_CPUS: 2
   # So the scenarios use the one that is started before them
@@ -49,6 +50,11 @@ jobs:
           cargo build --locked -p geyserite-standalone -p geyserite-test-harness --bin geyserite --test live
           wait $paper
           wait $floodgate
+
+      # Only a warning, long before a release
+      - name: Look whether the list of functions is old
+        if: github.ref == 'refs/heads/main'
+        run: tools/function-order/check.sh --names "$GEYSERITE_BIN"
 
       - name: Run the scenarios
         run: cargo test --locked -p geyserite-standalone -p geyserite-test-harness --test live

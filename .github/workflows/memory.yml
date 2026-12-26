@@ -68,7 +68,7 @@ jobs:
             docker buildx build . --build-context build=context --load --tag geyserite:memory
           else
             docker build . --tag geyserite:memory
-            # Tells of an old list before the next release does
+            # Tells before the next release whether the functions are in order
             docker build . --target symbols --output symbols
             tools/function-order/check.sh symbols/geyserite.debug
           fi
