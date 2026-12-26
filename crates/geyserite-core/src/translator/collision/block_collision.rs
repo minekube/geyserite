@@ -91,8 +91,9 @@ impl BlockCollision {
         Self { boxes: boxes.into(), fix: None, is_solid: false }
     }
 
-    /// A collision that the table has. `differing` is the state if it differs in Bedrock.
-    pub(crate) fn of_vanilla(
+    /// A collision that is known from the start on, so looking it up copies no boxes. `differing` is the
+    /// state if it differs in Bedrock.
+    pub(crate) fn known(
         boxes: &'static [BoundingBox],
         differing: Option<BlockState>,
         is_solid: bool,

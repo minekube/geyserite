@@ -29,10 +29,10 @@ use console::TerminalState;
 use geyser_standalone_logger::GeyserStandaloneLogger;
 
 fn main() -> ExitCode {
-    // Before everything that needs memory. Containers ask again and again, within the limit of the
-    // Geyserite that runs.
+    // Before everything that needs memory. Nothing of it is logged, as the log belongs to the one that runs.
+    // Containers ask with the smaller geyserite-health.
     if std::env::args_os().any(|argument| argument == "--health") {
-        return check_health();
+        return geyserite_health::run(Path::new(bootstrap::FOLDER));
     }
     build_data::set(BuildData {
         branch: env!("GEYSERITE_BRANCH"),
@@ -82,17 +82,6 @@ fn main() -> ExitCode {
     terminal.restore();
     // Without waiting for tasks, such as one that still downloads something
     std::process::exit(result.is_err().into())
-}
-
-/// Nothing of it is logged, as the log belongs to the one that runs.
-fn check_health() -> ExitCode {
-    match geyserite_core::network::health::check(Path::new(bootstrap::FOLDER)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{error:#}");
-            ExitCode::FAILURE
-        }
-    }
 }
 
 /// Returns once Geyser has stopped.

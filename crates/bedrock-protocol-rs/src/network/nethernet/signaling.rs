@@ -801,9 +801,17 @@ mod tests {
         }
 
         // One forward carries both when they share a port
-        let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
-        let server =
-            bind(NetherNetConfig { signaling_address: shared, webrtc_port: shared.port(), ..config() }).await;
+        let mut tries = 0;
+        let server = loop {
+            tries += 1;
+            assert!(tries < 100, "there is no port that is free for both");
+            let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
+            let config = NetherNetConfig { signaling_address: shared, webrtc_port: shared.port(), ..config() };
+            // Something else can have the same port over TCP
+            if let Ok(server) = NetherNetListener::bind(config).await {
+                break server;
+            }
+        };
         let typed = answer(&server, "11.22.33.44:40000").await;
         assert!(typed.contains(" 11.22.33.44 40000 typ srflx"), "{typed}");
 

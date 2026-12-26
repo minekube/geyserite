@@ -92,7 +92,8 @@ in Kubernetes). Keep that volume: it has the config and the key that players tru
 another folder, such as `--config /etc/geyserite/config.yml`. The rest stays in `/data`.
 
 `geyserite --health` succeeds if the Geyserite that runs in the same folder takes players, whatever its config and arguments say.
-Docker asks it every 30 seconds. Kubernetes can do without it, as signaling answers `GET /v1/join` with 200 on the Bedrock port:
+The image asks with `geyserite-health`, a tiny program that does the same. Starting `geyserite` again takes megabytes from the
+memory limit each time. Kubernetes can do without both, as signaling answers `GET /v1/join` with 200 on the Bedrock port:
 
 ```yaml
 enableServiceLinks: false # Or a Service named "geyser-bedrock" sets GEYSER_BEDROCK_PORT, which Geyserite ignores
@@ -102,7 +103,7 @@ containers:
       httpGet: { path: /v1/join, port: 19132 } # With a certificate for signaling also scheme: HTTPS
 ```
 
-With `mode: nxs` nothing answers there. Use `exec: { command: [geyserite, --health] }` then. SIGTERM tells the players that the
+With `mode: nxs` nothing answers there. Use `exec: { command: [geyserite-health] }` then. SIGTERM tells the players that the
 server stops, and ends the process after about a second, or after less than ten if an external signaling service does not answer.
 
 On ARM Linux, the program is for kernels with pages of 4 KiB, which nearly all have; `getconf PAGESIZE` tells it. On one with larger
@@ -212,6 +213,7 @@ geyserite/
 │   ├── geyserite-core/          # Core translation logic
 │   ├── geyserite-api/           # Public API traits
 │   ├── geyserite-standalone/    # CLI entry point
+│   ├── geyserite-health/        # Health check for containers
 │   ├── geyserite-protocol-java/ # Java Edition protocol
 │   ├── bedrock-protocol-rs/     # Bedrock protocol, RakNet and NetherNet sessions
 │   ├── rak-rs/                  # RakNet
