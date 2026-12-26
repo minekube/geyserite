@@ -37,7 +37,7 @@ use crate::privacy::runtime_detail;
 use crate::text::GeyserLocale;
 use crate::translator::text::convert_message;
 use crate::util::floodgate;
-use crate::util::web_utils::resolve_address;
+use crate::util::web_utils::resolve_server;
 
 const FLOODGATE_DOWNLOAD_LOCATION: &str = "https://geysermc.org/download#floodgate";
 
@@ -52,8 +52,8 @@ pub enum DisconnectCause {
 }
 
 /// Connects the session to its server and stays until one of them leaves
-pub async fn run(session: Arc<GeyserSession>, transferring: bool) {
-    watch(session.clone(), run_connection(session, transferring)).await;
+pub async fn run(session: Arc<GeyserSession>) {
+    watch(session.clone(), run_connection(session)).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
@@ -64,7 +64,7 @@ async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()>
     }
 }
 
-async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
+async fn run_connection(session: Arc<GeyserSession>) {
     let server = session.remote_server();
     let (downstream, reader) = match connect(&session, &server).await {
         Ok(connection) => connection,
@@ -101,7 +101,9 @@ async fn run_connection(session: Arc<GeyserSession>, transferring: bool) {
             return;
         }
     };
-    let intent = if transferring { HandshakeIntent::Transfer } else { HandshakeIntent::Login };
+    // Never `Transfer`, not even after `SessionLoginEvent::set_transferring`: Geyser does the same,
+    // and a server that doesn't accept transfers would refuse the player
+    let intent = HandshakeIntent::Login;
     send(&downstream, &ClientIntentionPacket::new(PROTOCOL_VERSION, hostname, server.port, intent), Lifecycle::HandshakeQueued);
     downstream.set_state_sync(ProtocolState::Login);
     send(&downstream, &ServerboundLoginHelloPacket::new(profile.name.clone(), profile.id), Lifecycle::LoginHelloQueued);
@@ -126,7 +128,7 @@ fn send<P: MinecraftPacket + 'static>(
 }
 
 async fn connect(session: &GeyserSession, server: &RemoteServer) -> io::Result<(DownstreamSession, DownstreamReader)> {
-    let address = resolve_address(&server.address, server.port)
+    let address = resolve_server(server)
         .await
         .map_err(|error| io::Error::new(io::ErrorKind::NotFound, error))?;
     let haproxy = Geyser::try_instance().is_some_and(|geyser| geyser.config().advanced.java.use_haproxy_protocol);
@@ -487,6 +489,7 @@ mod tests {
     use geyserite_api::network::message::HandlerState;
     use geyserite_api::{
         DefineNetworkChannelsState, EventRegistrar, GeyserConnection, MessageDirection, SessionDefineNetworkChannelsEvent,
+        SessionLoginEvent,
     };
     use geyserite_protocol_java::codec::PacketCodec;
     use geyserite_protocol_java::data::EntityType;
@@ -695,6 +698,26 @@ mod tests {
         session.authenticate("Name");
         let (server, ..) = Server::accept(&listener).await;
         (session, server)
+    }
+
+    #[tokio::test]
+    async fn a_transferred_player_logs_in_like_any_other() {
+        Geyser::init(Default::default(), None);
+        let (set, asked) = tokio::sync::oneshot::channel();
+        let set = parking_lot::Mutex::new(Some(set));
+        Geyser::instance().event_bus().subscribe(move |event: &mut SessionLoginEvent| {
+            // The other tests have the same event bus
+            if event.connection().xuid().as_deref() == Some("transferred") {
+                event.set_transferring(true);
+                set.lock().take().unwrap().send(()).unwrap();
+            }
+        });
+        let (session, listener) = player(AuthType::Offline).await;
+        session.set_xuid("transferred".into());
+        session.authenticate("Name");
+        let (_server, intention, _) = Server::accept(&listener).await;
+        asked.await.unwrap();
+        assert!(matches!(intention.intent, HandshakeIntent::Login));
     }
 
     #[tokio::test]

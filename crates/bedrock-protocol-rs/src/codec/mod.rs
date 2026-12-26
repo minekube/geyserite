@@ -10,4 +10,4 @@ mod versions;
 
 pub use bedrock_codec::{BedrockCodec, PacketDefinition, PacketRecipient};
 pub use packets::packet_name;
-pub use versions::{codec, CODECS};
+pub use versions::{codec, codecs};

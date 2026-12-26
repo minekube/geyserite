@@ -1842,14 +1842,9 @@ impl GeyserSession {
 
     /// Ported from: `BedrockInventoryTransactionTranslator`, which remembers a written book that
     /// is used
-    pub fn remember_current_book(&self, held: &crate::inventory::GeyserItemStack) {
-        let written = self
-            .item_mappings()
-            .get_mapping(held.java_id())
-            .is_some_and(|mapping| mapping.java_identifier == "minecraft:written_book");
-        if written {
-            let book = self.item_data(held);
-            *self.current_book.lock() = Some(Box::new(book));
+    pub fn remember_current_book(&self, held: &bedrock_protocol_rs::packet::ItemData) {
+        if Some(held.runtime_id) == self.item_mappings().get_bedrock_definition("minecraft:written_book") {
+            *self.current_book.lock() = Some(Box::new(held.clone()));
         }
     }
 
@@ -1857,7 +1852,7 @@ impl GeyserSession {
     pub fn take_current_book(&self, book: &crate::inventory::GeyserItemStack) -> bool {
         let book = self.item_data(book);
         let mut current = self.current_book.lock();
-        let opened = current.as_deref() == Some(&book);
+        let opened = current.as_ref().is_some_and(|current| looks_the_same(current, &book));
         if opened {
             *current = None;
         }
@@ -2179,57 +2174,9 @@ impl GeyserSession {
     /// Sends one SyncEntityPropertyPacket per entity type that has custom properties.
     /// These packets must be sent right after StartGame and before ItemComponentPacket.
     fn sync_entity_properties(&self) {
-        use bedrock_protocol_rs::packet::SyncEntityPropertyPacket;
-
-        // Entity properties data extracted from Java Geyser session
-        // Format: count (u16LE), then for each entry: length (u16LE) + NBT bytes
-        static ENTITY_PROPERTIES: &[u8] =
-            include_bytes!("../../../../resources/bedrock/entity_properties.dat");
-
-        // Parse the embedded data
-        if ENTITY_PROPERTIES.len() < 2 {
-            tracing::warn!("Entity properties data is too short");
-            return;
-        }
-
-        let count = u16::from_le_bytes([ENTITY_PROPERTIES[0], ENTITY_PROPERTIES[1]]) as usize;
-        let mut offset = 2;
-
-        for i in 0..count {
-            if offset + 2 > ENTITY_PROPERTIES.len() {
-                tracing::warn!("Unexpected end of entity properties data at entry {}", i);
-                break;
-            }
-
-            let len = u16::from_le_bytes([ENTITY_PROPERTIES[offset], ENTITY_PROPERTIES[offset + 1]])
-                as usize;
-            offset += 2;
-
-            if offset + len > ENTITY_PROPERTIES.len() {
-                tracing::warn!("Entity property {} data extends past end of file", i);
-                break;
-            }
-
-            let nbt_data = ENTITY_PROPERTIES[offset..offset + len].to_vec();
-            offset += len;
-
-            let packet = SyncEntityPropertyPacket::with_data(nbt_data);
-            self.send_packet(&packet);
-        }
-
-        // Custom definitions and their full property schema are registered in
-        // the startup lifecycle before sessions are accepted. Send their NBT
-        // definitions after the vanilla resource payload, as Java's
-        // `Registries.BEDROCK_ENTITY_PROPERTIES` iteration does.
-        match Geyser::current_entity_definitions()
-            .entity_property_data()
-        {
-            Ok(custom_properties) => {
-                for data in custom_properties {
-                    self.send_packet(&SyncEntityPropertyPacket::with_data(data));
-                }
-            }
-            Err(error) => tracing::error!(%error, "Failed to serialize custom entity properties"),
+        let codec = self.upstream.read().codec_version();
+        for packet in Geyser::current_entity_definitions().property_packets(codec).iter() {
+            self.send_written_packet(packet.clone());
         }
     }
 
@@ -2238,14 +2185,6 @@ impl GeyserSession {
     /// Ported from: org/geysermc/geyser/session/GeyserSession.java (sendStartGameResponsePackets)
     /// These packets must be sent after StartGame but before the player can interact.
     fn send_init_packets(&self) {
-        use bedrock_protocol_rs::packet::{
-            AvailableEntityIdentifiersPacket, BiomeDefinitionListPacket,
-        };
-
-        // Embedded registry data files from resources/bedrock/
-        static ENTITY_IDENTIFIERS: &[u8] =
-            include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
-
         // All items of this session's version, as the runtime IDs move between Bedrock releases. With the
         // items of another one, every ID that the server sends later would name a different item. Shields
         // would even break the packets, as they are 8 bytes longer than any other item.
@@ -2266,18 +2205,13 @@ impl GeyserSession {
         // Ported from: GeyserSession.connect() line 864 - ChunkUtils.sendEmptyChunks()
         crate::util::chunk::send_empty_chunk(self, 0, 0, false);
 
-        let biomes = self.custom_biome_cache.login_definitions();
-        self.send_packet(&BiomeDefinitionListPacket::with_biomes(biomes));
+        if let Some(biomes) = self.custom_biome_cache.packet(codec) {
+            self.send_written_packet(biomes);
+        }
 
-        // AvailableEntityIdentifiersPacket - entity type registry (always NBT format)
-        let entity_identifier_data = Geyser::current_entity_definitions()
-            .entity_identifier_data(ENTITY_IDENTIFIERS)
-            .unwrap_or_else(|error| {
-                tracing::error!(%error, "Failed to serialize custom entity identifiers");
-                ENTITY_IDENTIFIERS.to_vec()
-            });
-        let entity_identifiers = AvailableEntityIdentifiersPacket::with_data(entity_identifier_data);
-        self.send_packet(&entity_identifiers);
+        if let Some(identifiers) = Geyser::current_entity_definitions().identifier_packet(codec) {
+            self.send_written_packet(identifiers);
+        }
 
         self.define_camera_presets();
 
@@ -4649,6 +4583,21 @@ impl GeyserSession {
     }
 }
 
+/// Compares neither the net id nor the bytes of the NBT, as the client may write it in another order.
+///
+/// Ported from: `BaseItemData.equals`
+fn looks_the_same(one: &bedrock_protocol_rs::packet::ItemData, other: &bedrock_protocol_rs::packet::ItemData) -> bool {
+    let tag = |nbt: &[u8]| nbtx::from_le_bytes::<nbtx::Value, _>(&mut &*nbt).ok();
+    one.runtime_id == other.runtime_id
+        && one.count == other.count
+        && one.damage == other.damage
+        && one.blocking_ticks == other.blocking_ticks
+        && one.can_place == other.can_place
+        && one.can_break == other.can_break
+        && (one.nbt_data == other.nbt_data
+            || tag(&one.nbt_data).is_some_and(|nbt| Some(nbt) == tag(&other.nbt_data)))
+}
+
 /// Pure logic backing [`GeyserSession::debug_session_state_label`], split out so it's testable
 /// without constructing a full session.
 #[cfg(feature = "packet-capture")]
@@ -4975,21 +4924,19 @@ mod entity_identifiers_tests {
     use bedrock_protocol_rs::types::VarIntWrite;
     use bytes::BytesMut;
 
-    static ENTITY_IDENTIFIERS: &[u8] =
-        include_bytes!("../../../../resources/bedrock/entity_identifiers.dat");
-
     #[test]
     fn test_entity_identifiers_serialization() {
+        let identifiers = crate::resources::read("bedrock/entity_identifiers.dat").unwrap();
         println!(
-            "ENTITY_IDENTIFIERS length: {} bytes",
-            ENTITY_IDENTIFIERS.len()
+            "entity_identifiers.dat has {} bytes",
+            identifiers.len()
         );
         assert!(
-            !ENTITY_IDENTIFIERS.is_empty(),
-            "ENTITY_IDENTIFIERS should not be empty"
+            !identifiers.is_empty(),
+            "entity_identifiers.dat should not be empty"
         );
 
-        let packet = AvailableEntityIdentifiersPacket::with_data(ENTITY_IDENTIFIERS.to_vec());
+        let packet = AvailableEntityIdentifiersPacket::with_data(identifiers.to_vec());
         println!(
             "Packet identifiers length: {} bytes",
             packet.identifiers.len()

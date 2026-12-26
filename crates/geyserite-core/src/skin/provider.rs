@@ -16,6 +16,7 @@ use futures::FutureExt;
 use geyserite_api::{AuthType, EventBus};
 use image::RgbaImage;
 use parking_lot::{Mutex, RwLock};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 use super::avatar::Avatar;
@@ -386,35 +387,52 @@ pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage,
         None => (None, 0),
     };
     let image = load_image(url, folder.as_deref(), days > 0).await?;
-    if is_cape {
-        Ok(fit_cape(image))
-    } else {
-        make_base_layer_opaque(image)
-    }
+    in_background(move || if is_cape { Ok(fit_cape(image)) } else { make_base_layer_opaque(image) }).await?
+}
+
+/// Works with files and images, which can take a while and would hold up the players in the same thread.
+/// The images come from strangers: if one of them makes this panic, it couldn't be loaded, and that is all.
+///
+/// Ported from: `SkinProvider.getExecutorService`, for how many it does at once
+async fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    static THREADS: Semaphore = Semaphore::const_new(14);
+    let _thread = THREADS.acquire().await.expect("it is never closed");
+    tokio::task::spawn_blocking(work).await.map_err(|error| error.to_string())
 }
 
 async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<RgbaImage, String> {
     let file = folder.map(|folder| folder.join(format!("{}.png", name_uuid_from_bytes(url))));
-    if let Some(image) = file.as_deref().and_then(read_cached_image) {
-        return Ok(image);
-    }
-
-    let image = if super::texture_url_checker::is_allowed_texture_domain(url) {
-        let bytes = super::web::get(url).await?;
-        image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8()
-    } else {
-        EMPTY_SKIN_IMAGE.clone()
-    };
-    if let Some(file) = file.filter(|_| keep) {
-        let folder = file.parent().expect("it is in the folder for images");
-        let written = std::fs::create_dir_all(folder)
-            .map_err(image::ImageError::from)
-            .and_then(|()| image.save(&file));
-        if let Err(error) = written {
-            tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    if let Some(file) = file.clone() {
+        if let Ok(Some(image)) = in_background(move || read_cached_image(&file)).await {
+            return Ok(image);
         }
     }
-    Ok(image)
+
+    let downloaded = if super::texture_url_checker::is_allowed_texture_domain(url) {
+        Some(super::web::get(url).await?)
+    } else {
+        None
+    };
+    in_background(move || {
+        let image = match downloaded {
+            Some(bytes) => image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8(),
+            None => EMPTY_SKIN_IMAGE.clone(),
+        };
+        if let Some(file) = file.filter(|_| keep) {
+            save_image(&image, &file);
+        }
+        Ok(image)
+    })
+    .await?
+}
+
+fn save_image(image: &RgbaImage, file: &Path) {
+    let folder = file.parent().expect("it is in the folder for images");
+    let written =
+        std::fs::create_dir_all(folder).map_err(image::ImageError::from).and_then(|()| image.save(file));
+    if let Err(error) = written {
+        tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    }
 }
 
 fn read_cached_image(file: &Path) -> Option<RgbaImage> {
@@ -567,6 +585,19 @@ mod tests {
         make_old(&file);
         assert_eq!(delete_unused_images(&folder, DAY), 1);
         assert!(!file.exists());
+    }
+
+    #[tokio::test]
+    async fn images_hold_up_nobody_and_a_panic_is_only_an_error() {
+        // There is only one thread, so this would wait forever in there
+        let (go_on, blocked) = std::sync::mpsc::channel();
+        let slow = in_background(move || blocked.recv_timeout(Duration::from_secs(10)).is_ok());
+        let other = async { go_on.send(()).unwrap() };
+        assert_eq!(tokio::join!(slow, other).0, Ok(true));
+
+        let failed = in_background(|| panic!("this is meant to happen")).await;
+        assert!(failed.is_err());
+        assert_eq!(in_background(|| 5).await, Ok(5));
     }
 
     #[tokio::test]

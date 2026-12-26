@@ -380,7 +380,7 @@ impl CustomItemContext<'_> {
                 .map_or(DEFAULT_SPEED_MULTIPLIER, |effects| effects.speed_multiplier);
             let mut modifiers = nbt! { "movement_modifier": speed, "use_duration": duration };
             if let Some(sound) = kinetic.and_then(|weapon| weapon.sound.as_ref()) {
-                modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.clone());
+                modifiers.insert("start_sound", translate_sound_event(&sound.name()).sound.into_owned());
             }
             components.insert("minecraft:use_modifiers", modifiers);
         }

@@ -398,7 +398,7 @@ fn use_item_in_air(session: &GeyserSession, packet: &InventoryTransactionPacket,
     {
         return;
     }
-    session.remember_current_book(&stack);
+    session.remember_current_book(&packet.item_in_hand);
     if held_item == "minecraft:goat_horn" && !session.world_cache().has_cooldown(session, &stack) {
         play_goat_horn(session, &stack);
     }

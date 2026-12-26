@@ -14,36 +14,47 @@
 //!   org/cloudburstmc/protocol/bedrock/codec/v2225/Bedrock_v2225.java
 //!   org/cloudburstmc/protocol/bedrock/codec/v2259/Bedrock_v2259.java
 
-use once_cell::sync::Lazy;
+use std::sync::OnceLock;
 
 use super::BedrockCodec;
 
+/// From the oldest version to the newest. A codec is only made once somebody asks for it.
+static CODECS: [(i32, &str, OnceLock<BedrockCodec>); 9] = [
+    (924, "1.26.0", OnceLock::new()),
+    (944, "1.26.10", OnceLock::new()),
+    (975, "1.26.20", OnceLock::new()),
+    (1001, "1.26.30", OnceLock::new()),
+    (2168, "1.26.44", OnceLock::new()),
+    (2169, "1.26.45", OnceLock::new()),
+    (2193, "1.26.50", OnceLock::new()),
+    (2225, "1.26.60", OnceLock::new()),
+    (2259, "1.26.70", OnceLock::new()),
+];
+
 /// All codecs from the oldest version to the newest
-pub static CODECS: Lazy<Vec<BedrockCodec>> = Lazy::new(|| {
-    [
-        (924, "1.26.0"),
-        (944, "1.26.10"),
-        (975, "1.26.20"),
-        (1001, "1.26.30"),
-        (2168, "1.26.44"),
-        (2169, "1.26.45"),
-        (2193, "1.26.50"),
-        (2225, "1.26.60"),
-        (2259, "1.26.70"),
-    ]
-    .map(|(protocol, minecraft)| BedrockCodec::new(protocol, minecraft, 11))
-    .into()
-});
+pub fn codecs() -> impl Iterator<Item = &'static BedrockCodec> {
+    CODECS.iter().map(|(version, ..)| codec(*version).expect("it is in the list"))
+}
 
 /// The codec of a protocol version
 pub fn codec(protocol_version: i32) -> Option<&'static BedrockCodec> {
-    CODECS.iter().find(|codec| codec.protocol_version == protocol_version)
+    let (version, minecraft, codec) = CODECS.iter().find(|(version, ..)| *version == protocol_version)?;
+    Some(codec.get_or_init(|| BedrockCodec::new(*version, minecraft, 11)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::packet::*;
+
+    #[test]
+    fn a_version_has_its_own_codec() {
+        let codecs: Vec<_> = codecs().map(|codec| (codec.protocol_version, codec.minecraft_version)).collect();
+        assert_eq!((codecs.len(), codecs[0], codecs[8]), (9, (924, "1.26.0"), (2259, "1.26.70")));
+        assert!(codecs.is_sorted());
+        assert!(std::ptr::eq(codec(2259).unwrap(), codec(2259).unwrap()));
+        assert!(codec(2258).is_none());
+    }
 
     #[test]
     fn a_version_has_only_its_own_packets() {

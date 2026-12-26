@@ -8,6 +8,8 @@ use crate::util::web::{
     DEFAULT_CONNECT_TIMEOUT, DEFAULT_READ_TIMEOUT,
 };
 use crate::GeyserImpl;
+use geyserite_api::RemoteServer;
+use hickory_resolver::net::NetError;
 use hickory_resolver::proto::rr::RData;
 use hickory_resolver::TokioResolver;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
@@ -21,16 +23,20 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 use tracing::debug;
 
+const JAVA_DEFAULT_PORT: u16 = 25565;
 const SRV_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Lazily initialized HTTP client
-pub(crate) fn get_client() -> Client {
-    Client::builder()
-        .user_agent(get_user_agent())
-        .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
-        .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
-        .build()
-        .expect("Failed to build HTTP client")
+/// One for all requests: a new one reads all root certificates, and can't use an open connection again.
+pub(crate) fn get_client() -> &'static Client {
+    static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+        Client::builder()
+            .user_agent(get_user_agent())
+            .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
+            .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
+            .build()
+            .expect("Failed to build HTTP client")
+    });
+    &CLIENT
 }
 
 /// Looks up a host, and tells if that is what didn't work.
@@ -48,6 +54,78 @@ pub(crate) async fn resolve_address(host: &str, port: u16) -> Result<SocketAddr,
     ipv4.or(addresses.first())
         .copied()
         .ok_or_else(|| ConnectError::UnknownHost(format!("{host} has no address")))
+}
+
+/// The address of a Java server to join. The name may have an id in front and properties behind,
+/// `id@example.com?name=value`, which only counts if there is no host with the whole name.
+///
+/// Ported from: `NettyHelper.resolveAddress` of MCProtocolLib
+pub(crate) async fn resolve_server(server: &RemoteServer) -> Result<SocketAddr, ConnectError> {
+    resolve_server_with(server, system_resolver).await
+}
+
+async fn resolve_server_with(
+    server: &RemoteServer,
+    resolver: impl FnOnce() -> Result<TokioResolver, NetError>,
+) -> Result<SocketAddr, ConnectError> {
+    let error = match resolve_address(&server.address, server.port).await {
+        Ok(found) => return Ok(found),
+        Err(error) => error,
+    };
+    let Some(host) = server_host(&server.address) else { return Err(error) };
+    if server.resolve_srv && server.port == JAVA_DEFAULT_PORT {
+        if let Some(record) = find_srv_record_with(&host, resolver).await {
+            if let Ok(found) = resolve_address(&record.target, record.port).await {
+                return Ok(found);
+            }
+        }
+    }
+    if host == server.address {
+        return Err(error);
+    }
+    resolve_address(&host, server.port).await
+}
+
+fn system_resolver() -> Result<TokioResolver, NetError> {
+    TokioResolver::builder_tokio()?.build()
+}
+
+async fn find_srv_record_with(
+    host: &str,
+    resolver: impl FnOnce() -> Result<TokioResolver, NetError>,
+) -> Option<SrvRecord> {
+    let lookup = async { resolver()?.srv_lookup(format!("_minecraft._tcp.{host}")).await };
+    match tokio::time::timeout(SRV_TIMEOUT, lookup).await {
+        Ok(Ok(records)) => records.answers().iter().find_map(|record| match &record.data {
+            RData::SRV(srv) => Some(SrvRecord {
+                priority: srv.priority,
+                weight: srv.weight,
+                port: srv.port,
+                target: srv.target.to_utf8().trim_end_matches('.').to_owned(),
+            }),
+            _ => None,
+        }),
+        // Every host without one ends up here
+        Ok(Err(error)) => {
+            debug!("Exception while trying to find an SRV record for the remote host: {error}");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+/// The host of an address as DNS knows it, or `None` if its letters can't be written like that. By
+/// today's rules, which browsers follow too: `faß.example` stays itself, Java makes it `fass.example`.
+///
+/// Ported from: `NettyHelper.ServerAddress`
+fn server_host(address: &str) -> Option<String> {
+    let host = address.rsplit_once('?').map_or(address, |(host, _)| host);
+    let host = host.split_once('@').map_or(host, |(_, host)| host);
+    if host.is_ascii() {
+        return Some(host.to_owned());
+    }
+    // Java connects to this machine instead, as that is what an empty name means
+    idna::domain_to_ascii(host).ok()
 }
 
 struct HostResolver;
@@ -263,27 +341,7 @@ impl WebUtils {
     ///
     /// Ported from: `WebUtils.findSrvRecord(GeyserImpl, String)`
     pub async fn find_srv_record(host: &str) -> Option<SrvRecord> {
-        let lookup = async {
-            let resolver = TokioResolver::builder_tokio()?.build()?;
-            resolver.srv_lookup(format!("_minecraft._tcp.{host}")).await
-        };
-        match tokio::time::timeout(SRV_TIMEOUT, lookup).await {
-            Ok(Ok(records)) => records.answers().iter().find_map(|record| match &record.data {
-                RData::SRV(srv) => Some(SrvRecord {
-                    priority: srv.priority,
-                    weight: srv.weight,
-                    port: srv.port,
-                    target: srv.target.to_utf8().trim_end_matches('.').to_owned(),
-                }),
-                _ => None,
-            }),
-            // Every host without one ends up here
-            Ok(Err(error)) => {
-                debug!("Exception while trying to find an SRV record for the remote host: {error}");
-                None
-            }
-            Err(_) => None,
-        }
+        find_srv_record_with(host, system_resolver).await
     }
 
     /// Download a remote resource pack with caching
@@ -418,7 +476,11 @@ impl WebUtils {
         }
 
         // Check if this is a zip containing a zip (some servers do this)
-        let final_path = match check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp) {
+        // A pack can have hundreds of megabytes, and players may be online
+        let unpacking = tokio::task::spawn_blocking(move || {
+            check_and_extract_nested_zip(&download_path, &cache_dir, url_hash, timestamp)
+        });
+        let final_path = match unpacking.await.unwrap_or_else(|error| Err(error.to_string())) {
             Ok(extracted_path) => extracted_path,
             Err(e) => {
                 return Err(format!("Encountered exception while reading downloaded resource pack at url: {url}: {e}"));
@@ -586,7 +648,122 @@ fn check_and_extract_nested_zip(
 
 #[cfg(test)]
 mod tests {
+    use hickory_resolver::config::{ConnectionConfig, NameServerConfig, ResolverConfig};
+    use hickory_resolver::net::runtime::TokioRuntimeProvider;
+    use hickory_resolver::proto::op::{Message, ResponseCode};
+    use hickory_resolver::proto::rr::rdata::SRV;
+    use hickory_resolver::proto::rr::{Name, Record, RecordType};
+
     use super::*;
+
+    #[tokio::test]
+    async fn requests_to_the_same_host_share_a_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Only answers the first connection
+        let server = async {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            for _ in 0..2 {
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(connection.read_u8().await.unwrap());
+                }
+                connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi").await.unwrap();
+            }
+        };
+        let requests = async {
+            for _ in 0..2 {
+                assert_eq!(WebUtils::download_bytes(&url).await.unwrap(), b"hi");
+                // The connection is only free once its own task was told so
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        let both = async { tokio::join!(server, requests) };
+        tokio::time::timeout(Duration::from_secs(5), both).await.expect("the second one has its own connection");
+    }
+
+    #[tokio::test]
+    async fn the_id_and_the_properties_are_no_part_of_the_host() {
+        for (address, host) in [
+            ("example.com", "example.com"),
+            ("id@example.com", "example.com"),
+            ("id@Example.com?region=eu&debug", "Example.com"),
+            ("a@b@example.com", "b@example.com"),
+            ("example.com?a?b", "example.com?a"),
+            ("example.com?mail=me@home", "example.com"),
+            ("id@b\u{fc}cher.example?a=b", "xn--bcher-kva.example"),
+            ("id@::1", "::1"),
+        ] {
+            assert_eq!(server_host(address).as_deref(), Some(host), "{address}");
+        }
+
+        for address in ["127.0.0.1", "id@127.0.0.1", "127.0.0.1?a=b", "id@127.0.0.1?a=b"] {
+            assert_eq!(resolve_server(&server(address, 25565)).await.unwrap(), "127.0.0.1:25565".parse().unwrap(), "{address}");
+        }
+        assert_eq!(resolve_server(&server("id@::1", 5)).await.unwrap(), "[::1]:5".parse().unwrap());
+        let unknown = resolve_server(&server(&format!("id@{}", "a".repeat(64)), 5)).await;
+        assert!(matches!(unknown, Err(ConnectError::UnknownHost(_))), "{unknown:?}");
+    }
+
+    fn server(address: &str, port: u16) -> RemoteServer {
+        RemoteServer { address: address.into(), port, ..Default::default() }
+    }
+
+    /// A DNS server that only knows where Java Edition is on `play.example`
+    async fn dns_server() -> SocketAddr {
+        let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let address = socket.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut buf = [0; 1024];
+            while let Ok((len, client)) = socket.recv_from(&mut buf).await {
+                let request = Message::from_vec(&buf[..len]).unwrap();
+                let query = request.queries[0].clone();
+                let known = query.query_type == RecordType::SRV && query.name.to_utf8() == "_minecraft._tcp.play.example.";
+                let code = if known { ResponseCode::NoError } else { ResponseCode::NXDomain };
+                let mut response = Message::error_msg(request.metadata.id, request.metadata.op_code, code);
+                if known {
+                    let target = Name::from_ascii("127.0.0.1.").unwrap();
+                    response.add_answer(Record::from_rdata(query.name.clone(), 60, RData::SRV(SRV::new(0, 5, 25570, target))));
+                }
+                response.add_query(query);
+                socket.send_to(&response.to_vec().unwrap(), client).await.unwrap();
+            }
+        });
+        address
+    }
+
+    fn resolver(dns: SocketAddr) -> Result<TokioResolver, NetError> {
+        let mut connection = ConnectionConfig::udp();
+        connection.port = dns.port();
+        let config = ResolverConfig::from_parts(None, vec![], vec![NameServerConfig::new(dns.ip(), true, vec![connection])]);
+        TokioResolver::builder_with_config(config, TokioRuntimeProvider::default()).build()
+    }
+
+    #[tokio::test]
+    async fn follows_the_srv_record_of_a_host() {
+        let dns = dns_server().await;
+        let record = find_srv_record_with("play.example", || resolver(dns)).await.unwrap();
+        assert_eq!((record.target.as_str(), record.port, record.weight), ("127.0.0.1", 25570, 5));
+        assert!(find_srv_record_with("other.example", || resolver(dns)).await.is_none());
+
+        // Too long for any host, so the whole name is never asked for outside of this machine
+        let id = "a".repeat(64);
+        let choose = |host: &str, port| RemoteServer { resolve_srv: true, ..server(&format!("{id}@{host}"), port) };
+        let found = resolve_server_with(&choose("play.example", 25565), || resolver(dns)).await;
+        assert_eq!(found.unwrap(), "127.0.0.1:25570".parse().unwrap());
+        // Without a record it is the host itself
+        let found = resolve_server_with(&choose("127.0.0.1", 25565), || resolver(dns)).await;
+        assert_eq!(found.unwrap(), "127.0.0.1:25565".parse().unwrap());
+
+        // Nobody is asked for another port, or if the extension doesn't want it
+        let unasked = || -> Result<TokioResolver, NetError> { panic!("asked for an SRV record") };
+        let found = resolve_server_with(&choose("127.0.0.1", 25566), unasked).await;
+        assert_eq!(found.unwrap(), "127.0.0.1:25566".parse().unwrap());
+        let found = resolve_server_with(&server("id@127.0.0.1", 25565), unasked).await;
+        assert_eq!(found.unwrap(), "127.0.0.1:25565".parse().unwrap());
+    }
 
     #[tokio::test]
     async fn tells_why_a_server_could_not_be_reached() {

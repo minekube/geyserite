@@ -21,7 +21,7 @@ use geyserite_protocol_java::minecraft_codec::MINECRAFT_CODEC;
 use geyserite_protocol_java::packets::serverbound::ServerboundChatCommandSignedPacket;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::{JavaProtocolError, ProtocolState};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::{watch, Semaphore, SemaphorePermit};
@@ -138,6 +138,9 @@ fn lifecycle_event_after_write(
     )
 }
 
+/// Packets are written together until they have this many bytes
+const WRITTEN_TOGETHER: usize = 64 * 1024;
+
 /// What waits for the server, which the channel can't tell
 #[derive(Default)]
 struct Queued {
@@ -173,33 +176,45 @@ async fn write_until_closed(
 
 async fn write_packets(
     mut outgoing: small_queue::Receiver<Outgoing>,
-    writer: &mut OwnedWriteHalf,
+    writer: &mut (impl AsyncWrite + Unpin),
     queued: Arc<Queued>,
 ) {
     let mut codec = PacketCodec::new();
-    while let Some(next) = outgoing.recv().await {
-        queued.packets.fetch_sub(1, Ordering::Relaxed);
-        let Outgoing::Packet(packet) = next else { break };
-        let size = queued_size(&packet);
-        if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
-            crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
-        }
-        let encoded = match codec.encode(&packet) {
-            Ok(encoded) => encoded,
-            Err(error) => {
-                tracing::error!("Failed to encode a Java packet: {error}");
-                queued.bytes.fetch_sub(size, Ordering::Relaxed);
-                continue;
+    let mut is_open = true;
+    while is_open {
+        // What is there already is written together, which needs one system call. Nothing waits for more.
+        let mut next = outgoing.recv().await;
+        is_open = next.is_some();
+        let mut encoded = BytesMut::new();
+        let mut size = 0;
+        let mut after_write = Vec::new();
+        while let Some(message) = next {
+            queued.packets.fetch_sub(1, Ordering::Relaxed);
+            let Outgoing::Packet(packet) = message else {
+                is_open = false;
+                break;
+            };
+            size += queued_size(&packet);
+            if let Some(event) = lifecycle_event_after_dequeue(packet.diagnostic_kind()) {
+                crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
             }
-        };
-        log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len());
+            let start = encoded.len();
+            match codec.encode_to(&packet, &mut encoded) {
+                Ok(()) => {
+                    log_java_send_diagnostic(packet.id, packet.data.len(), encoded.len() - start);
+                    after_write.extend(lifecycle_event_after_write(packet.diagnostic_kind(), true));
+                }
+                Err(error) => tracing::error!("Failed to encode a Java packet: {error}"),
+            }
+            next = if encoded.len() < WRITTEN_TOGETHER { outgoing.try_recv().ok() } else { None };
+        }
         // The reader notices as well that the connection is gone, and ends the session
         if let Err(error) = writer.write_all(&encoded).await {
             tracing::debug!("Failed to write to the Java server: {error}");
             break;
         }
         queued.bytes.fetch_sub(size, Ordering::Relaxed);
-        if let Some(event) = lifecycle_event_after_write(packet.diagnostic_kind(), true) {
+        for event in after_write {
             crate::downstream_lifecycle_diagnostic::record_downstream_lifecycle(event);
         }
     }
@@ -220,6 +235,14 @@ pub(crate) fn log_java_send_diagnostic(packet_id: i32, data_len: usize, encoded_
         data_len,
         encoded_len
     );
+}
+
+/// Whether the server may only compress packets that are as big as it said, `false` by default. Java
+/// Geyser has the system property `Geyser.ValidateDecompression` for it.
+const VALIDATE_DECOMPRESSION: &str = "GEYSER_VALIDATE_DECOMPRESSION";
+
+fn reading_codec(validate: Option<String>) -> PacketCodec {
+    PacketCodec::new().validate_decompression(validate.is_some_and(|value| value.eq_ignore_ascii_case("true")))
 }
 
 /// Why no more packets come from the server
@@ -414,7 +437,7 @@ impl DownstreamSession {
         tokio::spawn(write_until_closed(packets, writer, session.queued.clone(), connected.clone()));
         let reader = DownstreamReader {
             reader,
-            codec: PacketCodec::new(),
+            codec: reading_codec(std::env::var(VALIDATE_DECOMPRESSION).ok()),
             buffer: BytesMut::with_capacity(BUFFER),
             is_large: false,
             large_packet: None,
@@ -562,6 +585,9 @@ impl DownstreamSession {
 
 #[cfg(test)]
 mod tests {
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
     use super::*;
     use crate::downstream_lifecycle_diagnostic::DownstreamLifecycleEvent;
     use bytes::Bytes;
@@ -604,6 +630,55 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let (session, reader) = DownstreamSession::connect(listener.local_addr().unwrap(), None).await.unwrap();
         (session, reader, listener.accept().await.unwrap().0)
+    }
+
+    /// Remembers what each call of the system would have got
+    struct Writes(Vec<Vec<u8>>);
+
+    impl AsyncWrite for Writes {
+        fn poll_write(mut self: Pin<&mut Self>, _: &mut Context<'_>, data: &[u8]) -> Poll<std::io::Result<usize>> {
+            self.0.push(data.to_vec());
+            Poll::Ready(Ok(data.len()))
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn poll_shutdown(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    #[tokio::test]
+    async fn packets_that_wait_are_written_together() {
+        let (settings, _) = encryption();
+        let large = RawPacket::new(9, vec![7; WRITTEN_TOGETHER].into());
+        let small = [packet(1, &[1, 2]), packet(2, &[3]).with_settings_after(settings), packet(3, &[4; 300])];
+        for (packets, writes) in [
+            (small.to_vec(), 1),
+            // The one that gets above the limit is still in it
+            ([&small[..], &[large.clone(), large], &small].concat(), 3),
+        ] {
+            let mut codec = PacketCodec::new();
+            let each: Vec<_> = packets.iter().map(|packet| codec.encode(packet).unwrap()).collect();
+
+            let (sender, receiver) = small_queue::unbounded();
+            let queued = Arc::new(Queued::default());
+            queued.packets.store(packets.len() + 1, Ordering::Relaxed);
+            queued.bytes.store(packets.iter().map(queued_size).sum(), Ordering::Relaxed);
+            for packet in packets {
+                assert!(sender.send(Outgoing::Packet(packet)).is_ok());
+            }
+            assert!(sender.send(Outgoing::Close).is_ok());
+            // Nothing is written after the end
+            assert!(sender.send(Outgoing::Packet(packet(4, &[5]))).is_ok());
+            let mut written = Writes(Vec::new());
+            write_packets(receiver, &mut written, queued.clone()).await;
+            assert_eq!(written.0.len(), writes);
+            assert!(written.0.concat() == each.concat());
+            assert_eq!((queued.packets.load(Ordering::Relaxed), queued.bytes.load(Ordering::Relaxed)), (0, 0));
+        }
     }
 
     fn packet(id: i32, data: &'static [u8]) -> RawPacket {
@@ -665,6 +740,18 @@ mod tests {
         assert!(!session.close());
         assert!(session.send_packet(&packet(4, b"late")).is_err());
         assert!(matches!(reader.read().await, Err(ReadError::Closed)));
+    }
+
+    #[test]
+    fn packets_below_the_threshold_are_checked_on_request() {
+        let mut server = PacketCodec::new();
+        server.enable_compression(0);
+        let sent = server.encode(&packet(1, b"small")).unwrap();
+        for (value, accepted) in [(None, true), (Some("false"), true), (Some("True"), false)] {
+            let mut codec = reading_codec(value.map(str::to_owned));
+            codec.enable_compression(256);
+            assert_eq!(codec.decode(&mut BytesMut::from(&sent[..])).is_ok(), accepted, "{value:?}");
+        }
     }
 
     #[tokio::test]
