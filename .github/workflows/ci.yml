@@ -26,10 +26,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: x64-0, runner: ubuntu-24.04, config: "" }
           - { name: arm-0, runner: ubuntu-24.04-arm, config: "" }
-          - { name: arm-deps3, runner: ubuntu-24.04-arm, config: "--config profile.dev.package.'*'.opt-level=3" }
-          - { name: arm-deps3-own1, runner: ubuntu-24.04-arm, config: "--config profile.dev.package.'*'.opt-level=3 --config profile.dev.opt-level=1" }
+          - { name: arm-deps3, runner: ubuntu-24.04-arm, config: "--config .github/ci.toml" }
+          - { name: arm-deps3-own1, runner: ubuntu-24.04-arm, config: "--config .github/ci1.toml" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rust
@@ -40,7 +39,6 @@ jobs:
       - name: Compile
         run: |
           cargo test ${{ matrix.config }} --workspace --locked --no-run --timings
-          grep -hoE '^const UNIT_DATA = .*|^\{.*\}' target/cargo-timings/cargo-timing.html | head -c 200 || true
           python3 - <<'P'
           import re,json
           h=open('target/cargo-timings/cargo-timing.html').read()

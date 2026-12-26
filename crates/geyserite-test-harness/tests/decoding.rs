@@ -5,6 +5,8 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use bedrock_protocol_rs::codec::CODECS;
@@ -123,10 +125,24 @@ fn fuzz(name: &str, decode: impl Fn(&mut Bytes)) -> Vec<String> {
     problems
 }
 
+/// Finds the problems of each item, with all the processors there are
+fn in_threads<T: Sync>(items: &[T], problems_of: impl Fn(&T) -> Vec<String> + Sync) -> Vec<String> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let items = std::iter::from_fn(|| items.get(next.fetch_add(1, Ordering::Relaxed)));
+        items.flat_map(&problems_of).collect::<Vec<_>>()
+    };
+    thread::scope(|scope| {
+        let threads = thread::available_parallelism().map_or(1, usize::from);
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        threads.into_iter().flat_map(|thread| thread.join().unwrap()).collect()
+    })
+}
+
 #[test]
 fn packets_of_bedrock_clients() {
-    let mut problems = Vec::new();
-    for codec in CODECS.iter() {
+    let problems = in_threads(&CODECS[..], |codec| {
+        let mut problems = Vec::new();
         for definition in codec.definitions() {
             problems.extend(fuzz(&format!("{} {}", codec.protocol_version, definition.name), |input| {
                 if let Ok(packet) = codec.try_decode(input, definition.id) {
@@ -135,7 +151,8 @@ fn packets_of_bedrock_clients() {
                 }
             }));
         }
-    }
+        problems
+    });
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
