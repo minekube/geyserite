@@ -106,6 +106,7 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     let one = |command: String| async move { stage.command(Server::One, &command).await };
     stage.command(Server::Two, &format!("gamemode survival {}", stage.name(&fresh))).await?;
 
+    let everybodys = steve.state().screen.commands.len();
     for command in [
         "bossbar add test:old \"Old boss\"".to_owned(),
         format!("bossbar set test:old players {steves}"),
@@ -153,10 +154,11 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     steve.until("they see the title of the server one", |state| state.screen.title.contains("Old title")).await?;
     steve.until("they see Alex", |state| state.player(&alexs).is_some()).await?;
 
-    let commands = steve.state().screen.commands.len();
+    // Paper makes them on another thread, so they come later
+    steve.until("they get the commands of an operator", |it| it.screen.commands.len() > everybodys).await?;
     stage.switch(&steve, Server::Two).await?;
     stage.command(Server::Two, &format!("gamemode survival {steves}")).await?;
-    steve.until("they lose the commands of an operator", |it| it.screen.commands.len() < commands).await?;
+    steve.until("they lose the commands of an operator", |it| it.screen.commands.len() <= everybodys).await?;
     // What comes with the next tick has to be there, too
     sleep(Duration::from_secs(1)).await;
     let same = |name: &str, old: String, new: String| {

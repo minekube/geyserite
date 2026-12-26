@@ -125,9 +125,10 @@ advanced:
             }
             problems.extend(watch.problems().into_iter().map(|problem| format!("{}: {problem}", watch.name())));
         }
-        // Java logs a server that is not there as an error, too
+        // Some scenarios stop servers, which is an error in the log for Java, too
+        let is_gone = |line: &String| line.contains("Connection refused") || line.contains("doesn't answer anymore");
         let is_error = |line: &String| {
-            (line.contains(" ERROR] ") || line.contains("panicked at")) && !line.contains("Connection refused")
+            (line.contains(" ERROR] ") || line.contains("panicked at")) && !is_gone(line)
         };
         let log = self.proxy.log_since(log_start);
         problems.extend(log.into_iter().filter(is_error).map(|line| format!("proxy: {line}")));
