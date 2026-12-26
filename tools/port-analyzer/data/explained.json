@@ -2114,26 +2114,10 @@
  },
  {
   "class": "GeyserSession",
-  "member": "GeyserSession",
-  "kind": "call",
-  "value": "position",
-  "reason": "the box starts at zero in collision_manager.rs, and move_player_bounding_box moves it with the first position of the server",
-  "java": "c2109abc62895675"
- },
- {
-  "class": "GeyserSession",
   "member": "connect",
   "kind": "packet",
   "value": "ItemComponentPacket",
   "reason": "send_init_packets sends the one that bedrock_items.rs has written once for all players of the version",
-  "java": "a7ca19744787d60a"
- },
- {
-  "class": "GeyserSession",
-  "member": "connect",
-  "kind": "call",
-  "value": "position",
-  "reason": "the player is at zero until the server says where, so send_init_packets sends the empty chunk 0, 0",
   "java": "a7ca19744787d60a"
  },
  {
@@ -2375,5 +2359,22 @@
   "value": "getMapping",
   "reason": "ItemTranslator::item_tag in crates/geyserite-core/src/translator/item/item_translator.rs, which item frames use as well",
   "java": "15a4f95411a4e5fd"
+ },
+ {
+  "class": "WebUtils",
+  "kind": "text",
+  "value": [
+   "User-Agent",
+   "Geyser-"
+  ],
+  "reason": "get_user_agent names this port, Geyserite and the version of the crate, and both clients of web_utils.rs send it with every request",
+  "java": "935e0aa5989874a8"
+ },
+ {
+  "class": "WebUtils",
+  "kind": "constant",
+  "value": "VERSION",
+  "reason": "get_user_agent names this port, Geyserite and the version of the crate, and both clients of web_utils.rs send it with every request",
+  "java": "935e0aa5989874a8"
  }
 ]

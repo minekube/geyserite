@@ -4401,8 +4401,7 @@
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/entity/player/JavaPlayerPositionTranslator.java": [
   "acceptTeleport: call session.sendDownstreamGamePacket",
-  "looksLikeBedTeleport: method looksLikeBedTeleport",
-  "translate: call entity.updateBedrockMetadata"
+  "looksLikeBedTeleport: method looksLikeBedTeleport"
  ],
  "core/src/main/java/org/geysermc/geyser/translator/protocol/java/inventory/JavaContainerSetContentTranslator.java": [
   "translate: call holder.translator"
@@ -4801,29 +4800,18 @@
  "core/src/main/java/org/geysermc/geyser/util/WebUtils.java": [
   "checkResponseCode: method checkResponseCode",
   "connectionToString: method connectionToString",
-  "downloadFile: text User-Agent",
   "downloadRemotePack: number 10000",
   "downloadRemotePack: number 400",
-  "downloadRemotePack: text Geyser-",
-  "downloadRemotePack: text User-Agent",
   "findSrvRecord: call ctx.getAttributes",
   "getBody: number 10000",
-  "getBody: text User-Agent",
   "getJson: number 10000",
-  "getJson: text User-Agent",
   "getLineStream: method getLineStream",
-  "getLineStream: text User-Agent",
-  "getUserAgent: constant GeyserImpl.VERSION",
-  "getUserAgent: text Geyser-",
   "inputStreamToString: method inputStreamToString",
-  "post: text User-Agent",
   "postForm: text Content-Type",
-  "postForm: text User-Agent",
   "postJson: constant URI",
   "postJson: number 10000",
   "postJson: number 400",
   "postJson: text Content-Type",
-  "postJson: text User-Agent",
   "toHttps: number 7"
  ],
  "core/src/main/java/org/geysermc/geyser/util/metrics/MetricsPlatform.java": [
