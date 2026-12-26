@@ -3,14 +3,13 @@
 //! Ported from: org/geysermc/mcprotocollib/auth/GameProfile.java
 //! Ported from: org/geysermc/mcprotocollib/auth/texture/Texture.java
 
-use std::collections::HashMap;
-
 use base64::alphabet::STANDARD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use base64::Engine;
-use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use super::texture_url_checker::is_allowed_texture_domain;
+use crate::util::lenient_json;
 
 /// Mojang signs the textures of real accounts with it.
 static SESSION_KEY: &[u8] = include_bytes!("../../resources/yggdrasil_session_pubkey.der");
@@ -18,35 +17,35 @@ static SESSION_KEY: &[u8] = include_bytes!("../../resources/yggdrasil_session_pu
 /// The key file says what kind of key it is before the RSA key itself starts.
 const KEY_KIND_LENGTH: usize = 24;
 
-/// Like Java's decoder, which takes base64 with and without padding.
+/// Like Java's decoder, which takes base64 with and without padding, and doesn't look at what is left over
+/// in the last character.
 const BASE64: GeneralPurpose = GeneralPurpose::new(
     &STANDARD,
-    GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+    GeneralPurposeConfig::new()
+        .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+        .with_decode_allow_trailing_bits(true),
 );
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
-#[serde(from = "NamedTexture")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Texture {
     pub url: String,
     is_slim: bool,
 }
 
-/// As Mojang writes it
-#[derive(Deserialize)]
-struct NamedTexture {
-    url: String,
-    #[serde(default)]
-    metadata: Option<HashMap<String, serde_json::Value>>,
-}
-
-impl From<NamedTexture> for Texture {
-    fn from(texture: NamedTexture) -> Self {
-        let model = texture.metadata.as_ref().and_then(|metadata| metadata.get("model"));
-        Self { is_slim: model.is_some_and(|model| model == "slim"), url: texture.url }
-    }
-}
-
 impl Texture {
+    /// One without a URL is as good as none, but may be next to others
+    fn read(texture: &Value) -> Result<Option<Self>, String> {
+        let Some(texture) = object(texture)? else { return Ok(None) };
+        let url = text(texture.get("url"))?;
+        let mut is_slim = false;
+        if let Some(metadata) = object(texture.get("metadata").unwrap_or(&Value::Null))? {
+            for (key, value) in metadata {
+                is_slim |= text(Some(value))?.as_deref() == Some("slim") && key == "model";
+            }
+        }
+        Ok(url.map(|url| Self { url, is_slim }))
+    }
+
     pub fn is_slim(&self) -> bool {
         self.is_slim
     }
@@ -59,26 +58,81 @@ impl Texture {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Deserialize)]
-#[serde(rename_all = "UPPERCASE")]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Textures {
     pub skin: Option<Texture>,
     pub cape: Option<Texture>,
     pub elytra: Option<Texture>,
 }
 
-#[derive(Deserialize)]
-struct Payload {
-    textures: Option<Textures>,
+/// An object or null. PHP writes an empty one as an empty list, and Java takes that as well.
+fn object(value: &Value) -> Result<Option<&Map<String, Value>>, String> {
+    match value {
+        Value::Object(object) => Ok(Some(object)),
+        Value::Null => Ok(None),
+        Value::Array(array) if array.is_empty() => Ok(None),
+        other => Err(format!("{other} is no object")),
+    }
+}
+
+/// Java also takes numbers and booleans as texts
+fn text(value: Option<&Value>) -> Result<Option<String>, String> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(text)) => Ok(Some(text.clone())),
+        Some(value @ (Value::Number(_) | Value::Bool(_))) => Ok(Some(value.to_string())),
+        Some(other) => Err(format!("{other} is no text")),
+    }
+}
+
+/// Java reads the rest as well, and refuses all textures if something else is wrong
+///
+/// Ported from: `GameProfile.MinecraftTexturesPayload`
+fn check_payload(payload: &Map<String, Value>) -> Result<(), String> {
+    if let Some(id) = payload.get("profileId") {
+        // It has no dashes, and nobody looks at what comes after it
+        let id = text(Some(id))?.ok_or("the id of the profile is null")?;
+        if id.len() < 32 || !id.bytes().take(32).all(|it| it.is_ascii_hexdigit()) {
+            return Err(format!("{id} is no id of a profile"));
+        }
+    }
+    if let Some(time) = text(payload.get("timestamp"))? {
+        let is_whole = |time: &f64| *time as i64 as f64 == *time;
+        time.trim().parse().ok().filter(is_whole).ok_or_else(|| format!("{time} is no time"))?;
+    }
+    text(payload.get("profileName"))?;
+    match payload.get("isPublic") {
+        Some(is_public @ (Value::Number(_) | Value::Object(_) | Value::Array(_))) => {
+            Err(format!("{is_public} is neither true nor false"))
+        }
+        _ => Ok(()),
+    }
 }
 
 impl Textures {
     /// Reads the value of a `textures` property.
     pub fn parse(value: &str) -> Result<Self, String> {
         let json = BASE64.decode(value).map_err(|error| error.to_string())?;
-        let payload: Option<Payload> =
-            serde_json::from_slice(&json).map_err(|error| error.to_string())?;
-        Ok(payload.and_then(|payload| payload.textures).unwrap_or_default())
+        let json = lenient_json::parse(&String::from_utf8_lossy(&json))?;
+        let Some(payload) = object(&json)? else { return Ok(Self::default()) };
+        check_payload(payload)?;
+        let Some(textures) = object(payload.get("textures").unwrap_or(&Value::Null))? else {
+            return Ok(Self::default());
+        };
+        let mut all = Self::default();
+        let mut has_unknown = false;
+        for (kind, texture) in textures {
+            let texture = Texture::read(texture)?;
+            match kind.as_str() {
+                "SKIN" => all.skin = texture,
+                "CAPE" => all.cape = texture,
+                "ELYTRA" => all.elytra = texture,
+                // They are all the same to Java, and it doesn't take the same one twice
+                _ if has_unknown => return Err(format!("{kind} is the second unknown kind of texture")),
+                _ => has_unknown = true,
+            }
+        }
+        Ok(all)
     }
 
     /// Reads the value of a `textures` property, but only if it comes from Mojang.
@@ -122,6 +176,51 @@ mod tests {
             assert!(textures.skin.unwrap().is_slim());
             assert_eq!(textures.cape, Some(texture("http://a/c")));
         }
+    }
+
+    /// Heads out of give commands are often written by hand
+    #[test]
+    fn textures_are_read_as_leniently_as_in_java() {
+        let skin = |json: &str| {
+            let value = base64::engine::general_purpose::STANDARD.encode(json);
+            Textures::parse(&value).map(|textures| textures.skin.map(|skin| skin.hash().to_string()))
+        };
+        for json in [
+            r#"{textures:{SKIN:{url:"http://textures.minecraft.net/texture/ab12"}}}"#,
+            "{'textures':{'SKIN':{'url':'http://textures.minecraft.net/texture/ab12'}}}",
+            r#"{"textures":{"SKIN":{"url":"http://textures.minecraft.net/texture/ab12"},"CAPE":{}}}"#,
+            r#"{"timestamp":1,"profileId":"8667ba71b85a4004af54457a9734eed7","textures":{"SKIN":{"url":"http://a/ab12"}}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12","metadata":[]},"HAT":{}}}"#,
+        ] {
+            assert_eq!(skin(json), Ok(Some("ab12".to_string())), "{json}");
+        }
+        for json in ["", "{}", "null", r#"{"textures":null}"#, r#"{"textures":{"SKIN":{}}}"#, r#"{"textures":{"SKIN":null}}"#] {
+            assert_eq!(skin(json), Ok(None), "{json}");
+        }
+        for json in [
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12",}}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12"}}} text"#,
+            r#"{"profileId":"Steve","textures":{"SKIN":{"url":"http://a/ab12"}}}"#,
+            r#"{"timestamp":"now","textures":{"SKIN":{"url":"http://a/ab12"}}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12","metadata":"slim"}}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12"},"CAPE":1}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12"},"HAT":1}}"#,
+            r#"{"textures":{"SKIN":{"url":"http://a/ab12"},"HAT":{},"SHOE":{}}}"#,
+            "1",
+        ] {
+            assert!(skin(json).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn the_last_character_may_have_bits_left_over() {
+        // The last four bits of `A` are zero, `B` has a one
+        let value = base64::engine::general_purpose::STANDARD.encode(r#"{"textures":{"SKIN":{"url":"http://a/b"}}} "#);
+        assert!(value.ends_with("IA=="), "{value}");
+        let loose = value.replace("IA==", "IB==");
+        assert_eq!(Textures::parse(&loose), Textures::parse(&value));
+        assert!(Textures::parse(&loose).unwrap().skin.is_some());
+        assert!(Textures::parse(&(value + "\n")).is_err());
     }
 
     #[test]
