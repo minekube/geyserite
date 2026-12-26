@@ -5,7 +5,7 @@ inputs:
     description: Jobs with the same name share one cache
     required: true
   save:
-    description: Only one job for each cache writes it, and only on main. The caches of main are there for every branch
+    description: Only one job for each cache writes it, on main for every branch, and by hand for the branch itself
     default: "true"
 runs:
   using: composite
@@ -18,4 +18,4 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         shared-key: ${{ inputs.cache }}
-        save-if: ${{ inputs.save == 'true' && github.ref == 'refs/heads/main' }}
+        save-if: ${{ inputs.save == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') }}
