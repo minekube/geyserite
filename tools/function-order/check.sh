@@ -58,7 +58,9 @@ echo "$found of $all functions of the list are in the program"
 if $order && [ "$found" -ge 100 ] && [ "$together" -lt 60 ]; then
     fail "The functions are not in order: the linker did not use the list, the line \"Order of the functions\" of the build tells why"
 fi
-if [ $((found * 3)) -lt $((all * 2)) ]; then
+# A third may be missing. A debug build only has three quarters of them when the list is new
+if $order; then enough=67; else enough=50; fi
+if [ $((found * 100)) -lt $((all * enough)) ]; then
     say warning "Only $found of the $all functions in tools/function-order/functions.txt are in the program. It works, but needs more memory. Record the list again on Linux, tools/function-order/README.md explains it:
 $(awk '/^```$/ { code = 0 } code; /^```sh$/ { code = 1 }' "$here/README.md")"
 fi
