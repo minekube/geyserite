@@ -12,7 +12,7 @@ use tracing::{debug, info, warn};
 const PREFIX: &str = "GEYSER";
 const CONFIG_VERSION_KEY: &str = "GEYSER_CONFIG_VERSION";
 /// Environment variables Geyser reads directly rather than as config overrides.
-const NON_CONFIG_KEYS: [&str; 22] = [
+const NON_CONFIG_KEYS: [&str; 23] = [
     "GEYSER_ADDITIONAL_HEADERS",
     "GEYSER_ADVERTISE_ADDRESSES",
     "GEYSER_DEBUG_TEXT_DISPLAYS",
@@ -31,6 +31,7 @@ const NON_CONFIG_KEYS: [&str; 22] = [
     "GEYSER_RAK_PACKET_LIMIT",
     "GEYSER_RAK_RATE_LIMITING_DISABLED",
     "GEYSER_RAK_SEND_COOKIE",
+    "GEYSER_SIGNALING_ADDRESS",
     "GEYSER_SIGNALING_PORT",
     "GEYSER_STUN_SERVERS",
     "GEYSER_TRUSTED_PROXIES_FETCH",
@@ -44,6 +45,13 @@ const PLUGIN_KEYS: [&str; 5] = [
     "GEYSER_ADVANCED_JAVA_USE_DIRECT_CONNECTION",
     "GEYSER_ADVANCED_JAVA_DISABLE_COMPRESSION",
 ];
+
+/// The environment variable that stands for a system property of Java, such as `GEYSER_STUN_SERVERS` for
+/// `geyserStunServers`. Not for the properties that set an option of the config.
+pub fn variable_of_property(property: &str) -> Option<&'static str> {
+    let letters = |name: &str| name.replace(['.', '_'], "").to_lowercase();
+    NON_CONFIG_KEYS.into_iter().find(|variable| letters(variable) == letters(property))
+}
 
 /// Applies `environment` and returns the variables that name no option.
 pub(super) fn apply(root: &mut Value, environment: impl Iterator<Item = (String, String)>) -> Vec<String> {

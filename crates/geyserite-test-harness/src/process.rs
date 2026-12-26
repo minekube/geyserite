@@ -373,9 +373,7 @@ advanced:
 
     /// The most memory that was in use at once, in MiB, where the system tells it
     pub fn peak_memory(&self) -> Result<f64> {
-        let status = std::fs::read_to_string(format!("/proc/{}/status", self.process.id()))?;
-        let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
-        Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+        peak_memory(self.process.id())
     }
 
     /// The process on this machine, also of a container
@@ -398,7 +396,13 @@ advanced:
 
     /// Files and sockets that are open, where the system tells it
     pub fn open_files(&self) -> Result<usize> {
-        Ok(std::fs::read_dir(format!("/proc/{}/fd", self.process.id()))?.count())
+        let process = self.process.id().to_string();
+        if cfg!(target_os = "macos") {
+            let output = std::process::Command::new("lsof").args(["-a", "-d", "0-999999", "-F", "f", "-p", &process]).output()?;
+            // One line for the process, and one for each file
+            return Ok(String::from_utf8_lossy(&output.stdout).lines().filter(|line| line.starts_with('f')).count());
+        }
+        Ok(std::fs::read_dir(format!("/proc/{process}/fd"))?.count())
     }
 
     /// The memory in use, in MiB
@@ -577,4 +581,21 @@ pub fn free_port() -> Result<u16> {
         }
     }
     bail!("there is no free port")
+}
+
+#[cfg(not(target_os = "macos"))]
+fn peak_memory(process: u32) -> Result<f64> {
+    let status = std::fs::read_to_string(format!("/proc/{process}/status"))?;
+    let peak = status.lines().find_map(|line| line.strip_prefix("VmHWM:")?.trim().strip_suffix(" kB"));
+    Ok(peak.context("the system tells no peak")?.parse::<f64>()? / 1024.0)
+}
+
+/// What macOS counts as the memory of a process
+#[cfg(target_os = "macos")]
+fn peak_memory(process: u32) -> Result<f64> {
+    // SAFETY: a struct of numbers, of the size that belongs to this version
+    let mut usage: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    let result = unsafe { libc::proc_pid_rusage(process as i32, libc::RUSAGE_INFO_V4, (&raw mut usage).cast()) };
+    ensure!(result == 0, "the system tells no peak");
+    Ok(usage.ri_lifetime_max_phys_footprint as f64 / (1024.0 * 1024.0))
 }

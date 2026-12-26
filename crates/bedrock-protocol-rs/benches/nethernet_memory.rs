@@ -305,7 +305,7 @@ async fn join(clients: &Clients, listener: &mut NetherNetListener, players: usiz
 fn config() -> NetherNetConfig {
     NetherNetConfig {
         signaling_address: "127.0.0.1:0".parse().expect("an address"),
-        webrtc_port: 0,
+        webrtc_address: "127.0.0.1:0".parse().expect("an address"),
         advertised_addresses: Vec::new(),
         stun_servers: StunServers::default(),
         https: None,

@@ -34,6 +34,9 @@ flate2 = { workspace = true }
 bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 # Of the benchmark, whose packets the memory test sends

@@ -13,7 +13,7 @@
 //! `GEYSER_STUN_SERVERS` for `geyserStunServers`.
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -38,7 +38,9 @@ use crate::privacy::PrivacyPolicy;
 /// Two operators, as either may be blocked where a server runs.
 const DEFAULT_STUN_SERVERS: [&str; 2] = ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"];
 /// The TCP port of signaling, for hosts that route it on its own instead of on the Bedrock port.
-pub(super) const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
+const SIGNALING_PORT: &str = "GEYSER_SIGNALING_PORT";
+/// The IP address signaling listens on, for hosts where TCP does not arrive at the address UDP has to use.
+const SIGNALING_ADDRESS: &str = "GEYSER_SIGNALING_ADDRESS";
 /// Comma separated addresses to use instead of "advertise-addresses".
 const ADVERTISE_ADDRESSES: &str = "GEYSER_ADVERTISE_ADDRESSES";
 /// Comma separated STUN servers to use instead of the default ones. Empty asks none.
@@ -153,6 +155,18 @@ fn plan_with(
     Ok(Plan { webrtc: SocketAddr::new(address.ip(), webrtc_port), advertised_addresses, builtin, external })
 }
 
+/// Where built-in signaling listens: at the Bedrock address, unless `property` has another one.
+pub(super) fn signaling_address(bedrock: SocketAddr, property: impl Fn(&str) -> Option<String>) -> SocketAddr {
+    let mut address = own_port(bedrock, SIGNALING_PORT, &property);
+    if let Some(value) = property(SIGNALING_ADDRESS).filter(|value| !value.trim().is_empty()) {
+        match value.trim().parse::<IpAddr>() {
+            Ok(ip) => address.set_ip(ip),
+            Err(_) => error!("The address for signaling is no IP address: {value}. Using the Bedrock address."),
+        }
+    }
+    address
+}
+
 /// Takes the port of NetherNet connections, for when built-in signaling has not.
 pub(super) async fn bind_webrtc(config: &GeyserConfig, plan: &Plan) -> anyhow::Result<Arc<WebRtcPort>> {
     let relays = trusted_proxies::parse(&config.advanced.bedrock.webrtc_proxy_protocol_relays).await;
@@ -209,8 +223,8 @@ async fn listen(
 
     let stun = !stun_servers.is_empty();
     let listener = NetherNetListener::bind(NetherNetConfig {
-        signaling_address: own_port(address, SIGNALING_PORT, property),
-        webrtc_port: plan.webrtc.port(),
+        signaling_address: signaling_address(address, property),
+        webrtc_address: plan.webrtc,
         advertised_addresses: plan.advertised_addresses.clone(),
         stun_servers,
         https,
@@ -556,6 +570,26 @@ mod tests {
         config.bedrock.signaling.builtin.https.private_key.clear();
         let refused = listen_in(folder.path(), &config).await.err().unwrap();
         assert!(format!("{refused:#}").contains("Cannot read the TLS keystore"), "{refused:#}");
+    }
+
+    #[test]
+    fn signaling_can_have_an_address_and_a_port_of_its_own() {
+        let bedrock: SocketAddr = "192.0.2.1:19132".parse().unwrap();
+        for (address, port, expected) in [
+            (None, None, "192.0.2.1:19132"),
+            (Some(" "), Some("19140"), "192.0.2.1:19140"),
+            (Some("0.0.0.0"), None, "0.0.0.0:19132"),
+            (Some("::"), Some("19140"), "[::]:19140"),
+            (Some(""), None, "192.0.2.1:19132"),
+            (Some("udp.example"), None, "192.0.2.1:19132"),
+        ] {
+            let property = |name: &str| match name {
+                SIGNALING_ADDRESS => address.map(str::to_owned),
+                SIGNALING_PORT => port.map(str::to_owned),
+                _ => None,
+            };
+            assert_eq!(signaling_address(bedrock, property), expected.parse().unwrap(), "{address:?} {port:?}");
+        }
     }
 
     #[test]
