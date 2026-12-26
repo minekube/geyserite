@@ -153,6 +153,12 @@ fn positive_or_default(name: &str, value: Option<String>, default: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_largest_message_always_fits() {
+        const MIB: u64 = 1024 * 1024;
+        assert_eq!([16, 64, 1024].map(|limit| max_unfinished_bytes(limit * MIB) >> 20), [8, 8, 128]);
+    }
+
     use super::*;
 
     const PROXY: IpAddr = IpAddr::V4(std::net::Ipv4Addr::new(10, 0, 0, 1));

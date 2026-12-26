@@ -131,5 +131,9 @@ mod tests {
         assert!(session.upstream().read().send(bytes::Bytes::from(vec![5; 2000])));
         assert!(session.all_waiting_bytes() >= translating + 2000);
         assert_eq!(session.may_wait(4 * MIB), 4 * MIB);
+        assert!(!super::super::slow_client::reading_waits(false, 2 * MIB, 4 * MIB, Duration::ZERO));
+        assert!(super::super::slow_client::reading_waits(false, 2 * MIB, LOWEST_LEVEL, Duration::ZERO));
+        // Even then the server only waits as long as its keep alive packets can
+        assert!(!super::super::slow_client::reading_waits(true, 16 * MIB, LOWEST_LEVEL, Duration::from_secs(10)));
     }
 }

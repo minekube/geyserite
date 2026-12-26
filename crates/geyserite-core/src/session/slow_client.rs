@@ -58,7 +58,7 @@ impl ChunkBatches {
 }
 
 /// Whether nothing may be read from the server, as more than `most` waits. We are so far behind the server.
-fn reading_waits(waits_already: bool, unsent: usize, most: usize, behind: Duration) -> bool {
+pub(super) fn reading_waits(waits_already: bool, unsent: usize, most: usize, behind: Duration) -> bool {
     unsent > if waits_already { most / 2 } else { most } && behind < LONGEST_PAUSE
 }
 
@@ -86,7 +86,7 @@ impl GeyserSession {
         }
         let mut waits = false;
         while !self.is_closed()
-            && reading_waits(waits, self.upstream().read().unsent_bytes(), MAX_UNSENT_TO_READ, caught_up.elapsed())
+            && reading_waits(waits, self.upstream().read().unsent_bytes(), self.may_wait(MAX_UNSENT_TO_READ), caught_up.elapsed())
         {
             waits = true;
             tokio::time::sleep(ROOM_CHECK_INTERVAL).await;
