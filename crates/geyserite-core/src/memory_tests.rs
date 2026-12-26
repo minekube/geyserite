@@ -70,6 +70,23 @@ async fn an_entity_is_small() {
     assert_at_most("an item", bytes_of_entity(&session, EntityType::Item, 30_000), 600);
 }
 
+/// A lobby has hundreds of these.
+#[tokio::test]
+async fn a_text_display_is_small() {
+    let session = session().await;
+    let empty = bytes_of_entity(&session, EntityType::TextDisplay, 1);
+    let set_text = |id: i32| {
+        let text = format!(r#"{{"text":"Line one of the text number {id}\nand a second one","color":"gold"}}"#);
+        let metadata = vec![EntityMetadataEntry { id: 23, value: EntityMetadataValue::Component(text) }];
+        JavaSetEntityDataTranslator.translate(&session, received(ClientboundSetEntityDataPacket { entity_id: id, metadata }));
+        forget_sent(&session);
+    };
+    set_text(1);
+    let text = kept(|| (2..=101).for_each(set_text)) / 100;
+    assert!(text > 40, "the text is not there: {text}");
+    assert_at_most("a text display", empty + text, 650);
+}
+
 /// Pictures are made of hundreds of these.
 #[tokio::test]
 async fn a_frame_with_a_map_is_small() {
