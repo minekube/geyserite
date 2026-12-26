@@ -59,6 +59,7 @@ impl Client {
     /// Uses what is in the hand without looking at something, as for a bow or a potion.
     pub async fn use_item(&self) -> Result<()> {
         const NO_FACE: i32 = 255;
+        self.state().take_back_hook();
         self.act_with_item(InventoryTransactionPacket {
             action_type: 1,
             trigger_type: TriggerType::PlayerInput,

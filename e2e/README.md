@@ -35,6 +35,9 @@ removes at the end. The logins are not checked, so nobody needs a Microsoft acco
 | `vehicles::` | Riding a horse, boat, pig, minecart, happy ghast, nautilus and camel, dashes, getting off, a boat that breaks, a vehicle on a vehicle, teleports while riding |
 | `workstations::` | Anvil, smithing table, brewing stand, beacon, stonecutter, cartography table, loom, enchanting table, grindstone, trades: what the client may take, what the server has afterwards |
 | `items::` | Moving, splitting and dropping stacks, armor and offhand, crafting while the recipes are loaded again, crossbows, buckets and boats that go where the player clicks, where a lodestone compass points to |
+| `looks::` | Every type of entity in all its variants, almost a thousand, has the identifier, size, metadata, properties and equipment that the original Geyser sends, and disappears when it is removed |
+| `events::` | The same for what happens to them: hurt, death, love, taming, totems, equipment, effects, riding, and what mobs do on their own |
+| `adventures::` | Going home from the End through its portal, fishing for a villager and a fish, a dragon that flies, is hit on its parts and dies, looking through the eyes of a cow, invisible interaction entities |
 | `talk::` | Chat, commands, dialogs that are answered as forms, a transfer to another server |
 | `load::` | Twenty players join, walk, build and leave all the time. Nobody gets stuck and the memory does not grow. Only runs if it is named |
 
@@ -50,8 +53,22 @@ the server.
 | `GEYSERITE_LIVE_PAPER_NAME` | The name of the container of the Paper server, `geyserite-e2e-paper`. Two checkouts that test at the same time need different names and different values for both ports |
 | `GEYSERITE_LIVE_PAPER_PORT`, `GEYSERITE_LIVE_RCON_PORT` | The ports of the Paper server, 25580 and 25581 |
 | `GEYSERITE_LIVE_LOAD_SECONDS` | How long the twenty players play, 180 |
+| `GEYSERITE_LIVE_RECORD` | Writes what `looks::` and `events::` see into their files instead of comparing it |
+| `GEYSERITE_LIVE_SCENE` | Only the scenes of `events::` with this in what they summon, such as `warden` |
 | `GEYSERITE_LIVE_CLIENT_LOG` | What the clients log, such as `bedrock_protocol_rs=debug` |
 | `RUST_LOG` | What the proxy logs. Its log is in `target/tmp/proxy.log` |
+
+What `looks::` and `events::` expect is in `looks.txt` and `events.txt` next to them. It comes from the
+original Geyser, never from ours. To add an entity, write the line that summons it, and record it with
+the [build of Geyser](https://download.geysermc.org/v2/projects/geyser/versions/2.13.0/builds/1354/downloads/standalone)
+that belongs to the ported commit:
+
+```bash
+GEYSER_JAR=<Geyser-Standalone.jar> GEYSERITE_BIN=e2e/network/java-geyser.sh GEYSERITE_LIVE_RECORD=1 \
+  cargo test -p geyserite-test-harness --test live -- looks events
+```
+
+That was not done for the whole files so far, so both only run while they are recorded.
 
 The clients are in `crates/geyserite-test-harness/src/client`, the scenarios in `tests/live` next to it.
 

@@ -3,16 +3,19 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod adventures;
 mod blocks;
 mod builder;
 mod catalog;
 mod digging;
 mod entities;
+mod events;
 mod fighting;
 mod items;
 mod join;
 mod live;
 mod load;
+mod looks;
 mod mappings;
 mod movement;
 mod nbt;
@@ -48,7 +51,7 @@ const LONGEST: Duration = Duration::from_secs(90);
 
 #[tokio::main]
 async fn main() -> Result<ExitCode> {
-    let scenarios = scenarios![
+    let mut scenarios = Vec::from(scenarios![
         join::raknet,
         join::nethernet,
         join::with_resource_packs,
@@ -134,12 +137,21 @@ async fn main() -> Result<ExitCode> {
         items::crossbow,
         items::aim,
         items::lodestone_compass,
+        adventures::end_portal,
+        adventures::fishing,
+        adventures::dragon,
+        adventures::spectator,
+        adventures::interaction,
         talk::chat,
         talk::commands,
         talk::dialogs,
         talk::transfer,
         load::twenty_at_once,
-    ];
+    ]);
+    // What they expect is not recorded yet, so they would only find mistakes that are none
+    if std::env::var_os("GEYSERITE_LIVE_RECORD").is_some() {
+        scenarios.extend(scenarios![looks::every_entity, events::every_event]);
+    }
     let (options, names): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|it| it.starts_with('-'));
     if let Some(option) = options.iter().find(|it| *it != "--list") {
         bail!("unknown option {option}\n{USAGE}");
@@ -171,7 +183,14 @@ async fn main() -> Result<ExitCode> {
         let mut failed = Vec::new();
         for (name, scenario) in chosen {
             let begun = Instant::now();
-            let longest = if is_long(name) { LONGEST + load::duration()? } else { LONGEST };
+            let longest = match name.split("::").next() {
+                Some("load") => LONGEST + load::duration()?,
+                // They look at a thousand entities
+                Some("looks" | "events") => LONGEST * 10,
+                // The dragon takes its time to fly and to die
+                Some("adventures") => LONGEST * 3,
+                _ => LONGEST,
+            };
             let problems = live.check(*scenario, longest).await;
             let seconds = begun.elapsed().as_secs_f32();
             if problems.is_empty() {
