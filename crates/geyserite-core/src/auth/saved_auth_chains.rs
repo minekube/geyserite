@@ -17,7 +17,8 @@ use crate::erosion::off_workers;
 use crate::util::file_utils::write_private;
 
 pub struct SavedAuthChains {
-    file: PathBuf,
+    /// Only one writes at a time, and nobody waits for that to read the logins
+    file: Mutex<PathBuf>,
     chains: Mutex<HashMap<String, String>>,
 }
 
@@ -40,9 +41,9 @@ impl SavedAuthChains {
         let saved = chains.len();
         chains.retain(|player, _| players.contains(player));
         let removed = chains.len() < saved;
-        let this = Self { file, chains: Mutex::new(chains) };
+        let this = Self { file: Mutex::new(file), chains: Mutex::new(chains) };
         if removed {
-            this.write(&this.chains.lock());
+            this.write();
         }
         this
     }
@@ -52,17 +53,21 @@ impl SavedAuthChains {
     }
 
     pub fn insert(&self, player: &str, chain: String) {
-        let mut chains = self.chains.lock();
-        if chains.get(player) != Some(&chain) {
-            chains.insert(player.to_owned(), chain);
-            self.write(&chains);
+        let old = self.chains.lock().insert(player.to_owned(), chain.clone());
+        if old != Some(chain) {
+            self.write();
         }
     }
 
-    fn write(&self, chains: &HashMap<String, String>) {
-        let json = serde_json::to_vec(chains).expect("texts can be written as JSON");
-        // They are as good as a password
-        if let Err(error) = off_workers(|| write_private(&self.file, &json)) {
+    fn write(&self) {
+        let write = || {
+            let file = self.file.lock();
+            // Only now, so that the last one who writes also has the newest logins
+            let json = serde_json::to_vec(&*self.chains.lock()).expect("texts can be written as JSON");
+            // They are as good as a password
+            write_private(&file, &json)
+        };
+        if let Err(error) = off_workers(write) {
             tracing::error!("Unable to write saved refresh tokens! {error}");
         }
     }
@@ -86,6 +91,25 @@ mod tests {
         assert_eq!(chains.get("Steve"), None);
         // Steve is gone from the file as well
         assert_eq!(SavedAuthChains::load(folder.path(), &players).get("Steve"), None);
+    }
+
+    #[test]
+    fn nobody_waits_for_the_disk_to_read_a_login() {
+        let folder = tempfile::tempdir().unwrap();
+        let players = ["Alex".to_owned()];
+        let chains = SavedAuthChains::load(folder.path(), &players);
+        std::thread::scope(|scope| {
+            // As if somebody else is writing
+            let writing = chains.file.lock();
+            scope.spawn(|| chains.insert("Alex", "a".into()));
+            let start = std::time::Instant::now();
+            while chains.chains.try_lock().and_then(|chains| chains.get("Alex").cloned()).is_none() {
+                assert!(start.elapsed().as_secs() < 10, "the login can't be read");
+                std::thread::yield_now();
+            }
+            drop(writing);
+        });
+        assert_eq!(SavedAuthChains::load(folder.path(), &players).get("Alex").as_deref(), Some("a"));
     }
 
     #[test]

@@ -93,7 +93,7 @@ impl PackTransfer {
             scripting_enabled: false,
             forcing_server_packs_enabled: false,
             behavior_pack_infos: Vec::new(),
-            resource_pack_infos: self.event.info_packet_entries(),
+            resource_pack_infos: off_workers(|| self.event.info_packet_entries()),
             world_template_id: Uuid::nil(),
             world_template_version: String::new(),
             vibrant_visuals_force_disabled: !self.session.allow_vibrant_visuals(),
@@ -181,14 +181,15 @@ impl PackTransfer {
             session.disconnect(PACK_ERROR);
             return;
         };
-        let size = holder.codec().size();
+        // Somebody else may just be calculating the hash
+        let (size, hash) = off_workers(|| (holder.codec().size(), holder.codec().sha256()));
         session.send_packet(&ResourcePackDataInfoPacket {
             pack_id: holder.uuid().to_string(),
             pack_version: Some(version.to_owned()),
             max_chunk_size: CHUNK_SIZE as u32,
             chunk_count: size.div_ceil(CHUNK_SIZE as u64) as u32,
             compressed_pack_size: size as i64,
-            hash: holder.codec().sha256(),
+            hash,
             premium: false,
             pack_type: ResourcePackType::Resources,
         });
@@ -223,7 +224,7 @@ impl PackTransfer {
             return Err("Duplicate resource pack packet received!");
         }
 
-        let count = holder.codec().size().div_ceil(CHUNK_SIZE as u64);
+        let count = off_workers(|| holder.codec().size()).div_ceil(CHUNK_SIZE as u64);
         let exists = u64::try_from(request.chunk_index).is_ok_and(|index| index < count);
         if exists && self.requested_chunks.insert((request.pack_id, request.chunk_index)) {
             self.chunks.push_back(request);

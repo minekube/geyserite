@@ -21,7 +21,8 @@ use crate::util::background::in_background;
 const SAVE_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 pub struct CodeOfConductManager {
-    path: PathBuf,
+    /// Only one writes at a time, and no player waits for that
+    path: Mutex<PathBuf>,
     accepted: Mutex<Accepted>,
 }
 
@@ -57,7 +58,7 @@ impl CodeOfConductManager {
                 Err(error) => tracing::error!("Failed to read code of conduct cache! {error}"),
             }
         }
-        Self { path, accepted: Mutex::new(accepted) }
+        Self { path: Mutex::new(path), accepted: Mutex::new(accepted) }
     }
 
     pub fn has_accepted(&self, events: &GeyserEventBus, session: &Arc<GeyserSession>, code_of_conduct: &str) -> bool {
@@ -80,17 +81,21 @@ impl CodeOfConductManager {
     }
 
     pub fn save(&self) {
-        let mut accepted = self.accepted.lock();
-        if !accepted.changed {
-            return;
-        }
-        let write = || {
-            std::fs::create_dir_all(self.path.parent().unwrap_or(Path::new("")))?;
-            std::fs::write(&self.path, serde_json::to_string(&accepted.hashes)?)
+        let path = self.path.lock();
+        let hashes = {
+            let mut accepted = self.accepted.lock();
+            if !std::mem::take(&mut accepted.changed) {
+                return;
+            }
+            accepted.hashes.clone()
         };
-        match write() {
-            Ok(()) => accepted.changed = false,
-            Err(error) => tracing::error!("Failed to write code of conduct cache! {error}"),
+        let write = || {
+            std::fs::create_dir_all(path.parent().unwrap_or(Path::new("")))?;
+            std::fs::write(&*path, serde_json::to_string(&hashes)?)
+        };
+        if let Err(error) = write() {
+            tracing::error!("Failed to write code of conduct cache! {error}");
+            self.accepted.lock().changed = true;
         }
     }
 }
@@ -124,6 +129,22 @@ mod tests {
         manager.save_accepted(&events, &session, "Be nice!");
         assert!(manager.has_accepted(&events, &session, "Be nice!"));
         assert!(!manager.has_accepted(&events, &session, "Be very nice!"));
+        manager.save();
+        assert!(CodeOfConductManager::read(folder.path()).has_accepted(&events, &session, "Be nice!"));
+    }
+
+    #[tokio::test]
+    async fn what_could_not_be_saved_is_saved_later() {
+        let folder = tempfile::tempdir().unwrap();
+        let session = GeyserSession::shared_for_test().await;
+        let events = GeyserEventBus::new();
+        let manager = CodeOfConductManager::read(folder.path());
+        manager.save_accepted(&events, &session, "Be nice!");
+        // Its folder can't be made
+        let cache = folder.path().join("cache");
+        std::fs::write(&cache, "").unwrap();
+        manager.save();
+        std::fs::remove_file(cache).unwrap();
         manager.save();
         assert!(CodeOfConductManager::read(folder.path()).has_accepted(&events, &session, "Be nice!"));
     }
