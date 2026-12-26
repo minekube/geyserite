@@ -186,6 +186,15 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
     watcher.end(process, &format!("{count} join within {} s", within.as_secs()), started, &times);
     still_there(&clients);
 
+    let mut holders = None;
+    if settings.holders > 0 {
+        let started = watcher.begin();
+        holders = Some(holders::Holders::start(settings.holders, proxy.address).await?);
+        sleep(SETTLE).await;
+        watcher.end(process, &format!("{} hold back a message", settings.holders), started, &[]);
+        still_there(&clients);
+    }
+
     let started = watcher.begin();
     moves.send_modify(|moves| *moves += 1);
     let times = join_all(clients.iter().map(|client| async {
@@ -203,6 +212,9 @@ pub async fn measure(settings: &Settings, within: Duration, proxy: &Geyserite, m
     sleep(SETTLE).await;
     watcher.end(process, "all change the dimension", started, &times);
     still_there(&clients);
+    if let Some(holders) = holders {
+        println!("  {} times a connection that held back a message had to leave", holders.ended.load(Ordering::Relaxed));
+    }
 
     let started = watcher.begin();
     join_all(clients.into_iter().map(Client::leave)).await;
