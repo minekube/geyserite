@@ -205,3 +205,5 @@ bun run docker:down
 `.github/workflows/e2e.yml` runs the scenarios on one server and behind Velocity, and the Floodgate proof, with the proxy that they
 build. It is a part of `ci.yml`, for every pull request and every push to main that changes more than documentation.
 Started by hand it also runs `load`.
+
+`.github/workflows/hostile.yml` runs the clients and servers that misbehave. It only starts by hand.
