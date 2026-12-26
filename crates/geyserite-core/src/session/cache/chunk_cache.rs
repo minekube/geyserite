@@ -428,7 +428,7 @@ mod tests {
                         let others = [0, 0, 100, 4000][random.gen_range(0..4)];
                         for _ in 0..others {
                             let [x, y, z] = [(); 3].map(|()| random.gen_range(0..16));
-                            palette.set(x, y, z, random.gen_range(0..1 + others as i32));
+                            palette.set(x, y, z, random.gen_range(0..1 + others));
                         }
                         for (x, y, z) in (0..4096).map(|i| (i % 16, i / 256, i / 16 % 16)) {
                             let position = (chunk_x * 16 + x, section * 16 + y, chunk_z * 16 + z);
