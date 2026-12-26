@@ -21,16 +21,16 @@ use parking_lot::{Mutex, RwLock};
 use super::recipe::{bedrock_recipe_id, FurnaceRecipeType, GeyserSmithingRecipe, GeyserStonecutterData, RecipeData};
 use super::recipe_util::RecipeBudget;
 use super::SlotDisplay;
-use crate::util::shared::Shared;
+use crate::util::interner::{Interned, Interner};
 
 /// How many recipes are kept that were learned from their result. The server makes one for every item
 /// that is repaired or dyed. The client still crafts with older ones, because it tells what it takes,
 /// and if one is needed again it is learned again.
 pub const MAX_LEARNED: usize = 64;
 
-static RECIPES: LazyLock<Shared<u64, StoredRecipe>> = LazyLock::new(Shared::default);
-static PAGES: LazyLock<Shared<u64, Entries>> = LazyLock::new(Shared::default);
-static STONECUTTER_RECIPES: LazyLock<Shared<u64, [StoredStonecutterRecipe]>> = LazyLock::new(Shared::default);
+static RECIPES: LazyLock<Interner<StoredRecipe>> = LazyLock::new(Interner::default);
+static PAGES: LazyLock<Interner<Entries>> = LazyLock::new(Interner::default);
+static STONECUTTER_RECIPES: LazyLock<Interner<Box<[StoredStonecutterRecipe]>>> = LazyLock::new(Interner::default);
 
 /// A recipe of the recipe book, as the server sent it
 #[derive(Debug, PartialEq, Hash)]
@@ -102,7 +102,7 @@ struct Entry {
     first: u32,
     /// How many recipes for Bedrock there are, each with the next network id
     count: u32,
-    recipe: Arc<StoredRecipe>,
+    recipe: Interned<StoredRecipe>,
 }
 
 /// The recipes of one or more packets. They are the same for all players who got the same packets.
@@ -137,7 +137,7 @@ impl Entries {
 
 struct Page {
     first_net_id: i32,
-    recipes: Arc<Entries>,
+    recipes: Interned<Entries>,
 }
 
 impl Page {
@@ -180,7 +180,7 @@ impl NewRecipes<'_> {
 
     /// Adds a recipe that has become this many for Bedrock
     pub fn add(&mut self, java_id: i32, recipe: StoredRecipe, count: usize) {
-        let recipe = RECIPES.share(recipe);
+        let recipe = RECIPES.intern(recipe);
         self.entries.push(Entry { java_id, first: self.next, count: count as u32, recipe });
         self.added.insert(java_id);
         self.next += count as u32;
@@ -198,7 +198,7 @@ struct StoredStonecutterRecipe {
 #[derive(Default)]
 struct StonecutterRecipes {
     first_net_id: i32,
-    recipes: Arc<[StoredStonecutterRecipe]>,
+    recipes: Interned<Box<[StoredStonecutterRecipe]>>,
 }
 
 /// All recipes of a player. The network ids are those of Bedrock.
@@ -254,7 +254,7 @@ impl RecipeCache {
             return;
         }
         let mut book = self.book.write();
-        book.push(Page { first_net_id, recipes: PAGES.share(Entries::new(entries)) });
+        book.push(Page { first_net_id, recipes: PAGES.intern(Entries::new(entries)) });
         // Most later packets have a single recipe. This way there are never more than a few pages.
         while let [.., before, last] = book.as_slice() {
             if last.entries().len() * 2 <= before.entries().len() {
@@ -263,7 +263,7 @@ impl RecipeCache {
             let Ok(offset) = u32::try_from(last.first_net_id - before.first_net_id) else { break };
             let moved = last.entries().iter().map(|entry| Entry { first: entry.first + offset, ..entry.clone() });
             let entries: Vec<_> = before.entries().iter().cloned().chain(moved).collect();
-            let merged = Page { first_net_id: before.first_net_id, recipes: PAGES.share(Entries::new(entries)) };
+            let merged = Page { first_net_id: before.first_net_id, recipes: PAGES.intern(Entries::new(entries)) };
             book.pop();
             book.pop();
             book.push(merged);
@@ -334,7 +334,7 @@ impl RecipeCache {
             write_item_stack_template(&mut output, &recipe.output);
             StoredStonecutterRecipe { button_id: recipe.button_id, output: output[..].into() }
         };
-        let recipes = STONECUTTER_RECIPES.share(recipes.iter().map(store).collect::<Vec<_>>());
+        let recipes = STONECUTTER_RECIPES.intern(recipes.iter().map(store).collect());
         *self.stonecutter.write() = StonecutterRecipes { first_net_id, recipes };
         self.has_received_recipes.store(true, Ordering::Release);
     }
@@ -481,7 +481,7 @@ mod tests {
         add(&one, 5, &recipes);
         // The network ids don't have to be the same
         add(&other, 9, &recipes);
-        assert!(Arc::ptr_eq(&one.book.read()[0].recipes, &other.book.read()[0].recipes));
+        assert!(Interned::ptr_eq(&one.book.read()[0].recipes, &other.book.read()[0].recipes));
 
         // One learns something, which is not for the other one
         add(&one, 200, &[(6000, 1)]);
@@ -490,7 +490,7 @@ mod tests {
         let third = RecipeCache::new();
         add(&third, 5, &recipes[50..]);
         let recipe = |cache: &RecipeCache, index: usize| cache.book.read()[0].entries()[index].recipe.clone();
-        assert!(Arc::ptr_eq(&recipe(&third, 0), &recipe(&one, 50)));
+        assert!(Interned::ptr_eq(&recipe(&third, 0), &recipe(&one, 50)));
 
         let stonecutter = |count| {
             let output = ItemStackTemplate { item_id: 77, count, data_components: Default::default() };
@@ -498,7 +498,7 @@ mod tests {
         };
         one.set_stonecutter_recipes(5, &[stonecutter(1), stonecutter(2)]);
         other.set_stonecutter_recipes(20, &[stonecutter(1), stonecutter(2)]);
-        assert!(Arc::ptr_eq(&one.stonecutter.read().recipes, &other.stonecutter.read().recipes));
+        assert!(Interned::ptr_eq(&one.stonecutter.read().recipes, &other.stonecutter.read().recipes));
         let recipe = |net_id| other.stonecutter_recipe(net_id).map(|it| (it.button_id, it.output.item_id, it.output.count));
         assert_eq!([19, 20, 21, 22].map(recipe), [None, Some((1, 77, 1)), Some((2, 77, 2)), None]);
     }

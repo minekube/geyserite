@@ -6,7 +6,7 @@ use std::sync::Arc;
 use geyserite_protocol_java::packets::clientbound::{NumberFormat, ScoreType};
 
 use super::display::slot::SlotHandle;
-use super::{Ids, ScoreReference};
+use super::{Ids, Name, ScoreReference};
 use crate::translator::text::convert_message_raw;
 
 #[derive(Default)]
@@ -14,7 +14,7 @@ pub struct Objective {
     display_name: String,
     score_type: Option<ScoreType>,
     number_format: Option<NumberFormat>,
-    scores: BTreeMap<Arc<str>, Arc<ScoreReference>>,
+    scores: BTreeMap<Name, Arc<ScoreReference>>,
     active_slots: Vec<SlotHandle>,
 }
 
@@ -59,7 +59,7 @@ impl Objective {
             stored.update_properties(score, display_name, number_format, locale, ids);
             return None;
         }
-        let name = Arc::<str>::from(name);
+        let name = Name::from(name);
         let reference = Arc::new(ScoreReference::new(name.clone(), score, display_name, number_format, locale));
         self.scores.insert(name, reference.clone());
         Some(reference)

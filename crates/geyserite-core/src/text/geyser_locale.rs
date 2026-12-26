@@ -23,6 +23,9 @@ const ENGLISH: &str = "en_US";
 /// The folder with translations of the user's own.
 static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
 
+/// Where the texts are written to, so that they don't have to stay in memory.
+static FILES: RwLock<Option<PathBuf>> = RwLock::new(None);
+
 /// The translations of every loaded locale. English is always there, the others fall back to it.
 static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> =
     Lazy::new(|| RwLock::new(HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))])));
@@ -33,9 +36,10 @@ pub struct GeyserLocale;
 
 impl GeyserLocale {
     /// Loads the locale of the system, and English as the fallback. `languages` is a folder in which
-    /// users can put translations of their own.
-    pub fn init(languages: &Path) {
+    /// users can put translations of their own. Without a folder for `files` all texts stay in memory.
+    pub fn init(languages: &Path, files: Option<&Path>) {
         *LANGUAGES.write() = Some(languages.to_owned());
+        *FILES.write() = files.map(Path::to_owned);
         *LOCALE_MAPPINGS.write() = HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))]);
         *DEFAULT_LOCALE.write() = Self::load(&system_locale()).unwrap_or_else(|| ENGLISH.to_string());
     }
@@ -130,18 +134,19 @@ fn read_translations(locale: &str) -> Arc<Translations> {
     let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
         .map(|bundled| parse_properties(&String::from_utf8_lossy(&bundled)))
         .unwrap_or_default();
-    let languages = LANGUAGES.read().clone();
-    let own = languages.as_ref().map(|folder| folder.join(file));
+    let own = LANGUAGES.read().as_ref().map(|folder| folder.join(file));
     if let Some(own) = own.filter(|own| own.is_file()) {
         match std::fs::read_to_string(own) {
             Ok(content) => translations.extend(parse_properties(&content)),
             Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
         }
     }
-    // The folder of the languages is only there if the user made it, but the one of the config is
-    let folder = languages.as_deref().and_then(Path::parent);
+    if translations.is_empty() {
+        return Arc::default();
+    }
+    let folder = FILES.read().clone();
     let add_all = |writer: &mut Writer| translations.iter().try_for_each(|(key, text)| writer.add(key, text));
-    let translations = Translations::new(folder, add_all);
+    let translations = Translations::new(folder.as_deref(), add_all);
     Arc::new(translations.expect("nothing can fail in memory"))
 }
 

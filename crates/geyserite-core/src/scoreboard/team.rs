@@ -1,16 +1,17 @@
 //! Ported from: org/geysermc/geyser/scoreboard/Team.java
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_protocol_java::packets::clientbound::{NameTagVisibility, TeamColor};
 use parking_lot::RwLock;
 
-use super::{Scoreboard, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
+use super::{Name, Scoreboard, LAST_UPDATE_DEFAULT, LAST_UPDATE_REMOVE};
 use crate::entity::{send_dirty_entity_data, Entity, OwnedNametagContext};
 use crate::session::GeyserSession;
 use crate::text::{chat_color_for, RESET};
 use crate::translator::text::convert_message_raw;
+use crate::util::interner::{Interned, Interner};
 
 /// All changes are made through the [`Scoreboard`], which is locked for them.
 pub struct Team {
@@ -19,21 +20,61 @@ pub struct Team {
 
 struct State {
     entities: Names,
-    /// The ones of those that are spawned
-    managed_entities: Vec<Arc<dyn Entity>>,
+    /// The ones of those that are spawned, which most teams have none of
+    #[allow(clippy::box_collection)] // so that nothing takes 8 bytes instead of 24
+    managed_entities: Option<Box<Vec<Arc<dyn Entity>>>>,
     name_tag_visibility: NameTagVisibility,
     color: Option<TeamColor>,
-    prefix: Box<str>,
-    suffix: Box<str>,
+    affixes: Interned<Affixes>,
     last_update: i64,
 }
 
-/// Usernames of players, and uuids of other entities. The texts belong to `Scoreboard::player_to_team` as
-/// well.
+impl State {
+    fn managed(&self) -> impl Iterator<Item = &Arc<dyn Entity>> {
+        self.managed_entities.iter().flat_map(|entities| entities.iter())
+    }
+
+    fn manage(&mut self, entities: impl IntoIterator<Item = Arc<dyn Entity>>) {
+        let mut entities = entities.into_iter().peekable();
+        if entities.peek().is_some() {
+            self.managed_entities.get_or_insert_default().extend(entities);
+        }
+    }
+
+    fn retain_managed(&mut self, keep: impl FnMut(&Arc<dyn Entity>) -> bool) {
+        if let Some(entities) = &mut self.managed_entities {
+            entities.retain(keep);
+            if entities.is_empty() {
+                self.managed_entities = None;
+            }
+        }
+    }
+}
+
+/// What a team puts around the names of its entities, in the format of Bedrock. Many teams of a server have
+/// the same, and everybody who is on it.
+#[derive(PartialEq, Eq, Hash)]
+struct Affixes {
+    prefix: Box<str>,
+    suffix: Box<str>,
+}
+
+static AFFIXES: LazyLock<Interner<Affixes>> = LazyLock::new(Interner::default);
+
+impl Affixes {
+    fn convert(prefix: &str, suffix: &str, locale: &str) -> Interned<Self> {
+        let [prefix, suffix] = [prefix, suffix].map(|text| convert_message_raw(text, locale).into());
+        AFFIXES.intern(Self { prefix, suffix })
+    }
+}
+
+/// Usernames of players, and uuids of other entities
+#[allow(clippy::box_collection)] // so that a team with one name is small
 enum Names {
-    /// This way a team with one player, of which there can be one for everybody, needs next to nothing
-    Few(Vec<Arc<str>>),
-    Many(Box<HashSet<Arc<str>>>),
+    /// Plugins that sort the player list make a team for everybody
+    One(Name),
+    Few(Box<Vec<Name>>),
+    Many(Box<HashSet<Name>>),
 }
 
 /// With more names than this it is a set, as a server can have any number of them
@@ -41,31 +82,29 @@ const FEW_NAMES: usize = 32;
 
 impl Default for Names {
     fn default() -> Self {
-        Self::Few(Vec::new())
+        Self::Few(Box::default())
     }
 }
 
 impl Names {
     fn contains(&self, name: &str) -> bool {
         match self {
+            Self::One(other) => **other == *name,
             Self::Few(names) => names.iter().any(|other| **other == *name),
             Self::Many(names) => names.contains(name),
         }
     }
 
     /// Returns the name if it is new
-    fn insert(&mut self, name: &str) -> Option<Arc<str>> {
+    fn insert(&mut self, name: &str) -> Option<Name> {
         if self.contains(name) {
             return None;
         }
-        let name = Arc::<str>::from(name);
+        let name = Name::from(name);
         match self {
-            Self::Few(names) if names.len() < FEW_NAMES => {
-                if names.is_empty() {
-                    names.reserve_exact(1);
-                }
-                names.push(name.clone());
-            }
+            Self::One(first) => *self = Self::Few(Box::new(vec![first.clone(), name.clone()])),
+            Self::Few(names) if names.is_empty() => *self = Self::One(name.clone()),
+            Self::Few(names) if names.len() < FEW_NAMES => names.push(name.clone()),
             Self::Few(names) => {
                 *self = Self::Many(Box::new(std::mem::take(names).into_iter().chain([name.clone()]).collect()));
             }
@@ -77,6 +116,13 @@ impl Names {
     /// Returns whether it was there
     fn remove(&mut self, name: &str) -> bool {
         match self {
+            Self::One(other) => {
+                let was_there = **other == *name;
+                if was_there {
+                    *self = Self::default();
+                }
+                was_there
+            }
             Self::Few(names) => {
                 let position = names.iter().position(|other| **other == *name);
                 position.map(|position| names.swap_remove(position)).is_some()
@@ -85,8 +131,9 @@ impl Names {
         }
     }
 
-    fn for_each(&self, action: impl FnMut(&Arc<str>)) {
+    fn for_each(&self, mut action: impl FnMut(&Name)) {
         match self {
+            Self::One(name) => action(name),
             Self::Few(names) => names.iter().for_each(action),
             Self::Many(names) => names.iter().for_each(action),
         }
@@ -108,11 +155,10 @@ impl Team {
         let team = Arc::new(Self {
             state: RwLock::new(State {
                 entities: Names::default(),
-                managed_entities: Vec::new(),
+                managed_entities: None,
                 name_tag_visibility: visibility.unwrap_or(NameTagVisibility::Always),
                 color,
-                prefix: convert_message_raw(prefix, &locale).into(),
-                suffix: convert_message_raw(suffix, &locale).into(),
+                affixes: Affixes::convert(prefix, suffix, &locale),
                 last_update: LAST_UPDATE_DEFAULT,
             }),
         });
@@ -129,7 +175,7 @@ impl Team {
             if let Some(old) = scoreboard.player_to_team.insert(shared, self.clone()) {
                 let mut old = old.state.write();
                 old.entities.remove(name);
-                old.managed_entities.retain(|entity| entity.team_identifier().as_ref() != Some(name));
+                old.retain_managed(|entity| entity.team_identifier().as_ref() != Some(name));
             }
         }
         if added.is_empty() {
@@ -139,7 +185,7 @@ impl Team {
 
         let entities = session.entity_cache().read().all_entities();
         let entities: Vec<_> = entities.into_iter().filter(|entity| is_one_of(entity.as_ref(), &added)).collect();
-        self.state.write().managed_entities.extend(entities.iter().cloned());
+        self.state.write().manage(entities.iter().cloned());
         if added.contains(&session.username()) {
             refresh_all_entities(scoreboard, session);
         } else {
@@ -160,10 +206,9 @@ impl Team {
 
         let entities: Vec<_> = {
             let mut state = self.state.write();
-            let managed = std::mem::take(&mut state.managed_entities);
-            let (entities, managed) =
-                managed.into_iter().partition(|entity| is_one_of(entity.as_ref(), &removed));
-            state.managed_entities = managed;
+            let is_removed = |entity: &Arc<dyn Entity>| is_one_of(entity.as_ref(), &removed);
+            let entities = state.managed().filter(|entity| is_removed(entity)).cloned().collect();
+            state.retain_managed(|entity| !is_removed(entity));
             entities
         };
         if removed.contains(&session.username()) {
@@ -181,7 +226,7 @@ impl Team {
     pub fn display_name(&self, name: &str) -> String {
         let state = self.state.read();
         let color = state.color.map_or("", chat_color_for);
-        let (prefix, suffix) = (&state.prefix, &state.suffix);
+        let Affixes { prefix, suffix } = &*state.affixes;
         // Unlike on Java, a color doesn't reset the formatting
         format!("{color}{prefix}{RESET}{color}{name}{RESET}{color}{suffix}")
     }
@@ -210,14 +255,12 @@ impl Team {
         color: Option<TeamColor>,
     ) {
         let (locale, viewer) = (session.locale(), session.username());
-        let prefix = convert_message_raw(prefix, &locale).into_boxed_str();
-        let suffix = convert_message_raw(suffix, &locale).into_boxed_str();
+        let affixes = Affixes::convert(prefix, suffix, &locale);
         let was_visible = self.is_visible_for(&viewer, scoreboard);
 
         let mut state = self.state.write();
-        let changed = state.prefix != prefix || state.suffix != suffix || state.color != color;
-        state.prefix = prefix;
-        state.suffix = suffix;
+        let changed = state.affixes != affixes || state.color != color;
+        state.affixes = affixes;
         state.color = color;
         if let Some(visibility) = visibility {
             state.name_tag_visibility = visibility;
@@ -225,7 +268,7 @@ impl Team {
         if changed {
             state.last_update = scoreboard.ids.next_update();
         }
-        let entities = state.managed_entities.clone();
+        let entities: Vec<_> = state.managed().cloned().collect();
         drop(state);
 
         // The scores don't care about the visibility
@@ -239,9 +282,9 @@ impl Team {
             let mut state = self.state.write();
             state.last_update = LAST_UPDATE_REMOVE;
             // Nobody asks a removed team for its names
-            (std::mem::take(&mut state.entities), state.managed_entities.clone())
+            (std::mem::take(&mut state.entities), state.managed().cloned().collect::<Vec<_>>())
         };
-        names.for_each(|name| _ = scoreboard.player_to_team.remove(name));
+        names.for_each(|name| _ = scoreboard.player_to_team.remove(&**name));
         if names.contains(&session.username()) {
             refresh_all_entities(scoreboard, session);
         } else {
@@ -250,12 +293,12 @@ impl Team {
     }
 
     pub(super) fn on_entity_spawn(&self, scoreboard: &Scoreboard, session: &GeyserSession, entity: &Arc<dyn Entity>) {
-        self.state.write().managed_entities.push(entity.clone());
+        self.state.write().manage([entity.clone()]);
         update_nametags(scoreboard, session, std::slice::from_ref(entity), Some(self));
     }
 
     pub(super) fn on_entity_remove(&self, entity: &Arc<dyn Entity>) {
-        self.state.write().managed_entities.retain(|managed| !Arc::ptr_eq(managed, entity));
+        self.state.write().retain_managed(|managed| !Arc::ptr_eq(managed, entity));
     }
 
     pub fn color(&self) -> Option<TeamColor> {

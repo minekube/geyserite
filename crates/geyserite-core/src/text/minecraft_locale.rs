@@ -169,7 +169,9 @@ impl MinecraftLocale {
         }
         let locale = Self::normalize_locale(locale);
         tracing::debug!("Loaded Minecraft locale: {locale}");
-        LOCALE_MAPPINGS.write().insert(locale, Arc::new(translations));
+        let old = LOCALE_MAPPINGS.write().insert(locale, Arc::new(translations));
+        // Closes its file, which can take a while, so not with the lock
+        drop(old);
         Ok(true)
     }
 
@@ -177,13 +179,15 @@ impl MinecraftLocale {
     fn unload_unused(locale: &str, left: usize) {
         // Whoever joins now waits, and then sees that it isn't loaded
         let mut languages = LANGUAGES_OF_PLAYERS.lock();
-        if languages.get(locale).is_some_and(|usage| usage.players == 0 && usage.left == left) {
-            languages.remove(locale);
-            // All other languages fall back to it
-            if locale != DEFAULT_LOCALE {
-                LOCALE_MAPPINGS.write().remove(locale);
-            }
+        if !languages.get(locale).is_some_and(|usage| usage.players == 0 && usage.left == left) {
+            return;
         }
+        languages.remove(locale);
+        // All other languages fall back to it
+        let unused = if locale == DEFAULT_LOCALE { None } else { LOCALE_MAPPINGS.write().remove(locale) };
+        drop(languages);
+        // Closes its file, which can take a while, so without the locks
+        drop(unused);
     }
 
     /// Parse Mojang's `assets/minecraft/lang/deprecated.json` format (a `removed` string array
@@ -589,10 +593,8 @@ mod tests {
 
         let mut kept = 0;
         let peak = peak(|| {
-            let load = || MinecraftLocale::load_locale_from_folder(directory.path(), "xx_large").unwrap();
-            let (is_loaded, bytes) = crate::test_allocator::returned_and_kept(load);
-            assert!(is_loaded);
-            kept = bytes;
+            let load = || assert!(MinecraftLocale::load_locale_from_folder(directory.path(), "xx_large").unwrap());
+            kept = crate::test_allocator::kept(load);
         });
         assert!(kept < 2_000 && peak < 500_000, "{kept} bytes stay of {peak}");
         // The file of the user can go, only what was read from it counts

@@ -102,7 +102,7 @@ impl Table {
     }
 
     pub fn share_source(&mut self, source: SourceHash) -> Option<u32> {
-        let number = *self.by_source.find(source.0, |number| self.entry(*number).source == source)?;
+        let number = *self.by_source.find(source.0[0], |number| self.entry(*number).source == source)?;
         if self.entry(number).is_lost() {
             return None;
         }
@@ -146,10 +146,10 @@ impl Table {
     pub fn set_source(&mut self, number: u32, source: SourceHash) {
         self.forget_source(number);
         // Somebody else may have made the same from it at the same time
-        if self.by_source.find(source.0, |other| self.entry(*other).source == source).is_none() {
+        if self.by_source.find(source.0[0], |other| self.entry(*other).source == source).is_none() {
             self.entries[number as usize].source = source;
             let entries = &self.entries;
-            self.by_source.insert_unique(source.0, number, |number| entries[*number as usize].source.0);
+            self.by_source.insert_unique(source.0[0], number, |number| entries[*number as usize].source.0[0]);
         }
     }
 
@@ -318,7 +318,7 @@ impl Table {
         if source == SourceHash::NONE {
             return;
         }
-        if let Ok(entry) = self.by_source.find_entry(source.0, |other| *other == number) {
+        if let Ok(entry) = self.by_source.find_entry(source.0[0], |other| *other == number) {
             entry.remove();
         }
     }
@@ -341,7 +341,7 @@ impl Table {
             self.by_content.shrink_to(used, |number| entries[*number as usize].content.0[0]);
         }
         if self.by_source.capacity() / 4 > used {
-            self.by_source.shrink_to(used, |number| entries[*number as usize].source.0);
+            self.by_source.shrink_to(used, |number| entries[*number as usize].source.0[0]);
         }
     }
 }
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn only_the_last_source_is_remembered() {
         let mut table = Table::default();
-        let [one, other] = [SourceHash(1), SourceHash(2)];
+        let [one, other] = [SourceHash([1, 1]), SourceHash([1, 2])];
         let number = add(&mut table, b"bytes");
         table.set_source(number, one);
         table.set_source(number, other);
@@ -433,6 +433,6 @@ mod tests {
 
     #[test]
     fn an_entry_is_small() {
-        assert_eq!(size_of::<Entry>(), 40);
+        assert_eq!(size_of::<Entry>(), 48);
     }
 }

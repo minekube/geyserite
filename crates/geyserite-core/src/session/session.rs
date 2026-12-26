@@ -575,17 +575,6 @@ pub struct GeyserSession {
     /// Makes something panic while the session ends
     #[cfg(test)]
     pub(crate) panics_at_the_end: AtomicBool,
-    /// The last field, so that the items of the player are gone when this is dropped
-    _forget_items: ForgetItems,
-}
-
-/// Forgets the components of items that no other player has when a session ends.
-struct ForgetItems;
-
-impl Drop for ForgetItems {
-    fn drop(&mut self) {
-        geyserite_protocol_java::data::forget_unused_components();
-    }
 }
 
 /// How often the sections are forgotten that nobody reads, which is every 5 seconds normally
@@ -766,7 +755,6 @@ impl GeyserSession {
             packet_recorder: RwLock::new(None),
             #[cfg(test)]
             sent_java_packets: Default::default(),
-            _forget_items: ForgetItems,
             #[cfg(test)]
             panics_at_the_end: AtomicBool::new(false),
             #[cfg(test)]

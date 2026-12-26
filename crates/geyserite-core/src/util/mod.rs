@@ -22,7 +22,6 @@ pub mod fraction;
 pub mod glider_utils;
 pub mod interaction_result;
 pub mod interactive_tag;
-pub(crate) mod interner;
 pub mod inventory_utils;
 pub mod item_utils;
 pub mod json_utils;
@@ -37,7 +36,6 @@ pub mod news_item;
 pub mod player_list_utils;
 pub mod plugin_message_utils;
 pub mod settings_utils;
-pub mod shared;
 pub mod sign;
 pub mod sound;
 pub mod statistics;
@@ -50,6 +48,8 @@ pub mod geyser_integrated_pack_util;
 pub mod version_check_utils;
 pub mod web;
 pub mod web_utils;
+
+pub(crate) use geyserite_protocol_java::interner;
 
 pub use attribute::{calculate_value as calculate_attribute_value, Attribute, AttributeModifier, ModifierOperation};
 pub use chunk::{index_yzx_to_xzy, index_xzy_to_yzx, block_position, square_to_circle, EMPTY_BIOME_DATA, EMPTY_CHUNK_SECTION_SIZE};

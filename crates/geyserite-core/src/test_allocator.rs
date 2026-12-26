@@ -58,13 +58,6 @@ pub fn kept(code: impl FnOnce()) -> usize {
     usize::try_from(difference(code)).expect("nothing from before is freed")
 }
 
-/// The same for code that returns something, which counts as well
-pub fn returned_and_kept<T>(code: impl FnOnce() -> T) -> (T, usize) {
-    let mut result = None;
-    let bytes = kept(|| result = Some(code()));
-    (result.expect("the code ran"), bytes)
-}
-
 /// The same for code that adds something to a table that all tests share. That can grow or shrink
 /// meanwhile, because of what the others have in it. So this measures five times, and gives the one in
 /// the middle. After `undo` everything has to be as before.
@@ -82,4 +75,9 @@ fn difference(code: impl FnOnce()) -> isize {
     let before = BYTES.get();
     code();
     BYTES.get() - before
+}
+
+/// What this thread allocated and didn't free, for code that has to wait in between
+pub fn heap_bytes() -> isize {
+    BYTES.get()
 }

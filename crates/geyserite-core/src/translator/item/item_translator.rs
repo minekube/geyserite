@@ -1428,6 +1428,7 @@ mod tests {
     #[test]
     fn many_enchantments_are_sorted_quickly() {
         use crate::session::cache::registry::TagCache;
+        use crate::util::interner::Interned;
         use geyserite_protocol_java::data::ResourceKey;
         const KNOWN: i32 = 6;
         const MANY: i32 = 100_000;
@@ -1438,7 +1439,7 @@ mod tests {
             (ResourceKey::minecraft("curse"), curses),
         ]);
         let tags = HashMap::from([(ResourceKey::parse(JavaRegistries::ENCHANTMENT.name), tags)]);
-        let registries = enchantments(text("Breach"), 4).with_tags(TagCache::new(tags).into());
+        let registries = enchantments(text("Breach"), 4).with_tags(Interned::own(TagCache::new(tags)));
         let entries: Vec<_> = (0..MANY).map(|id| (id, 1)).collect();
         let components = enchanted(&entries);
 
@@ -1455,6 +1456,28 @@ mod tests {
         assert_eq!(lore.len(), 5);
         assert!(lore[0].contains("Untagged") && lore[4].contains("Unused"), "{lore:?}");
         assert!(matches!(&tag["ench"], nbtx::Value::List(list) if list.len() == 1));
+    }
+
+    /// The ids mean something else on each server, even if the tags and everything else are the same
+    #[test]
+    fn players_who_share_tags_see_the_enchantments_of_their_own_server() {
+        use bytes::BytesMut;
+        use geyserite_protocol_java::data::{read_data_component_patch, write_data_component_patch};
+
+        let servers = ["Breach", "Drill"].map(|name| enchantments(text(name), 1));
+        let [one, other] = &servers;
+        assert!(std::ptr::eq(one.enchantment_tags(), other.enchantment_tags()));
+        assert!(!std::sync::Arc::ptr_eq(one.networked(), other.networked()));
+
+        // They also share the item. What one of them was shown must not be there for the other.
+        let mut item = BytesMut::new();
+        write_data_component_patch(&mut item, &enchanted(&[(1, 1), (3, 1)]), false);
+        let item = item.freeze();
+        let items = [(); 2].map(|()| read_data_component_patch(&mut item.clone()).unwrap());
+        for _ in 0..2 {
+            let lore = [(one, &items[0]), (other, &items[1])].map(|(registries, item)| lore_and_tag(registries, item).0);
+            assert_eq!(lore, [["§r§7First", "§r§cBreach"], ["§r§7First", "§r§cDrill"]]);
+        }
     }
 
     #[test]
