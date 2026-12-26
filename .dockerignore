@@ -6,3 +6,6 @@
 !crates
 !resources
 !rust-toolchain.toml
+!tools/function-order/build.sh
+!tools/function-order/ordering-cc.sh
+!tools/function-order/functions.txt

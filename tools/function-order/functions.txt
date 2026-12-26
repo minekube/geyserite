@@ -1,0 +1,1709 @@
+# The functions that run while players join, walk and leave, see README.md
+# Old names from 53b0175e5, to be recorded again
+<&T as core::fmt::Debug>::fmt
+<&T as core::fmt::Display>::fmt
+<&core::net::ip_addr::Ipv4Addr as core::fmt::Display>::fmt
+<&mut nbtx::de::Deserializer<F,R> as serde_core::de::Deserializer>::deserialize_any
+<&mut nbtx::de::Deserializer<F,R> as serde_core::de::Deserializer>::deserialize_string
+<&mut nbtx::de::Deserializer<F,R> as serde_core::de::Deserializer>::deserialize_tuple
+<&mut serde_json::de::Deserializer<R> as serde_core::de::Deserializer>::deserialize_string
+<&mut serde_json::ser::Serializer<W,F> as serde_core::ser::Serializer>::serialize_str
+<&std::io::stdio::Stdout as std::io::Write>::write_fmt
+<(f32,f32,f32) as bedrock_protocol_rs::wire::Wire>::read
+<A as core::slice::cmp::SlicePartialEq<B>>::equal_same_length
+<D as digest::digest::Digest>::new_with_prefix
+<T as alloc::slice::<impl [T]>::to_vec_in::ConvertVec>::to_vec
+<T as core::any::Any>::type_id
+<alloc::boxed::Box<T,A> as core::clone::Clone>::clone
+<alloc::collections::btree::map::BTreeMap<K,V,A> as core::clone::Clone>::clone
+<alloc::collections::btree::map::BTreeMap<K,V,A> as core::clone::Clone>::clone::clone_subtree
+<alloc::collections::btree::map::BTreeMap<K,V,A> as core::ops::drop::Drop>::drop
+<alloc::collections::btree::map::BTreeMap<K,V> as core::iter::traits::collect::FromIterator<(K,V)>>::from_iter
+<alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut, usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo, alloc::collections::btree::node::marker::Leaf>, alloc::collections::btree::node::marker::KV>>::remove_leaf_kv::<<alloc::collections::btree::map::entry::OccupiedEntry<usize, std::sys::pal::unix::stack_overflow::thread_info::ThreadInfo>>::remove_kv::{closure#0}, alloc::alloc::Global>
+<alloc::raw_vec::RawVec<alloc::vec::Vec<u8>>>::grow_one
+<alloc::raw_vec::RawVec<u8>>::grow_one
+<alloc::raw_vec::RawVecInner<_>>::reserve::do_reserve_and_handle::<alloc::alloc::Global>
+<alloc::raw_vec::RawVecInner>::finish_grow
+<alloc::string::String as bedrock_protocol_rs::wire::Wire>::write
+<alloc::string::String as core::clone::Clone>::clone
+<alloc::string::String as core::fmt::Display>::fmt
+<alloc::string::String as core::fmt::Write>::write_char
+<alloc::string::String as core::fmt::Write>::write_str
+<alloc::string::String>::from_utf8_lossy
+<alloc::vec::Vec<T,A> as core::clone::Clone>::clone
+<alloc::vec::Vec<T> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<T,I>>::from_iter
+<base64::engine::general_purpose::GeneralPurpose as base64::engine::Engine>::internal_decode
+<base64::engine::general_purpose::GeneralPurpose as base64::engine::Engine>::internal_encode
+<bedrock_protocol_rs::network::connection::Transport as bedrock_protocol_rs::network::connection::OutboundFrameSink>::enqueue
+<bedrock_protocol_rs::network::connection::Transport as bedrock_protocol_rs::network::connection::OutboundFrameSink>::enqueue::{{closure}}
+<bedrock_protocol_rs::network::listener::Handler as rak_rs::server::ServerHandler>::accepts
+<bedrock_protocol_rs::packet::add_entity::AddEntityPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::add_entity::EntityProperties as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::add_player::AddPlayerPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::available_commands::AvailableCommandsPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::available_commands::CommandParamData as core::clone::Clone>::clone
+<bedrock_protocol_rs::packet::biome_definition_list::BiomeDefinitionData as core::clone::Clone>::clone
+<bedrock_protocol_rs::packet::biome_definition_list::BiomeDefinitionListPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::camera_presets::CameraPreset as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::crafting_data::CraftingDataPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::creative_content::CreativeContentPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::game_rules_changed::GameRuleValue as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::game_rules_changed::GameRulesChangedPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::inventory_content::InventoryContentPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::inventory_slot::InventorySlotPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::item_component::ItemDefinition as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::item_descriptor::ItemDescriptor as core::clone::Clone>::clone
+<bedrock_protocol_rs::packet::item_descriptor::ItemDescriptorWithCount as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::level_chunk::LevelChunkPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::move_entity_delta::MoveEntityDeltaPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::move_player::MovePlayerPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::network_chunk_publisher_update::NetworkChunkPublisherUpdatePacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::network_settings::NetworkSettingsPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::player_auth_input::InputFlags as bedrock_protocol_rs::wire::Codec<alloc::collections::btree::set::BTreeSet<bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputData>>>::read
+<bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputPacket as bedrock_protocol_rs::packet::VersionedPacket>::deserialize
+<bedrock_protocol_rs::packet::player_list::PlayerListEntry as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::player_list::PlayerListPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::resource_pack_client_response::ResourcePackClientResponsePacket as bedrock_protocol_rs::packet::VersionedPacket>::deserialize
+<bedrock_protocol_rs::packet::resource_pack_stack::ResourcePackStackPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::resource_packs_info::ResourcePacksInfoPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::respawn::RespawnPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::set_display_objective::SetDisplayObjectivePacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::set_entity_data::SetEntityDataPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::set_entity_motion::SetEntityMotionPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::set_score::SetScorePacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::start_game::EduSharedUriResource as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::packet::start_game::GameRules as bedrock_protocol_rs::wire::Codec<alloc::vec::Vec<bedrock_protocol_rs::packet::game_rules_changed::GameRuleData>>>::write
+<bedrock_protocol_rs::packet::start_game::Permission as bedrock_protocol_rs::wire::Codec<bedrock_protocol_rs::packet::start_game::PlayerPermission>>::write
+<bedrock_protocol_rs::packet::start_game::StartGamePacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::trim_data::TrimDataPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::unlocked_recipes::UnlockedRecipesPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::update_attributes::UpdateAttributesPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::update_block::UpdateBlockPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::packet::update_soft_enum::CommandEnumData as core::cmp::PartialEq>::eq
+<bedrock_protocol_rs::packet::voxel_shapes::VoxelShapesPacket as bedrock_protocol_rs::packet::VersionedPacket>::serialize
+<bedrock_protocol_rs::types::container::FullContainerName as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::types::entity_data::EntityDataMap as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::types::entity_data::EntityDataMap as bedrock_protocol_rs::wire::Wire>::write::{{closure}}
+<bedrock_protocol_rs::types::item::ItemData as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::types::item::ItemData as core::clone::Clone>::clone
+<bedrock_protocol_rs::types::item::ItemInstance as bedrock_protocol_rs::wire::Codec<bedrock_protocol_rs::types::item::ItemData>>::write
+<bedrock_protocol_rs::types::item::NetworkItemStack as bedrock_protocol_rs::wire::Codec<bedrock_protocol_rs::types::item::ItemData>>::write
+<bedrock_protocol_rs::types::skin::HexColor as bedrock_protocol_rs::wire::Codec<alloc::string::String>>::write
+<bedrock_protocol_rs::types::skin::SerializedSkin as bedrock_protocol_rs::wire::Wire>::write
+<bedrock_protocol_rs::types::skin::SkinList as bedrock_protocol_rs::wire::Codec<alloc::vec::Vec<T>>>::write
+<bedrock_protocol_rs::types::skin::TrueOrFalse as bedrock_protocol_rs::wire::Codec<bool>>::write
+<bedrock_protocol_rs::wire::LeList<C,_> as bedrock_protocol_rs::wire::Codec<alloc::vec::Vec<T>>>::write
+<bedrock_protocol_rs::wire::Own as bedrock_protocol_rs::wire::Codec<T>>::write
+<bedrock_protocol_rs::wire::VarInt as bedrock_protocol_rs::wire::Codec<T>>::read
+<bytes::bytes::Bytes as core::convert::From<alloc::vec::Vec<u8>>>::from
+<bytes::bytes_mut::BytesMut as bytes::buf::buf_mut::BufMut>::put_slice
+<char as core::fmt::Display>::fmt
+<char as core::str::pattern::Pattern>::is_contained_in
+<chrono::format::formatting::DelayedFormat<I> as core::fmt::Display>::fmt
+<chrono::offset::fixed::FixedOffset as core::fmt::Debug>::fmt
+<core::fmt::Arguments as core::fmt::Debug>::fmt
+<core::fmt::Arguments as tracing_core::field::Value>::record
+<core::fmt::Formatter>::pad
+<core::fmt::Formatter>::pad_formatted_parts
+<core::fmt::Formatter>::pad_integral
+<core::fmt::Formatter>::pad_integral::write_prefix
+<core::fmt::Formatter>::write_formatted_parts
+<core::hash::sip::Hasher<S> as core::hash::Hasher>::write
+<core::iter::adapters::GenericShunt<I,R> as core::iter::traits::iterator::Iterator>::next
+<core::iter::adapters::chain::Chain<A,B> as core::iter::traits::iterator::Iterator>::next
+<core::iter::adapters::filter_map::FilterMap<I,F> as core::iter::traits::iterator::Iterator>::next
+<core::iter::adapters::flatten::FlatMap<I,U,F> as core::iter::traits::iterator::Iterator>::next
+<core::iter::adapters::flatten::FlattenCompat<I,U> as core::iter::traits::iterator::Iterator>::try_fold::flatten::{{closure}}
+<core::iter::adapters::map::Map<I,F> as core::iter::traits::iterator::Iterator>::next
+<core::iter::adapters::take::Take<I> as core::iter::traits::iterator::Iterator>::nth
+<core::iter::adapters::take::Take<I> as core::iter::traits::iterator::Iterator>::try_fold
+<core::marker::PhantomData<T> as serde_core::de::DeserializeSeed>::deserialize
+<core::net::ip_addr::Ipv4Addr as core::fmt::Display>::fmt
+<core::net::parser::Parser>::read_ipv4_addr
+<core::net::socket_addr::SocketAddrV4 as core::fmt::Display>::fmt
+<core::str::lossy::Utf8Chunks as core::iter::traits::iterator::Iterator>::next
+<core::str::pattern::CharSearcher as core::str::pattern::ReverseSearcher>::next_match_back
+<core::str::pattern::CharSearcher as core::str::pattern::Searcher>::next_match
+<core::str::pattern::StrSearcher as core::str::pattern::ReverseSearcher>::next_match_back
+<core::str::pattern::StrSearcher>::new
+<dashmap::DashMap<K,V,S> as dashmap::t::Map<K,V,S>>::_remove
+<dashmap::iter::Iter<K,V,S,M> as core::iter::traits::iterator::Iterator>::next
+<der::document::Document as core::convert::TryFrom<alloc::vec::Vec<u8>>>::try_from
+<der::header::Header as der::decode::Decode>::decode
+<der::header::Header as der::encode::Encode>::encode
+<der::reader::nested::NestedReader<R> as der::reader::Reader>::read_into
+<der::reader::slice::SliceReader as der::reader::Reader>::read_slice
+<der::tag::Tag as core::convert::TryFrom<u8>>::try_from
+<der::writer::slice::SliceWriter as der::writer::Writer>::write
+<f64 as core::str::traits::FromStr>::from_str
+<flate2::bufreader::BufReader<R> as std::io::Read>::read
+<flate2::deflate::read::DeflateDecoder<R> as std::io::Read>::read
+<flate2::gz::read::GzDecoder<R> as std::io::Read>::read
+<flate2::mem::Decompress as flate2::zio::Ops>::run
+<flate2::zlib::read::ZlibDecoder<R> as std::io::Read>::read
+<geyserite::geyser_standalone_logger::Message as tracing_core::field::Visit>::record_debug
+<geyserite_api::entity::custom::CustomEntityDefinition as geyserite_api::entity::definition::GeyserEntityDefinition>::identifier
+<geyserite_api::entity::custom::CustomEntityDefinition as geyserite_api::entity::definition::GeyserEntityDefinition>::vanilla
+<geyserite_api::entity::property::EntityPropertyDescriptor as core::clone::Clone>::clone
+<geyserite_core::auth::client_data::_::<impl serde_core::de::Deserialize for geyserite_core::auth::client_data::ClientDataPayload>::deserialize::__Visitor as serde_core::de::Visitor>::visit_map
+<geyserite_core::entity::bedrock_definition::BedrockEntityDefinition as geyserite_api::entity::definition::GeyserEntityDefinition>::properties
+<geyserite_core::entity::class::entity::Root as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::ageable::AgeableEntity as geyserite_core::entity::class::EntityClass>::initialize_metadata
+<geyserite_core::entity::class::living::animal::bee::BeeEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::animal::cow::CowEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::bat::BatEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::equipment
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::move_relative
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::set_health
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::should_lerp
+<geyserite_core::entity::class::living::living::LivingEntity as geyserite_core::entity::class::EntityClass>::tick
+<geyserite_core::entity::class::living::merchant::villager::VillagerEntity as geyserite_core::entity::class::EntityClass>::move_relative_raw
+<geyserite_core::entity::class::living::merchant::villager::VillagerEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::monster::skeleton::BoggedEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::monster::vex::VexEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::living::squid::SquidEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::player::AvatarEntity as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::class::player::AvatarEntity as geyserite_core::entity::class::EntityClass>::spawn
+<geyserite_core::entity::class::player::PlayerClass as geyserite_core::entity::class::EntityClass>::initialize_metadata
+<geyserite_core::entity::class::player::PlayerClass as geyserite_core::entity::class::EntityClass>::spawn
+<geyserite_core::entity::class::player::SessionPlayerClass as geyserite_core::entity::class::EntityClass>::parent
+<geyserite_core::entity::definitions::EntityDefinition as geyserite_api::entity::definition::JavaEntityType>::identifier
+<geyserite_core::entity::network_entity::NetworkEntity as geyserite_core::entity::base::Entity>::bedrock_definition
+<geyserite_core::entity::network_entity::NetworkEntity as geyserite_core::entity::base::Entity>::bedrock_position
+<geyserite_core::entity::network_entity::NetworkEntity as geyserite_core::entity::base::Entity>::class
+<geyserite_core::entity::network_entity::NetworkEntity as geyserite_core::entity::base::Entity>::definition
+<geyserite_core::entity::player::PlayerEntity as geyserite_core::entity::base::Entity>::base
+<geyserite_core::entity::player::PlayerEntity as geyserite_core::entity::base::Entity>::class
+<geyserite_core::entity::player::PlayerEntity as geyserite_core::entity::base::Entity>::definition
+<geyserite_core::entity::player::PlayerEntity as geyserite_core::entity::base::Entity>::team_identifier
+<geyserite_core::inventory::item_stack::GeyserItemStack as core::clone::Clone>::clone
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::allow_offhand
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::creative_category
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::creative_group
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::default_dyeable_color
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::display_handheld
+<geyserite_core::item::custom_v2::GeyserCustomItemBedrockOptions as geyserite_api::item::custom::v2::CustomItemBedrockOptions>::tags
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::bedrock_identifier
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::bedrock_options
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::components
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::display_name
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::icon
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::old_item
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::predicates
+<geyserite_core::item::custom_v2::GeyserCustomItemDefinition as geyserite_api::item::custom::v2::CustomItemDefinition>::removed_components
+<geyserite_core::item::tooltip_options::AllShown as geyserite_core::item::tooltip_options::TooltipOptions>::show_in_tooltip
+<geyserite_core::network::login_packet_handler::Stage as core::fmt::Debug>::fmt
+<geyserite_core::pack::geyser_resource_pack::GeyserResourcePack as core::clone::Clone>::clone
+<geyserite_core::pack::path::geyser_path_pack_codec::GeyserPathPackCodec as geyserite_api::pack::pack_codec::PackCodec>::size
+<geyserite_core::pack::resource_pack_holder::ResourcePackHolder as core::clone::Clone>::clone
+<geyserite_core::privacy::RuntimePlayerDetail<T> as core::fmt::Display>::fmt
+<geyserite_core::registry::java::java_registries::NetworkedRegistries as core::default::Default>::default
+<geyserite_core::registry::java::java_registry_provider::JavaRegistryProvider as core::default::Default>::default
+<geyserite_core::session::cache::custom_biome_cache::State as core::default::Default>::default
+<geyserite_core::translator::component::LegacyWriter as geyserite_core::translator::component::Output>::push_style
+<geyserite_core::translator::component::LegacyWriter as geyserite_core::translator::component::Output>::text
+<geyserite_core::translator::protocol::bedrock::network_stack_latency::BedrockNetworkStackLatencyTranslator as geyserite_core::translator::PacketTranslator<bedrock_protocol_rs::packet::network_stack_latency::NetworkStackLatencyPacket>>::translate
+<geyserite_core::translator::protocol::bedrock::player_auth_input::BedrockPlayerAuthInputTranslator as geyserite_core::translator::PacketTranslator<bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputPacket>>::translate
+<geyserite_core::translator::protocol::java::add_entity::JavaAddEntityTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket>>::translate
+<geyserite_core::translator::protocol::java::commands::JavaCommandsTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundCommandsPacket>>::translate
+<geyserite_core::translator::protocol::java::finish_configuration::JavaFinishConfigurationTranslator as geyserite_core::translator::PacketTranslator<geyserite_core::translator::protocol::java::finish_configuration::ClientboundFinishConfigurationPacket>>::translate
+<geyserite_core::translator::protocol::java::keep_alive::JavaKeepAliveTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundKeepAlivePacket>>::translate
+<geyserite_core::translator::protocol::java::level_chunk_with_light::JavaLevelChunkWithLightTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundLevelChunkWithLightPacket>>::translate
+<geyserite_core::translator::protocol::java::player_info_update::JavaPlayerInfoUpdateTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket>>::translate
+<geyserite_core::translator::protocol::java::recipe_book_add::JavaRecipeBookAddTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundRecipeBookAddPacket>>::translate
+<geyserite_core::translator::protocol::java::update_enabled_features::JavaUpdateEnabledFeaturesTranslator as geyserite_core::translator::PacketTranslator<geyserite_core::translator::protocol::java::update_enabled_features::ClientboundUpdateEnabledFeaturesPacket>>::translate
+<geyserite_core::translator::protocol::java::update_recipes::JavaUpdateRecipesTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket>>::translate
+<geyserite_core::translator::protocol::java::update_tags::JavaUpdateTagsTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundUpdateTagsPacket>>::translate
+<geyserite_core::translator::protocol::java::update_tags::JavaUpdateTagsTranslator as geyserite_core::translator::PacketTranslator<geyserite_protocol_java::packets::clientbound::ClientboundUpdateTagsPacket>>::translate::{{closure}}
+<geyserite_protocol_java::data::component::BlocksAttacks as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::BrewingFuel as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::Consumable as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::DataComponentValue as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::DataComponents as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::DataComponents as core::cmp::PartialEq>::eq
+<geyserite_protocol_java::data::component::Equippable as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::Fireworks as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::Holder<T> as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::HolderSet as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::HolderSet as core::cmp::PartialEq>::eq
+<geyserite_protocol_java::data::component::HolderSet as geyserite_protocol_java::data::component_codec::Wire>::read
+<geyserite_protocol_java::data::component::ItemAttributeModifiers as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::ItemEnchantments as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::KineticWeapon as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::MobVisibility as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::PiercingWeapon as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::PotionContents as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::ToolData as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::TooltipDisplay as core::clone::Clone>::clone
+<geyserite_protocol_java::data::component::UseCooldown as core::clone::Clone>::clone
+<geyserite_protocol_java::data::sound::Sound as core::cmp::PartialEq>::eq
+<geyserite_protocol_java::packets::clientbound::ClientboundAddEntityPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundCommandsPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundContainerSetContentPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundGameEventPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundLevelChunkWithLightPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundLoginPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundMoveEntityPosRotPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundPlayerPositionPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundRecipeBookAddPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundRegistryDataPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundRemoveEntitiesPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundSetDisplayObjectivePacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundSetEntityDataPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundSetObjectivePacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundSetScorePacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundUpdateAdvancementsPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundUpdateEnabledFeaturesPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundUpdateRecipesPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::clientbound::ClientboundUpdateTagsPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::login::ClientboundLoginFinishedPacket as geyserite_protocol_java::registry::MinecraftPacket>::deserialize
+<geyserite_protocol_java::packets::login::ConnectionOptions as geyserite_protocol_java::packets::wire::Wire>::read
+<geyserite_protocol_java::packets::wire::Angle as geyserite_protocol_java::packets::wire::Wire>::read
+<hashbrown::map::HashMap<K,V,S,A> as core::clone::Clone>::clone
+<hashbrown::raw::RawTable<T,A> as core::clone::Clone>::clone
+<hashbrown::raw::RawTable<T,A> as core::ops::drop::Drop>::drop
+<i32 as bedrock_protocol_rs::wire::Wire>::write
+<i32 as core::fmt::Display>::fmt
+<i32 as core::fmt::UpperHex>::fmt
+<i32>::from_ascii_radix
+<i64 as alloc::string::SpecToString>::spec_to_string
+<lock_api::rwlock::RwLock<R,T> as core::default::Default>::default
+<miniz_oxide::deflate::buffer::HashBuffers as core::default::Default>::default
+<nbtx::value::Value as core::clone::Clone>::clone
+<nbtx::value::Value as core::cmp::PartialEq>::eq
+<nbtx::value::Value as serde_core::ser::Serialize>::serialize
+<nbtx::value::ValueVisitor as serde_core::de::Visitor>::visit_enum
+<once_cell::imp::Guard as core::ops::drop::Drop>::drop
+<p384::arithmetic::field::FieldElement as ff::Field>::double
+<p384::arithmetic::field::FieldElement as ff::Field>::invert
+<p384::arithmetic::field::FieldElement as subtle::ConditionallySelectable>::conditional_select
+<p384::arithmetic::field::FieldElement as subtle::ConstantTimeEq>::ct_eq
+<p384::arithmetic::scalar::Scalar as elliptic_curve::ops::Invert>::invert
+<primeorder::point_arithmetic::EquationAIsMinusThree as primeorder::point_arithmetic::sealed::PointArithmetic<C>>::add
+<primeorder::projective::ProjectivePoint<C> as core::ops::arith::Mul<S>>::mul
+<primeorder::projective::ProjectivePoint<C> as elliptic_curve::point::Double>::double
+<rand_core::os::OsRng as rand_core::RngCore>::fill_bytes
+<serde_json::de::MapAccess<R> as serde_core::de::MapAccess>::next_key_seed
+<serde_json::de::MapAccess<R> as serde_core::de::MapAccess>::next_key_seed::has_next_key
+<serde_json::de::MapAccess<R> as serde_core::de::MapAccess>::next_value_seed
+<serde_json::de::SeqAccess<R> as serde_core::de::SeqAccess>::next_element_seed::has_next_element
+<serde_json::read::SliceRead as serde_json::read::Read>::ignore_str
+<serde_json::read::SliceRead as serde_json::read::Read>::parse_str
+<serde_json::read::StrRead as serde_json::read::Read>::parse_str
+<serde_json::value::Value as core::fmt::Display>::fmt
+<spki::algorithm::AlgorithmIdentifier<Params> as der::encode::EncodeValue>::value_len
+<std::collections::hash::map::HashMap<K,V,S,A> as core::cmp::PartialEq>::eq
+<std::collections::hash::map::HashMap<alloc::string::String,nbtx::value::Value> as geyserite_core::util::nbt_map::NbtMapExt>::bool_or
+<std::collections::hash::map::HashMap<alloc::string::String,nbtx::value::Value> as geyserite_core::util::nbt_map::NbtMapExt>::list
+<std::collections::hash::map::HashMap<alloc::string::String,nbtx::value::Value> as geyserite_core::util::nbt_map::NbtMapExt>::long_or_none
+<std::collections::hash::map::HashMap<alloc::string::String,nbtx::value::Value> as geyserite_core::util::nbt_map::NbtMapExt>::number
+<std::collections::hash::map::HashMap<alloc::string::String,nbtx::value::Value> as geyserite_core::util::nbt_map::NbtMapExt>::string_or_none
+<std::collections::hash::set::HashSet<T,S,A> as core::cmp::PartialEq>::eq
+<std::collections::hash::set::HashSet<T,S> as core::iter::traits::collect::FromIterator<T>>::from_iter
+<std::hash::random::DefaultHasher as core::hash::Hasher>::write
+<std::io::buffered::bufwriter::BufWriter<std::io::stdio::StdoutRaw>>::flush_buf
+<std::io::default_write_fmt::Adapter<std::io::stdio::StdoutLock> as core::fmt::Write>::write_str
+<std::io::error::Error>::kind
+<std::io::stdio::StdoutLock as std::io::Write>::write_all
+<std::path::Path>::_join
+<std::sys::fs::unix::File>::open_c
+<std::sys::pal::unix::time::Timespec>::now
+<std::sys::pal::unix::time::Timespec>::sub_timespec
+<std::sys::sync::once::futex::Once>::call
+<std::thread::spawnhook::SpawnHooks as core::ops::drop::Drop>::drop
+<std::time::Instant>::now
+<str as serde_json::value::index::Index>::index_into
+<str>::to_lowercase
+<str>::to_uppercase
+<tokio::net::addr::sealed::MaybeReady as core::future::future::Future>::poll
+<tokio::net::tcp::split_owned::OwnedWriteHalf as core::ops::drop::Drop>::drop
+<tokio::runtime::context::current::SetCurrentGuard as core::ops::drop::Drop>::drop
+<tokio::runtime::io::scheduled_io::Readiness as core::future::future::Future>::poll
+<tokio::runtime::task::join::JoinHandle<T> as core::future::future::Future>::poll
+<tokio::sync::batch_semaphore::Acquire as core::future::future::Future>::poll
+<tokio::sync::mpsc::bounded::Semaphore as tokio::sync::mpsc::chan::Semaphore>::close
+<tokio::sync::mpsc::chan::Rx<T,S> as core::ops::drop::Drop>::drop::{{closure}}::Guard<T,S>::drain
+<tokio::sync::notify::NotifyWaitersList as core::ops::drop::Drop>::drop
+<tokio::sync::oneshot::Receiver<T> as core::future::future::Future>::poll
+<tokio::time::sleep::Sleep as core::future::future::Future>::poll
+<tracing_core::metadata::Level as core::fmt::Display>::fmt
+<tracing_subscriber::layer::layered::Layered<L,S> as tracing_core::subscriber::Subscriber>::enabled
+<tracing_subscriber::layer::layered::Layered<L,S> as tracing_core::subscriber::Subscriber>::event
+<tracing_subscriber::layer::layered::Layered<L,S> as tracing_core::subscriber::Subscriber>::event_enabled
+<tracing_subscriber::layer::layered::Layered<L,S> as tracing_core::subscriber::Subscriber>::register_callsite
+<u16 as core::fmt::Display>::fmt
+<u32 as core::fmt::Display>::fmt
+<u64 as core::fmt::Display>::fmt
+<u8 as core::fmt::Display>::fmt
+<uuid::Uuid as bedrock_protocol_rs::wire::Wire>::write
+__floattidf
+__popcountdi2
+__rustc::__rust_alloc
+__rustc::__rust_alloc_zeroed
+__rustc::__rust_realloc
+_rjem_calloc
+_rjem_je_arena_cache_bin_array_unregister
+_rjem_je_arena_cleanup
+_rjem_je_arena_dalloc_small
+_rjem_je_arena_extent_alloc_large
+_rjem_je_arena_extent_dalloc_large_prep
+_rjem_je_arena_extent_ralloc_large_expand
+_rjem_je_arena_locality_hint
+_rjem_je_arena_malloc_hard
+_rjem_je_arena_nthreads_dec
+_rjem_je_arena_nthreads_get
+_rjem_je_arena_prof_demote
+_rjem_je_arena_prof_promote
+_rjem_je_arena_ptr_array_fill_small
+_rjem_je_arena_ptr_array_flush
+_rjem_je_arena_ralloc_no_move
+_rjem_je_background_thread_is_started
+_rjem_je_background_thread_wakeup_early
+_rjem_je_base_alloc_edata
+_rjem_je_base_ehooks_get
+_rjem_je_bin_choose
+_rjem_je_bin_current_slab_addr
+_rjem_je_bin_dalloc_locked_handle_newly_empty
+_rjem_je_bin_dalloc_locked_handle_newly_nonempty
+_rjem_je_bin_malloc_no_fresh_slab
+_rjem_je_bin_malloc_with_fresh_slab
+_rjem_je_bin_refill_slabcur_no_fresh_slab
+_rjem_je_bin_refill_slabcur_with_fresh_slab
+_rjem_je_bin_slab_reg_alloc_batch
+_rjem_je_bitmap_init
+_rjem_je_bt_init
+_rjem_je_cache_bin_stack_use_thp
+_rjem_je_ckh_insert
+_rjem_je_ckh_new
+_rjem_je_ckh_remove
+_rjem_je_ckh_search
+_rjem_je_decay_maybe_advance_epoch
+_rjem_je_decay_npages_purge_in
+_rjem_je_decay_ns_until_purge
+_rjem_je_ecache_alloc
+_rjem_je_ecache_alloc_grow
+_rjem_je_ecache_dalloc
+_rjem_je_ecache_evict
+_rjem_je_edata_avail_first
+_rjem_je_edata_avail_insert
+_rjem_je_edata_avail_remove
+_rjem_je_edata_cache_get
+_rjem_je_edata_cache_put
+_rjem_je_edata_heap_empty
+_rjem_je_edata_heap_enumerate_next
+_rjem_je_edata_heap_enumerate_prepare
+_rjem_je_edata_heap_first
+_rjem_je_edata_heap_insert
+_rjem_je_edata_heap_remove
+_rjem_je_edata_heap_remove_first
+_rjem_je_edata_prof_recent_alloc_init
+_rjem_je_ehooks_default_alloc_impl
+_rjem_je_ehooks_default_decommit_impl
+_rjem_je_ehooks_default_merge_impl
+_rjem_je_ehooks_default_purge_forced_impl
+_rjem_je_ehooks_default_split_impl
+_rjem_je_emap_deregister_interior
+_rjem_je_emap_merge_commit
+_rjem_je_emap_merge_prepare
+_rjem_je_emap_register_boundary
+_rjem_je_emap_register_interior
+_rjem_je_emap_release_edata
+_rjem_je_emap_remap
+_rjem_je_emap_split_commit
+_rjem_je_emap_split_prepare
+_rjem_je_emap_try_acquire_edata_neighbor
+_rjem_je_emap_try_acquire_edata_neighbor_expand
+_rjem_je_emap_update_edata_state
+_rjem_je_eset_fit
+_rjem_je_eset_insert
+_rjem_je_eset_npages_get
+_rjem_je_eset_remove
+_rjem_je_extent_alloc_mmap
+_rjem_je_extent_commit_zero
+_rjem_je_extent_dalloc_wrapper
+_rjem_je_extent_dss_mergeable
+_rjem_je_extent_merge_wrapper
+_rjem_je_extent_record
+_rjem_je_extent_split_wrapper
+_rjem_je_iarena_cleanup
+_rjem_je_large_dalloc
+_rjem_je_large_dalloc_finish
+_rjem_je_large_dalloc_prep_locked
+_rjem_je_large_malloc
+_rjem_je_large_palloc
+_rjem_je_large_prof_info_get
+_rjem_je_large_prof_info_set
+_rjem_je_large_prof_tctx_reset
+_rjem_je_large_ralloc
+_rjem_je_large_ralloc_no_move
+_rjem_je_malloc_default
+_rjem_je_malloc_dispatch_dalloc_promoted
+_rjem_je_malloc_dispatch_palloc
+_rjem_je_malloc_dispatch_ralloc
+_rjem_je_malloc_mutex_lock_slow
+_rjem_je_narenas_total_get
+_rjem_je_nstime_add
+_rjem_je_nstime_compare
+_rjem_je_nstime_copy
+_rjem_je_nstime_divide
+_rjem_je_nstime_iadd
+_rjem_je_nstime_imultiply
+_rjem_je_nstime_init
+_rjem_je_nstime_init2
+_rjem_je_nstime_init_update
+_rjem_je_nstime_ns
+_rjem_je_nstime_nsec
+_rjem_je_nstime_prof_init_update
+_rjem_je_nstime_sec
+_rjem_je_nstime_subtract
+_rjem_je_pa_alloc
+_rjem_je_pa_dalloc
+_rjem_je_pa_expand
+_rjem_je_pa_shard_do_deferred_work
+_rjem_je_pa_shard_handle_deferred_work
+_rjem_je_pa_shard_time_until_deferred_work
+_rjem_je_pac_alloc
+_rjem_je_pac_dalloc
+_rjem_je_pac_do_deferred_work
+_rjem_je_pac_expand
+_rjem_je_pac_maybe_decay_purge
+_rjem_je_pac_time_until_deferred_work
+_rjem_je_pac_wake_bg_on_deferred
+_rjem_je_pages_decommit
+_rjem_je_pages_map
+_rjem_je_pages_purge_forced
+_rjem_je_pages_set_thp_state
+_rjem_je_prof_alloc_rollback
+_rjem_je_prof_backtrace
+_rjem_je_prof_backtrace_hook_get
+_rjem_je_prof_bt_hash
+_rjem_je_prof_bt_keycomp
+_rjem_je_prof_free_sampled_object
+_rjem_je_prof_lookup
+_rjem_je_prof_malloc_sample_object
+_rjem_je_prof_recent_alloc_prepare
+_rjem_je_prof_recent_alloc_reset
+_rjem_je_prof_tctx_create
+_rjem_je_prof_tctx_try_destroy
+_rjem_je_prof_tdata_cleanup
+_rjem_je_prof_tdata_init
+_rjem_je_prof_tdata_init_impl
+_rjem_je_prof_try_log
+_rjem_je_rtree_leaf_elm_lookup_hard
+_rjem_je_sdallocx_default
+_rjem_je_sz_psz_quantize_ceil
+_rjem_je_sz_psz_quantize_floor
+_rjem_je_tcache_alloc_small_hard
+_rjem_je_tcache_bin_flush_large
+_rjem_je_tcache_bin_flush_small
+_rjem_je_tcache_bin_flush_stashed
+_rjem_je_tcache_cleanup
+_rjem_je_te_event_trigger
+_rjem_je_te_recompute_fast_threshold
+_rjem_je_te_user_event_enabled
+_rjem_je_tsd_cleanup
+_rjem_je_tsd_prof_sample_event_wait_get
+_rjem_je_tsd_slow_update
+_rjem_je_witnesses_cleanup
+_rjem_malloc
+_rjem_mallocx
+_rjem_realloc
+_rjem_sdallocx
+aes::autodetect::aes_intrinsics::init_get::init_inner::cpuid
+aes::autodetect::aes_intrinsics::init_get::init_inner::cpuid_count
+aes::backends::x86_aes::Aes<15_usize>::new
+aes::backends::x86_vaes256::Aes<_>::encrypt
+aes::features_aes::init_get::init_inner
+aes::features_vaes256::init_get::init_inner
+aes::features_vaes512::init_get::init_inner
+alloc::collections::btree::map::BTreeMap<K,V,A>::bulk_build_from_sorted_iter
+alloc::collections::btree::map::BTreeMap<K,V,A>::insert
+alloc::collections::btree::map::BTreeMap<K,V,A>::remove
+alloc::collections::btree::map::IntoIter<K,V,A>::dying_next
+alloc::collections::btree::map::entry::VacantEntry<K,V,A>::insert_entry
+alloc::collections::btree::node::BalancingContext<K,V>::bulk_steal_right
+alloc::collections::btree::remove::<impl alloc::collections::btree::node::Handle<alloc::collections::btree::node::NodeRef<alloc::collections::btree::node::marker::Mut,K,V,alloc::collections::btree::node::marker::Leaf>,alloc::collections::btree::node::marker::KV>>::remove_leaf_kv
+alloc::collections::btree::set::BTreeSet<T,A>::from_sorted_iter
+alloc::collections::vec_deque::VecDeque<T,A>::grow
+alloc::fmt::format::format_inner
+alloc::raw_vec::RawVec<T,A>::grow_one
+alloc::raw_vec::RawVecInner<A>::finish_grow
+alloc::raw_vec::RawVecInner<A>::reserve::do_reserve_and_handle
+alloc::str::<impl str>::replace
+alloc::sync::Arc<T,A>::drop_slow
+alloc::vec::Vec<T,A>::extend_trusted
+arena_cache_bin_stats_flush
+arena_choose
+arena_choose_impl.constprop.0
+arena_large_malloc_stats_update
+arena_slab_alloc
+base64::engine::Engine::decode::inner
+base64::engine::Engine::encode::inner
+base_alloc_impl
+bedrock_protocol_rs::codec::bedrock_codec::BedrockCodec::new
+bedrock_protocol_rs::codec::packets::definitions
+bedrock_protocol_rs::codec::packets::packet_name
+bedrock_protocol_rs::network::connection::Connection::close::{{closure}}
+bedrock_protocol_rs::network::connection::Connection::from_transport
+bedrock_protocol_rs::network::connection::Connection::require_bedrock_encryption
+bedrock_protocol_rs::network::connection::Connection::send_raw_batch::{{closure}}
+bedrock_protocol_rs::network::connection::Connection::submit::{{closure}}
+bedrock_protocol_rs::network::connection::Connection::submit_raw_batch::{{closure}}
+bedrock_protocol_rs::network::connection::Transport::is_exhausted
+bedrock_protocol_rs::network::connection::Transport::recv::{{closure}}
+bedrock_protocol_rs::network::connection::run_outbound_writer::{{closure}}
+bedrock_protocol_rs::network::encryption::BedrockEncryption::new
+bedrock_protocol_rs::network::encryption::generate_trailer
+bedrock_protocol_rs::packet::biome_definition_list::intern_biome_string
+bedrock_protocol_rs::packet::biome_definition_list::write_biomes_v844
+bedrock_protocol_rs::packet::crafting_data::RecipeData::write
+bedrock_protocol_rs::packet::item_descriptor::ItemDescriptor::write_named
+bedrock_protocol_rs::packet::login::parse_json
+bedrock_protocol_rs::packet::login::read_bounded
+bedrock_protocol_rs::packet::login::read_jwts
+bedrock_protocol_rs::packet::player_auth_input::read_part
+bedrock_protocol_rs::packet::resource_packs_info::ResourcePacksInfoPacket::write_packs
+bedrock_protocol_rs::packet::set_entity_data::SetEntityDataPacket::with_metadata
+bedrock_protocol_rs::packet::update_soft_enum::CommandEnumData::hard_enum
+bedrock_protocol_rs::types::item::ItemData::write_user_data
+bedrock_protocol_rs::types::nbt::write_network_nbt_compound_raw
+bedrock_protocol_rs::types::varint::VarIntRead::read_byte_array_max
+bedrock_protocol_rs::types::varint::VarIntRead::read_string_max
+bedrock_protocol_rs::types::varint::VarIntRead::read_unsigned_var_int
+bedrock_protocol_rs::types::varint::VarIntRead::read_unsigned_var_long
+bedrock_protocol_rs::types::varint::VarIntWrite::write_string
+bedrock_protocol_rs::types::vector::Vector3i::serialize_block_position
+bedrock_protocol_rs::wire::write_list
+bedrock_protocol_rs::wire::write_optional
+bytes::bytes::Bytes::copy_from_slice
+bytes::bytes::promotable_even_clone
+bytes::bytes::promotable_even_drop
+bytes::bytes::shallow_clone_vec
+bytes::bytes::shared_clone
+bytes::bytes::shared_drop
+bytes::bytes::static_clone
+bytes::bytes::static_drop
+bytes::bytes_mut::BytesMut::advance_unchecked
+bytes::bytes_mut::BytesMut::reserve_inner
+bytes::bytes_mut::BytesMut::split_to
+bytes::bytes_mut::shared_v_clone
+bytes::bytes_mut::shared_v_drop
+ceil
+ceilf
+chrono::naive::date::NaiveDate::from_num_days_from_ce_opt
+chrono::offset::local::Local::now
+chrono::offset::local::inner::Source::new
+chrono::offset::local::inner::current_zone
+chrono::offset::local::inner::offset
+chrono::offset::local::tz_info::parser::Cursor::read_int
+chrono::offset::local::tz_info::parser::State::new
+chrono::offset::local::tz_info::rule::TransitionRule::find_local_time_type
+chrono::offset::local::tz_info::rule::TransitionRule::from_tz_string
+chrono::offset::local::tz_info::rule::parse_hhmmss
+chrono::offset::local::tz_info::timezone::LocalTimeType::new
+chrono::offset::local::tz_info::timezone::TimeZone::from_posix_tz
+chrono::offset::local::tz_info::timezone::TimeZone::from_tz_data
+chrono::offset::local::tz_info::timezone::TimeZone::new
+cipher::stream::StreamCipher::try_apply_keystream_inout
+ckh_isearch
+ckh_try_insert
+compiler_builtins::math::libm_math::fmod::fmod
+const_oid::ObjectIdentifier::from_bytes
+const_oid::arcs::Arcs::try_next
+core::clone::Clone::clone_from
+core::core_arch::x86::xsave::_xgetbv
+core::fmt::float::float_to_decimal_common_shortest::<f32>
+core::fmt::write
+core::hash::BuildHasher::hash_one
+core::iter::adapters::map::map_fold::{{closure}}
+core::iter::adapters::try_process
+core::iter::traits::iterator::Iterator::collect
+core::iter::traits::iterator::Iterator::fold
+core::num::imp::dec2flt::parse::parse_number
+core::num::imp::flt2dec::digits_to_dec_str
+core::num::imp::flt2dec::strategy::grisu::format_shortest_opt
+core::ops::function::FnOnce::call_once
+core::ops::function::FnOnce::call_once{{vtable.shim}}
+core::option::Option<T>::map_or_else
+core::ptr::drop_in_place<(core::pin::Pin<&mut bedrock_protocol_rs::network::connection::Connection::recv::{{closure}}>,geyserite_core::network::api::geyser_network::GeyserNetwork::next_from_client::{{closure}},geyserite_core::network::connection_handler::closed::{{closure}})>
+core::ptr::drop_in_place<(geyserite_core::network::downstream::DownstreamReader::read::{{closure}},geyserite_core::network::api::geyser_network::GeyserNetwork::next_from_server::{{closure}})>
+core::ptr::drop_in_place<(geyserite_core::network::downstream::write_packets::{{closure}},geyserite_core::network::downstream::write_until_closed::{{closure}}::{{closure}})>
+core::ptr::drop_in_place<(tokio::time::timeout::Timeout<tokio::io::util::read_buf::ReadBuf<tokio::net::tcp::split_owned::OwnedReadHalf,bytes::bytes_mut::BytesMut>>,tokio::sync::watch::Receiver<bool>::wait_for<geyserite_core::network::downstream::DownstreamReader::read::{{closure}}::{{closure}}>::{{closure}})>
+core::ptr::drop_in_place<<bedrock_protocol_rs::network::connection::Transport as bedrock_protocol_rs::network::connection::OutboundFrameSink>::enqueue::{{closure}}>
+core::ptr::drop_in_place<[alloc::boxed::Box<dyn core::ops::function::FnOnce<(&geyserite_core::session::session::GeyserSession,)>+Output = ()+core::marker::Sync+core::marker::Send>]>
+core::ptr::drop_in_place<[alloc::collections::btree::map::BTreeMap<(u32,u64),bytes::bytes::Bytes>; 16]>
+core::ptr::drop_in_place<[bedrock_protocol_rs::packet::player_enchant_options::EnchantOptionData; 3]>
+core::ptr::drop_in_place<[geyserite_api::network::channel::NetworkChannel]>
+core::ptr::drop_in_place<[geyserite_core::auth::client_data::PersonaPiece]>
+core::ptr::drop_in_place<alloc::boxed::Box<geyserite_protocol_java::data::component::ItemStackTemplate>>
+core::ptr::drop_in_place<alloc::boxed::Box<geyserite_protocol_java::data::component::PotDecorations>>
+core::ptr::drop_in_place<alloc::boxed::Box<geyserite_protocol_java::data::component::SignText>>
+core::ptr::drop_in_place<alloc::collections::btree::dedup_sorted_iter::DedupSortedIter<alloc::string::String,valence_nbt::value::Value,alloc::vec::into_iter::IntoIter<(alloc::string::String,valence_nbt::value::Value)>>>
+core::ptr::drop_in_place<alloc::collections::btree::map::BTreeMap<alloc::string::String,alloc::string::String>>
+core::ptr::drop_in_place<alloc::collections::btree::map::BTreeMap<alloc::string::String,alloc::sync::Arc<geyserite_core::scoreboard::score_reference::ScoreReference>>>
+core::ptr::drop_in_place<alloc::collections::btree::map::BTreeMap<alloc::string::String,alloc::sync::Arc<geyserite_core::scoreboard::team::Team>>>
+core::ptr::drop_in_place<alloc::collections::btree::map::BTreeMap<alloc::string::String,serde_json::value::Value>>
+core::ptr::drop_in_place<alloc::collections::btree::map::IntoIter<geyserite_protocol_java::packets::clientbound::ScoreboardPosition,geyserite_core::scoreboard::display::slot::display_slot::DisplaySlot>>
+core::ptr::drop_in_place<alloc::collections::btree::set::BTreeSet<bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputData>>
+core::ptr::drop_in_place<alloc::collections::vec_deque::VecDeque<alloc::string::String>>
+core::ptr::drop_in_place<alloc::collections::vec_deque::VecDeque<bytes::bytes::Bytes>>
+core::ptr::drop_in_place<alloc::vec::Vec<(alloc::string::String,alloc::vec::Vec<alloc::string::String>)>>
+core::ptr::drop_in_place<alloc::vec::Vec<(alloc::string::String,alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::RegistryEntry>)>>
+core::ptr::drop_in_place<alloc::vec::Vec<(geyserite_protocol_java::data::component::Holder<geyserite_protocol_java::data::component::TrimMaterial>,alloc::string::String)>>
+core::ptr::drop_in_place<alloc::vec::Vec<alloc::boxed::Box<dyn core::ops::function::FnOnce<()>+Output = ()+core::marker::Send>>>
+core::ptr::drop_in_place<alloc::vec::Vec<alloc::string::String>>
+core::ptr::drop_in_place<alloc::vec::Vec<alloc::sync::Arc<geyserite_core::entity::player::PlayerEntity>>>
+core::ptr::drop_in_place<alloc::vec::Vec<alloc::sync::Arc<geyserite_core::session::session::GeyserSession>>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::available_commands::CommandParamData>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::biome_definition_list::IndexedBiomeDefinition>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::camera_presets::CameraPreset>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::item_descriptor::ItemDescriptorWithCount>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::player_list::PlayerListEntry>>
+core::ptr::drop_in_place<alloc::vec::Vec<bedrock_protocol_rs::packet::resource_packs_info::ResourcePackEntry>>
+core::ptr::drop_in_place<alloc::vec::Vec<bytes::bytes::Bytes>>
+core::ptr::drop_in_place<alloc::vec::Vec<core::option::Option<geyserite_protocol_java::data::component::ItemStackTemplate>>>
+core::ptr::drop_in_place<alloc::vec::Vec<core::option::Option<rak_rs::split_packet::SplitPacket>>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::inventory::item_stack::GeyserItemStack>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::inventory::recipe::GeyserSmithingRecipe>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::level::chunk::block_storage::BlockStorage>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::network::api::geyser_network::Registered>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::scoreboard::display::score::sidebar_display_score::SidebarDisplayScore>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::session::camera::view::AfterSwitch>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_core::translator::protocol::java::commands::ParamInfo>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::component::BannerPatternLayer>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::component::BeehiveOccupant>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::component::ConsumeEffect>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::component::ItemStackTemplate>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::component::MobEffectInstance>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::level::block::BlockEntityInfo>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::data::recipe::SlotDisplayData>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::KnownPackEntry>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::RegistryEntry>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::StonecutterRecipeEntry>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::VillagerTradeOffer>>
+core::ptr::drop_in_place<alloc::vec::Vec<geyserite_protocol_java::packets::login::ProfileProperty>>
+core::ptr::drop_in_place<alloc::vec::Vec<rak_rs::datagram::Frame>>
+core::ptr::drop_in_place<alloc::vec::Vec<serde_json::value::Value>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<&geyserite_core::level::game_rule::GameRule>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<&str>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<alloc::sync::Arc<geyserite_core::level::java_dimension::JavaDimension>>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<alloc::sync::Arc<geyserite_core::session::dialog::dialog::Dialog>>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<core::option::Option<geyserite_core::text::chat_decoration::ChatDecoration>>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::inventory::banner::BannerPattern>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::inventory::instrument::GeyserInstrument>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::item::enchantment::enchantment::Enchantment>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::level::java_biome::JavaBiome>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::level::jukebox_song::JukeboxSong>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_core::registry::java::java_registry::RegistryUnit>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_protocol_java::data::component::TrimMaterial>>>
+core::ptr::drop_in_place<alloc::vec::Vec<std::sync::once_lock::OnceLock<geyserite_protocol_java::data::component::TrimPattern>>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<(alloc::string::String,alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::CriterionProgress>)>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<(alloc::string::String,alloc::vec::Vec<geyserite_protocol_java::packets::clientbound::RegistryEntry>)>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<(u32,bytes::bytes::Bytes)>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<alloc::sync::Arc<dyn geyserite_core::entity::base::Entity>>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<alloc::sync::Arc<tokio::runtime::io::scheduled_io::ScheduledIo>>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<bytes::bytes::Bytes>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<geyserite_api::event::subscriber::EventSubscriber>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<geyserite_core::level::geyser_advancement::GeyserAdvancement>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<geyserite_core::session::camera::view::AfterSwitch>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<geyserite_protocol_java::packets::clientbound::AdvancementData>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<geyserite_protocol_java::packets::clientbound::RecipeBookEntry>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<rak_rs::datagram::Datagram>>
+core::ptr::drop_in_place<alloc::vec::into_iter::IntoIter<rak_rs::datagram::Frame>>
+core::ptr::drop_in_place<alloc::vec::splice::Splice<alloc::vec::into_iter::IntoIter<alloc::string::String>>>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Connection::recv_raw::{{closure}}>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Connection::send_raw::{{closure}}>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Connection::submit::{{closure}}>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Connection>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::OutboundWriterState>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Transport::recv::{{closure}}>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::Transport>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::connection::run_outbound_writer::{{closure}}>
+core::ptr::drop_in_place<bedrock_protocol_rs::network::error::ConnectionError>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::add_entity::AddEntityPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::add_player::AddPlayerPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::available_commands::CommandData>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::biome_definition_list::BiomeDefinitionListPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::biome_definition_list::IndexedBiomeDefinition>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::crafting_data::CraftingDataPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::crafting_data::RecipeData>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::creative_content::CreativeContentPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::player_auth_input::PlayerAuthInputPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::resource_pack_client_response::ResourcePackClientResponsePacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::resource_pack_stack::ResourcePackStackPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::set_entity_data::SetEntityDataPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::start_game::StartGamePacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::update_attributes::AttributeData>
+core::ptr::drop_in_place<bedrock_protocol_rs::packet::voxel_shapes::VoxelShapesPacket>
+core::ptr::drop_in_place<bedrock_protocol_rs::types::item::ItemData>
+core::ptr::drop_in_place<bedrock_protocol_rs::types::skin::SerializedSkin>
+core::ptr::drop_in_place<core::array::iter::IntoIter<(geyserite_api::bedrock::camera::preset::CameraPreset,bedrock_protocol_rs::packet::camera_presets::CameraPreset),10_usize>>
+core::ptr::drop_in_place<core::array::iter::IntoIter<(geyserite_api::item::custom::v2::component::ItemDataComponent<i32>,geyserite_protocol_java::data::component::DataComponentType),3_usize>>
+core::ptr::drop_in_place<core::iter::adapters::GenericShunt<core::iter::adapters::filter_map::FilterMap<alloc::vec::into_iter::IntoIter<alloc::sync::Arc<dyn geyserite_api::entity::definition::GeyserEntityDefinition>>,geyserite_core::entity::bedrock_definition::BedrockEntityDefinitionRegistry::entity_property_data::{{closure}}>,core::result::Result<core::convert::Infallible,alloc::string::String>>>
+core::ptr::drop_in_place<core::iter::adapters::flatten::FlatMap<core::iter::adapters::filter::Filter<core::slice::iter::Iter<alloc::sync::Arc<geyserite_core::command::geyser_command::GeyserCommand>>,geyserite_core::command::registry::CommandRegistry::export::{{closure}}>,alloc::vec::Vec<bedrock_protocol_rs::packet::available_commands::CommandOverloadData>,geyserite_core::command::registry::CommandRegistry::export::{{closure}}>>
+core::ptr::drop_in_place<core::iter::adapters::flatten::FlatMap<core::slice::iter::Iter<geyserite_core::translator::protocol::java::commands::ParamInfo>,alloc::vec::Vec<alloc::vec::Vec<bedrock_protocol_rs::packet::available_commands::CommandParamData>>,geyserite_core::translator::protocol::java::commands::ParamInfo::tree>>
+core::ptr::drop_in_place<core::iter::adapters::map::Map<alloc::vec::into_iter::IntoIter<indexmap::Bucket<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::preset::CameraPreset>>,indexmap::map::iter::IntoValues<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::preset::CameraPreset>::new::{{closure}}>>
+core::ptr::drop_in_place<core::iter::adapters::map::Map<indexmap::map::iter::IntoIter<alloc::string::String,geyserite_core::registry::biome::JsonBiome>,geyserite_core::registry::biome::vanilla_biomes::BIOMES::{{closure}}::{{closure}}>>
+core::ptr::drop_in_place<core::option::Option<(rak_rs::connection::Connection,tokio::sync::mpsc::bounded::Sender<rak_rs::connection::Connection>)>>
+core::ptr::drop_in_place<core::option::Option<bedrock_protocol_rs::packet::biome_definition_list::BiomeDefinitionChunkGenData>>
+core::ptr::drop_in_place<core::option::Option<bedrock_protocol_rs::packet::player_auth_input::ItemUseTransaction>>
+core::ptr::drop_in_place<core::option::Option<bedrock_protocol_rs::types::join_info::ClientStoreEntrypointConfiguration>>
+core::ptr::drop_in_place<core::result::Result<(),signature::error::Error>>
+core::ptr::drop_in_place<flate2::deflate::write::DeflateEncoder<alloc::vec::Vec<u8>>>
+core::ptr::drop_in_place<flate2::gz::bufread::GzState>
+core::ptr::drop_in_place<geyserite_api::bedrock::camera::preset::CameraPreset>
+core::ptr::drop_in_place<geyserite_api::entity::property::EntityPropertyDescriptor>
+core::ptr::drop_in_place<geyserite_api::event::bedrock::session_define_network_channels_event::SessionDefineNetworkChannelsEvent>
+core::ptr::drop_in_place<geyserite_api::event::bedrock::session_login_event::SessionLoginEvent>
+core::ptr::drop_in_place<geyserite_api::event::bedrock::session_spawn_entity_event::SessionSpawnEntityEvent>
+core::ptr::drop_in_place<geyserite_api::event::java::server_define_commands_event::ServerDefineCommandsEvent>
+core::ptr::drop_in_place<geyserite_core::auth::chain::AuthChainData>
+core::ptr::drop_in_place<geyserite_core::auth::chain::JwtHeader>
+core::ptr::drop_in_place<geyserite_core::auth::client_data::ClientData>
+core::ptr::drop_in_place<geyserite_core::auth::client_data::SkinData>
+core::ptr::drop_in_place<geyserite_core::entity::api_view::EntityApiView>
+core::ptr::drop_in_place<geyserite_core::entity::base::EntityBase>
+core::ptr::drop_in_place<geyserite_core::entity::class::living::animal::cow::CowEntity>
+core::ptr::drop_in_place<geyserite_core::entity::class::living::animal::horse::abstract_horse::AbstractHorseEntity>
+core::ptr::drop_in_place<geyserite_core::entity::class::living::merchant::villager::VillagerEntity>
+core::ptr::drop_in_place<geyserite_core::entity::class::living::monster::zombie::ZombieEntity>
+core::ptr::drop_in_place<geyserite_core::entity::class::player::PlayerClass>
+core::ptr::drop_in_place<geyserite_core::entity::network_entity::NetworkEntity>
+core::ptr::drop_in_place<geyserite_core::entity::player::PlayerEntity>
+core::ptr::drop_in_place<geyserite_core::entity::player::SessionPlayerEntity>
+core::ptr::drop_in_place<geyserite_core::event::type::session_load_resource_packs_event_impl::SessionLoadResourcePacksEventImpl>
+core::ptr::drop_in_place<geyserite_core::inventory::inventory::Inventory>
+core::ptr::drop_in_place<geyserite_core::inventory::item_stack::GeyserItemStack>
+core::ptr::drop_in_place<geyserite_core::inventory::recipe::GeyserShapelessRecipe>
+core::ptr::drop_in_place<geyserite_core::inventory::recipe::RecipeCache>
+core::ptr::drop_in_place<geyserite_core::item::enchantment::enchantment::Enchantment>
+core::ptr::drop_in_place<geyserite_core::level::geyser_advancement::GeyserAdvancement>
+core::ptr::drop_in_place<geyserite_core::network::api::geyser_network::GeyserNetwork>
+core::ptr::drop_in_place<geyserite_core::network::api::geyser_network::Injected<(geyserite_protocol_java::state::ProtocolState,geyserite_protocol_java::packet::RawPacket)>>
+core::ptr::drop_in_place<geyserite_core::network::api::geyser_network::Injected<geyserite_api::network::channel::PacketData>>
+core::ptr::drop_in_place<geyserite_core::network::connection_handler::Handler>
+core::ptr::drop_in_place<geyserite_core::network::connection_handler::handle_client::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::connection_handler::handle_packet::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::connection_handler::init_session::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::downstream::DownstreamReader>
+core::ptr::drop_in_place<geyserite_core::network::downstream::DownstreamSession::connect::{{closure}}::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::downstream::DownstreamSession>
+core::ptr::drop_in_place<geyserite_core::network::downstream::write_until_closed::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::java_login_handler::JavaLoginHandler>
+core::ptr::drop_in_place<geyserite_core::network::login_identity::check_login::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::login_packet_handler::LoginPacketHandler::handle_login::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::login_packet_handler::LoginPacketHandler::handle_packet::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::login_packet_handler::LoginPacketHandler::start_session::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::network::resource_packs::PackTransfer>
+core::ptr::drop_in_place<geyserite_core::network::upstream::send_packets::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::pack::geyser_resource_pack::GeyserResourcePack>
+core::ptr::drop_in_place<geyserite_core::pack::geyser_resource_pack_manifest::GeyserResourcePackManifest>
+core::ptr::drop_in_place<geyserite_core::pack::resource_pack_holder::ResourcePackHolder>
+core::ptr::drop_in_place<geyserite_core::ping::legacy_ping_passthrough::ping::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::registry::java::java_registries::NetworkedRegistries>
+core::ptr::drop_in_place<geyserite_core::registry::java::java_registry::Keys>
+core::ptr::drop_in_place<geyserite_core::registry::populator::custom_item_context::CustomItemContext>
+core::ptr::drop_in_place<geyserite_core::scoreboard::display::score::sidebar_display_score::SidebarDisplayScore>
+core::ptr::drop_in_place<geyserite_core::scoreboard::display::slot::display_slot::Scores>
+core::ptr::drop_in_place<geyserite_core::scoreboard::objective::Objective>
+core::ptr::drop_in_place<geyserite_core::scoreboard::score_reference::ScoreReference>
+core::ptr::drop_in_place<geyserite_core::session::cache::advancements::AdvancementsCache>
+core::ptr::drop_in_place<geyserite_core::session::cache::block_break::BlockBreakHandler>
+core::ptr::drop_in_place<geyserite_core::session::cache::custom_biome_cache::State>
+core::ptr::drop_in_place<geyserite_core::session::cache::registry::java_registry_tag_cache::JavaRegistryTagCache>
+core::ptr::drop_in_place<geyserite_core::session::cache::world_cache::WorldCache>
+core::ptr::drop_in_place<geyserite_core::session::camera::presets::PresetEntry>
+core::ptr::drop_in_place<geyserite_core::session::dialog::dialog::Dialog>
+core::ptr::drop_in_place<geyserite_core::session::dialog::dialog::Kind>
+core::ptr::drop_in_place<geyserite_core::session::event_loop::<impl geyserite_core::session::session::GeyserSession>::wait_for_event_loop::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::event_loop::EventLoop>
+core::ptr::drop_in_place<geyserite_core::session::event_loop::run_tasks::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::geyser_session_adapter::connect::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::geyser_session_adapter::receive::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::geyser_session_adapter::run_connection::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::geyser_session_adapter::watch<geyserite_core::session::geyser_session_adapter::run_connection::{{closure}}>::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession::schedule_in_event_loop<geyserite_core::session::camera::view::CameraView::play::{{closure}}>::{{closure}}::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession::schedule_in_event_loop<geyserite_core::skin::manager::send_skin_packet::{{closure}}>::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession::send_handshake_and_enable_encryption::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession::send_settings_and_enable_compression::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession::start_ticking::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::session::session::GeyserSession>
+core::ptr::drop_in_place<geyserite_core::skin::avatar::Avatar>
+core::ptr::drop_in_place<geyserite_core::skin::manager::request_and_handle_skin_and_cape::{{closure}}>
+core::ptr::drop_in_place<geyserite_core::skin::types::SkinData>
+core::ptr::drop_in_place<geyserite_core::translator::item::item_translator::BedrockItemData>
+core::ptr::drop_in_place<geyserite_core::translator::protocol::java::commands::CommandBuilderContext>
+core::ptr::drop_in_place<geyserite_core::util::asset_utils::download_and_load_locale::{{closure}}>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::BlocksAttacks>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::BrewingFuel>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Consumable>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::ConsumeEffect>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::DataComponentValue>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::DataComponents>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Equippable>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Fireworks>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Holder<geyserite_protocol_java::data::component::Instrument>>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Holder<geyserite_protocol_java::data::component::JukeboxSong>>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::Holder<geyserite_protocol_java::data::component::TrimMaterial>>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::HolderSet>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::ItemAttributeModifiers>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::ItemStackTemplate>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::KineticWeapon>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::MobVisibility>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::PiercingWeapon>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::PotDecorations>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::PotionContents>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::ToolData>
+core::ptr::drop_in_place<geyserite_protocol_java::data::component::WritableBookContent>
+core::ptr::drop_in_place<geyserite_protocol_java::data::level::light::LightUpdateData>
+core::ptr::drop_in_place<geyserite_protocol_java::data::recipe::SlotDisplayData>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::AdvancementDisplayDataProto>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::ClientboundCommandsPacket>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::ClientboundContainerSetContentPacket>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::ClientboundPlayerInfoUpdatePacket>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::ClientboundSetEntityDataPacket>
+core::ptr::drop_in_place<geyserite_protocol_java::packets::clientbound::EntityMetadataEntry>
+core::ptr::drop_in_place<hashbrown::raw::RawIntoIter<(geyserite_protocol_java::data::resource_key::ResourceKey,alloc::vec::Vec<i32>)>>
+core::ptr::drop_in_place<hashbrown::raw::RawIntoIter<(u32,bedrock_protocol_rs::types::entity_data::EntityDataValue)>>
+core::ptr::drop_in_place<hashbrown::raw::RawTable<(alloc::string::String,alloc::string::String)>>
+core::ptr::drop_in_place<hashbrown::raw::RawTable<(alloc::string::String,alloc::vec::Vec<u8>)>>
+core::ptr::drop_in_place<hashbrown::raw::RawTable<(geyserite_protocol_java::data::resource_key::ResourceKey,alloc::vec::Vec<i32>)>>
+core::ptr::drop_in_place<hashbrown::raw::RawTable<(u32,bedrock_protocol_rs::types::entity_data::EntityDataValue)>>
+core::ptr::drop_in_place<indexmap::inner::Core<alloc::string::String,std::collections::hash::set::HashSet<bedrock_protocol_rs::packet::update_soft_enum::CommandEnumConstraint>>>
+core::ptr::drop_in_place<indexmap::map::IndexMap<geyserite_api::util::identifier::Identifier,alloc::sync::Arc<geyserite_core::session::camera::presets::PresetEntry>>>
+core::ptr::drop_in_place<indexmap::map::IndexMap<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::animation::CameraAnimation>>
+core::ptr::drop_in_place<indexmap::map::IndexMap<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::preset::CameraPreset>>
+core::ptr::drop_in_place<indexmap::map::iter::IntoValues<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::preset::CameraPreset>>
+core::ptr::drop_in_place<lock_api::mutex::Mutex<parking_lot::raw_mutex::RawMutex,geyserite_core::scoreboard::scoreboard::Scoreboard>>
+core::ptr::drop_in_place<lock_api::mutex::Mutex<parking_lot::raw_mutex::RawMutex,geyserite_core::session::camera::GeyserCameraData>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,alloc::collections::vec_deque::VecDeque<alloc::boxed::Box<dyn core::ops::function::FnOnce<(&geyserite_core::session::session::GeyserSession,)>+Output = ()+core::marker::Sync+core::marker::Send>>>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::network::upstream::UpstreamSession>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::chunk_cache::ChunkCache>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::entity_cache::EntityCache>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::lodestone_cache::LodestoneCache>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::piston_cache::PistonCache>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::skull_cache::SkullCache>>
+core::ptr::drop_in_place<lock_api::rwlock::RwLock<parking_lot::raw_rwlock::RawRwLock,geyserite_core::session::cache::waypoint_cache::WaypointCache>>
+core::ptr::drop_in_place<nbtx::value::Value>
+core::ptr::drop_in_place<rak_rs::connection::Datagrams::next::{{closure}}>
+core::ptr::drop_in_place<rak_rs::connection::End>
+core::ptr::drop_in_place<rak_rs::connection::Phase>
+core::ptr::drop_in_place<rak_rs::connection::Runner::run::{{closure}}>
+core::ptr::drop_in_place<rak_rs::connection::Runner>
+core::ptr::drop_in_place<rak_rs::server::Child>
+core::ptr::drop_in_place<rak_rs::server::Server::receive::{{closure}}>
+core::ptr::drop_in_place<rak_rs::session::Session>
+core::ptr::drop_in_place<serde_json::value::Value>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<alloc::string::String,alloc::sync::Arc<geyserite_core::scoreboard::team::Team>>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<alloc::string::String,alloc::vec::Vec<i32>>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<alloc::string::String,geyserite_core::scoreboard::objective::Objective>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<alloc::string::String,geyserite_core::session::cache::waypoint_cache::GeyserWaypoint>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<alloc::string::String,std::collections::hash::map::HashMap<alloc::string::String,alloc::vec::Vec<i32>>>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<geyserite_api::util::identifier::Identifier,geyserite_api::bedrock::camera::animation::CameraAnimation>>
+core::ptr::drop_in_place<std::collections::hash::map::HashMap<uuid::Uuid,geyserite_core::pack::option::option_holder::OptionHolder>>
+core::ptr::drop_in_place<std::collections::hash::map::IntoIter<geyserite_protocol_java::data::resource_key::ResourceKey,std::collections::hash::map::HashMap<geyserite_protocol_java::data::resource_key::ResourceKey,alloc::vec::Vec<i32>>>>
+core::ptr::drop_in_place<std::collections::hash::set::HashSet<geyserite_api::util::identifier::Identifier>>
+core::ptr::drop_in_place<std::io::error::Error>
+core::ptr::drop_in_place<tokio::io::poll_evented::PollEvented<mio::net::tcp::stream::TcpStream>>
+core::ptr::drop_in_place<tokio::net::tcp::stream::TcpStream::connect<core::net::socket_addr::SocketAddr>::{{closure}}>
+core::ptr::drop_in_place<tokio::net::udp::UdpSocket::send_to<core::net::socket_addr::SocketAddr>::{{closure}}>
+core::ptr::drop_in_place<tokio::net::udp::UdpSocket>
+core::ptr::drop_in_place<tokio::runtime::io::registration::Registration>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<bedrock_protocol_rs::network::connection::run_outbound_writer::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::network::connection_handler::init_session::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::network::downstream::write_until_closed::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::network::upstream::send_packets::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::event_loop::run_tasks::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::geyser_session_adapter::run::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::geyser_session_adapter::run_connection::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::session::GeyserSession::schedule_in_event_loop<geyserite_core::skin::manager::send_skin_packet::{{closure}}>::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::session::GeyserSession::set_client_data::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::session::session::GeyserSession::start_ticking::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<geyserite_core::skin::manager::request_and_handle_skin_and_cape::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Cell<rak_rs::connection::Runner::run::{{closure}},alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Stage<geyserite_core::session::geyser_session_adapter::run::{{closure}}>>
+core::ptr::drop_in_place<tokio::runtime::task::core::Stage<geyserite_core::session::session::GeyserSession::set_client_data::{{closure}}>>
+core::ptr::drop_in_place<tokio::sync::mpsc::bounded::Receiver<bedrock_protocol_rs::network::connection::OutboundRequest>>
+core::ptr::drop_in_place<tokio::sync::mpsc::bounded::Receiver<bytes::bytes::Bytes>>
+core::ptr::drop_in_place<tokio::sync::mpsc::bounded::Sender<bedrock_protocol_rs::network::connection::OutboundRequest>::send::{{closure}}>
+core::ptr::drop_in_place<tokio::sync::mpsc::chan::Chan<alloc::boxed::Box<dyn core::ops::function::FnOnce<(&geyserite_core::session::session::GeyserSession,)>+Output = ()+core::marker::Send>,tokio::sync::mpsc::unbounded::Semaphore>>
+core::ptr::drop_in_place<tokio::sync::mpsc::chan::Chan<bytes::bytes::Bytes,tokio::sync::mpsc::bounded::Semaphore>>
+core::ptr::drop_in_place<tokio::sync::mpsc::chan::Chan<geyserite_core::network::downstream::Outgoing,tokio::sync::mpsc::unbounded::Semaphore>>
+core::ptr::drop_in_place<tokio::sync::mpsc::chan::Chan<geyserite_core::network::upstream::Outgoing,tokio::sync::mpsc::unbounded::Semaphore>>
+core::ptr::drop_in_place<tokio::sync::mpsc::chan::Chan<rak_rs::connection::Command,tokio::sync::mpsc::unbounded::Semaphore>>
+core::ptr::drop_in_place<tokio::sync::mpsc::unbounded::UnboundedReceiver<alloc::boxed::Box<dyn core::ops::function::FnOnce<(&geyserite_core::session::session::GeyserSession,)>+Output = ()+core::marker::Send>>>
+core::ptr::drop_in_place<tokio::sync::mpsc::unbounded::UnboundedReceiver<geyserite_core::network::downstream::Outgoing>>
+core::ptr::drop_in_place<tokio::sync::mpsc::unbounded::UnboundedReceiver<geyserite_core::network::upstream::Outgoing>>
+core::ptr::drop_in_place<tokio::sync::mpsc::unbounded::UnboundedReceiver<rak_rs::connection::Command>>
+core::ptr::drop_in_place<tokio::sync::mutex::Mutex<tokio::sync::mpsc::bounded::Receiver<bytes::bytes::Bytes>>>
+core::ptr::drop_in_place<tokio::sync::oneshot::Receiver<core::result::Result<(),bedrock_protocol_rs::network::error::ConnectionError>>>
+core::ptr::drop_in_place<tokio::time::sleep::Sleep>
+core::ptr::drop_in_place<valence_nbt::compound::Compound>
+core::ptr::drop_in_place<valence_nbt::list::List>
+core::ptr::drop_in_place<valence_nbt::value::Value>
+core::slice::memchr::memchr_aligned
+core::slice::memchr::memrchr
+core::slice::sort::shared::pivot::median3_rec
+core::slice::sort::shared::smallsort::insertion_sort_shift_left
+core::slice::sort::unstable::ipnsort
+core::slice::sort::unstable::quicksort::quicksort
+core::str::<impl str>::split_once
+core::str::<impl str>::trim_matches
+core::str::converts::from_utf8
+core::str::iter::SplitInternal<P>::next
+core::str::iter::SplitInternal<P>::next_back
+core::str::pattern::TwoWaySearcher::next_back
+core::str::validations::next_code_point
+crc32fast::baseline::update_fast_16
+crc32fast::specialized::pclmulqdq::calculate
+dashmap::DashMap<K,V,S>::hash_u64
+dashmap::DashMap<K,V>::new
+dashmap::lock::RawRwLock::lock_exclusive_slow
+dashmap::lock::RawRwLock::lock_shared_slow
+decay_deadline_init
+digest::FixedOutputReset::finalize_fixed_reset
+do_rallocx
+ecdsa::hazmat::VerifyPrimitive::verify_digest
+elliptic_curve::public_key::PublicKey<C>::from_secret_scalar
+emap_try_acquire_edata_neighbor_impl
+eset_enumerate_search
+extent_merge_impl.isra.0
+extent_recycle
+extent_split_impl.isra.0
+extent_split_interior.constprop.0
+extent_try_coalesce_impl
+flate2::gz::GzHeaderParser::parse
+flate2::gz::bufread::GzDecoder<R>::new
+flate2::mem::Compress::new
+flate2::zio::Writer<W,D>::finish
+floor
+floorf
+fmod
+getrandom::imp::getrandom_inner
+geyserite::geyser_standalone_logger::GeyserStandaloneLogger::install::{{closure}}
+geyserite_api::item::custom::v2::component::geyser::attack_damage
+geyserite_api::item::custom::v2::component::geyser::block_placer
+geyserite_api::item::custom::v2::component::geyser::chargeable
+geyserite_api::item::custom::v2::component::java::attack_animation
+geyserite_api::item::custom::v2::component::java::attack_range
+geyserite_api::item::custom::v2::component::java::compostable
+geyserite_api::item::custom::v2::component::java::consumable
+geyserite_api::item::custom::v2::component::java::cooking_fuel
+geyserite_api::item::custom::v2::component::java::enchantable
+geyserite_api::item::custom::v2::component::java::enchantment_glint_override
+geyserite_api::item::custom::v2::component::java::equippable
+geyserite_api::item::custom::v2::component::java::food
+geyserite_api::item::custom::v2::component::java::kinetic_weapon
+geyserite_api::item::custom::v2::component::java::max_damage
+geyserite_api::item::custom::v2::component::java::max_stack_size
+geyserite_api::item::custom::v2::component::java::piercing_weapon
+geyserite_api::item::custom::v2::component::java::swing_animation
+geyserite_api::item::custom::v2::component::java::tool
+geyserite_api::item::custom::v2::component::java::use_cooldown
+geyserite_api::item::custom::v2::component::java::use_effects
+geyserite_api::pack::pack_codec::PackCodec::as_path_codec
+geyserite_api::util::identifier::Identifier::new
+geyserite_api::util::identifier::Identifier::parse
+geyserite_api::waypoint::vanilla_waypoint_style::VanillaWaypointStyle::new
+geyserite_core::auth::chain::create_encryption_handshake
+geyserite_core::auth::chain::decode_jwt_header
+geyserite_core::auth::chain::decode_jwt_payload
+geyserite_core::auth::chain::name_uuid_from_bytes
+geyserite_core::auth::chain::parse_ec_public_key
+geyserite_core::auth::chain::validate_self_signed_token
+geyserite_core::auth::chain::verify_jwt_signature
+geyserite_core::auth::client_data::decode_text
+geyserite_core::auth::client_data::parse_client_data
+geyserite_core::command::registry::CommandRegistry::has_permission
+geyserite_core::command::registry::overloads::{{closure}}
+geyserite_core::entity::base::Entity::apply_nametag
+geyserite_core::entity::base::Entity::bedrock_offset
+geyserite_core::entity::base::Entity::entity_id
+geyserite_core::entity::base::Entity::geyser_id
+geyserite_core::entity::base::Entity::is_valid
+geyserite_core::entity::base::Entity::set_custom_name
+geyserite_core::entity::base::Entity::set_name_entity_data
+geyserite_core::entity::base::Entity::team_identifier
+geyserite_core::entity::base::Entity::uuid
+geyserite_core::entity::base::EntityBase::bedrock_rotation
+geyserite_core::entity::base::EntityBase::build_entity_data
+geyserite_core::entity::base::EntityBase::nametag
+geyserite_core::entity::base::EntityBase::offset
+geyserite_core::entity::base::EntityBase::passengers
+geyserite_core::entity::base::EntityBase::pitch
+geyserite_core::entity::base::EntityBase::set_air_supply
+geyserite_core::entity::base::EntityBase::take_changed_entity_data
+geyserite_core::entity::base::EntityBase::take_entity_data
+geyserite_core::entity::base::EntityBase::total_scale
+geyserite_core::entity::base::EntityBase::with_position
+geyserite_core::entity::base::OwnedNametagContext::for_session
+geyserite_core::entity::base::send_dirty_entity_data
+geyserite_core::entity::base::spawn_position
+geyserite_core::entity::bedrock_definition::BedrockEntityDefinitionRegistry::definitions
+geyserite_core::entity::bedrock_definition::BedrockEntityDefinitionRegistry::get
+geyserite_core::entity::bedrock_definition::properties_nbt
+geyserite_core::entity::class::Cx::rotation
+geyserite_core::entity::class::EntityClass::add_spawn_data
+geyserite_core::entity::class::EntityClass::adult_size
+geyserite_core::entity::class::EntityClass::equipment
+geyserite_core::entity::class::EntityClass::initialize_metadata
+geyserite_core::entity::class::EntityClass::max_air
+geyserite_core::entity::class::EntityClass::motion
+geyserite_core::entity::class::EntityClass::move_relative
+geyserite_core::entity::class::EntityClass::move_relative_raw
+geyserite_core::entity::class::EntityClass::set_air_supply
+geyserite_core::entity::class::EntityClass::set_custom_name
+geyserite_core::entity::class::EntityClass::set_dimensions_from_pose
+geyserite_core::entity::class::EntityClass::set_flags
+geyserite_core::entity::class::EntityClass::set_head_yaw
+geyserite_core::entity::class::EntityClass::set_health
+geyserite_core::entity::class::EntityClass::set_invisible
+geyserite_core::entity::class::EntityClass::set_leash_holder_id
+geyserite_core::entity::class::EntityClass::set_motion
+geyserite_core::entity::class::EntityClass::set_pitch
+geyserite_core::entity::class::EntityClass::set_sneaking
+geyserite_core::entity::class::EntityClass::set_yaw
+geyserite_core::entity::class::EntityClass::should_lerp
+geyserite_core::entity::class::EntityClass::spawn
+geyserite_core::entity::class::EntityClass::tick
+geyserite_core::entity::class::EntityClass::update_armor
+geyserite_core::entity::class::EntityClass::update_bedrock_metadata
+geyserite_core::entity::class::EntityClass::update_position_and_rotation
+geyserite_core::entity::class::entity::initialize_metadata
+geyserite_core::entity::class::entity::move_relative_raw
+geyserite_core::entity::class::entity::set_custom_name
+geyserite_core::entity::class::entity::set_flags
+geyserite_core::entity::class::entity::spawn
+geyserite_core::entity::class::living::living::<impl geyserite_core::entity::class::Cx>::send_attributes
+geyserite_core::entity::class::living::living::<impl geyserite_core::entity::class::Cx>::set_height
+geyserite_core::entity::class::living::living::<impl geyserite_core::entity::class::Cx>::set_scale
+geyserite_core::entity::class::living::living::<impl geyserite_core::entity::class::Cx>::set_width
+geyserite_core::entity::class::player::PlayerClass::move_parrots
+geyserite_core::entity::data_manager::GeyserEntityDataManager::drain_dirty_properties
+geyserite_core::entity::data_manager::GeyserEntityDataManager::get
+geyserite_core::entity::data_manager::GeyserEntityDataManager::new
+geyserite_core::entity::data_manager::GeyserEntityDataManager::put
+geyserite_core::entity::definitions::Definition::add_virtual::{{closure}}
+geyserite_core::entity::definitions::EntityDefinition::identifier_for
+geyserite_core::entity::network_entity::NetworkEntity::new
+geyserite_core::entity::network_entity::vanilla_definition
+geyserite_core::entity::player::PlayerEntity::username
+geyserite_core::entity::player::PlayerEntity::with_position
+geyserite_core::entity::player::player_definition
+geyserite_core::entity::riding::update_seats
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::bedrock_position
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::is_on_climbable_block
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::leave_void
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::offset
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::set_last_death_position
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::set_position
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::set_position_from_bedrock
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::sync_death_world
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::update_own_rotation
+geyserite_core::entity::session_player::<impl geyserite_core::entity::player::SessionPlayerEntity>::vehicle_entity
+geyserite_core::erosion::Erosion::close
+geyserite_core::event::type::session_load_resource_packs_event_impl::SessionLoadResourcePacksEventImpl::ordered_packs
+geyserite_core::event::type::session_load_resource_packs_event_impl::SessionLoadResourcePacksEventImpl::value
+geyserite_core::geyser::Geyser::nethernet
+geyserite_core::geyser::Geyser::players_changed
+geyserite_core::inventory::banner::BannerPattern::from_java_identifier
+geyserite_core::inventory::instrument::BedrockInstrument::from_java_identifier
+geyserite_core::inventory::instrument::GeyserInstrument::read
+geyserite_core::inventory::inventory::Inventory::get_item
+geyserite_core::inventory::inventory::Inventory::set_item
+geyserite_core::inventory::inventory::Inventory::with_title
+geyserite_core::inventory::item_stack::GeyserItemStack::component
+geyserite_core::inventory::item_stack::GeyserItemStack::gather_components
+geyserite_core::inventory::item_stack::GeyserItemStack::has_component
+geyserite_core::inventory::recipe::GeyserShapedRecipe::as_recipe_data
+geyserite_core::inventory::recipe::RecipeCache::set_java_to_bedrock_mapping
+geyserite_core::inventory::recipe_util::combinations
+geyserite_core::inventory::recipe_util::from_item
+geyserite_core::inventory::recipe_util::lookup_bedrock_tag
+geyserite_core::inventory::recipe_util::translate_to_input
+geyserite_core::inventory::recipe_util::translate_to_output
+geyserite_core::inventory::trim_recipe::read_trim_material
+geyserite_core::inventory::trim_recipe::read_trim_pattern
+geyserite_core::item::component_converters::convert_component_patch
+geyserite_core::item::enchantment::enchantment::Enchantment::read
+geyserite_core::item::tooltip_options::from_components
+geyserite_core::level::block::block_state_values::is_waterlogged
+geyserite_core::level::block::java_block::BlockState::block
+geyserite_core::level::block::java_block::BlockState::value
+geyserite_core::level::block::update::send_any_block
+geyserite_core::level::block::update::send_block
+geyserite_core::level::block::update::update_block
+geyserite_core::level::chunk::bitarray::padded::PaddedBitArray::set
+geyserite_core::level::chunk::bitarray::pow2::Pow2BitArray::set
+geyserite_core::level::chunk::bitarray::version::BitArrayVersion::create_array
+geyserite_core::level::chunk::block_storage::BlockStorage::id_for
+geyserite_core::level::chunk::block_storage::BlockStorage::write_to_network
+geyserite_core::level::chunk::section::GeyserChunkSection::write_to_network
+geyserite_core::level::geyser_world_manager::<impl geyserite_core::session::session::GeyserSession>::get_block_at
+geyserite_core::level::geyser_world_manager::<impl geyserite_core::session::session::GeyserSession>::get_blocks_at
+geyserite_core::level::java_dimension::JavaDimension::read::{{closure}}
+geyserite_core::level::jukebox_song::JukeboxSong::read
+geyserite_core::level::physics::collision_manager::CollisionManager::adjust_bedrock_position
+geyserite_core::level::physics::collision_manager::CollisionManager::adjust_position_for_bedrock
+geyserite_core::level::physics::collision_manager::CollisionManager::collidable_blocks_iterator
+geyserite_core::level::physics::collision_manager::CollisionManager::resize_player_bounding_box
+geyserite_core::level::physics::collision_manager::CollisionManager::update_scaffolding_flags
+geyserite_core::network::api::geyser_network::GeyserNetwork::registered_channels
+geyserite_core::network::api::session_network::<impl geyserite_core::session::session::GeyserSession>::bedrock_packet_received
+geyserite_core::network::api::session_network::<impl geyserite_core::session::session::GeyserSession>::queue_post_start_game_bytes
+geyserite_core::network::api::session_network::<impl geyserite_core::session::session::GeyserSession>::send_packet_bytes
+geyserite_core::network::api::session_network::<impl geyserite_core::session::session::GeyserSession>::try_send_raw_java
+geyserite_core::network::api::session_network::define_network_channels
+geyserite_core::network::connection_handler::handle_client::{{closure}}
+geyserite_core::network::connection_handler::init_session
+geyserite_core::network::connection_handler::init_session::{{closure}}
+geyserite_core::network::connection_requests::accept
+geyserite_core::network::downstream::DownstreamReader::apply
+geyserite_core::network::downstream::DownstreamSession::close
+geyserite_core::network::downstream::DownstreamSession::send_packet
+geyserite_core::network::downstream::write_until_closed::{{closure}}
+geyserite_core::network::handler::PacketHandler::translate
+geyserite_core::network::handler::PacketHandler::translate::{{closure}}
+geyserite_core::network::handler::PacketHandler::translate_packet_raw
+geyserite_core::network::handler::log_client_packet
+geyserite_core::network::java_config_handler::JavaConfigHandler::handle_update_tags
+geyserite_core::network::java_handler::JavaPacketHandler::handle_block_update
+geyserite_core::network::java_handler::JavaPacketHandler::handle_commands
+geyserite_core::network::java_handler::JavaPacketHandler::handle_container_set_content
+geyserite_core::network::java_handler::JavaPacketHandler::handle_forget_level_chunk
+geyserite_core::network::java_handler::JavaPacketHandler::handle_game_event
+geyserite_core::network::java_handler::JavaPacketHandler::handle_keep_alive
+geyserite_core::network::java_handler::JavaPacketHandler::handle_level_chunk_with_light
+geyserite_core::network::java_handler::JavaPacketHandler::handle_move_entity_pos_rot
+geyserite_core::network::java_handler::JavaPacketHandler::handle_packet
+geyserite_core::network::java_handler::JavaPacketHandler::handle_player_info_update
+geyserite_core::network::java_handler::JavaPacketHandler::handle_player_position
+geyserite_core::network::java_handler::JavaPacketHandler::handle_recipe_book_add
+geyserite_core::network::java_handler::JavaPacketHandler::handle_remove_entities
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_chunk_cache_center
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_display_objective
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_entity_data
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_entity_motion
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_objective
+geyserite_core::network::java_handler::JavaPacketHandler::handle_set_score
+geyserite_core::network::java_handler::JavaPacketHandler::handle_update_advancements
+geyserite_core::network::java_handler::JavaPacketHandler::handle_update_recipes
+geyserite_core::network::java_login_handler::JavaLoginHandler::handle_finished
+geyserite_core::network::java_login_handler::JavaLoginHandler::handle_packet::{{closure}}
+geyserite_core::network::java_packet::read
+geyserite_core::network::login_identity::identify
+geyserite_core::network::login_packet_handler::LoginPacketHandler::finish_login
+geyserite_core::network::login_packet_handler::LoginPacketHandler::read_packet::{{closure}}
+geyserite_core::network::raknet_server::bind::{{closure}}::{{closure}}
+geyserite_core::network::server::RunningServer::start::{{closure}}::{{closure}}
+geyserite_core::network::upstream::UpstreamSession::queue
+geyserite_core::network::upstream::UpstreamSession::send
+geyserite_core::network::upstream::send_packets::{{closure}}
+geyserite_core::pack::option::option_holder::OptionHolder::option_by_type
+geyserite_core::pack::path::geyser_path_pack_codec::GeyserPathPackCodec::check_last_modified
+geyserite_core::ping::geyser_ping_info::description
+geyserite_core::ping::legacy_ping_passthrough::GeyserLegacyPingPassthrough::init::{{closure}}
+geyserite_core::ping::legacy_ping_passthrough::in_time::{{closure}}
+geyserite_core::ping::legacy_ping_passthrough::read_var_int::{{closure}}
+geyserite_core::registry::VersionedRegistry<T>::get
+geyserite_core::registry::block::BlockRegistries::get_collision
+geyserite_core::registry::item::ItemRegistries::get_mappings
+geyserite_core::registry::java::java_registries::JavaRegistries::is_known
+geyserite_core::registry::java::java_registries::NetworkedRegistries::bind
+geyserite_core::registry::java::java_registries::bind
+geyserite_core::registry::java::java_registry::Keys::id
+geyserite_core::registry::java::java_registry::Keys::insert
+geyserite_core::registry::java::java_registry_provider::JavaRegistryProvider::is
+geyserite_core::registry::java::java_registry_provider::JavaRegistryProvider::keys
+geyserite_core::registry::java::reader::Context::parse_description
+geyserite_core::registry::populator::conversion::ConversionHelper::for_protocol_version
+geyserite_core::registry::populator::custom_item_components::<impl geyserite_core::registry::populator::custom_item_context::CustomItemContext>::component_nbt
+geyserite_core::registry::populator::custom_item_components::<impl geyserite_core::registry::populator::custom_item_context::CustomItemContext>::item_definition
+geyserite_core::registry::populator::custom_item_context::CustomItemContext::new
+geyserite_core::registry::populator::custom_item_context::CustomItemContext::validated
+geyserite_core::registry::populator::data_component_registry_populator::default_components_for_item
+geyserite_core::registry::populator::network_nbt::to_network_nbt
+geyserite_core::registry::populator::network_nbt::write_compound
+geyserite_core::registry::populator::network_nbt::write_list
+geyserite_core::registry::type::non_vanilla_item_registration::NonVanillaItem::all
+geyserite_core::resources::read
+geyserite_core::resources::text
+geyserite_core::scoreboard::display::slot::display_slot::DisplaySlot::render
+geyserite_core::scoreboard::score_reference::ScoreReference::number_format
+geyserite_core::scoreboard::scoreboard::Scoreboard::on_update
+geyserite_core::scoreboard::scoreboard::Scoreboard::render
+geyserite_core::scoreboard::scoreboard::Scoreboard::team_of
+geyserite_core::scoreboard::scoreboard_updater::is_over
+geyserite_core::session::cache::block_break::BlockBreakHandler::current_block_pos
+geyserite_core::session::cache::block_break::BlockBreakHandler::current_block_state_id
+geyserite_core::session::cache::book_edit::BookEditCache::check_for_send
+geyserite_core::session::cache::boss_bar::BossBarCache::update_all
+geyserite_core::session::cache::bundle_cache::BundleCache::mark_new_bundle
+geyserite_core::session::cache::chunk_cache::ChunkCache::get_block_at
+geyserite_core::session::cache::custom_biome_cache::CustomBiomeCache::login_definitions
+geyserite_core::session::cache::entity_cache::<impl geyserite_core::session::session::GeyserSession>::spawn_entity
+geyserite_core::session::cache::entity_cache::EntityCache::all_player_entities
+geyserite_core::session::cache::entity_cache::EntityCache::get_entity_by_java_id
+geyserite_core::session::cache::entity_cache::EntityCache::get_player_entity
+geyserite_core::session::cache::form_cache::FormCache::resend_all_forms
+geyserite_core::session::cache::input_cache::InputCache::last_horizontal_collision
+geyserite_core::session::cache::input_cache::InputCache::mark_position_packet_sent
+geyserite_core::session::cache::registry::java_registry_tag_cache::JavaRegistryTagCache::load_registry_data
+geyserite_core::session::cache::registry::registry_defaults::get
+geyserite_core::session::cache::registry::tag_cache::TagCache::get
+geyserite_core::session::cache::shared_section::SharedSection::set
+geyserite_core::session::cache::skull_cache::SkullCache::remove_skull
+geyserite_core::session::cache::skull_cache::SkullCache::update_visible_skulls
+geyserite_core::session::cache::tags::geyser_holder_set::GeyserHolderSet<T>::read
+geyserite_core::session::cache::waypoint_cache::WaypointCache::add_entity
+geyserite_core::session::cache::world_border::WorldBorder::boundaries
+geyserite_core::session::cache::world_border::WorldBorder::spawn_or_move_border_collision
+geyserite_core::session::cache::world_border::WorldBorder::update_boundaries
+geyserite_core::session::cache::world_cache::WorldCache::reset_time_parameters
+geyserite_core::session::cache::world_cache::WorldCache::update_server_correct_block_state
+geyserite_core::session::camera::presets::built_in
+geyserite_core::session::camera::presets::built_in::{{closure}}
+geyserite_core::session::dialog::button::DialogButton::read
+geyserite_core::session::dialog::dialog::Dialog::from_nbt
+geyserite_core::session::dialog::dialog::Dialog::from_nbt::{{closure}}
+geyserite_core::session::dialog::dialog::Dialog::read
+geyserite_core::session::event_loop::<impl geyserite_core::session::session::GeyserSession>::wait_for_event_loop::{{closure}}
+geyserite_core::session::event_loop::<impl geyserite_core::session::session::GeyserSession>::wait_for_room::{{closure}}
+geyserite_core::session::event_loop::run_tasks::{{closure}}
+geyserite_core::session::geyser_session_adapter::connected
+geyserite_core::session::geyser_session_adapter::disconnected
+geyserite_core::session::geyser_session_adapter::game_id
+geyserite_core::session::geyser_session_adapter::receive::{{closure}}
+geyserite_core::session::geyser_session_adapter::run::{{closure}}
+geyserite_core::session::geyser_session_adapter::run_connection::{{closure}}
+geyserite_core::session::geyser_session_adapter::translate::{{closure}}
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::forget_bundle
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::get_inventory
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::initialize_bundle
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::item_data
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::item_data_without_contents
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::item_from_java
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::send_java
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::set_cursor
+geyserite_core::session::inventory::<impl geyserite_core::session::session::GeyserSession>::track_item
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::connect_downstream
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::disconnect_with
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::forget_player
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::join_address
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::refuses_login
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::remote_server
+geyserite_core::session::lifecycle::<impl geyserite_core::session::session::GeyserSession>::set_java_profile
+geyserite_core::session::manager::SessionManager::all_sessions
+geyserite_core::session::manager::SessionManager::get_session
+geyserite_core::session::manager::SessionManager::session_by_xuid
+geyserite_core::session::movement::<impl geyserite_core::session::session::GeyserSession>::confirm_teleport
+geyserite_core::session::movement::<impl geyserite_core::session::session::GeyserSession>::simulated_vehicle
+geyserite_core::session::session::GeyserSession::auth_chain_data
+geyserite_core::session::session::GeyserSession::bedrock_game_version
+geyserite_core::session::session::GeyserSession::bedrock_username
+geyserite_core::session::session::GeyserSession::block_mappings
+geyserite_core::session::session::GeyserSession::client_data
+geyserite_core::session::session::GeyserSession::connect
+geyserite_core::session::session::GeyserSession::get_arc
+geyserite_core::session::session::GeyserSession::get_entity_by_java_id
+geyserite_core::session::session::GeyserSession::item_mappings
+geyserite_core::session::session::GeyserSession::locale
+geyserite_core::session::session::GeyserSession::new
+geyserite_core::session::session::GeyserSession::protocol_version
+geyserite_core::session::session::GeyserSession::queue_packet_immediately
+geyserite_core::session::session::GeyserSession::recalculate_bedrock_render_distance
+geyserite_core::session::session::GeyserSession::resize_client_vehicle
+geyserite_core::session::session::GeyserSession::schedule_in_event_loop::{{closure}}
+geyserite_core::session::session::GeyserSession::schedule_in_event_loop::{{closure}}::{{closure}}
+geyserite_core::session::session::GeyserSession::send_bedrock_game_rule
+geyserite_core::session::session::GeyserSession::send_client_tick_end
+geyserite_core::session::session::GeyserSession::send_downstream_plugin_message
+geyserite_core::session::session::GeyserSession::send_init_packets
+geyserite_core::session::session::GeyserSession::send_java_client_settings
+geyserite_core::session::session::GeyserSession::send_keep_alive_response
+geyserite_core::session::session::GeyserSession::send_packet
+geyserite_core::session::session::GeyserSession::send_packet_with
+geyserite_core::session::session::GeyserSession::send_player_loaded
+geyserite_core::session::session::GeyserSession::set_client_data::{{closure}}
+geyserite_core::session::session::GeyserSession::set_player_inventory_item
+geyserite_core::session::session::GeyserSession::set_server_render_distance
+geyserite_core::session::session::GeyserSession::start_ticking
+geyserite_core::session::session::GeyserSession::start_ticking::{{closure}}
+geyserite_core::session::session::GeyserSession::tick
+geyserite_core::session::session::GeyserSession::username
+geyserite_core::session::session::GeyserSession::xuid
+geyserite_core::session::world::<impl geyserite_core::session::session::GeyserSession>::dimension_type_by_id
+geyserite_core::session::world::<impl geyserite_core::session::session::GeyserSession>::world_name
+geyserite_core::skin::avatar::Avatar::own
+geyserite_core::skin::avatar::Avatar::player
+geyserite_core::skin::fake_head_provider::is_player_head
+geyserite_core::skin::fake_head_provider::restore_original_skin
+geyserite_core::skin::fake_head_provider::update_head
+geyserite_core::skin::manager::build_colored_entry
+geyserite_core::skin::manager::request_and_handle_skin_and_cape
+geyserite_core::skin::manager::request_and_handle_skin_and_cape::{{closure}}
+geyserite_core::skin::manager::send_skin_packet
+geyserite_core::skin::manager::serialized_skin
+geyserite_core::skin::provider::determine_fallback_skin_data
+geyserite_core::skin::provider::request_skin_data::{{closure}}
+geyserite_core::skin::types::Cape::empty
+geyserite_core::skin::types::GameProfileData::from_textures
+geyserite_core::skin::types::Skin::with_failed
+geyserite_core::text::chat_decoration::ChatDecoration::read_chat_type
+geyserite_core::text::chat_decoration::Parameter::by_name
+geyserite_core::text::geyser_locale::GeyserLocale::format_locale
+geyserite_core::text::geyser_locale::GeyserLocale::get_default_locale
+geyserite_core::text::geyser_locale::GeyserLocale::get_locale_string_log_args
+geyserite_core::text::geyser_locale::GeyserLocale::get_player_locale_string
+geyserite_core::text::geyser_locale::GeyserLocale::load
+geyserite_core::text::minecraft_locale::MinecraftLocale::get_locale_path
+geyserite_core::text::minecraft_locale::MinecraftLocale::get_locale_string_if_present
+geyserite_core::text::minecraft_locale::MinecraftLocale::load_locale_from_folder
+geyserite_core::text::minecraft_locale::MinecraftLocale::normalize_locale
+geyserite_core::translator::collision::block_collision::BlockCollision::push_out
+geyserite_core::translator::component::Flattener<O>::open
+geyserite_core::translator::component::adapt_to_bedrock
+geyserite_core::translator::component::literal_text
+geyserite_core::translator::component::to_bedrock
+geyserite_core::translator::component::to_plain_text
+geyserite_core::translator::component::write
+geyserite_core::translator::inventory::base::SlotTranslator::player_offset
+geyserite_core::translator::inventory::player::PlayerInventoryTranslator::update_inventory
+geyserite_core::translator::inventory::player::item_data
+geyserite_core::translator::inventory::player::update_crafting_grid
+geyserite_core::translator::inventory::player::update_worn_head
+geyserite_core::translator::item::custom_item_translator::CustomItemTranslator::get_custom_item
+geyserite_core::translator::item::item_details::bedrock_identifier
+geyserite_core::translator::item::item_details::explorer_map
+geyserite_core::translator::item::item_name::custom_name
+geyserite_core::translator::item::item_name::hover_name
+geyserite_core::translator::item::item_translator::BedrockItemData::to_item_data
+geyserite_core::translator::item::item_translator::ItemMappings::get_by_identifier
+geyserite_core::translator::item::item_translator::ItemTranslator::bedrock_definition
+geyserite_core::translator::item::item_translator::ItemTranslator::translate_to_bedrock
+geyserite_core::translator::item::item_translator::build_bedrock_nbt
+geyserite_core::translator::item::item_translator::can_modify
+geyserite_core::translator::item::item_translator::custom_block_item
+geyserite_core::translator::item::item_translator::item_nbt_bytes
+geyserite_core::translator::item::item_translator::translate_item::{{closure}}
+geyserite_core::translator::level::block::entity::bedrock_only::bedrock_only_tag
+geyserite_core::translator::level::block::entity::decorated_pot::pattern_of_item
+geyserite_core::translator::level::block::entity::decorated_pot::pot_decorations
+geyserite_core::translator::level::block::entity::decorated_pot::read_decorated_pot_pattern
+geyserite_core::translator::protocol::bedrock::move_player::is_valid_move
+geyserite_core::translator::protocol::bedrock::move_player::move_player::{{closure}}
+geyserite_core::translator::protocol::java::commands::BedrockCommandInfo::build
+geyserite_core::translator::protocol::java::commands::ParamInfo::children_of
+geyserite_core::translator::protocol::java::commands::aliases
+geyserite_core::translator::protocol::java::commands::aliases::{{closure}}
+geyserite_core::translator::protocol::java::commands::fake_help_command
+geyserite_core::translator::protocol::java::commands::is_compatible
+geyserite_core::translator::protocol::java::damage_event::read_damage_cause
+geyserite_core::translator::protocol::java::player_position::accept_teleport
+geyserite_core::translator::protocol::java::player_position::accept_teleport::{{closure}}
+geyserite_core::translator::protocol::java::set_entity_motion::send_motion
+geyserite_core::translator::text::color_to_code
+geyserite_core::translator::text::convert_to_plain_text
+geyserite_core::translator::text::parse_component
+geyserite_core::util::chunk::load_dimension
+geyserite_core::util::chunk::send_empty_chunk
+geyserite_core::util::chunk::update_chunk_position
+geyserite_core::util::glider_utils::to_bedrock_chest
+geyserite_core::util::inventory_utils::open_pending_inventory
+geyserite_core::util::inventory_utils::update_cursor
+geyserite_core::util::math::decimal_f32_as_f64
+geyserite_core::util::minecraft_key::MinecraftKey::parse
+geyserite_core::util::player_list_utils::build_entry_manually
+geyserite_core::util::player_list_utils::send_skin_using_player_list
+geyserite_core::util::sound::read_sound_event
+geyserite_protocol_java::client_login::ClientLogin::finished
+geyserite_protocol_java::codec::PacketCodec::decrypt_in_place
+geyserite_protocol_java::data::chunk::bit_storage::BitStorage::get
+geyserite_protocol_java::data::chunk::bit_storage::BitStorage::with_data
+geyserite_protocol_java::data::chunk::data_palette::DataPalette::read
+geyserite_protocol_java::data::component::DataComponents::apply_patch_to
+geyserite_protocol_java::data::component::DataComponents::put
+geyserite_protocol_java::data::component::read_flat_nbt
+geyserite_protocol_java::data::component::read_nbt
+geyserite_protocol_java::data::component::read_nbt_payload
+geyserite_protocol_java::data::component::read_nbt_string
+geyserite_protocol_java::data::component::read_string
+geyserite_protocol_java::data::component::read_varint
+geyserite_protocol_java::data::component_codec::<impl geyserite_protocol_java::data::component::HolderSet>::read
+geyserite_protocol_java::data::component_codec::read_data_component_patch
+geyserite_protocol_java::data::component_codec::read_patch
+geyserite_protocol_java::data::component_codec::text::read
+geyserite_protocol_java::data::level::light::LightUpdateData::read
+geyserite_protocol_java::data::nbt_component::NbtComponentSerializer::tag_component_to_json
+geyserite_protocol_java::data::nbt_component::NbtComponentSerializer::tag_style_to_json
+geyserite_protocol_java::data::nbt_component::deserialize
+geyserite_protocol_java::data::nbt_component::deserialize_style
+geyserite_protocol_java::data::nbt_component::get_bool
+geyserite_protocol_java::data::nbt_component::get_list
+geyserite_protocol_java::data::nbt_component::get_string
+geyserite_protocol_java::data::recipe::RecipeDisplayData::read
+geyserite_protocol_java::data::recipe::SlotDisplayData::read
+geyserite_protocol_java::data::resource_key::ResourceKey::read
+geyserite_protocol_java::minecraft_codec::configuration_state_registry
+geyserite_protocol_java::minecraft_codec::game_state_registry
+geyserite_protocol_java::minecraft_codec::handshake_state_registry
+geyserite_protocol_java::minecraft_codec::login_state_registry
+geyserite_protocol_java::minecraft_codec::status_state_registry
+geyserite_protocol_java::packet::read_bool
+geyserite_protocol_java::packet::read_byte_array_max
+geyserite_protocol_java::packet::read_count
+geyserite_protocol_java::packet::read_list
+geyserite_protocol_java::packet::read_list_max
+geyserite_protocol_java::packet::read_nullable
+geyserite_protocol_java::packet::read_string_max
+geyserite_protocol_java::packet::read_uuid
+geyserite_protocol_java::packet::read_varint
+geyserite_protocol_java::packets::clientbound::EntityDelta::read
+geyserite_protocol_java::packets::clientbound::EntityDelta::read::read_delta
+geyserite_protocol_java::packets::clientbound::ObjectData::from_value
+geyserite_protocol_java::packets::clientbound::PlayerSpawnInfo::deserialize
+geyserite_protocol_java::packets::clientbound::read_item_stack
+geyserite_protocol_java::packets::clientbound::read_lp_vec3
+geyserite_protocol_java::packets::handshake::ClientIntentionPacket::encode
+geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket::encode
+geyserite_protocol_java::packets::serverbound::ServerboundAcceptTeleportationPacket::encode
+geyserite_protocol_java::packets::serverbound::ServerboundClientInformationPacket::encode
+geyserite_protocol_java::packets::serverbound::ServerboundCustomPayloadPacket::encode
+geyserite_protocol_java::packets::serverbound::ServerboundMovePlayerPosRotPacket::encode
+geyserite_protocol_java::protocol_codec::ProtocolCodec::get_registry
+geyserite_protocol_java::protocol_codec::ProtocolCodecBuilder::state
+hashbrown::map::HashMap<K,V,S,A>::contains_key
+hashbrown::map::HashMap<K,V,S,A>::get
+hashbrown::map::HashMap<K,V,S,A>::insert
+hashbrown::map::HashMap<K,V,S,A>::remove
+hashbrown::raw::RawTable<T,A>::find
+hashbrown::raw::RawTable<T,A>::reserve_rehash
+hashbrown::raw::RawTableInner::drop_elements
+hashbrown::raw::RawTableInner::fallible_with_capacity
+hashbrown::raw::RawTableInner::find_insert_index
+hashbrown::raw::inner::RawTable<T,A>::reserve_rehash
+indexmap::map::IndexMap<K,V,S>::get_index_of
+indexmap::map::IndexMap<K,V,S>::insert_full
+large_ralloc_no_move_expand
+lg_floor
+malloc_mutex_lock.constprop.0
+md5::compress::soft::compress
+miniz_oxide::deflate::core::HuffmanOxide::optimize_table
+miniz_oxide::deflate::core::compress_inner
+miniz_oxide::deflate::core::flush_block
+miniz_oxide::deflate::stream::deflate
+miniz_oxide::inflate::core::apply_match
+miniz_oxide::inflate::core::decompress
+miniz_oxide::inflate::core::decompress_fast
+miniz_oxide::inflate::core::init_tree
+miniz_oxide::inflate::core::transfer
+mio::net::tcp::stream::TcpStream::connect
+mio::net::udp::UdpSocket::recv_from
+mio::sys::unix::waker::Waker::wake
+nbtx::de::Deserializer<F,R>::read_bytes
+nbtx::de::Deserializer<F,R>::read_len
+nbtx::de::from_bytes
+nbtx::nbt_map::NbtMapBuilder::put_int
+nbtx::nbt_map::NbtMapBuilder::put_list
+nbtx::nbt_map::NbtMapBuilder::put_string
+nstime_monotonic_impl
+nstime_update_impl
+once_cell::imp::OnceCell<T>::initialize
+once_cell::imp::OnceCell<T>::initialize::{{closure}}
+once_cell::imp::initialize_or_wait
+p384::arithmetic::field::FieldElement::from_bytes
+p384::arithmetic::field::FieldElement::square
+p384::arithmetic::field::field_impl::fiat_p384_divstep
+p384::arithmetic::field::field_impl::fiat_p384_from_montgomery
+p384::arithmetic::field::field_impl::fiat_p384_mul
+p384::arithmetic::scalar::Scalar::from_uint_unchecked
+p384::arithmetic::scalar::scalar_impl::fiat_p384_scalar_divstep
+p384::arithmetic::scalar::scalar_impl::fiat_p384_scalar_from_montgomery
+p384::arithmetic::scalar::scalar_impl::fiat_p384_scalar_mul
+pac_alloc_real
+pac_decay_to_limit
+pac_maybe_wake_bg
+parking_lot::condvar::Condvar::notify_one_slow
+parking_lot::condvar::Condvar::wait_until_internal
+parking_lot::raw_mutex::RawMutex::lock_slow
+parking_lot::raw_mutex::RawMutex::unlock_slow
+parking_lot::raw_rwlock::RawRwLock::lock_shared_slow
+parking_lot_core::parking_lot::lock_bucket_pair
+parking_lot_core::word_lock::WordLock::lock_slow
+peak_event_handler
+prof_backtrace_impl
+prof_gctx_try_destroy
+prof_gctx_try_destroy.part.0
+prof_lookup_global
+prof_sample_event_handler
+prof_sample_new_event_wait
+prof_tctx_destroy
+prof_unwind_callback
+rak_rs::connection::Runner::deliver
+rak_rs::connection::Runner::run::{{closure}}
+rak_rs::connection::Runner::transmit::{{closure}}
+rak_rs::connection::now
+rak_rs::datagram::encode_ranges
+rak_rs::protocol::offline
+rak_rs::protocol::write_address
+rak_rs::server::Server::offline_reply
+rak_rs::server::Server::remove
+rak_rs::server::Server::run::{{closure}}
+rak_rs::server::Server::start_session
+rak_rs::server::cookie::Cookies::signature
+rak_rs::server::limits::RateLimiter::accept
+rak_rs::server::limits::Throttled::accept
+rak_rs::session::Session::add_sent
+rak_rs::session::Session::deliver
+rak_rs::session::Session::send
+rak_rs::session::Session::send_datagram
+rak_rs::session::Session::send_own
+rak_rs::session::Session::take_sent
+rak_rs::session::Session::tick
+ring::arithmetic::montgomery::limbs_square_mont
+ring::io::der::nonnegative_integer
+ring::polyfill::once_cell::race::OnceNonZeroUsize::init
+ring::rsa::public_key::Inner::from_modulus_and_exponent
+ring::rsa::verification::<impl ring::signature::VerificationAlgorithm for ring::rsa::RsaParameters>::verify
+ring::rsa::verification::verify_rsa_
+ring_core_0_17_14__LIMBS_shl_mod
+ring_core_0_17_14__LIMB_is_zero
+ring_core_0_17_14__LIMB_shr
+ring_core_0_17_14__OPENSSL_cpuid_setup
+ring_core_0_17_14__bn_neg_inv_mod_r_u64
+ring_core_0_17_14__bn_sqr8x_mont
+ring_core_0_17_14__bn_sqrx8x_internal
+serde_core::de::MapAccess::next_entry_seed
+serde_core::de::MapAccess::next_value
+serde_core::de::impls::<impl serde_core::de::Deserialize for alloc::string::String>::deserialize
+serde_core::de::impls::<impl serde_core::de::Deserialize for alloc::vec::Vec<T>>::deserialize
+serde_core::de::impls::<impl serde_core::de::Deserialize for f32>::deserialize
+serde_core::de::impls::<impl serde_core::de::Deserialize for i32>::deserialize
+serde_json::de::Deserializer<R>::end_map
+serde_json::de::Deserializer<R>::end_seq
+serde_json::de::Deserializer<R>::ignore_integer
+serde_json::de::Deserializer<R>::parse_integer
+serde_json::de::Deserializer<R>::parse_number
+serde_json::de::from_trait
+serde_json::read::SliceRead::skip_to_escape
+serde_json::read::SliceRead::skip_to_escape_slow
+serde_json::value::de::<impl serde_core::de::Deserialize for serde_json::value::Value>::deserialize
+serde_json::value::ser::<impl serde_core::ser::Serialize for serde_json::value::Value>::serialize
+sha2::sha256::compress256
+sha2::sha256::x86::digest_blocks
+sha2::sha256::x86::shani_cpuid::init_get::init_inner
+sha2::sha512::compress512
+sha2::sha512::x86::sha512_compress_x86_64_avx2
+simd_adler32::imp::avx2::imp::update
+simd_adler32::imp::avx2::imp::update_imp
+spki::algorithm::AlgorithmIdentifier<der::asn1::any::AnyRef>::assert_oids
+std::collections::hash::map::HashMap<K,V,S,A>::get
+std::env::_var
+std::fs::read::inner
+std::io::Write::write_all
+std::io::default_read_to_end
+std::io::default_read_to_end::<std::fs::File>
+std::io::default_read_to_end::small_probe_read
+std::io::default_read_to_end::small_probe_read::<std::fs::File>
+std::panicking::catch_unwind::do_call
+std::sync::once::Once::call_once_force::{{closure}}
+std::sync::once_lock::OnceLock<T>::initialize
+std::sys::env::unix::getenv::{closure#0}
+std::sys::fs::metadata
+std::sys::fs::symlink_metadata
+std::sys::fs::unix::try_statx
+std::sys::pal::unix::stack_overflow::imp::drop_handler
+std::sys::thread_local::destructors::linux_like::register
+std::sys::thread_local::guard::key::enable::run
+std::sys::thread_local::native::eager::destroy
+std::sys::thread_local::native::eager::destroy::<core::cell::Cell<std::thread::spawnhook::SpawnHooks>>
+std::sys::thread_local::native::lazy::Storage<T,D>::get_or_init_slow
+std::sys::thread_local::native::lazy::destroy
+subtle::black_box
+tcache_destroy
+tcache_gc_event
+tcache_try_gc_bin
+tctx_tree_insert.constprop.0
+tctx_tree_remove
+ticker_geom_fixup
+tokio::net::addr::<impl tokio::net::addr::sealed::ToSocketAddrsPriv for (&str,u16)>::to_socket_addrs
+tokio::net::lookup_host::lookup_host::{{closure}}
+tokio::net::tcp::stream::TcpStream::connect::{{closure}}
+tokio::net::tcp::stream::TcpStream::connect_addr::{{closure}}
+tokio::net::tcp::stream::TcpStream::new
+tokio::net::tcp::stream::TcpStream::poll_read_priv
+tokio::net::tcp::stream::TcpStream::poll_write_priv
+tokio::net::udp::UdpSocket::send_to::{{closure}}
+tokio::process::imp::GlobalOrphanQueue::reap_orphans
+tokio::runtime::context::defer
+tokio::runtime::driver::Driver::park
+tokio::runtime::driver::Driver::park_timeout
+tokio::runtime::driver::IoHandle::unpark
+tokio::runtime::io::driver::Driver::turn
+tokio::runtime::io::registration::Registration::poll_ready
+tokio::runtime::io::registration::Registration::readiness::{{closure}}
+tokio::runtime::io::registration_set::RegistrationSet::allocate
+tokio::runtime::io::scheduled_io::ScheduledIo::wake
+tokio::runtime::park::clone
+tokio::runtime::park::drop_waker
+tokio::runtime::park::wake
+tokio::runtime::scheduler::Handle::current
+tokio::runtime::scheduler::defer::Defer::defer
+tokio::runtime::scheduler::multi_thread::handle::<impl tokio::runtime::task::Schedule for alloc::sync::Arc<tokio::runtime::scheduler::multi_thread::handle::Handle>>::release
+tokio::runtime::scheduler::multi_thread::park::Unparker::unpark
+tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::notify_parked_local
+tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::push_remote_task
+tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::schedule_task
+tokio::runtime::scheduler::multi_thread::worker::<impl tokio::runtime::scheduler::multi_thread::handle::Handle>::schedule_task::{{closure}}
+tokio::runtime::scheduler::multi_thread::worker::Context::park_internal
+tokio::runtime::scheduler::multi_thread::worker::Context::run_task
+tokio::runtime::signal::Driver::process
+tokio::runtime::task::core::Core<T,S>::set_stage
+tokio::runtime::task::harness::Harness<T,S>::complete
+tokio::runtime::task::harness::can_read_output
+tokio::runtime::task::list::OwnedTasks<S>::bind_inner
+tokio::runtime::task::raw::dealloc
+tokio::runtime::task::raw::drop_abort_handle
+tokio::runtime::task::raw::drop_join_handle_slow
+tokio::runtime::task::raw::poll
+tokio::runtime::task::raw::schedule
+tokio::runtime::task::raw::try_read_output
+tokio::runtime::task::waker::clone_waker
+tokio::runtime::task::waker::drop_waker
+tokio::runtime::task::waker::wake_by_ref
+tokio::runtime::task::waker::wake_by_val
+tokio::runtime::time::<impl tokio::runtime::time::handle::Handle>::process_at_time
+tokio::runtime::time::Driver::park_internal
+tokio::runtime::time::entry::TimerEntry::reset
+tokio::runtime::time::entry::_::<impl core::ops::drop::Drop for tokio::runtime::time::entry::TimerEntry>::drop
+tokio::runtime::time::wheel::Wheel::next_expiration
+tokio::runtime::time::wheel::Wheel::remove
+tokio::sync::batch_semaphore::Semaphore::add_permits_locked
+tokio::sync::mpsc::bounded::channel
+tokio::sync::mpsc::list::Rx<T>::pop
+tokio::sync::mpsc::list::Tx<T>::find_block
+tokio::sync::mpsc::unbounded::UnboundedReceiver<T>::recv::{{closure}}
+tokio::sync::mpsc::unbounded::UnboundedSender<T>::send
+tokio::sync::mutex::Mutex<T>::lock::{{closure}}
+tokio::sync::notify::NotifiedProject::drop_notified
+tokio::sync::notify::NotifiedProject::poll_notified
+tokio::sync::notify::NotifyGuard::notify_waiters
+tokio::sync::oneshot::Sender<T>::send
+tokio::sync::task::atomic_waker::AtomicWaker::register_by_ref
+tokio::sync::watch::big_notify::BigNotify::notify_waiters
+tokio::sync::watch::changed_impl::{{closure}}
+tokio::time::interval::Interval::poll_tick
+tokio::time::interval::internal_interval_at
+tokio::time::sleep::sleep
+tokio::time::timeout::poll_delay
+tracing::__macro_support::__is_enabled
+tracing_core::callsite::DefaultCallsite::register
+tracing_core::callsite::dispatchers::Dispatchers::rebuilder
+tracing_core::event::Event::dispatch
+tracing_subscriber::filter::directive::DirectiveSet<tracing_subscriber::filter::directive::StaticDirective>::enabled
+uuid::fmt::format_hyphenated
+uuid::parser::try_parse
+uuid::v4::<impl uuid::Uuid>::new_v4
+varint_rs::VarintWriter::write_u32_varint
