@@ -91,7 +91,7 @@ rustix = { version = "1", features = ["system"] }
 
 [dev-dependencies]
 backtrace = "0.3"
-criterion = "0.5"
+criterion = { version = "0.5", default-features = false, features = ["cargo_bench_support"] }
 pkcs8 = { version = "0.11", features = ["getrandom"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
