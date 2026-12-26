@@ -887,7 +887,7 @@ impl BlockBreakHandler {
     /// Ported from: `BlockBreakHandler.calculateBreakProgress`.
     fn calculate_break_progress(&self, session: &GeyserSession, state: i32, stack: &GeyserItemStack) -> f32 {
         match BlockState::from_java_id(state).block() {
-            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, stack),
+            Some(block) => block_utils::calculate_block_mining_progress_per_tick(session, block, &stack.loaded()),
             None => 0.0,
         }
     }
