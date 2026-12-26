@@ -4,6 +4,7 @@
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/network/netty/PacketCodec.java
 
 use bytes::Bytes;
+use geyserite_protocol_java::memory;
 use geyserite_protocol_java::registry::MinecraftPacket;
 use geyserite_protocol_java::JavaProtocolError;
 
@@ -18,7 +19,7 @@ pub enum JavaPacketError {
 
 /// Reads a packet that has nothing after it
 pub fn read<P: MinecraftPacket>(data: &mut Bytes) -> Result<P, JavaPacketError> {
-    let packet = P::deserialize(data)?;
+    let packet = memory::limited(|| P::deserialize(data))?;
     if data.is_empty() {
         return Ok(packet);
     }
