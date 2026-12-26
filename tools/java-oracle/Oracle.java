@@ -69,6 +69,7 @@ import org.geysermc.geyser.entity.GeyserEntityType;
 import org.geysermc.geyser.entity.VanillaEntities;
 import org.geysermc.geyser.impl.camera.CameraDefinitions;
 import org.geysermc.geyser.platform.standalone.GeyserStandaloneLogger;
+import org.geysermc.geyser.item.Items;
 import org.geysermc.geyser.network.bedrock.GameProtocol;
 import org.geysermc.geyser.network.bedrock.GeyserBedrockPeer;
 import org.geysermc.geyser.platform.standalone.GeyserStandaloneBootstrap;
@@ -79,6 +80,7 @@ import org.geysermc.geyser.registry.BlockRegistries;
 import org.geysermc.geyser.registry.Registries;
 import org.geysermc.geyser.registry.java.BuiltInJavaRegistries;
 import org.geysermc.geyser.registry.java.JavaRegistries;
+import org.geysermc.geyser.registry.type.ItemMapping;
 import org.geysermc.geyser.session.DownstreamSession;
 import org.geysermc.geyser.session.GeyserSession;
 import org.geysermc.geyser.session.cache.registry.JavaRegistryTagCache;
@@ -172,6 +174,14 @@ public class Oracle {
         // Without Geyser's own custom blocks and items: the tests of Rust share their registries, and don't have them
         Registries.load();
         MessageTranslator.init();
+        // Java gives each item of the newest version a name by mistake: `JavaItemRemapper.identity` returns the item, and
+        // `isJavaOnly` asks if there is one. We don't, and all other differences would hide behind it. These have to:
+        var named = Set.of(Items.SPECTRAL_ARROW, Items.TIPPED_ARROW, Items.KNOWLEDGE_BOOK, Items.DEBUG_STICK);
+        Field translation = ItemMapping.class.getDeclaredField("translationString");
+        translation.setAccessible(true);
+        for (ItemMapping mapping : Registries.ITEMS.forVersion(GameProtocol.DEFAULT_BEDROCK_PROTOCOL).getItems()) {
+            if (!named.contains(mapping.getJavaItem())) translation.set(mapping, null);
+        }
         Registries.WAYPOINT_STYLE_MAPPINGS.load();
         Packets.initGeyser();
     }

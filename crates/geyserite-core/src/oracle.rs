@@ -55,18 +55,20 @@ fn hex(text: &str) -> Bytes {
 
 /// A difference that somebody looked at: the start of its group, and why it is there
 struct Known {
-    group: &'static str,
-    reason: &'static str,
+    group: String,
+    reason: String,
 }
 
 /// Reads `tests/oracle/known.tsv`, where each line has a topic, the start of a group, the Java class, and the reason
 fn known(topic: &str) -> Vec<Known> {
-    include_str!("../tests/oracle/known.tsv")
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/oracle/known.tsv");
+    std::fs::read_to_string(file)
+        .unwrap()
         .lines()
         .filter(|line| !line.starts_with('#'))
         .map(|line| line.split('\t').collect::<Vec<_>>())
         .filter(|fields| fields[0] == topic)
-        .map(|fields| Known { group: fields[1], reason: fields[3] })
+        .map(|fields| Known { group: fields[1].to_string(), reason: fields[3].to_string() })
         .collect()
 }
 
@@ -100,7 +102,7 @@ impl Report {
 
     #[track_caller]
     fn finish(self) {
-        let known = |group: &str| self.known.iter().find(|it| group.starts_with(it.group));
+        let known = |group: &str| self.known.iter().find(|it| group.starts_with(&it.group));
         let (mut differences, mut known_ones) = (Vec::new(), Vec::new());
         for (group, (count, example)) in &self.groups {
             match known(group) {
@@ -269,7 +271,8 @@ async fn items() {
 }
 
 /// Java writes the entries of these in the order of a hash map
-const UNORDERED: [&str; 19] = [
+const UNORDERED: [&str; 20] = [
+    "StructureTemplateDataResponsePacket",
     "ItemComponentPacket", "JigsawStructureDataPacket", "SetHudPacket", "StartGamePacket", "SyncEntityPropertyPacket", "VoxelShapesPacket",
     "ItemStackResponsePacket", "AddEntityPacket", "AddItemEntityPacket", "AddPlayerPacket", "SetEntityDataPacket", "BlockEntityDataPacket", "LevelEventGenericPacket",
     "InventoryContentPacket", "InventorySlotPacket", "MobEquipmentPacket", "MobArmorEquipmentPacket", "UpdateAttributesPacket",
@@ -387,7 +390,11 @@ async fn scenes(topic: &'static str) {
         java_shown.extend(java_to_server.iter().map(|(_, name, bytes)| format!("\n      {name} {bytes}")));
         let mut rust_shown: String = rust.iter().map(|(id, bytes)| show(*id, bytes)).collect();
         rust_shown.extend(rust_to_server.iter().map(|(id, bytes)| format!("\n      {id} {}", to_hex(bytes))));
-        let kind = if topic == "entities" { format!("{scene} {}", describe(way, &packet)) } else { scene.to_string() };
+        let kind = match topic {
+            "entities" => format!("{scene} {}", describe(way, &packet)),
+            "world" | "client" => format!("{scene} {name}"),
+            _ => scene.to_string(),
+        };
         report.differs(kind, format!("{version} after {} packets {name} {bytes} {}\n    Java {java_shown}\n    Rust {rust_shown}{result}", before - 1, describe(way, &packet)));
     }
     report.finish();
