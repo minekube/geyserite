@@ -548,7 +548,7 @@ mod tests {
 
     #[tokio::test]
     async fn what_failed_can_be_loaded_again() {
-        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(Loader::new);
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
         let failed = tokio::spawn(LOADER.get("key", async { panic!("this is meant to happen") }));
         assert!(failed.await.is_err());
         assert_eq!(LOADER.get("key", async { 1 }).await, 1);
