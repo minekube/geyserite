@@ -6,7 +6,7 @@ use bedrock_protocol_rs::packet::{MoveEntityDeltaFlag, MoveEntityDeltaPacket};
 use geyserite_protocol_java::data::EntityType;
 use geyserite_protocol_java::packets::clientbound::{
     ClientboundEntityPositionSyncPacket, ClientboundMoveEntityPosPacket, ClientboundMoveEntityRotPacket,
-    ClientboundTeleportEntityPacket, EntityDelta, SyncedPosition,
+    ClientboundTeleportEntityPacket, EntityDelta, PositionElement, SyncedPosition,
 };
 use geyserite_protocol_java::packets::serverbound::ServerboundMoveVehiclePacket;
 
@@ -467,6 +467,8 @@ async fn a_boost_and_a_moved_vehicle_are_known_when_the_player_gets_on_again() {
     let (session, pig) = riding(EntityType::Pig, (8.5, 64.0, 2.5)).await;
     session.change_vehicle(pig.as_ref(), |it| it.start_boost(20));
     session.dismount_client_vehicle(pig.as_ref());
+    session.player_entity().base().set_vehicle(None);
+    pig.base().set_passengers(Vec::new());
     JavaEntityPositionSyncTranslator.translate(&session, position_sync(pig.as_ref(), [4.5, 64.0, 4.5]));
     set_speed(&session, pig.as_ref(), 0.4);
     session.mount_client_vehicle(VehicleKind::Pig, pig.as_ref());
@@ -589,7 +591,7 @@ async fn a_vehicle_is_exactly_where_the_server_put_it() {
     assert!(is_exact(feet()), "{:?}", feet());
 
     session.sync_client_vehicle_position(pig.as_ref(), [0.0; 3]);
-    let packet = ClientboundTeleportEntityPacket {
+    let mut packet = ClientboundTeleportEntityPacket {
         id: pig.entity_id(),
         x,
         y,
@@ -602,8 +604,14 @@ async fn a_vehicle_is_exactly_where_the_server_put_it() {
         relatives: 0,
         on_ground: true,
     };
-    JavaTeleportEntityTranslator.translate(&session, packet);
+    JavaTeleportEntityTranslator.translate(&session, packet.clone());
     assert!(is_exact(feet()), "{:?}", feet());
+
+    // This is less than a step of an `f32` there
+    (packet.x, packet.relatives) = (0.02, PositionElement::X.bit() as i32);
+    JavaTeleportEntityTranslator.translate(&session, packet);
+    let moved = feet()[0] - x;
+    assert!((moved - 0.02).abs() < 1e-9, "it moved {moved} blocks");
 }
 
 /// Each step would be rounded otherwise, also while the player doesn't ride it yet

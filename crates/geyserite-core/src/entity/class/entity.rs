@@ -105,7 +105,7 @@ pub fn move_relative_raw(cx: Cx, delta: Vec3f, rotation: Rotation, on_ground: bo
         return;
     }
     let base = cx.base();
-    cx.session.move_client_vehicle(cx.entity, delta);
+    cx.session.move_client_vehicle(cx.entity, delta.to_f64());
     let previous = base.move_by(delta, rotation.yaw, rotation.pitch, rotation.head_yaw);
     base.set_on_ground(on_ground);
     if !base.is_valid() {

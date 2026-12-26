@@ -1511,9 +1511,9 @@ impl GeyserSession {
     }
 
     /// The server moved a vehicle. Its exact position goes along, as the one of the entity is rounded.
-    pub fn move_client_vehicle(&self, vehicle: &dyn Entity, delta: Vec3f) {
-        if delta != Vec3f::zero() {
-            self.change_vehicle(vehicle, |vehicle| vehicle.component_mut().move_relative(delta.to_f64()));
+    pub fn move_client_vehicle(&self, vehicle: &dyn Entity, delta: [f64; 3]) {
+        if delta != [0.0; 3] {
+            self.change_vehicle(vehicle, |vehicle| vehicle.component_mut().move_relative(delta));
         }
     }
 
