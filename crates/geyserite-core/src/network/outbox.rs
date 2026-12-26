@@ -11,6 +11,7 @@
 //! Link: https://github.com/CloudburstMC/Protocol/blob/3.0/bedrock-connection/src/main/java/org/cloudburstmc/protocol/bedrock/netty/codec/batch/BedrockBatchEncoder.java
 
 use std::collections::VecDeque;
+use std::ops::Range;
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -49,8 +50,22 @@ const SMALL_PACKETS: usize = 1024;
 /// compressed, which never waits for a client.
 static LARGE_PACKETS: Semaphore = Semaphore::const_new(2);
 
+/// A packet that needed a lot of memory to be written
+#[derive(Default)]
+pub struct LargePacket {
+    pub data: Bytes,
+    /// Where the parts are in it that others get as well, like a skin. They are only compressed once.
+    pub shared: Vec<Range<usize>>,
+}
+
+impl From<Bytes> for LargePacket {
+    fn from(data: Bytes) -> Self {
+        Self { data, shared: Vec::new() }
+    }
+}
+
 /// Writes a packet. Nothing if that fails.
-pub(super) type WriteLarge = Box<dyn FnOnce() -> Option<Bytes> + Send>;
+pub(super) type WriteLarge = Box<dyn FnOnce() -> Option<LargePacket> + Send>;
 
 enum Waiting {
     /// They may be in the same batch
@@ -227,6 +242,21 @@ impl Framed {
         });
         self.bytes -= dropped;
         dropped
+    }
+
+    /// A batch with only this packet
+    fn large(packet: LargePacket) -> Self {
+        let mut framed = Self::of(Packet::Owned(packet.data.clone()), None);
+        if framed.done.pop_if(|part| part.len() == packet.data.len()).is_none() {
+            return framed;
+        }
+        let mut start = 0;
+        for shared in packet.shared {
+            framed.done.extend([packet.data.slice(start..shared.start), packet.data.slice(shared.clone())]);
+            start = shared.end;
+        }
+        framed.done.push(packet.data.slice(start..));
+        framed
     }
 
     fn into_parts(mut self) -> Vec<Bytes> {
@@ -547,7 +577,7 @@ impl Outbox {
             Some(Waiting::Packets(packets) | Waiting::Alone(packets)) => packets.into(),
             Some(Waiting::Large(write)) => {
                 let large = LARGE_PACKETS.acquire().await.ok();
-                let packet = write().map(|packet| Framed::of(Packet::Owned(packet), None));
+                let packet = write().map(Framed::large);
                 let parts = packet.map(Framed::into_parts).unwrap_or_default();
                 Batch { parts, taken: 1, large, ..Batch::default() }
             }
@@ -854,7 +884,7 @@ mod tests {
             let written = written.clone();
             outbox.push_large(Box::new(move || {
                 written.fetch_add(1, Ordering::Relaxed);
-                data.map(Bytes::from_static)
+                data.map(|data| Bytes::from_static(data).into())
             }));
         };
         outbox.push(packet(b"1"));

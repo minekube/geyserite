@@ -20,6 +20,11 @@ const KEPT: Duration = Duration::from_secs(10);
 /// How many compressed bytes are kept at most
 const MOST_BYTES: usize = 2 * 1024 * 1024;
 
+/// With no more bytes than this it is small, like a skin. Those have room of their own, or the chunks of one player
+/// who joins would replace the skins that the next one needs.
+const SMALL: usize = 12 * 1024;
+const MOST_SMALL_BYTES: usize = 1024 * 1024;
+
 /// What a packet takes besides its compressed bytes. Many tiny ones would cost nothing without it.
 const OVERHEAD: usize = 160;
 
@@ -58,14 +63,19 @@ impl Table {
     }
 
     fn forget_old(&mut self, now: Instant) {
-        let mut bytes = 0;
-        // Of the last one nobody knows yet how many it has
-        let kept = self.known.iter().rev().take_while(|known| {
-            bytes += known.bytes();
-            bytes <= MOST_BYTES && now.duration_since(known.last_used) < KEPT
-        });
-        let forgotten = self.known.len() - kept.count();
-        self.known.drain(..forgotten);
+        let (mut large, mut small) = (0, 0);
+        // From the last one on, of which nobody knows yet how many bytes it has
+        let mut index = self.known.len();
+        while index > 0 {
+            index -= 1;
+            let known = &self.known[index];
+            let (sum, most) =
+                if known.bytes() > SMALL { (&mut large, MOST_BYTES) } else { (&mut small, MOST_SMALL_BYTES) };
+            *sum += known.bytes();
+            if *sum > most || now.duration_since(known.last_used) >= KEPT {
+                self.known.remove(index);
+            }
+        }
         if self.known.is_empty() {
             self.known = Vec::new();
         }
@@ -78,8 +88,8 @@ fn table() -> MutexGuard<'static, Table> {
     TABLE.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Frees what nobody needed for some time. For when a client leaves, as there may be nobody else.
-pub(super) fn forget_old() {
+/// Frees what nobody needed for some time. For when nothing may be compressed anymore, like after a client left.
+pub fn forget_old() {
     table().forget_old(Instant::now());
 }
 
@@ -136,7 +146,7 @@ mod tests {
         assert_eq!(table.known.len(), 3);
         // The first one is used again, so the second one has to go
         assert!(table.blocks([0; 32], now).get().is_some());
-        table.blocks([3; 32], now).set(Some(vec![0; 1].into())).unwrap();
+        table.blocks([3; 32], now).set(Some(vec![0; SMALL + 1].into())).unwrap();
         table.forget_old(now);
         assert_eq!(table.known.iter().map(|known| known.hash[0]).collect::<Vec<_>>(), [2, 0, 3]);
 
@@ -178,6 +188,21 @@ mod tests {
         assert!(!is_worth_it(8 * 1024 - 1) && !is_worth_it(512 * 1024 + 1));
     }
 
+    /// Like the skins of a lobby, where everybody who joins needs all chunks as well
+    #[test]
+    fn small_ones_stay_while_large_ones_come_and_go() {
+        let now = Instant::now();
+        let mut table = table_with(&[SMALL / 4; 100], now);
+        for number in 100..200 {
+            table.blocks([number; 32], now).set(Some(vec![0; 50_000].into())).unwrap();
+        }
+        table.forget_old(now);
+        assert!((0..100).all(|number| table.known.iter().any(|known| known.hash == [number; 32])));
+        assert!(table.known.iter().map(Known::bytes).sum::<usize>() <= MOST_BYTES + MOST_SMALL_BYTES);
+        table.forget_old(now + KEPT);
+        assert!(table.known.is_empty());
+    }
+
     #[test]
     fn many_tiny_blocks_have_a_limit_too() {
         let now = Instant::now();
@@ -187,6 +212,6 @@ mod tests {
             hash[..4].copy_from_slice(&number.to_le_bytes());
             table.blocks(hash, now).set(Some(vec![0; 30].into())).unwrap();
         }
-        assert!(table.known.len() <= MOST_BYTES / OVERHEAD, "{}", table.known.len());
+        assert!(table.known.len() <= MOST_SMALL_BYTES / OVERHEAD, "{}", table.known.len());
     }
 }
