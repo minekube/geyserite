@@ -92,7 +92,7 @@ impl<'a> WindowView<'a> {
     }
 
     /// [`Self::java_slot`], unless the client names one before the first of the container. Java fails there.
-    fn existing_java_slot(&self, slot: &ItemStackRequestSlotData) -> Result<i32, Rejected> {
+    pub(super) fn existing_java_slot(&self, slot: &ItemStackRequestSlotData) -> Result<i32, Rejected> {
         let slot = self.java_slot(slot);
         ensure(slot >= 0)?;
         Ok(slot)
@@ -532,7 +532,7 @@ fn consume_input(
     count: i32,
     source: &ItemStackRequestSlotData,
 ) -> Result<i32, Rejected> {
-    let slot = window.java_slot(source);
+    let slot = window.existing_java_slot(source)?;
     let other_is_empty = |other| window.item(other).is_empty();
     if slot == 0 && other_is_empty(1) || slot == 1 && other_is_empty(0) {
         // Bedrock can rename an item here, and needs just one slot for that. Java can't.
