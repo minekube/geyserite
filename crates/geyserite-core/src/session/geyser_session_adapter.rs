@@ -932,7 +932,8 @@ mod tests {
         tokio::time::timeout(longest, answer).await.ok()
     }
 
-    #[tokio::test]
+    /// With one thread nobody answers while what the slow client gets is compressed, which can take seconds here
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn others_get_large_packets_while_a_slow_client_holds_up_its_server() {
         let _alone = crate::network::downstream::LARGE_PACKETS_IN_TESTS.lock().await;
         let (slow, mut its_server) = joined().await;
