@@ -413,7 +413,7 @@ impl Check {
             }
             Event::ChannelData(data) => {
                 let first = self.ping.is_none() && self.echoed.is_none() && Some(data.id) == self.reliable;
-                let ping = Some(&data.data).filter(|_| first && data.binary).and_then(|data| self.read(data));
+                let ping = if first && data.binary { self.read(&data.data) } else { None };
                 self.ping = Some(ping.ok_or(BROKEN)?);
             }
             Event::ChannelClose(_)

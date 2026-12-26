@@ -268,10 +268,10 @@ fn read_from_page_cache(file: &File, start: u64, bytes: &mut [u8]) -> Option<usi
 
     let part = libc::iovec { iov_base: bytes.as_mut_ptr().cast(), iov_len: bytes.len() };
     // The kernel wants the offset in two halves if a `long` is too small for it. A file has less than 4 GB.
-    let (low, high) = (start as libc::c_long, 0 as libc::c_long);
+    let (buffers, low, high): (libc::c_long, _, libc::c_long) = (1, start as libc::c_long, 0);
     // SAFETY: `part` is one buffer, which stays borrowed until the call is over
     let count = unsafe {
-        libc::syscall(libc::SYS_preadv2, file.as_raw_fd(), std::ptr::from_ref(&part), 1 as libc::c_long, low, high, libc::RWF_NOWAIT)
+        libc::syscall(libc::SYS_preadv2, file.as_raw_fd(), std::ptr::from_ref(&part), buffers, low, high, libc::RWF_NOWAIT)
     };
     usize::try_from(count).ok().filter(|count| *count > 0)
 }

@@ -167,7 +167,10 @@ mod tests {
         // Another level has other blocks, and whoever comes after a failure tries it again
         assert!(append(&packet, 78, &mut Vec::new(), |_| Err(io::Error::other("failed"))).is_err());
         let mut output = Vec::new();
-        append(&packet, 78, &mut output, |blocks| Ok(blocks.push(3))).unwrap();
+        append(&packet, 78, &mut output, |blocks| {
+            blocks.push(3);
+            Ok(())
+        }).unwrap();
         assert_eq!(output, [3]);
     }
 

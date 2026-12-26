@@ -223,7 +223,8 @@ mod tests {
                 if is_reversed { Box::new((0..20).rev()) } else { Box::new(0..20) }
             };
             let nested = compound(&mut names(), Value::List(vec![compound(&mut names(), Value::Int(1))]));
-            let mut parts: Vec<Box<dyn Fn(&mut DataComponents)>> = vec![
+            type Change = Box<dyn Fn(&mut DataComponents)>;
+            let mut parts: Vec<Change> = vec![
                 Box::new(move |it| it.put(DataComponentType::CustomData, DataComponentValue::Nbt((&nested).into()))),
                 Box::new(|it| it.set_damage(3)),
                 Box::new(|it| it.mark_removed(DataComponentType::Rarity)),

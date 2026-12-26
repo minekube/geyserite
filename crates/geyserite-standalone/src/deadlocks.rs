@@ -12,6 +12,7 @@ use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
+use backtrace::BacktraceFrame;
 use parking_lot::deadlock::check_deadlock;
 
 const INTERVAL: Duration = Duration::from_secs(2);
@@ -22,8 +23,10 @@ pub fn watch() -> std::io::Result<()> {
     let watching = || loop {
         thread::sleep(INTERVAL);
         if let Some(report) = report() {
-            // Not in the log, as that has locks as well
-            eprintln!("{report}");
+            #[expect(clippy::print_stderr, reason = "the log has locks as well")]
+            {
+                eprintln!("{report}");
+            }
             std::process::abort();
         }
     };
@@ -42,7 +45,7 @@ fn report() -> Option<String> {
         let _ = write!(report, "DEADLOCK of {} threads, the innermost call is the first one:", threads.len());
         for thread in &threads {
             let _ = write!(report, "\n  {:?}", thread.thread_id());
-            for symbol in thread.backtrace().frames().iter().flat_map(|frame| frame.symbols()) {
+            for symbol in thread.backtrace().frames().iter().flat_map(BacktraceFrame::symbols) {
                 let name = symbol.name().map(|name| format!("{name:#}")).unwrap_or_default();
                 if let Some((file, line)) = symbol.filename().zip(symbol.lineno()) {
                     let Some(file) = own_file(file) else { continue };

@@ -120,8 +120,8 @@ pub fn chat_color_for(team_color: TeamColor) -> &'static str {
 /// Strip all color codes from a string
 pub fn strip_color(input: &str) -> String {
     let mut result = String::with_capacity(input.len());
-    let mut chars = input.chars().peekable();
-    
+    let mut chars = input.chars();
+
     while let Some(c) = chars.next() {
         if c == ESCAPE {
             // Skip the next character (the color code)

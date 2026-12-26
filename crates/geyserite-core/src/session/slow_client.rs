@@ -308,9 +308,10 @@ mod tests {
         let session = GeyserSession::for_test().await;
         send_too_much(&session);
         assert!(waits(&session, Instant::now()).await);
-        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE).await);
+        let before = |time: Duration| Instant::now().checked_sub(time).unwrap();
+        assert!(!waits(&session, before(LONGEST_PAUSE)).await);
         // Also if the time only comes while it waits
-        assert!(!waits(&session, Instant::now() - LONGEST_PAUSE + Duration::from_millis(20)).await);
+        assert!(!waits(&session, before(LONGEST_PAUSE.saturating_sub(Duration::from_millis(20)))).await);
         session.disconnect("Bye");
         assert!(!waits(&session, Instant::now()).await);
     }

@@ -311,7 +311,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
             // The order of the fields in a JSON object does not count
             if let Some(Tree::Leaf(json)) = tree.get_mut("form_data") {
                 let form = serde_json::from_str::<String>(json).and_then(|form| serde_json::from_str::<serde_json::Value>(&form));
-                form.map(|form| *json = form.to_string()).ok();
+                if let Ok(form) = form {
+                    *json = form.to_string();
+                }
             }
             return;
         }
@@ -335,8 +337,9 @@ fn tidy(packet: &str, tree: &mut Tree) {
         "SetTime" => {
             // How many days passed depends on how long the server runs
             if let Some(Tree::Leaf(time)) = tree.get_mut("time") {
-                let time_of_day = time.parse::<i32>().map(|time| time.rem_euclid(24000));
-                time_of_day.map(|time_of_day| *time = time_of_day.to_string()).ok();
+                if let Ok(number) = time.parse::<i32>() {
+                    *time = number.rem_euclid(24000).to_string();
+                }
             }
             return;
         }

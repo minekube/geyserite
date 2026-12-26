@@ -101,9 +101,11 @@ pub struct EventLoop {
     scheduled: Mutex<Scheduled>,
 }
 
+type Later = Box<dyn FnOnce(Arc<GeyserSession>) + Send>;
+
 #[derive(Default)]
 struct Scheduled {
-    tasks: BTreeMap<(Time, u64), Box<dyn FnOnce(Arc<GeyserSession>) + Send>>,
+    tasks: BTreeMap<(Time, u64), Later>,
     count: u64,
 }
 

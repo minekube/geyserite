@@ -27,7 +27,8 @@ pub static OPTIONS: &[u8] =
 /// back is still counted for the container until the whole page is free. With pages of 16 KiB that was 25 MB for
 /// 100 players, which the statistics of the process don't show.
 #[cfg(target_os = "linux")]
-#[export_name = "_rjem_malloc_conf"]
+// Jemalloc looks for this name, and reads up to the zero at the end
+#[unsafe(export_name = "_rjem_malloc_conf")]
 pub static OPTIONS: &[u8] =
     b"prof:true,prof_active:true,lg_prof_sample:19,narenas:2,tcache_max:4096,dirty_decay_ms:100,muzzy_decay_ms:0,background_thread:true,thp:never\0";
 

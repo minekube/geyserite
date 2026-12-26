@@ -147,11 +147,11 @@ impl Registries {
     /// Reads the waypoint styles, which a reload does again.
     pub fn load_waypoint_styles() {
         let waypoint_styles = WaypointStyleLoader.load(MappingsType::waypoint_styles());
-        *WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned") = waypoint_styles;
+        *WAYPOINT_STYLE_MAPPINGS.write() = waypoint_styles;
     }
 
     pub fn clear_waypoint_styles() {
-        WAYPOINT_STYLE_MAPPINGS.write().expect("waypoint style registry lock poisoned").clear();
+        WAYPOINT_STYLE_MAPPINGS.write().clear();
     }
 
     // Re-export commonly used registry access methods for convenience
@@ -181,10 +181,7 @@ impl Registries {
 
     /// Custom waypoint styles from standalone mapping files.
     pub fn waypoint_styles() -> HashMap<Identifier, Arc<dyn CustomWaypointStyle>> {
-        WAYPOINT_STYLE_MAPPINGS
-            .read()
-            .expect("waypoint style registry lock poisoned")
-            .clone()
+        WAYPOINT_STYLE_MAPPINGS.read().clone()
     }
 
     /// Get a singleton instance for non-static method calls

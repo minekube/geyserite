@@ -181,7 +181,9 @@ impl Section<'_> {
 
 /// The sections that somebody reads right now, by the number of the chunk and their index. Each of
 /// them keeps its chunk, so that no other chunk gets the number.
-static UNPACKED: LazyLock<Mutex<HashMap<(u32, u8), Weak<UnpackedSection>>>> = LazyLock::new(Mutex::default);
+static UNPACKED: LazyLock<Mutex<HashMap<Place, Weak<UnpackedSection>>>> = LazyLock::new(Mutex::default);
+
+type Place = (u32, u8);
 
 /// A section that is fast to read
 #[derive(Debug)]

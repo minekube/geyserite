@@ -254,14 +254,12 @@ fn translated_lectern_book(
         .unwrap_or(0) as i32;
 
     let item = ItemTranslator::translate_to_bedrock(session, book);
-    let mut nested = match create_item_nbt(
+    let item_nbt = create_item_nbt(
         mapping.bedrock_identifier,
         item.count as i32,
         item.damage as i32,
-    ) {
-        nbtx::Value::Compound(compound) => compound,
-        _ => unreachable!("create_item_nbt always returns a compound"),
-    };
+    );
+    let nbtx::Value::Compound(mut nested) = item_nbt else { unreachable!("create_item_nbt always returns a compound") };
     if let Some(nbt) = item.nbt.as_ref().filter(|nbt| !nbt.is_empty()) {
         let mut encoded = nbt.as_slice();
         match nbtx::from_le_bytes::<nbtx::Value, _>(&mut encoded) {

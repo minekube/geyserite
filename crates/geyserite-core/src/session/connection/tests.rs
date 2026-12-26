@@ -135,7 +135,7 @@ async fn a_skin_is_shown_for_everybody_the_player_knows() {
         let sent = session.take_sent::<PlayerListPacket>();
         let entries = sent.iter().find_map(|packet| match &packet.action {
             PlayerListAction::Add(entries) => Some(entries),
-            _ => None,
+            PlayerListAction::Remove(_) => None,
         });
         let entry = &entries.expect("the skin was sent")[0];
         assert_eq!(entry.skin.skin_id, "https://example.com/skin.png");

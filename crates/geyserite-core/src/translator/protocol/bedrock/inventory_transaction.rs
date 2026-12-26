@@ -839,7 +839,7 @@ mod tests {
         let session = session_with(&[]).await;
         click_block(&session, DISPENSER);
         assert!(sent(&session).contains(&USE_ON));
-        tokio::time::advance(REPEATED_CLICK - Duration::from_millis(1)).await;
+        tokio::time::advance(REPEATED_CLICK.saturating_sub(Duration::from_millis(1))).await;
         click_again(&session);
         assert!(!sent(&session).contains(&USE_ON));
         // Only the clicks that count start the time again, so a pressed button keeps on clicking

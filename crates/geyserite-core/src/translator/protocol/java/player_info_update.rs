@@ -263,7 +263,7 @@ mod tests {
             .into_iter()
             .map(|packet| match packet.action {
                 PlayerListAction::Add(entries) => entries,
-                action => panic!("{action:?}"),
+                PlayerListAction::Remove(uuids) => panic!("{uuids:?}"),
             })
             .collect();
         assert_eq!(added.iter().map(Vec::len).collect::<Vec<_>>(), [16, 16, 8]);

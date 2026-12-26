@@ -321,7 +321,7 @@ impl JavaPacketHandler {
         let is_new = !crate::session::event_loop::is_second_turn();
         #[cfg(feature = "packet-capture")]
         if let Some(recorder) = self.session.packet_recorder().filter(|_| is_new) {
-            let packet_name = format!("JavaPacket_{:#x}", id);
+            let packet_name = format!("JavaPacket_{id:#x}");
             recorder.record_java_ingress(
                 id as u32,
                 &packet_name,

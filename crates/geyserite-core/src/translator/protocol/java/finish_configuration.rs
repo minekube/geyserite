@@ -137,7 +137,7 @@ mod tests {
         let removed = session.take_sent::<PlayerListPacket>();
         let removed = removed.iter().map(|packet| match &packet.action {
             PlayerListAction::Remove(uuids) => uuids.len(),
-            action => panic!("{action:?}"),
+            PlayerListAction::Add(entries) => panic!("{entries:?}"),
         });
         assert_eq!(removed.collect::<Vec<_>>(), [1000, 1000, 1]);
         assert!(session.entity_cache().read().all_player_entities().is_empty());

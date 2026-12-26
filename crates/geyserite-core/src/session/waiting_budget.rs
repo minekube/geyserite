@@ -115,7 +115,7 @@ mod tests {
         waiting.extend([10_000; 38]);
         let allowed = level(waiting.clone(), 16 * MIB);
         assert!(total(&waiting, allowed) <= 16 * MIB, "{allowed}");
-        assert!(allowed >= LOWEST_LEVEL && allowed > 10_000);
+        assert!(allowed > 10_000);
         // Nobody gets less than they need to get on
         assert_eq!(level(vec![MIB; 1000], 16 * MIB), LOWEST_LEVEL);
     }

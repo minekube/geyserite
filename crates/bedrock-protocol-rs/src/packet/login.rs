@@ -496,7 +496,7 @@ mod tests {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Unknown);
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert!(decoded.client_data_jwt.starts_with("eyJ"));
     }
@@ -527,7 +527,7 @@ mod tests {
                 assert_eq!(decoded_chain, &chain);
                 assert_eq!(*auth_type, AuthType::Full);
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert_eq!(decoded.client_data_jwt, "client_jwt_data");
     }
@@ -552,7 +552,7 @@ mod tests {
                 assert_eq!(token, "my_auth_token");
                 assert_eq!(*auth_type, AuthType::Guest);
             }
-            _ => panic!("Expected Token payload"),
+            AuthPayload::CertificateChain { .. } => panic!("Expected Token payload"),
         }
     }
 
@@ -637,7 +637,7 @@ mod tests {
             AuthPayload::CertificateChain { chain, .. } => {
                 assert!(chain.is_empty());
             }
-            _ => panic!("Expected CertificateChain payload"),
+            AuthPayload::Token { .. } => panic!("Expected CertificateChain payload"),
         }
         assert!(decoded.client_data_jwt.is_empty());
     }

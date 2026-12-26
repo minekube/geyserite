@@ -188,7 +188,7 @@ async fn act(live: &Live, steve: &Client, action: &str) -> Result<()> {
             Ok(())
         }
         Some(("wait", seconds)) => {
-            sleep(Duration::from_secs_f32(seconds.parse()?)).await;
+            sleep(Duration::try_from_secs_f32(seconds.parse()?)?).await;
             Ok(())
         }
         Some(("have", item)) => {

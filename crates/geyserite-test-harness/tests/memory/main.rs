@@ -312,7 +312,7 @@ async fn measure(
         sleep(settings.playing).await;
         let after = numbers()?;
         let cpu = before.zip(after.as_ref()).map_or("-".to_owned(), |(before, after)| {
-            let share = (after.cpu - before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
+            let share = after.cpu.saturating_sub(before.cpu).as_secs_f64() / started.elapsed().as_secs_f64() / count as f64;
             format!("{:.2}%", share * 100.0)
         });
         let trips = at(&std::mem::take(&mut *trips.lock().unwrap()), [0.5, 0.99, 1.0]);
@@ -356,7 +356,7 @@ struct Traffic {
     /// Whether everybody walks
     walks: bool,
     /// A batch of chunks each, as a vanilla server sends them, and the rest last
-    worlds: Mutex<HashMap<Place, Arc<Vec<Bytes>>>>,
+    worlds: Mutex<HashMap<Place, Arc<[Bytes]>>>,
     /// The chunks with the same x that somebody saw last, for each world
     columns: Mutex<HashMap<(Place, i32), Bytes>>,
     ticks: Mutex<HashMap<(Place, i32), Bytes>>,
@@ -376,7 +376,7 @@ impl Traffic {
         }
     }
 
-    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<Vec<Bytes>>> {
+    fn join(&self, place: Place, codec: &mut PacketCodec) -> Result<Arc<[Bytes]>> {
         let mut worlds = self.worlds.lock().unwrap();
         if let Some(world) = worlds.get(&place) {
             return Ok(world.clone());
@@ -398,7 +398,7 @@ impl Traffic {
             encode(&[&[start], chunks, &[end]].concat())?;
         }
         encode(others)?;
-        Ok(worlds.entry(place).or_insert(Arc::new(parts)).clone())
+        Ok(worlds.entry(place).or_insert_with(|| parts.into()).clone())
     }
 
     fn tick(&self, place: Place, tick: i32, codec: &mut PacketCodec) -> Result<Bytes> {

@@ -82,8 +82,6 @@ pub enum Variant {
 pub enum NetworkLittleEndian {}
 
 /// NBT field type
-// Compiler complains about unused enum variants even though they're constructed using a transmute.
-#[expect(dead_code)]
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 #[repr(u8)]
 pub enum FieldType {

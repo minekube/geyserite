@@ -137,7 +137,8 @@ async fn nothing_stays(stage: &Stage, steve: &Client) -> Result<()> {
     ] {
         one(command).await?;
     }
-    let shown: [(&str, fn(&ClientState) -> bool); 8] = [
+    type Shown = fn(&ClientState) -> bool;
+    let shown: [(&str, Shown); 8] = [
         ("the boss bar", |it| it.screen.boss_bars.values().any(|it| it.contains("Old boss"))),
         // The one below names is a part of the entities
         ("two objectives", |it| it.screen.objectives.len() == 2),

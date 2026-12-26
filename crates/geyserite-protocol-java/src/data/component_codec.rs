@@ -245,7 +245,7 @@ mod key {
         read_key(buf)
     }
 
-    pub fn write(key: &String, buf: &mut BytesMut) {
+    pub fn write(key: &str, buf: &mut BytesMut) {
         write_string(buf, key);
     }
 }
@@ -258,7 +258,7 @@ mod optional_key {
     }
 
     pub fn write(key: &Option<String>, buf: &mut BytesMut) {
-        write_nullable(key, buf, key::write);
+        write_nullable(key, buf, |key, buf| key::write(key, buf));
     }
 }
 

@@ -596,7 +596,7 @@ pub fn get_translation(key: &str, locale: &str) -> String {
 /// ```
 pub fn convert_to_plain_text(message: &str) -> String {
     let mut result = String::with_capacity(message.len());
-    let mut chars = message.chars().peekable();
+    let mut chars = message.chars();
 
     while let Some(c) = chars.next() {
         if c == COLOR_ESCAPE {

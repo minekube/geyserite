@@ -4525,7 +4525,7 @@ impl GeyserSession {
 
     /// Get the packet recorder if enabled
     #[cfg(feature = "packet-capture")]
-    pub fn packet_recorder(&self) -> Option<std::sync::Arc<geyserite_debug::PacketRecorder>> {
+    pub fn packet_recorder(&self) -> Option<Arc<geyserite_debug::PacketRecorder>> {
         self.packet_recorder.read().clone()
     }
 }

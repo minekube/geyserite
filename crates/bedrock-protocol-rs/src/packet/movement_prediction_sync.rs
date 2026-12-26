@@ -86,7 +86,7 @@ mod tests {
 
     #[test]
     fn too_many_flag_bytes_are_an_error() {
-        let bytes = Bytes::from(vec![0xff; 200]);
+        let mut bytes = Bytes::from(vec![0xff; 200]);
         assert!(MovementPredictionSyncPacket::deserialize(&mut bytes, 2169).is_err());
     }
 

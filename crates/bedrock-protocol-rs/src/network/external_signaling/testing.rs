@@ -52,7 +52,7 @@ pub struct Arrivals {
 }
 
 impl Arrivals {
-    pub async fn open(bind: &str) -> Self {
+    pub fn open(bind: &str) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let identity = HostIdentity::load_or_create(&StateStore::open(directory.path()).unwrap()).unwrap();
         let mux = UdpMux::bind(bind.parse().unwrap(), IpRangeSet::default()).unwrap();

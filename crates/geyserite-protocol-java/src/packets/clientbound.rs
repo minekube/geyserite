@@ -8657,7 +8657,7 @@ mod recipe_book_add_tests {
         assert_eq!(reqs.len(), 1);
         match &reqs[0] {
             super::HolderSet::Tag(tag) => assert_eq!(tag, "minecraft:planks"),
-            other => panic!("expected HolderSet::Tag, got {other:?}"),
+            super::HolderSet::Direct(ids) => panic!("expected HolderSet::Tag, got {ids:?}"),
         }
     }
 }

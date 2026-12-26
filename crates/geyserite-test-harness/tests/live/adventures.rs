@@ -141,7 +141,7 @@ pub async fn dragon(live: &Live) -> Result<()> {
     live.command(&format!("{end} tp Steve 0.5 130 0.5")).await?;
     steve.until("they are in the End", |state| state.dimension == END && !state.changes_dimension).await?;
     // They heal it
-    live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await.ok();
+    let _ = live.command(&format!("{end} execute as @e[type=minecraft:end_crystal] run kill @s")).await;
     // The server has one of its own the first time
     live.command(&format!(
         "{end} execute unless entity {SELECTOR} run summon minecraft:ender_dragon 0 110 0 {{DragonPhase:0}}"
@@ -267,7 +267,7 @@ pub async fn spectator(live: &Live) -> Result<()> {
         sleep(Duration::from_millis(500)).await;
         let views = steve.packets::<CameraInstructionPacket>(since);
         ensure!(views.is_empty(), "the camera still changes after {how}: {views:?}");
-        live.command("kill @e[type=minecraft:cow]").await.ok();
+        let _ = live.command("kill @e[type=minecraft:cow]").await;
         steve.until("no cow is left", |state| state.entities_of("minecraft:cow").next().is_none()).await?;
     }
     live.command("gamemode survival Steve").await?;

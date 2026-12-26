@@ -65,11 +65,7 @@ fn check_place_sound(session: &GeyserSession, pos: &BlockPos, java_block_state: 
     use bedrock_protocol_rs::types::Vector3f;
 
     // Check if we have a pending block place
-    let last_place_pos = session.last_block_place_position();
-    let last_place_pos = match last_place_pos {
-        Some(p) => p,
-        None => return,
-    };
+    let Some(last_place_pos) = session.last_block_place_position() else { return };
 
     // Check if the position matches
     if last_place_pos.0 != pos.x || last_place_pos.1 != pos.y || last_place_pos.2 != pos.z {

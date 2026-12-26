@@ -183,7 +183,7 @@ async fn run(options: Options) {
     for index in 0..options.sessions {
         players.push(Player::connect(&mut listener, &peers, index, options.place(index), &options).await);
     }
-    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu - start.cpu) / options.sessions as f64);
+    println!("join                            {:>10.0} ms of a core per player", millis(heap::usage().cpu.saturating_sub(start.cpu)) / options.sessions as f64);
     settle(options.sessions).await;
     let joined = heap::usage();
     println!("per session, before the world   {:>10.0} KiB heap", joined.per_session(&idle, &options));
@@ -195,13 +195,13 @@ async fn run(options: Options) {
         if world.0 != player.place {
             let start = heap::usage();
             world = (player.place, traffic::join(player.place, options.view_distance, options.mobs));
-            generating += heap::usage().cpu - start.cpu;
+            generating += heap::usage().cpu.saturating_sub(start.cpu);
         }
         world.1.iter().for_each(|packet| player.receive(packet.clone()));
         player.session.wait_for_event_loop().await;
     }
     drop(world);
-    let loading = heap::usage().cpu - start.cpu - generating;
+    let loading = heap::usage().cpu.saturating_sub(start.cpu + generating);
     let chunks = (options.view_distance * 2 + 1).pow(2) as usize;
     for player in &players {
         assert_eq!(player.session.chunk_cache().read().len(), chunks, "a chunk was sent but isn't there");
@@ -370,7 +370,7 @@ async fn costs(player: &Player, options: &Options) {
                 let before = heap::usage();
                 let start = test_time::thread_time();
                 packets.iter().for_each(|packet| java.handle_packet(packet.clone()));
-                (test_time::thread_time() - start, heap::usage().allocations - before.allocations)
+                (test_time::thread_time().saturating_sub(start), heap::usage().allocations - before.allocations)
             });
             let (time, allocations) = rounds.min().expect("three rounds");
             print_cost(name, time, allocations, packets.len());
@@ -468,7 +468,7 @@ async fn play(players: &[Player], peers: &Peers, options: &Options) {
     let time = start.elapsed().as_secs_f64();
     let after = heap::usage();
     heap::WATCHED.store(false, Ordering::Relaxed);
-    let cpu = (after.cpu - before.cpu).as_secs_f64();
+    let cpu = after.cpu.saturating_sub(before.cpu).as_secs_f64();
     println!(
         "a tick of a player takes {:.0} us of a core",
         cpu * 1e6 / options.seconds as f64 / 20.0 / players.len() as f64

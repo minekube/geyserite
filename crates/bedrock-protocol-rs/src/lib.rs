@@ -1,7 +1,3 @@
-// Allow Java-style naming for serializers (e.g., TextSerializer_v291)
-// This matches CloudburstMC/Protocol naming for easier cross-referencing
-#![allow(non_camel_case_types)]
-
 //! Bedrock Protocol - Rust port of CloudburstMC/Protocol
 //!
 //! - [`packet`]: the packets, each with its fields in every version

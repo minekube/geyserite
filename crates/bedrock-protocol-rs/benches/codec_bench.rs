@@ -93,7 +93,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(64);
         b.iter(|| {
             buf.clear();
-            black_box(set_time.serialize(&mut buf, 291).unwrap());
+            set_time.serialize(&mut buf, 291).unwrap();
+            black_box(&buf);
         });
     });
 
@@ -112,7 +113,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(256);
         b.iter(|| {
             buf.clear();
-            black_box(set_title.serialize(&mut buf, 2169).unwrap());
+            set_title.serialize(&mut buf, 2169).unwrap();
+            black_box(&buf);
         });
     });
 
@@ -132,7 +134,8 @@ fn packet_serialize_benchmark(c: &mut Criterion) {
         let mut buf = BytesMut::with_capacity(512);
         b.iter(|| {
             buf.clear();
-            black_box(text.serialize(&mut buf, 2169).unwrap());
+            text.serialize(&mut buf, 2169).unwrap();
+            black_box(&buf);
         });
     });
 

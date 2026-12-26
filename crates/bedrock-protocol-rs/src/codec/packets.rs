@@ -23,7 +23,7 @@ macro_rules! packets {
         /// Who receives the packet with this id in a version. Nothing has to be made for it, unlike for the codec.
         pub fn packet_recipient(id: u32, version: i32) -> Option<PacketRecipient> {
             match id {
-                $($id if version >= $since $(&& version < $until)? => Some($recipient),)*
+                $($id if ($since..$($until)?).contains(&version) => Some($recipient),)*
                 _ => None,
             }
         }

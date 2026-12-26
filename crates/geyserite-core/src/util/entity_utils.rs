@@ -73,7 +73,7 @@ impl EntityUtils {
             GameMode::Adventure => GameType::Adventure,
             // Must use survival_viewer due to limitations on Bedrock's spectator gamemode
             GameMode::Spectator => GameType::SurvivalViewer,
-            _ => GameType::Survival,
+            GameMode::Survival => GameType::Survival,
         }
     }
 

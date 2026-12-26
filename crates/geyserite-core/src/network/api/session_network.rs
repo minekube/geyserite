@@ -180,7 +180,9 @@ impl GeyserSession {
 
     fn hand_over_all(&self, packets: impl IntoIterator<Item = OutgoingPacket>) {
         for packet in packets {
-            self.hand_over(packet).inspect_err(log_failure).ok();
+            if let Err(error) = self.hand_over(packet) {
+                log_failure(&error);
+            }
         }
     }
 

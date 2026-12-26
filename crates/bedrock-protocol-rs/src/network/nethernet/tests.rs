@@ -141,7 +141,7 @@ fn description(rtc: &mut Rtc, candidate: &str) -> String {
 
 /// A Bedrock client that signaled nowhere yet.
 pub(in crate::network) struct Dialer {
-    rtc: Rtc,
+    rtc: Box<Rtc>,
     pub socket: UdpSocket,
     pub address: SocketAddr,
 }
@@ -152,7 +152,7 @@ impl Dialer {
         let address = socket.local_addr().unwrap();
         let mut rtc = Rtc::builder().clear_codecs().build(Instant::now());
         rtc.add_local_candidate(Candidate::host(address, "udp").unwrap());
-        Self { rtc, socket, address }
+        Self { rtc: Box::new(rtc), socket, address }
     }
 
     fn candidate(&self, kind: &str) -> String {
@@ -256,7 +256,7 @@ impl Dialer {
 }
 
 async fn play(
-    mut rtc: Rtc,
+    mut rtc: Box<Rtc>,
     names: Option<LongNames>,
     socket: UdpSocket,
     reliable: ChannelId,

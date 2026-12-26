@@ -605,7 +605,7 @@ impl WorldBorder {
 
             if let Some(position) = position {
                 let mut x_slot = self.x_collision_entity.write();
-                // Safety: still Some - only this method (called with the WorldBorder held by
+                // Still there - only this method (called with the WorldBorder held by
                 // the single session it belongs to) and spawn_or_move_border_collision (which
                 // never runs concurrently with itself per-session) touch this field.
                 let current = x_slot.as_ref().expect("checked above").clone();

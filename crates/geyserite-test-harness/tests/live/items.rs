@@ -172,7 +172,7 @@ pub async fn reload_recipes(live: &Live) -> Result<()> {
     const X: i32 = 6200;
     let grid = |slot: u8| (Type::CraftingInput, 32 + slot);
     let steve = live.join_at("Steve", X, 0).await?;
-    live.command("recipe give Steve minecraft:stick").await.ok();
+    let _ = live.command("recipe give Steve minecraft:stick").await;
     live.give(&steve, 0, "minecraft:oak_planks 6").await?;
     live.open(&steve, X, "crafting_table", ContainerType::Workbench).await?;
     steve.move_some(2, own(0), grid(0)).await?;

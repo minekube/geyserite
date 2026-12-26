@@ -386,7 +386,7 @@ mod tests {
         assert!(scoreboard.team_for(&names[0]).is_none() && scoreboard.team_for(&names[99_999]).is_some());
         scoreboard.remove_team(&session, "team");
         assert!(scoreboard.team_for(&names[99_999]).is_none());
-        let time = crate::test_time::thread_time() - before;
+        let time = crate::test_time::thread_time().saturating_sub(before);
         assert!(time.as_secs() < 3, "{time:?}");
     }
 }

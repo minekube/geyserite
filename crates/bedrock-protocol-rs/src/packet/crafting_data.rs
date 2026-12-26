@@ -377,7 +377,7 @@ mod tests {
         packet.crafting_data[2].inputs.pop();
         assert!(packet.serialize(&mut BytesMut::new(), 2168).is_err());
         // 65536 x 65536
-        let huge = Bytes::from_static(&[1, 1, b'a', 0x80, 0x80, 8, 0x80, 0x80, 8, 0]);
+        let mut huge = Bytes::from_static(&[1, 1, b'a', 0x80, 0x80, 8, 0x80, 0x80, 8, 0]);
         assert!(CraftingDataPacket::deserialize(&mut huge, 2168).is_err());
     }
 }

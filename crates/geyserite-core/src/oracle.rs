@@ -258,7 +258,7 @@ async fn texts() {
         let (rust, shown) = match question {
             "message" | "raw" | "no-color" | "plain" => {
                 // The reader of the text itself is private, and this packet has a flag after it
-                let bytes: Bytes = [&input[..], &[0]].concat().into();
+                let mut bytes: Bytes = [&input[..], &[0]].concat().into();
                 let json = ClientboundSystemChatPacket::deserialize(&mut bytes).unwrap().content;
                 let convert: fn(&str, &str) -> String = match question {
                     "message" => text::convert_message,
