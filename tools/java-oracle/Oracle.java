@@ -681,7 +681,7 @@ public class Oracle {
                 try (Scene scene = new Scene(out, "world dig", version)) {
                     enter(scene);
                     var position = Vector3i.from(1, 64, 1);
-                    int tick = 0;
+                    int tick = 0, uses = 0;
                     for (int i = 0; i < 120 * MANY; i++) {
                         scene.receive(new ClientboundSetPlayerInventoryPacket(0, random.nextInt(4) == 0 ? null : vanillaItem(scene.player.session)));
                         scene.receive(new ClientboundBlockUpdatePacket(new BlockChangeEntry(position, random.nextInt(states))));
@@ -691,7 +691,7 @@ public class Oracle {
                             use.setActionType(random.nextInt(2));
                             use.setBlockPosition(position);
                             // Java ignores the same click twice, as long as both are close to each other in time
-                            use.setBlockFace(i % 6);
+                            use.setBlockFace(++uses % 6);
                             use.setItemInHand(scene.player.session.getPlayerInventory().getItemInHand().getItemData(scene.player.session));
                             use.setPlayerPosition(Vector3f.from(0.5f, 64 + VanillaEntities.PLAYER_ENTITY_OFFSET, 0.5f));
                             use.setHeadPosition(use.getPlayerPosition());

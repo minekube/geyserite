@@ -21,9 +21,18 @@ per Bedrock version is made, whose packets are kept instead of sent.
 | `blocks` | every state of every Java block | its number in each Bedrock version, collision, outline, water, interaction |
 | `entities` | every entity with random values of all its metadata, and all entity events | the Bedrock packets |
 | `effects` | every sound, every particle, every level event | the Bedrock packets |
-| `packets` | every packet of the game with random values, next to a few entities | the Bedrock packets |
+| `packets` | every packet of the game with random values, next to a few entities | the packets to Bedrock and to the Java server |
+| `client` | every packet of the client with random values, clicks in the inventory, somebody who walks | the same |
+| `world` | a login, chunks with every block state, all block entities, walking against blocks, digging and placing, other dimensions | the same |
+| `slots` | every slot of every window | its number and container in Bedrock, and back |
 | `bedrock-codec` | random packets of every Bedrock version, written by Cloudburst | our codec reads them and writes the same bytes |
 | `java-codec` | random packets, components and metadata, written by MCProtocolLib | the same for our Java codec |
+
+## What is covered
+
+Java also notes which of its methods ran for an answer. `bun run oracle` writes the classes to
+`tools/port-analyzer/data/oracle.json`, in the format of the port analyzer. A class is `compared, partly` if some of its
+methods did not run, or if something about it differs.
 
 ## Without Java
 
