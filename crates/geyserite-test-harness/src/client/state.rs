@@ -457,13 +457,16 @@ impl ClientState {
             AddPaintingPacket => |p| {
                 self.add_entity(name, p.runtime_entity_id, plain(p.unique_entity_id, "minecraft:painting", p.position));
             };
-            RemoveEntityPacket => |p| self.entities.retain(|id, entity| {
-                let stays = entity.unique_id != p.unique_entity_id;
-                if !stays {
-                    self.gone.insert(*id, (entity.identifier.clone(), Instant::now()));
-                }
-                stays
-            });
+            RemoveEntityPacket => |p| {
+                self.get_off(|_, vehicle| vehicle == p.unique_entity_id);
+                self.entities.retain(|id, entity| {
+                    let stays = entity.unique_id != p.unique_entity_id;
+                    if !stays {
+                        self.gone.insert(*id, (entity.identifier.clone(), Instant::now()));
+                    }
+                    stays
+                });
+            };
             MoveEntityAbsolutePacket => |p| if p.runtime_entity_id != self.runtime_id && !self.is_item_frame(p.position) {
                 if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                     entity.position = p.position;
@@ -576,10 +579,24 @@ impl ClientState {
     }
 
     fn link(&mut self, link: &EntityLinkData) {
-        match link.link_type {
-            EntityLinkType::Remove => self.vehicles.remove(&link.to),
-            _ => self.vehicles.insert(link.to, link.from),
-        };
+        self.get_off(|rider, _| rider == link.to);
+        if link.link_type != EntityLinkType::Remove {
+            self.vehicles.insert(link.to, link.from);
+        }
+    }
+
+    /// Riders are drawn on their vehicle, so they are where it was when they get off. The server does not have
+    /// to tell that.
+    fn get_off(&mut self, gets_off: impl Fn(i64, i64) -> bool) {
+        let entities = &mut self.entities;
+        self.vehicles.retain(|rider, vehicle| {
+            let stays = !gets_off(*rider, *vehicle);
+            let place = entities.values().find(|it| it.unique_id == *vehicle).map(|it| it.position);
+            if let (false, Some(place)) = (stays, place) {
+                entities.values_mut().filter(|it| it.unique_id == *rider).for_each(|it| it.position = place);
+            }
+            stays
+        });
     }
 
     /// The entity a packet is about. That it exists finds packets with an id that means something else.

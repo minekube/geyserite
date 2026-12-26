@@ -30,6 +30,7 @@ impl Live {
             "gamerule minecraft:advance_time false",
             "gamerule minecraft:advance_weather false",
             "gamerule minecraft:random_tick_speed 0",
+            "gamerule minecraft:natural_health_regeneration false",
             "time set noon",
         ] {
             live.command(command).await?;
@@ -103,6 +104,11 @@ impl Live {
         self.paper.run(&format!("deop {name}")).await?;
         self.paper.run(&format!("clear {name}")).await?;
         self.paper.run(&format!("effect clear {name}")).await?;
+        let health = format!("data get entity {name} Health");
+        if !self.command(&health).await?.ends_with(": 20.0f") {
+            self.command(&format!("effect give {name} minecraft:instant_health 1 10 true")).await?;
+            self.server_says(&health, ": 20.0f").await?;
+        }
         // The server remembers which slot they had
         if client.state().hotbar_slot != 0 {
             client.hold(0).await?;
@@ -133,7 +139,8 @@ impl Live {
         self.command(&format!("tp {} {x} {y} {z}", client.name())).await?;
         let own_id = client.state().runtime_id;
         client.packet::<MovePlayerPacket>(since, "they are teleported", |it| it.runtime_entity_id == own_id).await?;
-        Ok(())
+        // The server ignores what they click before it knows that they are there
+        client.answered(since).await
     }
 
     /// Where somebody is for the server
