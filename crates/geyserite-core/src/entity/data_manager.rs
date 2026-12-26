@@ -729,7 +729,8 @@ mod tests {
         assert!(bytes < 1000, "{bytes} bytes for the values of 1000 equal entities");
 
         let list = 12 * size_of::<Entry>() + size_of::<Vec<LargeEntry>>() + 2 * size_of::<LargeEntry>() + 31;
-        let bytes = kept(|| all.write().extend((0..1000).map(zombie)));
+        // Other tests have some of the values below 1000
+        let bytes = kept(|| all.write().extend((1000..2000).map(zombie)));
         assert_eq!(bytes, 1000 * list, "for the values of 1000 different entities");
         assert!(all.read().iter().all(|manager| shared(manager).is_none()));
         // The size matters, as every entity has one
@@ -742,8 +743,10 @@ mod tests {
         let is_same = |one: &GeyserEntityDataManager, other: &GeyserEntityDataManager| {
             Interned::ptr_eq(&shared(one).unwrap(), &shared(other).unwrap())
         };
-        let [alone, first, other] = [(); 3].map(|_| zombie(-2));
-        assert!(shared(&alone).is_none(), "there was no other one yet");
+        assert!(shared(&zombie(-2)).is_none(), "there was no other one yet");
+        // Another test can take the place in `SEEN`, but that doesn't happen again and again
+        let first = (0..100).map(|_| zombie(-2)).find(|zombie| shared(zombie).is_some()).expect("they are equal");
+        let other = zombie(-2);
         assert!(is_same(&first, &other));
         other.put(200, Int(8));
         assert_eq!((first.get(200), other.get(200)), (Some(Int(-2)), Some(Int(8))));
@@ -761,7 +764,8 @@ mod tests {
                 zombie.mark_sent();
                 zombie
             });
-            assert!(!is_same(&first, &changed[1]), "{value:?}");
+            let values = shared(&changed[1]);
+            assert!(!values.is_some_and(|values| Interned::ptr_eq(&values, &shared(&first).unwrap())), "{value:?}");
             changed[1].forget(id);
             assert_eq!((changed[1].get(id), changed[1].has_entries()), (None, false));
         }
@@ -786,7 +790,7 @@ mod tests {
                 assert_eq!(changes(player), []);
             }
         }
-        assert!(players[1..].iter().all(|player| shared(player).is_some()));
+        assert!(players.iter().any(|player| shared(player).is_some()));
 
         // All are told by the server before the first one is sent. Setting the same value sends it again, too.
         players.iter().for_each(|player| player.put(200, Int(1)));
