@@ -301,8 +301,8 @@ fn use_item_after_click(
     }
 
     if !session.sneaking() {
-        let has_state = |states: &std::sync::OnceLock<std::collections::HashSet<i32>>| {
-            states.get().is_some_and(|states| states.contains(&state.java_id()))
+        let has_state = |states: &std::sync::OnceLock<Box<[i32]>>| {
+            states.get().is_some_and(|states| states.binary_search(&state.java_id()).is_ok())
         };
         let game_mode = session.game_mode();
         let may_build = [GameMode::Survival, GameMode::Creative]

@@ -135,7 +135,7 @@ impl BlockRegistryPopulator {
             }
         };
         let ids = |states: Vec<String>| {
-            states
+            let ids = states
                 .iter()
                 .filter_map(|state| {
                     let known = BlockState::by_identifier(state);
@@ -143,8 +143,10 @@ impl BlockRegistryPopulator {
                         tracing::warn!("Unknown block state {state} in {path}");
                     }
                     known.map(|state| state.java_id())
-                })
-                .collect()
+                });
+            let mut ids: Box<[i32]> = ids.collect();
+            ids.sort_unstable();
+            ids
         };
         let _ = BlockRegistries::interactive().set(ids(interactions.always_consumes));
         let _ = BlockRegistries::interactive_may_build().set(ids(interactions.requires_may_build));
@@ -337,6 +339,25 @@ mod tests {
         all.dedup_by(|left, right| Arc::ptr_eq(left, right));
         // Nothing, before and since 26.60
         assert_eq!(all.len(), 3);
+    }
+
+    #[test]
+    fn the_blocks_that_do_something_are_the_ones_of_the_file() {
+        Registries::load();
+        let file: serde_json::Value =
+            serde_json::from_slice(&read_resource("resources/mappings/interactions.json").unwrap()).unwrap();
+        for (name, ids) in [
+            ("always_consumes", BlockRegistries::interactive()),
+            ("requires_may_build", BlockRegistries::interactive_may_build()),
+        ] {
+            let ids = ids.get().unwrap();
+            let states = file[name].as_array().unwrap();
+            assert_eq!(ids.len(), states.len(), "{name}");
+            for state in states {
+                let id = BlockState::by_identifier(state.as_str().unwrap()).unwrap().java_id();
+                assert!(ids.binary_search(&id).is_ok(), "{state}");
+            }
+        }
     }
 
     #[test]

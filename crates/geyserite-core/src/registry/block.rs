@@ -4,7 +4,6 @@
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/registry/BlockRegistries.java
 
 use once_cell::sync::Lazy;
-use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::custom_types::CustomSkull;
@@ -42,19 +41,20 @@ impl BlockRegistries {
         hashes.iter().filter_map(|hash| Self::custom_skulls().get(hash)).collect()
     }
 
-    /// The Java block states a click always does something with, so the item in the hand isn't used
+    /// The Java block states a click always does something with, so the item in the hand isn't used.
+    /// Sorted.
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE`
-    pub fn interactive() -> &'static OnceLock<HashSet<i32>> {
-        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+    pub fn interactive() -> &'static OnceLock<Box<[i32]>> {
+        static REGISTRY: OnceLock<Box<[i32]>> = OnceLock::new();
         &REGISTRY
     }
 
     /// Like [`Self::interactive`], but only for players who may build
     ///
     /// Ported from: `BlockRegistries.INTERACTIVE_MAY_BUILD`
-    pub fn interactive_may_build() -> &'static OnceLock<HashSet<i32>> {
-        static REGISTRY: OnceLock<HashSet<i32>> = OnceLock::new();
+    pub fn interactive_may_build() -> &'static OnceLock<Box<[i32]>> {
+        static REGISTRY: OnceLock<Box<[i32]>> = OnceLock::new();
         &REGISTRY
     }
 
