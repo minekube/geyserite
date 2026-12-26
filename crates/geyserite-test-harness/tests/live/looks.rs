@@ -248,13 +248,14 @@ fn describe(state: &ClientState, entity: &SeenEntity, (x, z): (f32, f32)) -> Str
         text.push(' ');
         text.push_str(&what);
     };
+    let vehicle = state.vehicles.get(&entity.unique_id);
     let off = [entity.position.x - x, entity.position.y - HEIGHT as f32, entity.position.z - z];
-    if off.iter().any(|it| it.abs() > 0.005) {
+    // A rider is drawn on its vehicle, wherever the server says it is
+    if vehicle.is_none() && off.iter().any(|it| it.abs() > 0.005) {
         // Fireworks still fly
         let height = if off[1] > ROW as f32 { "up".to_owned() } else { short(off[1]) };
         say(format!("at {} {height} {}", short(off[0]), short(off[2])));
     }
-    let vehicle = state.vehicles.get(&entity.unique_id);
     match entity.yaw.round() {
         0.0 => {}
         // In a boat, their number on the server decides to which side animals look
