@@ -67,7 +67,8 @@ jobs:
           GEYSERITE_COMMIT: ${{ steps.checkout.outputs.commit }}
           GEYSERITE_BUILD_NUMBER: ${{ github.run_number }}
         run: |
-          cargo build --locked --release -p geyserite-standalone -p geyserite-health
+          # On Linux it also sorts the functions by use. As in the Dockerfile
+          tools/function-order/build.sh -p geyserite-health
           mkdir dist
           program=dist/geyserite-${{ matrix.target }}
           # The names of the functions are a quarter of the program, and only profiles need them. As in the Dockerfile
@@ -91,6 +92,10 @@ jobs:
           # Small images do not have these libraries
           if [[ "$RUNNER_OS" == Linux ]] && readelf -d "$program" | grep -E 'NEEDED.*(ssl|crypto|lzma|bz2|zstd|stdc)'; then
             exit 1
+          fi
+          # Sorted by use, the program needs a lot less memory. The build only warns if that did not work
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            tools/function-order/check.sh "$program.debug"
           fi
           # It starts, answers and stops
           cd "$(mktemp -d)"
