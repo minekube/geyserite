@@ -3,7 +3,7 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
 //! Link: https://github.com/GeyserMC/MCProtocolLib/blob/master/protocol/src/main/java/org/geysermc/mcprotocollib/protocol/codec/MinecraftTypes.java
 
-use bytes::{Buf, BufMut, Bytes, BytesMut};
+use bytes::{Buf, BufMut, Bytes};
 use uuid::Uuid;
 
 use crate::crypt::ConnectionSettings;

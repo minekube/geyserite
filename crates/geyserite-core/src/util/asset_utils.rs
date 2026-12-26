@@ -19,7 +19,7 @@ use sha1::{Digest, Sha1};
 use tokio::sync::OnceCell;
 
 use crate::text::MinecraftLocale;
-use crate::util::remote_zip;
+use crate::util::{remote_zip, WebUtils};
 
 const VERSION_MANIFEST: &str = "https://launchermeta.mojang.com/mc/game/version_manifest.json";
 const CLIENT_JAR_HASH_FILE: &str = "client_jar.hash";

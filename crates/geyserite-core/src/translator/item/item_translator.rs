@@ -1026,7 +1026,7 @@ mod tests {
         };
         let mut components = DataComponents::new();
         let fireworks = Fireworks { flight_duration: 1, explosions: vec![explosion; 5000] };
-        components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks));
+        components.put(DataComponentType::Fireworks, DataComponentValue::Fireworks(fireworks.into()));
         let blocks = BlockPredicate {
             blocks: Some(HolderSet::Direct([1, 2].repeat(5000))),
             properties: None,

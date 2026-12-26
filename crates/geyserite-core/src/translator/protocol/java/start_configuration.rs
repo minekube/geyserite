@@ -51,7 +51,6 @@ mod tests {
     use geyserite_protocol_java::packets::serverbound::{
         ServerboundChatCommandSignedPacket, ServerboundKeepAlivePacket, ServerboundPunchPacket,
     };
-    use geyserite_protocol_java::registry::MinecraftPacket;
 
     use super::*;
     use crate::network::downstream::DownstreamSession;
