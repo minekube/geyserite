@@ -26,6 +26,8 @@ env:
   RUST_BACKTRACE: 1
   # Nobody debugs these builds. Without it they compile faster, and the caches are a lot smaller
   CARGO_PROFILE_DEV_DEBUG: 0
+  # The tests are compiled without the features of tools/check.sh, so something else may be unused
+  CARGO_BUILD_WARNINGS: deny
   # Names with types, so that they can be compared with tools/function-order/functions.txt
   RUSTFLAGS: -C symbol-mangling-version=v0
 
