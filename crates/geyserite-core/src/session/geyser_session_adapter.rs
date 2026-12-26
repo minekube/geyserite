@@ -787,8 +787,8 @@ mod tests {
             assert!(answers(server, 1).await);
         }
         // Nobody answers this connection
-        for _ in 0..50 {
-            assert!(slow.upstream().read().send(vec![5; 100_000].into()));
+        for number in 0..50 {
+            assert!(slow.upstream().read().send(crate::network::client_queue::noise(number, 100_000)));
         }
         // More than a normal packet has, and nobody knows what it is
         let large = PacketCodec::new().encode(&RawPacket::new(5000, vec![0; 1_500_000].into())).unwrap();

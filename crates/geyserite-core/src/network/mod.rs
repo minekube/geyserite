@@ -32,6 +32,7 @@
 pub mod api;
 mod bedrock_ping_handler;
 mod codec_processor;
+pub(crate) mod client_queue;
 mod connection_handler;
 mod connection_requests;
 pub mod downstream;

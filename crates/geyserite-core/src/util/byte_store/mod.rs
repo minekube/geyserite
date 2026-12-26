@@ -62,6 +62,11 @@ pub fn start_file(config_folder: &Path) {
     }
 }
 
+/// Whether there is a file, so that what is stored leaves the memory when that is short
+pub fn uses_file() -> bool {
+    STORE.file.get().is_some_and(|file| !file.has_failed())
+}
+
 /// How many bytes are in memory, and how long the file is
 pub fn statistics() -> (usize, u32) {
     let table = STORE.table.lock();
