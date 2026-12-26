@@ -203,6 +203,7 @@ mod tests {
     use bedrock_protocol_rs::packet::{
         ItemStackRequest, ItemStackResponsePacket, ItemStackResponseStatus,
     };
+    use geyserite_protocol_java::data::ResourceKey;
     use geyserite_protocol_java::packets::serverbound::ServerboundSetCreativeModeSlotPacket;
     use geyserite_protocol_java::MinecraftPacket;
 
@@ -210,6 +211,7 @@ mod tests {
     use crate::inventory::InventoryHolderRef;
     use crate::session::GeyserSession;
     use crate::translator::inventory::request::RequestInfo;
+    use std::collections::HashMap;
     use ContainerSlotType as C;
     use ItemStackRequestAction as A;
 
@@ -384,6 +386,9 @@ mod tests {
         let mut actions = player.picks("minecraft:bundle");
         actions.push(take(1, created(), slot(C::Hotbar, 0)));
         let bundle = player.id("minecraft:bundle");
+        let bundles = HashMap::from([(ResourceKey::minecraft("bundles"), vec![bundle])]);
+        let tags = HashMap::from([(ResourceKey::minecraft("item"), bundles)]);
+        player.session.java_registry_cache().load_tags(tags);
         assert_eq!(player.send(actions), (false, vec![(36, bundle, 1)]));
         assert_eq!(player.has(Some(36)), (bundle, 1));
     }

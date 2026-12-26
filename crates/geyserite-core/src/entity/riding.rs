@@ -245,8 +245,8 @@ mod tests {
             assert!(
                 is_near(seat_x, x) && is_near(seat_y, y) && is_near(seat_z, z),
                 "{:?} on {:?}: {:?} instead of {:?}",
-                passenger.java_type(),
-                mount.java_type(),
+                passenger.java_entity_type(),
+                mount.java_entity_type(),
                 (seat_x, seat_y, seat_z),
                 (x, y, z),
             );

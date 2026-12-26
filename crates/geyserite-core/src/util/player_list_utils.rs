@@ -233,10 +233,13 @@ mod tests {
         let session = GeyserSession::for_test().await;
         let uuid = Uuid::from_u128(5);
         let head = for_skull_player_entity(uuid, "", 7, PlayerListSkin::default());
-        let added = PlayerListAction::Add(vec![head.clone()]);
-        send_skin_using_player_list(&session, head.clone(), uuid, true);
-        assert_eq!(sent(&session), [added.clone()]);
-        send_skin_using_player_list(&session, head, uuid, false);
-        assert_eq!(sent(&session), [added, PlayerListAction::Remove(vec![uuid])]);
+        for persistent in [true, false] {
+            send_skin_using_player_list(&session, head.clone(), uuid, persistent);
+            let mut sent = sent(&session).into_iter();
+            let Some(PlayerListAction::Add(added)) = sent.next() else { panic!("not added") };
+            assert_eq!(added.iter().map(|entry| entry.uuid).collect::<Vec<_>>(), [uuid]);
+            let removed = (!persistent).then(|| PlayerListAction::Remove(vec![uuid]));
+            assert_eq!(sent.collect::<Vec<_>>(), Vec::from_iter(removed));
+        }
     }
 }

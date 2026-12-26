@@ -185,8 +185,10 @@ mod tests {
     use crate::translator::protocol::bedrock::player_auth_input::tests::{
         encoded, place, spawn, standing, standing_player, tick,
     };
+    use crate::level::block::java_block::JavaBlock;
     use bytes::Bytes;
-    use geyserite_protocol_java::data::EntityType;
+    use geyserite_protocol_java::data::{EntityType, ResourceKey};
+    use std::collections::HashMap;
 
     /// The packets about where the player is, looks or stands
     fn moves(session: &GeyserSession, packet: PlayerAuthInputPacket) -> Vec<(i32, Bytes)> {
@@ -239,6 +241,10 @@ mod tests {
         let session = standing_player().await;
         assert!(moves(&session, standing(&session, &[PlayerAuthInputData::Jumping])).is_empty());
         place(&session, (8, 64, 8), "minecraft:ladder");
+        let ladder = JavaBlock::by_identifier("minecraft:ladder").unwrap().registry_id();
+        let climbable = HashMap::from([(ResourceKey::minecraft("climbable"), vec![ladder])]);
+        let tags = HashMap::from([(ResourceKey::minecraft("block"), climbable)]);
+        session.java_registry_cache().load_tags(tags);
         let in_the_air =
             encoded(|buf| ServerboundMovePlayerStatusOnlyPacket::new(false, false).encode(buf));
         assert_eq!(
