@@ -204,6 +204,13 @@ async fn run(player_count: usize) {
     everyone(&names);
     measurement.print(&format!("100 names for {player_count} players at once")).await;
 
+    everyone(&unlist(100));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let names = list(1000);
+    let measurement = Measurement::start();
+    everyone(&names);
+    measurement.print(&format!("1000 names for {player_count} players at once")).await;
+
     // What Bedrock players bring. Half of them have the same skin, the others drew their own.
     for index in 0..2 {
         let logins: Vec<_> = (0..100).map(bedrock_skin).collect();

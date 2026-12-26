@@ -15,7 +15,7 @@ use geyserite_protocol_java::packets::clientbound::{
 };
 
 use super::display::slot::{DisplaySlot, SlotContext, SlotHandle};
-use super::{Objective, Team};
+use super::{Name, Objective, Team};
 use crate::entity::{Entity, PlayerEntity, PlayerListing};
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
@@ -49,9 +49,9 @@ pub struct Scoreboard {
     objective_slots: BTreeMap<ScoreboardPosition, DisplaySlot>,
     /// Slots that Bedrock still displays, but that have to go with the next update
     removed_slots: Vec<SlotHandle>,
-    teams: BTreeMap<Box<str>, Arc<Team>>,
+    teams: BTreeMap<Name, Arc<Team>>,
     /// A name is in one team at a time, whatever the teams themselves were told last
-    pub(super) player_to_team: HashMap<Arc<str>, Arc<Team>>,
+    pub(super) player_to_team: HashMap<Name, Arc<Team>>,
     last_sidebar_color: Option<TeamColor>,
     last_sidebar_id: Option<String>,
 }
@@ -110,21 +110,18 @@ impl Scoreboard {
 
     /// Displays an objective in a slot. Without a name the slot is cleared.
     pub fn display_objective(&mut self, session: &GeyserSession, name: &str, position: ScoreboardPosition) {
-        if name.is_empty() {
-            let Some(slot) = self.objective_slots.remove(&position) else { return };
+        if !name.is_empty() && !self.objectives.contains_key(name) {
+            return;
+        }
+        // Java keeps the old slot in its objective, so the objective has more of them each time. If it
+        // is displayed again in the same slot, the client isn't told that the old one is gone.
+        if let Some(slot) = self.objective_slots.remove(&position) {
             if let Some(objective) = self.objectives.get_mut(slot.objective()) {
                 objective.remove_display_slot(slot.handle());
             }
             self.removed_slots.push(slot.handle().clone());
-            return;
         }
-
         let Some(objective) = self.objectives.get_mut(name) else { return };
-        if let Some(slot) = self.objective_slots.get(&position) {
-            if slot.objective() != name {
-                self.removed_slots.push(slot.handle().clone());
-            }
-        }
         let handle = SlotHandle::new(self.ids.next_display(), position);
         objective.add_display_slot(handle.clone());
         let mut context = SlotContext {
@@ -204,6 +201,10 @@ impl Scoreboard {
     }
 
     fn team_of(&self, entity: &dyn Entity) -> Option<Arc<Team>> {
+        // Most servers have no teams, and the identifier of a mob is a text that has to be made
+        if self.player_to_team.is_empty() {
+            return None;
+        }
         self.team_for(&entity.team_identifier()?).cloned()
     }
 

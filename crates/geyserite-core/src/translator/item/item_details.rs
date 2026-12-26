@@ -196,9 +196,10 @@ pub fn apply(
             if let Some(DataComponentValue::Fireworks(fireworks)) =
                 components.get(DataComponentType::Fireworks)
             {
-                tag.insert("Fireworks".into(), fireworks_to_bedrock(fireworks));
+                let (nbt, text) = rocket(fireworks);
+                tag.insert("Fireworks".into(), nbt);
                 if tooltip.show_in_tooltip(DataComponentType::Fireworks) {
-                    lore.extend(firework_lore(fireworks.flight_duration, &fireworks.explosions));
+                    lore.extend(text);
                 }
             }
         }
@@ -316,12 +317,12 @@ fn shulker_box_item(
     }
     let item = stack(template);
     let components =
-        item.gather_components(&mapping.java_identifier, &session.component_cache().read());
+        item.gather_components(mapping.java_identifier, &session.component_cache().read());
 
     // Without a change of the server it can't be a custom item, and the client knows the name
     let is_changed = !template.data_components.is_empty();
     let custom = is_changed
-        .then(|| CustomItemTranslator::get_custom_item(session, &item, &components, mapping))
+        .then(|| CustomItemTranslator::get_custom_item(session, &item, &components, &mapping))
         .flatten();
 
     // Final item tag to add to the list
@@ -329,7 +330,7 @@ fn shulker_box_item(
         item_nbt(&custom.definition.bedrock_identifier().to_string(), template.count, 0)
     } else {
         // Manual checks for potions/tipped arrows
-        let identifier = mapping.java_identifier.as_str();
+        let identifier = mapping.java_identifier;
         let has_potion = is_potion(identifier)
             || matches!(identifier, "minecraft:arrow" | "minecraft:tipped_arrow");
         let potion = components
@@ -337,7 +338,7 @@ fn shulker_box_item(
             .filter(|_| has_potion)
             .and_then(|contents| Potion::from_java_id(contents.potion_id()));
         let data = potion.map_or(mapping.bedrock_data as i16, Potion::bedrock_id);
-        item_nbt(&mapping.bedrock_identifier, template.count, data)
+        item_nbt(mapping.bedrock_identifier, template.count, data)
     };
     nbt.insert("Slot".into(), Value::Byte(slot as i8));
     // Java isn't sure whether the client needs it
@@ -345,7 +346,7 @@ fn shulker_box_item(
 
     // Only the display name is what we have interest in, so just translate that if relevant
     let name = is_changed
-        .then(|| container_line_name(&template.data_components, &components, mapping, locale))
+        .then(|| container_line_name(&template.data_components, &components, &mapping, locale))
         .flatten();
     if let Some(name) = name {
         let display = Compound::from([("Name".into(), Value::String(name))]);
@@ -389,26 +390,19 @@ fn banner_patterns(registries: &JavaRegistryProvider, components: &DataComponent
     tag.insert("Patterns".into(), Value::List(patterns.collect()));
 }
 
-fn fireworks_to_bedrock(fireworks: &Fireworks) -> Value {
-    let explosions = fireworks.explosions.iter().map(explosion_to_bedrock);
-    Value::Compound(Compound::from([
+/// What a rocket has as `Fireworks`, and the lore that shows it
+///
+/// Ported from: `FireworkRocketItem.translateComponentsToBedrock`
+pub(crate) fn rocket(fireworks: &Fireworks) -> (Value, Vec<String>) {
+    // Java players can't get an item with more of them
+    const MAX_EXPLOSIONS: usize = 256;
+    let shown = &fireworks.explosions[..fireworks.explosions.len().min(MAX_EXPLOSIONS)];
+    let explosions = shown.iter().map(explosion_to_bedrock);
+    let nbt = Compound::from([
         ("Flight".into(), Value::Byte(fireworks.flight_duration as i8)),
         ("Explosions".into(), Value::List(explosions.collect())),
-    ]))
-}
-
-/// The user data of a rocket in the creative menu, with the same lore as the ones of Java. Bedrock
-/// would not show what is in it.
-///
-/// Ported from: the `minecraft:firework_rocket` part of `ItemRegistryPopulator.populate`
-pub fn creative_rocket(tag: &Compound) -> Compound {
-    let Some(fireworks) = super::java_item::fireworks(tag) else { return Compound::new() };
-    let lore = firework_lore(fireworks.flight_duration, &fireworks.explosions);
-    let lore = Value::List(lore.into_iter().map(Value::String).collect());
-    Compound::from([
-        ("Fireworks".into(), fireworks_to_bedrock(&fireworks)),
-        ("display".into(), Value::Compound(Compound::from([("Lore".into(), lore)]))),
-    ])
+    ]);
+    (Value::Compound(nbt), firework_lore(fireworks.flight_duration, shown))
 }
 
 /// Ported from: `FireworkRocketItem.translateExplosionToBedrock`
@@ -669,7 +663,7 @@ mod tests {
         let mappings = crate::registry::ItemRegistries::get_default_mappings().unwrap();
         let maps: Vec<_> = mappings
             .iter()
-            .map(|mapping| mapping.java_identifier.as_str())
+            .map(|mapping| mapping.java_identifier)
             .filter(|identifier| identifier.ends_with("_map"))
             .collect();
         assert_eq!(maps.len(), 17);

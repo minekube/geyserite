@@ -36,8 +36,8 @@ fn queues_give_back_what_they_do_not_need() {
         assert_eq!(tsn, pending.pop(true, false).unwrap().tsn);
         assert_eq!(tsn, inflight.pop(tsn).unwrap().tsn);
     }
-    assert!(pending.capacity() <= 64, "{}", pending.capacity());
-    assert!(inflight.capacity() <= 64, "{}", inflight.capacity());
+    assert!(pending.capacity() <= 32, "{}", pending.capacity());
+    assert!(inflight.capacity() <= 32, "{}", inflight.capacity());
     assert_eq!((2, 2), (pending.len(), inflight.len()));
     assert_eq!(4998, pending.pop(true, false).unwrap().tsn);
     assert_eq!(4999, inflight.get(4999).unwrap().tsn);

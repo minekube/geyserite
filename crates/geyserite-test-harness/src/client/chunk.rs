@@ -91,6 +91,11 @@ impl Chunk {
         Ok(Self { sections, block_entities: contents.block_entities })
     }
 
+    pub fn forget_blocks(&mut self) {
+        self.sections = HashMap::new();
+        self.block_entities = Vec::new();
+    }
+
     /// The runtime id of a block, or nothing where the server sent no section
     pub fn block(&self, x: i32, y: i32, z: i32) -> Option<u32> {
         Some(self.sections.get(&(y >> 4))?.blocks[index(x, y, z)])
@@ -298,7 +303,7 @@ mod tests {
         let sorted = vanilla.names.windows(2).all(|pair| hash(&pair[0]) <= hash(&pair[1]));
         assert!(sorted);
         // An empty compound in network NBT
-        let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0] };
+        let block = BlockPropertyData { name: "geyser:test".to_owned(), nbt: vec![10, 0, 0].into() };
         let grass = BlockPropertyData { name: "minecraft:grass_block".to_owned(), ..block.clone() };
         let palette = vanilla.with(&[block, grass]).unwrap();
         assert_eq!(palette.names.len(), count + 1);

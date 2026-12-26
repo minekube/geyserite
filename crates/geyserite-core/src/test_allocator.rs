@@ -76,3 +76,28 @@ fn difference(code: impl FnOnce()) -> isize {
     code();
     BYTES.get() - before
 }
+
+/// What this thread allocated and didn't free, for code that has to wait in between
+pub fn heap_bytes() -> isize {
+    BYTES.get()
+}
+
+/// Runs a test again in a process of its own, for one that measures a table that all tests share. It grows and
+/// shrinks with what the others have in it, and whoever does that counts the bytes. True in that process, and
+/// everywhere else the test is over.
+#[track_caller]
+pub fn is_alone(test: &str) -> bool {
+    const VARIABLE: &str = "GEYSERITE_TEST_ALONE";
+    if std::env::var_os(VARIABLE).is_some_and(|name| name == test) {
+        return true;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([test, "--exact", "--nocapture"])
+        .env(VARIABLE, test)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
+    println!("{text}");
+    assert!(output.status.success() && text.contains("1 passed"), "{test} fails on its own");
+    false
+}

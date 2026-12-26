@@ -39,7 +39,8 @@ enum Handler {
 impl Handler {
     async fn handle(&mut self, session: &GeyserSession, id: u32, data: bytes::Bytes) -> PacketResult {
         match self {
-            Self::Login(login) => match login.handle_packet(id, data).await {
+            // In a box, or the task would have room for the login during the whole game
+            Self::Login(login) => match Box::pin(login.handle_packet(id, data)).await {
                 Ok(Some(upstream)) => *self = Self::Upstream(Box::new(upstream)),
                 Ok(None) => {}
                 Err(failed) => return failed,

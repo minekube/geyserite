@@ -17,11 +17,13 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use nbtx::Value as Nbt;
+use serde::Deserialize;
 use serde_json::{Map, Value as Json};
 use uuid::Uuid;
 
 use super::component::nbt_type_name;
 use crate::error::{JavaProtocolError, Result};
+use crate::memory;
 
 type Compound = HashMap<String, Nbt>;
 type Object = Map<String, Json>;
@@ -43,7 +45,7 @@ impl NbtComponentSerializer {
         if write_simple(tag, &mut json) {
             return String::from_utf8(json).map_err(|error| self::error(error.to_string()));
         }
-        Ok(deserialize(tag)?.to_string())
+        memory::temporary(|| Ok(deserialize(tag)?.to_string()))
     }
 
     /// Convert the NBT of a style, which has the fields of a component but no content
@@ -68,11 +70,48 @@ impl NbtComponentSerializer {
 
     /// Convert the JSON text of a component to NBT. Text that is no JSON is a plain string.
     pub fn json_component_to_tag(json: &str) -> Nbt {
-        match serde_json::from_str(json) {
-            Ok(json) => serialize(&json),
-            Err(_) => Nbt::String(json.to_string()),
+        match component_from_json::<Json>(json) {
+            Some(json) => serialize(&json),
+            None => Nbt::String(json.to_string()),
         }
     }
+}
+
+/// Parses a component in JSON.
+///
+/// serde stops at 128 levels, and every `extra` takes two. In Java components are NBT, which can
+/// have 513 levels.
+pub fn component_from_json<'a, T: Deserialize<'a>>(json: &'a str) -> Option<T> {
+    const MAX_LEVELS: usize = 513;
+    let (mut levels, mut in_text, mut escaped) = (0usize, false, false);
+    for byte in json.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = true,
+            b'"' => in_text = !in_text,
+            b'{' | b'[' if !in_text => levels += 1,
+            b'}' | b']' if !in_text => levels = levels.saturating_sub(1),
+            _ => {}
+        }
+        if levels > MAX_LEVELS {
+            return None;
+        }
+    }
+    let mut deserializer = serde_json::Deserializer::from_str(json);
+    deserializer.disable_recursion_limit();
+    let component = T::deserialize(&mut deserializer).ok()?;
+    deserializer.end().ok()?;
+    Some(component)
+}
+
+/// Counts JSON values, for which a growing list can have twice the room
+fn count_values(count: usize) -> Result<()> {
+    Ok(memory::spend(count.saturating_mul(2 * size_of::<Json>()))?)
+}
+
+/// Counts an object, which has room for 11 fields as soon as it has one
+fn count_object(fields: usize) -> Result<()> {
+    Ok(memory::spend(fields.div_ceil(11) * 11 * size_of::<(String, Json)>())?)
 }
 
 fn error(message: String) -> JavaProtocolError {
@@ -155,6 +194,7 @@ type Inner<'a> = Option<(&'static str, &'a Nbt)>;
 /// NBT has up to 513 levels, and each level of a component needs the stack of this and of
 /// [`deserialize_component`] once more. So everything that isn't nested is read elsewhere.
 fn deserialize(tag: &Nbt) -> Result<Json> {
+    count_values(1)?;
     match tag {
         Nbt::List(list) => deserialize_list(list),
         Nbt::Compound(map) => deserialize_component(map),
@@ -240,6 +280,7 @@ fn append(component: Json, children: Vec<Json>) -> Json {
 /// What the component shows, without the component inside of it. If there are several contents, the
 /// order in which Vanilla looks for them decides.
 fn deserialize_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
+    count_object(1)?;
     let mut content = Object::new();
     let mut inner = None;
     let mut put = |key: &str, value: Json| content.insert(key.to_string(), value);
@@ -253,6 +294,7 @@ fn deserialize_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
     } else if let Some(keybind) = get_string(map, "keybind") {
         put("keybind", keybind.into());
     } else if let Some(Nbt::Compound(score)) = map.get("score") {
+        count_object(1)?;
         let mut parts = Object::new();
         for part in ["name", "objective"] {
             let value = get_string(score, part).ok_or_else(|| error(format!("Score without {part}")))?;
@@ -299,6 +341,7 @@ fn deserialize_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
 
 /// The arguments of a translation can also be numbers
 fn deserialize_argument(tag: &Nbt) -> Result<Json> {
+    count_values(1)?;
     match deserialize_number(tag) {
         Some(number) => Ok(number),
         None => deserialize(tag),
@@ -318,6 +361,7 @@ fn deserialize_number(tag: &Nbt) -> Option<Json> {
 }
 
 fn deserialize_profile(tag: &Nbt) -> Result<Json> {
+    count_object(1)?;
     let map = match tag {
         Nbt::String(name) => return Ok(serde_json::json!({ "name": name })),
         Nbt::Compound(map) => map,
@@ -334,6 +378,8 @@ fn deserialize_profile(tag: &Nbt) -> Result<Json> {
         profile.insert("texture".to_string(), key(texture)?.into());
     }
     if let Some(Nbt::List(properties)) = map.get("properties") {
+        count_values(properties.len())?;
+        count_object(properties.len().saturating_mul(11))?;
         let properties = properties.iter().filter_map(|property| {
             let Nbt::Compound(property) = property else { return None };
             let mut json = Object::new();
@@ -399,6 +445,7 @@ fn click_event_field(action: &str) -> Option<&'static str> {
 }
 
 fn deserialize_click_event(map: &Compound) -> Result<Json> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let field = click_event_field(action)
         .ok_or_else(|| error(format!("Unknown click event action {action:?}")))?;
@@ -406,7 +453,7 @@ fn deserialize_click_event(map: &Compound) -> Result<Json> {
         ("change_page", Some(Nbt::Int(page))) => Json::from(*page),
         ("change_page", _) => Json::from(0),
         ("show_dialog", Some(Nbt::String(reference))) => key(reference)?.into(),
-        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline),
+        ("show_dialog", Some(inline @ Nbt::Compound(_))) => to_json(inline)?,
         ("show_dialog", dialog) => {
             let found = dialog.map_or("nothing", nbt_type_name);
             return Err(error(format!("Expected a string reference or compound tag, got {found}")))
@@ -431,6 +478,7 @@ fn deserialize_hover_event(map: &Compound, style: &mut Object) -> Result<()> {
 
 /// What the event shows, without the component inside of it
 fn deserialize_hover_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
+    count_object(1)?;
     let action = get_string(map, "action").unwrap_or_default();
     let mut event = Object::from_iter([("action".to_string(), action.into())]);
     let mut inner = None;
@@ -446,12 +494,13 @@ fn deserialize_hover_content(map: &Compound) -> Result<(Object, Inner<'_>)> {
                 put("count", (*count).into());
             }
             if let Some(Nbt::Compound(components)) = map.get("components") {
+                count_object(components.len())?;
                 let components = components.iter().map(|(name, value)| {
                     let removed = name.strip_prefix('!');
                     let name = key(removed.unwrap_or(name))?;
                     Ok(match removed {
                         Some(_) => (format!("!{name}"), Json::Object(Object::new())),
-                        None => (name, to_json(value)),
+                        None => (name, to_json(value)?),
                     })
                 });
                 put("components", Json::Object(components.collect::<Result<_>>()?));
@@ -568,12 +617,18 @@ fn serialize_uuid(uuid: Uuid) -> Nbt {
 }
 
 /// Dialogs and data components are only passed on
-fn to_json(tag: &Nbt) -> Json {
-    match tag {
+fn to_json(tag: &Nbt) -> Result<Json> {
+    Ok(match tag {
         Nbt::Compound(map) => {
-            Json::Object(map.iter().map(|(key, value)| (key.clone(), to_json(value))).collect())
+            count_object(map.len())?;
+            let fields = map.iter().map(|(key, value)| Ok((key.clone(), to_json(value)?)));
+            Json::Object(fields.collect::<Result<_>>()?)
         }
-        Nbt::List(list) => list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag))).collect(),
+        Nbt::List(list) => {
+            count_values(list.len())?;
+            let values = list.iter().map(|tag| to_json(NbtComponentSerializer::unwrap_list_element(tag)));
+            Json::Array(values.collect::<Result<_>>()?)
+        }
         Nbt::String(value) => value.clone().into(),
         Nbt::Byte(value) => (*value).into(),
         Nbt::Short(value) => (*value).into(),
@@ -581,10 +636,15 @@ fn to_json(tag: &Nbt) -> Json {
         Nbt::Long(value) => (*value).into(),
         Nbt::Float(value) => (*value).into(),
         Nbt::Double(value) => (*value).into(),
-        Nbt::ByteArray(array) => array.clone().into(),
-        Nbt::IntArray(array) => array.clone().into(),
-        Nbt::LongArray(array) => array.clone().into(),
-    }
+        Nbt::ByteArray(array) => numbers(array)?,
+        Nbt::IntArray(array) => numbers(array)?,
+        Nbt::LongArray(array) => numbers(array)?,
+    })
+}
+
+fn numbers<T: Copy + Into<Json>>(array: &[T]) -> Result<Json> {
+    count_values(array.len())?;
+    Ok(array.iter().copied().map(Into::into).collect())
 }
 
 fn to_nbt(json: &Json) -> Nbt {
@@ -1061,6 +1121,29 @@ mod tests {
         assert!(deserialize_argb(&floats(&[0.2, 0.4])).is_err());
         assert!(deserialize_argb(&Nbt::List(vec![Nbt::Double(0.2); 4])).is_err());
         assert!(deserialize_argb(&string("0")).is_err());
+    }
+
+    #[test]
+    fn components_nest_as_deep_as_in_nbt() {
+        let nest = |count: usize| {
+            format!(r#"{}"a"{}"#, r#"{"extra":["#.repeat(count), r#"],"text":""}"#.repeat(count))
+        };
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                for count in [1, 64, 256] {
+                    let tag = NbtComponentSerializer::json_component_to_tag(&nest(count));
+                    assert!(matches!(tag, Nbt::Compound(_)), "{count}");
+                    let json = NbtComponentSerializer::tag_component_to_json(&tag).unwrap();
+                    assert_eq!(
+                        component_from_json::<Json>(&json).unwrap(),
+                        component_from_json::<Json>(&nest(count)).unwrap()
+                    );
+                }
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Cases of `HeterogeneousNbtListTest`

@@ -6,7 +6,7 @@
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use parking_lot::Mutex;
 use tracing::{debug, warn};
@@ -18,14 +18,10 @@ use super::ContentHash;
 /// So many are written before their memory is given back
 const BATCH_COUNT: usize = 1024;
 
-type Open = Box<dyn Fn() -> io::Result<Box<dyn Disk>> + Send + Sync>;
-
 pub(super) struct ByteFile {
     /// How many bytes may be in memory
     budget: usize,
-    /// Only opened once it is needed
-    open: Open,
-    disk: OnceLock<Box<dyn Disk>>,
+    disk: Box<dyn Disk>,
     wake: SyncSender<()>,
     /// After that nothing is written anymore. What is in memory stays there.
     has_failed: AtomicBool,
@@ -34,10 +30,10 @@ pub(super) struct ByteFile {
 
 impl ByteFile {
     /// The receiver gets something when [`Self::sweep`] has to be called
-    pub fn new(budget: usize, open: Open) -> (Self, Receiver<()>) {
+    pub fn new(budget: usize, disk: Box<dyn Disk>) -> (Self, Receiver<()>) {
         let (wake, woken) = sync_channel(1);
         let has_failed = AtomicBool::new(false);
-        (Self { budget, open, disk: OnceLock::new(), wake, has_failed, was_full: AtomicBool::new(false) }, woken)
+        (Self { budget, disk, wake, has_failed, was_full: AtomicBool::new(false) }, woken)
     }
 
     pub fn budget(&self) -> usize {
@@ -51,9 +47,8 @@ impl ByteFile {
 
     /// May wait for the disk. Bytes that aren't the ones that were written are an error.
     pub fn read(&self, place: Place, content: ContentHash) -> io::Result<Arc<[u8]>> {
-        let disk = self.disk.get().ok_or(io::ErrorKind::NotFound)?;
         let mut bytes = vec![0; place.length as usize];
-        disk.read(&mut bytes, place.position.into())?;
+        self.disk.read(&mut bytes, place.position.into())?;
         if ContentHash::of(&bytes) != content {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "not what was written"));
         }
@@ -92,7 +87,7 @@ impl ByteFile {
                 table.set_wake_at(self.budget.max(loaded + self.budget / 4));
                 drop(table);
                 if !self.was_full.swap(true, Ordering::Relaxed) {
-                    warn!("The file for rarely used data is full, more of it stays in memory");
+                    warn!("The file for rarely used data or its disk is full, so more of it stays in memory");
                 }
                 break;
             } else {
@@ -102,23 +97,44 @@ impl ByteFile {
         self.cut(table);
     }
 
-    /// Returns where they are, for all that fit into the file
+    /// After the file or the disk was full, there may be room again
+    pub fn try_again(&self, table: &Mutex<Table>) {
+        if self.was_full.load(Ordering::Relaxed) {
+            table.lock().set_wake_at(self.budget);
+            self.sweep(table);
+        }
+    }
+
+    /// Returns where they are, for all that fit into the file. That is none if the disk is full.
     fn write(&self, table: &Mutex<Table>, batch: &[(u32, Arc<[u8]>)]) -> io::Result<Vec<Place>> {
-        let disk = match self.disk.get() {
-            Some(disk) => disk,
-            None => {
-                let disk = (self.open)()?;
-                self.disk.get_or_init(|| disk)
-            }
-        };
         let mut places = Vec::with_capacity(batch.len());
+        let mut written = Ok(());
         for (_, bytes) in batch {
             let Some(place) = table.lock().take_place(bytes.len()) else { break };
-            disk.write(bytes, place.position.into())?;
             places.push(place);
+            written = self.disk.write(bytes, place.position.into());
+            if written.is_err() {
+                break;
+            }
         }
-        disk.sync()?;
-        Ok(places)
+        match written.and_then(|()| self.disk.sync()) {
+            Err(error) if matches!(error.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => {
+                // Not even the ones before are sure to be there
+                let mut table = table.lock();
+                places.into_iter().for_each(|place| table.give_place_back(place));
+                Ok(Vec::new())
+            }
+            result => result.map(|()| places),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn move_one(&self, table: &Mutex<Table>, number: u32) {
+        let batch = table.lock().choose_one(number);
+        let places = self.write(table, &batch).unwrap();
+        for ((number, _), place) in batch.iter().zip(places) {
+            table.lock().set_written(*number, Some(place));
+        }
     }
 
     /// Gives the end of the file back to the disk if much of it is free
@@ -127,7 +143,7 @@ impl ByteFile {
             return;
         }
         let Some(length) = table.lock().cut_file() else { return };
-        if let Some(Err(error)) = self.disk.get().map(|disk| disk.set_length(length.into())) {
+        if let Some(Err(error)) = Some(self.disk.set_length(length.into())) {
             self.fail(&format!("could not make it smaller: {error}"));
         }
     }

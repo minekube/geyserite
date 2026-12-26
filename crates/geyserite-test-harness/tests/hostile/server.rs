@@ -2,6 +2,7 @@
 //! `HangLogin` or `KickGame`. Everybody else can play.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -34,18 +35,26 @@ pub struct Server {
 }
 
 impl Server {
+    /// Everybody gets what their name says.
     pub async fn start() -> Result<Self> {
-        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        Self::with_game(SocketAddr::from(([127, 0, 0, 1], 0)), Player::play).await
+    }
+
+    /// The game goes on until it returns, or fails because the player left.
+    pub async fn with_game<G>(address: SocketAddr, game: impl Fn(Player) -> G + Send + Sync + 'static) -> Result<Self>
+    where
+        G: Future<Output = Result<()>> + Send + 'static,
+    {
+        let listener = TcpListener::bind(address).await?;
         let address = listener.local_addr()?;
         let online = Arc::<AtomicUsize>::default();
         let count = online.clone();
         tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let count = count.clone();
-                tokio::spawn(async move {
-                    // Ends with an error if the player leaves
-                    let _ = Player { stream, codec: PacketCodec::new(), received: BytesMut::new(), name: String::new(), count }.play().await;
-                });
+                let player = Player { stream, codec: PacketCodec::new(), received: BytesMut::new(), name: String::new(), count };
+                // Ends with an error if the player leaves
+                tokio::spawn(game(player));
             }
         });
         Ok(Self { address, online })
@@ -57,11 +66,11 @@ impl Server {
     }
 }
 
-struct Player {
-    stream: TcpStream,
-    codec: PacketCodec,
-    received: BytesMut,
-    name: String,
+pub struct Player {
+    pub stream: TcpStream,
+    pub codec: PacketCodec,
+    pub received: BytesMut,
+    pub name: String,
     /// Counts who is online
     count: Arc<AtomicUsize>,
 }
@@ -76,39 +85,10 @@ impl Drop for Player {
 
 impl Player {
     async fn play(mut self) -> Result<()> {
-        self.stream.set_nodelay(true)?;
-        let intention = ClientIntentionPacket::deserialize(&mut self.read().await?.data)?;
-        if intention.intent == HandshakeIntent::Status {
-            return self.tell_status().await;
+        if !self.log_in().await? {
+            return Ok(());
         }
-        self.name = ServerboundLoginHelloPacket::deserialize(&mut self.read().await?.data)?.username;
-        self.count.fetch_add(1, Ordering::Relaxed);
-        self.misbehave(ProtocolState::Login).await?;
-        const THRESHOLD: i32 = 256;
-        self.send(ProtocolState::Login, &ClientboundSetupCompressionPacket { threshold: THRESHOLD }).await?;
-        let finished = ClientboundLoginFinishedPacket {
-            profile_id: Uuid::new_v4(),
-            username: self.name.clone(),
-            properties: Vec::new(),
-            session_id: Uuid::new_v4(),
-            options: ConnectionOptions(ConnectionOptions::COMPRESSION),
-        };
-        self.send(ProtocolState::Login, &finished).await?;
-        // The answer is the last packet that isn't compressed
-        self.read().await?;
-        self.codec.enable_compression(THRESHOLD);
-
-        self.misbehave(ProtocolState::Configuration).await?;
-        // Without data it is that of the game
-        for (registry, entry) in [("dimension_type", "overworld"), ("worldgen/biome", "plains")] {
-            let entries = vec![RegistryEntry { id: format!("minecraft:{entry}"), data: None }];
-            let registry_id = format!("minecraft:{registry}");
-            self.send(ProtocolState::Configuration, &ClientboundRegistryDataPacket { registry_id, entries }).await?;
-        }
-        self.send(ProtocolState::Configuration, &ClientboundFinishConfigurationPacket).await?;
-        // The answer has no content, everything before it does
-        while !self.read().await?.data.is_empty() {}
-
+        self.configure().await?;
         self.enter_world().await?;
         self.misbehave(ProtocolState::Game).await?;
         let mut keep_alive = interval(Duration::from_secs(5));
@@ -132,6 +112,32 @@ impl Player {
         }
     }
 
+    /// Everything until the configuration. `false` if somebody only asked for the status.
+    pub async fn log_in(&mut self) -> Result<bool> {
+        self.stream.set_nodelay(true)?;
+        let intention = ClientIntentionPacket::deserialize(&mut self.read().await?.data)?;
+        if intention.intent == HandshakeIntent::Status {
+            self.tell_status().await?;
+            return Ok(false);
+        }
+        self.name = ServerboundLoginHelloPacket::deserialize(&mut self.read().await?.data)?.username;
+        self.count.fetch_add(1, Ordering::Relaxed);
+        self.misbehave(ProtocolState::Login).await?;
+        self.send(ProtocolState::Login, &ClientboundSetupCompressionPacket { threshold: 256 }).await?;
+        let finished = ClientboundLoginFinishedPacket {
+            profile_id: Uuid::new_v4(),
+            username: self.name.clone(),
+            properties: Vec::new(),
+            session_id: Uuid::new_v4(),
+            options: ConnectionOptions(ConnectionOptions::COMPRESSION),
+        };
+        self.send(ProtocolState::Login, &finished).await?;
+        self.read().await?;
+        // Both sides use the options right after these two packets
+        self.codec.enable_compression(256);
+        Ok(true)
+    }
+
     async fn tell_status(&mut self) -> Result<()> {
         self.read().await?;
         let status = serde_json::json!({
@@ -143,6 +149,24 @@ impl Player {
         self.send(ProtocolState::Status, &ClientboundStatusResponsePacket { data }).await?;
         let ping = self.read().await?;
         Ok(self.stream.write_all(&self.codec.encode(&ping)?).await?)
+    }
+
+    async fn configure(&mut self) -> Result<()> {
+        self.misbehave(ProtocolState::Configuration).await?;
+        // Without data it is that of the game
+        for (registry, entry) in [("dimension_type", "overworld"), ("worldgen/biome", "plains")] {
+            let entries = vec![RegistryEntry { id: format!("minecraft:{entry}"), data: None }];
+            let registry_id = format!("minecraft:{registry}");
+            self.send(ProtocolState::Configuration, &ClientboundRegistryDataPacket { registry_id, entries }).await?;
+        }
+        self.send(ProtocolState::Configuration, &ClientboundFinishConfigurationPacket).await?;
+        self.until_configured().await
+    }
+
+    /// Waits for the answer to the end of the configuration, which has no content. Everything before it does.
+    pub async fn until_configured(&mut self) -> Result<()> {
+        while !self.read().await?.data.is_empty() {}
+        Ok(())
     }
 
     async fn enter_world(&mut self) -> Result<()> {
@@ -171,9 +195,20 @@ impl Player {
             enforces_secure_chat: false,
         };
         self.send(game, &login).await?;
+        self.place_at(Vec3d::new(8.5, -48.0, 8.5)).await?;
+        for (x, z) in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
+            self.send(game, &chunk(x, z)).await?;
+        }
+        Ok(())
+    }
+
+    /// Where the player is. The chunks still have to follow.
+    pub async fn place_at(&mut self, position: Vec3d) -> Result<()> {
+        let game = ProtocolState::Game;
+        let (chunk_x, chunk_z) = (position.x.floor() as i32 >> 4, position.z.floor() as i32 >> 4);
         let position = ClientboundPlayerPositionPacket {
             id: 1,
-            position: Vec3d::new(8.5, -48.0, 8.5),
+            position,
             delta_movement: Vec3d::new(0.0, 0.0, 0.0),
             y_rot: 0.0,
             x_rot: 0.0,
@@ -182,11 +217,7 @@ impl Player {
         self.send(game, &position).await?;
         const LEVEL_CHUNKS_LOAD_START: u8 = 13;
         self.send(game, &ClientboundGameEventPacket { event: LEVEL_CHUNKS_LOAD_START, value: 0.0 }).await?;
-        self.send(game, &ClientboundSetChunkCacheCenterPacket { chunk_x: 0, chunk_z: 0 }).await?;
-        for (x, z) in (-4..=4).flat_map(|x| (-4..=4).map(move |z| (x, z))) {
-            self.send(game, &chunk(x, z)).await?;
-        }
-        Ok(())
+        self.send(game, &ClientboundSetChunkCacheCenterPacket { chunk_x, chunk_z }).await
     }
 
     /// Does what the name asks for if it is about this state. Then the player can't go on.
@@ -228,7 +259,7 @@ impl Player {
         bail!("{} got what they wanted", self.name)
     }
 
-    async fn read(&mut self) -> Result<RawPacket> {
+    pub async fn read(&mut self) -> Result<RawPacket> {
         loop {
             if let Some(packet) = self.codec.decode(&mut self.received)? {
                 return Ok(packet);
@@ -239,7 +270,7 @@ impl Player {
         }
     }
 
-    async fn send<P: MinecraftPacket>(&mut self, state: ProtocolState, packet: &P) -> Result<()> {
+    pub async fn send<P: MinecraftPacket>(&mut self, state: ProtocolState, packet: &P) -> Result<()> {
         let registry = MINECRAFT_CODEC.get_registry(state).context("every state has packets")?;
         let id = registry.get_clientbound_id::<P>().context("the packet isn't in this state")?;
         let mut data = BytesMut::new();

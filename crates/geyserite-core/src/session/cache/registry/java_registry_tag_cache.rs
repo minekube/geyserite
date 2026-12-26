@@ -15,13 +15,26 @@ use super::tag_cache::{TagCache, Tags};
 use super::RegistryDefaults;
 use crate::registry::java::{JavaRegistries, JavaRegistryProvider, NetworkedRegistries};
 use crate::level::bedrock_dimension::bedrock_nether_id;
-use crate::util::shared::Shared;
+use crate::util::interner::{Interned, Interner};
 
 /// All players of a server have the same registries and tags, and most servers have the same ones
-///
-/// The id of the nether for Bedrock belongs to them, because the dimensions have it and the config can change it.
-static REGISTRIES: LazyLock<Shared<(Fingerprint, i32), NetworkedRegistries>> = LazyLock::new(Shared::default);
-static TAGS: LazyLock<Shared<u64, TagCache>> = LazyLock::new(Shared::default);
+static REGISTRIES: LazyLock<Interner<ReadRegistries>> = LazyLock::new(Interner::default);
+static TAGS: LazyLock<Interner<TagCache>> = LazyLock::new(Interner::default);
+
+#[derive(Debug)]
+struct ReadRegistries {
+    key: RegistriesKey,
+    registries: Arc<NetworkedRegistries>,
+}
+
+/// What registries were read from. The table only knows them by a short hash, so this is compared: a
+/// server must not be able to change the registries of another one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct RegistriesKey {
+    received: Fingerprint,
+    /// The dimensions have the id of the nether for Bedrock, which the config can change
+    nether: i32,
+}
 
 #[derive(Debug, Default)]
 pub struct JavaRegistryTagCache(RwLock<State>);
@@ -31,6 +44,9 @@ struct State {
     registries: JavaRegistryProvider,
     /// The registries that the server has sent since the configuration started
     received: Received,
+    /// Lets others with the same registries find those of this player. It stays until there are new ones, as
+    /// most servers send the same again.
+    read: Option<Interned<ReadRegistries>>,
 }
 
 impl JavaRegistryTagCache {
@@ -60,7 +76,7 @@ impl JavaRegistryTagCache {
     }
 
     pub fn load_tags(&self, tags: HashMap<ResourceKey, Tags>) {
-        let tags = TAGS.share(TagCache::new(tags));
+        let tags = TAGS.intern(TagCache::new(tags));
         let mut state = self.0.write();
         state.registries = state.registries.with_tags(tags);
     }
@@ -74,9 +90,13 @@ impl JavaRegistryTagCache {
             return;
         }
         let received = std::mem::take(&mut state.received);
-        let key = (received.fingerprint(), bedrock_nether_id());
-        let networked = REGISTRIES.get(&key).unwrap_or_else(|| REGISTRIES.insert(key, read(&received)));
-        state.registries = state.registries.with_networked(networked);
+        let key = RegistriesKey { received: received.fingerprint(), nether: bedrock_nether_id() };
+        let read = REGISTRIES.find(&key, |known| known.key == key).unwrap_or_else(|| {
+            let read = ReadRegistries { key, registries: read(&received) };
+            REGISTRIES.share(&key, read, |known, _| known.key == key)
+        });
+        state.registries = state.registries.with_networked(read.registries.clone());
+        state.read = Some(read);
     }
 
     /// Replaces the registries by those with these entries. An entry without data has the one of
@@ -316,13 +336,14 @@ mod tests {
         let mut received = Received::default();
         received.add(JavaRegistries::DIMENSION_TYPE.name.to_string(), entries());
         // Of a player who joined before
-        let key = (received.fingerprint(), bedrock_nether_id() + 1);
-        let earlier = REGISTRIES.insert(key, Arc::default());
+        let key = RegistriesKey { received: received.fingerprint(), nether: bedrock_nether_id() + 1 };
+        let read = ReadRegistries { key, registries: Arc::default() };
+        let earlier = REGISTRIES.share(&key, read, |known, _| known.key == key);
 
         let cache = JavaRegistryTagCache::default();
         cache.load_registry_data(JavaRegistries::DIMENSION_TYPE.name.to_string(), entries());
         cache.freeze();
-        assert!(!Arc::ptr_eq(cache.get().networked(), &earlier));
+        assert!(!Arc::ptr_eq(cache.get().networked(), &earlier.registries));
         let nether = cache.get().registry(JavaRegistries::DIMENSION_TYPE).get(0).unwrap().bedrock_id;
         assert_eq!(nether, bedrock_nether_id());
     }

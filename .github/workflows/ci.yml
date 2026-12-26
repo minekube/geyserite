@@ -72,7 +72,7 @@ jobs:
 
       # They have `test = false`, so `--all-targets` leaves them out
       - name: Clippy for the tests that run by hand
-        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --locked -- -D warnings
+        run: cargo clippy -p geyserite-test-harness --test compare --test hostile --test live --test memory --locked -- -D warnings
 
   port-analyzer:
     name: Port Analyzer

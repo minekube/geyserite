@@ -5,6 +5,7 @@ members = [
     "crates/geyserite-api",
     "crates/geyserite-core",
     "crates/geyserite-standalone",
+    "crates/geyserite-health",
     "crates/geyserite-protocol-java",
     # Debug and testing infrastructure
     "crates/geyserite-debug",
@@ -14,6 +15,7 @@ members = [
     "crates/bedrock-protocol-macros",
     # RakNet - our maintained fork of rak-rs
     "crates/rak-rs",
+    "crates/small-queue",
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
@@ -89,6 +91,7 @@ tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
 # Internal crates
 geyserite-api = { path = "crates/geyserite-api" }
 geyserite-core = { path = "crates/geyserite-core" }
+geyserite-health = { path = "crates/geyserite-health" }
 geyserite-protocol-java = { path = "crates/geyserite-protocol-java" }
 
 # NBT, forked from bedrock-rs

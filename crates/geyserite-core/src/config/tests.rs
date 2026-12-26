@@ -52,16 +52,14 @@ fn migrate(yaml: &str) -> (GeyserConfig, Document) {
     (config, Document::parse(&fs::read_to_string(file).unwrap()).unwrap())
 }
 
+#[cfg(unix)]
 #[test]
-fn can_be_read_without_touching_the_file() {
+fn says_which_file_cannot_be_read() {
     let files = Files::new();
-    let old = "bedrock:\n  port: 19133\nconfig-version: 11\n";
-    let file = files.write("config.yml", old);
-    assert_eq!(ConfigLoader::new(&file).load_without_saving().unwrap().bedrock.port, 19133);
-    assert_eq!(fs::read_to_string(file).unwrap(), old);
-
-    ConfigLoader::new(files.new_file()).load_without_saving().unwrap();
-    assert!(!files.new_file().exists());
+    // Not a missing permission, as tests can run as root
+    let file = files.write("config.yml", "").join("config.yml");
+    let error = ConfigLoader::new(&file).load().unwrap_err().to_string();
+    assert!(error.starts_with(&format!("Could not read {}: ", file.display())), "{error}");
 }
 
 fn latest_comment(path: &[&str]) -> String {
@@ -368,6 +366,8 @@ fn names_variables_that_are_no_option() {
             ("NOT_GEYSER_BEDROCK_PORT", "1"),
             ("GEYSER_ADDITIONAL_HEADERS", "X-Example: yes"),
             ("GEYSER_RAKNET_PORT", "19140"),
+            ("GEYSER_MICROSOFT_LOGIN_THREADS", "4"),
+            ("GEYSER_DEBUG_TEXT_DISPLAYS", "true"),
             ("GEYSER_BEDROCK_CLONE_REMOTE_PORT", "true"),
             ("GEYSER_BEDROCK_SIGNALING_NXS_ADVERTISE_ADDRESSES", "198.51.100.1"),
         ])
@@ -397,6 +397,29 @@ fn a_variable_for_a_section_changes_nothing() {
     let file = files.write("config.yml", "advanced: { nxs: { location: { country: DE, city: Berlin } } }");
     let location = load(file);
     assert_eq!((location["country"].as_str(), location["city"].as_str()), ("FR", "Berlin"));
+}
+
+/// Kubernetes makes these for a Service that is called "geyser-bedrock"
+#[test]
+fn variables_of_a_service_are_no_options() {
+    let files = Files::new();
+    let service = [
+        ("GEYSER_BEDROCK_PORT", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP", "tcp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PROTO", "tcp"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_PORT", "19132"),
+        ("GEYSER_BEDROCK_PORT_19132_TCP_ADDR", "10.96.0.7"),
+        ("GEYSER_BEDROCK_PORT_19132_UDP", "udp://10.96.0.7:19132"),
+        ("GEYSER_BEDROCK_SERVICE_HOST", "10.96.0.7"),
+        ("GEYSER_BEDROCK_SERVICE_PORT", "19132"),
+        ("GEYSER_BEDROCK_SERVICE_PORT_SIGNALING", "19132"),
+    ];
+    let config = ConfigLoader::new(files.new_file()).environment(environment(&service)).load().unwrap();
+    assert_eq!(config.bedrock.port, 19132);
+    let options = serde_yaml::to_value(config).unwrap();
+    let mut root = options.clone();
+    assert_eq!(environment::apply(&mut root, environment(&service).into_iter()), [""; 0]);
+    assert_eq!(root, options);
 }
 
 /// What Configurate 4.2.0-GeyserMC does with these

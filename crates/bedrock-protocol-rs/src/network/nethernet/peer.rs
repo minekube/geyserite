@@ -181,8 +181,8 @@ impl Shared {
 pub(in crate::network) struct NetherNetChannel {
     signaled: SourcedAddress,
     reported: SourcedAddress,
-    commands: mpsc::UnboundedSender<Command>,
-    messages: Mutex<mpsc::UnboundedReceiver<Bytes>>,
+    commands: small_queue::Sender<Command>,
+    messages: Mutex<small_queue::Receiver<Bytes>>,
     shared: Arc<Shared>,
     /// Becomes true once the task is done.
     done: watch::Receiver<bool>,
@@ -194,13 +194,13 @@ impl NetherNetChannel {
     /// A channel of the player with this key. What is sent goes nowhere.
     #[cfg(feature = "test-utils")]
     pub fn for_test(player: Option<IdentityPublicKey>) -> Self {
-        let (commands, mut sent) = mpsc::unbounded_channel();
+        let (commands, mut sent) = small_queue::unbounded();
         tokio::spawn(async move { while sent.recv().await.is_some() {} });
         Self {
             signaled: SourcedAddress::unknown(),
             reported: SourcedAddress::unknown(),
             commands,
-            messages: Mutex::new(mpsc::unbounded_channel().1),
+            messages: Mutex::new(small_queue::unbounded().1),
             shared: Arc::default(),
             done: watch::channel(true).1,
             binding: Arc::new(TransportIdentityBinding::new(move |key| Some(*key) == player)),
@@ -393,11 +393,11 @@ fn handed_over_at_most(round_trip: Option<Duration>) -> usize {
 /// The task that runs one client's connection.
 pub(in crate::network) struct Peer {
     wire: Wire,
-    commands: mpsc::UnboundedReceiver<Command>,
+    commands: small_queue::Receiver<Command>,
     waiting: Waiting,
     /// How much of it the transport takes at once.
     handed_over_at_most: usize,
-    messages: mpsc::UnboundedSender<Bytes>,
+    messages: small_queue::Sender<Bytes>,
     shared: Arc<Shared>,
     /// Handed out once the client is connected.
     channel: Option<NetherNetChannel>,
@@ -426,13 +426,13 @@ impl Peer {
     pub fn new(
         link: Link,
         route: Route,
-        datagrams: mpsc::Receiver<Datagram>,
+        datagrams: small_queue::Receiver<Datagram>,
         local: Vec<SocketAddr>,
         joining: Joining,
         accepted: mpsc::Sender<Connection>,
     ) -> Box<Self> {
-        let (command_sender, commands) = mpsc::unbounded_channel();
-        let (messages, message_receiver) = mpsc::unbounded_channel();
+        let (command_sender, commands) = small_queue::unbounded();
+        let (messages, message_receiver) = small_queue::unbounded();
         let (done, done_receiver) = watch::channel(false);
         let shared = Arc::<Shared>::default();
         let binding = Arc::new(joining.binding);

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 
 use crate::geyser::Geyser;
+use crate::session::event_loop::run_task;
 use crate::session::{GeyserSession, SessionManager};
 use crate::text::GeyserLocale;
 
@@ -112,19 +113,17 @@ impl Schedule {
     fn run(&mut self, sessions: &[Arc<GeyserSession>], now: Instant) {
         if now.duration_since(self.last_packets_reset) >= PACKETS_RESET_TIME {
             self.last_packets_reset = now;
-            for session in sessions {
+            for_each(sessions, |session| {
                 // Send what is left before the packets take over
                 if session.world_cache().scoreboard_session().reset_packets_per_second(self.threshold) {
                     session.scoreboard().on_update(session);
                 }
-            }
+            });
         }
 
         if now.duration_since(self.last_update) >= FIRST_TIME_BETWEEN_UPDATES {
             self.last_update = now;
-            for session in sessions {
-                self.update(session, now);
-            }
+            for_each(sessions, |session| self.update(session, now));
         }
     }
 
@@ -157,6 +156,14 @@ impl Schedule {
             );
             tracing::info!("{reached}{decrease}");
         }
+    }
+}
+
+/// There is one thread for all players, so what fails for one of them must not end it. In Java the rest of
+/// them waits for the next time.
+fn for_each(sessions: &[Arc<GeyserSession>], action: impl Fn(&GeyserSession)) {
+    for session in sessions {
+        run_task(session, &action);
     }
 }
 
@@ -198,6 +205,16 @@ mod tests {
             sent.push(!std::mem::take(&mut *session.sent_packets.lock()).is_empty());
         }
         sent
+    }
+
+    #[tokio::test]
+    async fn a_scoreboard_that_fails_does_not_stop_the_others() {
+        let sessions = [GeyserSession::shared_for_test().await, GeyserSession::shared_for_test().await];
+        for_each(&sessions, |session| {
+            assert_ne!(session.session_id(), sessions[0].session_id(), "this is meant to happen");
+            session.set_world_name("updated".into());
+        });
+        assert_eq!(sessions[1].world_name(), "updated");
     }
 
     #[tokio::test]

@@ -45,6 +45,7 @@ impl Hostile {
             transport: Transport::RakNet,
             version: NEWEST,
             keeps: Keeps::AllButChunks,
+            keeps_blocks: true,
             downloads_packs: false,
         }
     }

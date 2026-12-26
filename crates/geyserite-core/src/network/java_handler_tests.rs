@@ -45,6 +45,31 @@ async fn a_server_gets_back_the_cookie_it_stored() {
 }
 
 #[tokio::test]
+async fn a_cookie_without_a_namespace_is_one_of_minecraft() {
+    let session = Arc::new(GeyserSession::for_test().await);
+    let full = "minecraft:lobby".to_string();
+
+    receive(&session, ClientboundStoreCookiePacket { key: "lobby".to_string(), value: vec![1] });
+    for key in ["minecraft:lobby", "lobby", ":lobby"] {
+        receive(&session, ClientboundCookieRequestPacket { key: key.to_string() });
+        assert_eq!(cookie_responses(&session), [(full.clone(), Some(vec![1]))]);
+    }
+    assert!(session.cookies().contains_key(&full));
+}
+
+#[tokio::test]
+async fn a_cookie_whose_key_is_not_valid_is_left_out() {
+    let session = Arc::new(GeyserSession::for_test().await);
+    let key = "The Lobby".to_string();
+
+    receive(&session, ClientboundStoreCookiePacket { key: key.clone(), value: vec![1] });
+    receive(&session, ClientboundCookieRequestPacket { key });
+    assert!(session.cookies().is_empty());
+    assert!(cookie_responses(&session).is_empty());
+    assert!(!session.is_closed());
+}
+
+#[tokio::test]
 async fn a_server_can_change_its_links_in_the_game() {
     let session = Arc::new(GeyserSession::for_test().await);
     let link = ServerLinkEntry { link_type: ServerLinkType::BuiltIn(6), url: "https://example.com".to_string() };

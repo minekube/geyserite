@@ -135,7 +135,7 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
   },
   { pattern: /\/GeyserCoreProvided\.java$/, reason: "marks the predicates that Geyser takes, it can't get others in Rust because of their types" },
   {
-    pattern: /\/geyser\/registry\/(?:\w*Registry|loader\/(?:RegistryLoaders?|(?:Annotated|Effect|MultiResource|Nbt)RegistryLoader))\.java$/,
+    pattern: /\/geyser\/registry\/(?:(?!PacketTranslator)\w*Registry|loader\/(?:RegistryLoaders?|(?:Annotated|Effect|MultiResource|Nbt)RegistryLoader))\.java$/,
     reason: "generic holder or loader, every registry in Rust loads its own resource into the type it needs",
   },
   {
@@ -149,10 +149,11 @@ export const NOT_PORTED: { pattern: RegExp; reason: string }[] = [
   { pattern: /\/StoredItemMappings\.java$/, reason: "holds items to find them faster, Rust finds them by identifier" },
   { pattern: /\/EnvironmentUtils\.java$/, reason: "asks if a test runs, which is cfg(test) in Rust" },
   { pattern: /\/GeyserBedrockPeer\.java$/, reason: "adds the address behind a proxy to the peer, the listener in Rust hands it over with the connection" },
-  { pattern: /\/(?:util\/TypeAdapter|ArmorMaterial|FloodgateInfoHolder|DummyLegacyHoverEventSerializer)\.java$/, reason: "nothing in Geyser uses it" },
+  { pattern: /\/(?:ArmorMaterial|FloodgateInfoHolder|DummyLegacyHoverEventSerializer)\.java$/, reason: "nothing in Geyser uses it" },
+  { pattern: /\/util\/TypeAdapter\.java$/, reason: "reads and writes the values of game rules, a match on their type in Rust, see level/game_rule_handler.rs" },
   { pattern: /\/LinkedPlayer\.java$/, reason: "only Floodgate links players, Geyser always sends that there is none" },
   { pattern: /\/ConfigSpecificData\.java$/, reason: "Geyser never asks which options a news item is about" },
-  { pattern: /\/UntypedEntityType\.java$/, reason: "entities without a Java type have their own constructor in Rust" },
+  { pattern: /\/UntypedEntityType\.java$/, reason: "gives the parts of the ender dragon no Java type, they have the type of the dragon in Rust, and nothing asks them for it" },
   { pattern: /\/level\/block\/Blocks\.java$/, reason: "generated from the data of Minecraft, Rust reads the blocks from the mappings" },
   { pattern: /\/GeyserExtension(?:ClassLoader|Container)\.java$/, reason: "loads extensions from jars, the ones in Rust are compiled into the program" },
   { pattern: /\/(?:Geyser)?ExtensionLogger\.java$/, reason: "extensions in Rust log with tracing, which says where a line is from" },

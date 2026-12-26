@@ -293,6 +293,25 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn the_blocks_behind_a_double_chest_come_back_without_flags() {
+        crate::registry::Registries::load();
+        let session = GeyserSession::shared_for_test().await;
+        let translator: Arc<dyn InventoryTranslator> = Arc::new(double(6));
+        let holder = InventoryHolder::new(Inventory::new(1, 54, None), translator.clone());
+        assert!(translator.prepare_inventory(&session, &holder));
+        let shown = session.take_sent::<UpdateBlockPacket>();
+        translator.close_inventory(&session, &holder, false);
+        let hidden = session.take_sent::<UpdateBlockPacket>();
+        let positions = |packets: &[UpdateBlockPacket]| -> Vec<_> {
+            packets.iter().map(|it| (it.block_position_x, it.block_position_y, it.block_position_z)).collect()
+        };
+        assert_eq!(hidden.len(), 2);
+        assert_eq!(positions(&hidden), positions(&shown));
+        assert!(shown.iter().all(|packet| packet.flags.len() == 3));
+        assert!(hidden.iter().all(|packet| packet.flags.is_empty() && packet.data_layer == 0));
+    }
+
     #[test]
     fn only_chests_that_can_be_double_have_a_type() {
         let state = |block, properties: &[_]| {

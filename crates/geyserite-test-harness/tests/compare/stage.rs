@@ -67,6 +67,7 @@ impl<'a> Stage<'a> {
             transport: Transport::RakNet,
             version: self.version,
             keeps: Keeps::Everything,
+            keeps_blocks: true,
             downloads_packs: false,
         };
         Client::join(Player::new(name), &options).await

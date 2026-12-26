@@ -16,9 +16,6 @@ base64 = "0.22"
 # Error handling
 anyhow = { workspace = true }
 
-# Logging
-tracing = { workspace = true }
-
 # Utilities
 bytes = { workspace = true }
 parking_lot = { workspace = true }
@@ -38,6 +35,11 @@ bedrock-protocol-rs = { workspace = true, features = ["test-utils"] }
 geyserite-protocol-java = { workspace = true }
 
 [dev-dependencies]
+tempfile = "3"
+# Of the benchmark, whose packets the memory test sends
+image = "0.25"
+libc = "0.2"
+md-5 = { workspace = true }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 tracing-subscriber = { workspace = true }
@@ -59,5 +61,12 @@ test = false
 [[test]]
 name = "compare"
 path = "tests/compare/main.rs"
+harness = false
+test = false
+
+# The memory of the proxy with up to 100 players, measured from outside. Takes minutes
+[[test]]
+name = "memory"
+path = "tests/memory/main.rs"
 harness = false
 test = false

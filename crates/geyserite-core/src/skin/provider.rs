@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::hash::Hash;
+use std::panic::{resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime};
@@ -25,6 +26,7 @@ use crate::auth::name_uuid_from_bytes;
 use crate::event::SessionSkinApplyEvent;
 use crate::geyser::Geyser;
 use crate::session::GeyserSession;
+use crate::util::background::in_background;
 use crate::util::expiring_cache::ExpiringCache;
 use crate::util::interner::{Interned, Interner};
 
@@ -82,14 +84,19 @@ where
         let task = tokio::spawn(super::web::for_session(super::web::session_id(), {
             let key = key.clone();
             async move {
-                let value = load.await;
+                let value = AssertUnwindSafe(load).catch_unwind().await;
                 let mut loading = self.loading.lock();
-                self.loaded.insert(key.clone(), value.clone());
+                if let Ok(value) = &value {
+                    self.loaded.insert(key.clone(), value.clone());
+                }
                 loading.remove(&key);
-                value
+                drop(loading);
+                // Who waits for it fails as well, but the next one who asks starts again
+                value.unwrap_or_else(|panic| resume_unwind(panic))
             }
         }));
-        let running = async move { task.await.expect("nothing cancels it") }.boxed().shared();
+        let running = async move { task.await.unwrap_or_else(|error| resume_unwind(error.into_panic())) };
+        let running = running.boxed().shared();
         loading.insert(key, running.clone());
         running
     }
@@ -205,7 +212,8 @@ pub async fn clean_image_cache(config_folder: &Path, days: i32) {
     let folder = image_folder(config_folder);
     tokio::time::sleep(10 * DAY).await;
     loop {
-        let count = delete_unused_images(&folder, days * DAY);
+        let folder = folder.clone();
+        let count = in_background(move || delete_unused_images(&folder, days * DAY)).await.unwrap_or_default();
         if count > 0 {
             tracing::debug!("Removed {count} cached image files as they have expired");
         }
@@ -386,35 +394,45 @@ pub(crate) async fn request_image(url: &str, is_cape: bool) -> Result<RgbaImage,
         None => (None, 0),
     };
     let image = load_image(url, folder.as_deref(), days > 0).await?;
-    if is_cape {
-        Ok(fit_cape(image))
-    } else {
-        make_base_layer_opaque(image)
-    }
+    in_background(move || if is_cape { Ok(fit_cape(image)) } else { make_base_layer_opaque(image) })
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 async fn load_image(url: &str, folder: Option<&Path>, keep: bool) -> Result<RgbaImage, String> {
     let file = folder.map(|folder| folder.join(format!("{}.png", name_uuid_from_bytes(url))));
-    if let Some(image) = file.as_deref().and_then(read_cached_image) {
-        return Ok(image);
-    }
-
-    let image = if super::texture_url_checker::is_allowed_texture_domain(url) {
-        let bytes = super::web::get(url).await?;
-        image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8()
-    } else {
-        EMPTY_SKIN_IMAGE.clone()
-    };
-    if let Some(file) = file.filter(|_| keep) {
-        let folder = file.parent().expect("it is in the folder for images");
-        let written = std::fs::create_dir_all(folder)
-            .map_err(image::ImageError::from)
-            .and_then(|()| image.save(&file));
-        if let Err(error) = written {
-            tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    if let Some(file) = file.clone() {
+        if let Ok(Some(image)) = in_background(move || read_cached_image(&file)).await {
+            return Ok(image);
         }
     }
-    Ok(image)
+
+    let downloaded = if super::texture_url_checker::is_allowed_texture_domain(url) {
+        Some(super::web::get(url).await?)
+    } else {
+        None
+    };
+    in_background(move || {
+        let image = match downloaded {
+            Some(bytes) => image::load_from_memory(&bytes).map_err(|error| error.to_string())?.to_rgba8(),
+            None => EMPTY_SKIN_IMAGE.clone(),
+        };
+        if let Some(file) = file.filter(|_| keep) {
+            save_image(&image, &file);
+        }
+        Ok(image)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn save_image(image: &RgbaImage, file: &Path) {
+    let folder = file.parent().expect("it is in the folder for images");
+    let written =
+        std::fs::create_dir_all(folder).map_err(image::ImageError::from).and_then(|()| image.save(file));
+    if let Err(error) = written {
+        tracing::error!("Failed to write a skin to {}: {error}", file.display());
+    }
 }
 
 fn read_cached_image(file: &Path) -> Option<RgbaImage> {
@@ -538,6 +556,14 @@ mod tests {
         assert_eq!(tokio::join!(get(), get()), (0, 0));
         assert_eq!(get().await, 0);
         assert_eq!(LOADER.loaded(&"key"), Some(0));
+    }
+
+    #[tokio::test]
+    async fn what_failed_can_be_loaded_again() {
+        static LOADER: LazyLock<Loader<&str, usize>> = LazyLock::new(|| Loader::new(100, |_, _| 1));
+        let failed = tokio::spawn(LOADER.get("key", async { panic!("this is meant to happen") }));
+        assert!(failed.await.is_err());
+        assert_eq!(LOADER.get("key", async { 1 }).await, 1);
     }
 
     #[tokio::test]

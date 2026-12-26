@@ -86,6 +86,7 @@ pub struct ClientState {
     /// Everything received. Empty if nobody wants to look at it.
     pub history: Vec<(&'static str, Arc<dyn BedrockPacket>)>,
     pub keeps: Keeps,
+    keeps_blocks: bool,
     pub received: BTreeMap<&'static str, usize>,
     /// Why the connection ended
     pub ended: Option<String>,
@@ -94,8 +95,8 @@ pub struct ClientState {
 }
 
 impl ClientState {
-    pub(super) fn new(version: Version, keeps: Keeps) -> Self {
-        Self { version, keeps, last_request: 1, ..Self::default() }
+    pub(super) fn new(version: Version, keeps: Keeps, keeps_blocks: bool) -> Self {
+        Self { version, keeps, keeps_blocks, last_request: 1, ..Self::default() }
     }
 
     fn problem(&mut self, problem: String) {
@@ -364,7 +365,10 @@ impl ClientState {
             return;
         };
         match Chunk::read(packet, Height::of(packet.dimension_id), palette) {
-            Ok(chunk) => {
+            Ok(mut chunk) => {
+                if !self.keeps_blocks {
+                    chunk.forget_blocks();
+                }
                 self.chunks.insert((packet.chunk_x, packet.chunk_z), chunk);
             }
             Err(error) => self.problem(format!("{place} is broken: {error:#}")),
@@ -372,6 +376,9 @@ impl ClientState {
     }
 
     fn set_block(&mut self, (x, y, z): (i32, i32, i32), block: u32) {
+        if !self.keeps_blocks {
+            return;
+        }
         if let (Some(chunk), Some(palette)) = (self.chunks.get_mut(&(x >> 4, z >> 4)), &self.palette) {
             chunk.set_block((x, y, z), block, palette);
         }

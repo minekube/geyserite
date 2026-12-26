@@ -79,11 +79,12 @@ impl MinecraftKey {
 }
 
 /// A key as text. Only keys of Minecraft may lack their namespace.
-pub fn with_namespace(key: &str) -> Cow<'_, str> {
+pub fn with_namespace<'a>(key: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+    let key = key.into();
     if key.contains(':') {
-        Cow::Borrowed(key)
+        key
     } else {
-        Cow::Owned(format!("{}:{key}", MinecraftKey::MINECRAFT_NAMESPACE))
+        Cow::Owned([MinecraftKey::MINECRAFT_NAMESPACE, ":", &key].concat())
     }
 }
 

@@ -5,4 +5,4 @@ pub mod client;
 pub mod compare;
 pub mod process;
 
-pub use process::{proxy_binary, Geyserite, JavaGeyser, Paper, PaperServer};
+pub use process::{proxy_binary, Geyserite, JavaGeyser, Paper, PaperServer, Program};
