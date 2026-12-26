@@ -11,6 +11,7 @@ use bedrock_protocol_rs::BedrockPacket;
 use bytes::{Bytes, BytesMut};
 use uuid::Uuid;
 
+use super::body::Body;
 use super::chunk::{read_nbt, Chunk, Height, Palette};
 use super::screen::Screen;
 use super::Version;
@@ -57,6 +58,9 @@ pub struct ClientState {
     pub yaw: f32,
     /// Not answered yet
     pub teleported: bool,
+    pub body: Option<Body>,
+    /// The unique id of what the player rides
+    pub vehicle: Option<i64>,
     pub game_type: i32,
     pub screen: Screen,
     pub attributes: HashMap<String, f32>,
@@ -134,7 +138,11 @@ impl ClientState {
         match codec.try_encode(&mut encoded, packet.as_ref()) {
             Err(error) => self.problem(format!("{name} can not be encoded again: {error}")),
             // Java writes metadata in another order, which means the same
-            Ok(()) if encoded != payload && !(is_original() && encoded.len() == payload.len()) => {
+            Ok(())
+                if encoded != payload
+                    && !(is_original() && encoded.len() == payload.len())
+                    && !self.is_same_event(id, packet.as_ref(), &encoded) =>
+            {
                 let at = encoded.iter().zip(&payload).take_while(|(ours, theirs)| ours == theirs).count();
                 self.problem(format!(
                     "{name} of {} bytes gets {} bytes when it is encoded again, the first difference is at {at}",
@@ -151,6 +159,16 @@ impl ClientState {
             self.history.push((name, packet.clone()));
         }
         Some(packet)
+    }
+
+    /// Its NBT has no order for us, so its bytes may have another one.
+    fn is_same_event(&self, id: u32, packet: &dyn BedrockPacket, encoded: &BytesMut) -> bool {
+        let Some(event) = packet.as_any().downcast_ref::<LevelEventGenericPacket>() else {
+            return false;
+        };
+        let codec = codec(self.version.protocol).expect("every version has a codec");
+        let again = codec.try_decode(&mut encoded.clone().freeze(), id & 0x3FF);
+        again.is_ok_and(|it| it.as_any().downcast_ref::<LevelEventGenericPacket>() == Some(event))
     }
 
     fn apply(&mut self, name: &'static str, packet: &dyn BedrockPacket) {
@@ -222,6 +240,10 @@ impl ClientState {
                 self.position = p.position;
                 self.yaw = p.rotation.y;
                 self.teleported = true;
+                if let Some(body) = &mut self.body {
+                    body.velocity = Vector3f::default();
+                    body.pitch = p.rotation.x;
+                }
             } else if let Some(entity) = self.entity(name, p.runtime_entity_id) {
                 entity.position = Vector3f::new(p.position.x, p.position.y - EYES, p.position.z);
                 entity.yaw = p.rotation.y;
@@ -337,7 +359,17 @@ impl ClientState {
                     }
                 }
             };
-            SetEntityMotionPacket => |p| self.check_entity(name, p.runtime_entity_id);
+            SetEntityMotionPacket => |p| if p.runtime_entity_id != self.runtime_id {
+                self.check_entity(name, p.runtime_entity_id);
+            } else if let Some(body) = &mut self.body {
+                body.velocity = p.motion;
+            };
+            SetEntityLinkPacket => |p| {
+                let link = &p.entity_link;
+                if link.to == self.unique_id {
+                    self.vehicle = (link.link_type != EntityLinkType::Remove).then_some(link.from);
+                }
+            };
             EntityEventPacket => |p| self.check_entity(name, p.runtime_entity_id);
             MobEffectPacket => |p| self.check_entity(name, p.runtime_entity_id);
             DisconnectPacket => |p| self.ended = Some(format!("the server said: {}", p.kick_message));
@@ -423,6 +455,11 @@ impl ClientState {
 
     pub fn feet(&self) -> Vector3f {
         Vector3f::new(self.position.x, self.position.y - EYES, self.position.z)
+    }
+
+    pub fn knows_chunk_of_player(&self) -> bool {
+        let chunk = (self.position.x.floor() as i32 >> 4, self.position.z.floor() as i32 >> 4);
+        self.chunks.contains_key(&chunk)
     }
 
     /// The name of a block, or nothing where no chunk is loaded

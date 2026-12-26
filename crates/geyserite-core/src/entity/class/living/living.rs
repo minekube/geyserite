@@ -214,7 +214,7 @@ impl EntityClass for LivingEntity {
         let previous = cx.rotation();
         let lerp = self.state.with(|state| state.lerp);
         let start = if lerp.steps == 0 { position } else { lerp.target };
-        cx.session.sync_client_vehicle_position(cx.entity.geyser_id(), start.add(delta).to_f64());
+        cx.session.move_client_vehicle(cx.entity, delta.to_f64());
         self.start_lerp(cx, rotation, on_ground, Lerp {
             target: start.add(delta),
             steps: LERP_STEPS,

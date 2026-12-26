@@ -3,12 +3,16 @@
 //! In every scenario each packet of the proxy has to survive our codec without a changed byte, the
 //! log has to stay free of errors, and nobody may stay on the server afterwards.
 
+mod digging;
 mod entities;
+mod fighting;
 mod join;
 mod live;
 mod load;
+mod movement;
 mod players;
 mod talk;
+mod vehicles;
 mod versions;
 mod world;
 
@@ -51,6 +55,7 @@ async fn main() -> Result<ExitCode> {
         world::blocks_change,
         world::break_and_place,
         world::chest,
+        world::slot_of_the_server,
         world::death,
         world::dimensions,
         world::long_teleports,
@@ -60,6 +65,35 @@ async fn main() -> Result<ExitCode> {
         entities::armor_stand,
         entities::horse,
         entities::villager,
+        movement::impulses,
+        movement::quick_teleports,
+        movement::no_answers,
+        movement::bed,
+        movement::along_blocks,
+        movement::gliders,
+        movement::special_blocks,
+        movement::ladder,
+        movement::water,
+        movement::powder_snow,
+        movement::sneak_below_slabs,
+        movement::emotes,
+        movement::turned_by_the_server,
+        movement::pistons,
+        movement::riptide,
+        fighting::shield,
+        fighting::throwing,
+        digging::times,
+        digging::cracks_of_others,
+        vehicles::horse,
+        vehicles::boat,
+        vehicles::boat_breaks,
+        vehicles::pig,
+        vehicles::minecart,
+        vehicles::on_a_vehicle,
+        vehicles::teleports,
+        vehicles::happy_ghast,
+        vehicles::nautilus,
+        vehicles::camel,
         talk::chat,
         talk::commands,
         talk::dialogs,
