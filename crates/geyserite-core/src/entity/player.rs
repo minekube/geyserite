@@ -15,7 +15,7 @@ use parking_lot::{Mutex, RwLock};
 use super::base::{Entity, EntityBase, NametagContext, Vec3f};
 use super::class::{EntityClass, PlayerClass, SessionPlayerClass};
 use super::session_attributes::Attributes;
-use super::{EntityDefinition, JavaEntityType, ENTITY_DEFINITIONS};
+use super::{EntityDefinition, JavaEntityType, PlayerListing, ENTITY_DEFINITIONS};
 use crate::session::GeyserSession;
 use crate::skin::manager::request_and_handle_skin_and_cape;
 use crate::skin::{Avatar, Textures};
@@ -244,20 +244,8 @@ pub struct PlayerEntity {
     /// Base entity data
     base: EntityBase,
 
-    /// Player UUID
-    uuid: uuid::Uuid,
-
-    /// Player username
-    username: RwLock<Option<String>>,
-
-    /// Skin and cape, `None` if the server gave none that could be used
-    textures: RwLock<Option<Arc<Textures>>>,
-
-    /// Whether this player is listed in the tab list
-    listed: RwLock<bool>,
-
-    /// UUID used for the tab list (may differ from entity UUID)
-    tab_list_uuid: uuid::Uuid,
+    /// Who it is, and whether they are in the player list
+    listing: Arc<PlayerListing>,
 
     /// Cached score text displayed below the player's name
     ///
@@ -280,64 +268,49 @@ impl PlayerEntity {
         username: Option<String>,
         textures: Option<Arc<Textures>>,
     ) -> Self {
-        Self::with_position(geyser_id, uuid, Vec3f::zero(), username, textures)
+        Self::from_listing(Arc::new(PlayerListing::new(geyser_id, uuid, username, textures)))
     }
 
-    /// Create with position
-    pub fn with_position(
-        geyser_id: u64,
-        uuid: uuid::Uuid,
-        position: Vec3f,
-        username: Option<String>,
-        textures: Option<Arc<Textures>>,
-    ) -> Self {
-        let base = EntityBase::with_position(geyser_id, position);
-        base.set_uuid(uuid);
+    /// The entity of a player who is in the player list
+    pub fn from_listing(listing: Arc<PlayerListing>) -> Self {
+        let base = EntityBase::new(listing.geyser_id());
+        base.set_uuid(listing.uuid());
         base.set_offset(PLAYER_OFFSET);
-        base.set_nametag(username.clone().unwrap_or_default());
+        base.set_nametag(listing.username().unwrap_or_default().to_string());
         // Since 1.20.60 the name of a player is not shown right without these
         base.set_custom_name_visible_raw(true);
         base.set_nametag_always_show(true);
         Self {
             base,
             class: PlayerClass::default(),
-            uuid,
-            username: RwLock::new(username),
-            textures: RwLock::new(textures),
-            listed: RwLock::new(false),
-            tab_list_uuid: uuid,
+            listing,
             cached_score: RwLock::new(String::new()),
             score_visible: RwLock::new(true),
         }
     }
 
+    pub fn listing(&self) -> &Arc<PlayerListing> {
+        &self.listing
+    }
+
     /// Get the player's UUID
     pub fn uuid(&self) -> uuid::Uuid {
-        self.uuid
+        self.listing.uuid()
     }
 
     /// Get the player's username
     pub fn username(&self) -> Option<String> {
-        self.username.read().clone()
-    }
-
-    /// Set the player's username
-    pub fn set_username(&self, username: Option<String>) {
-        *self.username.write() = username;
-    }
-
-    pub fn textures(&self) -> Option<Arc<Textures>> {
-        self.textures.read().clone()
+        self.listing.username().map(str::to_string)
     }
 
     /// Check if this player is listed in the tab list
     pub fn is_listed(&self) -> bool {
-        *self.listed.read()
+        self.listing.is_listed()
     }
 
     /// Set whether this player is listed in the tab list
     pub fn set_listed(&self, listed: bool) {
-        *self.listed.write() = listed;
+        self.listing.set_listed(listed);
     }
 
     /// The same entity is used again when the player comes back, so nothing may stay behind.
@@ -356,10 +329,6 @@ impl PlayerEntity {
         }
     }
 
-    /// Get the UUID used for the tab list
-    pub fn tab_list_uuid(&self) -> uuid::Uuid {
-        self.tab_list_uuid
-    }
 
     /// Spawn this player on the Bedrock client
     ///
@@ -369,8 +338,8 @@ impl PlayerEntity {
     /// The player must have been added to the cache first via player list update.
     pub fn send_player(self: &Arc<Self>, session: &GeyserSession) {
         // A second body of the session's own player isn't in the cache of the other players
-        let known = self.uuid == session.player_entity().base().uuid()
-            || session.entity_cache().read().get_player_entity(&self.uuid).is_some();
+        let known = self.uuid() == session.player_entity().base().uuid()
+            || session.entity_cache().read().get_player(&self.uuid()).is_some();
         if !known {
             tracing::warn!("Attempted to spawn player, but player could not be found in entity cache!");
             return;
@@ -677,17 +646,6 @@ mod player_nametag_tests {
         assert!(player.base().is_nametag_always_show());
     }
 
-    #[test]
-    fn player_entity_with_position_also_sets_nametag_always_show() {
-        let player = PlayerEntity::with_position(
-            1,
-            uuid::Uuid::nil(),
-            crate::entity::Vec3f::zero(),
-            Some("Alex".to_string()),
-            None,
-        );
-        assert!(player.base().is_nametag_always_show());
-    }
 
     #[test]
     fn session_player_entity_sets_nametag_always_show() {

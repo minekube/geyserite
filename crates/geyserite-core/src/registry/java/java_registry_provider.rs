@@ -4,13 +4,14 @@
 //! Ported from: org/geysermc/geyser/registry/java/JavaRegistryProvider.java
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use geyserite_protocol_java::data::HolderSet;
 
 use super::reader::Reader;
 use super::{BuiltInJavaRegistries, JavaRegistry, Keys, NetworkedRegistries};
-use crate::session::cache::registry::TagCache;
+use crate::session::cache::component_cache::ResolvedComponents;
+use crate::session::cache::registry::{EnchantmentTags, TagCache};
 use crate::session::cache::tags::Tag;
 
 /// Names a registry whose values are a `T`. All of them are in `JavaRegistries`.
@@ -50,27 +51,38 @@ impl<T> fmt::Debug for JavaRegistryKey<T> {
 /// The registries and tags that a server sent, together with the built-in registries.
 ///
 /// This is a snapshot that is cheap to clone. The default one has nothing from a server.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct JavaRegistryProvider {
     pub(super) networked: Arc<NetworkedRegistries>,
     tags: Arc<TagCache>,
 }
 
+/// Every session starts with it
+static NOTHING_FROM_A_SERVER: LazyLock<JavaRegistryProvider> =
+    LazyLock::new(|| JavaRegistryProvider { networked: Arc::default(), tags: Arc::default() });
+
+impl Default for JavaRegistryProvider {
+    fn default() -> Self {
+        NOTHING_FROM_A_SERVER.clone()
+    }
+}
+
 impl JavaRegistryProvider {
-    pub fn new(networked: NetworkedRegistries, tags: Arc<TagCache>) -> Self {
-        Self { networked: Arc::new(networked), tags }
+    pub fn with_networked(&self, networked: Arc<NetworkedRegistries>) -> Self {
+        Self { networked, tags: self.tags.clone() }
     }
 
-    pub fn with_tags(&self, tags: TagCache) -> Self {
-        Self { networked: self.networked.clone(), tags: Arc::new(tags) }
+    pub fn with_tags(&self, tags: Arc<TagCache>) -> Self {
+        Self { networked: self.networked.clone(), tags }
     }
 
-    pub fn networked(&self) -> &NetworkedRegistries {
+    /// The default components of the items that depend on these registries
+    pub fn resolved_components(&self) -> &ResolvedComponents {
+        self.networked.resolved_components.get_or_init(|| ResolvedComponents::new(self))
+    }
+
+    pub fn networked(&self) -> &Arc<NetworkedRegistries> {
         &self.networked
-    }
-
-    pub fn tags(&self) -> &Arc<TagCache> {
-        &self.tags
     }
 
     pub fn registry<T>(&self, registry: JavaRegistryKey<T>) -> &JavaRegistry<T> {
@@ -85,6 +97,10 @@ impl JavaRegistryProvider {
     /// The ids in a tag, none if the server didn't send it
     pub fn raw_tag<T>(&self, tag: &Tag<T>) -> &[i32] {
         self.tags.get(tag.registry.name, &tag.key)
+    }
+
+    pub fn enchantment_tags(&self) -> &EnchantmentTags {
+        self.tags.enchantments()
     }
 
     /// The values in a tag

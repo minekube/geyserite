@@ -21,8 +21,14 @@ pub struct SidebarDisplayScore {
     last_update: Option<i64>,
     last_team_update: Option<i64>,
     /// What was sent last
-    sent: Option<ScoreInfo>,
+    sent: Option<Sent>,
     only_score_value_changed: bool,
+}
+
+/// The rest of the packet is the same for all scores of the slot
+struct Sent {
+    score: i32,
+    name: Box<str>,
 }
 
 impl SidebarDisplayScore {
@@ -44,7 +50,7 @@ impl SidebarDisplayScore {
             || self.team.as_ref().is_some_and(|team| self.last_team_update != Some(team.last_update()))
     }
 
-    pub fn update(&mut self, objective: &Objective, objective_id: &str, locale: &str) {
+    pub fn update(&mut self, objective: &Objective, locale: &str) {
         self.last_update = Some(self.reference.last_update());
 
         let mut name = self.reference.display_name().unwrap_or_else(|| self.name().to_string());
@@ -62,9 +68,9 @@ impl SidebarDisplayScore {
         }
 
         if let Some(sent) = &self.sent {
-            self.only_score_value_changed = sent.name == name;
+            self.only_score_value_changed = *sent.name == *name;
         }
-        self.sent = Some(ScoreInfo::for_fake(self.id, objective_id.to_string(), self.score(), name));
+        self.sent = Some(Sent { score: self.score(), name: name.into() });
     }
 
     pub fn name(&self) -> &str {
@@ -93,8 +99,19 @@ impl SidebarDisplayScore {
         }
     }
 
-    pub fn sent(&self) -> Option<&ScoreInfo> {
-        self.sent.as_ref()
+    pub fn is_sent(&self) -> bool {
+        self.sent.is_some()
+    }
+
+    /// What adds the score as it was sent last
+    pub fn addition(&self, objective_id: &str) -> Option<ScoreInfo> {
+        let Sent { score, name } = self.sent.as_ref()?;
+        Some(ScoreInfo::for_fake(self.id, objective_id.to_string(), *score, name.to_string()))
+    }
+
+    /// What removes the score, if it was sent
+    pub fn removal(&self, objective_id: &str) -> Option<ScoreInfo> {
+        self.is_sent().then(|| ScoreInfo::for_removal(self.id, objective_id.to_string(), 0))
     }
 
     pub fn only_score_value_changed(&self) -> bool {

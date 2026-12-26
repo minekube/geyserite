@@ -17,6 +17,11 @@ members = [
     # NBT, forked from bedrock-rs
     "crates/bedrock/nbtx",
 ]
+# Not ours, see crates/sctp-proto/GEYSERITE.md
+exclude = ["crates/sctp-proto"]
+
+[patch.crates-io]
+sctp-proto = { path = "crates/sctp-proto" }
 
 [workspace.package]
 version = "0.1.0"

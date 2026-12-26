@@ -28,7 +28,8 @@ pub trait GeyserEntityDefinition: Send + Sync {
     /// Java keeps heterogeneous `GeyserEntityProperty<?>` objects in one list.
     /// [`EntityPropertyDescriptor`] is the object-safe Rust equivalent and
     /// retains each property's default, range, and enum domain.
-    fn properties(&self) -> Vec<EntityPropertyDescriptor>;
+    /// All entities with this definition share the list.
+    fn properties(&self) -> Arc<[EntityPropertyDescriptor]>;
 
     /// Whether this is a built-in Bedrock entity type.
     fn vanilla(&self) -> bool;

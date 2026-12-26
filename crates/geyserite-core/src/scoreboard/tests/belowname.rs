@@ -134,3 +134,29 @@ async fn update_scores_when_objective_number_format_changes() {
     t.expect(data(3, &[(SCORE, string("abc §robj"))]));
     t.expect_none();
 }
+
+#[tokio::test]
+async fn players_get_their_text_when_they_come_near() {
+    let t = Test::new().await;
+    t.list_player("player1", 2);
+    t.objective(Add, "objective", &text("objective"), None);
+    t.display(BelowName, "objective");
+    t.score("player1", "objective", 5);
+    t.expect_none();
+    let entity = || t.session.entity_cache().read().get_player_entity(&uuid(2));
+    assert!(entity().is_none(), "nobody has seen them");
+
+    t.spawn_listed_player(2);
+    assert_eq!(t.expect_spawn(2).1, Some(string("5 §robjective")));
+    let spawned = entity().unwrap();
+    t.score("player1", "objective", 6);
+    t.expect(data(2, &[(SCORE, string("6 §robjective"))]));
+
+    // The same entity comes back, and knows what changed in between
+    t.remove_entity(2);
+    t.sent();
+    t.score("player1", "objective", 7);
+    t.spawn_listed_player(2);
+    assert_eq!(t.expect_spawn(2).1, Some(string("7 §robjective")));
+    assert!(Arc::ptr_eq(&spawned, &entity().unwrap()));
+}

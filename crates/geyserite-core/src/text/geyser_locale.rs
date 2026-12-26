@@ -8,22 +8,23 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use once_cell::sync::Lazy;
 use parking_lot::RwLock;
+
+use super::translations::{Translations, Writer};
 
 /// The config value to use the locale of the system
 pub const SYSTEM_LOCALE: &str = "system";
 
 const ENGLISH: &str = "en_US";
 
-type Translations = HashMap<String, String>;
-
 /// The folder with translations of the user's own.
 static LANGUAGES: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// The translations of every loaded locale. English is always there, the others fall back to it.
-static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Translations>>> =
+static LOCALE_MAPPINGS: Lazy<RwLock<HashMap<String, Arc<Translations>>>> =
     Lazy::new(|| RwLock::new(HashMap::from([(ENGLISH.to_string(), read_translations(ENGLISH))])));
 
 static DEFAULT_LOCALE: Lazy<RwLock<String>> = Lazy::new(|| RwLock::new(ENGLISH.to_string()));
@@ -82,9 +83,11 @@ impl GeyserLocale {
 
     /// Get a formatted language string. A text that doesn't exist in any of the locales is its key.
     pub fn get_player_locale_string(key: &str, locale: &str, args: &[&str]) -> String {
-        let mappings = LOCALE_MAPPINGS.read();
         let locales = [&Self::format_locale(locale), &Self::get_default_locale(), ENGLISH];
-        let text = locales.iter().find_map(|locale| mappings.get(*locale)?.get(key));
+        let text = locales.iter().find_map(|locale| {
+            let translations = LOCALE_MAPPINGS.read().get(*locale).cloned();
+            translations?.get(key)
+        });
         match text {
             Some(text) => insert_arguments(&text.replace('&', "§"), args),
             None => key.to_string(),
@@ -118,23 +121,28 @@ fn system_locale() -> String {
 }
 
 /// The translations that come with Geyserite, with the ones of the user on top
-fn read_translations(locale: &str) -> Translations {
+fn read_translations(locale: &str) -> Arc<Translations> {
     // The locale comes from the client, only names of a locale may become a path
     if !locale.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Translations::new();
+        return Arc::default();
     }
     let file = format!("{locale}.properties");
     let mut translations = crate::resources::read(&format!("languages/texts/{file}"))
         .map(|bundled| parse_properties(&String::from_utf8_lossy(&bundled)))
         .unwrap_or_default();
-    let own = LANGUAGES.read().as_ref().map(|folder| folder.join(file));
+    let languages = LANGUAGES.read().clone();
+    let own = languages.as_ref().map(|folder| folder.join(file));
     if let Some(own) = own.filter(|own| own.is_file()) {
         match std::fs::read_to_string(own) {
             Ok(content) => translations.extend(parse_properties(&content)),
             Err(error) => tracing::error!(%error, "Unable to load custom language override!"),
         }
     }
-    translations
+    // The folder of the languages is only there if the user made it, but the one of the config is
+    let folder = languages.as_deref().and_then(Path::parent);
+    let add_all = |writer: &mut Writer| translations.iter().try_for_each(|(key, text)| writer.add(key, text));
+    let translations = Translations::new(folder, add_all);
+    Arc::new(translations.expect("nothing can fail in memory"))
 }
 
 /// Replaces `{0}` with the first argument and so on, like Java's `MessageFormat`
@@ -162,9 +170,9 @@ fn insert_arguments(text: &str, args: &[&str]) -> String {
 /// Reads the content of a `.properties` file
 ///
 /// Ported from: `java.util.Properties.load(Reader)`
-fn parse_properties(content: &str) -> Translations {
+fn parse_properties(content: &str) -> Vec<(String, String)> {
     let is_space = |c: char| matches!(c, ' ' | '\t' | '\u{c}');
-    let mut translations = Translations::new();
+    let mut translations = Vec::new();
     let mut lines = content.lines();
     while let Some(line) = lines.next() {
         let mut line = line.trim_start_matches(is_space).to_string();
@@ -189,7 +197,7 @@ fn parse_properties(content: &str) -> Translations {
         let (key, value) = line.split_at(key_end.unwrap_or(line.len()));
         let value = value.trim_start_matches(is_space);
         let value = value.strip_prefix(['=', ':']).unwrap_or(value).trim_start_matches(is_space);
-        translations.insert(unescape(key), unescape(value));
+        translations.push((unescape(key), unescape(value)));
     }
     translations
 }
@@ -246,7 +254,7 @@ mod tests {
     /// Players see the key of a text that is missing, which happens when the translations are too old.
     #[test]
     fn every_text_we_name_exists() {
-        let english = read_translations(ENGLISH);
+        let english = parse_properties(&crate::resources::text(&format!("languages/texts/{ENGLISH}.properties")));
         let string = regex::Regex::new(r#""(?:[^"\\]|\\.)*""#).unwrap();
         let key = regex::Regex::new(r"\bgeyser(?:\.[\w{}]+){2,}").unwrap();
         let mut files = Vec::new();
@@ -266,7 +274,7 @@ mod tests {
                             [whole] => text == whole,
                             _ => text.starts_with(parts[0]) && text.ends_with(parts[parts.len() - 1]),
                         };
-                        let exists = english.keys().any(fits);
+                        let exists = english.iter().any(|(key, _)| fits(key));
                         assert!(exists || is_permission(key), "{}: there is no text {key}", file.display());
                         found += usize::from(exists);
                     }
@@ -298,7 +306,7 @@ mod tests {
             ("long", "one two"),
             ("last", "1=2"),
         ];
-        assert_eq!(translations, expected.map(|(key, value)| (key.into(), value.into())).into());
+        assert_eq!(translations, expected.map(|(key, value)| (key.to_string(), value.to_string())));
     }
 
     #[test]
