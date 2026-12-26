@@ -4,7 +4,6 @@
 //! Ported from: org/geysermc/mcprotocollib/protocol/ClientListener.java
 //! Link: https://github.com/GeyserMC/Geyser/blob/master/core/src/main/java/org/geysermc/geyser/session/GeyserSessionAdapter.java
 
-use std::future::Future;
 use std::io;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -22,6 +21,7 @@ use geyserite_protocol_java::packets::login::ServerboundLoginHelloPacket;
 use geyserite_protocol_java::{MinecraftPacket, ProtocolState};
 use serde_json::{json, Value};
 use tokio::sync::Semaphore;
+use tokio::task::JoinHandle;
 
 use super::event_loop::{self, AnswersFrom};
 use super::GeyserSession;
@@ -55,13 +55,16 @@ pub enum DisconnectCause {
 
 /// Connects the session to its server and stays until one of them leaves
 pub async fn run(session: Arc<GeyserSession>) {
-    watch(session.clone(), run_connection(session)).await;
+    let connection = tokio::spawn(run_connection(session.clone()));
+    watch(session, connection).await;
 }
 
 /// Ends the session if handling its connection panics. Otherwise the player would stay on the
 /// server, with nobody to answer it.
-async fn watch(session: Arc<GeyserSession>, connection: impl Future<Output = ()> + Send + 'static) {
-    if tokio::spawn(connection).await.is_err_and(|error| error.is_panic()) {
+///
+/// It gets the task and not what runs in it, or it would keep room for that as well as long as the player stays.
+async fn watch(session: Arc<GeyserSession>, connection: JoinHandle<()>) {
+    if connection.await.is_err_and(|error| error.is_panic()) {
         session.disconnect_with(&generic_reason(&"An internal error occurred"));
     }
 }
@@ -1123,9 +1126,16 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn waiting_for_the_connection_needs_no_room_for_it() {
+        let (session, _listener) = player(AuthType::Offline).await;
+        let (waiting, connection) = (std::mem::size_of_val(&run(session.clone())), std::mem::size_of_val(&run_connection(session)));
+        assert!(waiting <= 64, "{waiting} of {connection} bytes");
+    }
+
+    #[tokio::test]
     async fn a_failure_inside_ends_both_connections() {
         let (session, listener) = player(AuthType::Offline).await;
-        let watching = watch(session.clone(), {
+        let watching = watch(session.clone(), tokio::spawn({
             let session = session.clone();
             async move {
                 let server = session.remote_server();
@@ -1133,7 +1143,7 @@ mod tests {
                 session.set_downstream(downstream);
                 panic!("a mistake");
             }
-        });
+        }));
         let (accepted, ()) = tokio::join!(listener.accept(), watching);
         let (mut stream, _) = accepted.unwrap();
         assert!(session.is_closed());
