@@ -23,14 +23,17 @@ use tracing::debug;
 
 const SRV_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Lazily initialized HTTP client
-fn get_client() -> Client {
-    Client::builder()
-        .user_agent(get_user_agent())
-        .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
-        .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
-        .build()
-        .expect("Failed to build HTTP client")
+/// One for all requests: a new one reads all root certificates, and can't use an open connection again.
+fn get_client() -> &'static Client {
+    static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+        Client::builder()
+            .user_agent(get_user_agent())
+            .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT))
+            .read_timeout(Duration::from_secs(DEFAULT_READ_TIMEOUT))
+            .build()
+            .expect("Failed to build HTTP client")
+    });
+    &CLIENT
 }
 
 /// Looks up a host, and tells if that is what didn't work.
@@ -615,6 +618,34 @@ fn check_and_extract_nested_zip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn requests_to_the_same_host_share_a_connection() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        // Only answers the first connection
+        let server = async {
+            let (mut connection, _) = listener.accept().await.unwrap();
+            for _ in 0..2 {
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(connection.read_u8().await.unwrap());
+                }
+                connection.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi").await.unwrap();
+            }
+        };
+        let requests = async {
+            for _ in 0..2 {
+                assert_eq!(WebUtils::download_bytes(&url).await.unwrap(), b"hi");
+                // The connection is only free once its own task was told so
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        let both = async { tokio::join!(server, requests) };
+        tokio::time::timeout(Duration::from_secs(5), both).await.expect("the second one has its own connection");
+    }
 
     #[tokio::test]
     async fn tells_why_a_server_could_not_be_reached() {
