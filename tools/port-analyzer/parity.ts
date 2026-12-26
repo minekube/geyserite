@@ -17,7 +17,7 @@ const USAGE = `Usage: bun run parity [Java class...] [options]
 Without a class it lists all findings in output/parity.json and fails if there are new ones.
 A finding is a place to read. Port what is missing, or say in data/explained.json why nothing is.
 
-  --to <commit>     Geyser commit to compare with (default: the newest one that is fetched)
+  --to <commit>     Geyser commit to compare with (default: the one in data/target.json)
   --rust <commit>   Compare an older commit of this repository instead of the working tree
   --map             Show which Rust function belongs to each Java method of the classes
   --accept          Put the findings that nobody has read yet into data/unread.json`;
@@ -25,7 +25,7 @@ A finding is a place to read. Port what is missing, or say in data/explained.jso
 const { values: options, positionals: classes } = parseArgs({
   allowPositionals: true,
   options: {
-    to: { type: "string", default: "newest" }, rust: { type: "string" }, map: { type: "boolean", default: false },
+    to: { type: "string", default: "target" }, rust: { type: "string" }, map: { type: "boolean", default: false },
     accept: { type: "boolean", default: false }, help: { type: "boolean", short: "h", default: false },
   },
 });

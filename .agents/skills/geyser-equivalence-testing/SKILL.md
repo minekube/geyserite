@@ -33,9 +33,20 @@ Execute applicable tiers in order:
    session, registry, resource-pack, entity, world, inventory, or protocol work.
 4. **Paper E2E**: use the repository's native or Docker Paper flow for Java
    backend behavior. Keep Paper `online-mode=false` and Geyser auth offline.
-5. **Golden replay**: validate the capture structure, replay the same inputs, and
+5. **Comparison with Java Geyser**, the strongest proof: the same players do the same through Geyserite and the original
+   on one Paper server, and every packet they get is compared. It needs Docker.
+
+   ```bash
+   cargo test -p geyserite-test-harness --test compare -- --list
+   cargo test -p geyserite-test-harness --test compare -- <scenario>...   # without a name all, half an hour
+   ```
+
+   Run the scenarios that touch the change after every batch, and all of them before a pin moves. A difference is a gap
+   or gets a reason in `tests/compare/known.rs`. It only shows what the server sends: what the
+   player does needs a live test. `e2e/README.md` has the rest. If the test doesn't exist in your checkout, say so.
+6. **Golden replay**: validate the capture structure, replay the same inputs, and
    compare Geyserite output to a current Java Geyser golden capture.
-6. **Real client/backend**: test Java 21+ Paper and an Xbox-authenticated Bedrock
+7. **Real client/backend**: test Java 21+ Paper and an Xbox-authenticated Bedrock
    client only when explicitly authorized and credentials/environment exist. If
    a real client stalls/disconnects in a way mock convergence does not
    reproduce, see [real-client wire debugging](references/real-client-wire-debugging.md)
@@ -75,6 +86,11 @@ Tests must execute behavior; source greps are not behavioral proof. Use bounded
 timeouts, clean up clients/processes/containers, avoid occupied ports, and retain
 diagnostic artifacts on failure. Do not use Xbox/Microsoft authentication for
 ordinary local testing.
+
+## Keep the levels of proof
+
+`tools/port-analyzer/data/coverage.json` says for each class what has shown that it works. Raise a class only after that
+tier has run and has checked what the class is for, and lower it if its tests went away.
 
 ## Report
 

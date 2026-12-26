@@ -38,6 +38,11 @@ export const readPins = Effect.gen(function* () {
   return { geyser, pins };
 });
 
+/** The Geyser commit that our resources and code go by. The pin only follows when everything is ported. */
+const TARGET = join(import.meta.dir, "../data/target.json");
+
+export const writeTarget = (geyser: string) => Effect.promise(async () => void (await Bun.write(TARGET, `${JSON.stringify({ geyser }, null, 1)}\n`)));
+
 export const fetchUpstreams = Effect.forEach([GEYSER, ...DEPENDENCIES], (it) =>
   git(join(ROOT, it.path), "fetch", "--quiet", "--tags", "origin").pipe(
     Effect.catchTag("GitError", ({ message }) => new UsageError({
@@ -45,10 +50,11 @@ export const fetchUpstreams = Effect.forEach([GEYSER, ...DEPENDENCIES], (it) =>
     })),
   ), { concurrency: 4, discard: true });
 
-/** The full id of a commit of Geyser. `newest` is the end of the branch in `.gitmodules`. */
+/** The full id of a commit of Geyser. `newest` is the end of the branch in `.gitmodules`, `target` what our code goes by. */
 export const findGeyserCommit = Effect.fn("findGeyserCommit")(function* (name: string) {
-  const branch = yield* git(ROOT, "config", "-f", ".gitmodules", `submodule.${GEYSER.path}.branch`);
-  const wanted = name === "newest" ? `origin/${branch}` : name;
+  let wanted = name;
+  if (name === "target") wanted = ((yield* Effect.promise(() => Bun.file(TARGET).json())) as { geyser: string }).geyser;
+  if (name === "newest") wanted = `origin/${yield* git(ROOT, "config", "-f", ".gitmodules", `submodule.${GEYSER.path}.branch`)}`;
   return yield* git(join(ROOT, GEYSER.path), "rev-parse", "--verify", "--quiet", `${wanted}^{commit}`).pipe(
     Effect.mapError(() => new UsageError({ message: `${GEYSER.path} has no commit ${wanted}, fetch it first` })));
 });

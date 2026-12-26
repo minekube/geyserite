@@ -29,7 +29,7 @@ Record:
 - Commits landed, including mixed-scope or attribution caveats
 - Exact validation commands and outcomes
 - Mock packet count/timing when available
-- Analyzer stats and whether `extract --check` passed
+- Whether `extract --check`, `parity` and `sync:check` passed, and what is open in `sync:plan`
 - Real Paper, Xbox-authenticated, and golden-replay verification status
 - Known blockers, source paths, dependency order, and resource coupling
 

@@ -13,7 +13,6 @@ Before changing code, read:
 
 1. `../../../AGENTS.md`
 2. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
-3. `../../../PORTING_NEXT_STEPS.md` when it exists
 
 Read [the repository development guide](references/repository-development-guide.md)
 when the batch needs the broader repository map, historical porting examples,
@@ -27,25 +26,14 @@ worktree changes and never stage them with the batch.
 
 ## Establish the batch
 
-1. From `upstream/GeyserMC/Geyser`, fetch `origin` without pulling or checking out.
-2. Record the pinned SHA, tracked branch, proposed target SHA, and ancestry result.
-3. Use a coherent descendant as the target. For a large gap, stop at a dependency
-   bump or a reviewable feature boundary.
-4. Diff dependency declarations across the entire range:
+1. In `tools/port-analyzer`, run `bun run sync:plan` and take the first batches that are open. Dependencies
+   come before the code that uses them. For a large range stop after a batch, not in the middle of one.
+2. Read the whole target file of each entry, not only its diff:
+   `git -C upstream/GeyserMC/Geyser show <target>:<path>`.
+3. `bun run parity <Class> --map` shows which Rust function belongs to each Java method, what isn't mentioned
+   in Rust, and how the port is proven.
 
-   ```bash
-   git diff <pin>..<target> -- gradle/libs.versions.toml build.gradle.kts
-   ```
-
-5. If Geyser changes a Cloudburst Protocol, MCProtocolLib, mappings, or auth
-   dependency, port that exact dependency gap first from its pinned source.
-6. List and classify the net changed files. Include `core/`, core-required `api/`,
-   and `bootstrap/standalone/`. Exclude other platform bootstraps.
-7. Diff by file and read the full target Java file. Do not replay superseded
-   intermediate implementations commit by commit.
-
-State the selected range, dependency findings, scope exclusions, and expected Rust
-files before implementation.
+State the batches and the expected Rust files before the implementation.
 
 ## Implement
 
@@ -55,8 +43,8 @@ For every selected Java file:
 2. For external types, read the exact source revision Geyser declares. Never
    implement from wiki.vg, minecraft.wiki, or remembered wire specifications.
 3. Port the final behavior, data model, error handling, and runtime call sites.
-   After a change of the mappings in `resources/`, write the tables in
-   `crates/geyserite-core/tables/` that are made from them, and commit both together:
+   Update resources with `bun run sync:resources --write`, never by hand. After a change of the mappings write the
+   tables in `crates/geyserite-core/tables/` as well, and commit both together:
    `GEYSERITE_WRITE_TABLES=1 cargo test -p geyserite-core --lib table_fits`.
 4. Port all newly required dependencies, even when they are large.
 5. Add the exact `Ported from:` header to the Rust file containing the behavior.
@@ -76,15 +64,15 @@ Run validation in this order:
 3. `cargo test --workspace` when the batch changes shared runtime behavior.
 4. `bash e2e/auto-client/converge.sh --mock` for protocol, login, registry,
    resource-pack, inventory, entity, world, or session changes.
-5. From `tools/port-analyzer`, run `bun run extract` and then
-   `bun run extract --check`.
+5. The comparison with Java Geyser for the scenarios that touch the change, see `$geyser-equivalence-testing`.
+6. From `tools/port-analyzer`: `bun run extract --check -o /tmp/analysis` and `bun run parity`.
+7. `bun run sync:done <batch>` for what is ported, committed with the port.
 
 Treat analyzer failures as evidence. Fix missing behavior or analyzer recognition;
 never rename truthful findings to hide them. Commit analyzer snapshots deliberately
 as their own checkpoint or with the completed pin batch, never as incidental churn.
 
-Move an upstream submodule pin only after the full contiguous range represented by
-that pin is implemented and verified. Commit with `port: <area> - <what>` and keep
+Move an upstream submodule pin only after `bun run sync:check` passes and the range is verified. Commit with `port: <area> - <what>` and keep
 the source changes, required resource changes, dependency pins, and Geyser pin
 reviewable. Never advance the pin past unfinished or excluded core behavior.
 

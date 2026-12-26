@@ -12,7 +12,7 @@ import { GONE, readLedger, writeLedger } from "./src/sync/ledger.js";
 import { countStates, formatPlan, makePlan } from "./src/sync/plan.js";
 import { compareResources, writeResources } from "./src/sync/resources.js";
 import { findRevisions } from "./src/sync/upstreams.js";
-import { fetchUpstreams, findGeyserCommit, OUTPUT, readExplanations, readPins, readRustSources, ROOT, runCommand, UsageError } from "./src/workspace.js";
+import { fetchUpstreams, findGeyserCommit, OUTPUT, readExplanations, readPins, readRustSources, ROOT, runCommand, UsageError, writeTarget } from "./src/workspace.js";
 
 const USAGE = `Usage: bun run sync:<command> [options]
 
@@ -23,14 +23,15 @@ const USAGE = `Usage: bun run sync:<command> [options]
   sync:resources            Lists copied and generated files that differ from the target, --write updates them
 
   --from <commit>   Geyser commit to start from (default: our pin)
-  --to <commit>     Geyser commit to move to (default: the newest one)
+  --to <commit>     Geyser commit to move to (default: the newest one for sync:plan and sync:resources --write,
+                    for the others the one in data/target.json, which sync:resources --write sets)
   --no-fetch        Take the commits that are already there
   --rust <commit>   Compare with an older commit of this repository instead of the working tree`;
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    from: { type: "string" }, to: { type: "string", default: "newest" }, rust: { type: "string" },
+    from: { type: "string" }, to: { type: "string" }, rust: { type: "string" },
     "no-fetch": { type: "boolean", default: false }, write: { type: "boolean", default: false }, all: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -40,7 +41,7 @@ const [command, ...targets] = positionals;
 const range = Effect.gen(function* () {
   if (!options["no-fetch"]) yield* fetchUpstreams;
   const { geyser, pins } = yield* readPins;
-  const [from, to] = yield* Effect.all([findGeyserCommit(options.from ?? geyser), findGeyserCommit(options.to)]);
+  const [from, to] = yield* Effect.all([findGeyserCommit(options.from ?? geyser), findGeyserCommit(options.to ?? (command === "plan" || options.write ? "newest" : "target"))]);
   return { from, to, pins };
 });
 
@@ -80,6 +81,7 @@ const resources = Effect.gen(function* () {
   const differences = yield* compareResources(ROOT, to, yield* findRevisions(ROOT, to));
   for (const { path, problem, source } of differences) yield* Console.log(`${problem}: ${path}${source ? ` (${source})` : ""}`);
   if (differences.length === 0) yield* Console.log("All copied and generated files fit");
+  if (options.write) yield* writeTarget(to);
   if (!options.write || differences.length === 0) return differences.length === 0;
   yield* writeResources(ROOT, differences);
   yield* Console.log(`Updated ${differences.length} files. If resources/mappings changed, write the tables as well:
@@ -121,7 +123,7 @@ const check = Effect.gen(function* () {
   for (const { name, after, pinned } of it.revisions) {
     if (after.commit && name !== "languages") yield* Console.log(`  ${name} ${after.commit}${after.commit === pinned ? "" : `  (is ${pinned})`}`);
   }
-  yield* Console.log("After moving them, empty data/ported.json. The tests of the skill geyser-equivalence-testing still have to pass.");
+  yield* Console.log("After moving them, write {} to data/ported.json. The tests of the skill geyser-equivalence-testing still have to pass.");
   return true;
 });
 

@@ -75,9 +75,9 @@ test("a file has the id that git gives it", () => {
 
 // Needs the submodules, which a checkout for the other tests may not have
 const hasUpstreams = await Bun.file(join(ROOT, GEYSER.path, ".git")).exists();
-test.skipIf(!hasUpstreams)("the copied and generated files are those of the newest Geyser", async () => {
+test.skipIf(!hasUpstreams)("the copied and generated files are those of the Geyser we go by", async () => {
   const differences = await Effect.runPromise(Effect.gen(function* () {
-    const commit = yield* findGeyserCommit("newest");
+    const commit = yield* findGeyserCommit("target");
     return yield* compareResources(ROOT, commit, yield* findRevisions(ROOT, commit));
   }));
   expect(differences.map((it) => `${it.problem}: ${it.path}`)).toEqual([]);

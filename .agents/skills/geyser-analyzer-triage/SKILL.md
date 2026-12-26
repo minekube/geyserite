@@ -1,6 +1,6 @@
 ---
 name: geyser-analyzer-triage
-description: Triage Geyserite port-analyzer ready files, actionable comments, missing headers, and stub findings against the exact upstream pin. Use when extract reports debt, readyToPort looks stale, or analyzer false positives need correction. Do not use to suppress findings without source evidence.
+description: Triage Geyserite port-analyzer ready files, actionable comments, missing headers, stub findings, and parity findings (Java methods against their port) against the exact upstream pin. Use when extract reports debt, readyToPort looks stale, or analyzer false positives need correction. Do not use to suppress findings without source evidence.
 ---
 
 # Geyser analyzer triage
@@ -15,7 +15,6 @@ Read completely:
 1. `../../../AGENTS.md`
 2. [Port analyzer guide](references/port-analyzer-guide.md)
 3. [Upstream source workflow](../geyser-upstream-audit/references/upstream-source-workflow.md)
-4. `../../../PORTING_NEXT_STEPS.md` when it exists
 
 Work single-agent and preserve unrelated changes.
 
@@ -27,6 +26,9 @@ Work single-agent and preserve unrelated changes.
    and `stubs.json`.
 4. Check whether the analyzer's Java source pin matches the target being claimed.
    Never interpret results from one Java revision as proof about another.
+
+5. Run `bun run parity`. New findings and differences of registered packets come first, then those of
+   `data/unread.json` for the classes you work on: `bun run parity <Class>`.
 
 ## Classify findings
 
@@ -58,6 +60,9 @@ and Rust files plus the concrete behavior that supports the classification.
   actual behavior.
 - For architecture replacements or Standalone exclusions, update analyzer rules
   only when the classification applies generally and is backed by source evidence.
+- For a parity finding that is no gap, add an entry to `data/explained.json`. Its reason says what Java does and where
+  Rust does it, or why Standalone never gets there. A gap that can't be ported now gets an entry with `gap`.
+  Never use `--accept` to get rid of findings that a batch has caused.
 - For correct simple returns, document why they match Java or the replacement
   architecture. Do not add performative comments solely to change severity.
 - Never rename TODOs, remove truthful warnings, add fake headers, or create empty

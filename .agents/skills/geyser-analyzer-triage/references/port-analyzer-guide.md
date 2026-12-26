@@ -71,7 +71,25 @@ that there is no Java counterpart. `todo!` and `unimplemented!` are always high.
 Such a comment has to be true: read the Java method first, then write what it does. A comment that
 only makes a finding low is a lie in the code.
 
-## What `--check` fails on
+## Java methods against their port (`parity`)
+
+A header only says that somebody has ported a class. `bun run parity` compares what each method, field and enum value
+mentions (texts, numbers, constants, packets) with the Rust files that name the class, and the packets that Java registers
+and handles in each state and version with ours.
+
+- `nowhere`: no Rust file has it. Read these first.
+- `elsewhere`: only Rust files that belong to other classes have it. Often the port just does it at another place.
+- It can't see a wrong order, a wrong condition, a loop or a leak. No finding doesn't mean that the port is right.
+
+| File in `data/` | What it says |
+| --- | --- |
+| `explained.json` | findings that somebody has read, with the reason why they are none, or with `gap` that something is missing |
+| `unread.json` | findings from before the check existed, which nobody has read. It only gets shorter |
+| `coverage.json` | what has shown that a class works |
+| `target.json` | the Geyser commit that our code goes by, `sync:resources --write` sets it |
+| `ported.json` | files that are ported while the pin is still older, see `sync:done` |
+
+## What `extract --check` fails on
 
 - comments of severity high or medium, and stubs of severity high
 - `todo!` and `unimplemented!`, also with a message
