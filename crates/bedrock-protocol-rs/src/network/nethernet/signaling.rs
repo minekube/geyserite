@@ -807,6 +807,10 @@ mod tests {
             tries += 1;
             assert!(tries < 100, "there is no port that is free for both");
             let shared = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap();
+            // The listener of another test at 127.0.0.1 would answer instead of ours, which macOS binds anyway
+            if TcpStream::connect(("127.0.0.1", shared.port())).await.is_ok() {
+                continue;
+            }
             let config = NetherNetConfig { signaling_address: shared, webrtc_address: shared, ..config() };
             // Something else can have the same port over TCP
             if let Ok(server) = NetherNetListener::bind(config).await {
