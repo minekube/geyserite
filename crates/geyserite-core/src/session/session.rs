@@ -762,6 +762,15 @@ impl GeyserSession {
         Self::on_connection_for_test(Connection::for_test().await)
     }
 
+    /// A session of a client with this version, which packets are written and read for
+    #[cfg(test)]
+    pub(crate) async fn for_test_with(protocol: i32, game_version: &str) -> Self {
+        let session = Self::for_test().await;
+        session.upstream().write().set_protocol_version(protocol);
+        session.upstream().write().update_codec(game_version);
+        session
+    }
+
     /// A session of a client that really is connected
     #[cfg(test)]
     pub(crate) fn on_connection_for_test(connection: Connection) -> Self {
